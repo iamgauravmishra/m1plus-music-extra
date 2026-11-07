@@ -5,7 +5,7 @@
   dot-folder scan, library query functions, status bar's battery-capacity call site
   (Battery Percentage, off by default), the RGB-lamp status call at `0x4ce968` (MCL track metadata and read-only volume),
   `toolsGetFileCreateTime`'s prologue (song dates: one `statx`, stock's date on any failure), `mclStartPlayer`'s prologue (Radio's hand-over: it stops a running radio, one
-  comparison otherwise), `on_backtoplayer_onclick`'s prologue (every stock Now Playing button: Radio Now Playing while a station plays, else stock), the previously empty `scroll_view` event slot, the All System Settings hub's Wi-Fi row (`navigator_to` call site `0x4b1460`: our Wi-Fi page, stock's on the kill switch or a page that will not open), and the
+  comparison otherwise), `on_backtoplayer_onclick`'s prologue (every stock Now Playing button: Radio Now Playing while a station plays, else stock), the previously empty `scroll_view` event slot, the All System Settings hub's Wi-Fi row (`navigator_to` call site `0x4b1460`: our Wi-Fi page, stock's on the kill switch or a page that will not open), the two `navigator_to` call sites that open a Playback / System Settings page after a pull-down tile tap (`0x4cd894`, `0x4cd8bc`: restack the page that is still in the window stack, else stock's call), and the
   palette's three paint-time hooks: `style_get_color` `0x659fcc`, `style_get_gradient` `0x659f9c` and
   `image_manager_add` `0x655638` ([accent](accent.md), payload hooks 10 - 12); in `hciplayer`, the
   equalizer's `af_info` open slot `0x89381c` and its two 48 kHz gates ([parametric EQ](peq.md)).
@@ -41,7 +41,7 @@
   folder's atomic-write helper.
   Now Playing's paint work stays on the
   cover widget; More work stays on init, More/back taps and covering-dialog handling. The pull-down hook runs stock's init first,
-  then moves and hides the eight tiles and their captions once.
+  then moves and hides the eight tiles and their captions once; before the stock init it also writes the two "inside settings" flags (`syssetinto_flag`, `playsetinto_flag`) from the window stack.
 - **Pin every edit.** Check stock SHA-256, words, symbols, `$gp` and offsets before writing.
   A mismatch fails the build; hook errors fall back to stock.
 - **Honor the kill switch.** `/mnt/mmc/m1plus-off` disables the payload on the path rollback needs: the
