@@ -32,22 +32,26 @@ under `/mnt/mmc/Navidrome`, refuse to overwrite an existing file, use a `.part` 
 have no per-file size or total-time cap, and keep at least 32 MiB free on the card. During a
 download, the page shows a percentage or animated progress bar and marks Navidrome busy; other
 Navidrome actions wait for the transfer. Interrupted transfers keep a partial file and resume with
-HTTP range requests when the server supports them; resumed responses must start at the saved byte
-offset and match the declared range length. If the stock 32-bit `lseek` cannot represent a partial
+HTTP range requests when the server supplies a strong ETag. The ETag is stored beside the partial
+file together with the server, account, and track ID; a resume uses `If-Range` and checks the
+response's ETag and complete byte range before appending.
+If the server does not supply a strong ETag, the identity changes, or a partial was saved by an
+older build without a validator, the download restarts from the beginning. If the stock 32-bit `lseek` cannot represent a partial
 file's size, the transfer restarts from byte zero rather than appending at an unknown offset.
 Downloads abort if throughput stays below 512 bytes per second for 45 seconds. After a DSD download
 succeeds, the stock folder scanner adds `/mnt/mmc/Navidrome` to the existing SD music library in
 the background without rebuilding the rest of the library. If artwork caching is running, a
 requested download pauses artwork caching and starts after the current image request stops. Errors
 report HTTP status, invalid audio responses, low space and SD write failures. A write failure also
-asks the user to check any per-file size limit; resumable transfers retain their partial file.
+asks the user to check any per-file size limit; safely resumable transfers retain their partial file.
 
 Streaming requests Subsonic `stream.view` with `format=raw`; this integration does not request
 transcoding or process audio. DSF and DFF are withheld from stream queues because the stock player
 currently misidentifies these streams; the original files remain available through SD download.
 Other playback uses the stock `stSongInfo` queue and `hciplayer` path. While a Navidrome track is
-playing, a playback-owned timer keeps the stock standby and auto power-off timers awake; it stops
-refreshing them while paused and ends when the player stops or changes to a non-Navidrome queue.
+playing, a playback-owned timer keeps the stock standby and auto power-off timers awake; it does not
+refresh them while paused or while a local item in a mixed queue is playing. The timer ends when
+the player stops or the queue is replaced.
 Stream queues begin at the
 selected track and include up to 64 regular tracks total, reading across index windows without
 allocating the entire library at once. Downloaded files play through the stock local-file queue. The
@@ -71,14 +75,17 @@ category is open, the view drops those stale local references and rebuilds from 
 index instead of leaving a blank page. Empty and loading messages use wrapped two-line labels.
 
 Library rows merge local SD records with regular Navidrome tracks. A server track is suppressed when
-title, artist, and album match a local record and track/disc or duration also supports the match.
+title, artist, and album match a local record and available track/disc or duration does not conflict.
+When those numbers are missing, matching non-empty title, artist and album alone favors the local
+copy; distinct recordings with identical metadata can therefore be grouped as one.
 This prefers a local copy and leaves uncertain matches as separate rows. A matching local copy is
 also kept in a filtered category when its SD metadata omits or disagrees on that category's genre,
 composer, or album-artist value. The Navidrome page continues to list the full server catalog
 regardless of local copies. Local or downloaded rows have no Navidrome marker; tracks that will
 stream from the server show a small green dot at the end of the title row. Covers remain album art.
 A downloaded item can play from its SD path before the stock scanner has refreshed; after the
-scanner sees it, the local record takes precedence.
+scanner sees it, the local record takes precedence. The existing folder scan is requested after
+both ordinary and DSD downloads.
 
 Un-downloaded DSF/DFF tracks are excluded from all virtual library views and queues. After a DSD
 download, the existing background SD scan makes the local file available; it then appears as a local
@@ -118,3 +125,10 @@ server check requires Wi-Fi; transport failures clear the green status indicator
 The feature changes only the app payload and UI assets. It does not patch startup, bootloader or
 recovery code. The generated update remains limited to the repo's existing kernel/rootfs update
 path.
+
+Index records are checked for bounded, terminated fields before they enter the combined views.
+The views still map the index from the card: removing or corrupting the card while a view is using
+it can cause an I/O fault, so return to the main screen and power down before removing it. Legacy
+download names identify tracks with a short hash and title, not a full server identity; server
+changes or collisions can still misidentify a download, and deleting one should be checked carefully.
+The stock library can retain a stale row after deleting a downloaded file until its library is refreshed.

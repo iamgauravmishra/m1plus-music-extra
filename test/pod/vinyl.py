@@ -846,6 +846,9 @@ def text_tests(ctx):
     import time as _t
     tm = _t.gmtime(m.wall + m.tz); clock = f'{tm.tm_hour:02d}:{tm.tm_min:02d}'
     expect(m.text_of('vn_status') == A.status_text(42, 'FLAC', clock) == f'VOL 42 | FLAC | {clock}', f'the status line, no battery ({m.text_of("vn_status")})')
+    m.play([m.record(title='So What', artist='Miles Davis', path='http://server/rest/stream.view?format=raw', name='track.flac')], 0)
+    m.tick(500)
+    expect(m.text_of('vn_status') == A.status_text(42, 'FLAC', clock), 'a Navidrome stream uses its FLAC filename, not the .view URL')
     m.pt = (15, 562); m.volume = '55'; m.battery_img = 'bar_charge'; m.props[(m.widgets['pgbar_battery'], 'value')] = 40
     m.tick(500); m.calls_all = m.calls
     expect(m.text_of('vn_times') == '0:15  -9:07' and m.text_of('vn_status') == f'VOL 55 | FLAC | {clock}' and m.text_of('vn_title') is None, 'a second on: the times and the status line (a battery change shows nothing), the title not set again')

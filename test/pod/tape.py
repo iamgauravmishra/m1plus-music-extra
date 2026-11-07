@@ -662,6 +662,12 @@ def status_tests(ctx):
             n, first = diff(m.landscape(), want)
             expect(n == 0, f'+{extra} px a glyph: "{text}" at {size} px, as the design chooses it ({n} {first})')
     expect({(12, 3), (12, 2), (12, 1), (11, 1)} <= seen, f'the four sorts of line are all drawn: whole, no clock, no format, 11 px ({sorted(seen)})')
+    m = machine(font=base, status=3)
+    m.open(); settle(m)
+    m.play([m.song('So What', 'Miles Davis', 'Kind of Blue', path='http://server/rest/stream.view?format=raw', name='track.flac')], 0)
+    m.tick(500); m.paint()
+    n, first = diff(m.landscape(), ref_frame(m, base, playing=False, fmt='FLAC'))
+    expect(n == 0, f'a Navidrome stream uses its FLAC filename, not the .view URL ({n} {first})')
     # the fit itself: the full line at 12 px with the shipped font, and every drop on the way with a wider font, in the design's order
     full = tape_art.status_line(base, dict(batt=100, charging=True, vol=100, fmt='WAVE', clock='23:59'))
     expect(full == ('VOL 100 | WAVE | 23:59 | +100%', 12), f'the widest line with the shipped font fits whole at 12 px: {full}')

@@ -1,5 +1,6 @@
 """Navidrome/Subsonic JSON parsing and metadata transfer (patch/subsonic.c)."""
-import json, struct
+import json, struct, subprocess, tempfile
+from pathlib import Path
 from harness import *  # noqa: F401,F403
 import awtk_ui, pod_pages, pod_ui, mod_icons
 import palette as palette_mod
@@ -9,6 +10,86 @@ SB_ID, SB_TEXT = 96, 192
 SB_META, SB_SUFFIX = 96, 12
 SB_FIELDS = SB_ID + SB_TEXT * 3 + SB_META * 4 + SB_SUFFIX
 SONG_SIZE = SB_FIELDS + 8 * 4
+
+
+def download_validation_tests(ctx):
+    """Run the actual response parser/validators on a host, including bad ranges."""
+    source = Path(ROOT, 'patch', 'subsonic.c').read_text()
+    start = source.index('typedef struct {\n    char data[SB_RESPONSE_MAX]')
+    sink = source[start:source.index('} sb_sink_t;', start) + len('} sb_sink_t;')]
+    start = source.index('typedef struct {\n    char magic[8], server[256]')
+    resume = source[start:source.index('} sb_resume_meta_t;', start) + len('} sb_resume_meta_t;')]
+
+    def func(name):
+        start = source.index(name)
+        start = source.rfind('\n', 0, start) + 1
+        while '{' not in source[start:source.index('\n', start)]:
+            start = source.index(name, source.index('\n', start))
+            start = source.rfind('\n', 0, start) + 1
+        end_line = source.index('\n', start)
+        if '}' in source[start:end_line]:
+            return source[start:end_line]
+        return source[start:source.index('\n}', start) + 2]
+
+    helpers = '\n'.join(func(name) for name in (
+        'static unsigned sb_len(', 'static int sb_ascii_lower(', 'static int sb_prefix(',
+        'static int sb_strong_etag(', 'static int sb_header_value(', 'static int sb_text_type(',
+        'static int sb_download_headers_valid(', 'static unsigned sb_header(',
+        'static int sb_audio_response_valid(', 'static int sb_bytes_equal(', 'static int sb_fixed_equal(',
+        'static int sb_terminated(', 'static int sb_resume_matches('))
+    program = r'''
+static void line(sb_sink_t *s, const char *text) { sb_header((void *)text, 1, strlen(text), s); }
+static void response(sb_sink_t *s, const char *status, const char *range, const char *etag) {
+    line(s, status); if (range) line(s, range); if (etag) line(s, etag);
+    line(s, "Content-Type: audio/flac\r\n"); line(s, "\r\n");
+}
+int main(void) {
+    sb_sink_t s = {0};
+    sb_resume_meta_t meta = {0};
+    memcpy(meta.magic, "SBRES1\0\0", 8); strcpy(meta.server, "http://one"); strcpy(meta.user, "a");
+    strcpy(meta.id, "track"); strcpy(meta.etag, "\"first\"");
+    if (!sb_resume_matches(&meta, "http://one", "a", "track")) return 12;
+    if (sb_resume_matches(&meta, "http://two", "a", "track") ||
+        sb_resume_matches(&meta, "http://one", "b", "track") ||
+        sb_resume_matches(&meta, "http://one", "a", "different")) return 13;
+    s.resume_offset = 1000; strcpy(s.resume_etag, "\"first\"");
+    response(&s, "HTTP/1.1 206 Partial Content\r\n", "Content-Range: bytes 1000-9999/10000\r\n", "ETag: \"first\"\r\n");
+    if (!s.headers_ok) return 1;
+    s.http_status = 206; s.content_length = s.written = 9000; s.prefix_used = 4; memcpy(s.prefix, "fLaC", 4);
+    if (!sb_audio_response_valid(&s, 206, 1000)) return 2;
+    response(&s, "HTTP/1.1 206 Partial Content\r\n", "Content-Range: bytes 1000-1999/10000\r\n", "ETag: \"first\"\r\n");
+    s.written = s.content_length = 1000;
+    if (s.headers_ok || sb_audio_response_valid(&s, 206, 1000)) return 3;
+    response(&s, "HTTP/1.1 206 Partial Content\r\n", "Content-Range: bytes 999-9999/10000\r\n", "ETag: \"first\"\r\n");
+    if (s.headers_ok) return 4;
+    response(&s, "HTTP/1.1 206 Partial Content\r\n", "Content-Range: bytes 1000-9999/10000\r\n", "ETag: \"changed\"\r\n");
+    if (s.headers_ok) return 5;
+    response(&s, "HTTP/1.1 200 OK\r\n", 0, "ETag: \"first\"\r\n");
+    if (s.headers_ok) return 6;
+    response(&s, "HTTP/1.1 416 Range Not Satisfiable\r\n", 0, "ETag: \"first\"\r\n");
+    if (s.headers_ok) return 7;
+    response(&s, "HTTP/1.1 206 Partial Content\r\n", "Content-Range: bytes 1000-9999/*\r\n", "ETag: \"first\"\r\n");
+    if (s.headers_ok) return 8;
+    response(&s, "HTTP/1.1 206 Partial Content\r\n", "Content-Range: bytes 1000-9999/10000\r\n", "ETag: W/\"first\"\r\n");
+    if (s.headers_ok) return 9;
+    s.resume_offset = 0;
+    response(&s, "HTTP/1.1 200 OK\r\n", 0, 0);
+    if (!s.headers_ok) return 10;
+    s.http_status = 200; s.written = 100; s.content_length = 200;
+    if (sb_audio_response_valid(&s, 200, 0)) return 11;
+    return 0;
+}
+'''
+    with tempfile.TemporaryDirectory() as folder:
+        cfile, binary = Path(folder, 'response.c'), Path(folder, 'response')
+        cfile.write_text('#include <limits.h>\n#include <string.h>\n#define SB_RESPONSE_MAX (512 * 1024)\n#define SB_ID 96\n'
+                         + sink + '\n' + resume + '\n' + helpers + program)
+        built = subprocess.run(['cc', '-std=c99', '-Werror', str(cfile), '-o', str(binary)], capture_output=True, text=True)
+        if built.returncode:
+            ctx.expect(False, f'compile real download validators: {built.stderr}')
+            return
+        result = subprocess.run([str(binary)], capture_output=True, text=True)
+        ctx.expect(result.returncode == 0, f'download response and resume safety cases (case {result.returncode})')
 
 
 def parser_tests(ctx):
@@ -27,6 +108,16 @@ def parser_tests(ctx):
     expect(n == 1 and field(0, SB_ID) == 'abc-1' and field(SB_ID, SB_TEXT) == 'Café'
            and field(SB_ID + SB_TEXT, SB_TEXT) == 'A Artist'
            and field(SB_ID + SB_TEXT * 2, SB_TEXT) == 'An Album', 'Subsonic song title, artist, and album parse as UTF-8')
+    expect(m.call(PSYMS['sb_library_song_valid'], a0=dst) == 1, 'valid mapped song metadata is accepted')
+    m.u.mem_write(dst + SB_ID, b'x' * SB_TEXT)
+    expect(m.call(PSYMS['sb_library_song_valid'], a0=dst) == 0, 'unterminated mapped song metadata is rejected')
+    expect(m.call(PSYMS['sg_text_equal'], a0=m.cstr('  Album  '), a1=m.cstr('album')) == 1,
+           'local and remote metadata match despite leading or trailing whitespace')
+    for first, offset, count, total, want in ((58, 0, 64, 100, 0), (59, 0, 64, 100, 1),
+                                              (61, 0, 64, 100, 1), (61, 61, 39, 100, 0),
+                                              (99, 61, 39, 100, 0), (0, 61, 39, 100, 1)):
+        got = m.call(PSYMS['sb_window_needs_load'], a0=first, a1=offset, a2=count, a3=total)
+        expect(got == want, f'visible song window {first}, cached from {offset} with {count} records')
     off = SB_FIELDS
     expect(struct.unpack_from('<III', raw, off) == (245, 7, 2), 'duration, track and disc numbers parse')
     long_body = json.dumps({"subsonic-response": {"status": "ok", "searchResult3": {"song": [
@@ -167,3 +258,4 @@ def run(ctx):
     parser_tests(ctx)
     ui_tests(ctx)
     login_tests(ctx)
+    download_validation_tests(ctx)

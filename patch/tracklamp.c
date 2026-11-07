@@ -170,7 +170,7 @@ static void tl_apply_rgb(unsigned red, unsigned green, unsigned blue) {
 int tl_play_status(void) {
     int status = mclGetPlayStatus();
     void *record;
-    unsigned info[13];
+    unsigned info[13] = {0}; /* A failed/partial stock snapshot must not read stack garbage. */
     unsigned rgb;
     if (!formatlamp_enabled() || status != 2 || rd_running()) {
         tl_restore();

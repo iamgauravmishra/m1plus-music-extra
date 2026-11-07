@@ -397,12 +397,16 @@ int sh_set_mode(int mode) {
  * Over SHUFFLE_MAX songs or out of memory the flag goes off and the queue stays as loaded (silently: this also runs for the boot resume).
  * The payload lock is held across stock's load: it clears and refills the very deque another thread (DLNA) may be reordering under the lock, and stock's clear
  * frees the deque's blocks. Stock's function cannot re-enter a payload hook (docs/modules/shuffle.md, Locking), so the lock needs no recursion. */
+static volatile unsigned sh_queue_generation __attribute__((section(".scratch")));
+unsigned sh_playlist_generation(void) { return __sync_fetch_and_add(&sh_queue_generation, 0); }
+
 int sh_load_playlist(void *queue, int pos, int cls) {
     int r;
     void *q;
     unsigned n;
     sh_enter();
     r = stock_loadplaylist_trampoline(queue, pos, cls);
+    (void)__sync_fetch_and_add(&sh_queue_generation, 1);
     drop_order();
     if (!home_off() && flag()) {
         q = play_queue();
@@ -422,6 +426,7 @@ int sh_load_playlist(void *queue, int pos, int cls) {
 void sh_clear_queue(void *deque) {
     sh_enter();
     deque_clear(deque);
+    (void)__sync_fetch_and_add(&sh_queue_generation, 1);
     drop_order();
     sh_leave();
 }

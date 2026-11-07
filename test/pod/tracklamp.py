@@ -16,6 +16,51 @@ def packed(red, green, blue):
     return red << 16 | green << 8 | blue
 
 
+class LampMachine(Machine):
+    def __init__(self):
+        super().__init__()
+        self.status = 2
+        self.resets = 0
+
+    def _hook(self, u, address, size, data):
+        name = self.handlers.get(address, '')
+        if name in ('mclGetPlayStatus', 'mclGetInfo', 'reset_atmosphereled_rgb'):
+            if name == 'mclGetInfo':
+                dst = u.reg_read(UC_MIPS_REG_A0)
+                info = bytearray(52)
+                struct.pack_into('<I', info, 4, 96000)
+                info[16:21] = b'flac\0'
+                struct.pack_into('<I', info, 48, 24)
+                u.mem_write(dst, bytes(info))
+            if name == 'reset_atmosphereled_rgb':
+                self.resets += 1
+            u.reg_write(UC_MIPS_REG_V0, self.status if name == 'mclGetPlayStatus' else 0)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            return
+        return super()._hook(u, address, size, data)
+
+
+def lifecycle_tests(ctx):
+    m = LampMachine()
+    track = m.record(name='track.flac')
+    m.play([track], 0)
+    m.setword(pod.DATA['G_VOLUME'][0], 85)
+    state = pod.DATA['ATMOSPHERE_RGB_STATE'][0]
+    ret = m.call(PSYMS['tl_play_status'])
+    ctx.expect(ret == 2 and bytes(m.u.mem_read(state, 4)) == bytes((0, 14, 3, 1)),
+               'format hook returns stock playing status and stages the expected RGB channels')
+    m.status = 3
+    ret = m.call(PSYMS['tl_play_status'])
+    ctx.expect(ret == 3 and m.resets == 1, 'pause preserves stock status and restores stock lamp')
+    m.call(PSYMS['tl_play_status'])
+    ctx.expect(m.resets == 1, 'repeated paused polls do not repeatedly reset the lamp')
+    m.status = 2
+    m.call(PSYMS['tl_play_status'])
+    m.present.add('/mnt/mmc/m1plus-off')
+    ret = m.call(PSYMS['tl_play_status'])
+    ctx.expect(ret == 2 and m.resets == 2, 'the kill switch restores stock lamp behavior')
+
+
 def run(ctx):
     expect = ctx.expect
     m = Machine()
@@ -43,3 +88,4 @@ def run(ctx):
            'volume zero turns every mixed color off')
     expect(sample(m, 'track.flac', 192000, 24, 'flac', 100) == packed(0, 17, 0),
            'volume above 85 stays at full channel level')
+    lifecycle_tests(ctx)

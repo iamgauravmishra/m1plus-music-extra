@@ -1280,13 +1280,18 @@ def lists_tests(ctx):
             m.click('vs_scrim', count=900000000)
         blits, texts, styles, fills = settle(m)
         shown = [t for t, r in texts if t in titles]
-        expect(vis(m, 'sg_rail')[0] == 0 and len(shown) >= 4 and shown == titles[:len(shown)] and not any(len(t) == 1 for t, r in texts)
-               and m.props[(m.sv, 'virtual_h')] == lay.content(), f'{label}: a plain list in the query\'s order, no sections, no rail')
+        if cls == O['CLASS_HIRES']:
+            expect(vis(m, 'sg_rail')[0] == 1 and len(shown) >= 3 and shown == titles[:len(shown)],
+                   'Hi-Res retains its query order and exposes an alphabetical rail')
+        else:
+            expect(vis(m, 'sg_rail')[0] == 0 and len(shown) >= 4 and shown == titles[:len(shown)] and not any(len(t) == 1 for t, r in texts)
+                   and m.props[(m.sv, 'virtual_h')] == lay.content(), f'{label}: a plain list in the query\'s order, no sections, no rail')
         subs = [t for t, r in texts if 'Artist' in t]
         plays = ['12 plays', '1 play', '1 play', '1 play']
         want = [f'{p} \xb7 Artist {i}' for i, p in enumerate(plays)] if cls == O['CLASS_OFTEN'] else [f'Artist {i}' for i in range(4)]
         expect(subs[:4] == want, f'{label}: the grey line is the artist, on Most Played "N plays \xb7 artist" (REC_TRACK + 1; "1 play" singular) ({subs[:4]!r})')
-        calls = tap(m, 150, lay.row_y(2) + 30)
+        row_y = m.call(PSYMS['sg_row_y'], a0=2) if cls == O['CLASS_HIRES'] else lay.row_y(2)
+        calls = tap(m, 150, row_y + 30)
         nav = [c for c in calls if c[0] == 'navigator_to_with_context' and c[1] == 'playing_page']
         expect(nav and nav[0][3] == cls and m.played[1] == 2 and m.played[0] == m.songs and [c[3] for c in calls if c[0] == 'loadSongList'] == [cls] and m.word(G_CLASS) == cls,
                f'{label}: a row plays the list from that song with the list\'s class')

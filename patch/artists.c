@@ -464,6 +464,7 @@ static int ar_nav_step(const void *unused) {
         const char *name;
         unsigned hash, at;
         int found_local = 0, found_remote = 0;
+        if (!sb_library_song_valid(song)) continue;
         if (sb_library_is_dsd(song)) continue;
         name = ar_server_name(song);
         if (!name || !*name) continue;

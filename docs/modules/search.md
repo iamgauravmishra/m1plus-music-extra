@@ -1,6 +1,6 @@
 # Search
 
-Our own library search, in the Apple Music manner (the reference is the iOS search screen): a rounded field with a clear disc and a round X, a row of chips (**Top Results, Artists, Albums,
+Our own library search: a rounded field with a clear disc and a standard Back button, a row of chips (**Top Results, Artists, Albums,
 Songs, Playlists**) of which exactly one is selected, and rows with a thumbnail, a title and a grey line, results that follow the typing, and **our keyboard embedded at the bottom of the same
 page**. It replaces stock's `search_page` (a T9 dialog, then `SearchMusicByName` and its siblings, SQLite `LIKE '%x%'`) on the Songs page. A Chinese title also matches the
 initials of its pinyin (`zjl` finds 周杰伦, below).
@@ -16,9 +16,9 @@ Strings: `Top Results`, `Song`, `Playlist`, `Recently Searched` (new, 13 languag
 
 Window 320 x 450 (the numbers are `patch/search.h`; `pod_search.py` mirrors them):
 
-* **Field** (x 12, y 8, 250 x 36, radius 18, `#1C1C1E`): the keyboard's own field widgets (`kb_field`, `kb_mag`, `kb_hint`, `kb_text`, `kb_caret`, `kb_clear`) with the page's text x (36) and room (178),
+* **Field** (x 58, y 8, 250 x 36, radius 18, `#1C1C1E`): the keyboard's own field widgets (`kb_field`, `kb_mag`, `kb_hint`, `kb_text`, `kb_caret`, `kb_clear`) with the page's text x (36) and room (178),
   so the keyboard code measures, cuts with an ellipsis and moves the caret exactly as on its own page. The placeholder is `Search`. A tap on the field (a pointer-up on `kb_field`) shows the keyboard.
-* **X** (`btn_return`, x 270, 46 x 44 touch, drawing `se_close`: a flat 36 px disc in the field's grey (#1C1C1E, pressed #3A3A3C) with a white 13 px x, as high as the field and on its centre line; the 42 px glass disc of the navbars looked larger than the 36 px field beside it): Back (`pod_on_back`). The hardware Back key does the same.
+* **Back** (`btn_return`, x 7, 44 x 44 touch) uses the same glass back icon as the library pages and calls `pod_on_back`. The hardware Back key does the same.
 * **Chips** (`se_chips`, y 52, 34 high): each chip is as wide as its text plus 14 px a side, 6 px apart from x 12 (`PS.chip_layout`, texts measured in the 16 px chip font at open: the page's
   language); with the five of English the row is wider than the screen, so it **scrolls sideways** (a drag of 6 px, clamped to the ends; a tap selects). The selected chip is a light grey pill
   (`se_chip_hl`, `#E5E5EA`, radius 15, a view behind, moved under the chip) with dark text (`label_chip_on`); the others are white text. The texts are painted by the row's

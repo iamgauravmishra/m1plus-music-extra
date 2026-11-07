@@ -1439,6 +1439,7 @@ static int cf_nav_step(const void *unused) {
     if (end < cf.nav_cursor || end > cf.nav_total) end = cf.nav_total;
     while (cf.nav_cursor < end) {
         const sb_song_t *song = &cf.nav_index.songs[cf.nav_cursor++];
+        if (!sb_library_song_valid(song)) continue;
         if (cf_nav_add(song) < 0) {
             cf_nav_finish();
             return RET_OK;

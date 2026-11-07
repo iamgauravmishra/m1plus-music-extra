@@ -267,6 +267,16 @@ static int sg_text_equal(const char *a, const char *b) {
     while (b[j] == ' ' || b[j] == '\t' || b[j] == '\r' || b[j] == '\n') ++j;
     for (;;) {
         unsigned ca = (unsigned char)a[i], cb = (unsigned char)b[j];
+        if (ca == ' ' || ca == '\t' || ca == '\r' || ca == '\n') {
+            unsigned k = i;
+            while (a[k] == ' ' || a[k] == '\t' || a[k] == '\r' || a[k] == '\n') ++k;
+            if (!a[k]) ca = 0;
+        }
+        if (cb == ' ' || cb == '\t' || cb == '\r' || cb == '\n') {
+            unsigned k = j;
+            while (b[k] == ' ' || b[k] == '\t' || b[k] == '\r' || b[k] == '\n') ++k;
+            if (!b[k]) cb = 0;
+        }
         while (ca && (a[i] == ' ' || a[i] == '\t' || a[i] == '\r' || a[i] == '\n') &&
                (a[i + 1] == ' ' || a[i + 1] == '\t' || a[i + 1] == '\r' || a[i + 1] == '\n'))
             ++i, ca = (unsigned char)a[i];
@@ -324,9 +334,12 @@ static int sg_strong_local_match(const sb_song_t *song, void *rec) {
         (!song->disc || !local_disc || song->disc == (unsigned)local_disc))
         return 1;
     seconds = dur_song(rec, &size);
-    return song->duration && seconds > 0 &&
-           (unsigned)(seconds > (int)song->duration ? seconds - (int)song->duration : (int)song->duration - seconds) <=
-               1u;
+    if (song->duration && seconds > 0)
+        return (unsigned)(seconds > (int)song->duration ? seconds - (int)song->duration
+                                                        : (int)song->duration - seconds) <= 1u;
+    /* Missing scanner duration or track number must not make an otherwise
+     * exact local copy appear twice. Empty fields cannot establish identity. */
+    return song->title[0] && song->artist[0] && song->album[0];
 }
 
 static void sg_match_add(void *rec, unsigned local_index, int visible) {
@@ -1294,6 +1307,7 @@ static int sg_nav_scan_step(void) {
         int offline = 0, dsd = sb_library_is_dsd(song);
         sg_match_slot_t *local_copy;
         sg_entry_t *entry;
+        if (!sb_library_song_valid(song)) continue;
         if (!song->id[0] || !sb_library_matches(song, sg.nav_filter, sg.nav_name, sg.nav_artist)) continue;
         local_copy = sg_remote_local_copy(song);
         if (local_copy) {
@@ -1587,7 +1601,7 @@ static void sg_load(int keep) {
                 sg_set_sig(&sg.idx[i], sg_sig(rec, sg.idx[i].key,
                                               sg.idx[i].letter)); /* (the library keeps no old index to compare) */
         }
-        if (sg_lib() && sg.sort == 0) {
+        if ((sg_lib() && sg.sort == 0) || sg.cls == CLASS_HIRES) {
             az_sections(&sg.al, &sg.idx[0].letter, sizeof(song_t));
             if (sg_flipped()) /* the headers and the rail show the letters of the mirrored ranks: rank 0 is Z, 25 is A, 26 is "#" */
                 for (i = 0; i < (unsigned)sg.al.nsec; ++i) {

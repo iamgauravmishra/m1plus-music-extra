@@ -106,6 +106,7 @@ int sb_library_stream_url(const sb_song_t *song, char *out, unsigned cap);
 int sb_library_offline_path(const sb_song_t *song, char *out, unsigned cap);
 int sb_library_cover_url(const sb_song_t *song, char *out, unsigned cap);
 int sb_library_is_dsd(const sb_song_t *song);
+int sb_library_song_valid(const sb_song_t *song);
 int sb_library_matches(const sb_song_t *song, int filter, const char *name, const char *artist);
 int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned count, int at, int how);
 int sb_library_play_recent(void *record); /* replay a Navidrome stream remembered by the stock Recent lists */

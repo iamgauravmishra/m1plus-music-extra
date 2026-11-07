@@ -19,7 +19,7 @@ int search_open(void);
 int search_open_in(int scope);
 
 /* Window coordinates (the window is 320 x 450 under the status bar). */
-#define SE_FIELD_X 12 /* the rounded search field: a capsule */
+#define SE_FIELD_X 58 /* search field leaves room for the standard Back control */
 #define SE_FIELD_Y 8
 #define SE_FIELD_W 250
 #define SE_FIELD_H 36
@@ -29,9 +29,9 @@ int search_open_in(int scope);
 #define SE_TEXT_W 178
 #define SE_CLEAR_W 36 /* the clear button's touch area at the field's right end */
 #define SE_CARET_Y 7
-#define SE_CLOSE_X 270 /* the round X button: closes the page (se_close, a flat disc centred on the field) */
+#define SE_CLOSE_X 7 /* standard library Back button */
 #define SE_CLOSE_Y 4
-#define SE_CLOSE_W 46
+#define SE_CLOSE_W 44
 #define SE_CLOSE_H 44
 #define SE_CHIPS_Y 52 /* the chip row: a view SE_CHIPS_H high holding the highlight and painting the texts */
 #define SE_CHIPS_H 34

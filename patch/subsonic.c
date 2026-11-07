@@ -17,6 +17,7 @@ extern void pod_set_mode_for_queue(int mode);
 extern void pod_set_in_order_for_queue(void);
 extern unsigned pod_rand(unsigned n);
 extern void pod_toast(const char *text);
+extern unsigned sh_playlist_generation(void);
 static void sb_config_load(void);
 
 /* Keep the Navidrome feature's own prompts in English regardless of the stock UI locale. */
@@ -753,6 +754,11 @@ typedef struct {
     long long range_start, range_end, range_total;
     int range_seen;
     long long written, last_check, limit;
+    /* Only audio downloads use these. Reject a resumed body before appending
+     * unless its strong ETag and byte range still identify the saved file. */
+    long long resume_offset;
+    int audio, headers_ok, header_status, body_started, resume_saved;
+    char etag[128], resume_etag[128], validator_path[352];
 } sb_sink_t;
 static struct {
     void *win, *status, *scroll, *rows, *connect, *connect_label, *connected_dot, *view_button, *view_icon;
@@ -781,6 +787,8 @@ static struct {
     volatile int art_syncing, art_count, art_total, art_cached, art_failed, art_pause_request;
     int pending_download_at, download_song_valid, stream_queue_active, art_pause_for_playback, curl_ready;
     unsigned stream_grace_until;
+    void *stream_queue;
+    unsigned stream_generation;
     sb_song_t download_song;
     sb_song_t songs[SB_MAX];
     int play_ids[SB_QUEUE_MAX], play_count;
@@ -793,6 +801,10 @@ static void sb_az_rebuild(void);
 static int sb_on_az_rail(void *ctx, void *event);
 static int sb_on_az_paint(void *ctx, void *event);
 static int sb_scroll_event(void *ctx, void *e);
+static void sb_stream_begin(void);
+static void sb_stream_stop(void);
+static int sb_text_type(const char *type);
+static int sb_resume_save(const char *path, const char *etag);
 
 static int sb_atomic_load(volatile int *value) { return __sync_fetch_and_add(value, 0); }
 static void sb_atomic_store(volatile int *value, int next) { (void)__sync_lock_test_and_set(value, next); }
@@ -814,6 +826,18 @@ static unsigned sb_write(void *ptr, unsigned size, unsigned nmemb, void *ctx) {
     }
     if (s->fd >= 0) {
         unsigned done = 0;
+        if (s->audio) {
+            /* Redirect/interim bodies never belong in the audio file. */
+            if (s->header_status >= 300 && s->header_status < 400) return n;
+            if (!s->headers_ok) {
+                sb_download_set_error(SB_DL_ERR_RESPONSE);
+                return 0;
+            }
+            if (!s->body_started) {
+                s->body_started = 1;
+                if (s->etag[0] && s->validator_path[0]) s->resume_saved = sb_resume_save(s->validator_path, s->etag);
+            }
+        }
         if (s->prefix_used < sizeof s->prefix) {
             unsigned take = (unsigned)sizeof s->prefix - s->prefix_used;
             if (take > n) take = n;
@@ -847,8 +871,8 @@ static unsigned sb_write(void *ptr, unsigned size, unsigned nmemb, void *ctx) {
                 return 0;
             }
             done += (unsigned)wrote;
+            s->written += wrote;
         }
-        s->written += n;
         return n;
     }
     if (n >= sizeof(s->data) - s->used) return 0;
@@ -858,6 +882,39 @@ static unsigned sb_write(void *ptr, unsigned size, unsigned nmemb, void *ctx) {
     return n;
 }
 
+static int sb_strong_etag(const char *value) {
+    unsigned i, n = sb_len(value);
+    if (n < 2 || n >= 128 || value[0] != '"' || value[n - 1] != '"') return 0;
+    for (i = 1; i + 1 < n; ++i)
+        if ((unsigned char)value[i] < 33 || value[i] == '"' || (unsigned char)value[i] == 127) return 0;
+    return 1;
+}
+
+static int sb_header_value(const char *line, unsigned n, const char *key, char *out, unsigned cap) {
+    unsigned i = 0, end = n, length;
+    while (key[i]) {
+        if (i >= n || sb_ascii_lower((unsigned char)line[i]) != key[i]) return 0;
+        ++i;
+    }
+    while (i < end && (line[i] == ' ' || line[i] == '\t')) ++i;
+    while (end > i && (line[end - 1] == '\r' || line[end - 1] == '\n' || line[end - 1] == ' ' || line[end - 1] == '\t'))
+        --end;
+    length = end - i;
+    out[0] = 0;
+    if (length >= cap) return 1;
+    memcpy(out, line + i, length);
+    out[length] = 0;
+    return 1;
+}
+
+static int sb_download_headers_valid(const sb_sink_t *sink) {
+    if (sb_text_type(sink->content_type)) return 0;
+    if (!sink->resume_offset) return sink->header_status == 200;
+    return sink->header_status == 206 && sink->range_seen && sink->range_start == sink->resume_offset &&
+           sink->range_end >= sink->range_start && sink->range_total > 0 && sink->range_end == sink->range_total - 1 &&
+           sb_strong_etag(sink->resume_etag) && !strcmp(sink->etag, sink->resume_etag);
+}
+
 static unsigned sb_header(void *ptr, unsigned size, unsigned nmemb, void *ctx) {
     sb_sink_t *sink = (sb_sink_t *)ctx;
     const char *line = (const char *)ptr;
@@ -865,10 +922,27 @@ static unsigned sb_header(void *ptr, unsigned size, unsigned nmemb, void *ctx) {
     unsigned n = size * nmemb, i;
     if (!sink || (size && n / size != nmemb)) return 0;
     if (n >= 5 && line[0] == 'H' && line[1] == 'T' && line[2] == 'T' && line[3] == 'P' && line[4] == '/') {
+        sink->headers_ok = 0;
+        sink->header_status = 0;
+        sink->etag[0] = sink->content_type[0] = 0;
+        for (i = 5; i < n && line[i] != ' '; ++i) {
+        }
+        if (i + 3 < n && line[i + 1] >= '0' && line[i + 1] <= '9' && line[i + 2] >= '0' && line[i + 2] <= '9' &&
+            line[i + 3] >= '0' && line[i + 3] <= '9')
+            sink->header_status = (line[i + 1] - '0') * 100 + (line[i + 2] - '0') * 10 + line[i + 3] - '0';
         sink->range_seen = 0;
         sink->range_start = sink->range_end = sink->range_total = -1;
         return n;
     }
+    if ((n == 2 && line[0] == '\r' && line[1] == '\n') || (n == 1 && line[0] == '\n')) {
+        sink->headers_ok = sb_download_headers_valid(sink);
+        return n;
+    }
+    if (sb_header_value(line, n, "etag:", sink->etag, sizeof sink->etag)) {
+        if (!sb_strong_etag(sink->etag)) sink->etag[0] = 0;
+        return n;
+    }
+    if (sb_header_value(line, n, "content-type:", sink->content_type, sizeof sink->content_type)) return n;
     if (n < sizeof key - 1) return n;
     for (i = 0; i < sizeof key - 1; ++i)
         if (sb_ascii_lower((unsigned char)line[i]) != key[i]) return n;
@@ -983,6 +1057,13 @@ static int sb_curl_init(void) {
     } while (0)
 
 static int sb_http_timeout_range(const char *url, sb_sink_t *sink, long timeout, const char *range) {
+    /* curl_slist's public ABI: two pointers. The easy handle borrows this one
+     * stack node until cleanup; no additional firmware import is needed. */
+    struct sb_curl_header {
+        char *data;
+        void *next;
+    } header;
+    char if_range[144];
     void *h = curl_easy_init();
     int rc = CURLE_FAILED_INIT;
     long status = 0;
@@ -1014,6 +1095,12 @@ static int sb_http_timeout_range(const char *url, sb_sink_t *sink, long timeout,
     SB_CURL_SETOPT(CURLOPT_SSL_VERIFYPEER, 1L);
     SB_CURL_SETOPT(CURLOPT_SSL_VERIFYHOST, 2L);
     if (range && *range) SB_CURL_SETOPT(CURLOPT_RANGE, range);
+    if (sink && sink->audio && sink->resume_offset && sb_strong_etag(sink->resume_etag)) {
+        snprintf(if_range, sizeof if_range, "If-Range: %s", sink->resume_etag);
+        header.data = if_range;
+        header.next = 0;
+        SB_CURL_SETOPT(CURLOPT_HTTPHEADER, &header);
+    }
     rc = curl_easy_perform(h);
 cleanup:
     if (curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status) != CURLE_OK) status = 0;
@@ -1098,6 +1185,51 @@ static int sb_terminated(const char *field, unsigned cap) {
     return 0;
 }
 
+typedef struct {
+    char magic[8], server[256], user[128], id[SB_ID], etag[128];
+} sb_resume_meta_t;
+
+static int sb_resume_matches(const sb_resume_meta_t *meta, const char *server, const char *user, const char *id) {
+    return sb_bytes_equal(meta->magic, "SBRES1\0\0", sizeof meta->magic) &&
+           sb_fixed_equal(meta->server, sizeof meta->server, server) &&
+           sb_fixed_equal(meta->user, sizeof meta->user, user) && sb_fixed_equal(meta->id, sizeof meta->id, id) &&
+           sb_terminated(meta->etag, sizeof meta->etag) && sb_strong_etag(meta->etag);
+}
+
+static int sb_resume_save(const char *path, const char *etag) {
+    sb_resume_meta_t meta;
+    char tmp[360];
+    int fd, ok;
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) return 0;
+    memset(&meta, 0, sizeof meta);
+    memcpy(meta.magic, "SBRES1\0\0", sizeof meta.magic);
+    snprintf(meta.server, sizeof meta.server, "%s", sbp.base);
+    snprintf(meta.user, sizeof meta.user, "%s", sbp.user);
+    snprintf(meta.id, sizeof meta.id, "%s", sbp.download_song.id);
+    snprintf(meta.etag, sizeof meta.etag, "%s", etag);
+    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return 0;
+    ok = write(fd, &meta, sizeof meta) == (int)sizeof meta && fsync(fd) == 0;
+    if (close(fd) != 0) ok = 0;
+    if (ok && rename(tmp, path) == 0) return 1;
+    unlink(tmp);
+    return 0;
+}
+
+static int sb_resume_load(const char *path, char etag[128]) {
+    sb_resume_meta_t meta;
+    char extra;
+    int fd = open(path, O_RDONLY, 0), n, tail;
+    if (fd < 0) return 0;
+    n = read(fd, &meta, sizeof meta);
+    tail = read(fd, &extra, 1);
+    close(fd);
+    if (n != (int)sizeof meta || tail != 0 || !sb_resume_matches(&meta, sbp.base, sbp.user, sbp.download_song.id))
+        return 0;
+    memcpy(etag, meta.etag, sizeof meta.etag);
+    return 1;
+}
+
 static int sb_song_record_valid(const sb_song_t *song) {
     return song && song->id[0] && sb_terminated(song->id, sizeof song->id) &&
            sb_terminated(song->title, sizeof song->title) && sb_terminated(song->artist, sizeof song->artist) &&
@@ -1106,6 +1238,8 @@ static int sb_song_record_valid(const sb_song_t *song) {
            sb_terminated(song->composer, sizeof song->composer) && sb_terminated(song->genre, sizeof song->genre) &&
            sb_terminated(song->cover, sizeof song->cover) && sb_terminated(song->suffix, sizeof song->suffix);
 }
+
+int sb_library_song_valid(const sb_song_t *song) { return sb_song_record_valid(song); }
 
 static int sb_index_counts_valid(sb_index_head_t head) {
     return head.count <= SB_SYNC_LIMIT && head.dsd_count <= SB_SYNC_LIMIT &&
@@ -1469,7 +1603,9 @@ int sb_library_downloads_open(sb_library_downloads_t *downloads) {
         const char *name = entry + 11; /* the stock MIPS dirent: d_name at byte 11 */
         unsigned i, hash = 0, len = sb_len(name);
         if (len < 10 || name[8] != '-') continue;
-        if (len >= 5 && !strcmp(name + len - 5, ".part")) continue;
+        if ((len >= 5 && !strcmp(name + len - 5, ".part")) || (len >= 10 && !strcmp(name + len - 10, ".part.etag")) ||
+            (len >= 14 && !strcmp(name + len - 14, ".part.etag.tmp")))
+            continue;
         for (i = 0; i < 8; ++i) {
             int digit = sb_hex((unsigned char)name[i]);
             if (digit < 0) break;
@@ -1586,6 +1722,9 @@ int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned coun
     unsigned target;
     void *q;
     char **owned;
+    int *ids;
+    char (*covers)[SB_ID];
+    int has_stream = 0;
     enum { SB_QUEUE_FIELDS = 8 };
     unsigned rec[REC_SIZE / 4];
     int queue_at, failed = 0;
@@ -1597,7 +1736,7 @@ int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned coun
     } else {
         if (at < 0 || (unsigned)at >= count) return -1;
         target = (unsigned)at;
-        begin = count > SB_QUEUE_MAX && count - target > SB_QUEUE_MAX ? target : 0;
+        begin = count > SB_QUEUE_MAX ? target : 0;
         n = count - begin;
         if (n > SB_QUEUE_MAX) n = SB_QUEUE_MAX;
         target -= begin;
@@ -1605,15 +1744,18 @@ int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned coun
     if (!n || target >= n) return -1;
     q = _create_deque("stSongInfo");
     owned = (char **)calloc((size_t)n * SB_QUEUE_FIELDS, sizeof *owned);
-    if (!q || !owned) {
+    ids = (int *)calloc(n, sizeof *ids);
+    covers = (char (*)[SB_ID])calloc(n, sizeof *covers);
+    if (!q || !owned || !ids || !covers) {
         if (q) deque_destroy(q);
         free(owned);
+        free(ids);
+        free(covers);
         pod_toast(SB_ENGLISH("Could not prepare library queue"));
         return -1;
     }
     deque_init(q);
     queue_at = -1;
-    sbp.play_count = 0;
     for (i = 0; i < n; ++i) {
         const sb_library_queue_entry_t *entry = &entries[begin + i];
         if (entry->source == SB_LIBRARY_LOCAL && entry->local_record) {
@@ -1623,6 +1765,7 @@ int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned coun
             char path[SB_URL], filename[SB_TEXT + 16];
             char *fields[SB_QUEUE_FIELDS] = {0};
             if (entry->source == SB_LIBRARY_STREAM) {
+                has_stream = 1;
                 if (sb_library_is_dsd(song) ||
                     (entry->stream_url ? snprintf(path, sizeof path, "%s", entry->stream_url) >= (int)sizeof path
                                        : sb_library_stream_url(song, path, sizeof path))) {
@@ -1658,7 +1801,7 @@ int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned coun
             do {
                 unsigned collision = 0;
                 for (j = 0; j < registered; ++j)
-                    if (sbp.play_ids[j] == -(int)hash) {
+                    if (ids[j] == -(int)hash) {
                         collision = 1;
                         break;
                     }
@@ -1688,9 +1831,8 @@ int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned coun
             }
             for (j = 0; j < SB_QUEUE_FIELDS; ++j) owned[i * SB_QUEUE_FIELDS + j] = fields[j];
             if (registered < SB_QUEUE_MAX) {
-                sbp.play_ids[registered] = -(int)hash;
-                memset(sbp.play_cover[registered], 0, sizeof sbp.play_cover[registered]);
-                if (song->cover[0]) memcpy(sbp.play_cover[registered], song->cover, sizeof sbp.play_cover[registered]);
+                ids[registered] = -(int)hash;
+                if (song->cover[0]) memcpy(covers[registered], song->cover, sizeof covers[registered]);
                 ++registered;
             }
         } else {
@@ -1702,17 +1844,30 @@ int sb_library_play_queue(const sb_library_queue_entry_t *entries, unsigned coun
     if (failed || queue_at < 0 || deque_size(q) != n) {
         for (i = 0; i < n * SB_QUEUE_FIELDS; ++i) free(owned[i]);
         free(owned);
+        free(ids);
+        free(covers);
         deque_destroy(q);
-        sbp.play_count = 0;
         pod_toast(SB_ENGLISH("Could not prepare the complete library queue"));
         return -1;
     }
+    sb_stream_stop();
     sbp.play_count = (int)registered;
+    for (i = 0; i < registered; ++i) {
+        sbp.play_ids[i] = ids[i];
+        memcpy(sbp.play_cover[i], covers[i], SB_ID);
+    }
+    free(ids);
+    free(covers);
+    if (has_stream && sbp.busy && sbp.mode == 4) {
+        sbp.art_pause_for_playback = 1;
+        sb_atomic_store(&sbp.art_pause_request, 1);
+    }
     if (how == SO_IN_ORDER)
         pod_set_in_order_for_queue();
     else if (how == SO_SHUFFLE)
         pod_set_mode_for_queue(MODE_SHUFFLE);
     pod_open_player(q, queue_at, CLASS_ALL_SONGS);
+    if (has_stream) sb_stream_begin();
     deque_destroy(q);
     for (i = 0; i < n * SB_QUEUE_FIELDS; ++i) free(owned[i]);
     free(owned);
@@ -1738,6 +1893,9 @@ int sb_library_play_recent(void *record) {
      * remembered local path has gone missing, the same synced server track is
      * a useful fallback instead of the stock "Storage unavailable" error. */
     if (path && !stream_url && access(path, F_OK) == 0) return -1;
+    sb_config_load();
+    if (stream_url && (!sbp.base[0] || !sb_prefix(stream_url, sbp.base) || stream_url[sb_len(sbp.base)] != '/'))
+        return -1; /* Do not associate a different server's history with this index. */
     title = *(char **)((char *)record + REC_TITLE);
     artist = *(char **)((char *)record + REC_ARTIST);
     album = *(char **)((char *)record + REC_ALBUM);
@@ -1750,6 +1908,7 @@ int sb_library_play_recent(void *record) {
         for (i = 0; i < index.count; ++i) {
             const sb_song_t *song = &index.songs[i];
             unsigned hash = 2166136261u, j;
+            if (!sb_library_song_valid(song)) continue;
             for (j = 0; song->id[j]; ++j) hash = (hash ^ (unsigned char)song->id[j]) * 16777619u;
             hash = (hash & 0x3fffffffu) + 2u;
             if (!sb_library_is_dsd(song) &&
@@ -1758,9 +1917,13 @@ int sb_library_play_recent(void *record) {
                   !cc_nocase(song->album, fallback.album)))) {
                 memset(&entry, 0, sizeof entry);
                 entry.server_song = song;
-                entry.stream_url = stream_url;
+                entry.stream_url = 0; /* Build a fresh token using the current credentials. */
                 entry.server_index = i;
-                entry.source = SB_LIBRARY_STREAM;
+                {
+                    char local[320];
+                    entry.source = sb_library_offline_path(song, local, sizeof local) == 1 ? SB_LIBRARY_OFFLINE
+                                                                                           : SB_LIBRARY_STREAM;
+                }
                 id = sb_library_play_queue(&entry, 1, 0, SO_KEEP);
                 sb_library_index_close(&index);
                 return id;
@@ -1855,8 +2018,8 @@ static int sb_audio_response_valid(const sb_sink_t *sink, long expected_status, 
         return 0;
     if (expected_status == 206 &&
         (!sink->range_seen || sink->range_start != expected_range_start || sink->range_end < sink->range_start ||
-         sink->range_total == -2 || sink->range_end - sink->range_start == LLONG_MAX ||
-         sink->written != sink->range_end - sink->range_start + 1))
+         sink->range_total <= 0 || sink->range_end != sink->range_total - 1 ||
+         sink->range_end - sink->range_start == LLONG_MAX || sink->written != sink->range_end - sink->range_start + 1))
         return 0;
     while (i < sink->prefix_used &&
            (sink->prefix[i] == ' ' || sink->prefix[i] == '\t' || sink->prefix[i] == '\r' || sink->prefix[i] == '\n'))
@@ -1866,6 +2029,9 @@ static int sb_audio_response_valid(const sb_sink_t *sink, long expected_status, 
 }
 
 static void sb_sink_prepare_file(sb_sink_t *sink, int fd) {
+    sink->audio = sink->headers_ok = sink->header_status = sink->body_started = sink->resume_saved = 0;
+    sink->resume_offset = 0;
+    sink->etag[0] = sink->resume_etag[0] = sink->validator_path[0] = 0;
     sink->used = 0;
     sink->prefix_used = 0;
     sink->fd = fd;
@@ -1882,6 +2048,7 @@ static void sb_sink_prepare_file(sb_sink_t *sink, int fd) {
 
 static int sb_download_file(const char *url, const char *part, const char *final, sb_sink_t *sink) {
     char range[40];
+    char validator[352], etag[128] = {0};
     long long offset;
     int fd, rc = -1, resumable = 0;
     unsigned free_kb = 0;
@@ -1898,8 +2065,10 @@ static int sb_download_file(const char *url, const char *part, const char *final
         sb_download_set_error(SB_DL_ERR_STORAGE);
         return -1;
     }
+    snprintf(validator, sizeof validator, "%s.etag", part);
     offset = lseek(fd, 0, 2);
-    if (offset < 0) {
+    if (offset > 0) (void)sb_resume_load(validator, etag);
+    if (offset < 0 || (offset > 0 && !sb_strong_etag(etag))) {
         /* Stock lseek uses a 32-bit long. Restart an unseekable partial rather
          * than appending a full response at an unknown offset. */
         int oldfd = fd;
@@ -1917,6 +2086,13 @@ static int sb_download_file(const char *url, const char *part, const char *final
     }
     sbp.download_offset = offset;
     sb_sink_prepare_file(sink, fd);
+    sink->audio = 1;
+    sink->resume_offset = offset;
+    snprintf(sink->validator_path, sizeof sink->validator_path, "%s", validator);
+    if (offset > 0)
+        snprintf(sink->resume_etag, sizeof sink->resume_etag, "%s", etag);
+    else
+        unlink(validator);
     if (offset > 0) {
         unsigned want = offset < (long long)sizeof sink->prefix ? (unsigned)offset : sizeof sink->prefix;
         int got;
@@ -1937,7 +2113,8 @@ static int sb_download_file(const char *url, const char *part, const char *final
     } else
         range[0] = 0;
     rc = sb_http_timeout_range(url, sink, 0L, range);
-    if (offset > 0 && (sink->http_status == 200 || sink->http_status == 416)) {
+    if (offset > 0 &&
+        (sink->http_status == 200 || sink->http_status == 416 || (sink->http_status == 206 && !sink->headers_ok))) {
         int oldfd = fd;
         fd = -1;
         if (close(oldfd) < 0) {
@@ -1952,6 +2129,10 @@ static int sb_download_file(const char *url, const char *part, const char *final
         offset = 0;
         sbp.download_offset = 0;
         sb_sink_prepare_file(sink, fd);
+        sink->audio = 1;
+        snprintf(sink->validator_path, sizeof sink->validator_path, "%s", validator);
+        unlink(validator);
+        sb_download_set_error(SB_DL_ERR_NONE);
         rc = sb_http_timeout_range(url, sink, 0L, (const char *)0);
     }
     if (!rc) {
@@ -1965,6 +2146,7 @@ static int sb_download_file(const char *url, const char *part, const char *final
             if (close_rc < 0)
                 sb_download_set_error(SB_DL_ERR_STORAGE);
             else if (!rename(part, final)) {
+                unlink(validator);
                 int dir = open(SB_OFFLINE_DIR, O_RDONLY, 0);
                 if (dir >= 0) {
                     (void)fsync(dir);
@@ -1990,12 +2172,17 @@ static int sb_download_file(const char *url, const char *part, const char *final
             resumable = 1;
     }
     if (sb_atomic_load(&sbp.download_error) == SB_DL_ERR_FILE_LIMIT) resumable = 0;
+    /* A failed/invalid response must never turn its appended bytes into a
+     * resumable file. Header validation occurs before the first body write. */
+    if (!sink->headers_ok || !sink->resume_saved || !sb_strong_etag(sink->etag)) resumable = 0;
+    if (resumable && fd >= 0 && fsync(fd) < 0) resumable = 0;
     if (resumable && sink->written == 0 && offset == 0) resumable = 0;
     if (resumable && pod_card_mounted())
         sb_atomic_store(&sbp.download_resumable, 1);
     else {
         sb_atomic_store(&sbp.download_resumable, 0);
         if (pod_card_mounted()) unlink(part);
+        if (pod_card_mounted()) unlink(validator);
     }
 done:
     if (fd >= 0) close(fd);
@@ -2170,6 +2357,11 @@ static void sb_az_rebuild(void) {
     }
     for (i = 0; i < rows; ++i) {
         unsigned at = i * step;
+        if (!sb_library_song_valid(&index.songs[base + at])) {
+            sb_library_index_close(&index);
+            sb_az_clear();
+            return;
+        }
         sbp.az_rank[i] = (unsigned char)az_rank_of(cc_name_initial(index.songs[base + at].title));
     }
     sb_library_index_close(&index);
@@ -2399,7 +2591,7 @@ static void *sb_worker(void *unused) {
         } else {
             rc = sb_download_file(url, part, final, sink);
         }
-        if (rc == 1 && sbp.download_is_dsd) {
+        if (rc == 1) {
             sbp.library_refresh_result = -1;
             sbp.library_refreshing = 1;
             __sync_synchronize();
@@ -2612,6 +2804,7 @@ static int sb_stream_track_active(void) {
     if (!queue || pos < 0 || (unsigned)pos >= deque_size(queue)) return 0;
     record = deque_at(queue, (unsigned)pos);
     if (!record) return 0;
+    if (!sb_http_url(*(const char **)((char *)record + REC_PATH))) return 0;
     id = *(int *)((char *)record + REC_ID);
     for (i = 0; i < sbp.play_count; ++i)
         if (sbp.play_ids[i] == id) return 1;
@@ -2622,16 +2815,15 @@ static int sb_stream_tick(const void *unused) {
     unsigned now = (unsigned)time_now_ms();
     int state = mclGetPlayStatus();
     (void)unused;
-    if (!sb_stream_track_active()) {
+    if (*(void **)PLAY_QUEUE != sbp.stream_queue || sh_playlist_generation() != sbp.stream_generation) {
         if ((int)(now - sbp.stream_grace_until) < 0) {
-            if (state == 2) reset_poweroptions_timer(1, 1, 0);
             return RET_REPEAT;
         }
         sbp.stream_timer = 0;
         sbp.stream_queue_active = 0;
         return RET_OK;
     }
-    if (state == 2)
+    if (state == 2 && sb_stream_track_active())
         reset_poweroptions_timer(1, 1, 0);
     else if (state == 1 && (int)(now - sbp.stream_grace_until) >= 0) {
         sbp.stream_timer = 0;
@@ -2645,6 +2837,20 @@ static void sb_stream_stop(void) {
     sbp.stream_queue_active = 0;
     if (sbp.stream_timer) timer_remove(sbp.stream_timer);
     sbp.stream_timer = 0;
+    sbp.stream_queue = 0;
+}
+
+static void sb_stream_begin(void) {
+    sb_stream_stop();
+    sbp.stream_queue_active = 1;
+    sbp.stream_queue = *(void **)PLAY_QUEUE;
+    sbp.stream_generation = sh_playlist_generation();
+    sbp.stream_grace_until = (unsigned)time_now_ms() + SB_STREAM_GRACE_MS;
+    sbp.stream_timer = timer_add(sb_stream_tick, (void *)0, SB_STREAM_POLL_MS);
+    if (!sbp.stream_timer) {
+        if (mclGetPlayStatus() == 2 && sb_stream_track_active()) reset_poweroptions_timer(1, 1, 0);
+        sbp.stream_queue_active = 0;
+    }
 }
 
 static void sb_config_done(const char *text);
@@ -2740,17 +2946,32 @@ static void sb_setup_start(void) {
     keyboard_open(SB_ENGLISH("Navidrome"), SB_ENGLISH("Server URL"), initial, sb_setup_url_done, 0, KB_LONG);
 }
 
+/* Keep the entire visible window in the cached 64 records, even when it
+ * straddles an old block boundary. Avoid rereading the final short window. */
+int sb_window_needs_load(unsigned first, unsigned offset, unsigned count, unsigned total) {
+    unsigned need, within;
+    if (first >= total) return 0;
+    if (first < offset) return 1;
+    within = first - offset;
+    if (within >= count) return 1;
+    need = total - first;
+    if (need > SB_VISIBLE) need = SB_VISIBLE;
+    return need > count - within;
+}
+
 static int sb_scroll_event(void *ctx, void *e) {
     unsigned first = sb_first_row();
     (void)ctx;
     (void)e;
     if (sb_input_locked() || sbp.switching_view) return RET_OK;
     if (sbp.indexed_view && (sbp.view == SB_VIEW_TRACKS || sbp.view == SB_VIEW_DSD)) {
-        unsigned base = first / SB_MAX * SB_MAX;
+        unsigned base = first;
         if (first >= (unsigned)sbp.index_count) return RET_OK;
         if ((int)first == sbp.row_base) return RET_OK;
         sbp.selected = -1;
-        if ((int)base != sbp.index_offset && sb_index_load(base, sbp.dsd_view) < 0) return RET_OK;
+        if (sb_window_needs_load(first, (unsigned)sbp.index_offset, (unsigned)sbp.count, (unsigned)sbp.index_count) &&
+            sb_index_load(base, sbp.dsd_view) < 0)
+            return RET_OK;
         sbp.row_data = (int)first - sbp.index_offset;
         sb_place_rows(first);
         sb_render_rows();
@@ -2818,7 +3039,7 @@ static int sb_view_click(void *ctx, void *e) {
         unsigned base;
         if (first >= (unsigned)sbp.index_count) first = (unsigned)sbp.index_count - 1;
         if (sbp.grid_mode) first = first / 2u * 2u;
-        base = first / SB_MAX * SB_MAX;
+        base = first;
         sbp.switching_view = 1;
         if (sb_index_load(base, sbp.dsd_view) < 0) {
             sbp.grid_mode = !sbp.grid_mode;
@@ -3242,14 +3463,7 @@ static int sb_play_click(void *ctx, void *e) {
     free(owned_fields);
     mclSetStartSeekTime(0);
     start_playqueue(play_at);
-    if (sbp.stream_timer) timer_remove(sbp.stream_timer);
-    sbp.stream_queue_active = 1;
-    sbp.stream_grace_until = (unsigned)time_now_ms() + SB_STREAM_GRACE_MS;
-    sbp.stream_timer = timer_add(sb_stream_tick, (void *)0, SB_STREAM_POLL_MS);
-    if (!sbp.stream_timer) {
-        sbp.stream_queue_active = 0;
-        reset_poweroptions_timer(1, 1, 0);
-    }
+    sb_stream_begin();
     on_backtoplayer_onclick((void *)0, (void *)0);
     return RET_OK;
 }
@@ -3324,7 +3538,7 @@ static int sb_tick(const void *unused) {
     }
     if (sbp.busy && sbp.mode == 2 && sbp.library_refreshing && !sbp.library_refresh_shown) {
         sbp.library_refresh_shown = 1;
-        sb_set_status(SB_ENGLISH("Adding downloaded DSD to the SD library…"));
+        sb_set_status(SB_ENGLISH("Adding download to the SD library…"));
     }
     if (sbp.busy && sbp.mode == 4 && sbp.art_syncing && sbp.art_count != sbp.art_shown) {
         char msg[64];

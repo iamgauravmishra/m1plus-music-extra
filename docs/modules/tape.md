@@ -83,7 +83,7 @@ blended into the frame at (pen + glyph.x + c, top + glyph.y + ascent + r), lands
   | status line | right end 428, 206, 12 px (11), 212 px room | below |
 
   The status line is `VOL 42 | FLAC | 21:07 | 60%`: the **volume** is the status bar's `label_volume` text, **read only, never set**; the **format** is the upper-case file extension of the
-  playing track's path (`FLAC`, `MP3`, `WAV`, `M4A`; the track's record has no bitrate or bit depth we know of, so the mock's `FLAC 16/44.1` is not reachable: this is the one piece of
+  playing track's path, or its filename for a streaming URL (`FLAC`, `MP3`, `WAV`, `M4A`; the track's record has no bitrate or bit depth we know of, so the mock's `FLAC 16/44.1` is not reachable: this is the one piece of
   information that source gives); the **clock** is `localtime` as `HH:MM` (24 h); the **battery** is read as the Pod does (`*system_bar` `0xa06f90` > `pgbar_battery` `value`, 20 % steps,
   `img_battery` = `bar_charge` while charging: a `+` before the number). It is set at 12 px if it fits 212 px (the advance + 1 px a glyph, the font's own), else 11 px, dropping the **clock
   first, then the format** (`tape_art.status_line`, the same function the mock and the test use). A missing status bar gives `VOL 0`.

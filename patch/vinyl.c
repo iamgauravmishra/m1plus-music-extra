@@ -665,7 +665,7 @@ static void vn_update(int force) {
         widget_set_text_utf8(vn.title2, line);
         vn_copy(line, sizeof line, t ? cc_str(t, REC_ARTIST) : "");
         widget_set_text_utf8(vn.artist, line);
-        vn_format(vn.fmt, t ? cc_str(t, REC_PATH) : "");
+        vn_format(vn.fmt, t ? (cc_str(t, REC_PATH)[0] == 'h' ? cc_str(t, REC_NAME) : cc_str(t, REC_PATH)) : "");
         vn.pos = -1, status = 1, label = 1;
         vn_cover(t, 1);
     } else if (vn.settle > 0 && (int)(now - vn.cover_t) >= 0 && vn_settle(t))

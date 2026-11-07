@@ -922,8 +922,8 @@ def asset_tests(ctx):
     expect((by['kb_text'].x, by['kb_text'].w, by['kb_hint'].x) == (D['SE_TEXT_X'], D['SE_TEXT_W'], D['SE_TEXT_X']) and by['kb_clear'].x == D['SE_FIELD_W'] - D['SE_CLEAR_W'] and by['kb_caret'].y == D['SE_CARET_Y'],
            'the text, hint, clear button and caret are where the payload is told they are (keyboard_attach\'s arguments)')
     c = by['btn_return']
-    expect((c.x, c.y, c.w, c.h) == (D['SE_CLOSE_X'], D['SE_CLOSE_Y'], D['SE_CLOSE_W'], D['SE_CLOSE_H']) and [c.get(f'style:{s}:icon') for s in ('normal', 'pressed')] == ['se_close', 'se_close_down'], 'the round X button at the right: the flat 36 px disc se_close, centred on the field')
-    expect(f.x + f.w < c.x and c.x + c.w <= 320 and by['kb_clear'].x + by['kb_clear'].w == f.w, 'the field and the X do not overlap and fit the screen')
+    expect((c.x, c.y, c.w, c.h) == (D['SE_CLOSE_X'], D['SE_CLOSE_Y'], D['SE_CLOSE_W'], D['SE_CLOSE_H']) and [c.get(f'style:{s}:icon') for s in ('normal', 'pressed')] == ['ah_nav_back', 'ah_nav_back_down'], 'the standard library back button is on the left')
+    expect(c.x + c.w < f.x and f.x + f.w <= 320 and by['kb_clear'].x + by['kb_clear'].w == f.w, 'the back button and field do not overlap and fit the screen')
     ch = by['se_chips']
     expect((ch.y, ch.h, ch.w) == (D['SE_CHIPS_Y'], D['SE_CHIPS_H'], 320) and ch.get('sensitive') != 'false' and by['se_chip_hl'].get('sensitive') == 'false' and by['se_chip_hl'].get('style:normal:bg_color') == PS.CHIP_ON_RGB,
            'the chip row takes the touches; its pill is behind and insensitive, light grey')

@@ -991,9 +991,9 @@ def asset_tests(ctx):
            and pod_i18n.shown_english(cr) == 'Stations from radio-browser.info' and cr in f('view_grid').children, "the credit: a small grey caption inside the content view, so it scrolls with the rows")
     expect(f('kb_field').y == 56 and all(f(n) is not None for n in ('kb_pad', 'kb_strip', 'kb_stem', 'kb_pop', 'kb_text', 'kb_hint', 'kb_caret', 'kb_clear', 'kb_go')), "the search page's field and pad are in the asset, the field under the navbar")
     fld, se = f('kb_field'), awtk_ui.parse(open(os.path.join(UI_DIR, 'm1plus_search.bin'), 'rb').read()).find('kb_field')
-    expect((fld.x, fld.h, fld.get('style:normal:round_radius'), fld.get('style:normal:bg_color')) == (se.x, se.h, se.get('style:normal:round_radius'), se.get('style:normal:bg_color'))
-           and fld.x + fld.w == 320 - se.x and fld.y >= 50 and f('kb_clear').x + f('kb_clear').w == fld.w and f('kb_text').x + f('kb_text').w <= f('kb_clear').x and f('kb_hint').w == f('kb_text').w,
-           "Radio's search field is the Search page's (x, height, radius, colour) and runs the page's width (margin each side, no round X beside it), under the 50 px navbar; the clear button ends it and the text stops short of it")
+    expect((fld.h, fld.get('style:normal:round_radius'), fld.get('style:normal:bg_color')) == (se.h, se.get('style:normal:round_radius'), se.get('style:normal:bg_color'))
+           and fld.x == 12 and fld.x + fld.w == 308 and fld.y >= 50 and f('kb_clear').x + f('kb_clear').w == fld.w and f('kb_text').x + f('kb_text').w <= f('kb_clear').x and f('kb_hint').w == f('kb_text').w,
+           "Radio keeps its full-width search field under the navbar while Search leaves space for Back")
     names_ = [c.name for c in root.children]
     expect(names_.index('radio_listview') < names_.index('kb_field') and names_.index('rd_sh_card') > names_.index('kb_field') and names_[-2:] == ['rd_sh_scrim', 'rd_sh_card'] and f('rd_sh_add') is None
            and f('rd_sh_import') is not None and f('rd_sh_scrim').get('visible') == 'false' and f('rd_sh_card').get('visible') == 'false', 'the pad lies over the list; the Stations sheet (Import from Card) is last, above everything, hidden; a station is added to Stations from Now Playing')

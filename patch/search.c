@@ -779,7 +779,12 @@ static int se_nav_search_step(void) {
         unsigned key[SE_KEY + 2];
         unsigned pn, kn;
         int tier;
-        if (sb_library_is_dsd(song) || sb_library_downloads_contains(&se.nav_downloads, song)) continue;
+        if (!sb_library_song_valid(song)) continue;
+        if (sb_library_is_dsd(song)) continue;
+        if (sb_library_downloads_contains(&se.nav_downloads, song)) {
+            char offline[320];
+            if (sb_library_offline_path(song, offline, sizeof offline) == 1) continue;
+        }
         se.seen = 0;
         kn = se_key(se_nav_record(song, record), SE_SONG, key, &pn, 0);
         tier = se_test(key, kn, pn);

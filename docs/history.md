@@ -28,6 +28,9 @@ and [UI reference](ui.md). Hardware observations below do not validate later bui
 - **Navidrome 1.3.0, 2026-11-07:** carries the upstream 1.3.0 base, including Tidal, and the
   Navidrome/Subsonic library and playback features, plus Sample Rate RGB mixed-format indication.
   See the [release notes](releases/1.3.0.md) for features, limits and installation details.
+- **Navidrome 1.3.1, 2026-11-08:** merges upstream 1.3.1 and improves the server library,
+  download validation, mixed-queue playback and list navigation. The user reported the development
+  candidate `V2.1zSWOGAAAJ` working on device; the release package uses the 1.3.1 version tag.
 - **1.3.1, 2026-11-07:** fixes for the pull-down's Settings tiles, long lyric lines opened
   mid-song and the stock Equalizer row, which now opens the Equalizer page.
 

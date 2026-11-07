@@ -369,6 +369,7 @@ static int al_nav_step(const void *unused) {
     before = al.count;
     while (al.nav_cursor < end) {
         const sb_song_t *song = &al.nav_index.songs[al.nav_cursor++];
+        if (!sb_library_song_valid(song)) continue;
         if (al_nav_add_album(song) < 0) {
             al_nav_finish();
             return RET_OK;

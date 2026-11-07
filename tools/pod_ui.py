@@ -1159,7 +1159,7 @@ def build_search_page(page):
     root.children.append(field)
     root.children.append(Widget('button', PS.SE_CLOSE_X, PS.SE_CLOSE_Y, PS.SE_CLOSE_W, PS.SE_CLOSE_H, [
         ('name', 'btn_return'), ('enable', 'true'), ('style', 'img_btn_style'),
-        ('style:over:icon', 'se_close'), ('style:normal:icon', 'se_close'), ('style:pressed:icon', 'se_close_down')]))
+        ('style:over:icon', 'ah_nav_back'), ('style:normal:icon', 'ah_nav_back'), ('style:pressed:icon', 'ah_nav_back_down')]))
     root.children.append(hidden(label('label_status', 10, 150, SCREEN_W - 20, 30, '', 20, '#FFFFFF')))
     root.children.append(hidden(label('label_title', 0, 0, 200, 22, '', 16, '#FFFFFF', 'left')))
     root.children[-1].set(*pod_i18n.text_prop(page.title))
@@ -1190,6 +1190,7 @@ def build_autoeq_page(page):
     sv.children.append(grid)
     root.children.append(lv)
     field = search_field_widget()
+    field.x = 12
     field.y = 56
     field.w = RD_FIELD_W
     for c in field.children:
@@ -2488,7 +2489,7 @@ def build_folders_page(page):
                                                               ('sg_del', o['SG_BAR_PILL_X1'], 'Delete', 'sg_trash', o['SG_BAR_PILL_W'])]))
     root.children.extend(view_sort_card(sort_keys=pod_pages.FOLDERS_SORT_KEYS))   # the "..." card: Select, then Name, Date Modified, Type (patch/folders.c offers rows 0..2; Search and the view rows stay hidden)
     return root
-RD_FIELD_W = SCREEN_W - 2 * PS.SE_FIELD_X   # the Radio search field's width (patch/radiopage.c RP_TEXT_W is its text's)
+RD_FIELD_W = SCREEN_W - 24   # Radio and AutoEq keep their original 12 px margins
 RD_TEXT_W = RD_FIELD_W - PS.SE_TEXT_X - PS.SE_CLEAR_W
 RD_CREDIT_PX = 14   # the credit line's size (patch/radiopage.c RP_CREDIT_PX)
 RD_SHEET_ROWS = (('add', 'pod_ic_rd_add', 'Add to My Stations', False, False), ('info', 'pod_ic_rd_info', 'Station Info', False, False))   # Radio Now Playing's sheet: two rows, the first's glyph and label swapped for Remove from My Stations by the payload (patch/radionp.c)
@@ -2546,6 +2547,7 @@ def build_radio_page(page):
     root.children.extend(azlist_labels())   # the countries' A-Z list (patch/azlist.c): the header letter, the rail letters
     root.children.extend(azlist_rail())
     field = search_field_widget()   # the search page's field and pad (keyboard_attach): hidden until the magnifier is tapped
+    field.x = 12
     field.y = 56
     field.w = RD_FIELD_W   # no round X beside it here (the Search page's 250 leaves room for one): it runs the page's width, the Search page's margin each side
     for c in field.children:

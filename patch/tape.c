@@ -559,7 +559,7 @@ static void tp_update(int force) {
         tp_copy(tp.title, sizeof tp.title, t ? s : TR("Not Playing"));
         tp_copy(tp.artist, sizeof tp.artist, t ? cc_str(t, REC_ARTIST) : "");
         tp_copy(tp.album, sizeof tp.album, t ? cc_str(t, REC_ALBUM) : "");
-        tp_format(tp.fmt, t ? cc_str(t, REC_PATH) : "");
+        tp_format(tp.fmt, t ? (cc_str(t, REC_PATH)[0] == 'h' ? cc_str(t, REC_NAME) : cc_str(t, REC_PATH)) : "");
         tp.pending |= 1u << F_TITLE | 1u << F_ARTIST | 1u << F_ALBUM | 1u << F_STATUS;
         tp.pos = -1;
     }

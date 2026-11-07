@@ -336,6 +336,7 @@ int ipcf_tick(void *list, unsigned count) {
         if (end < ipcf.nav_cursor || end > ipcf.nav_total) end = ipcf.nav_total;
         while (ipcf.nav_cursor < end) {
             const sb_song_t *song = &ipcf.nav_index.songs[ipcf.nav_cursor++];
+            if (!sb_library_song_valid(song)) continue;
             if (ipcf_nav_add(song) > 0) changed = 1;
         }
         if (ipcf.nav_cursor >= ipcf.nav_total) changed = 1;
