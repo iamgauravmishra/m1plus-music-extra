@@ -57,7 +57,12 @@ and resizing for presentation. Camera exposure affects their appearance.
 A silent excerpt from the same recording, showing effect selection and the lamp
 changing colour. The animation is compressed for the README.
 
+[Watch or download the silent MP4](docs/media/rgb-demo.mp4).
+
 </details>
+
+[📷 Open the full device gallery](docs/rgb-gallery.md) for individual screenshots,
+captions and recording details.
 
 > 🎵 **Sample rate** → 🎨 **Colour theme** → 💡 **Playback effect** → 🌗 **Volume-scaled lamp output**
 
