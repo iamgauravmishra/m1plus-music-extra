@@ -42,6 +42,23 @@ The 1.3.1 update also includes the upstream Settings, lyrics and Equalizer fixes
 
 **🎨 10 colour themes · ✨ 15 effects · 🎧 Normal playback · 🔗 USB audio output · 💻 USB DAC input**
 
+![Real-device RGB settings, playback effects, DSD playback and colour themes](docs/screenshots/rgb-device-showcase.jpg)
+
+Frames from @iamgauravmishra's device recording. The footage shows an earlier
+menu layout with the original five themes and six effects. The current selections
+are detailed below. Photographs retain the recorded lamp colours, with cropping
+and resizing for presentation. Camera exposure affects their appearance.
+
+<details>
+<summary>🎬 Watch the lamp and effect controls in action</summary>
+
+![Twelve-second real-device RGB demonstration](docs/screenshots/rgb-device-demo.gif)
+
+A silent excerpt from the same recording, showing effect selection and the lamp
+changing colour. The animation is compressed for the README.
+
+</details>
+
 > 🎵 **Sample rate** → 🎨 **Colour theme** → 💡 **Playback effect** → 🌗 **Volume-scaled lamp output**
 
 ### 🎛️ Controls
