@@ -661,6 +661,8 @@ BATTERY_PINS = (   # (address, stock word, what it proves)
 # The wrapper calls mclGetPlayStatus once, returns that exact result, and reads track metadata and volume.
 FORMAT_LAMP_SITE = 0x4ce968
 FORMAT_LAMP_PINS = (
+    (0x4cd7d0, 0x8f82a964, 'USB link state GOT slot'),
+    (0x545a24, 0x8f82a958, 'USB mode GOT slot used by the DAC screen'),
     (0x4ce964, 0x8f99a9b8, 'on_wm_idle_status: lw t9, mclGetPlayStatus GOT slot'),
     (FORMAT_LAMP_SITE, 0x0320f809, 'on_wm_idle_status: jalr mclGetPlayStatus'),
     (0x4ce96c, 0x00000000, 'on_wm_idle_status: mclGetPlayStatus delay slot'),
@@ -824,6 +826,8 @@ PICKER_PINS = (
 # Stock data the payload reads or writes, by absolute address. Exported objects are checked
 # against .dynsym; the two unnamed ones carry the code that proves them.
 DATA = {
+    'TL_USB_LINK': (0xa059f4, 'usblink_status'),
+    'TL_USB_MODE': (0xa05aa8, 'usb_mode'),
     'BACKLIGHT_STATUS':   (0x97cae4, 'backlight_status'), # byte: 0 off, 1 lit (awake_screen)
     'PDEQ_SHOWLIST':      (0xa045d8, 'pdeq_showlist'),   # deque_t * of the loaded list
     'PDEQ_TOOLS_TMP':     (0xa03964, 'tools_pdeq_directory'),   # deque_t * the stock song row callback fills (toolsQueryDbTable clears it first; loadLocalClassList assigns it to the show list, then clears it)

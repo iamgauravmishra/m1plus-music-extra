@@ -14,7 +14,10 @@
   [Payload](payload.md) defines the hook sites and fallbacks. Do not add global paint or
   main-loop work outside that scope. The RGB lamp uses the existing stock player-status callback
   and returns the stock play-status value unchanged. While playing, it reads track metadata and
-  the volume global; it adds no timer, worker or network request.
+  the volume global. The requested lighting effects use one playback-owned 50 ms
+  animation timer, with bounded LED-driver writes and a three-second status-refresh
+  watchdog. It stops on disable, stop, kill switch, expired pause fade or stale playback
+  status. The stock entry point and playback-status return value remain the same.
 - **Boot-reachable hooks are a paved path.** A new pinned prologue or call-site hook on a stock
   function that also runs at boot (such as `select_timezone` from `config_init`) needs no
   separate approval when it falls back to stock on the kill switch, invalid input or any error,
@@ -55,8 +58,10 @@
 - **Preserve update boundaries.** Only kernel and rootfs are packaged. Never write bootloader
   or recovery kernel. The rebuilt rootfs must not exceed stock size.
 
-The radio engine's 500 ms timer is the one timer that is not a page's: it lives from a station's start (a tap) to its stop, error
+The radio engine's 500 ms timer is playback-owned: it lives from a station's start (a tap) to its stop, error
 or hand-over, holds standby and the DAC timer, and ends itself ([radio](radio.md)).
 
 Normal windows are 450 px below the status bar; fullscreen windows are 480 px. Feature timers,
-workers and paint events must remain owned by their page and follow its lifetime.
+workers and paint events follow their owning page or the documented playback lifetime.
+The RGB effect timer is the other playback-owned timer. It reads no audio samples,
+queries no library and resets no standby or screen timeout.

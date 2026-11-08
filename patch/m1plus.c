@@ -71,7 +71,10 @@ enum {
     ACT_REGIONSET = 56,
     ACT_PEQ = 57,
     ACT_SUBSONIC = 77,
-    ACT_SAMPLERGB = 78
+    ACT_SAMPLERGB = 78,
+    ACT_RGBWARNING = 79,
+    ACT_RGBEFFECT = 80,
+    ACT_RGBTHEME = 81
 };
 
 extern void shot_start(void); /* patch/shot.c: the Screenshot row: confirm, 5 s countdown, capture; or cancel */
@@ -340,7 +343,8 @@ static void pick_choose(const struct pod_row *row);
 
 static int is_pick(const struct pod_row *row) { /* the pickers' check rows */
     return row->action == ACT_THEMESET || row->action == ACT_RECSET || row->action == ACT_VTHSET ||
-           row->action == ACT_BGSET || row->action == ACT_ACCENTSET || row->action == ACT_REGIONSET;
+           row->action == ACT_BGSET || row->action == ACT_ACCENTSET || row->action == ACT_REGIONSET ||
+           row->action == ACT_RGBEFFECT || row->action == ACT_RGBTHEME;
 }
 
 static int on_row(void *ctx, void *e) {
@@ -430,7 +434,7 @@ struct swctx {
     int action;
     void *img;
 };
-static struct swctx sw_slot[9] __attribute__((section(".scratch")));
+static struct swctx sw_slot[10] __attribute__((section(".scratch")));
 
 static void switch_show(void *img, int on) {
     if (img) image_base_set_image(img, on ? "sset_on" : "sset_off");
@@ -451,15 +455,16 @@ static void regen_show(void) {
 }
 
 static int switch_state(int action) {
-    return action == ACT_STARTUP     ? home_start()
-           : action == ACT_SHELF     ? recent_setting()
-           : action == ACT_DAILY     ? dailymix_setting()
-           : action == ACT_KB_EN     ? 1 /* English: always on */
-           : action == ACT_KB_ZH     ? kb_zh_setting()
-           : action == ACT_PCSEARCH  ? pcsearch_setting()
-           : action == ACT_BATTPCT   ? battpct_setting()
-           : action == ACT_SAMPLERGB ? formatlamp_enabled()
-                                     : coverflow_landscape();
+    return action == ACT_STARTUP      ? home_start()
+           : action == ACT_SHELF      ? recent_setting()
+           : action == ACT_DAILY      ? dailymix_setting()
+           : action == ACT_KB_EN      ? 1 /* English: always on */
+           : action == ACT_KB_ZH      ? kb_zh_setting()
+           : action == ACT_PCSEARCH   ? pcsearch_setting()
+           : action == ACT_BATTPCT    ? battpct_setting()
+           : action == ACT_SAMPLERGB  ? formatlamp_enabled()
+           : action == ACT_RGBWARNING ? formatlamp_warning()
+                                      : coverflow_landscape();
 }
 
 static int on_switch(void *ctx, void *e) {
@@ -467,14 +472,15 @@ static int on_switch(void *ctx, void *e) {
     int on;
     (void)e;
     if (!s) return RET_OK;
-    on = s->action == ACT_STARTUP     ? home_toggle()
-         : s->action == ACT_SHELF     ? recent_toggle()
-         : s->action == ACT_DAILY     ? dailymix_toggle()
-         : s->action == ACT_KB_ZH     ? kb_zh_toggle()
-         : s->action == ACT_PCSEARCH  ? pcsearch_toggle()
-         : s->action == ACT_BATTPCT   ? battpct_toggle()
-         : s->action == ACT_SAMPLERGB ? formatlamp_set_enabled(!formatlamp_enabled())
-                                      : coverflow_landscape_toggle(); /* -1: not saved, unchanged */
+    on = s->action == ACT_STARTUP      ? home_toggle()
+         : s->action == ACT_SHELF      ? recent_toggle()
+         : s->action == ACT_DAILY      ? dailymix_toggle()
+         : s->action == ACT_KB_ZH      ? kb_zh_toggle()
+         : s->action == ACT_PCSEARCH   ? pcsearch_toggle()
+         : s->action == ACT_BATTPCT    ? battpct_toggle()
+         : s->action == ACT_SAMPLERGB  ? formatlamp_set_enabled(!formatlamp_enabled())
+         : s->action == ACT_RGBWARNING ? formatlamp_set_warning(!formatlamp_warning())
+                                       : coverflow_landscape_toggle(); /* -1: not saved, unchanged */
     if (on >= 0) switch_show(s->img, on);
     if (s->action == ACT_DAILY) regen_show();
     return RET_OK;
@@ -483,15 +489,16 @@ static int on_switch(void *ctx, void *e) {
 static void bind_switch(void *win, unsigned i, const struct pod_row *row) {
     char name[24];
     void *r = widget_lookup(win, row->name, 1);
-    int k = row->action == ACT_LANDSCAPE   ? 1
-            : row->action == ACT_SHELF     ? 2
-            : row->action == ACT_DAILY     ? 3
-            : row->action == ACT_KB_EN     ? 4
-            : row->action == ACT_KB_ZH     ? 5
-            : row->action == ACT_PCSEARCH  ? 6
-            : row->action == ACT_BATTPCT   ? 7
-            : row->action == ACT_SAMPLERGB ? 8
-                                           : 0;
+    int k = row->action == ACT_LANDSCAPE    ? 1
+            : row->action == ACT_SHELF      ? 2
+            : row->action == ACT_DAILY      ? 3
+            : row->action == ACT_KB_EN      ? 4
+            : row->action == ACT_KB_ZH      ? 5
+            : row->action == ACT_PCSEARCH   ? 6
+            : row->action == ACT_BATTPCT    ? 7
+            : row->action == ACT_SAMPLERGB  ? 8
+            : row->action == ACT_RGBWARNING ? 9
+                                            : 0;
     snprintf(name, sizeof name, "pod_switch%u", i);
     sw_slot[k].action = row->action;
     sw_slot[k].img = widget_lookup(win, name, 1);
@@ -621,6 +628,8 @@ static int row_value(const struct pod_row *row) {
 
 /* The chosen picker row: the cassette theme, the vinyl record or base, the background or the accent. */
 static int pick_chosen(const struct pod_row *row) {
+    if (row->action == ACT_RGBEFFECT) return row->arg == formatlamp_effect();
+    if (row->action == ACT_RGBTHEME) return row->arg == formatlamp_theme();
     return row->action == ACT_RECSET      ? row->arg == vinyl_record()
            : row->action == ACT_BGSET     ? row->arg == pal_bg_mode()
            : row->action == ACT_ACCENTSET ? row->arg == pal_accent_saved()
@@ -638,7 +647,8 @@ static void page_refresh(void *win, const struct pod_page *page) {
         int kind = row_value(row);
         if (row->action == ACT_STARTUP || row->action == ACT_LANDSCAPE || row->action == ACT_SHELF ||
             row->action == ACT_DAILY || row->action == ACT_KB_EN || row->action == ACT_KB_ZH ||
-            row->action == ACT_PCSEARCH || row->action == ACT_BATTPCT || row->action == ACT_SAMPLERGB) {
+            row->action == ACT_PCSEARCH || row->action == ACT_BATTPCT || row->action == ACT_SAMPLERGB ||
+            row->action == ACT_RGBWARNING) {
             snprintf(name, sizeof name, "pod_switch%d", i);
             switch_show(widget_lookup(win, name, 1), switch_state(row->action));
         } else if (row->action == ACT_CCLIST || row->action == ACT_SFOLD) {
@@ -700,7 +710,9 @@ static void pick_choose(const struct pod_row *row) {
     int i;
     for (i = 0; i < POD_PAGE_COUNT; i++)
         if (POD_PAGES[i].rows && row >= POD_PAGES[i].rows && row < POD_PAGES[i].rows + POD_PAGES[i].count) {
-            if ((row->action == ACT_RECSET      ? vinyl_record_set(row->arg)
+            if ((row->action == ACT_RGBEFFECT   ? formatlamp_set_effect(row->arg)
+                 : row->action == ACT_RGBTHEME  ? formatlamp_set_theme(row->arg)
+                 : row->action == ACT_RECSET    ? vinyl_record_set(row->arg)
                  : row->action == ACT_BGSET     ? pal_bg_set(row->arg)
                  : row->action == ACT_ACCENTSET ? pal_accent_set(row->arg)
                  : row->action == ACT_REGIONSET ? pcregion_set(row->arg)
@@ -750,7 +762,8 @@ static int open_page(int index, int as_home) {
         const struct pod_row *row = &page->rows[i];
         if (row->action == ACT_STARTUP || row->action == ACT_LANDSCAPE || row->action == ACT_SHELF ||
             row->action == ACT_DAILY || row->action == ACT_KB_EN || row->action == ACT_KB_ZH ||
-            row->action == ACT_PCSEARCH || row->action == ACT_BATTPCT || row->action == ACT_SAMPLERGB)
+            row->action == ACT_PCSEARCH || row->action == ACT_BATTPCT || row->action == ACT_SAMPLERGB ||
+            row->action == ACT_RGBWARNING)
             bind_switch(win, i, row), refresh = 1;
         else {
             if (row->action != ACT_INFO) pod_bind(win, row->name, on_row, row); /* an information row takes no tap */

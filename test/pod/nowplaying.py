@@ -286,7 +286,7 @@ def run(ctx):
     from awtk_text import Ttf, StbText
     stock_en = {'label_info': 'FLAC|44.1kHz|16bit|950kbps', 'label_album': 'Album:Kid A', 'label_genre': 'Genres:Rock',
                 'label_year': 'Era:1999', 'label_size': 'File Size:35.92MB', 'label_location': 'Location:SD:/Music/Kid A'}
-    want_en = {'label_info': 'FLAC | 44.1 kHz | 16-bit | 950 kbps', 'label_album': 'Album: Kid A', 'label_genre': 'Genre: Rock',
+    want_en = {'label_info': 'FLAC | 44.1 kHz | 16bit | 950 kbps', 'label_album': 'Album: Kid A', 'label_genre': 'Genre: Rock',
                'label_year': 'Year: 1999', 'label_size': 'File Size: 35.92 MB', 'label_location': 'Location: SD:/Music/Kid A'}
     def info(stock, lang=None, **kw):
         m = NowMachine(); m.page(); m.src(0); m.pt = (30, 200, 1); m.set_language(lang) if lang else None
@@ -308,9 +308,9 @@ def run(ctx):
                               'Album: Already': 'Album: Already', 'Album:  two spaces': 'Album: two spaces'},
              'label_size': {'File Size:0.00MB': 'File Size: 0.00 MB', 'File Size: 7.10 MB': 'File Size: 7.10 MB'},
              'label_year': {'Era:Unknown': 'Year: Unknown', 'Era:0': 'Year: 0'},
-             'label_info': {'MP3|48kHz|16bit|320kbps': 'MP3 | 48 kHz | 16-bit | 320 kbps',
-                            'DSD256|11.3kHz|1bit|11289kbps': 'DSD256|11.3 kHz|1-bit|11289 kbps',
-                            'FLAC|352.8kHz|32bit|22579kbps': 'FLAC|352.8 kHz|32-bit|22579 kbps',
+             'label_info': {'MP3|48kHz|16bit|320kbps': 'MP3 | 48 kHz | 16bit | 320 kbps',
+                            'DSD256|11.3kHz|1bit|11289kbps': 'DSD256|11.3 kHz|1bit|11289 kbps',
+                            'FLAC|352.8kHz|32bit|22579kbps': 'FLAC|352.8 kHz|32bit|22579 kbps',
                             'FLAC | 44.1 kHz | 16-bit | 950 kbps': 'FLAC | 44.1 kHz | 16-bit | 950 kbps', 'FLAC': 'FLAC'}}
     bad = []
     for lbl, table in cases.items():

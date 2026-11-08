@@ -318,7 +318,7 @@ static void np_time(void) {
  * while its "changed" flags are set; the page timer calls it every tick but it fills only then): "%s:%s" for album,
  * genre, year, location, "%s:%.2fMB" for the size, "%s|%.1fkHz|%dbit|%dkbps" (the quality line, label_info), the label
  * and the "Unknown" of a missing value in the app's language (getFormatString: player_unknown, player_location,
- * player_filesize ...). Each line is rewritten as "Label: value" with spaced units ("35.92 MB", "16-bit", "950 kbps",
+ * player_filesize ...). Each line is rewritten as "Label: value" with spaced units ("35.92 MB", "16bit", "950 kbps",
  * "44.1 kHz"); the Genre and Year labels are our own keys (stock's "Genres" and "Era" read poorly or wrong in
  * several languages); everything else keeps the stock label and value text, so the language is the stock one.
  * np.done remembers the hash of what each label held after our last look, so a line is rewritten only when stock has
@@ -329,7 +329,7 @@ static const char *const np_info_names[NP_INFO_N] = {"label_info", "label_album"
 typedef struct {
     char *p, *end;
 } np_out;
-#define NP_UNIT_QUALITY 1 /* kHz, kbps and bit after a digit */
+#define NP_UNIT_QUALITY 1 /* kHz and kbps after a digit; bit keeps stock's spelling */
 #define NP_UNIT_SIZE 2 /* MB after a digit */
 
 static void np_put(np_out *o, char c) {
@@ -364,8 +364,6 @@ static void np_value(const char *v, np_out *o, int units, int spaced) {
             np_puts(o, " kHz"), p += 2;
         else if (digit && (units & NP_UNIT_QUALITY) && np_starts(p, "kbps"))
             np_puts(o, " kbps"), p += 3;
-        else if (digit && (units & NP_UNIT_QUALITY) && np_starts(p, "bit"))
-            np_puts(o, "-bit"), p += 2;
         else if (digit && (units & NP_UNIT_SIZE) && np_starts(p, "MB"))
             np_puts(o, " MB"), p += 1;
         else

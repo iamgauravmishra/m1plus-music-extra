@@ -58,6 +58,9 @@ ACT_PODCASTS = 23   # open the Podcasts page: the shows in /mnt/mmc/Podcasts and
 ACT_RADIO = 50    # open the Radio page: Stations, Recently Played, Radio Browser (the directory's top stations, countries and genres, a station's search) (patch/radiopage.c radio_open)
 ACT_SUBSONIC = 77 # Navidrome/Subsonic remote library and playback (patch/subsonic.c); 51–76 belong to upstream
 ACT_SAMPLERGB = 78  # switch row: Sample Rate RGB indicator on/off (patch/tracklamp.c)
+ACT_RGBWARNING = 79
+ACT_RGBEFFECT = 80
+ACT_RGBTHEME = 81
 ACT_SEARCH = 35   # open the library search page (patch/search.c search_open; the stock search_page where ours will not open), the Search item of the menu and Extras
 ACT_KB_EN = 27  # switch row (Settings > Keyboards): English, always on and not switchable (the row's switch is shown on and the row is dimmed)
 ACT_KB_ZH = 28  # switch row (Settings > Keyboards): Chinese (Pinyin), off by default; on gives the on-screen keyboard a language key and the pinyin layer (patch/keyboard.c kb_zh_toggle)
@@ -108,9 +111,11 @@ ACT_REGIONSET = 56 # picker row (Podcast Region): choose Automatic (arg 0) or a 
 _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
 assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
 SWITCH_ACTIONS = (ACT_STARTUP, ACT_LANDSCAPE, ACT_SHELF, ACT_DAILY, ACT_KB_EN, ACT_KB_ZH, ACT_PCSEARCH, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_SAMPLERGB)
+SWITCH_ACTIONS += (ACT_RGBWARNING,)
 NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
 VALUE_ACTIONS = (ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
 CHECK_ACTIONS = (ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_REGIONSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
+CHECK_ACTIONS += (ACT_RGBEFFECT, ACT_RGBTHEME)
 ACTION_ACTIONS = NO_CHEVRON_ACTIONS + (ACT_SHOT, ACT_REBUILD, ACT_CLEARCACHE, ACT_CLEARDUR, ACT_SFDELALL, ACT_RESETALL, ACT_GRID)   # rows that act in place on a settings page: no chevron (Update Library, an ACT_HOME row, is one too: row_kind)
 VALUE_INIT = {ACT_CTHEME: 'Normal', ACT_VREC: 'Black', ACT_VTHEME: 'Graphite', ACT_BG: 'Black', ACT_ACCENT: 'Neutral', ACT_REGION: 'Automatic'}   # what the asset's value label says before the payload sets it
 # The stock pages ACT_STOCK opens: (the name navigator_to takes = ui/<name>.bin, the value the row shows at the right: the payload reads the stock state, patch/m1plus.c VK_*, or None).
@@ -365,7 +370,7 @@ SETTINGS_PAGE = Page('m1plus_settings', 'm1plus_settings_page', 'Settings', layo
     Row('All Playback Settings', ACT_HOME, HOME_PLAYSET),
     Hdr('System'),
     Row('Display', ACT_STOCK, STOCK_DISPLAY),
-    Row('Sample Rate RGB', ACT_SAMPLERGB),
+    Row('Sample Rate RGB', ACT_PAGE, 60),
     Row('Appearance', ACT_PAGE, APPEARANCE_PAGE_INDEX),
     Row('Keyboards', ACT_PAGE, KEYBOARDS_PAGE_INDEX),
     Row('About', ACT_PAGE, ABOUT_PAGE_INDEX),
@@ -784,6 +789,32 @@ PAGES = [MENU, COVER, ARTISTS, SHUFFLE_PAGE, SETTINGS_PAGE, EXTRAS_PAGE, ALBUMS,
          EXTRASCFG_PAGE, DEVELOPER_PAGE, IPOD, PODCASTS, TAPE, NPSET_PAGE, KEYBOARD, KEYBOARDS_PAGE, THEME_PAGE, ABOUT_PAGE, SEARCH, ALBUM_PAGE, VINYL, FOLDERS, QUEUE_PAGE,
          RECORD_PAGE, VINYL_WHITE, VTHEME_PAGE, ONLINEART, CACHE_PAGE, COVLIST, FILES_PAGE, UPDATE, RELNOTES, BG_PAGE, ACCENT_PAGE, APPEARANCE_PAGE, PULLDOWN_PAGE, RADIO, RADIONP, RADIOINFO, SONGINFO, REGION_PAGE, WIFI_PAGE, WIFIINFO_PAGE, WIFIPASS_PAGE, WIFIOTHER_PAGE, WIFISEC_PAGE,
          PEQ_PAGE, PEQP_PAGE, PEQLIB_PAGE, TENBAND_PAGE, TENCURVE_PAGE, TENPREAMP_PAGE, AUTOEQ_PAGE, PEQBAND_PAGE, SUBSONIC_PAGE]
+RGB_PAGE = Page('m1plus_rgb', 'm1plus_rgb_page', 'Sample Rate RGB', layout=[
+    Row('Sample Rate RGB', ACT_SAMPLERGB), Row('Volume Warning', ACT_RGBWARNING),
+    GAP, Row('Playback Effect', ACT_PAGE, 61), Row('Colour Theme', ACT_PAGE, 62)])
+RGB_EFFECT_PAGE = Page('m1plus_rgbeffect', 'm1plus_rgbeffect_page', 'Playback Effect', layout=[
+    Hdr('Sample-rate colours'),
+    Row('Stable', ACT_RGBEFFECT, 0),
+    Row('Breathing', ACT_RGBEFFECT, 1),
+    Row('Strobe', ACT_RGBEFFECT, 4),
+    Row('Flash / Pulse', ACT_RGBEFFECT, 5),
+    Row('Heartbeat', ACT_RGBEFFECT, 12),
+    Row('Lighthouse Sweep', ACT_RGBEFFECT, 13),
+    Hdr('Independent colours'),
+    Row('Candle / Fire', ACT_RGBEFFECT, 2),
+    Row('Color Wave', ACT_RGBEFFECT, 3),
+    Row('Harmonic Interference', ACT_RGBEFFECT, 6),
+    Row('Golden Ratio Walk', ACT_RGBEFFECT, 7),
+    Row('Mosaic Shift', ACT_RGBEFFECT, 8),
+    Row('Forest Canopy', ACT_RGBEFFECT, 9),
+    Row('Space Nebula', ACT_RGBEFFECT, 10),
+    Row('Ember Cool-Down', ACT_RGBEFFECT, 11),
+    Row('Focus Fade', ACT_RGBEFFECT, 14)])
+RGB_THEME_PAGE = Page('m1plus_rgbtheme', 'm1plus_rgbtheme_page', 'Colour Theme', layout=[
+    Row(name, ACT_RGBTHEME, i) for i, name in enumerate(('Original Mixed', 'Ember to Gold', 'Arctic', 'Aurora', 'Pastel',
+                                                     'Cyberpunk', 'Deep Canopy', 'Sunset Horizon', 'Deep Space', 'Monochrome Ice'))])
+assert len(PAGES) == 60
+PAGES.extend((RGB_PAGE, RGB_EFFECT_PAGE, RGB_THEME_PAGE))
 SUBSONIC_PAGE_INDEX = PAGES.index(SUBSONIC_PAGE)
 assert PAGES[KEYBOARDS_PAGE_INDEX] is KEYBOARDS_PAGE
 assert PAGES[NPSET_PAGE_INDEX] is NPSET_PAGE

@@ -38,6 +38,7 @@ SAME_AS_ENGLISH |= {'Enhanced Open', 'WEP', 'WPA/WPA2', 'WPA2/WPA3', 'WPA3', 'En
 SAME_AS_ENGLISH |= {'Password'}    # the password page's label: Password in Italian
 SAME_AS_ENGLISH |= {'Name'}    # the Other Network page's label: Name in German
 SAME_AS_ENGLISH |= {'Codec', 'Bitrate', 'Source'}    # Station Info: Codec in French, German and Italian, Bitrate in German and Italian, Source in French
+SAME_AS_ENGLISH |= {'Volume Warning', 'Playback Effect', 'Colour Theme', 'Stable', 'Breathing', 'Candle / Fire', 'Color Wave', 'Strobe', 'Flash / Pulse', 'Original Mixed', 'Ember to Gold', 'Arctic', 'Aurora', 'Pastel', 'Sample-rate colours', 'Independent colours'}
 
 SAME_AS_ENGLISH |= {'%d dB', 'Pop', 'Rock', 'Dance', 'Blues', 'Jazz'}    # the 10-Band EQ: the unit; the genre names that most languages write as English
 
@@ -54,6 +55,9 @@ def call_args(src, name):
 
 
 def run(ctx):
+    SAME_AS_ENGLISH.update({'Cyberpunk', 'Deep Canopy', 'Sunset Horizon', 'Deep Space', 'Monochrome Ice'})
+    SAME_AS_ENGLISH.update({'Heartbeat', 'Lighthouse Sweep', 'Harmonic Interference', 'Golden Ratio Walk',
+                           'Mosaic Shift', 'Forest Canopy', 'Space Nebula', 'Ember Cool-Down', 'Focus Fade'})
     expect = ctx.expect
     stock_raw = os.path.join(paths.find_stock(paths.ZIP), RAW)
     tables_dir, stock_dir = os.path.join(WORK, RAW, 'strings'), os.path.join(stock_raw, 'strings')

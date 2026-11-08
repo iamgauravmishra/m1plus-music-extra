@@ -868,10 +868,10 @@ def accent_picker_tests(ctx):
            'the picker: Neutral and the six accents in the saved order, titled Accent, a check each')
     rgb_i = next(i for i, r in enumerate(V.rows) if r.label == 'Sample Rate RGB')
     expect(V.rows[row_i].arg == P.APPEARANCE_PAGE_INDEX and V.rows[row_i].action == P.ACT_PAGE and P.row_kind(V.rows[row_i]) == 'link' and [r.label for r in V.rows[row_i - 2:row_i + 2]] == ['Display', 'Sample Rate RGB', 'Appearance', 'Keyboards']
-           and V.rows[rgb_i].action == P.ACT_SAMPLERGB and P.row_kind(V.rows[rgb_i]) == 'switch'
+           and V.rows[rgb_i].action == P.ACT_PAGE and P.row_kind(V.rows[rgb_i]) == 'link'
            and 'Light Mode' not in [r.label for r in V.rows] and 'Accent' not in [r.label for r in V.rows], 'Settings > System: Sample Rate RGB switch, then the Appearance link between Display and Keyboards; the Light row stays hidden')
     expect([(r.label, r.action, r.arg) for r in W.rows][1:2] == [('Accent', P.ACT_ACCENT, P.ACCENT_PAGE_INDEX)] and P.row_kind(W.rows[1]) == 'value' and W.title == 'Appearance' and W.key == 'm1plus_appearance'
-           and P.PAGES[P.APPEARANCE_PAGE_INDEX] is W and P.APPEARANCE_PAGE_INDEX == 39 and P.PAGES[P.PULLDOWN_PAGE_INDEX + 1:] == [P.RADIO, P.RADIONP, P.RADIOINFO, P.SONGINFO, P.REGION_PAGE, P.WIFI_PAGE, P.WIFIINFO_PAGE, P.WIFIPASS_PAGE, P.WIFIOTHER_PAGE, P.WIFISEC_PAGE, P.PEQ_PAGE, P.PEQP_PAGE, P.PEQLIB_PAGE, P.TENBAND_PAGE, P.TENCURVE_PAGE, P.TENPREAMP_PAGE, P.AUTOEQ_PAGE, P.PEQBAND_PAGE, P.SUBSONIC_PAGE], 'the Appearance page and the upstream Radio, Wi-Fi and EQ pages plus Navidrome at the end of the page table')
+           and P.PAGES[P.APPEARANCE_PAGE_INDEX] is W and P.APPEARANCE_PAGE_INDEX == 39 and P.PAGES[P.PULLDOWN_PAGE_INDEX + 1:] == [P.RADIO, P.RADIONP, P.RADIOINFO, P.SONGINFO, P.REGION_PAGE, P.WIFI_PAGE, P.WIFIINFO_PAGE, P.WIFIPASS_PAGE, P.WIFIOTHER_PAGE, P.WIFISEC_PAGE, P.PEQ_PAGE, P.PEQP_PAGE, P.PEQLIB_PAGE, P.TENBAND_PAGE, P.TENCURVE_PAGE, P.TENPREAMP_PAGE, P.AUTOEQ_PAGE, P.PEQBAND_PAGE, P.SUBSONIC_PAGE, P.RGB_PAGE, P.RGB_EFFECT_PAGE, P.RGB_THEME_PAGE], 'the existing page indices stay fixed with three RGB settings pages appended')
 
     def open_pick(data=None):
         m = LM(acc=data)

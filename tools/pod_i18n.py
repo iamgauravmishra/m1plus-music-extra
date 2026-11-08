@@ -1343,6 +1343,16 @@ import pod_pages
 BRANDS = ('M1+ Music', 'Tidal', 'Pod') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.SLIDER_TEXTS + ('Q',)   # shown as they are, no key (the Settings Files labels are file names)
 
 
+for _rgb_label in ('Volume Warning', 'Playback Effect', 'Colour Theme', 'Stable', 'Breathing', 'Candle / Fire',
+                   'Color Wave', 'Strobe', 'Flash / Pulse', 'Original Mixed', 'Ember to Gold', 'Arctic', 'Aurora', 'Pastel',
+                   'Sample-rate colours', 'Independent colours', 'Heartbeat', 'Lighthouse Sweep',
+                   'Harmonic Interference', 'Golden Ratio Walk', 'Mosaic Shift', 'Forest Canopy',
+                   'Space Nebula', 'Ember Cool-Down', 'Focus Fade', 'Cyberpunk', 'Deep Canopy', 'Sunset Horizon',
+                   'Deep Space', 'Monochrome Ice'):
+    TEXT.setdefault(_rgb_label, {locale: _rgb_label for locale in LOCALES})
+KEYS = sorted(TEXT)
+
+
 def key_for(english):
     """The tr_text key of an English text we show: itself (our keys), the stock key whose en_US text it is, or None
     for a brand name, which stays a plain text."""

@@ -89,7 +89,8 @@ Missing time widgets disable that portion without disabling tint.
 
 The page tick reads six stock info labels and rewrites changed, complete strings only.
 It spaces colons and units, translates Genre/Year, and spaces quality separators when the
-result fits. Failed reads, truncation or output overflow leave stock text.
+result fits. Bit depth retains stock's `24bit` spelling so stock refreshes and the
+formatter do not alternate the hyphen. Failed reads, truncation or output overflow leave stock text.
 Stock text can appear for up to one 500 ms tick after a track change.
 
 ## Pins, safety and validation
