@@ -109,6 +109,7 @@ static struct {
     int last, acc; /* the last angle (sixteenths of a degree) and the unspent turn */
     int turned, far; /* a step was made / the finger travelled IP_TAP_PX or more */
     int menu_zone, long_done; /* the touch began on the MENU sector; a long press already popped to the main menu */
+    int seek_dir, seek_done; /* horizontal ring hold: -1 previous, +1 next, then scrubbed instead of skipped */
     unsigned down_t; /* the time of that touch (ms) */
     int dir, rev; /* the committed turn direction (+1 / -1, 0 none) and the reverse travel since (sixteenths) */
     int speed, fast; /* smoothed angular speed (sixteenths a second); whether it has been above IP_FAST since fast_t0 */
@@ -1062,6 +1063,8 @@ static unsigned ip_want_ms(void) {
     if (ip.fg && !m1_screen_lit())
         return POD_DARK_MS; /* the screen is off: no visual work (the idle-power rule of the other pages) */
     if (ip.fg && m1_is_top(ip.win) && ip_render_active()) return IPCF_FRAME_MS;
+    if (ip.fg && ip.touch == R_RING && ip.seek_dir && !ip.seek_done && !ip.turned && !ip.far) return IP_SEEK_MS;
+    if (ip.fg && ip.seek_done) return IP_SEEK_MS;
     if (ip.fg && ip.touch == R_RING && ip.menu_zone && !ip.long_done && ip.depth > 0)
         return IP_DRIFT_MS; /* watching for the long press of MENU */
     if (ip.fg && m1_is_top(ip.win) && ip_rows_more()) return IPCF_FRAME_MS;
@@ -1969,6 +1972,21 @@ static void ip_local(void *e, int *x, int *y) {
 static void ip_release(void) {
     if (ip.touch != R_NONE) widget_ungrab(ip.win, ip.wheel);
     ip.touch = R_NONE;
+    ip.seek_dir = ip.seek_done = 0;
+}
+
+/* This is the stock Now Playing seek path. It changes only the player position
+ * and leaves the codec, decoder and DAC configuration untouched. */
+static void ip_seek_step(int dir) {
+    int pos = 0, len = 0, target;
+    /* seek_time resumes a paused player. A Pod hold must never change paused into
+     * playing, so scrub only an actively playing track. */
+    if (!dir || mclGetPlayStatus() != 2 || !get_playtimeandlength(&pos, &len) || len <= 0) return;
+    target = pos + dir * IP_SEEK_STEP;
+    if (target < 0) target = 0;
+    if (target > len) target = len;
+    seek_time(target);
+    if (ip_look()) ip_redraw();
 }
 
 /* Rows a step for a list of n rows at tier idx (0 .. any: past the last tier is the last tier). A list of IP_LONG rows or fewer is always 1. */
@@ -2043,6 +2061,7 @@ static int ip_on_wheel(void *ctx, void *e) {
         ip.last = ip_angle(x, y), ip.turned = ip.far = 0, ip.lt = (unsigned)I(e, 8);
         ip.down_t = (unsigned)I(e, 8), ip.long_done = 0;
         ip.menu_zone = ip.touch == R_RING && y < 0 && -y > (x < 0 ? -x : x);
+        ip.seek_dir = ip.touch == R_RING && !ip.menu_zone && (x < 0 ? -x : x) > (y < 0 ? -y : y) ? (x > 0 ? 1 : -1) : 0;
         ip_wheel_reset();
         widget_grab(ip.win, ip.wheel);
         ip_retime();
@@ -2054,12 +2073,14 @@ static int ip_on_wheel(void *ctx, void *e) {
         if (ip.touch == R_RING && !ip.long_done) ip_turn_move(x, y, (unsigned)I(e, 8));
         ip.lx = x, ip.ly = y;
     } else if (type == EVT_POINTER_UP && ip.touch != R_NONE) {
-        int touch = ip.touch, turned = ip.turned, far = ip.far, sx = ip.sx, sy = ip.sy, was_long = ip.long_done;
+        int touch = ip.touch, turned = ip.turned, far = ip.far, sx = ip.sx, sy = ip.sy, was_long = ip.long_done,
+            was_seek = ip.seek_done, seek_dir = ip.seek_dir;
         unsigned held = (unsigned)I(e, 8) - ip.down_t;
         ip_local(e, &x, &y);
         if ((x - sx) * (x - sx) + (y - sy) * (y - sy) >= IP_TAP_PX * IP_TAP_PX) far = 1;
+        if (!was_seek && !turned && !far && seek_dir && held >= IP_LONG_MS) ip_seek_step(seek_dir), was_seek = 1;
         ip_release();
-        if (was_long) {
+        if (was_long || was_seek) {
             ip_retime();
             return RET_OK;
         }
@@ -2101,6 +2122,12 @@ static int ip_tick(const void *timer) {
         ip.long_done = 1; /* MENU held: back to the main menu */
         ip_pop_root();
     }
+    if (ip.touch == R_RING && ip.seek_dir && !ip.seek_done && !ip.turned && !ip.far &&
+        time_now_ms() - ip.down_t >= IP_LONG_MS) {
+        ip.seek_done = 1;
+        ip_seek_step(ip.seek_dir);
+    } else if (ip.seek_done && ip.touch == R_RING && !ip.turned && !ip.far)
+        ip_seek_step(ip.seek_dir);
     if (!m1_screen_lit()) { /* the screen is off: no pan, no cover work, no repaint (the idle-power rule); the next lit tick looks again */
         ip_pane_xfer_stop();
         ip_retime();

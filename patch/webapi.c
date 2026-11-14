@@ -699,6 +699,21 @@ static void need_writable(const char *abs) {
     if (in_m1plus(abs)) die(403, ".m1plus is read-only");
 }
 
+/* Reject the protected path before resolution too.  A differently cased spelling
+ * has no directory entry on a case-sensitive card, but it must not change a
+ * forbidden write into a misleading 404 response. */
+static void need_writable_request(const char *path) {
+    int i;
+    static const char name[] = "/.m1plus";
+    if (!path) return;
+    for (i = 0; name[i]; i++) {
+        char c = path[i];
+        if (c >= 'A' && c <= 'Z') c += 32;
+        if (c != name[i]) return;
+    }
+    if (!path[i] || path[i] == '/') die(403, ".m1plus is read-only");
+}
+
 static int pjoin(char *dst, int n, const char *name) {
     int l = (int)strlen(name);
     if (n + 1 + l >= PMAX) return -1;
@@ -1140,6 +1155,7 @@ static void op_mkdir(void) {
     if (!name) die(400, "no name");
     check_card_name(name);
     if (pjoin(dp, dl, name) < 0) die(400, "path too long");
+    need_writable(dp);
     struct fst st;
     if (os_lstat(dp, &st) == 0) die(409, "already exists");
     int r = os_mkdir(dp);
@@ -1495,6 +1511,10 @@ static int app(char **env) {
     }
     const char *hv = param("hidden"); /* query or form body */
     show_hidden = hv && !strcmp(hv, "1");
+    if (mutating) {
+        need_writable_request(param("path"));
+        if (!strcmp(op, "move")) need_writable_request(param("to"));
+    }
     if (!strcmp(op, "list"))
         op_list();
     else if (!strcmp(op, "df"))

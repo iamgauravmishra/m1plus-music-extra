@@ -804,26 +804,24 @@ static int al_on_destroy(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The rail of the list mode: shown with sections (and the Index Rail switch on), hidden in the grid. */
+/* The rail follows the title sections in either view. In the two-column grid the
+ * generic section geometry uses half a tile per item and section starts are moved
+ * to their containing row, so its stock rail jump lands on the first visible tile. */
 static void al_rail(void) {
     if (!al.az_ok) return;
-    if (al.list)
-        az_rail_fit(&al.az, GRID_VIEW_H);
-    else {
-        m1_show(al.az.rail, 0);
-        m1_show(al.az.bubble, 0);
-    }
+    az_rail_fit(&al.az, GRID_VIEW_H);
+    if (!al.az.grab) m1_show(al.az.bubble, 0);
 }
 
 static int al_on_rail(void *ctx, void *e) {
     (void)ctx;
-    if (al.view && al.list) az_rail_event(&al.az, e);
+    if (al.view) az_rail_event(&al.az, e);
     return RET_OK;
 }
 
 static int al_on_rail_paint(void *ctx, void *e) {
     (void)ctx;
-    if (al.view && al.list) az_rail_paint(&al.az, e);
+    if (al.view) az_rail_paint(&al.az, e);
     return RET_OK;
 }
 
@@ -844,6 +842,11 @@ static void al_sections(void) {
     }
     az_sections(&al.az, rank, 1);
     free(rank);
+    if (!al.list) {
+        /* A grid scrolls whole two-column rows. The rail never adds headers in this
+         * mode, but its section target is the row that contains the first album. */
+        for (i = 0; i < (unsigned)al.az.nsec; ++i) al.az.sec_start[i] &= ~(GRID_COLS - 1);
+    }
     if (al.rev) /* the letters of the mirrored ranks: rank 0 is Z, 25 is A, 26 is "#" */
         az_flip_letters(&al.az);
 }
@@ -864,7 +867,14 @@ static void al_shape(int list) { grid_shape(&al.g, list ? LIST_ART : GRID_COVER,
 /* The content view as high as the mode's content, and the scroll_view told the same (the list_view layouter sums it again at the next layout). */
 static void al_size(void) {
     int h;
-    al.az.top = al_top();
+    al.az.top = al_top() + (al.list ? 0 : GRID_ROW_GAP);
+    al.az.row = al.list ? LIST_ROW_H : GRID_PITCH / GRID_COLS;
+    /* Grid titles retain their clean tiles. The rail uses the same section table
+     * without section headers, so a jump maps directly to a grid row. */
+    if (al.list)
+        az_prefs(&al.az);
+    else
+        al.az.hdr_h = 0;
     h = al_content();
     al.az.content = h;
     widget_resize(al.view, AL_W, h);
@@ -957,6 +967,7 @@ static void al_set_mode(int list) {
     grid_drop(&al.g); /* the tiles were made for the other shape */
     al_shape(list);
     if (al.g.tiles) grid_placeholder(&al.g);
+    al_sections(); /* list restores headers, grid uses header-free row targets */
     al_size();
     al_rail();
     max = al_max_scroll();

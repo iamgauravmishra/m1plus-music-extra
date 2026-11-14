@@ -41,6 +41,12 @@ SAME_AS_ENGLISH |= {'Photos'}    # the Cache page's Artist Photos count: Photos 
 SAME_AS_ENGLISH |= {'Codec', 'Bitrate', 'Source'}    # Station Info: Codec in French, German and Italian, Bitrate in German and Italian, Source in French
 
 SAME_AS_ENGLISH |= {'%d dB', 'Pop', 'Rock', 'Dance', 'Blues', 'Jazz'}    # the 10-Band EQ: the unit; the genre names that most languages write as English
+SAME_AS_ENGLISH |= {'Sample Rate RGB', 'Volume Warning', 'Playback Effect', 'Colour Theme', 'Stable', 'Breathing',
+                    'Candle / Fire', 'Color Wave', 'Strobe', 'Flash / Pulse', 'Heartbeat', 'Lighthouse Sweep',
+                    'Harmonic Interference', 'Golden Ratio Walk', 'Mosaic Shift', 'Forest Canopy', 'Space Nebula',
+                    'Ember Cool-Down', 'Focus Fade', 'Sample-rate colours', 'Independent colours', 'Original Mixed',
+                    'Ember to Gold', 'Arctic', 'Aurora', 'Pastel', 'Cyberpunk', 'Deep Canopy', 'Sunset Horizon',
+                    'Deep Space', 'Monochrome Ice'}
 
 
 def call_args(src, name):

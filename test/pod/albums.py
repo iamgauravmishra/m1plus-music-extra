@@ -2373,13 +2373,20 @@ def az_tests(ctx):
     m.calls = []; rail_touch(m, 'down', 3, len(AZ_SECS)); m.call(PSYMS['al_on_bg'], count=4000000)
     expect(any(c[0] == 'widget_ungrab' and c[2] == m.rail for c in m.calls) and vis(m, 'sg_bubble')[0] == 0, 'a window put in front releases the rail')
 
-    # 3. The grid has no rail and no headers; the View row brings them to the list and takes them away again, the rail with the Index Rail switch
+    # 3. The grid keeps its clean tiles and gains the same alphabet rail. Its
+    # section target is the grid row containing a letter's first album. View
+    # switching restores the list headers and preserves the rail preference.
     m = opened(rail=b'1\n', mode=b'1\n')
-    expect(vis(m, 'sg_rail') == (0, 0) and vis(m, 'sg_bubble')[0] == 0 and not heads_of(m), 'the grid: no rail, no bubble, no section letter')
+    expect(vis(m, 'sg_rail') == (1, 1) and vis(m, 'sg_bubble')[0] == 0 and not heads_of(m), 'the grid: alphabet rail, no bubble and no section header')
+    m.calls = []
+    rail_touch(m, 'down', 2, len(AZ_SECS))
+    want = min(TOP + RGAP + (AZ_SECS[2][0] & ~(COLS - 1)) // COLS * PITCH, content_h(m) - VIEW_H)
+    expect(('widget_set_prop_int', m.widgets['albums_scrollview'], 'yoffset', want) in m.calls, f'the grid rail jumps to B\'s containing row ({want})')
+    rail_touch(m, 'up', 2, len(AZ_SECS), 3100)
     view_switch(m, 40000000)
     expect(page_mode(m) == 1 and vis(m, 'sg_rail') == (1, 1) and content_h(m) == content and heads_of(m)[hdr_y(1)] == 'A', 'the list: the rail and the headers')
     view_switch(m, 40000000)
-    expect(page_mode(m) == 0 and vis(m, 'sg_rail') == (0, 0) and not heads_of(m) and content_h(m) == TOP + RGAP + ((n + COLS - 1) // COLS) * PITCH, 'back to the grid: the rail goes, the content is the grid\'s')
+    expect(page_mode(m) == 0 and vis(m, 'sg_rail') == (1, 1) and not heads_of(m) and content_h(m) == TOP + RGAP + ((n + COLS - 1) // COLS) * PITCH, 'back to the grid: the rail stays and the content is the grid\'s')
     m = opened(rail=b'0\n', mode=b'1\n')
     view_switch(m, 40000000)
     expect(vis(m, 'sg_rail') == (0, 0) and heads_of(m)[hdr_y(1)] == 'A', 'rail off: the list has its headers and still no rail')

@@ -170,6 +170,17 @@ def enter_tests(ctx):
            'a reflection under the centre cover, fading out into the white')
     expect(px(m, 160, 0) == px(m, 2, 0) == px(m, 160, FH - 1) == (255, 255, 255), 'white above the covers and below the reflection')
     expect(px(m, 0, MID) != (255, 255, 255) and px(m, 319, MID) != (255, 255, 255), 'as on the iPod, the side covers run to the screen edges')
+    # Dark Appearance recolours the Pod display and makes the cached Cover Flow
+    # frame re-render against the same background, without touching the stock
+    # full-screen Cover Flow page.
+    d = machine()
+    d.fs['/mnt/data/m1plus/pod-appearance'] = b'1\n'
+    d.call(PSYMS['ip_theme_load'])
+    d.call(PSYMS['ip_theme_apply'], a0=ip.WIN, a1=d.widgets['ipod_wheel_img'])
+    enter(d)
+    paint(d)
+    expect(d.fills[0][0] == 0xff181818 and px(d, 160, 0) == (24, 24, 24),
+           f'Dark Appearance carries into the Cover Flow screen and frame ({d.fills[0]}, {px(d, 160, 0)})')
     # empty library
     m = machine(0); enter(m)
     texts = [t for t, r in paint(m)[0] if r[1] >= BARH]

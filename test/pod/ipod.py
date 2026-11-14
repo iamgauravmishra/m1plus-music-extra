@@ -62,7 +62,7 @@ class IM(Machine):
         for off, v in ((0, WX), (4, WY), (8, WD), (0xc, WD), (0x44, win)): self.setword(wheel + off, v)
         self.images = {'ipod_placeholder': (24, 24, bytes((0x40, 0x40, 0x40, 255)) * 576)}
         for n in TRAPS: self.handlers[PSYMS[n]] = n
-        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'loadAlbumdetailList', 'get_playtimeandlength'):
+        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'loadAlbumdetailList', 'get_playtimeandlength', 'seek_time'):
             self.handlers[pod.FUNCTIONS[n][2]] = n
         self.stock_songlist = True
         self.sbtrack, self.sbcover = {}, {}   # server track REC_ID -> track id (sba_rec_track); REC_ID -> (sba_rec_cover's answer, the file's path) (patch/sbapi.c, tested in sbapi.py)
@@ -112,6 +112,10 @@ class IM(Machine):
         elif name == 'get_playtimeandlength':
             if self.pt: self.setword(a0, self.pt[0]); self.setword(a1, self.pt[1])
             ret = 1 if self.pt else 0
+        elif name == 'seek_time':
+            self.calls.append(('seek_time', a0)); self.cmds.append(('seek', a0))
+            if self.pt: self.pt = (a0, self.pt[1])
+            ret = 1
         elif name == 'loadAlbumdetailList':
             rec = a1
             album = self.read_cstr(self.word(rec + O['REC_ALBUM']))
@@ -507,6 +511,21 @@ def tap_tests(ctx):
     expect(m.cmds == [('next', 1080, 0)], f'next_quick_click gets the touch\'s own event (its time word is what stock compares) ({m.cmds})')
     x, y = m.polar(270, 85); m.tap(x, y)
     expect(m.cmds[-1] == ('prev', 1080, 0), 'previous is the same call')
+    # A held horizontal sector uses the stock seek path and suppresses the tap skip.
+    m = machine(); m.open(); m.timers = []; m.status, m.pt = 2, (40, 300)
+    x, y = m.polar(90, 85); m.ptr('down', x, y, 1000); m.clock = 1600
+    m.call(PSYMS['ip_tick'], a0=0, count=40000000); m.clock = 1800
+    m.call(PSYMS['ip_tick'], a0=0, count=40000000); m.ptr('up', x, y, 1800)
+    expect(m.cmds == [('seek', 42), ('seek', 44)] and not any(c[0] == 'next' for c in m.cmds),
+           f'holding Next seeks forward with the stock seek path, never skips ({m.cmds})')
+    m = machine(); m.open(); m.timers = []; m.status, m.pt = 2, (3, 300)
+    x, y = m.polar(270, 85); m.ptr('down', x, y, 1000); m.clock = 1600
+    m.call(PSYMS['ip_tick'], a0=0, count=40000000); m.ptr('up', x, y, 1600)
+    expect(m.cmds == [('seek', 1)] and not any(c[0] == 'prev' for c in m.cmds),
+           f'holding Previous seeks backward without crossing zero or skipping ({m.cmds})')
+    m = machine(); m.open(); m.timers = []; m.status, m.pt = 3, (40, 300)
+    x, y = m.polar(90, 85); m.ptr('down', x, y, 1000); m.ptr('up', x, y, 1600)
+    expect(not m.cmds and m.status == 3, 'a held key never resumes a paused track through stock seek_time')
     # outside the circle: the square's corners and the beyond-ring margin
     m = machine(); m.open(); m.timers = []
     for x, y in ((WX + 3, WY + 3), (WX + WD - 3, WY + 3), (WX + 3, WY + WD - 3), (WX + WD - 3, WY + WD - 3), (CX + 108, CY + 40)):
@@ -1469,10 +1488,10 @@ def appearance_tests(ctx):
     m.turn(0, 2 * STEP_DEG + 5); m.tap(CX, CY)
     expect(m.fs.get(path) == b'1\n' and m.call(PSYMS['ip_theme_dark']) == 1, 'Appearance saves Dark atomically')
     expect(m.props[(m.widgets['ipod_wheel_img'], 'image')] == 'ipod_wheel_dark', 'the existing insensitive wheel image switches to Dark')
-    expect(m.styles[(m.widgets['label_ip_row'], 'normal:text_color')] == 0xff000000, 'dark keeps the screen\'s black text: the screen stays white, as the black iPod\'s')
+    expect(m.styles[(m.widgets['label_ip_row'], 'normal:text_color')] == 0xfff4f4f4, 'dark changes the display text to its light-on-dark palette')
     expect(m.styles[(WIN, 'normal:bg_color')] == 0xff111111, 'only the case behind the wheel turns dark')
     _, fills, _ = m.paint()
-    expect(fills[0][0] == 0xffffffff and any(f[0] == 0xfffdfdfd for f in fills), 'the dark screen and the header are the light ones')
+    expect(fills[0][0] == 0xff181818 and any(f[0] == 0xff343434 for f in fills), 'the dark display and header use the same Pod palette')
     m.fire(EVT_DESTROY, WIN); m.open()
     expect(m.call(PSYMS['ip_theme_dark']) == 1, 'Dark persists across page destruction and reopen')
     m.fail.add(('rename', path))
