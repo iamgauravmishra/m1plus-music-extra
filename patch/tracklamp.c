@@ -11,6 +11,7 @@
 #include "common.h"
 #include "home.h"
 #include "covercache.h"
+#include "palette.h"
 #include "radio.h"
 #include "tracklamp.h"
 
@@ -24,10 +25,12 @@ enum { TL_NONE, TL_PLAY, TL_PAUSE }; /* tl.mode: the lamp is stock's; the theme 
 static struct {
     int setting; /* 0 unread, else the saved character - '0' + 1 (1 off, 2 .. TL_THEMES + 1 a theme) */
     int active; /* the lamp shows a colour of ours */
-    int mode, gone;
+    int mode, gone, custom_loaded, custom, options_loaded, volume_brightness, reminders, volume_seen, volume_high,
+        battery_seen, battery_level;
     unsigned timer, period, poll_at, pause_at, last, elapsed;
+    unsigned alert_at, battery_at, battery_next;
     unsigned mix; /* the rate's colour in the theme's palette, 0xRRGGBB, each channel 0 .. 100 */
-    unsigned random, flame, warm; /* Candle's walk */
+    unsigned random, flame, warm, candle_mode, candle_next; /* Candle's calm, gust, ember and recovery state */
 } tl __attribute__((section(".scratch")));
 
 /* A palette is ten colours (red, green, blue; the three add up to about 100), one per rate band. */
@@ -65,24 +68,93 @@ static const unsigned char tl_palettes[3][10][3] = {/* Reference, Lighthouse */
                                                      {30, 50, 20},
                                                      {35, 45, 20},
                                                      {40, 40, 20}}};
-static const unsigned char tl_palette_of[TL_THEMES] = {0, 1, 2, 0, 0, 0}; /* (Candle and Wave have their own colours) */
+static const unsigned char tl_palette_of[TL_THEMES] = {0, 1, 2, 0, 0,
+                                                       0, 0, 0, 0, 0}; /* ambient themes have their own colours */
 
 /* ---- the setting ---- */
 
 static int tl_setting(void) {
     if (!tl.setting) {
-        int c = set_read(TL_FILE, '0') - '0';
-        tl.setting = (c >= 1 && c <= TL_THEMES ? c : 0) + 1;
+        char text[4] = {0};
+        int fd, n, value = 0, i;
+        fd = open(TL_FILE, O_RDONLY, 0);
+        n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
+        if (fd >= 0) close(fd);
+        for (i = 0; i < n && text[i] >= '0' && text[i] <= '9'; ++i) value = value * 10 + text[i] - '0';
+        tl.setting = (i && value >= 1 && value <= TL_THEMES ? value : 0) + 1;
     }
     return tl.setting - 1;
 }
 
 static int tl_save(int value) {
-    char text[3] = {(char)('0' + value), '\n', 0};
+    char text[5];
     if (value == tl_setting()) return 0;
+    snprintf(text, sizeof text, "%d\n", value);
     if (home_write_atomic(TL_FILE, TL_TMP, text) != 0) return -1;
     tl.setting = value + 1;
     return 0;
+}
+
+static int tl_custom(void) {
+    if (!tl.custom_loaded) {
+        int c = set_read(TL_CUSTOM, '0') - '0';
+        tl.custom = c == 1 || c == 2 ? c : 0;
+        tl.custom_loaded = 1;
+    }
+    return tl.custom;
+}
+
+static int tl_custom_save(int value) {
+    if (value < 0 || value > 2) return -1;
+    if (value == tl_custom()) return 0;
+    if (home_set_digit(TL_CUSTOM, TL_CUSTOM_TMP, value, 2) < 0) return -1;
+    tl.custom = value;
+    return 0;
+}
+
+/* These options are intentionally separate from the theme selection so the
+ * upstream Dynamic setting remains forwards-compatible. Existing users get the
+ * requested default: volume brightness on, reminders off. */
+static void tl_options(void) {
+    char text[4] = {0};
+    int fd, n;
+    if (tl.options_loaded) return;
+    tl.options_loaded = 1;
+    tl.volume_brightness = 1;
+    tl.reminders = 0;
+    fd = open(TL_OPTIONS, O_RDONLY, 0);
+    if (fd < 0) return;
+    n = read(fd, text, sizeof text);
+    close(fd);
+    if (n == 3 && (text[0] == '0' || text[0] == '1') && (text[1] == '0' || text[1] == '1') && text[2] == '\n')
+        tl.volume_brightness = text[0] - '0', tl.reminders = text[1] - '0';
+}
+
+static int tl_options_save(int volume_brightness, int reminders) {
+    char text[4] = {(char)('0' + !!volume_brightness), (char)('0' + !!reminders), '\n', 0};
+    if (home_write_atomic(TL_OPTIONS, TL_OPTIONS_TMP, text) != 0) return -1;
+    tl.options_loaded = 1;
+    tl.volume_brightness = !!volume_brightness;
+    tl.reminders = !!reminders;
+    return 0;
+}
+
+int tl_volume_brightness(void) {
+    tl_options();
+    return tl.volume_brightness;
+}
+int tl_volume_brightness_set(int enabled) {
+    tl_options();
+    return tl_options_save(enabled, tl.reminders);
+}
+int tl_reminders(void) {
+    tl_options();
+    return tl.reminders;
+}
+int tl_reminders_set(int enabled) {
+    tl_options();
+    if (!enabled) tl.alert_at = tl.battery_at = 0;
+    return tl_options_save(tl.volume_brightness, enabled);
 }
 
 /* ---- the lamp ---- */
@@ -120,11 +192,26 @@ static void tl_release(void) {
         tl.active = 0;
 }
 
+static unsigned tl_volume_scale(void) {
+    int volume;
+    tl_options();
+    if (!tl.volume_brightness) return 100;
+    volume = *(volatile int *)G_VOLUME;
+    if (volume <= 0) return 0;
+    /* The lamp reaches its full usable intensity at 75, irrespective of a
+     * lower or higher user Max Volume limit.  tl_show() maps this smooth
+     * percentage onto the hardware's 17 discrete levels. */
+    if (volume >= 75) return 100;
+    return (unsigned)volume * 100u / 75u;
+}
+
 /* A colour (each channel 0 .. 100) at a brightness (0 .. 100), rounded to the lamp's levels. */
 static void tl_show(unsigned colour, unsigned scale) {
-    unsigned red = (TL_LEVEL * ((colour >> 16) & 255u) * scale + 5000u) / 10000u;
-    unsigned green = (TL_LEVEL * ((colour >> 8) & 255u) * scale + 5000u) / 10000u;
-    unsigned blue = (TL_LEVEL * (colour & 255u) * scale + 5000u) / 10000u;
+    unsigned red, green, blue;
+    scale = scale * tl_volume_scale() / 100u;
+    red = (TL_LEVEL * ((colour >> 16) & 255u) * scale + 5000u) / 10000u;
+    green = (TL_LEVEL * ((colour >> 8) & 255u) * scale + 5000u) / 10000u;
+    blue = (TL_LEVEL * (colour & 255u) * scale + 5000u) / 10000u;
     tl.active = 1;
     tl_output(red > TL_LEVEL ? TL_LEVEL : red, green > TL_LEVEL ? TL_LEVEL : green, blue > TL_LEVEL ? TL_LEVEL : blue);
 }
@@ -204,11 +291,26 @@ static unsigned tl_colour(unsigned rate) {
     return tl_rgb(c[0], c[1], c[2]);
 }
 
+static unsigned tl_custom_colour(void) {
+    unsigned c = pal_accent_color(pal_accent_saved());
+    if (tl_custom() == 1) return tl_rgb(100, 0, 0);
+    return tl_rgb(c & 255u, (c >> 8) & 255u, (c >> 16) & 255u);
+}
+
 /* ---- the themes ---- */
 
 static unsigned tl_smooth(unsigned position, unsigned duration) { /* 0 .. 1000, eased */
     unsigned t = position * 1000u / duration;
     return t * t * (3000u - 2u * t) / 1000000u;
+}
+
+/* Mix packed 0..100 channel colours without ever touching audio data. */
+static unsigned tl_blend(unsigned a, unsigned b, unsigned position, unsigned duration) {
+    unsigned ar = a >> 16, ag = (a >> 8) & 255u, ab = a & 255u;
+    unsigned br = b >> 16, bg = (b >> 8) & 255u, bb = b & 255u;
+    return tl_rgb((ar * (duration - position) + br * position) / duration,
+                  (ag * (duration - position) + bg * position) / duration,
+                  (ab * (duration - position) + bb * position) / duration);
 }
 
 /* The frame at tl.elapsed (the theme's own clock: it stands still while paused). Sets the brightness, returns the colour. */
@@ -245,12 +347,39 @@ static unsigned tl_frame(unsigned *scale) {
         else
             *scale = 0;
         break;
-    case TL_CANDLE: { /* a flame: brightness and warmth each walk one step a tick towards a random target */
+    case TL_CANDLE: { /* a flame: calm air, a gust, a low ember, then a gentle recovery */
         unsigned bright, warm;
         tl.random = tl.random * 1664525u + 1013904223u;
-        bright = 55u + ((tl.random >> 16) % 46u);
-        warm = 18u + ((tl.random >> 24) % 36u);
-        if (!tl.flame) tl.flame = 75, tl.warm = 35;
+        if (!tl.flame) tl.flame = 76, tl.warm = 34;
+        if (t >= tl.candle_next) {
+            unsigned pick = (tl.random >> 16) % 100u;
+            if (tl.candle_mode == 2) { /* a nearly extinguished ember catches again */
+                tl.candle_mode = 3;
+                tl.candle_next = t + 1200u + ((tl.random >> 8) % 1000u);
+            } else if (tl.candle_mode == 3) { /* recovery has had time to settle */
+                tl.candle_mode = 0;
+                tl.candle_next = t + 300u + ((tl.random >> 8) % 600u);
+            } else if (tl.candle_mode == 1) { /* a brief gust passes */
+                tl.candle_mode = 0;
+                tl.candle_next = t + 250u + ((tl.random >> 8) % 500u);
+            } else if (pick < 4u) { /* a rare deep dip, still visibly an ember */
+                tl.candle_mode = 2;
+                tl.candle_next = t + 800u + ((tl.random >> 8) % 1600u);
+            } else if (pick < 17u) { /* a stronger, irregular gust */
+                tl.candle_mode = 1;
+                tl.candle_next = t + 120u + ((tl.random >> 8) % 250u);
+            } else {
+                tl.candle_next = t + 250u + ((tl.random >> 8) % 650u);
+            }
+        }
+        if (tl.candle_mode == 2)
+            bright = 9u + ((tl.random >> 20) % 9u), warm = 4u + ((tl.random >> 24) % 7u);
+        else if (tl.candle_mode == 1)
+            bright = 88u + ((tl.random >> 20) % 13u), warm = 38u + ((tl.random >> 24) % 20u);
+        else if (tl.candle_mode == 3)
+            bright = 68u + ((tl.random >> 20) % 15u), warm = 26u + ((tl.random >> 24) % 14u);
+        else
+            bright = 62u + ((tl.random >> 20) % 26u), warm = 22u + ((tl.random >> 24) % 24u);
         tl.flame += bright > tl.flame ? 1 : bright < tl.flame ? -1 : 0;
         tl.warm += warm > tl.warm ? 2 : warm < tl.warm ? -2 : 0;
         *scale = tl.flame;
@@ -264,6 +393,31 @@ static unsigned tl_frame(unsigned *scale) {
         return tl_rgb((a[0] * (2000u - f) + b[0] * f) / 2000u, (a[1] * (2000u - f) + b[1] * f) / 2000u,
                       (a[2] * (2000u - f) + b[2] * f) / 2000u);
     }
+    case TL_FOREST: {
+        unsigned base = tl_blend(tl_rgb(8, 75, 17), tl_rgb(35, 55, 10), tl_smooth(t % 17000u, 17000), 1000);
+        *scale = 70u + ((t / 11000u) & 1u ? 30u : 0u);
+        return tl_blend(base, tl_rgb(65, 30, 5), tl_smooth(t % 61000u, 61000) / 3u, 1000);
+    }
+    case TL_NEBULA: {
+        static const unsigned nebula[5] = {0x320a32, 0x140550, 0x230a41, 0x460f1e, 0x28143c};
+        unsigned part = (t / 60000u) % 5u;
+        return tl_blend(nebula[part], nebula[(part + 1u) % 5u], tl_smooth(t % 60000u, 60000), 1000);
+    }
+    case TL_FOCUS: {
+        int pos, len;
+        /* Track time is a stock read-only player query. Each new track naturally
+         * starts near zero; paused playback holds its visual position. */
+        if (get_playtimeandlength(&pos, &len) == 1 && pos >= 0 && len > 0 && pos <= len)
+            return tl_blend(tl_rgb(30, 35, 35), tl_rgb(65, 30, 5), (unsigned)pos * 1000u / (unsigned)len, 1000);
+        t = t > 1500000u ? 1500000u : t; /* servers without a duration */
+        return tl_blend(tl_rgb(30, 35, 35), tl_rgb(65, 30, 5), tl_smooth(t, 1500000), 1000);
+    }
+    case TL_EMBER: {
+        static const unsigned ember[5] = {0x643c10, 0x641e05, 0x500c00, 0x400005, 0x1e0528};
+        unsigned part = (t % 90000u) / 22500u;
+        if (part >= 4) part = 3;
+        return tl_blend(ember[part], ember[part + 1u], tl_smooth(t % 22500u, 22500), 1000);
+    }
     default: /* Reference: the rate's colour, steady */
         break;
     }
@@ -271,6 +425,45 @@ static unsigned tl_frame(unsigned *scale) {
 }
 
 /* ---- the timer ---- */
+
+static void tl_reminder_check(unsigned now) {
+    static const unsigned thresholds[3] = {20, 10, 5};
+    char text[8];
+    int fd, n, charging;
+    unsigned capacity = 0, i;
+    if (!tl_reminders()) {
+        tl.alert_at = tl.battery_at = 0;
+        return;
+    }
+    if (tl.volume_seen && *(volatile int *)G_VOLUME > 75 && !tl.volume_high) tl.alert_at = now;
+    tl.volume_seen = 1;
+    tl.volume_high = *(volatile int *)G_VOLUME > 75;
+    if ((int)(now - tl.battery_next) < 0) return;
+    tl.battery_next = now + 60000u;
+    fd = open("/sys/class/power_supply/battery/capacity", O_RDONLY, 0);
+    n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
+    if (fd >= 0) close(fd);
+    if (n <= 0) return;
+    text[n] = 0;
+    i = 0;
+    while (i < (unsigned)n && text[i] >= '0' && text[i] <= '9') {
+        capacity = capacity * 10u + (unsigned)(text[i++] - '0');
+        if (capacity > 100u) return;
+    }
+    if (!i) return;
+    fd = open("/sys/class/power_supply/battery/status", O_RDONLY, 0);
+    n = fd < 0 ? -1 : read(fd, text, sizeof text);
+    if (fd >= 0) close(fd);
+    charging = n > 0 && (text[0] == 'C' || text[0] == 'F');
+    for (i = 0; i < 3; ++i) {
+        if (capacity >= thresholds[i] + 3u) tl.battery_level &= ~(1 << i);
+        if (capacity <= thresholds[i] && !(tl.battery_level & (1 << i))) {
+            tl.battery_level |= 1 << i;
+            if (tl.battery_seen && !charging) tl.battery_at = now;
+        }
+    }
+    tl.battery_seen = 1;
+}
 
 /* What the lamp should do now. A track that plays (or a USB host that sends) gives its colour; a pause after that fades; anything else lets the
  * lamp go, after TL_GONE polls so the gap between two tracks does not blink. */
@@ -281,12 +474,20 @@ static void tl_poll(unsigned now) {
         tl_release();
         return;
     }
-    if (*(volatile int *)POWER_USBSTATE == 2 && *(volatile unsigned char *)POWER_FLAG == 1)
+    tl_reminder_check(now);
+    if (tl_custom()) {
+        /* Red and Follow Accent are steady ownership modes, like stock's
+         * Atmospheric Lamp colours: they stay on while the player is idle or
+         * paused. Follow Screen still deliberately blanks them with the
+         * screen, before reaching this point. */
+        rate = 1;
+        tl.mix = tl_custom_colour();
+    } else if (*(volatile int *)POWER_USBSTATE == 2 && *(volatile unsigned char *)POWER_FLAG == 1)
         rate = tl_dac_rate();
     else if ((status = mclGetPlayStatus()) == 2)
         rate = tl_track_rate();
     if (rate) {
-        tl.mix = tl_colour(rate);
+        if (!tl_custom()) tl.mix = tl_colour(rate);
         tl.mode = TL_PLAY;
         tl.gone = 0;
     } else if (status == 3 && tl.mode != TL_NONE) {
@@ -298,6 +499,18 @@ static void tl_poll(unsigned now) {
 
 static void tl_draw(unsigned now) {
     unsigned colour, scale, paused;
+    if (tl.alert_at && now - tl.alert_at < 900u) {
+        tl_output(((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL, ((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL,
+                  0);
+        return;
+    }
+    tl.alert_at = 0;
+    if (tl.battery_at && now - tl.battery_at < 800u) {
+        unsigned level = ((now - tl.battery_at) / 200u) & 1u ? 0 : TL_LEVEL;
+        tl_output(level, level * 6u / TL_LEVEL, 0);
+        return;
+    }
+    tl.battery_at = 0;
     if (tl.mode == TL_NONE) return;
     if (tl.mode == TL_PLAY) tl.elapsed += now - tl.last;
     colour = tl_frame(&scale);
@@ -313,14 +526,22 @@ static void tl_draw(unsigned now) {
 }
 
 static unsigned tl_period(unsigned now) {
-    if (tl.mode == TL_PLAY) return tl_setting() - 1 == TL_REFERENCE ? TL_POLL_MS : TL_FAST_MS;
+    int theme = tl_setting() - 1;
+    if (tl.alert_at || tl.battery_at) return TL_FAST_MS;
+    if (tl_custom()) return TL_POLL_MS;
+    if (tl.mode == TL_PLAY)
+        return theme == TL_REFERENCE || theme == TL_FOREST || theme == TL_NEBULA || theme == TL_FOCUS ||
+                       theme == TL_EMBER
+                   ? TL_POLL_MS
+                   : TL_FAST_MS;
     return tl.mode == TL_PAUSE && now - tl.pause_at < TL_FADE_MS ? TL_FAST_MS : TL_POLL_MS;
 }
 
 static int tl_tick(const void *timer) {
     unsigned now = (unsigned)time_now_ms(), want;
     (void)timer;
-    if (!tl_setting()) { /* turned off: tl_led_set gave the lamp back, or this timer does (it lives until the lamp is back) */
+    if (!tl_setting() &&
+        !tl_custom()) { /* turned off: tl_led_set gave the lamp back, or this timer does (it lives until the lamp is back) */
         tl_release();
         if (tl.active && tl.period == TL_POLL_MS) return RET_REPEAT;
         tl.period = TL_POLL_MS; /* (a release still owed is tried at the slow pace, whatever the theme's was) */
@@ -344,7 +565,8 @@ static int tl_tick(const void *timer) {
  * Stock's answer is returned unchanged. */
 int tl_play_status(void) {
     int status = mclGetPlayStatus();
-    if ((tl_setting() || tl.active) && !tl.timer) { /* (tl.active with the setting off: a release is still owed) */
+    if ((tl_setting() || tl_custom() || tl.active) &&
+        !tl.timer) { /* (tl.active with the setting off: a release is still owed) */
         tl.last = (unsigned)time_now_ms();
         tl.poll_at = tl.last - TL_POLL_MS; /* the first tick asks the player */
         tl.period = TL_POLL_MS;
@@ -355,26 +577,36 @@ int tl_play_status(void) {
 
 /* ---- Settings ---- */
 
-/* LED Light: stock's three modes and, as a fourth, Sample Rate (stock's mode is then Off, so stock lights nothing of its own). */
-int tl_led(void) { return tl_setting() ? 3 : disp_led(); }
+/* LED Light: Green and Blue are stock Atmospheric Lamp modes. Red, Follow
+ * Accent and Dynamic take exclusive control after first switching stock off. */
+int tl_led(void) {
+    if (tl_setting()) return TL_LED_DYNAMIC;
+    if (tl_custom() == 1) return TL_LED_RED;
+    if (tl_custom() == 2) return TL_LED_ACCENT;
+    return disp_led() == 1 ? TL_LED_GREEN : disp_led() == 2 ? TL_LED_BLUE : TL_LED_OFF;
+}
 
 int tl_led_set(int mode) {
-    if (mode == 3) {
-        if (!tl_setting() && tl_save(1 + TL_REFERENCE) != 0) return -1;
+    if (mode == TL_LED_DYNAMIC) {
+        if (tl_custom_save(0) != 0 || (!tl_setting() && tl_save(1 + TL_REFERENCE) != 0)) return -1;
         return disp_led_set(0);
     }
-    if (mode < 0 || mode > 2 || tl_save(0) != 0) return -1;
+    if (mode == TL_LED_RED || mode == TL_LED_ACCENT) {
+        if (tl_save(0) != 0 || tl_custom_save(mode == TL_LED_RED ? 1 : 2) != 0) return -1;
+        return disp_led_set(0);
+    }
+    if (mode < TL_LED_OFF || mode > TL_LED_BLUE || tl_save(0) != 0 || tl_custom_save(0) != 0) return -1;
     tl_release(); /* (the timer ends on its next tick) */
     if (mode)
         tl.active = 0; /* Green, Blue: stock lights the lamp itself now, a release still owed must not darken it */
-    return disp_led_set(mode);
+    return disp_led_set(mode == TL_LED_GREEN ? 1 : mode == TL_LED_BLUE ? 2 : 0);
 }
 
 /* The Sample Rate page's rows: the theme, 0 .. TL_THEMES - 1. */
 int tl_theme(void) { return tl_setting() ? tl_setting() - 1 : 0; }
 
 int tl_theme_set(int theme) {
-    if (theme < 0 || theme >= TL_THEMES || tl_save(theme + 1) != 0) return -1;
+    if (theme < 0 || theme >= TL_THEMES || tl_custom_save(0) != 0 || tl_save(theme + 1) != 0) return -1;
     tl.elapsed = 0;
     return 0;
 }

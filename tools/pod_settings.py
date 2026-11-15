@@ -58,8 +58,8 @@ TOP, END = 'top', 'end'      # the spacers the page starts and ends with (CM and
 
 
 def row_h(row):
-    """A row's height: ROW_H, or LIB_ROW_H for a Presets page row."""
-    return LIB_ROW_H if row.action == pod_pages.ACT_PEQ_LIB else ROW_H
+    """A row's height: ROW_H, or LIB_ROW_H for a two-line library/theme row."""
+    return LIB_ROW_H if row.action in (pod_pages.ACT_PEQ_LIB, pod_pages.ACT_RGBTHEME) else ROW_H
 
 
 def item_h(item):
@@ -145,6 +145,7 @@ def label_box(kind, has_icon):
     if kind == 'band': return x, band_right() - BAND_GAIN_W - BAND_GAIN_GAP - x
     if kind == 'preset': return x, accessory('check')[0] - 8 - x
     if kind == 'lib': return x, chevron_left() - 8 - x
+    if kind == 'theme': return x, accessory('check')[0] - 8 - x
     if kind == 'wvalue': return x, wvalue_box()[0] - VALUE_LABEL_GAP - x
     if kind in ('link', 'value'): right = chevron_left() - VALUE_GAP
     elif kind == 'switch': right = accessory('switch')[0] - 8

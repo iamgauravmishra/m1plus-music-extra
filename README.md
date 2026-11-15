@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <b><a href="https://github.com/imfing/m1plus-music/releases/latest">Download</a></b> ·
+  <b><a href="https://github.com/iamgauravmishra/m1plus-music-navidrome/releases/latest">Download</a></b> ·
   <b><a href="#install-and-update">Install</a></b> ·
   <b><a href="docs/guide.md">User guide</a></b> ·
   <b><a href="#screenshots">Screenshots</a></b> ·
@@ -25,11 +25,11 @@
 - **Audiobooks:** books on the card by folder, and public-domain audiobooks from LibriVox to search and download.
 - **Extras:** album/folder shuffle, internet radio, a virtual iPod, Cassette Mode, Vinyl Mode, Lyrics Mode and an online cover and lyrics lookup.
 - **Scrobbling:** listens are logged on the card and uploaded to ListenBrainz and Last.fm.
-- **Subsonic:** browse a Subsonic server (Navidrome, Gonic, Airsonic) in the player's own Albums, Artists, Playlists and Songs pages, search it, stream over Wi-Fi, and download songs to the card for offline play. Based on a pull request by Gaurav Mishra and the work of shivaluma.
+- **Subsonic:** browse a Subsonic server (Navidrome, Gonic, Airsonic) in the player's own Albums, Artists, Playlists and Songs pages, search it, stream over Wi-Fi, and download songs to the card for offline play. The Navidrome work is based on contributions by [@iamgauravmishra](https://github.com/iamgauravmishra) and shivaluma.
 - **Appearance:** an accent colour, a lock screen with a mini player, minimal theme, Lucide icons and Inter + Source Han Sans fonts.
 - **Equalizer:** a 10-band EQ editor, AutoEq headphone corrections downloaded over Wi-Fi, parametric presets from the card and a separate EQ for headphones, line out and USB DACs.
 - **Wi-Fi:** a new Wi-Fi page with WPA3 and Enhanced Open, and a redesigned Wi-Fi Transfer page to browse, upload, download and organise the card from a browser.
-- **Settings:** choose menu items, pull-down tiles (with Sleep Timer, Settings, Equalizer, Power Off, AirPlay and DLNA tiles), startup behaviour, Cover Flow orientation, playback settings, display, buttons and power, a charge limit and an LED that follows the music. The Dynamic LED is based on a pull request by Gaurav Mishra.
+- **Settings:** choose menu items, pull-down tiles (with Sleep Timer, Settings, Equalizer, Power Off, AirPlay and DLNA tiles), startup behaviour, Cover Flow orientation, playback settings, display, buttons and power, a charge limit, and LED Light modes: stock Green/Blue, steady Red, Follow Accent, or Dynamic sample-rate themes. Dynamic lighting supports volume-based brightness and optional hearing/battery reminders. The Dynamic LED refinements are by [@iamgauravmishra](https://github.com/iamgauravmishra).
 - **Languages:** the added UI follows the player's language setting, with 13 translations.
 
 Stock settings and Tidal remain accessible. See the [user guide](docs/guide.md) for controls and options.
@@ -54,9 +54,9 @@ Stock settings and Tidal remain accessible. See the [user guide](docs/guide.md) 
 
 ## Install and update
 
-Still early in development and tested only on my own M1 Plus.
+Still early in development and tested only on my own M1 Plus. Flashing modified firmware is at your own risk: verify the checksum, keep a copy of the official firmware, and do not interrupt an update. No contributor accepts responsibility for loss, damage, or a failed update.
 
-Download `update.bin` and `SHA256SUMS` from the [latest release](https://github.com/imfing/m1plus-music/releases/latest).
+Download `update.bin` and `SHA256SUMS` from the [latest release](https://github.com/iamgauravmishra/m1plus-music-navidrome/releases/latest).
 Verify the checksum, then install `update.bin` from the TF card using the player's System Update menu.
 Once installed, later releases can be installed over Wi-Fi from **Settings → System → About → Software Update**.
 Follow the [installation guide](docs/install.md) for preparation, updates and restoring stock.
@@ -78,5 +78,6 @@ If M1+ Music is useful to you, you can support its development on [Ko-fi](https:
 ## Acknowledgements
 
 Inspired by Diamond Bond's [q2-pod](https://github.com/DiamondBond/q2-pod) for the Shanling Q2.
+This repository is a derived build of [imfing/m1plus-music](https://github.com/imfing/m1plus-music); its upstream work remains the foundation of this project.
 The radio placeholder glyph derives from [IconPark](https://github.com/bytedance/IconPark) `radio` (Apache-2.0).
 The Last.fm and DLNA marks are from [Simple Icons](https://simpleicons.org) (CC0-1.0), the MusicBrainz mark from Wikimedia Commons (public domain); all are trademarks of their owners.

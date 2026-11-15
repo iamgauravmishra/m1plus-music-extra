@@ -202,8 +202,9 @@ static void caption(void *canvas, const char *utf8, int y) {
     canvas_draw_text_in_rect(canvas, wide, len, rect);
 }
 
-/* The screen under the title bar (the caller has filled it white and paints the bar after): the frame (covers and reflections on white) at IPCF_FRAME_Y, the album under the
- * centre cover and its artist in style (the list rows' dark text). list is NULL while the stock list is stale (nothing). */
+/* The screen under the title bar, already filled with the active Pod palette: the
+ * frame follows that palette for its covers and reflections. list is NULL while
+ * the stock list is stale. */
 void ipcf_paint(void *canvas, void *list, unsigned count, void *style) {
     const unsigned *ring[CF_RING];
     int c, frac, j, src[4], dst[4];

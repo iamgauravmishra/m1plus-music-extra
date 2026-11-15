@@ -1693,3 +1693,5 @@
 #define BK_CARET_W 2
 #define BK_CARET_H 34
 #define BK_CARET_GAP 4
+#define IP_SEEK_MS 200            /* held previous/next repeats at five seeks a second */
+#define IP_SEEK_STEP 2            /* seconds per repeat: a controlled 10x real-time scrub */

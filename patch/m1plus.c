@@ -110,7 +110,9 @@ enum {
     ACT_LYRSIZESET = 136, /* the picker's rows (arg 0 Small, 1 Medium, 2 Large) */
     ACT_SHUTDOWNSET =
         107, /* the Auto-Shutdown picker's rows (arg = stock's word: 0 off, 1 .. 4 = 1, 3, 5, 10 minutes) */
-    ACT_RGBTHEME = 140, /* the Theme picker's rows (arg = the theme 0 .. 5; patch/tracklamp.c) */
+    ACT_RGBTHEME = 140, /* the Theme picker's rows (arg = the theme 0 .. 9; patch/tracklamp.c) */
+    ACT_RGBVOLUME = 141, /* LED Light > Theme: Dynamic brightness follows the player volume */
+    ACT_RGBREMINDERS = 142, /* LED Light > Theme: high-volume and low-battery reminders */
     ACT_PLAYMODE = 129, /* Settings > Playback Settings: Play Mode, a value row opening its picker */
     ACT_PLAYMODESET =
         130, /* the Play Mode picker's rows (arg = the mode as shown: 0 List Play, 1 Repeat Track, 2 Shuffle, 3 Repeat All) */
@@ -627,6 +629,8 @@ static void regen_show(void) {
 /* The switch rows, the one list of them (tools/pod_pages.py SWITCH_ACTIONS but the Equalizer's, which its own page binds): the action, its state (1 on) and its toggle (the new
  * state, -1: not saved, unchanged). A new switch is one line here. */
 static int sw_always(void) { return 1; } /* Keyboards > English: always on, and its row takes no tap */
+static int rgb_volume_toggle(void) { return tl_volume_brightness_set(!tl_volume_brightness()); }
+static int rgb_reminders_toggle(void) { return tl_reminders_set(!tl_reminders()); }
 
 static const struct pod_switch {
     int action;
@@ -646,6 +650,8 @@ static const struct pod_switch {
     {ACT_LOCKTIME, lk_time, lk_time_toggle},
     {ACT_VOLKEYS, coverflow_volkeys, coverflow_volkeys_toggle},
     {ACT_LEDFOLLOW, disp_follow, disp_follow_toggle},
+    {ACT_RGBVOLUME, tl_volume_brightness, rgb_volume_toggle},
+    {ACT_RGBREMINDERS, tl_reminders, rgb_reminders_toggle},
     {ACT_TAPWAKE, kp_tap, kp_tap_toggle},
     {ACT_STANDBY, kp_standby, kp_standby_toggle},
 
@@ -681,6 +687,8 @@ static int on_switch(void *ctx, void *e) {
     if (!s || !s->sw) return RET_OK;
     on = s->sw->toggle();
     if (on >= 0) switch_show(s->img, on);
+    if (s->sw->action == ACT_RGBVOLUME || s->sw->action == ACT_RGBREMINDERS)
+        pod_page_refresh(POD_LED_PAGE); /* redraw the saved LED Light options immediately */
     if (s->sw->action == ACT_DAILY) regen_show();
     if (s->sw->action == ACT_PCSEARCH) pcdir_show();
     if (s->sw->action == ACT_STANDBY) pod_page_refresh(POD_KEYSPOWER_PAGE); /* turning it on turned Auto-Shutdown off */
@@ -759,9 +767,11 @@ static void value_text(void *label, int kind) {
         }
         key = light[0];
     } else if (kind == VK_LED) {
-        key = tl_led() == 3 ? "Dynamic" : disp_led() == 1 ? "Green" : disp_led() == 2 ? "Blue" : "Off";
+        static const char *const led[] = {"Off", "Red", "Green", "Blue", "Follow Accent", "Dynamic"};
+        key = led[tl_led()];
     } else if (kind == VK_RGBTHEME) {
-        static const char *const theme[] = {"Reference", "Gentle Breathe", "Heartbeat", "Lighthouse", "Candle", "Wave"};
+        static const char *const theme[] = {"Reference",  "Gentle Breathe", "Heartbeat", "Lighthouse", "Candle",
+                                            "Ocean Wave", "Forest",         "Nebula",    "Focus",      "Ember Fade"};
         key = theme[tl_theme()];
     } else if (kind == VK_KEYLOCK) {
         static const char *const lock[] = {"Off", "Volume", "Buttons", "Both"};
@@ -882,24 +892,11 @@ static int pick_chosen(const struct pod_row *row) {
     return d && row->arg == d->get();
 }
 
-/* LED Light > Theme: the note above the cards describes the chosen theme's colours (the page starts with the first; tools/pod_pages.py RGB_NOTES). */
-static void rgb_note(void *win) {
-    static const char *const note[] = {"Red to blue to green as the sample rate rises",
-                                       "Red to blue to green as the sample rate rises",
-                                       "Rose to lavender to lime as the sample rate rises",
-                                       "Red to blue to green as the sample rate rises",
-                                       "Warm amber, the same for every file",
-                                       "All colors in turn, the same for every file"};
-    void *w = widget_lookup(win, "pod_note0_t", 1);
-    if (w) widget_set_tr_text(w, note[tl_theme()]);
-}
-
 static void page_refresh(void *win, const struct pod_page *page) {
     char name[24];
     int i;
     stock_front = (void *)0;
     if (page == &POD_PAGES[POD_DISPLAY_PAGE]) disp_refresh(win); /* the slider follows the pull-down's */
-    if (page == &POD_PAGES[POD_RGB_THEME_PAGE]) rgb_note(win);
     if (page == &POD_PAGES[POD_PSMAXVOL_PAGE])
         ps_vol_refresh(win, PS_VOL_MAX); /* stock's refresh: the label and the slider from the word */
     if (page == &POD_PAGES[POD_PSBOOTVOL_PAGE])
@@ -920,7 +917,7 @@ static void page_refresh(void *win, const struct pod_page *page) {
         if (row->action ==
             ACT_RGBROW) { /* LED Light > Theme: its own card, there only while Dynamic is the chosen lamp (hidden rows close up, as Regenerate Daily Mix) */
             void *item = widget_lookup(win, row->name, 1);
-            int on = tl_led() == 3;
+            int on = tl_led() == TL_LED_DYNAMIC;
             if (item) widget_set_visible(item, on, 0), widget_set_sensitive(item, on);
         }
         if (switch_of(row->action) >= 0) {
@@ -998,6 +995,8 @@ static void pick_choose(const struct pod_row *row) {
             if (d && d->set(row->arg) >= 0) {
                 win = pod_fg[i];
                 if (win) page_refresh(win, &POD_PAGES[i]);
+                if (row->action == ACT_LEDSET && row->arg == TL_LED_DYNAMIC)
+                    open_page(POD_RGB_THEME_PAGE, 0); /* Dynamic immediately opens its theme chooser */
             }
             return;
         }
