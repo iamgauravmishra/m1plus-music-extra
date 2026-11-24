@@ -154,7 +154,9 @@ GSSEP_LABELS = tuple(ASSEP_LABELS[_k] for _k in GSSEP_BITS)
 for _k in GSSEP_BITS: globals()[f'ACT_GSSEP{_k}'] = 199 + _k   # ACT_GSSEP0 .. 3 and 7: switch rows (Split Genres page, Separators): separator bit k, no glyph (patch/genresplit.c gs_sep_toggle)
 GSSEP_ACTIONS = tuple(199 + _k for _k in GSSEP_BITS)
 ACT_RGBROW = 143      # value row (LED Light, a card of its own under the choices, shown only while Dynamic is chosen): Theme, the Dynamic lamp's theme name; opens the Theme page (arg = its page index; patch/tracklamp.c tl_theme)
-ACT_RGBTHEME = 140    # picker row (Theme, opened by the LED Light page's Theme row): choose the theme (arg = 0 .. 5, patch/tracklamp.h TL_REFERENCE ..; patch/tracklamp.c tl_theme_set)
+ACT_RGBTHEME = 140    # picker row: choose the Dynamic theme
+ACT_RGBVOLUME = 141   # switch: volume-based Dynamic brightness
+ACT_RGBREMINDERS = 142 # switch: high-volume and low-battery reminders
 ACT_ROTATE = 153      # switch row (Settings > Display): Screen Rotation, stock's two choices of systemset/screenrotate_page as one switch (the word rotate_mode, 0 = 0 degrees, 1 = 180 degrees, saved as [SYSSET] ROTATEMODE, then tk_set_lcd_orientation; patch/display.c disp_rotate_toggle)
 ACT_CARMODE = 154     # switch row (Settings > Buttons & Power): Car Mode, stock's row 6 of systemset/sysset_page (the byte car_mode saved as [SYSSET] CARMODE, then carmode_startflag cleared; patch/keyspower.c kp_car_toggle)
 ACT_LB = 108       # value row (Settings > Library): ListenBrainz, the account's user name (Not Set, Invalid Token, or nothing until a check); opens the ListenBrainz page (arg = its page index; patch/scrobpage.c lb_row_text)
@@ -219,7 +221,7 @@ ACT_PDLABELS = 209    # switch row (Settings > Appearance): Control Labels, on b
 _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
 assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
 SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_TAPWAKE, ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_SHELF, ACT_DAILY, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPPOS, ACT_NPSHRINK)
-SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_VOLTAP, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET)
+SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_VOLTAP, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_RGBVOLUME, ACT_RGBREMINDERS)
 NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
 VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
 CHECK_ACTIONS = (ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_SLEEPSET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
@@ -272,6 +274,7 @@ def row_kind(row):
     if row.action == ACT_PEQ_PREAMP: return 'preamp'
     if row.action in (ACT_PEQ_BAND,): return 'band'
     if row.action == ACT_PEQ_LIB: return 'lib'
+    if row.action == ACT_RGBTHEME: return 'theme'
     if row.action in (ACT_PEQ_DELETE,): return 'delete'
     if row.action in (ACT_PEQ_TRESET, ACT_PEQ_RENAME, ACT_PEQ_TSAVE): return 'plain'
     if row.action in WIDE_VALUE_ACTIONS: return 'wvalue'
@@ -1185,16 +1188,17 @@ DISPLAY_PAGE = Page('m1plus_display', 'm1plus_display_page', 'Display', layout=[
     GAP,
     Row('LED Light', ACT_LED, LED_PAGE_INDEX),
 ])
-LED_VALUES = ('Off', 'Green', 'Blue', 'Dynamic')
-LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Note('The light is off while the screen is off'), Row('Theme', ACT_RGBROW, RGB_THEME_PAGE_INDEX)])
+LED_VALUES = ('Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic')
+LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Note('The light is off while the screen is off'), Row('Volume-based Brightness', ACT_RGBVOLUME), Note('Full brightness at volume 75 and above.', lines=2), Row('Lighting Reminders', ACT_RGBREMINDERS), Note('Yellow above volume 75; amber at battery 20, 10 and 5 percent.', lines=2), Note('VU Meter controls the light while its page is open.', lines=2)])
 # LED Light > Dynamic (patch/tracklamp.c, docs/modules/display.md "Sample Rate"): the theme, a check on the chosen one, in two cards, Ambient above Sample Rate (a row's argument is its theme, not its place). The Sample Rate card's four show the playing track's sample rate as a colour
 # (steady, or moving in brightness; the note above the cards describes the chosen theme's colours); the Ambient card's two are colours of their own. The themes are numbered patch/tracklamp.h's TL_REFERENCE .. TL_OCEAN (Reference, the default, is 0).
-RGB_THEMES = ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Wave')
+RGB_THEMES = ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade')
 RGB_RATE_THEMES = 4
-RGB_NOTES = ('Red to blue to green as the sample rate rises', 'Rose to lavender to lime as the sample rate rises', 'Warm amber, the same for every file', 'All colors in turn, the same for every file')   # the note above the cards (pod_note0): the chosen theme's palette, the payload sets it (patch/m1plus.c rgb_note); the page starts with the first
+RGB_NOTES = ('Red to blue to green as the sample rate rises', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet')
+def RGB_THEME_ROWS(indices):
+    return [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in indices]
 RGB_THEME_PAGE = Page('m1plus_rgbtheme', 'm1plus_rgbtheme_page', 'Theme', layout=
-    [Note(RGB_NOTES[0], lines=2)] + [Hdr('Ambient')] + [Row(name, ACT_RGBTHEME, RGB_RATE_THEMES + i) for i, name in enumerate(RGB_THEMES[RGB_RATE_THEMES:])]
-    + [Hdr('Sample Rate')] + [Row(name, ACT_RGBTHEME, i) for i, name in enumerate(RGB_THEMES[:RGB_RATE_THEMES])])
+    [Hdr('Ambient')] + RGB_THEME_ROWS(range(RGB_RATE_THEMES, len(RGB_THEMES))) + [Hdr('Sample Rate')] + RGB_THEME_ROWS(range(RGB_RATE_THEMES)))
 LIGHTTIME_PAGE = Page('m1plus_lighttime', 'm1plus_lighttime_page', 'Screen Timeout', layout=[Row(v, ACT_LIGHTSET, i) for i, v in enumerate(LIGHTTIME_VALUES)])
 # Settings > Buttons & Power (patch/keyspower.c, docs/modules/keyspower.md): Button Lock (a value row and its picker, stock's switch and three choices merged: Off, or one of the three modes) with its note,
 # Tap to Wake (stock's switch) in a card, and Auto-Standby (stock's switch) with Auto-Shutdown (a value row and its picker: stock's switch and four durations merged, Off or the duration) in a card. Every state is stock's own.

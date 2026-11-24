@@ -6,15 +6,25 @@
 static int dark __attribute__((section(".scratch")));
 
 /* Colours are AWTK's low 24 bits: r | g << 8 | b << 16. */
-/* Dark is the case and wheel only, as the black iPod Classic: its screen is the same white screen (the reference app and the real one). */
-#define SCREEN_COLORS \
-    0xffffffu, 0x000000u, 0x666666u, \
-        0x3c3c3cu /* np_text: the artist, album and queue place, a dark grey under the black title (the user's nano photo) */
+/* The black iPod appearance carries through the display too, including its
+ * in-Pod Cover Flow background. */
+#define SCREEN_COLORS 0xffffffu, 0x000000u, 0x666666u, 0x666666u
 #define SCREEN_REST \
     0xf5f3f2u, 0xddddddu, {0xfdfdfdu, 0xe7e7e7u, 0xd8d8d8u, 0xabababu}, 0x6a6a6au, 0x646363u, \
         {0x5b5853u, 0x797471u, 0xa6a4a0u}, 0x000000u
 static const struct ip_theme_palette palettes[2] = {{SCREEN_COLORS, 0xcec9c6u, SCREEN_REST},
-                                                    {SCREEN_COLORS, 0x111111u, SCREEN_REST}};
+                                                    {0x181818u,
+                                                     0xf4f4f4u,
+                                                     0xaaaaaau,
+                                                     0xe0e0e0u,
+                                                     0x111111u,
+                                                     0x1f1f1fu,
+                                                     0x3f3f3fu,
+                                                     {0x343434u, 0x2b2b2bu, 0x222222u, 0x1a1a1au},
+                                                     0x080808u,
+                                                     0x595959u,
+                                                     {0x222222u, 0x3b3b3bu, 0x5a5a5au},
+                                                     0xf4f4f4u}};
 
 void ip_theme_load(void) { dark = set_read(IP_THEME_FILE, 0) == '1'; /* missing and invalid settings are Light */ }
 
