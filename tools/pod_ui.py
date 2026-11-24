@@ -2086,7 +2086,7 @@ def cards_row(i, row, piece, last, icon=True):
     if kind == 'delete' or row.action in (pod_pages.ACT_SFDELALL, pod_pages.ACT_RESETALL):   # the destructive row: its label in the red of the Songs trash (PA_RED)
         for st in ('normal', 'disable', 'focused'): styled(item.children[-1], (st,), 'text_color', PS_SHEET_RED)
     if kind in ('lib', 'theme'):
-        sub = Widget('hscroll_label', x, sy, w, sh, [('name', f'pod_sub{i}'), ('text', row.sub if kind == 'theme' else ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+        sub = Widget('hscroll_label', x, sy, w, sh, [('name', f'pod_sub{i}'), pod_i18n.text_prop(row.sub) if kind == 'theme' else ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
         for st in ('normal', 'disable', 'focused'):
             styled(sub, (st,), 'font_size', str(ST.BAND_SUB_PX))
             styled(sub, (st,), 'text_color', ST.GREY)
