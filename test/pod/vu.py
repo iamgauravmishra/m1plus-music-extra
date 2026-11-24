@@ -424,7 +424,7 @@ class VUM(Machine):
         for off, v in ((0, 0), (4, 0), (8, 320), (0xc, 480), (0x44, 0)): self.setword(win + off, v)
         for off, v in ((0, 0), (4, 0), (8, 320), (0xc, 480), (0x44, win)): self.setword(self.view + off, v)
         self.images = {n: (im.width, im.height, im.tobytes()) for n, im in ((n, asset_image(n)) for n in A.NAMES)}
-        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'get_playtimeandlength', 'widget_get_text', 'time_now_ms'):
+        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'get_playtimeandlength', 'widget_get_text', 'time_now_ms', 'reset_atmosphereled_rgb'):
             self.handlers[pod.FUNCTIONS[n][2]] = n
         for n in ('sba_rec_track', 'sba_rec_cover'): self.handlers[PSYMS[n]] = n
 
@@ -453,6 +453,7 @@ class VUM(Machine):
         a0, a1, a2, a3 = (u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3))
         ret = None
         if name == 'mclGetPlayStatus': ret = self.status
+        elif name == 'reset_atmosphereled_rgb': self.calls.append(('reset_atmosphereled_rgb',)); ret = 0
         elif name == 'sba_rec_track': ret = self.cstr('')
         elif name == 'sba_rec_cover': ret = 0xffffffff
         elif name == 'time_now_ms': ret = self.mock_ms
@@ -1135,10 +1136,10 @@ def life_tests(ctx):
     m2.status = 2; m2.signal(0.1); m2.tick(500); seen += [c for c in m2.calls if c[0] == 'timer_modify']
     expect(('timer_modify', 0x777, O['VU_TICK_MS']) in seen, f'playing again: back to 33 ms in place ({seen})')
     m2.screen(False); m2.tick(50)
-    expect(('timer_modify', 0x777, 1000) in m2.calls and not m2.rects and not any(c[0] in ('get_playtimeandlength', 'mclGetPlayStatus', 'widget_set_text_utf8') for c in m2.calls), 'screen off: 1 s, nothing read, drawn or set')
+    expect(('timer_modify', 0x777, 250) in m2.calls and not m2.rects and any(c[0] == 'fopen' for c in m2.log) and not any(c[0] in ('get_playtimeandlength', 'widget_set_text_utf8') for c in m2.calls), 'screen off: 250 ms, only the read-only level path runs; nothing is drawn or laid out')
     reads = len([c for c in m2.log if c[0] == 'fopen'])
     m2.tick(1000)
-    expect('timer_modify' not in m2.names() and not m2.rects and len([c for c in m2.log if c[0] == 'fopen']) == reads, 'dark: the interval is not set again, the record is not read')
+    expect('timer_modify' not in m2.names() and not m2.rects and len([c for c in m2.log if c[0] == 'fopen']) > reads, 'dark: the 250 ms interval stays in place; the level record advances the lamp only')
     m2.screen(True); m2.tick(1000)
     expect(('timer_modify', 0x777, O['VU_TICK_MS']) in m2.calls, 'lit again: the interval returns')
     m2.calls = []; m2.fire(EVT_BG, WIN)

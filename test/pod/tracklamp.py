@@ -22,6 +22,7 @@ class LM(Machine):
         self.status, self.info = 2, dict(rate=44100, fmt='FLAC', bits=16)
         self.clock = 100000
         self.timer = None   # our timer as the loop holds it: [period, due]
+        self.setword(pod.DATA['G_VOLUME'][0], 75)  # default-on volume brightness: full reference output
         for n in ('mclGetPlayStatus', 'mclGetInfo'): self.handlers[pod.FUNCTIONS[n][2]] = n
 
     def _hook(self, u, address, size, _):
@@ -93,7 +94,7 @@ def hook_tests(ctx):
     pins = {a: w for a, w, _ in pod.FORMAT_LAMP_PINS}
     expect(pins[0x4ce968] == 0x0320f809 and pins[0x4ce96c] == 0 and all(a in pins for a in (0x4cff88, 0x4cff9c, 0x4e6bac, 0x4e6bd0, 0x4e6bdc, 0x4e6be0)),
            'pinned: the call and its delay slot, stock\'s lamp timer (the state and its pending byte), and reset_atmosphereled_rgb\'s charging rule')
-    for saved in (None, b'0\n', b'7\n', b'x\n', b''):
+    for saved in (None, b'0\n', b'11\n', b'x\n', b''):
         m = machine(saved=saved)
         for st in (1, 2, 3):
             m.status = st
@@ -286,7 +287,7 @@ def pause_tests(ctx):
     expect(w == [(0, 0, 0)] and m.timer is None, f'the slow timer could not be added either: the hook starts one, the lamp is let go ({w}, {m.timer})')
     m = machine(); run(m, 1000)
     m.fail.add(('open', LAMP))
-    r = m.call(PSYMS['tl_led_set'], a0=1, count=4000000)
+    r = m.call(PSYMS['tl_led_set'], a0=2, count=4000000)
     m.fail.clear()
     w = run(m, 1000)
     expect(r == 0 and not w and m.timer is None, f'Green while the lamp file cannot be opened: the lamp is stock\'s, nothing of ours is written later ({w})')
@@ -317,27 +318,27 @@ def setting_tests(ctx):
     display = sibling('display')
     P = pod_pages
     T = P.RGB_THEME_PAGE
-    expect(DEFS['TL_THEMES'] == len(P.RGB_THEMES) == 6 and P.RGB_THEMES == ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Wave')
-           and [DEFS[k] for k in ('TL_REFERENCE', 'TL_BREATHE', 'TL_HEARTBEAT', 'TL_LIGHTHOUSE', 'TL_CANDLE', 'TL_OCEAN')] == list(range(6)), 'six themes numbered from Reference (the default)')
-    expect([(r.label, r.action, r.arg) for r in T.rows] == [(n, P.ACT_RGBTHEME, i) for i, n in sorted(enumerate(P.RGB_THEMES), key=lambda t: (t[0] < 4, t[0]))] and all(P.row_kind(r) == 'check' for r in T.rows) and P.ACT_RGBTHEME == 140
-           and (T.key, T.title) == ('m1plus_rgbtheme', 'Theme') and P.PAGES[P.RGB_THEME_PAGE_INDEX] is T, 'the Theme picker: a check row a theme, Ambient\'s two first, the argument is the theme, not the row\'s place')
+    expect(DEFS['TL_THEMES'] == len(P.RGB_THEMES) == 10 and P.RGB_THEMES == ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade')
+           and [DEFS[k] for k in ('TL_REFERENCE', 'TL_BREATHE', 'TL_HEARTBEAT', 'TL_LIGHTHOUSE', 'TL_CANDLE', 'TL_OCEAN', 'TL_FOREST', 'TL_NEBULA', 'TL_FOCUS', 'TL_EMBER')] == list(range(10)), 'ten themes numbered from Reference (the default)')
+    expect([(r.label, r.action, r.arg) for r in T.rows] == [(n, P.ACT_RGBTHEME, i) for i, n in list(enumerate(P.RGB_THEMES))[4:] + list(enumerate(P.RGB_THEMES))[:4]] and all(P.row_kind(r) == 'theme' for r in T.rows) and P.ACT_RGBTHEME == 140
+           and (T.key, T.title) == ('m1plus_rgbtheme', 'Theme') and P.PAGES[P.RGB_THEME_PAGE_INDEX] is T, 'the Theme picker groups ambient and sample-rate themes, with a two-line row each')
     lay = [x.label if isinstance(x, P.Row) else (type(x).__name__, x.text) for x in T.layout]
-    expect(lay == [('Note', P.RGB_NOTES[0]), ('Hdr', 'Ambient'), 'Candle', 'Wave', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
-           f'two headed cards: Ambient, the two with colours of their own; Sample Rate, the four that show the rate, with the note on the chosen theme\'s colours first ({lay})')
+    expect(lay == [('Hdr', 'Ambient'), 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
+           f'two headed cards: six ambient themes, then four sample-rate themes ({lay})')
     led = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in P.LED_PAGE.layout]
-    expect(led == ['Off', 'Green', 'Blue', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Theme'] and P.row_kind(P.LED_PAGE.rows[4]) == 'switch' and P.LED_PAGE.rows[5].label == 'Theme', f'LED Light: the choices, the Follow Screen switch with its note, then the Theme row last ({led})')
-    expect(not any(hasattr(P, a) for a in ('ACT_RGBWARNING', 'ACT_RGBVOLUME')) and not any(isinstance(x, P.Row) and P.row_kind(x) == 'switch' for x in T.layout), 'no switch on the page')
-    expect(FILE == '/mnt/data/m1plus/led-dynamic' and 'led-dynamic' in P.SETTING_FILES and 'led-dynamic-options' not in P.SETTING_FILES, 'one setting file, listed on Settings Files')
+    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume-based Brightness', 'Full brightness at volume 75 and above.', 'Lighting Reminders', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'VU Meter controls the light while its page is open.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
+    expect(all(not isinstance(x, P.Row) or P.row_kind(x) != 'switch' for x in T.layout), 'the Theme page remains a simple picker')
+    expect(FILE == '/mnt/data/m1plus/led-dynamic' and 'led-dynamic' in P.SETTING_FILES, 'the Dynamic selection file is listed on Settings Files')
     import pod_i18n
     for loc in pod_i18n.LOCALES:
         expect(all(pod_i18n.TEXT[k][loc] for k in P.RGB_THEMES + ('Dynamic', 'Theme', 'Sample Rate', 'Ambient', 'The light is off while the screen is off') + P.RGB_NOTES), f'the page texts have a translation in {loc}')
     # the saved character
-    for saved, led, theme in ((None, 0, 0), (b'0\n', 0, 0), (b'1\n', 3, 0), (b'1', 3, 0), (b'4\n', 3, 3), (b'6\n', 3, 5), (b'7\n', 0, 0), (b'11\n', 0, 0), (b'x\n', 0, 0)):
+    for saved, led, theme in ((None, 0, 0), (b'0\n', 0, 0), (b'1\n', 5, 0), (b'1', 5, 0), (b'4\n', 5, 3), (b'6\n', 5, 5), (b'10\n', 5, 9), (b'11\n', 0, 0), (b'x\n', 0, 0)):
         m = machine(saved=saved)
         expect((m.call(PSYMS['tl_led'], count=400000), m.call(PSYMS['tl_theme'], count=400000)) == (led, theme), f'the file {saved}: LED Light {led}, theme {theme}')
-    for stock in (1, 2):
+    for stock, want in ((1, 2), (2, 3)):
         m = machine(saved=b'0\n'); m.u.mem_write(LED, bytes([stock]))
-        expect(m.call(PSYMS['tl_led'], count=400000) == stock, f'off: LED Light shows stock\'s mode {stock}')
+        expect(m.call(PSYMS['tl_led'], count=400000) == want, f'off: LED Light maps stock mode {stock} to its picker row {want}')
     # LED Light
     def dm(saved, led=0):
         m = machine(saved=saved); m.u.mem_write(LED, bytes([led]))
@@ -348,26 +349,27 @@ def setting_tests(ctx):
         return r, [c[:4] for c in m.calls if c[0] in ('write_int_config', 'reset_atmosphereled_rgb')]
 
     m = dm(None, led=2)
-    r, saves = led_set(m, 3)
+    r, saves = led_set(m, 5)
     expect(r == 0 and m.fs[FILE] == b'1\n' and FILE + '.tmp' not in m.fs and m.byte(LED) == 0 and saves[0] == ('write_int_config', 0, 'SYSSET', 'ATMOSPHERELEDMODE') and saves[1][0] == 'reset_atmosphereled_rgb',
            f'Dynamic from Blue: the file is 1 (Reference), stock\'s mode goes Off the way stock\'s page sets it ({saves})')
     expect(run(m, 2 * POLL) == [(11, 2, 4)], 'and the lamp shows the rate within two polls')
     m = dm(b'5\n')
-    r, saves = led_set(m, 3)
+    r, saves = led_set(m, 5)
     expect(r == 0 and m.fs[FILE] == b'5\n' and not saves and not any(c[0] == 'open' and c[1] == FILE + '.tmp' for c in m.calls), 'Dynamic while on: the theme stays, nothing written')
     m = dm(None); m.fail.add(('open', FILE + '.tmp'))
-    r, saves = led_set(m, 3)
+    r, saves = led_set(m, 5)
     expect(r == 0xffffffff and FILE not in m.fs and not saves and m.call(PSYMS['tl_led'], count=400000) == 0, 'the file cannot be written: refused, nothing changed')
-    for mode in (0, 1, 2):
+    for mode in (0, 2, 3):
         m = dm(b'3\n'); m.setword(EXT, 1); m.setword(PMU, 1)
         run(m, 1000)
         r, saves = led_set(m, mode)
         rel = [c[2] for c in m.calls if c[0] == 'write' and c[1] == LAMP]
-        want = [] if mode == 0 else [('write_int_config', mode, 'SYSSET', 'ATMOSPHERELEDMODE')]
-        expect(r == 0 and m.fs[FILE] == b'0\n' and rel == [f'{RED}\n'.encode()] and saves[:1] == want and m.byte(LED) == mode, f'mode {mode} from Dynamic: the file is 0, the lamp is let go at once, then stock\'s own change ({saves})')
+        stock = 0 if mode == 0 else mode - 1
+        want = [] if mode == 0 else [('write_int_config', stock, 'SYSSET', 'ATMOSPHERELEDMODE')]
+        expect(r == 0 and m.fs[FILE] == b'0\n' and rel == [f'{RED}\n'.encode()] and saves[:1] == want and m.byte(LED) == stock, f'mode {mode} from Dynamic: the file is 0, the lamp is let go at once, then stock\'s own change ({saves})')
         w = run(m, 1000)
         expect(not w and m.timer is None and names(m)[-3:] == ['mclGetPlayStatus'] * 3, 'the timer ends on its next tick: the hook is a compare again')
-    for bad in (-1, 4, 9):
+    for bad in (-1, 6, 9):
         m = dm(b'2\n')
         r, saves = led_set(m, bad)
         expect(r == 0xffffffff and m.fs[FILE] == b'2\n' and not saves, f'mode {bad}: refused')
@@ -378,7 +380,7 @@ def setting_tests(ctx):
         expect(r == 0 and m.fs[FILE] == f'{theme + 1}\n'.encode() and m.call(PSYMS['tl_theme'], count=400000) == theme, f'theme {theme}: saved as {theme + 1}')
     m.call(PSYMS['tl_theme_set'], a0=3, count=4000000)
     expect(not any(c[0] == 'open' for c in m.calls), 'the chosen theme again: nothing written')
-    for bad in (-1, 6, 10):
+    for bad in (-1, 10, 11):
         expect(m.call(PSYMS['tl_theme_set'], a0=bad & 0xffffffff, count=4000000) == 0xffffffff and m.fs[FILE] == b'4\n', f'theme {bad}: refused')
     # the pickers on the device: LED Light's Dynamic row saves and shows the Theme row, which opens the theme page; a theme row moves the check
     def page(index, nrows, saved):
@@ -409,36 +411,16 @@ def setting_tests(ctx):
         t = [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value5']]
         return t[-1] if t else None
 
-    m = page(P.LED_PAGE_INDEX, 6, b'0\n')
-    expect(checks(m, 4) == [1, 0, 0, 0], 'the LED Light picker with the setting off: the check is on Off')
-    expect(row_state(m, 5) == (0, 0), 'the Theme row is hidden and insensitive while Dynamic is not chosen')
-    m.click('pod_row3')
-    expect(m.fs[FILE] == b'1\n' and checks(m, 4) == [0, 0, 0, 1] and ('window_open', T.key) not in m.calls, 'a tap on Dynamic: saved, checked, and no page opens')
-    expect(row_state(m, 5) == (1, 1) and theme_value(m) == 'Reference', 'the Theme row appears at once, with the theme\'s name')
-    m.click('pod_row0')
-    expect(m.fs[FILE] == b'0\n' and row_state(m, 5) == (0, 0), 'a tap on Off: the Theme row goes away at once')
-    m.click('pod_row3')
+    m = page(P.LED_PAGE_INDEX, len(P.LED_PAGE.rows), b'0\n')
+    expect(checks(m, 6) == [1, 0, 0, 0, 0, 0], 'the LED Light picker with the setting off: Off is checked')
     m.click('pod_row5')
-    expect(('window_open', T.key) in m.calls, 'a tap on the Theme row opens the Theme page')
-    m = page(P.LED_PAGE_INDEX, 6, b'5\n')
-    expect(row_state(m, 5) == (1, 1) and theme_value(m) == 'Candle', 'opening with Dynamic on and Candle: the Theme row shows Candle')
-    m = page(P.LED_PAGE_INDEX, 6, b'2\n')
-    expect(checks(m, 4) == [0, 0, 0, 1], 'with the setting on: the check is on Dynamic')
-    for saved, at in ((b'1\n', 2), (b'5\n', 0)):
-        m = page(P.RGB_THEME_PAGE_INDEX, 6, saved)
-        expect(('window_open', T.key) in m.calls and checks(m, 6) == [int(i == at) for i in range(6)], f'the theme page with the file {saved}: the check is on row {at}')
-    m.click('pod_row4')
-    expect(m.fs[FILE] == b'3\n' and checks(m, 6) == [0, 0, 0, 0, 1, 0], 'a tap on Heartbeat: saved as 3, the check follows')
-    expect(note(m) == P.RGB_NOTES[1], 'a tap on Heartbeat: the note says rose, lavender, lime')
+    expect(m.fs[FILE] == b'1\n' and ('window_open', T.key) in m.calls, 'a tap on Dynamic enables Reference and opens the Theme page directly')
+    m = page(P.RGB_THEME_PAGE_INDEX, len(T.rows), b'1\n')
+    expect(checks(m, len(T.rows)) == [0] * 6 + [1, 0, 0, 0], 'Reference has its check in the Sample Rate group')
     m.click('pod_row0')
-    expect(note(m) == P.RGB_NOTES[2], 'a tap on Candle: the note says warm amber')
-    m.click('pod_row1')
-    expect(note(m) == P.RGB_NOTES[3], 'a tap on Wave: the note says all colors in turn')
-    m.click('pod_row5')
-    expect(note(m) == P.RGB_NOTES[0], 'a tap on Lighthouse: the note says red to blue to green')
-    for saved, text in ((None, 0), (b'1\n', 0), (b'2\n', 0), (b'3\n', 1), (b'4\n', 0), (b'5\n', 2), (b'6\n', 3)):
-        m = page(P.RGB_THEME_PAGE_INDEX, 6, saved)
-        expect(note(m) == P.RGB_NOTES[text], f'the theme page opened with the file {saved}: the note is {P.RGB_NOTES[text]!r}')
+    expect(m.fs[FILE] == b'5\n' and checks(m, len(T.rows))[0] == 1, 'Candle saves as theme five and moves the check')
+    m = page(P.RGB_THEME_PAGE_INDEX, len(T.rows), b'10\n')
+    expect(checks(m, len(T.rows))[5] == 1, 'Ember Fade, the tenth theme, persists and is checked')
     expect(display is not None, 'Display\'s own tests cover Off, Green and Blue')
 
 

@@ -1748,6 +1748,7 @@
 #define VU_LAMP_H 31
 #define VU_HOLD_MS 400           /* a PEAK lamp stays lit this long after the last peak */
 #define VU_GLOW_MS 180            /* a PEAK lamp fades out over this long after its hold */
+#define VU_LED_DARK_MS 250        /* screen dark: keep only the VU lamp fresh, without painting widgets */
 #define VU_TICK_MS 33             /* the page timer while a needle or a lamp moves (30 fps; at rest it is VN_IDLE_MS) */
 #define VU_STALL_MS 500           /* a record that has not been written for this long (no new block) is no signal */
 /* ---------------------------------------------------------------------------

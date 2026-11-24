@@ -2,7 +2,12 @@
  * The test parses the #defines in this file, so a change cannot leave the mocks behind. */
 #pragma once
 
-#define TL_FILE "/mnt/data/m1plus/led-dynamic" /* "0" or missing: off; "1" .. "6": on, the theme below + 1 */
+#define TL_FILE "/mnt/data/m1plus/led-dynamic" /* "0" or missing: off; "1" .. "10": on, the theme below + 1 */
+#define TL_TMP "/mnt/data/m1plus/led-dynamic.tmp"
+#define TL_OPTIONS "/mnt/data/m1plus/led-dynamic-options" /* volume brightness, reminders: "10\\n" by default */
+#define TL_OPTIONS_TMP "/mnt/data/m1plus/led-dynamic-options.tmp"
+#define TL_CUSTOM "/mnt/data/m1plus/led-custom" /* "1": steady Red; "2": Follow Accent */
+#define TL_CUSTOM_TMP "/mnt/data/m1plus/led-custom.tmp"
 #define TL_LAMP "/sys/class/led_ktd2026/led_config_rgb" /* the lamp: the decimal number red << 16 | green << 8 | blue */
 #define TL_UAC "/sys/class/uac2/uac2_samprate" /* USB DAC mode: the rate the host chose */
 
@@ -13,19 +18,39 @@
 #define TL_LIGHTHOUSE 3
 #define TL_CANDLE 4
 #define TL_OCEAN 5
-#define TL_THEMES 6
+#define TL_FOREST 6
+#define TL_NEBULA 7
+#define TL_FOCUS 8
+#define TL_EMBER 9
+#define TL_THEMES 10
+
+/* LED Light page order. Green and Blue map to stock Atmospheric Lamp modes. */
+#define TL_LED_OFF 0
+#define TL_LED_RED 1
+#define TL_LED_GREEN 2
+#define TL_LED_BLUE 3
+#define TL_LED_ACCENT 4
+#define TL_LED_DYNAMIC 5
 
 #define TL_LEVEL 17 /* a channel's brightest level (0x11, the level stock uses for its red) */
 #define TL_POLL_MS 250 /* the player is asked this far apart; the timer's pace while nothing moves */
-#define TL_IDLE_MS \
-    1000 /* the pace while the lamp is stock's (nothing plays, Follow Screen dark, the radio); a start or a wake asks at once */
+#define TL_IDLE_MS 1000 /* no active private lamp: wake promptly on playback or screen activity */
 #define TL_FAST_MS 50 /* the timer's pace while a theme or the pause fade moves */
 #define TL_FADE_MS 500 /* a pause: down to a fifth in this time ... */
 #define TL_PAUSE_MS 2500 /* ... and the lamp is let go this long after the pause */
 #define TL_GONE 4 /* polls without a track before a playing lamp is let go (the gap between two tracks) */
+#define TL_VU_CHARGE_FALLBACK_MS 800 /* quiet VU time before stock-style charging red appears */
 
 int tl_play_status(void); /* the hook */
-int tl_led(void); /* LED Light: 0 Off, 1 Green, 2 Blue (stock's), 3 Sample Rate */
+int tl_led(void); /* LED Light: Off, Red, Green, Blue, Follow Accent, Dynamic */
 int tl_led_set(int mode); /* 0, or -1 when it could not be saved */
 int tl_theme(void);
 int tl_theme_set(int theme); /* 0, or -1 */
+int tl_volume_brightness(void); /* the optional volume-to-intensity mapping */
+int tl_volume_brightness_set(int enabled);
+int tl_reminders(void); /* high-volume and low-battery alerts */
+int tl_reminders_set(int enabled);
+/* The VU page alone may temporarily own the lamp; it never changes the selected LED mode. */
+void tl_vu_begin(void);
+void tl_vu_levels(double left, double right);
+void tl_vu_end(void);

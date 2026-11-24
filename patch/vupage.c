@@ -28,6 +28,7 @@
 #include "scrobble.h"
 #include "lyrics.h"
 #include "vu.h"
+#include "tracklamp.h"
 
 enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY };
 
@@ -482,6 +483,16 @@ static int vp_moving(void) {
     return 0;
 }
 
+/* The lamp follows the same automatic-reference meter scale as the needles,
+ * not raw sample peaks.  That keeps loud modern masters from permanently
+ * pinning the LED red. */
+static double vp_lamp_level(const vp_meter *m) {
+    double f = (m->x + VP_SWEEP) / (2.0 * VP_SWEEP);
+    return f <= 0.0 ? 0.0 : f >= 1.0 ? 1.0 : f;
+}
+
+static void vp_lamp_show(void) { tl_vu_levels(vp_lamp_level(&vu.m[0]), vp_lamp_level(&vu.m[1])); }
+
 /* One look at everything: the text, the record, the needles, the lamps, the keys; draws what changed and invalidates it. */
 static void vp_update(int force) {
     void *t = cc_playing();
@@ -553,6 +564,7 @@ static void vp_update(int force) {
         double p0 = vu.rms[0] * vu.rms[0], p1 = vu.rms[1] * vu.rms[1];
         vp_level(p0 > p1 ? p0 : p1, dt);
     }
+    vp_lamp_show();
     if (vp_lock()) {
         vp_meter_draw(0, force);
         vp_meter_draw(1, force);
@@ -569,8 +581,37 @@ static void vp_update(int force) {
  * The timer, the window's events
  */
 static unsigned vp_want_ms(void) {
-    return !m1_screen_lit() ? POD_DARK_MS : vp_moving() ? VU_TICK_MS : VN_IDLE_MS;
+    return !m1_screen_lit() ? VU_LED_DARK_MS : vp_moving() ? VU_TICK_MS : VN_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/vinyl.md "Timer and idle power") */
+
+/* The VU page remains the sole owner of the lamp while it is open. With the
+ * screen off, keep only the already-available level record fresh: no widgets,
+ * frames or needles are painted, and no audio data is changed. */
+static void vp_led_dark_tick(void) {
+    unsigned now = time_now_ms(), dt = now - vu.t_last;
+    int fresh = 0, i, playing = mclGetPlayStatus() == 2;
+    double full;
+    if (!vu.t_last || dt > VN_DT_MAX) dt = vu.t_last ? VN_DT_MAX : 0;
+    vu.t_last = now | !now;
+    vu.playing = playing;
+    if (playing) {
+        long long us = vp_now_us();
+        int r = vp_read();
+        if (r >= 0) vu.sig = r == 1 && vp_signal(us), fresh = vu.sig;
+        vu.t_prev = us;
+    } else
+        vu.sig = 0, vu.t_prev = 0;
+    full = sqrt(vp_lv.lt) * VP_G3;
+    for (i = 0; i < 2; ++i) {
+        vu.m[i].tgt = vu.sig ? vp_angle(vu.rms[i], full) : VP_REST;
+        vp_step(&vu.m[i], (int)dt);
+    }
+    if (fresh) {
+        double p0 = vu.rms[0] * vu.rms[0], p1 = vu.rms[1] * vu.rms[1];
+        vp_level(p0 > p1 ? p0 : p1, dt);
+    }
+    vp_lamp_show();
+}
 
 static void vp_retime(void) {
     unsigned want = vp_want_ms();
@@ -589,6 +630,8 @@ static int vp_tick(const void *timer) {
     scrobble_note(cc_playing()); /* lit or dark (patch/scrobble.c) */
     if (m1_screen_lit())
         vp_update(0); /* dark: nothing drawn, nothing read; the first lit tick catches up (dt is capped) */
+    else
+        vp_led_dark_tick();
     vp_retime();
     return RET_REPEAT;
 }
@@ -626,6 +669,7 @@ static int vp_on_background(void *ctx, void *e) {
     (void)e;
     if (!vu.win || ctx != vu.win) return RET_OK;
     vu.fg = 0;
+    tl_vu_end();
     vp_unarm();
     vp_release();
     return RET_OK;
@@ -635,6 +679,7 @@ static int vp_on_foreground(void *ctx, void *e) {
     (void)e;
     if (!vu.win || ctx != vu.win) return RET_OK;
     vu.fg = 1;
+    tl_vu_begin();
     if (!vu.timer) vu.timer = timer_add(vp_first, (void *)0, VN_FIRST_MS);
     return RET_OK;
 }
@@ -643,6 +688,7 @@ static int vp_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx != vu.win) return RET_OK; /* an earlier window's end leaves a newer page alone */
     vp_unarm();
+    tl_vu_end();
     vp_free();
     unlink(VU_FILE); /* nobody watches: the player stops measuring at its next block */
     memset(&vu, 0, sizeof vu);
@@ -773,6 +819,7 @@ int vupage_open(void) {
             widget_on(vu.view, EVT_POINTER_ABORT, vp_on_touch, (void *)0);
             widget_on(vu.view, EVT_AFTER_PAINT, vp_on_paint, (void *)0);
             vp_mark(); /* the player's tap measures from here, until the page is destroyed */
+            tl_vu_begin();
             vu.timer = timer_add(vp_first, (void *)0, VN_FIRST_MS);
             return 0;
         }

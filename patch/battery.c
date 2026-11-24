@@ -117,7 +117,12 @@ static void bp_face(void *root, const char *name, const char *bg, const char *lv
         t[n++] = (char)('0' + pct % 10);
     }
     t[n] = 0;
-    if (chg || bp.chg) { /* white digits while charging, the asset's black again after it */
+    /* Set the foreground from the current power state on every visible
+     * percentage redraw.  A prior charging frame must never leave white
+     * digits on the normal (light) battery body after unplugging or reaching
+     * Full.  This is presentation only: it neither reads nor controls the
+     * charger. */
+    {
         unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
         memset(v, 0, sizeof v);
         value_set_uint32(v, chg ? BP_INK_CHG : BP_INK);

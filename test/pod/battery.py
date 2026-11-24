@@ -212,7 +212,7 @@ def run(ctx):
     m = chg_machine(); tick(m)
     expect(ink(m) == [INK_CHG] and bg_shown(m) == 0, f'charging with the number: white digits, the lighter backdrop hidden ({ink(m)}, {bg_shown(m)})')
     m2 = chg_machine(ext=0); tick(m2); tick(m2)
-    expect(ink(m2) == [] and bg_shown(m2) == 1, 'on battery: the label\'s colour is never set (the asset\'s black), the lighter backdrop shown')
+    expect(ink(m2) == [INK, INK] and bg_shown(m2) == 1, 'on battery: every visible percentage redraw explicitly restores black text on the lighter backdrop')
     m.calls = []; tick(m)
     expect(look(m) == (1, 87, 0, 1, W_CHG) and not any(c[0] == 'widget_resize' for c in m.calls), 'the next charging tick keeps the look and does not resize the label again')
     m.setword(D('POWER_EXT'), 0); m.calls = []; tick(m)
