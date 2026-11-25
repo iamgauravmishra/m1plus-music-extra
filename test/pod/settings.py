@@ -104,12 +104,12 @@ def layout_tests(ctx):
             r, kind = rows[n], P.row_kind(it)
             last = kinds[n] in ('single', 'bot')
             swatch = it.action == P.ACT_ACCENTSET   # the Accent picker's rows: a round swatch where a glyph goes (pod_swatch)
-            has_icon = swatch or (kind not in ('check', 'info', 'preset', 'delete', 'plain') and it.action not in (P.ACT_CCLIST, P.ACT_SFOLD, P.ACT_REGION, P.ACT_PCDIR, P.ACT_RGBROW, P.ACT_LEDFOLLOW, *P.ASSEP_ACTIONS, *P.GSSEP_ACTIONS, *P.NOGLYPH_ACTIONS, P.ACT_PEQ_PRESETS, P.ACT_PEQ_TENBAND))   # (the ListenBrainz page's rows have no glyph: Token, Account, the red Sign Out and the Auto Upload switch)
+            has_icon = swatch or (kind not in ('check', 'info', 'preset', 'theme', 'delete', 'plain') and it.action not in (P.ACT_CCLIST, P.ACT_SFOLD, P.ACT_REGION, P.ACT_PCDIR, P.ACT_RGBROW, P.ACT_LEDFOLLOW, P.ACT_RGBVOLUME, P.ACT_RGBREMINDERS, *P.ASSEP_ACTIONS, *P.GSSEP_ACTIONS, *P.NOGLYPH_ACTIONS, P.ACT_PEQ_PRESETS, P.ACT_PEQ_TENBAND))
             lab = next(c for c in r.children if c.name == f'pod_label{n}')
             lx, lw = ST.label_box(kind, has_icon)
             if it.action == P.ACT_PEQ_PICK and it.label: lw = ST.curve_box()[0] - ST.VALUE_LABEL_GAP - lx   # the 10-Band EQ row's grey curve name
-            normal, down = ST.piece_images(kinds[n])
-            expect((r.x, r.h) == (0, ST.ROW_H) and r.get('style') == 'list_item_style' and (lab.x, lab.w) == (lx, lw) and lab.get('style') == 'srlabel_leftwhite21_style'
+            normal, down = ST.piece_images(kinds[n], ST.row_h(it) != ST.ROW_H)
+            expect((r.x, r.h) == (0, ST.row_h(it)) and r.get('style') == 'list_item_style' and (lab.x, lab.w) == (lx, lw) and lab.get('style') == 'srlabel_leftwhite21_style'
                    and r.get('style:normal:bg_image') == normal and r.get('style:pressed:bg_image') == down and r.get('style:normal:bg_image_draw_type') == 'default'
                    and r.get('style:normal:bg_color') == '#00000000', f'{page.key}:{it.label}: the {kinds[n]} piece of its card (lit when pressed), the label box from x {lx} to {lx + lw}')
             ic = [c for c in r.children if c.name in ('pod_icon', 'pod_swatch')]
@@ -117,14 +117,14 @@ def layout_tests(ctx):
                                                          and ic[0].name == ('pod_swatch' if swatch else 'pod_icon')
                                                          and ic[0].get('image') == (f'pod_sw{it.arg}' if swatch else mod_icons.card_name(mod_icons.CARD_GLYPHS[it.label])))), f'{page.key}:{it.label}: the 20 px glyph (or the swatch) in its 24 px image, or none on a picker row')
             hair = [c for c in r.children if c.name == 'pod_hair']
-            expect(bool(hair) == (not last) and (not hair or ((hair[0].x, hair[0].y, hair[0].w, hair[0].h) == (lx, ST.ROW_H - 1, ST.CM + ST.CARD_W - lx, 1) and hair[0].get('sensitive') == 'false'
+            expect(bool(hair) == (not last) and (not hair or ((hair[0].x, hair[0].y, hair[0].w, hair[0].h) == (lx, ST.row_h(it) - 1, ST.CM + ST.CARD_W - lx, 1) and hair[0].get('sensitive') == 'false'
                                                               and hair[0].get('style:normal:bg_color') == ST.CARD_HAIR_RGB)), f'{page.key}:{it.label}: a hairline from the label to the card\'s edge, none on the last row')
             chev = [c for c in r.children if c.name == 'pod_chevron']
             expect(bool(chev) == (kind in ('link', 'value')) and (not chev or (chev[0].x, chev[0].y, chev[0].w, chev[0].h) == ST.accessory('chevron')), f'{page.key}:{it.label}: the chevron on links and values')
             sw = [c for c in r.children if c.name == f'pod_switch{n}']
             expect(bool(sw) == (kind == 'switch') and (not sw or (sw[0].x, sw[0].y, sw[0].w, sw[0].h) == ST.accessory('switch') and sw[0].get('sensitive') == 'false'), f'{page.key}:{it.label}: the stock switch on switches')
             ck = [c for c in r.children if c.name == f'pod_check{n}']
-            expect(bool(ck) == (kind in ('check', 'preset')) and (not ck or ((ck[0].x, ck[0].y, ck[0].w, ck[0].h) == ST.accessory('check' if kind == 'check' else 'preset_check') and ck[0].get('visible') == 'false' and ck[0].get('sensitive') == 'false')),
+            expect(bool(ck) == (kind in ('check', 'preset', 'theme')) and (not ck or ((ck[0].x, ck[0].y, ck[0].w, ck[0].h) == ST.accessory('check' if kind in ('check', 'theme') else 'preset_check') and ck[0].get('visible') == 'false' and ck[0].get('sensitive') == 'false')),
                    f'{page.key}:{it.label}: a hidden insensitive check on picker rows (a preset row\'s left of its chevron)')
             vl = [c for c in r.children if c.name == f'pod_value{n}']
             pick = it.action == P.ACT_PEQ_PICK and bool(it.label)   # the Equalizer page's 10-Band EQ row: a curve name before the check

@@ -192,10 +192,9 @@ def settings_tests(ctx):
            f'four cards: the brightness slider; Screen Timeout + Lock Screen; Screen Rotation with its note; LED Light alone ({dl})')
     expect([(r.label, r.action, r.arg) for r in L.rows] == [(t, P.ACT_LIGHTSET, i) for i, t in enumerate(TEXTS)] and all(P.row_kind(r) == 'check' for r in L.rows) and P.LIGHTTIME_VALUES == TEXTS,
            'the Screen Timeout picker: stock\'s five choices in stock\'s order, the argument is stock\'s index')
-    expect([(r.label, r.action, r.arg) for r in E.rows] == [('Off', P.ACT_LEDSET, 0), ('Green', P.ACT_LEDSET, 1), ('Blue', P.ACT_LEDSET, 2), ('Dynamic', P.ACT_LEDSET, 3), ('Follow Screen', P.ACT_LEDFOLLOW, 0), ('Theme', P.ACT_RGBROW, P.RGB_THEME_PAGE_INDEX)] and all(P.row_kind(r) == 'check' for r in E.rows[:4]) and [P.row_kind(r) for r in E.rows[4:]] == ['switch', 'value'],
-           'the LED Light picker: stock Off, Green and Blue plus Dynamic, then the Follow Screen switch and the Theme row')
+    expect([(r.label, r.action, r.arg) for r in E.rows] == [(v, P.ACT_LEDSET, i) for i, v in enumerate(P.LED_VALUES)] + [('Follow Screen', P.ACT_LEDFOLLOW, 0), ('Volume Brightness', P.ACT_RGBVOLUME, 0), ('Lighting Reminders', P.ACT_RGBREMINDERS, 0)] and all(P.row_kind(r) == 'check' for r in E.rows[:6]) and all(P.row_kind(r) == 'switch' for r in E.rows[6:]), 'LED choices and switches')
     el = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in E.layout]
-    expect(el == ['Off', 'Green', 'Blue', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Theme'], f'LED Light: the choices; Follow Screen in a card of its own with its note under it; Theme in the card after the note, last (hidden, it leaves nothing to move) ({el})')
+    expect(el == list(P.LED_VALUES) + [P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Full brightness at volume 75 and above.', 'Lighting Reminders', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'VU Meter controls the light while its page is open.'], f'LED Light layout ({el})')
     expect((P.ACT_LIGHT, P.ACT_LIGHTSET, P.ACT_LED, P.ACT_LEDSET, P.ACT_LEDFOLLOW) == (97, 98, 99, 100, 101) and {P.ACT_LIGHT, P.ACT_LED} <= set(P.VALUE_ACTIONS) and {P.ACT_LIGHTSET, P.ACT_LEDSET} <= set(P.CHECK_ACTIONS)
            and P.ACT_LEDFOLLOW in P.SWITCH_ACTIONS, 'the actions')
     expect(len(P.STOCK_PAGES) == 4 and not any(n.split('/')[-1] in ('display_page', 'brightness_page', 'lighttime_page', 'atmosphereled_page', 'screensaver_page') for n, *_ in P.STOCK_PAGES)
@@ -238,13 +237,13 @@ def settings_tests(ctx):
     expect(m.word(MODE) == 0 and saves(m)[-2:] == [('write_int_config', 0, 'SYSSET', 'LIGHTTIME'), ('reset_poweroptions_timer', 0, 0, 1)] and checks(m, 5) == [1, 0, 0, 0, 0], 'Never: index 0')
     # the LED Light picker
     for led in range(3):
-        m = page(P.LED_PAGE_INDEX, 4, led=led)
-        expect(('window_open', E.key) in m.calls and checks(m, 4) == [int(i == led) for i in range(4)] and not saves(m), f'the byte {led}: the LED picker\'s check {checks(m, 4)}, nothing written')
-    m = page(P.LED_PAGE_INDEX, 4, led=0)
-    m.click('pod_row2')
-    expect(m.byte(LED) == 2 and saves(m) == [('write_int_config', 2, 'SYSSET', 'ATMOSPHERELEDMODE'), ('reset_atmosphereled_rgb', 2)] and checks(m, 4) == [0, 0, 1, 0], 'a tap on Blue: stock\'s byte, save and lamp call, the check follows')
+        m = page(P.LED_PAGE_INDEX, 6, led=led)
+        expect(('window_open', E.key) in m.calls and checks(m, 6) == [int(i == (0 if led == 0 else led + 1)) for i in range(6)] and not saves(m), f'the byte {led}: LED picker check')
+    m = page(P.LED_PAGE_INDEX, 6, led=0)
+    m.click('pod_row3')
+    expect(m.byte(LED) == 2 and saves(m) == [('write_int_config', 2, 'SYSSET', 'ATMOSPHERELEDMODE'), ('reset_atmosphereled_rgb', 2)] and checks(m, 6) == [0, 0, 0, 1, 0, 0], 'a tap on Blue: stock byte and check')
     m.click('pod_row0')
-    expect(m.byte(LED) == 0 and saves(m) == [('write_int_config', 0, 'SYSSET', 'ATMOSPHERELEDMODE'), ('reset_atmosphereled_rgb', 0)] and checks(m, 4) == [1, 0, 0, 0], 'Off: the lamp call with the byte 0')
+    expect(m.byte(LED) == 0 and saves(m) == [('write_int_config', 0, 'SYSSET', 'ATMOSPHERELEDMODE'), ('reset_atmosphereled_rgb', 0)] and checks(m, 6) == [1, 0, 0, 0, 0, 0], 'Off: the lamp call with the byte 0')
     # the Display page: the two values, the switch, the Lock Screen row, the brightness card
     DK = ('pod_value', 'pod_label', 'pod_switch')
 
@@ -258,14 +257,14 @@ def settings_tests(ctx):
         got, tr = value(page(P.DISPLAY_PAGE_INDEX, 4, DK, led=led), 3)
         expect(tr == [want], f'the byte {led}: the LED Light row shows {tr}')
 
-    def sw_images(m): return [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['pod_switch4']]
+    def sw_images(m): return [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['pod_switch6']]
     for st, img in ((0, 'sset_off'), (1, 'sset_on')):
-        m = page(P.LED_PAGE_INDEX, 6, DK, follow=st)
+        m = page(P.LED_PAGE_INDEX, 9, DK, follow=st)
         expect(sw_images(m) == [img] and not saves(m), f'Follow Screen opens {img} with the byte {st}, nothing written')
-    m = page(P.LED_PAGE_INDEX, 6, DK, follow=0)
-    m.click('pod_row4')
+    m = page(P.LED_PAGE_INDEX, 9, DK, follow=0)
+    m.click('pod_row6')
     expect(m.byte(FOLLOW) == 1 and saves(m) == [('write_int_config', 1, 'SYSSET', 'LEDFOLLOWSCREEN')] and sw_images(m) == ['sset_on'], 'a tap turns Follow Screen on: the byte, the save, the switch')
-    m.click('pod_row4')
+    m.click('pod_row6')
     expect(m.byte(FOLLOW) == 0 and saves(m) == [('write_int_config', 0, 'SYSSET', 'LEDFOLLOWSCREEN')] and sw_images(m) == ['sset_off'], 'and off again')
     m = page(P.DISPLAY_PAGE_INDEX, 4, DK); m.calls = []
     m.click('pod_row1')
@@ -284,8 +283,8 @@ def settings_tests(ctx):
     pd = awtk_ui.parse(open(os.path.join(raw, 'dialog/dropdown_dialog.bin'), 'rb').read())
     expect([dt.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(4)] == ['pod_ci_timer', 'pod_ci_lock', 'pod_ci_rotate_ccw_square', 'pod_ci_lightbulb'] and dt.find('label_title').get('tr_text') == 'Display'
            and st.find(f'pod_row{di}').find('pod_icon').get('image') == 'pod_ci_sun', 'the page asset: the four glyphs and the title')
-    fr = et.find('pod_row4')
-    expect(fr is not None and fr.find('pod_icon') is None and fr.find('pod_switch4') is not None and fr.find('pod_label4').x == et.find('pod_label5').x == et.find('pod_label0').x,
+    fr = et.find('pod_row6')
+    expect(fr is not None and fr.find('pod_icon') is None and fr.find('pod_switch6') is not None and fr.find('pod_label6').x == et.find('pod_label0').x,
            'the LED Light asset: Follow Screen is a glyph-less switch row, its label where the Theme row\'s and the choices\' are')
     sl, lab, ps = dt.find('slider_brightness'), dt.find('label_brightness'), pd.find('slider_backlight')
     look = lambda w: {k: v for k, v in w.props if (k.startswith('style:') and not k.endswith(':icon')) or k in ('slide_with_bar', 'dragger_size', 'dragger_adapt_to_icon')}
@@ -303,10 +302,10 @@ def settings_tests(ctx):
     expect(card.h == dt.find('pod_row0').h and [card.find(n).get('image') for n in ('pod_bright_lo', 'pod_bright_hi')] == ['drop_lighticon0', 'drop_lighticon1']
            and card.find('pod_bright_lo').x == dt.find('pod_row0').find('pod_icon').x + 2 and sl.x == dt.find('pod_label0').x and card.find('pod_bright_hi').x + card.find('pod_bright_hi').w == 296,
            'the card: a row high, the small sun in the glyph column, the slider from the label column, the large sun at the card\'s right padding')
-    for tree, n, title, first in ((pt, 5, 'Screen Timeout', 'Never'), (et, 4, 'LED Light', 'Off')):
+    for tree, n, title, first in ((pt, 5, 'Screen Timeout', 'Never'), (et, 6, 'LED Light', 'Off')):
         expect(all(tree.find(f'pod_check{i}').get('visible') == 'false' and tree.find(f'pod_check{i}').get('sensitive') == 'false' for i in range(n)) and tree.find('label_title').get('tr_text') == title
                and tree.find('pod_label0').get('tr_text') == first, f'the {title} picker asset: {n} rows, a hidden insensitive check each')
-    expect([pt.find(f'pod_label{i}').get('text') for i in range(1, 5)] == list(TEXTS[1:]) and [et.find(f'pod_label{i}').get('tr_text') for i in range(4)] == ['Off', 'Green', 'Blue', 'Dynamic'],
+    expect([pt.find(f'pod_label{i}').get('text') for i in range(1, 5)] == list(TEXTS[1:]) and [et.find(f'pod_label{i}').get('tr_text') for i in range(6)] == list(P.LED_VALUES),
            'the times as stock writes them; the lamp modes translated')
 
 

@@ -37,7 +37,7 @@ def run(ctx):
             if exitfile is not None: open(os.path.join(tmp, 'm1plus-run.exit'), 'w').write(exitfile)
             if script is not None: open(os.path.join(mmc, 'm1plus-run.sh'), 'w').write(script)
             s = text
-            for a, b in (('/mnt/mmc', mmc), ('/tmp/', tmp + '/')): s = s.replace(a, b)
+            for a, b in (('/tmp/', tmp + '/'), ('/mnt/mmc', mmc)): s = s.replace(a, b)
             path = os.path.join(t, 'm1plus-run'); open(path, 'w').write(s)
             syntax = subprocess.run(['sh', '-n', path], capture_output=True).returncode
             r = subprocess.run(['sh', path], env={'PATH': '/usr/bin:/bin'}, capture_output=True, timeout=30)
@@ -68,7 +68,7 @@ def run(ctx):
         mmc, tmp = os.path.join(t, 'mmc'), os.path.join(t, 'tmp'); os.mkdir(mmc); os.mkdir(tmp)
         open(os.path.join(mmc, 'm1plus-run.sh'), 'w').write('echo up\nsleep 30\necho late\n')
         s_ = text
-        for a, b in (('/mnt/mmc', mmc), ('/tmp/', tmp + '/')): s_ = s_.replace(a, b)
+        for a, b in (('/tmp/', tmp + '/'), ('/mnt/mmc', mmc)): s_ = s_.replace(a, b)
         path = os.path.join(t, 'm1plus-run'); open(path, 'w').write(s_)
         pidf, exitf, logf = (os.path.join(tmp, f'm1plus-run.{e}') for e in ('pid', 'exit', 'log'))
         proc = subprocess.Popen(['sh', path], env={'PATH': '/usr/bin:/bin'}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

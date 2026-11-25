@@ -13,7 +13,10 @@ EXIT=/tmp/m1plus-run.exit
 
 [ -f $SRC ] || exit 0
 # one run at a time
-if [ -f $PID ] && kill -0 "$(cat $PID)" 2> /dev/null; then exit 0; fi
+if [ -f $PID ]; then
+    oldpid=$(cat "$PID")
+    if [ -n "$oldpid" ] && kill -0 "$oldpid" 2> /dev/null; then exit 0; fi
+fi
 # a copy runs, so no file on the card stays open (USB storage unmounts the card)
 cp $SRC $RUN || exit 0
 rm -f $EXIT

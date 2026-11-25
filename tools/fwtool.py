@@ -186,6 +186,8 @@ def cmd_repack(a):
     size, stock = os.path.getsize(out_sq), meta['squashfs_size']
     print(f'rootfs.squashfs: {size} bytes (stock {stock})')
     if size > stock: sys.exit(f'ERROR: rebuilt squashfs ({size}) exceeds stock ({stock})')
+    if stock - size < 100 * 1024:
+        print(f'WARNING: rootfs has only {stock - size} bytes of stock-size headroom', file=sys.stderr)
     # metadata check against stock listing (mode, owner, size, name); ignore files the user changed in size
     run(['unsquashfs', '-no-xattrs', '-lln', '-d', '', out_sq], stdout=open(os.path.join(build, 'new.lln'), 'w'))
     def listing(p):

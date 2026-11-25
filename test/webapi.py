@@ -429,6 +429,9 @@ def host_tests(td):
     expect('.m1plus download', r['status'] == 200 and r['body'] == b'secret')
     expect('.m1plus tar', b'secret' in c.call('tar', [('path', '/.m1plus'), *H])['body'])
     expect('.m1plus list', [e['name'] for e in js(c.call('list', [('path', '/.m1plus'), *H]))['entries']] == ['db'])
+    # Linux test volumes are case-sensitive, unlike a FAT-formatted card.
+    os.makedirs(R('.M1PLUS'), exist_ok=True)
+    Path(R('.M1PLUS', 'db')).write_bytes(b'secret')
     ro = []
     for op, form in (('delete', [('path', '/.m1plus/db')]), ('delete', [('path', '/.m1plus')]), ('delete', [('path', '/.M1PLUS/db')]),
                      ('rename', [('path', '/.m1plus/db'), ('name', 'db2')]), ('rename', [('path', '/.m1plus'), ('name', 'other')]),
