@@ -4,7 +4,8 @@
 
 #define TL_FILE "/mnt/data/m1plus/led-dynamic" /* "0" or missing: off; "1" .. "10": on, the theme below + 1 */
 #define TL_TMP "/mnt/data/m1plus/led-dynamic.tmp"
-#define TL_OPTIONS "/mnt/data/m1plus/led-dynamic-options" /* volume brightness, reminders: "10\\n" by default */
+#define TL_OPTIONS \
+    "/mnt/data/m1plus/led-dynamic-options" /* volume brightness, reminders, VU lamp: "101\\n" by default */
 #define TL_OPTIONS_TMP "/mnt/data/m1plus/led-dynamic-options.tmp"
 #define TL_CUSTOM "/mnt/data/m1plus/led-custom" /* "1": steady Red; "2": Follow Accent */
 #define TL_CUSTOM_TMP "/mnt/data/m1plus/led-custom.tmp"
@@ -50,6 +51,8 @@ int tl_volume_brightness(void); /* the optional volume-to-intensity mapping */
 int tl_volume_brightness_set(int enabled);
 int tl_reminders(void); /* high-volume and low-battery alerts */
 int tl_reminders_set(int enabled);
+int tl_vu_enabled(void);
+int tl_vu_enabled_set(int enabled);
 /* The VU page alone may temporarily own the lamp; it never changes the selected LED mode. */
 void tl_vu_begin(void);
 void tl_vu_levels(double left, double right);

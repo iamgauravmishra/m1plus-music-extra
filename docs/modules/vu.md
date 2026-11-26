@@ -21,6 +21,11 @@ percent scale, no dust and no screws. **0 VU is an automatic reference level** t
 - In `play()` of `patch/peq_player.c`, after the stages, so the meters show what is sent to the output
   (after EQ, Mono, Crossfeed; before the DAC's volume, which is hardware). It is read-only: it never
   changes a sample, and playback with everything off stays bit-exact.
+- While the VU page owns the lamp, a failed lamp write is retried on the next level update even
+  if the level has not changed. A quiet signal falls back to the charging-red indication.
+- LED Light's **VU Light** switch controls whether the page owns the lamp, on by default. When off,
+  the selected stock or Dynamic lamp mode remains in control. The saved setting also preserves the
+  previous two-field brightness and reminders options when upgrading.
 - It also measures in `pass_native` (EQ, Mono and Crossfeed all off), where blocks arrive in the track's
   native integer format and are passed through untouched.
 - Per block and channel: peak (max |x|) and the sum of squares, normalised to full scale 1.0. Mono tracks:

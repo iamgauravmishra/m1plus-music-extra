@@ -91,6 +91,40 @@ def hook_tests(ctx):
     """Opt in: nothing but a compare with the setting off; with it on the hook starts one timer and the timer does the work."""
     expect = ctx.expect
     expect(MANIFEST['hook_format_lamp'] == {'addr': pod.FORMAT_LAMP_SITE, 'target': PSYMS['tl_play_status']} and pod.FORMAT_LAMP_SITE == 0x4ce968, 'the hook is on_wm_idle_status\'s mclGetPlayStatus call')
+    m = machine()
+    m.call(PSYMS['tl_vu_begin'], count=400000)
+    def vu_level(level):
+        bits = struct.unpack('<Q', struct.pack('<d', level))[0]
+        m.u.reg_write(UC_MIPS_REG_F12, bits)
+        m.u.reg_write(UC_MIPS_REG_F14, bits)
+        m.call(PSYMS['tl_vu_levels'], count=400000)
+    m.fail.add(('open', LAMP))
+    vu_level(0.5)
+    m.fail.clear()
+    vu_level(0.5)
+    expect(any(c[0] == 'write' and c[1] == LAMP for c in m.calls), 'VU retries a failed lamp write even when its level remains unchanged')
+    m.setword(EXT, 1); m.setword(PMU, 1)
+    vu_level(0.0)
+    m.clock += DEFS['TL_VU_CHARGE_FALLBACK_MS'] + 1
+    m.fail.add(('open', LAMP))
+    vu_level(0.0)
+    m.fail.clear()
+    vu_level(0.0)
+    expect(lamp(m) == (LEVEL, 0, 0), 'VU retries a failed charging-red fallback while the signal remains quiet')
+    m = machine()
+    m.fs[DEFS['TL_OPTIONS']] = b'01\n'  # old format: volume brightness off, reminders on
+    expect(m.call(PSYMS['tl_vu_enabled'], count=400000) == 1, 'legacy options default the new VU light switch on')
+    expect(m.call(PSYMS['tl_vu_enabled_set'], a0=0, count=400000) == 0 and m.fs[DEFS['TL_OPTIONS']] == b'010\n',
+           'disabling VU preserves the two legacy preferences')
+    m.call(PSYMS['tl_vu_begin'], count=400000)
+    bits = struct.unpack('<Q', struct.pack('<d', 0.5))[0]
+    m.u.reg_write(UC_MIPS_REG_F12, bits); m.u.reg_write(UC_MIPS_REG_F14, bits)
+    m.call(PSYMS['tl_vu_levels'], count=400000)
+    expect(not any(c[0] == 'write' and c[1] == LAMP for c in m.calls), 'VU light disabled: the page does not write the lamp')
+    saved_options = m.fs[DEFS['TL_OPTIONS']]
+    m = machine(); m.fs[DEFS['TL_OPTIONS']] = saved_options
+    expect(m.call(PSYMS['tl_vu_enabled'], count=400000) == 0 and m.call(PSYMS['tl_reminders'], count=400000) == 1 and m.call(PSYMS['tl_volume_brightness'], count=400000) == 0,
+           'VU choice and existing preferences persist after restart')
     pins = {a: w for a, w, _ in pod.FORMAT_LAMP_PINS}
     expect(pins[0x4ce968] == 0x0320f809 and pins[0x4ce96c] == 0 and all(a in pins for a in (0x4cff88, 0x4cff9c, 0x4e6bac, 0x4e6bd0, 0x4e6bdc, 0x4e6be0)),
            'pinned: the call and its delay slot, stock\'s lamp timer (the state and its pending byte), and reset_atmosphereled_rgb\'s charging rule')
@@ -119,6 +153,13 @@ def hook_tests(ctx):
 def colour_tests(ctx):
     """Reference: the rate's colour, steady. The ten bands, DSD as its DoP carrier's rate, USB DAC mode."""
     expect = ctx.expect
+    import palette
+    m = machine(saved=None)
+    m.fs[DEFS['TL_CUSTOM']] = b'2\n'
+    m.fs['/mnt/data/m1plus/appearance-accent'] = b'4\n'
+    rgb = palette.ACCENT_RGB['teal']
+    want = tuple((LEVEL * ((c * 100 + 127) // 255) + 50) // 100 for c in rgb)
+    expect(run(m, 1000) == [want], f'Follow Accent maps 8-bit UI colours to lamp percentages without clipping ({want})')
     bands = ((8000, (11, 2, 4)), (44100, (11, 2, 4)), (44101, (9, 2, 7)), (48000, (9, 2, 7)), (88200, (5, 2, 10)), (96000, (2, 3, 12)), (176400, (2, 6, 9)), (192000, (2, 9, 7)),
              (352800, (2, 11, 4)), (384000, (3, 13, 2)), (705600, (2, 14, 2)), (768000, (2, 14, 2)), (1411199, (2, 14, 2)), (1411200, (0, 17, 0)))
     for rate, want in bands:
@@ -326,7 +367,7 @@ def setting_tests(ctx):
     expect(lay == [('Hdr', 'Ambient'), 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
            f'two headed cards: six ambient themes, then four sample-rate themes ({lay})')
     led = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in P.LED_PAGE.layout]
-    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Full brightness at volume 75 and above.', 'Lighting Reminders', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'VU Meter controls the light while its page is open.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
+    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Full brightness at volume 75 and above.', 'Lighting Reminders', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'VU Light', 'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
     expect(all(not isinstance(x, P.Row) or P.row_kind(x) != 'switch' for x in T.layout), 'the Theme page remains a simple picker')
     expect(FILE == '/mnt/data/m1plus/led-dynamic' and 'led-dynamic' in P.SETTING_FILES, 'the Dynamic selection file is listed on Settings Files')
     import pod_i18n

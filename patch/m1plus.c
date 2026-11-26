@@ -580,6 +580,7 @@ GS_SEP_FN(7)
 static int sw_always(void) { return 1; } /* Keyboards > English: always on, and its row takes no tap */
 static int rgb_volume_toggle(void) { return tl_volume_brightness_set(!tl_volume_brightness()); }
 static int rgb_reminders_toggle(void) { return tl_reminders_set(!tl_reminders()); }
+static int rgb_vu_toggle(void) { return tl_vu_enabled_set(!tl_vu_enabled()); }
 
 static const struct pod_switch {
     int action;
@@ -605,6 +606,7 @@ static const struct pod_switch {
     {ACT_LEDFOLLOW, disp_follow, disp_follow_toggle},
     {ACT_RGBVOLUME, tl_volume_brightness, rgb_volume_toggle},
     {ACT_RGBREMINDERS, tl_reminders, rgb_reminders_toggle},
+    {ACT_RGBVU, tl_vu_enabled, rgb_vu_toggle},
     {ACT_TAPWAKE, kp_tap, kp_tap_toggle},
     {ACT_SWAPKEYS, kp_swap, kp_swap_toggle},
     {ACT_VOLTAP, vol_tap_on, vol_tap_toggle},
@@ -670,7 +672,8 @@ static int on_switch(void *ctx, void *e) {
     if (!s || !s->sw) return RET_OK;
     on = s->sw->toggle();
     if (on >= 0) switch_show(s->img, on);
-    if (s->sw->action == ACT_RGBVOLUME || s->sw->action == ACT_RGBREMINDERS) pod_page_refresh(POD_LED_PAGE);
+    if (s->sw->action == ACT_RGBVOLUME || s->sw->action == ACT_RGBREMINDERS || s->sw->action == ACT_RGBVU)
+        pod_page_refresh(POD_LED_PAGE);
     if (s->sw->action == ACT_DAILY) regen_show();
     if (s->sw->action == ACT_PCSEARCH) pcdir_show();
     if (s->sw->action == ACT_BATTHIST)

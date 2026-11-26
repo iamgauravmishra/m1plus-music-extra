@@ -386,7 +386,8 @@ download) calls `reset_poweroptions_timer(1, 1, 0)` while the player plays a ser
 `songs.idx` rows are 820 bytes (41 MB at 50,000), so the Songs list is read 32 rows at a time
 (`sba_songs_window`) and holds records for the first `SBS_SONGS_MAX` 10,000 rows (about 3.4 MB).
 Past the cap `songs.idx` is not read further, the list counts as complete and the A-Z rail
-appears.
+appears. A toast warns that the first 10,000 songs are shown when more songs are known to exist;
+it is shown once until the cached count falls below the cap.
 
 ## Files on the card
 

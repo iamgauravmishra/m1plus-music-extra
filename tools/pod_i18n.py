@@ -2026,13 +2026,14 @@ def lock_date(loc):
 
 
 TEXT['Subsonic'] = {loc: 'Subsonic' for loc in LOCALES}   # the product name, the same in every language (the menu row and the pages' title)
+TEXT['Showing the first 10,000 songs'] = {loc: 'Showing the first 10,000 songs' for loc in LOCALES}
 TEXT['LibriVox'] = {loc: 'LibriVox' for loc in LOCALES}   # the service's name, the same in every language (the Audiobooks Library's row, the level's title, the keyboard's title)
-for _dynamic_label in ('Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders',
+for _dynamic_label in ('Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light',
                        'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep',
                        'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light',
                        'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet',
                        'Full brightness at volume 75 and above.', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.',
-                       'VU Meter controls the light while its page is open.'):
+                       'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'):
     TEXT[_dynamic_label] = {loc: _dynamic_label for loc in LOCALES}
 TEXT.update([
     _t(', %d', '，%d年', '，%d年', ', %d年', ', %d년', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d'),

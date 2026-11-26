@@ -50,6 +50,7 @@ static struct {
         sc_at; /* how long it has played, how long counts as a play (ms), when the last tick saw it playing */
     int sc_run, sc_sent; /* it was playing at the last tick; the play was reported */
     int dlq; /* the rows at the top of the last LS_DOWNLOADED list that are downloads still to come */
+    int songs_limit_notified;
     struct {
         unsigned key, at;
     } ring[NL_RING];
@@ -288,6 +289,11 @@ static void *nl_songs(void) {
     sba_track_t *buf;
     void *q;
     nl_ask_songs(cached);
+    if (cached > SBS_SONGS_MAX || (cached == SBS_SONGS_MAX && sba_songs_more())) {
+        if (!nl.songs_limit_notified) pod_toast(TR("Showing the first 10,000 songs"));
+        nl.songs_limit_notified = 1;
+    } else
+        nl.songs_limit_notified = 0;
     want = cached < SBS_SONGS_MAX ? cached : SBS_SONGS_MAX;
     if (!want) return (void *)0;
     buf = calloc(NL_CHUNK, sizeof *buf);

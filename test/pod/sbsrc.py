@@ -307,6 +307,7 @@ def songs(ctx):
     m = machine()
     big_songs(m, 50000)
     h, rs, asked = listing(m, LS_SONGS)
+    expect(any(c[0] == 'toast' and c[1] == 'Showing the first 10,000 songs' for c in m.calls), 'a library larger than the cap reports that the Songs view is limited')
     callocs = [c[1] for c in m.calls if c[0] == 'calloc']
     cost = m.heap_cost.get(h, 0)
     expect(len(rs) == SONGS_MAX and rs[0]['title'] == 'Track number 0 of the album' and rs[-1]['title'] == f'Track number {SONGS_MAX - 1} of the album', f'50,000 cached: the first {SONGS_MAX} rows ({len(rs)})')

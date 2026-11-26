@@ -13,12 +13,13 @@ SAME_AS_ENGLISH |= {'Crossfeed', 'Crossfade', '2 s', '3 s', '8 s'}    # audio te
 SAME_AS_ENGLISH |= {'Station'}    # French writes Station as English does (the Control Center's radio Station card)
 SAME_AS_ENGLISH |= {'Standby'}    # German and Italian write Standby as English does (the Battery History page's Since Last Charge card)
 SAME_AS_ENGLISH |= {'AutoEq'}    # the brand name (the Presets page's section header)
-SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders',
+SAME_AS_ENGLISH |= {'Showing the first 10,000 songs'}    # private Subsonic cap notice in English
+SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light',
                     'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep',
                     'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light',
                     'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet',
                     'Full brightness at volume 75 and above.', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.',
-                    'VU Meter controls the light while its page is open.'}    # private Dynamic-light labels deliberately remain English
+                    'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'}    # private Dynamic-light labels deliberately remain English
 SAME_AS_ENGLISH |= {'%d minute', '%d minutes'}    # French writes minute(s) as English does
 SAME_AS_ENGLISH |= {'%d Album'}    # the Pod genre row's count: German writes Album as English does
 SAME_AS_ENGLISH |= {'Podcasts', ', %d', 'Normal', 'Chrome', 'Metal', 'Graphite', '5 s', '10 s'}    # Podcasts in French and German

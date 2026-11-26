@@ -27,7 +27,7 @@ static struct {
     int setting; /* 0 unread, else the saved character - '0' + 1 (1 off, 2 .. TL_THEMES + 1 a theme) */
     int active; /* the lamp shows a colour of ours */
     int mode, gone, cue, vu_active, vu_level, vu_charge_fallback, custom_loaded, custom, options_loaded,
-        volume_brightness, reminders, volume_seen, volume_high, battery_seen, battery_level, output_pending;
+        volume_brightness, reminders, vu_enabled, volume_seen, volume_high, battery_seen, battery_level, output_pending;
     unsigned timer, period, poll_at, pause_at, last, elapsed, vu_quiet_at;
     unsigned alert_at, battery_at, battery_next;
     unsigned mix; /* the rate's colour in the theme's palette, 0xRRGGBB, each channel 0 .. 100 */
@@ -117,26 +117,32 @@ static int tl_custom_save(int value) {
  * upstream Dynamic setting remains forwards-compatible. Existing users get the
  * requested default: volume brightness on, reminders off. */
 static void tl_options(void) {
-    char text[4] = {0};
+    char text[5] = {0};
     int fd, n;
     if (tl.options_loaded) return;
     tl.options_loaded = 1;
     tl.volume_brightness = 1;
     tl.reminders = 0;
+    tl.vu_enabled = 1;
     fd = open(TL_OPTIONS, O_RDONLY, 0);
     if (fd < 0) return;
     n = read(fd, text, sizeof text);
     close(fd);
+    /* Temporarily accept the last released two-option record when adding VU Light. */
     if (n == 3 && (text[0] == '0' || text[0] == '1') && (text[1] == '0' || text[1] == '1') && text[2] == '\n')
         tl.volume_brightness = text[0] - '0', tl.reminders = text[1] - '0';
+    else if (n == 4 && (text[0] == '0' || text[0] == '1') && (text[1] == '0' || text[1] == '1') &&
+             (text[2] == '0' || text[2] == '1') && text[3] == '\n')
+        tl.volume_brightness = text[0] - '0', tl.reminders = text[1] - '0', tl.vu_enabled = text[2] - '0';
 }
 
-static int tl_options_save(int volume_brightness, int reminders) {
-    char text[4] = {(char)('0' + !!volume_brightness), (char)('0' + !!reminders), '\n', 0};
+static int tl_options_save(int volume_brightness, int reminders, int vu_enabled) {
+    char text[5] = {(char)('0' + !!volume_brightness), (char)('0' + !!reminders), (char)('0' + !!vu_enabled), '\n', 0};
     if (home_write_atomic(TL_OPTIONS, text) != 0) return -1;
     tl.options_loaded = 1;
     tl.volume_brightness = !!volume_brightness;
     tl.reminders = !!reminders;
+    tl.vu_enabled = !!vu_enabled;
     return 0;
 }
 
@@ -146,7 +152,7 @@ int tl_volume_brightness(void) {
 }
 int tl_volume_brightness_set(int enabled) {
     tl_options();
-    return tl_options_save(enabled, tl.reminders);
+    return tl_options_save(enabled, tl.reminders, tl.vu_enabled);
 }
 int tl_reminders(void) {
     tl_options();
@@ -155,7 +161,15 @@ int tl_reminders(void) {
 int tl_reminders_set(int enabled) {
     tl_options();
     if (!enabled) tl.alert_at = tl.battery_at = 0;
-    return tl_options_save(tl.volume_brightness, enabled);
+    return tl_options_save(tl.volume_brightness, enabled, tl.vu_enabled);
+}
+int tl_vu_enabled(void) {
+    tl_options();
+    return tl.vu_enabled;
+}
+int tl_vu_enabled_set(int enabled) {
+    tl_options();
+    return tl_options_save(tl.volume_brightness, tl.reminders, enabled);
 }
 
 /* ---- the lamp ---- */
@@ -296,7 +310,8 @@ static unsigned tl_colour(unsigned rate) {
 static unsigned tl_custom_colour(void) {
     unsigned c = pal_accent_color(pal_accent_saved());
     if (tl_custom() == 1) return tl_rgb(100, 0, 0);
-    return tl_rgb(c & 255u, (c >> 8) & 255u, (c >> 16) & 255u);
+    return tl_rgb(((c & 255u) * 100u + 127u) / 255u, (((c >> 8) & 255u) * 100u + 127u) / 255u,
+                  (((c >> 16) & 255u) * 100u + 127u) / 255u);
 }
 
 /* ---- the themes ---- */
@@ -611,6 +626,7 @@ int tl_theme_set(int theme) {
  * receives a read-only PCM-level record from upstream's optional tap; these
  * routines merely map its peak numbers to the lamp and never see PCM samples. */
 void tl_vu_begin(void) {
+    if (!tl_vu_enabled()) return;
     tl.vu_active = 1;
     m1_timer_stop(&tl.timer);
     tl.vu_level = -1;
@@ -634,14 +650,15 @@ void tl_vu_levels(double left, double right) {
         if (!tl.vu_quiet_at) tl.vu_quiet_at = now;
         charging = now - tl.vu_quiet_at >= TL_VU_CHARGE_FALLBACK_MS && *(volatile int *)POWER_EXT == 1 &&
                    *(volatile int *)PMUCHARGE_STATUS != 2;
-        if (tl.vu_level != 0 || tl.vu_charge_fallback != charging) tl_output(charging ? TL_LEVEL : 0, 0, 0);
+        if (tl.vu_level != 0 || tl.vu_charge_fallback != charging || tl.output_pending)
+            tl_output(charging ? TL_LEVEL : 0, 0, 0);
         tl.vu_level = 0;
         tl.vu_charge_fallback = charging;
         return;
     }
     tl.vu_quiet_at = 0;
     tl.vu_charge_fallback = 0;
-    if ((int)level == tl.vu_level) return;
+    if ((int)level == tl.vu_level && !tl.output_pending) return;
     tl.vu_level = (int)level;
     /* Four traditional meter zones: green, lime, amber, then red. */
     if (level <= 4) {
@@ -662,6 +679,7 @@ void tl_vu_levels(double left, double right) {
 }
 
 void tl_vu_end(void) {
+    if (!tl.vu_active) return;
     tl.vu_active = 0;
     tl.vu_level = -1;
     if (tl_setting() || tl_custom()) {

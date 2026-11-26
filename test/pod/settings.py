@@ -104,7 +104,7 @@ def layout_tests(ctx):
             r, kind = rows[n], P.row_kind(it)
             last = kinds[n] in ('single', 'bot')
             swatch = it.action == P.ACT_ACCENTSET   # the Accent picker's rows: a round swatch where a glyph goes (pod_swatch)
-            has_icon = swatch or (kind not in ('check', 'info', 'preset', 'theme', 'delete', 'plain') and it.action not in (P.ACT_CCLIST, P.ACT_SFOLD, P.ACT_REGION, P.ACT_PCDIR, P.ACT_RGBROW, P.ACT_LEDFOLLOW, P.ACT_RGBVOLUME, P.ACT_RGBREMINDERS, *P.ASSEP_ACTIONS, *P.GSSEP_ACTIONS, *P.NOGLYPH_ACTIONS, P.ACT_PEQ_PRESETS, P.ACT_PEQ_TENBAND))
+            has_icon = swatch or (kind not in ('check', 'info', 'preset', 'theme', 'delete', 'plain') and it.action not in (P.ACT_CCLIST, P.ACT_SFOLD, P.ACT_REGION, P.ACT_PCDIR, P.ACT_RGBROW, P.ACT_LEDFOLLOW, P.ACT_RGBVOLUME, P.ACT_RGBREMINDERS, P.ACT_RGBVU, *P.ASSEP_ACTIONS, *P.GSSEP_ACTIONS, *P.NOGLYPH_ACTIONS, P.ACT_PEQ_PRESETS, P.ACT_PEQ_TENBAND))
             lab = next(c for c in r.children if c.name == f'pod_label{n}')
             lx, lw = ST.label_box(kind, has_icon)
             if it.action == P.ACT_PEQ_PICK and it.label: lw = ST.curve_box()[0] - ST.VALUE_LABEL_GAP - lx   # the 10-Band EQ row's grey curve name
