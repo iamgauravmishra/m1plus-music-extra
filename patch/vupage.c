@@ -798,7 +798,9 @@ void vupage_boot(void) { unlink(VU_FILE); }
 
 /* Open: the page. 0 once it is up (or already open); -1 when it could not open (nothing is left of it). */
 int vupage_open(void) {
-    if (vu_lamp_borrowed) return -1;
+    /* The VU page takes precedence even if the previous page's background
+     * notification has not run yet. Its later release is then harmless. */
+    if (vu_lamp_borrowed) vu_lamp_close();
     if (vu.win) return 0;
     memset(&vu, 0, sizeof vu);
     /* the reference starts again at every open, and stays over track changes */

@@ -9,6 +9,7 @@ class SM(Machine):
         super().__init__()
         self.play_status = 2
         self.light = 1
+        self.borrowed = False
         self.np = 0x10001234
         self.cur = self.record(path='/mnt/mmc/a.flac', title='Track', artist='Artist')
         self.play([self.cur], 0)
@@ -24,7 +25,12 @@ class SM(Machine):
         elif name == 'm1_screen_lit': ret = self.light
         elif name in ('mb_art_cover', 'mb_art_settle'): ret = 0
         elif name in ('vu_lamp_open', 'vu_lamp_tick', 'vu_lamp_close'):
-            self.calls.append((name,)); ret = 1 if name == 'vu_lamp_open' else 0
+            self.calls.append((name,))
+            if name == 'vu_lamp_open':
+                ret = int(not self.borrowed); self.borrowed = True
+            else:
+                if name == 'vu_lamp_close': self.borrowed = False
+                ret = 0
         elif name == 'mclGetInfo':
             self.u.mem_write(a0, struct.pack('<iiii32si', 900000, 96000, 1, 200, b'FLAC', 24)); ret = 1
         else: return super()._hook(u, address, size, _)
@@ -44,6 +50,10 @@ def page_tests(ctx):
     m.clock += 601; m.call(PSYMS['sp_refresh'], count=4000000)
     texts = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8']
     expect('Track' in initial and 'Artist' in initial and 'Local file' in texts and any('96000 Hz' in t and '24-bit' in t for t in texts), f'local metadata appears ({initial}, {texts})')
+    m.call(PSYMS['sp_foreground'], a0=m.window, a1=0, count=4000000)
+    m.call(PSYMS['sp_background'], a0=m.window, a1=0, count=4000000)
+    expect(not m.borrowed, 'a redundant foreground event must not strand the lamp when the page is backgrounded')
+    m.call(PSYMS['sp_foreground'], a0=m.window, a1=0, count=4000000)
     remote = m.record(path='http://server/stream', title='Remote')
     m.play([remote], 0); m.call(PSYMS['sp_refresh'], count=4000000)
     texts = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8']
@@ -75,6 +85,10 @@ def page_tests(ctx):
     expect(m.call(PSYMS['signalpath_open'], count=4000000) == 0xffffffff and ('window_close', m.window) in m.calls, 'a missing widget closes the incomplete window')
     m = SM(); m.timer_fail = True
     expect(m.call(PSYMS['signalpath_open'], count=4000000) == 0xffffffff and ('window_close', m.window) in m.calls, 'a refused timer closes the window')
+    m = SM(); m.call(PSYMS['signalpath_open'], count=4000000)
+    m.call(PSYMS['sp_background'], a0=m.window, a1=0, count=4000000)
+    m.timer_fail = True; m.call(PSYMS['sp_foreground'], a0=m.window, a1=0, count=4000000)
+    expect(not m.borrowed, 'if a foreground timer cannot be created the lamp is released')
     m = SM(); expect(m.call(PSYMS['signalpath_open_idle'], count=4000000) == 0, 'the idle entry opens the page')
     down = m.alloc(0x30); up = m.alloc(0x30)
     for e, kind in ((down, O['EVT_POINTER_DOWN']), (up, O['EVT_POINTER_UP'])):

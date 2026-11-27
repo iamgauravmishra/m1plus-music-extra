@@ -166,9 +166,10 @@ static int sp_foreground(void *ctx, void *e) {
     if (ctx == sp.win) {
         sp.foreground = 1;
         sp_color();
-        sp.lamp = vu_lamp_open();
+        if (!sp.lamp) sp.lamp = vu_lamp_open();
         sp.period = 100;
         if (!sp.timer) sp.timer = timer_add(sp_tick, (void *)0, sp.period);
+        if (!sp.timer && sp.lamp) vu_lamp_close(), sp.lamp = 0;
     }
     return RET_OK;
 }
@@ -231,7 +232,7 @@ static int sp_open(int idle) {
         memset(&sp, 0, sizeof sp);
         return -1;
     }
-    sp.lamp = vu_lamp_open();
+    if (!sp.lamp) sp.lamp = vu_lamp_open();
     sp_refresh();
     return 0;
 }
