@@ -106,6 +106,7 @@ def build_tests(ctx):
     own = m.read_cstr(PSYMS['up_own'])
     expect(own == build.VERSION and parse(m, own)[0] == 1, f'the payload\'s version {own!r} is tools/build.py VERSION {build.VERSION!r} and parses')
     expect(m.read_cstr(PSYMS['up_repo']) == build.REPO, f'the payload\'s repository is tools/build.py REPO {build.REPO!r}')
+    expect(build.REPO == 'iamgauravmishra/m1plus-music-updates', 'the private build checks the dedicated public firmware releases')
     tag = json.load(open(os.path.join(WORK, 'build.json')))['tag']
     expect(m.word(PSYMS['up_dev']) == int(build.about(tag) != build.VERSION), f'the development flag follows the build tag ({tag})')
     expect(('V2.1-' + own) == build.TAG or m.word(PSYMS['up_dev']) == 1, 'a release build\'s package tag is V2.1-<version>')

@@ -110,7 +110,7 @@ def settings_tests(ctx):
     labels = [r.label for r in V.rows]
     li = labels.index('Language')
     expect(V.rows[li].action == P.ACT_LANG and V.rows[li].arg == P.LANGUAGE_PAGE_INDEX and P.PAGES[P.LANGUAGE_PAGE_INDEX] is L and P.row_kind(V.rows[li]) == 'value'
-           and labels[li - 1] == 'Keyboards' and labels[li + 1:] == [] and (L.key, L.title) == ('m1plus_language', 'Language') and V.layout.index(V.rows[li]) == V.layout.index(V.rows[li - 1]) + 1,
+           and labels[li - 1] == 'Date & Time' and labels[li + 1:] == [] and (L.key, L.title) == ('m1plus_language', 'Language') and V.layout.index(V.rows[li]) == V.layout.index(V.rows[li - 1]) + 1,
            'Settings > General > Language: a value row after Keyboards, opening our picker')
     expect([(str(r.label), r.action, r.arg) for r in L.rows] == [(n, P.ACT_LANGSET, i) for i, n in enumerate(P.LANGUAGE_NAMES)] and all(P.row_kind(r) == 'check' for r in L.rows) and len(L.rows) == 13
            and not any(not isinstance(x, P.Row) for x in L.layout) and (P.ACT_LANG, P.ACT_LANGSET) == (150, 151) and P.ACT_LANG in P.VALUE_ACTIONS and P.ACT_LANGSET in P.CHECK_ACTIONS and P.VALUE_INIT[P.ACT_LANG] == '',
@@ -120,7 +120,7 @@ def settings_tests(ctx):
     stock_dir = os.path.join(paths.find_stock(paths.ZIP), RAW, 'strings')
     tables = {f[:-4]: dict(awtk_strings.load(os.path.join(stock_dir, f))) for f in sorted(os.listdir(stock_dir))}
     expect(all(tables[t][k] == n for t in pod_i18n.LOCALES for k, n in zip(P.LANGUAGE_KEYS, P.LANGUAGE_NAMES)), 'lan_* hold each language\'s own name in the 13 tables the language menu reaches')
-    expect([pod_i18n.key_for(r.label) for r in L.rows] == list(P.LANGUAGE_KEYS) and pod_i18n.key_for('English') == 'English' and pod_i18n.text_prop(L.rows[2].label) == ('tr_text', 'lan_english')
+    expect([pod_i18n.key_for(r.label) for r in L.rows] == list(P.LANGUAGE_KEYS) and pod_i18n.key_for('English') == 'lan_english' and pod_i18n.text_prop(L.rows[2].label) == ('tr_text', 'lan_english')
            and all(pod_i18n.STOCK[k] == n for k, n in zip(P.LANGUAGE_KEYS, P.LANGUAGE_NAMES)), 'the rows use stock\'s keys (English too: Keyboards\' own English key stays another text)')
     expect(pod_i18n.key_for('Language') == 'system_language' and pod_i18n.STOCK['system_language'] == 'Language' and tables['zh_CN']['system_language'] and tables['uk_UK']['system_language'],
            'the Settings row and the picker\'s title are stock\'s system_language, translated in every table')

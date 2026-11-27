@@ -429,9 +429,9 @@ CFG_ON, CFG_OFF = ('write_int_config', 1, 'SYSSET', 'COVERMODE'), ('write_int_co
 class IM(Machine):
     """The dispatcher with the open functions mocked at the payload function boundary (their own tests are tape.py / vinyl.py / idlelyrics.py): what each returns is scripted.
     rows is what ly_has_rows answers (Now Playing's stock lyric rows), up what idlelyrics_up answers (the lyrics page is open)."""
-    def __init__(self, tape=0, vinyl=0, lyrics=0, rows=1, up=0, vu=0):
+    def __init__(self, tape=0, vinyl=0, lyrics=0, rows=1, up=0, vu=0, signal=0):
         super().__init__()
-        self.rets = {'tape_open_idle': tape, 'vinyl_open_idle': vinyl, 'idlelyrics_open_idle': lyrics, 'ly_has_rows': rows, 'idlelyrics_up': up, 'vupage_open_idle': vu}
+        self.rets = {'tape_open_idle': tape, 'vinyl_open_idle': vinyl, 'idlelyrics_open_idle': lyrics, 'ly_has_rows': rows, 'idlelyrics_up': up, 'vupage_open_idle': vu, 'signalpath_open_idle': signal}
         for n in self.rets: self.handlers[PSYMS[n]] = n
 
     def _hook(self, u, address, size, _):
@@ -476,7 +476,7 @@ def idle_tests(ctx):
     expect(PSYMS['bc_timed_open'] >= pod.BASE and 'idle_set' in PSYMS and 'idle_choice' in PSYMS, 'the dispatcher and the setting are in the payload')
 
     # -- the dispatcher: every destination
-    OPENS = ('tape_open_idle', 'vinyl_open_idle', 'idlelyrics_open_idle', 'vupage_open_idle')
+    OPENS = ('tape_open_idle', 'vinyl_open_idle', 'idlelyrics_open_idle', 'vupage_open_idle', 'signalpath_open_idle')
 
     def run(data=None, kill=False, tape=0, vinyl=0, name=NAME, lyrics=0, rows=1, up=0, vu=0):
         m = IM(tape, vinyl, lyrics, rows, up, vu)
@@ -484,6 +484,10 @@ def idle_tests(ctx):
         if kill: m.present.add(KILL)
         r = go(m, name)
         return m, r, [c[0] for c in m.calls if c[0] in OPENS], [c for c in m.calls if c[0] == 'navigator_to']
+    m, r, opened, nav = run(b'5\n')
+    expect(r == 0 and opened == ['signalpath_open_idle'] and nav == [], 'Signal Path opens as idle display')
+    m = IM(signal=-1); m.fs[IDLE] = b'5\n'
+    expect(go(m) == 0 and ('navigator_to', NAME) in m.calls, 'a failed Signal Path idle open falls back to stock')
     for data in (None, b'0\n', b'0'):
         m, r, opened, nav = run(data)
         expect(opened == [] and nav == [('navigator_to', NAME)], f'Album Cover ({data!r}): stock\'s navigator_to once, no other page')
@@ -496,7 +500,7 @@ def idle_tests(ctx):
     for data in (b'4\n', b'4'):
         m, r, opened, nav = run(data)
         expect(r == 0 and opened == ['vupage_open_idle'] and nav == [], f'VU Meter ({data!r}): vupage_open_idle once, no stock cover page')
-    for data in (b'', b'5\n', b'x', b'11', b'1\n\n', b' 1', b'-1', b'\x001', b'a', b'12\n'):
+    for data in (b'', b'6\n', b'x', b'11', b'1\n\n', b' 1', b'-1', b'\x001', b'a', b'12\n'):
         m, r, opened, nav = run(data)
         expect(opened == [] and nav == [('navigator_to', NAME)], f'an invalid setting ({data!r}) is Album Cover: stock\'s call once')
     for data in (b'3\n', b'3'):
@@ -572,8 +576,8 @@ def idle_setting_tests(ctx):
     idle_i = next(i for i, x in enumerate(N.layout) if getattr(x, 'label', None) == 'Idle Display')
     expect([type(x).__name__ for x in N.layout][idle_i - 1:idle_i + 2] == ['str', 'Row', 'Note'] and N.layout[idle_i + 1].text == 'Shown after 10 seconds on Now Playing.' and N.layout[0].text == 'Cassette Mode',
            'the Idle Display row and its note are a card of their own, after the Cassette Mode and Vinyl Mode cards')
-    expect([(r.label, r.action, r.arg) for r in I.rows] == [('Off', P.ACT_IDLESET, 0), ('Album Cover', P.ACT_IDLESET, 1), ('Cassette', P.ACT_IDLESET, 2), ('Vinyl', P.ACT_IDLESET, 3), ('Lyrics', P.ACT_IDLESET, 4), ('VU Meter', P.ACT_IDLESET, 5)]
-           and I.title == 'Idle Display' and I.key == 'm1plus_idleview' and P.IDLE_VALUES == ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter') and I.layout[-1].text == 'Shown after 10 seconds on Now Playing.'
+    expect([(r.label, r.action, r.arg) for r in I.rows] == [('Off', P.ACT_IDLESET, 0), ('Album Cover', P.ACT_IDLESET, 1), ('Cassette', P.ACT_IDLESET, 2), ('Vinyl', P.ACT_IDLESET, 3), ('Lyrics', P.ACT_IDLESET, 4), ('VU Meter', P.ACT_IDLESET, 5), ('Signal Path', P.ACT_IDLESET, 6)]
+           and I.title == 'Idle Display' and I.key == 'm1plus_idleview' and P.IDLE_VALUES == ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter', 'Signal Path') and I.layout[-1].text == 'Shown after 10 seconds on Now Playing.'
            and P.PAGES[P.IDLE_PAGE_INDEX] is I, 'the picker: Off, Album Cover, Cassette, Vinyl, Lyrics, VU Meter, titled Idle Display, with the note')
     expect(IDLE.rsplit('/', 1)[1] in P.SETTING_FILES and 'nowplaying-idle' not in ' '.join(P.RETIRED_FILES), 'the file is a Settings Files row and not a retired one')
     ids = [v for k, v in vars(P).items() if k.startswith('ACT_')]
@@ -583,7 +587,7 @@ def idle_setting_tests(ctx):
 
     def open_picker(data=None, on=1, language=None):
         m = Machine()
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(6)] + [f'pod_check{i}' for i in range(6)])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(7)] + [f'pod_check{i}' for i in range(7)])}
         if data is not None: m.fs[IDLE] = data
         if language: m.set_language(language)
         bytes_on(m, on)
@@ -600,6 +604,9 @@ def idle_setting_tests(ctx):
 
     m = open_picker()
     expect(('window_open', I.key) in m.calls, 'the Idle Display row opens the picker')
+    m = open_picker(b'1\n', on=1); m.click('pod_row6')
+    expect(m.fs.get(IDLE) == b'5\n' and shown(m, 6) == 1 and m.call(PSYMS['idle_choice']) == 6, 'Signal Path can be selected and saved')
+    m = open_picker()
     expect(checks(m) == [0, 1, 0, 0, 0, 0] and IDLE not in m.fs and not any(c[0] == 'write_int_config' for c in m.calls), 'with the byte on and nothing saved the check is on Album Cover; reading writes nothing')
     expect([checks(open_picker(d)) for d in (b'1\n', b'2\n', b'3\n', b'4\n', b'0\n', b'9', b'', b'1\n\n')] == [[0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1], [0, 1, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0]],
            'a saved Cassette, Vinyl, Lyrics or VU Meter has the check; an invalid file is Album Cover')

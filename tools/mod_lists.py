@@ -319,6 +319,9 @@ def edit_playmore(root, pal):
     row('pod_vu', [   # the Display Mode page, between Vinyl Mode and Lyrics Mode: the VU Meter page (patch/vupage.c); the glyph is the Lucide gauge
         awtk_ui.Widget('image', 14, 13, 24, 24, [('name', 'pod_vu_icon'), ('draw_type', 'default'), ('image', 'pod_ic_vu'), ('sensitive', 'false')]),
         awtk_ui.Widget('hscroll_label', 48, 15, 200, 20, [('name', 'pod_vu_label'), ('style', 'srlabel_item_white_style')])])
+    row('pod_signal', [
+        awtk_ui.Widget('image', 14, 13, 24, 24, [('name', 'pod_signal_icon'), ('draw_type', 'default'), ('image', 'pod_ic_vu'), ('sensitive', 'false')]),
+        awtk_ui.Widget('hscroll_label', 48, 15, 200, 20, [('name', 'pod_signal_label'), ('style', 'srlabel_item_white_style')])])
     assert first.get('style:normal:border') == 'top' and ab.get('style:normal:border') == 'none'
     goep.set('style:normal:border', 'none')
     first.set('style:normal:border', 'none')
@@ -392,7 +395,7 @@ def build_ui(work):
         old, new, _ = edit_ui(path, lambda root, rel=rel: ui_edit(rel, root, pal))
         shape = lambda d: [(w.type, w.name, w.x, w.y, w.w, w.h) for w in awtk_ui.parse(d).walk()]
         if rel in ADD_EDITS:
-            ours = lambda s: s[1] in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', PM_GLASS) or s[1].startswith(('pod_more_', 'pod_back_', 'pod_tape_', 'pod_vinyl_', 'pod_goep_', 'pod_art_', 'pod_sleep_', 'pod_mode_', 'pod_lyr_', 'pod_vu_'))
+            ours = lambda s: s[1] in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', PM_GLASS) or s[1].startswith(('pod_more_', 'pod_back_', 'pod_tape_', 'pod_vinyl_', 'pod_goep_', 'pod_art_', 'pod_sleep_', 'pod_mode_', 'pod_lyr_', 'pod_vu_', 'pod_signal_'))
             other = lambda s: s[:2] if s[1] in PM_SPEED else s   # the speed row's rectangles are ours (PM_SPEED)
             assert [other(s) for s in shape(new) if not ours(s)] == [other(s) for s in shape(old)], f'{rel}: a stock widget was removed, renamed or moved'
         elif rel in GEOMETRY_EDITS:

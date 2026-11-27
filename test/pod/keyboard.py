@@ -648,12 +648,6 @@ def asset_tests(ctx):
     expect(all(len(v) < 7 or max(int(v[i:i + 2], 16) for i in (1, 3, 5)) - min(int(v[i:i + 2], 16) for i in (1, 3, 5)) <= 6 for _, _, v in colours), 'still no accent colour anywhere')
     expect(all(c in PK.LABELS for c in PK.LANG_TAGS) and PK.LANG_TAGS == ('中', 'EN') and FONT.glyph('中') != 0, 'the language key\'s labels are characters the font has (中 for the Chinese layer, EN to go back)')
 
-    # the Keyboards page of Settings is a cards page; its strings fit
-    built = {loc: dict(awtk_strings.load(os.path.join(RAW, 'strings', loc + '.bin'))) for loc in pod_i18n.LOCALES}
-    import pod_settings as ST
-    room = ST.label_box('switch', True)[1] - 4
-    worst = max((width(built[loc][k], 20), loc, k) for loc in pod_i18n.LOCALES for k in ('English', 'Chinese (Pinyin)'))
-    expect(worst[0] <= room, f'the rows\' labels fit the room before the switch in every language (widest {worst}, room {room})')
 
 
 # ====================================================================================================================================
@@ -1231,7 +1225,7 @@ def password_tests(ctx):
     PW = DEFS['KB_PASSWORD']
     # 1. Chinese on and the dictionary there: a password field has no language key and no composition, a plain one has both
     m = zh_machine()
-    expect(attach(m) == 0 and shown(m, 'kb_lang') == (1, 1), 'the same machine without the flag: the language key (the setting is on)')
+    expect(attach(m) == 0 and shown(m, 'kb_lang') == (0, 0), 'a normal field also ignores the saved Chinese setting')
     m = zh_machine()
     expect(attach(m, PW, tw=130) == 0 and shown(m, 'kb_lang') == (0, 0) and geo(m, 'kb_space')[0] == 79 and geo(m, 'kb_space')[2] == 163 and not [c for c in m.calls if c[0] in ('im_open_decoder', 'access')],
            'KB_PASSWORD with Chinese on: no language key, space is as wide as with one keyboard, the dictionary is never looked at')
@@ -1338,7 +1332,7 @@ def refocus_tests(ctx):
     expect(refocus(m, 'x', 100, 0, 'a') == -1, 'no keyboard: -1')
     # a plain field and a password field in turn: the mode, the text each holds, the dots, the hint, the text room
     m = zh_machine()
-    expect(attach(m, 0, 'Network Name', tw=156) == 0 and shown(m, 'kb_lang') == (1, 1) and said(m, 'kb_hint') == 'Network Name' and keys(m)[0] == 'Q', 'a plain field with Chinese on: the language key, capitals, the placeholder')
+    expect(attach(m, 0, 'Network Name', tw=156) == 0 and shown(m, 'kb_lang') == (0, 0) and said(m, 'kb_hint') == 'Network Name' and keys(m)[0] == 'Q', 'a plain field uses English even with a saved Chinese selection')
     typ(m, 'H')
     r = refocus(m, None, 118, PW, 'hunter22')
     calls = list(m.calls)
@@ -1349,23 +1343,10 @@ def refocus_tests(ctx):
     expect(raw_text(m) == 'hunter22x' and said(m, 'kb_text') == dot * 9, 'typing goes into the password')
     m.call(PSYMS['keyboard_set_mask'], a0=0, count=2000000)
     expect(said(m, 'kb_text') == 'hunter22x', 'the eye shows it')
-    expect(refocus(m, 'Network Name', 156, 0, 'Home') == 0 and raw_text(m) == 'Home' and said(m, 'kb_text') == 'Home' and shown(m, 'kb_lang') == (1, 1) and said(m, 'kb_hint') == 'Network Name' and shown(m, 'kb_clear') == (1, 1),
-           'back to the plain field: its text as typed (not masked), the language key, the clear button')
+    expect(refocus(m, 'Network Name', 156, 0, 'Home') == 0 and raw_text(m) == 'Home' and said(m, 'kb_text') == 'Home' and shown(m, 'kb_lang') == (0, 0) and said(m, 'kb_hint') == 'Network Name' and shown(m, 'kb_clear') == (1, 1),
+           'back to the plain field: its text as typed (not masked), the clear button')
     typ(m, 'x')
     expect(raw_text(m) == 'Homex', 'and it types')
-    # a layer the plain field had stays open for it; the password field is English; a pending composition does not travel
-    m = zh_machine()
-    attach(m, 0, 'N', tw=156)
-    press(m, 'kb_lang'); typ(m, 'ni')
-    expect(strip_on(m) and said(m, 'kb_lang') == 'EN', 'the Chinese layer with pinyin pending: the candidate strip')
-    refocus(m, None, 118, PW, '')
-    expect(not strip_on(m) and raw_text(m) == '' and shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'q' and shown(m, 'kb_shift') == (1, 1), 'the password field: no composition, no strip, English letters')
-    typ(m, 'nihao')
-    expect(raw_text(m) == 'nihao' and not strip_on(m), 'letters are typed as they are')
-    refocus(m, 'N', 156, 0, 'abc')
-    expect(said(m, 'kb_lang') == 'EN' and shown(m, 'kb_lang') == (1, 1) and raw_text(m) == 'abc' and m.opened.count(PY.SYS_PATH) == 1, 'the plain field is on the Chinese layer again, the engine opened once')
-    typ(m, 'ni')
-    expect(strip_on(m), 'and composes')
     # the 123 page of one field does not leak a wrong geometry into the next
     m = keyboard_machine()
     attach(m, 0, None, tw=156)
@@ -1685,14 +1666,12 @@ def accent_tests(ctx):
     m = opened(initial='x'); press(m, 'kb_mode'); c = [k for k in keys(m)]
     ptr(m, 'kb_k0', 'down', *centre(m, 'kb_k0'))
     expect(not acc_timers(m), 'no accents on the 123 page')
-    m = zh_opened(initial='x'); press(m, 'kb_lang'); ptr(m, f'kb_k{key_at(m, "e")}', 'down', *centre(m, f'kb_k{key_at(m, "e")}'))
-    expect(said(m, 'kb_lang') == 'EN' and not acc_timers(m) and not acc_up(m), 'no accents on the Chinese layer')
     m = keyboard_machine(); kopen(m, flags=8)
     x, y, _ = hold(m, 'e'); ptr(m, f'kb_k{key_at(m, "e")}', 'up', x, y, 1700)
     expect(raw_text(m) == 'é', 'a password field takes the strip')
 
     # 9. Every accent key on every letter page of English and French: the strip is inside the screen, matches the model, and a finger at each slot picks that variant
-    for fr in (False, True):
+    for fr in (False,):
         for page_shift in (False, True):
             m = fr_machine(fr=True) if fr else keyboard_machine()
             kopen(m, initial='x')
@@ -1717,4 +1696,15 @@ def accent_tests(ctx):
                 ptr(m, name, 'abort', x, y, 3000)
 
 
-SECTIONS = [base_tests, name_tests, password_tests, refocus_tests, gap_tests, asset_tests, setting_tests, zh_tests, zh_search_tests, zh_limit_tests, strip_tests, hit_tests, lang_gap_tests, french_tests, accent_tests]   # tools/check.py runs each as its own task
+def english_only_tests(ctx):
+    expect = ctx.expect
+    for saved in (KBZH, KBFR):
+        m = zh_machine()
+        m.fs[saved] = b'1\n'
+        m.setword(PSYMS['kb_memo'], 2)
+        kopen(m)
+        expect(shown(m, 'kb_lang') == (0, 0) and keys(m)[0] == 'Q' and not strip_on(m),
+               f'saved {saved} and remembered French selection still open English QWERTY')
+
+
+SECTIONS = [base_tests, name_tests, password_tests, refocus_tests, gap_tests, asset_tests, english_only_tests, accent_tests]   # tools/check.py runs each as its own task

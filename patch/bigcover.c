@@ -297,11 +297,17 @@ int m1plus_bigcover_init(void *win, void *ctx) {
 #define IDLE_VINYL 2
 #define IDLE_LYRICS 3
 #define IDLE_VU 4
+#define IDLE_SIGNAL 5
 
 /* The saved destination: IDLE_COVER (default, also for a missing or invalid file), IDLE_TAPE, IDLE_VINYL, IDLE_LYRICS, IDLE_VU. Reading never writes. */
 int idle_view(void) {
     int c = set_read(IDLE_FILE, 0);
-    return c == '1' ? IDLE_TAPE : c == '2' ? IDLE_VINYL : c == '3' ? IDLE_LYRICS : c == '4' ? IDLE_VU : IDLE_COVER;
+    return c == '1'   ? IDLE_TAPE
+           : c == '2' ? IDLE_VINYL
+           : c == '3' ? IDLE_LYRICS
+           : c == '4' ? IDLE_VU
+           : c == '5' ? IDLE_SIGNAL
+                      : IDLE_COVER;
 }
 
 /* What the row and the picker show: 0 Off (stock's Cover mode byte is off), else 1 + the destination (1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter). Read live, each time. */
@@ -319,17 +325,17 @@ static int idle_cover_mode(int on) {
  * is kept for when it is turned on again); a destination is saved first and turns the byte on when it is off, and the file goes back if that fails. */
 int idle_set(int choice) {
     int dest = choice - 1, was = idle_view(), had, changed;
-    if (choice < 0 || choice > 5) return -1;
+    if (choice < 0 || choice > 6) return -1;
     if (choice == 0) return !*(volatile unsigned char *)COVER_MODE || idle_cover_mode(0) == 0 ? 0 : -1;
     had = access(IDLE_FILE, F_OK) == 0;
     changed = !had || dest != was;
-    if (changed && home_set_digit(IDLE_FILE, dest, IDLE_VU) < 0) return -1;
+    if (changed && home_set_digit(IDLE_FILE, dest, IDLE_SIGNAL) < 0) return -1;
     if (!*(volatile unsigned char *)COVER_MODE && idle_cover_mode(1) != 0) {
         if (changed) {
             if (had)
                 home_set_digit(
                     IDLE_FILE, was,
-                    IDLE_VU); /* (best effort: a file that cannot be put back still reads as a destination) */
+                    IDLE_SIGNAL); /* (best effort: a file that cannot be put back still reads as a destination) */
             else
                 unlink(IDLE_FILE);
         }
@@ -347,10 +353,11 @@ int bc_timed_open(const char *name) {
     int v;
     if (!name || strcmp(name, "bigcover_page") != 0 || access(KILL_SD, F_OK) == 0) return navigator_to(name);
     v = idle_view();
-    if (v == IDLE_TAPE    ? tape_open_idle() == 0
-        : v == IDLE_VINYL ? vinyl_open_idle() == 0
-        : v == IDLE_VU    ? vupage_open_idle() == 0
-                          : v == IDLE_LYRICS && (idlelyrics_up() || ly_has_rows()) && idlelyrics_open_idle() == 0)
+    if (v == IDLE_TAPE     ? tape_open_idle() == 0
+        : v == IDLE_VINYL  ? vinyl_open_idle() == 0
+        : v == IDLE_VU     ? vupage_open_idle() == 0
+        : v == IDLE_SIGNAL ? signalpath_open_idle() == 0
+                           : v == IDLE_LYRICS && (idlelyrics_up() || ly_has_rows()) && idlelyrics_open_idle() == 0)
         return 0;
     return navigator_to(name);
 }

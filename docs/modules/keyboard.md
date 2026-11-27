@@ -6,7 +6,7 @@
 
 Our own on-screen keyboard, built from stock AWTK widgets. It replaces stock's T9 popup
 (`ui/user_keyboard.bin`, laid out 640 px wide in a 320 px popup) wherever we use it, and types
-French (AZERTY) and Chinese when Settings > General > Keyboards > French (AZERTY) or Chinese (Pinyin) is on. No hook, no new import, no
+English QWERTY only in this build. French AZERTY and Chinese Pinyin input are unavailable. No hook, no new import, no
 thread; one timer only while the delete key or an accent key is held.
 
 ## Layout
@@ -55,40 +55,20 @@ area effectively fills the 3 px gaps, the 8 px gaps between rows and the pad mar
   key's rectangle is never resolved by the pad, and if the two models disagree at an edge pixel the
   key wins.
 
-## Keyboards setting and the language key
+## Keyboard selection
 
-Three switch rows in Settings > General > Keyboards, in iOS order: English (always on), French
-(AZERTY) (`/mnt/data/m1plus/keyboard-french`) and Chinese (Pinyin) (`keyboard-pinyin`); each file
-`1` = on, default off ([settings](settings.md)).
-
-- **Only English:** exactly the keyboard above. No language key, space 163 px, the dictionary and
-  engine never touched.
-- **More than one on:** row four is `123 / ABC` (74), the language key `kb_lang` (40), space (120),
-  Search. The key is on every page. A tap cycles the layers that are on in the order EN, FR, 中, EN
-  and shows the layer the next tap goes to (`FR`, `中`, `EN`; not translated). Tapping it on the 123
-  or #+= page also returns to the new layer's letters. If `gpinyin.dat` is missing the Chinese layer
-  is not offered; if the engine will not open when its turn comes, the layer leaves the cycle for
-  that keyboard and the tap goes on to the next one (the key goes away when one layer is left).
-- The layer the last keyboard ended on is remembered for the session (`kb_memo`). A remembered layer
-  that is off or will not open starts English instead (and memo says English); turning a
-  keyboard's setting off forgets it if it was the memo.
-- A `KB_PASSWORD` field is English only whatever is on or remembered.
+The custom keyboard always starts in English, including after an upgrade with a saved French or
+Chinese selection. Its language key is hidden and its space key is 163 px wide. The General settings
+page has no keyboard selector. English accented-character long presses remain available.
 
 ## Layers
 
-A layer is a `struct kb_layer` of functions (`enter`, `leave`, `compose`, `backspace`, `flush`,
-`pending`, `reset`, and the `tag` the key shows). English and French have none: letters type as they
-are, with the same shift and capitals rules. The page tables, field, pop-up,
-gap rule and delete repeat are shared, so another composer would plug in as a table entry.
-
-**French (AZERTY)** has its own letter pages (`azertyuiop` / `qsdfghjklm` / `wxcvbn`, uppercase
-likewise; 10 + 10 + 6 keys in the same 26 widgets, shift and delete on row three), the 123 and #+=
-pages unchanged. The letter tables are per layer (`KB_LETTERS` in `patch/keyboard.c`, `FR_ROWS` in
-`tools/pod_keyboard.py`); the char key geometry is re-placed when the letter layout changes (`kb.geo`).
+The internal layer interface remains for the search engine, but the keyboard selects only the
+English layer. French AZERTY letter tables and settings controls are omitted from this build.
 
 ### Long-press accents
 
-On the English and French letter pages (lower and upper case; not the Chinese layer, not 123 / #+=),
+On the English letter pages (lower and upper case; not 123 / #+=),
 holding a char key that has accents for 500 ms (`KB_ACC_MS`) replaces its balloon with a strip of
 variants above the key; a quick tap is unchanged.
 
@@ -234,9 +214,8 @@ Stock's Google Pinyin engine (AOSP PinyinIME) gives the keyboard Chinese input f
 the dictionary stock already ships. Pins: `PINYIN_PINS` in `tools/pod_pins.py`; entry points
 `FUNCTIONS` in `tools/pod.py`; [addresses](addresses.md) "Pinyin engine".
 
-- **The dictionary** `/release/assets/default/raw/data/gpinyin.dat` is stock's and nothing names it,
-  so we open it in place (`im_open_decoder` takes any path, but both the system and the user path
-  are required: a NULL one fails). `tools/mod_space.py` must never list it in `REMOVE`.
+- **The dictionary** `/release/assets/default/raw/data/gpinyin.dat` is omitted from this build to save
+  space. Chinese input and Pinyin-initial search are unavailable; ordinary search and multilingual font rendering remain available.
 - **Engine lifetime:** the C entry points work over one global `MatrixSearch*`. We open it only while
   one of our keyboards is up on the Chinese layer and close it with the page (about 1 MB, opens in
   76 ms; searches take 0.1 to 2.5 ms).

@@ -8,6 +8,10 @@ Over Wi-Fi the page finds the newest GitHub release, downloads its `update.bin` 
 check, the confirmation, the MD5 checks and the flash**; nothing here touches flashing, the
 bootloader or the recovery kernel.
 
+This build points to the public releases-only repository `iamgauravmishra/m1plus-music-updates`;
+the source repository stays private. The updater does not send GitHub credentials. Release tags must
+be numeric `major.minor.patch` and match the embedded firmware version.
+
 No hook. The entry is a link row on the General page, the network is the Podcasts worker's libcurl
 client (one job slot, see [network](network.md)), and the hand-over is a pinned call of stock's TF
 card update click handler (below). The design follows q2-pod's Network Update (a header-only

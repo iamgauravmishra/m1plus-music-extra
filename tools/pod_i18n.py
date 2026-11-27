@@ -1363,15 +1363,6 @@ TEXT = dict([
        'Restablecer', 'Ripristina', 'รีเซ็ต', 'Resetuj', 'Сброс', 'Скидання'),
     _t('Screenshot failed','截图失败', '截圖失敗', 'スクリーンショット失敗', '스크린샷 실패', 'Échec de la capture', 'Screenshot fehlgeschlagen',
        'Error en la captura', 'Screenshot non riuscito', 'ถ่ายภาพหน้าจอไม่สำเร็จ', 'Zrzut nieudany', 'Не удалось снять экран', 'Не вдалося зробити знімок'),
-    # Settings > General > Keyboards (iOS style: English always on, Chinese (Pinyin) a switch; patch/keyboard.c)
-    _t('Keyboards', '键盘', '鍵盤', 'キーボード', '키보드', 'Claviers', 'Tastaturen',
-       'Teclados', 'Tastiere', 'แป้นพิมพ์', 'Klawiatury', 'Клавиатуры', 'Клавіатури'),
-    _t('English', '英语', '英語', '英語', '영어', 'Anglais', 'Englisch',
-       'Inglés', 'Inglese', 'อังกฤษ', 'Angielski', 'Английский', 'Англійська'),
-    _t('French (AZERTY)', '法语 (AZERTY)', '法語 (AZERTY)', 'フランス語(AZERTY)', '프랑스어(AZERTY)', 'Français (AZERTY)', 'Franz. (AZERTY)',
-       'Francés (AZERTY)', 'Francese (AZERTY)', 'ฝรั่งเศส (AZERTY)', 'Francuski (AZERTY)', 'Франц. (AZERTY)', 'Франц. (AZERTY)'),
-    _t('Chinese (Pinyin)', '中文拼音', '中文拼音', '中国語（ピンイン）', '중국어(병음)', 'Chinois (pinyin)', 'Chinesisch (Pinyin)',
-       'Chino (pinyin)', 'Cinese (pinyin)', 'จีน (พินอิน)', 'Chiński (pinyin)', 'Пиньинь (кит.)', 'Китайська (піньїнь)'),
     # The on-screen keyboard (patch/keyboard.c; the Developer row, the page's title and the keys' labels)
     _t('Keyboard', '键盘', '鍵盤', 'キーボード', '키보드', 'Clavier', 'Tastatur',
        'Teclado', 'Tastiera', 'แป้นพิมพ์', 'Klawiatura', 'Клавиатура', 'Клавіатура'),
@@ -2026,6 +2017,9 @@ def lock_date(loc):
 
 
 TEXT['Subsonic'] = {loc: 'Subsonic' for loc in LOCALES}   # the product name, the same in every language (the menu row and the pages' title)
+TEXT.update([_t('Signal Path', '信号', '訊號', '信号', '신호', 'Signal', 'Signalweg', 'Señal', 'Segnale', 'สัญญาณ', 'Sygnał', 'Сигнал', 'Сигнал')])
+for _signal_label in ('SOURCE', 'FORMAT', 'SETTINGS', 'OUTPUT'):
+    TEXT[_signal_label] = {loc: _signal_label for loc in LOCALES}
 TEXT['Showing the first 10,000 songs'] = {loc: 'Showing the first 10,000 songs' for loc in LOCALES}
 TEXT['LibriVox'] = {loc: 'LibriVox' for loc in LOCALES}   # the service's name, the same in every language (the Audiobooks Library's row, the level's title, the keyboard's title)
 for _dynamic_label in ('Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light',

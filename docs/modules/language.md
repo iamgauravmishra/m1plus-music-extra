@@ -40,7 +40,7 @@ emulator. `lang_get` is the word when it is 0..12, else 0 (the language `switch_
 
 ## Page and labels
 
-Settings > General, the row after Keyboards: `Row('Language', ACT_LANG, LANGUAGE_PAGE_INDEX)`
+Settings > General, the row after Date & Time: `Row('Language', ACT_LANG, LANGUAGE_PAGE_INDEX)`
 (glyph `languages`; value `lang_key(lang_get())` via `widget_set_tr_text`). The picker has 13 check
 rows (`ACT_LANGSET`, arg = stock's word).
 

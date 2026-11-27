@@ -1745,6 +1745,48 @@ def build_vinyl_page(page):
 VU_LABELS = (('vu_title', 'title', 0), ('vu_artist', 'artist', 0), ('vu_times', 'times', 0), ('vu_status', 'status', 0))
 
 
+def build_signalpath_page(page):
+    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
+    styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#101112')
+    view = Widget('view', 0, 0, 320, 480, [('name', 'sp_view')])
+    styled(view, ('normal',), 'bg_color', '#101112')
+    root.children = [view]
+    for i, y in enumerate((116, 181, 246, 311)):
+        card = Widget('view', 68, y, 237, 56, [('name', f'sp_card{i}'), ('sensitive', 'false')])
+        styled(card, ('normal',), 'bg_color', '#1C1C1E')
+        styled(card, ('normal',), 'round_radius', '8')
+        root.children.append(card)
+    rail = Widget('view', 39, 133, 2, 200, [('name', 'sp_rail'), ('sensitive', 'false')])
+    styled(rail, ('normal',), 'bg_color', '#53D88C')
+    root.children.append(rail)
+    for i, (y, icon) in enumerate(((132, 'pod_ic_folders'), (197, 'pod_ic_songs'), (262, 'pod_ic_eq'), (327, 'pod_ic_output'))):
+        badge = Widget('view', 22, y - 6, 36, 36, [('name', f'sp_badge{i}'), ('sensitive', 'false')])
+        styled(badge, ('normal',), 'bg_color', '#29443A')
+        styled(badge, ('normal',), 'round_radius', '18')
+        root.children.append(badge)
+        root.children.append(Widget('image', 28, y, 24, 24, [('image', icon), ('sensitive', 'false')]))
+    back = Widget('image', 8, 4, 42, 42, [('name', 'sp_back'), ('image', 'ah_nav_back'), ('sensitive', 'false')])
+    root.children.append(back)
+    root.children.append(scroll_text('label_title', 62, 12, 240, 28, 21, INK_RGB, 'left', 'Signal Path'))
+    for name, y, px in [('sp_track', 58, 18), ('sp_artist', 80, 14), ('sp_source', 141, 17),
+                        ('sp_format', 206, 17), ('sp_processing', 271, 14), ('sp_output', 336, 17), ('sp_status', 400, 14)]:
+        x = 80 if name in ('sp_source', 'sp_format', 'sp_processing', 'sp_output') else 72
+        root.children.append(scroll_text(name, x, y, 305 - x, 25, px, INK_RGB, 'left'))
+    for name, y, text in [('sp_source_key', 120, 'SOURCE'), ('sp_format_key', 185, 'FORMAT'),
+                          ('sp_processing_key', 250, 'SETTINGS'), ('sp_output_key', 315, 'OUTPUT')]:
+        lab = scroll_text(name, 80, y, 215, 17, 12, SUB_RGB, 'left', text)
+        root.children.append(lab)
+    glow = Widget('view', 31, 128, 18, 18, [('name', 'sp_glow'), ('sensitive', 'false')])
+    styled(glow, ('normal',), 'bg_color', '#53D88C44')
+    styled(glow, ('normal',), 'round_radius', '9')
+    root.children.append(glow)
+    dot = Widget('view', 36, 133, 8, 8, [('name', 'sp_dot'), ('sensitive', 'false')])
+    styled(dot, ('normal',), 'bg_color', '#53D88C')
+    styled(dot, ('normal',), 'round_radius', '4')
+    root.children.append(dot)
+    return root
+
+
 def build_vu_page(page):
     import vu_art
     bg = '#%02X%02X%02X' % tuple(vu_art.WINDOW_BG)
@@ -3672,6 +3714,8 @@ def build_page(page):
         return build_vinyl_page(page)
     if page.kind == 'vu':
         return build_vu_page(page)
+    if page.kind == 'signalpath':
+        return build_signalpath_page(page)
     if page.kind == 'onlineart':
         return build_onlineart_page(page)
     if page.kind == 'update':

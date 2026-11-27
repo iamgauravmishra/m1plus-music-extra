@@ -221,7 +221,7 @@ ACT_LUAUTO = 195      # switch row (Update Library): Auto Update, stock's switch
 ACT_PDLABELS = 209    # switch row (Settings > Appearance): Control Labels, on by default; off hides the Control Center tile captions (patch/pulldown.c pd_labels_toggle, /mnt/data/m1plus/pulldown-labels)
 _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
 assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
-SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_TAPWAKE, ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_SHELF, ACT_DAILY, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPPOS, ACT_NPSHRINK)
+SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_TAPWAKE, ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_SHELF, ACT_DAILY, ACT_PCSEARCH, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPPOS, ACT_NPSHRINK)
 SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_VOLTAP, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_RGBVOLUME, ACT_RGBREMINDERS, ACT_RGBVU)
 NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
 VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
@@ -387,7 +387,6 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_tape',
     'm1plus_npset',
     'm1plus_keyboard',
-    'm1plus_keyboards',
     'm1plus_tapetheme',
     'm1plus_about',
     'm1plus_search',
@@ -496,6 +495,7 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_cardlog',
     'm1plus_cardsrc',
     'm1plus_psxfade',
+    'm1plus_signalpath',
 ]
 _PAGE_NUMBER = {k: i for i, k in enumerate(PAGE_ORDER)}
 assert len(_PAGE_NUMBER) == len(PAGE_ORDER), 'PAGE_ORDER lists a page key twice: ' + ', '.join(sorted({k for k in PAGE_ORDER if PAGE_ORDER.count(k) > 1}))
@@ -543,7 +543,6 @@ EXTRAS_PAGE_INDEX = page_index('m1plus_extras')
 MENUCFG_PAGE_INDEX = page_index('m1plus_mainmenu')
 LIBRARY_PAGE_INDEX = page_index('m1plus_library')
 NPSET_PAGE_INDEX = page_index('m1plus_npset')
-KEYBOARDS_PAGE_INDEX = page_index('m1plus_keyboards')
 HOMESET_PAGE_INDEX = page_index('m1plus_homeset')
 EXTRASCFG_PAGE_INDEX = page_index('m1plus_extrascfg')
 DEVELOPER_PAGE_INDEX = page_index('m1plus_developer')
@@ -761,7 +760,6 @@ GENERAL_PAGE = Page('m1plus_general', 'm1plus_general_page', 'General', layout=[
     Row('Software Update', ACT_UPDATE),
     GAP,
     Row('Date & Time', ACT_PAGE, page_index('m1plus_datetime')),
-    Row('Keyboards', ACT_PAGE, KEYBOARDS_PAGE_INDEX),
     Row('Language', ACT_LANG, LANGUAGE_PAGE_INDEX),
 ])
 
@@ -1022,6 +1020,7 @@ VINYL_WHITE.theme = 'white'
 
 # The VU Meter page (patch/vupage.c, docs/modules/vu.md): a fullscreen portrait Now Playing page of two needle meters; one view the payload paints and the text as the Vinyl page's labels (opened from the Display Mode page and Idle Display).
 VU_PAGE = Page('m1plus_vu', 'm1plus_vu_page', 'VU Meter Mode', kind='vu')
+SIGNAL_PAGE = Page('m1plus_signalpath', 'm1plus_signalpath_page', 'Signal Path', kind='signalpath')
 
 # Find Cover & Lyrics (patch/onlineart.c): the stock navbar over a content view the payload paints the cover thumbnails on, with the status and lyrics labels and one pill (opened from Now Playing's
 # More dialog, not from a menu row).
@@ -1061,6 +1060,7 @@ IDLE_PAGE = Page('m1plus_idleview', 'm1plus_idleview_page', 'Idle Display', layo
     Row('Vinyl', ACT_IDLESET, 3),
     Row('Lyrics', ACT_IDLESET, 4),
     Row('VU Meter', ACT_IDLESET, 5),
+    Row('Signal Path', ACT_IDLESET, 6),
     Note('Shown after 10 seconds on Now Playing.'),
 ])
 # Settings > Now Playing > Lyrics Text Size: the picker (a check on the chosen row); the choice is /mnt/data/m1plus/nowplaying-lyrics-size ("0\n" Small 22 px, "1\n" Medium 26 px, "2\n" Large 30 px, the default).
@@ -1070,7 +1070,7 @@ LYRSIZE_PAGE = Page('m1plus_lyrsize', 'm1plus_lyrsize_page', 'Lyrics Text Size',
     Row('Large', ACT_LYRSIZESET, 2),
 ])
 LYRSIZE_VALUES = ('Small', 'Medium', 'Large')   # the value the Lyrics Text Size row shows, in the order of the picker's rows
-IDLE_VALUES = ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter')   # the value the Idle Display row shows, in the order of the picker's rows
+IDLE_VALUES = ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter', 'Signal Path')   # the value the Idle Display row shows, in the order of the picker's rows
 # Settings > Now Playing > Theme: the picker (a check on the chosen row).
 THEME_PAGE = Page('m1plus_tapetheme', 'm1plus_tapetheme_page', 'Cassette Theme', layout=[
     Row('Normal', ACT_THEMESET, 0),
@@ -1314,14 +1314,6 @@ NEXTALBUM_PAGE = Page('m1plus_nextalbum', 'm1plus_nextalbum_page', 'Continue Pla
 
 # The keyboard page (patch/keyboard.c, docs/modules/keyboard.md): the navbar, a search field and our own QWERTY pad; opened by keyboard_open (the Developer row, later podcast search), no menu row.
 KEYBOARD = Page('m1plus_keyboard', 'm1plus_keyboard_page', 'Keyboard', kind='keyboard')
-
-# Settings > General > Keyboards (iOS style): the keyboards the on-screen keyboard offers. English is always on (its switch is shown on and cannot be turned off); French (AZERTY) and Chinese (Pinyin) are off by default, in iOS order.
-# With one on, the keyboard page has a language key (and with Chinese a pinyin layer with a candidate strip, docs/modules/keyboard.md). The choices are saved in /mnt/data/m1plus/keyboard-french and keyboard-pinyin (patch/keyboard.c).
-KEYBOARDS_PAGE = Page('m1plus_keyboards', 'm1plus_keyboards_page', 'Keyboards', layout=[
-    Row('English', ACT_KB_EN),
-    Row('French (AZERTY)', ACT_KB_FR),
-    Row('Chinese (Pinyin)', ACT_KB_ZH),
-])
 
 # The Search results page (patch/search.c, docs/modules/search.md): the plain navbar (Back, the query as the title, an edit-search button, Now Playing) over a stock list holding one content view the payload paints
 # (Artists, Albums and Songs sections); opened by search_open after our keyboard, from the Songs page's Search and the album page's search disc, no menu row.

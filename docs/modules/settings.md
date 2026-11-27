@@ -21,14 +21,13 @@ settings-file table and the stock pages we open; a page with its own doc is a po
 | | Now Playing | Cassette Theme, Lyrics Text Size, Idle Display, Track Position, Shrink on Pause | [tape](tape.md), [bigcover](bigcover.md) |
 | **Playback** | EQ | our Equalizer page | [peq](peq.md) |
 | | Playback Settings | our hub `m1plus_playset` (modes) with sub-pages `m1plus_psvolume` (Volume & Sound) and `m1plus_psoutput` (Output) | [playset](playset.md), [crossfade](crossfade.md), [nextalbum](nextalbum.md) |
-| (card) | General | About, Software Update; Date & Time, Keyboards, Language | [General](#general) |
+| (card) | General | About, Software Update; Date & Time, Language | [General](#general) |
 | | Display | our page | [display](display.md) |
 | | Buttons & Power | our page | [keyspower](keyspower.md) |
 | | Appearance | Background, Accent, Control Center, Control Labels | [accent](accent.md), [pulldown](pulldown.md) |
 | | Battery | Battery Percentage, Charge Limit, Battery History | [battery](battery.md), [charging](charging.md) |
 | General | Software Update | our page `m1plus_update` (link row, glyph `download`) | [update](update.md) |
 | | Date & Time | Set Automatically, Time Zone (43 zones), Date and Time, 24-Hour Time | [datetime](datetime.md) |
-| | Keyboards | three switch rows | [Keyboards](#keyboards) |
 | | Language | value row (the language's own name), our picker | [language](language.md) |
 | | About | our page | [About](#about) |
 | (last card) | All System Settings | stock's list (its Theme row is removed), the fallback to every stock page, incl. Firmware Update, Regulatory, Format Storage and Reset | [theme](theme.md) |
@@ -319,7 +318,7 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 ## General
 
 Settings > General (`m1plus_general`) is two cards of our pages: **About** and **Software Update** (a
-chevron row with the `download` glyph); **Date & Time**, **Keyboards**, **Language**. **All System
+chevron row with the `download` glyph); **Date & Time**, **Language**. **All System
 Settings** (stock's whole list, the fallback to every stock page) is on the Settings root, in the last
 card above Developer. Firmware Update, Regulatory, Format Storage and Reset are reachable only through it:
 they are rarely used, and Software Update gets the top-level spot next to About.
@@ -361,12 +360,8 @@ the build tag. Stock's page stays under All System Settings.
 
 ## Keyboards
 
-Settings > General > Keyboards lists the keyboards the on-screen keyboard offers ([keyboard](keyboard.md))
-as three switch rows. **English** is always on: dimmed to 60 % and no tap. **French (AZERTY)**
-(`ACT_KB_FR`, `keyboard-french`) and **Chinese (Pinyin)** (`ACT_KB_ZH`, `keyboard-pinyin`) are normal
-switches, saved atomically (off by default, read each time the keyboard opens). With one on the
-keyboard has a language key (and with Chinese a pinyin layer); turning one off also forgets it as the
-layer the keyboard ended on.
+The custom [keyboard](keyboard.md) is English QWERTY, with long-press accents. Previous French and
+Chinese keyboard preferences are ignored, and General settings has no keyboard-selection page.
 
 ## Settings Files
 

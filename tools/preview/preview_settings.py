@@ -62,7 +62,6 @@ STATE = {
     'm1plus_developer': {'switches': {'pod_switch0': True}},
     'm1plus_about': {'values': {'pod_value0': 'V2.1pM', 'pod_value1': 'V2.1', 'pod_value2': 'Shanling M1 Plus', 'pod_value3': 'M1P2305A01234', 'pod_value4': '98:b3:ec:4a:7c:1e',
                                 'pod_value5': '192.168.1.42', 'pod_value6': '119.25 GB', 'pod_value7': '87.41 GB'}},
-    'm1plus_keyboards': {'switches': {'pod_switch0': True, 'pod_switch1': False}},
     'm1plus_libupdate': {'values': {'pod_value0': '4,812', 'pod_value1': 'Today 09:41'}, 'switches': {'pod_switch4': True}},   # Update Library: the songs, the last scan, Auto Update on
     'm1plus_cardrun': {'values': {'pod_value0': 'Ready'}},   # Card Script: a script, no run (no row is dimmed)
     'm1plus_cache': {'values': {'pod_value0': '840', 'pod_value1': '812', 'pod_value2': '9', 'pod_value3': '19', 'pod_value4': '3', 'pod_value5': '14.2 MB', 'pod_value6': 'Idle'}},
@@ -550,7 +549,6 @@ def main():
            ('Cache > No art', draw_covlist(s, 'No Art', [('Pastel Blues', 'Nina Simone'), ('Kid A', 'Radiohead')])),
            ('Cache > empty',draw_covlist(s, 'No Art', [])),
            ('Settings > General', draw_page(s, 'm1plus_general')),
-           ('Settings > General > Keyboards', draw_page(s, 'm1plus_keyboards')),
            ('Settings > General > About (first screen)', draw_page(s, 'm1plus_about')),
            ('Settings > Wi-Fi', draw_wifi(s, True, WIFI_NETS)),
            ('Settings > Wi-Fi, scrolled', draw_wifi(s, True, WIFI_NETS, scroll=116)),
@@ -644,7 +642,6 @@ def main():
            ('Settings > Appearance > Background', draw_page(s, 'm1plus_background', lit=True)),
            ('Settings > Home Screen', draw_page(s, 'm1plus_homeset', lit=True)),
            ('Settings > Library', draw_page(s, 'm1plus_library', lit=True)),
-           ('Settings > General > Keyboards', draw_page(s, 'm1plus_keyboards', lit=True)),
            ('Settings > General > About (first screen)', draw_page(s, 'm1plus_about', lit=True)),
            ], lit)
 

@@ -13,10 +13,8 @@
  * on_done with the text; Back closes it and calls on_cancel. A text too wide for the field shows its end after an ellipsis; the caret follows the measured width.
  * A touch on the pad that lands on no key (a gap, a margin) goes to the nearest key, as on an iPhone: the pad's own touch events resolve it and press that key.
  *
- * Keyboards (Settings > General > Keyboards): English is always there. With Chinese (Pinyin) on, a language key sits in row four and the Chinese layer composes pinyin with stock's Google
- * Pinyin engine (the shipped gpinyin.dat, opened when the layer is first used and closed with the page): the letters build the pinyin in a candidate strip above the pad, the
- * candidates scroll sideways, a tap takes one (a long input in steps), space takes the first, and after a commit the strip offers the words that usually follow. A layer is a struct
- * of functions (struct kb_layer): key labels per page come from the page tables, compose / backspace / flush / pending are the layer's, so a Korean or kana composer can plug in.
+ * This build opens only English QWERTY; old language selections are ignored. The dormant Pinyin
+ * engine interface remains shared with search and safely handles the missing dictionary.
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -65,11 +63,7 @@ static const char *const KB_QWERTY[2][3] = {
     {"qwertyuiop", "asdfghjkl", "zxcvbnm"},
     {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"},
 };
-static const char *const KB_AZERTY[2][3] = {
-    {"azertyuiop", "qsdfghjklm", "wxcvbn"},
-    {"AZERTYUIOP", "QSDFGHJKLM", "WXCVBN"},
-};
-static const char *const (*const KB_LETTERS[L_N])[3] = {KB_QWERTY, KB_QWERTY, KB_AZERTY}; /* by layer id */
+static const char *const (*const KB_LETTERS[L_N])[3] = {KB_QWERTY, KB_QWERTY, KB_QWERTY}; /* by layer id */
 /* The 123 and #+= pages, the same on every layer. */
 static const char *const KB_SYMS[2][3] = {
     {"1234567890", "-/:;()$&@\"", ".,?!'"},
@@ -835,27 +829,6 @@ static const struct kb_layer KB_LAYERS[L_N] = {
 
 static const struct kb_layer *kb_layer_of(int layer) { return &KB_LAYERS[layer]; }
 
-/* Settings > General > Keyboards > Chinese (Pinyin): "1" = on, anything else or no file = off. */
-int kb_zh_setting(void) { return set_read(KBZH_FILE, 0) == '1'; }
-
-int kb_zh_toggle(void) {
-    int next = !kb_zh_setting();
-    if (home_set_digit(KBZH_FILE, next, 1) < 0) return -1;
-    if (!next && kb_memo == L_ZH)
-        kb_memo = L_EN; /* off: the next time it is turned on the keyboard starts on English again */
-    return next;
-}
-
-/* Settings > General > Keyboards > French (AZERTY): the same file shape. */
-int kb_fr_setting(void) { return set_read(KBFR_FILE, 0) == '1'; }
-
-int kb_fr_toggle(void) {
-    int next = !kb_fr_setting();
-    if (home_set_digit(KBFR_FILE, next, 1) < 0) return -1;
-    if (!next && kb_memo == L_FR) kb_memo = L_EN;
-    return next;
-}
-
 /* ---- the layers ---- */
 static void kb_layer_set(int layer) {
     const struct kb_layer *old = kb_layer_of(kb.layer);
@@ -1223,18 +1196,12 @@ static void kb_load(const char *initial) {
 
 /* The layers, the bottom row and the first page for the field's flags and text, then the field drawn (the tail of kb_init, also of keyboard_refocus). */
 static void kb_start(void) {
-    int want = (kb.flags & KB_PASSWORD) ? L_EN : kb_memo, i, have = 0;
+    /* This build offers only English input, including after upgrading an older
+     * installation with a saved French or Chinese keyboard selection. */
+    int want = L_EN;
     kb.order[0] = L_EN;
     kb.layers = 1;
-    if (!(kb.flags &
-          KB_PASSWORD)) { /* (a password field: English only) more keyboards: the language key cycles EN, FR, 中 over the ones that are on */
-        if (kb_fr_setting()) kb.order[kb.layers++] = L_FR;
-        if (kb_zh_setting() && (want == L_ZH ? KB_LAYERS[L_ZH].enter() == 0 : access(PINYIN_DICT, 0) == 0))
-            kb.order[kb.layers++] =
-                L_ZH; /* (the remembered Chinese layer opens the engine now; one that will not open is dropped) */
-        for (i = 0; i < kb.layers; ++i) have |= kb.order[i] == want;
-        if (!have) want = kb_memo = L_EN; /* the remembered layer is off now or will not open */
-    }
+    if (kb_memo != L_EN) kb_memo = L_EN;
     kb.layer = want;
     kb_bottom();
     kb_lang_label();

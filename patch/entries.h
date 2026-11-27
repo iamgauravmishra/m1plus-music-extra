@@ -104,8 +104,13 @@ int vinyl_theme_set(int theme); /* choose it, saved atomically; the theme or -1 
 
 /* patch/vupage.c (docs/modules/vu.md) */
 int vupage_open(void); /* the VU Meter page: 0 once it is up (or already open), -1 when it could not open */
+int signalpath_open(void);
+int signalpath_open_idle(void);
 int vupage_open_idle(void); /* the same for Now Playing's idle timer (a tap on the page closes it) */
 void vupage_boot(void); /* demo starts: a level-tap mark left by an earlier run is removed */
+int vu_lamp_open(void);
+void vu_lamp_tick(void);
+void vu_lamp_close(void);
 void rd_icy_boot(void); /* demo starts: a radio ICY metadata mark left by an earlier run is removed */
 
 /* patch/libload.c (docs/modules/libload.md) */

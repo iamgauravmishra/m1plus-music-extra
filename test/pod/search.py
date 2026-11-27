@@ -1026,6 +1026,7 @@ def pinyin_tests(ctx):
     m, r = pinyin_found('zjl', pinyin=None)
     expect(r == ([], [], [], []) and not m.py_log, 'no dictionary file: no initials, no engine call')
     expect(pinyin_found('jay', pinyin=None)[1] == pinyin_found('jay')[1], 'Latin queries find the same with and without the engine')
+    expect(pinyin_found('周杰伦', pinyin=None)[1][1] == ['周杰伦'], 'Chinese text still matches directly without Pinyin')
     def failing():
         m = page_machine([('周杰伦', 'x', 'y'), ('Jay', 'x', 'y')], [], [], pinyin=PINYIN); m.py_open_ok = False
         m.call(PSYMS['search_open'], count=40000000); typed(m, 'zjl'); chip(m, CH_SONGS)

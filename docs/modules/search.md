@@ -111,7 +111,7 @@ starts with the first term, 2 otherwise.
 query that starts with the previous one can only match what matched before, so only those are
 tested. Any other query (a deleted letter, a different word) scans the library.
 
-**Pinyin initials.** For records with a character in U+4E00..U+9FFF a second key is built where each
+**Pinyin initials.** The private build omits the Pinyin dictionary, so this optional matching is unavailable and ordinary text matching remains. When a dictionary is present, for records with a character in U+4E00..U+9FFF a second key is built where each
 such character is the set of its readings' initials. The better quality of the two keys is kept.
 It is built only when the first key found nothing or only quality 2, so a Latin title that is the
 query ranks above 周杰伦, and a library without Chinese costs nothing extra.

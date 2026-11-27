@@ -289,17 +289,12 @@ extern void dailymix_regen(
 extern int dailymix_can_regen(
     void); /* Regenerate can make a mix: the switch is on and the last job did not find the library too small */
 extern int recent_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
-extern int kb_zh_setting(
-    void); /* patch/keyboard.c: Settings > General > Keyboards > Chinese (Pinyin): 1 on, 0 off (the default) */
 extern int
 np_pos_setting(void); /* Settings > Now Playing > Track Position: 1 on, 0 off (the default) (patch/nowplaying.c) */
 extern int np_pos_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 extern int
 np_shrink_setting(void); /* Settings > Now Playing > Shrink on Pause: 1 on (the default), 0 off (patch/nowplaying.c) */
 extern int np_shrink_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
-extern int kb_fr_setting(void); /* ... > French (AZERTY): 1 on, 0 off (the default) */
-extern int kb_fr_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
-extern int kb_zh_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 extern int pcsearch_setting(
     void); /* patch/podcasts.c: Settings > Library > Podcasts > Podcast Discover: 1 on (the default), 0 off */
 extern int pcsearch_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */

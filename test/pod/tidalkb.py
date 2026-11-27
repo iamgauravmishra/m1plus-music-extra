@@ -403,15 +403,12 @@ def navbtn_tests(ctx):
     navbtn(m)
     expect(m.fs[HISTORY][:6] == b'Queen\0' and len(searches(m)) == 1 and KB.field(m) == 'Queen' and pad_off(m), 'a history text stock wrote is searched and shown')
     # (the engine machine's libc runs the stock history file through its own in-memory files: what the search read is the edit's text when the search started)
-    # pinyin pending (Chinese layer, nihao typed, no candidate picked): the button commits it first as the action key does (its first candidate) and searches that
-    m = up(page(zh=True)); KB.press(m, 'kb_lang'); KB.typ(m, 'nihao')
-    expect(KB.field(m) == '' and KB.strip_on(m), 'nihao is pending: the field\'s committed text is still empty')
+    # A saved Chinese keyboard preference must not change English search.
+    m = up(page(zh=True)); KB.typ(m, 'Nihao')
+    expect(KB.field(m) == 'Nihao' and not KB.strip_on(m), 'the saved preference still opens English input')
     m.log = []
     ran = navbtn(m)
-    expect(len(ran) == 1 and sent(m) == '你好' and len(searches(m)) == 1 and pad_off(m), f'the pending nihao is committed (你好) and searched, stock\'s handler stopped ({m.log})')
-    m = up(page(zh=True)); KB.typ(m, 'Wo'); KB.press(m, 'kb_lang'); KB.typ(m, 'nihao'); m.log = []
-    navbtn(m)
-    expect(sent(m) == 'Wo你好' and len(searches(m)) == 1, 'committed text plus a pending composition: the whole text is searched, not the prefix')
+    expect(len(ran) == 1 and sent(m) == 'Nihao' and len(searches(m)) == 1 and pad_off(m), f'the English text is searched once ({m.log})')
     # the page's destroy: a stale tap on the button gets stock's search (the handler passes it on)
     m = up(page()); KB.typ(m, 'Ab'); m.fire(EVT_DESTROY, PAGE); m.log = []
     ran = navbtn(m)

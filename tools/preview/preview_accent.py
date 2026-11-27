@@ -125,7 +125,7 @@ def songs_screen(s, pal):
 
 def controls_screen(s, pal):
     """Keyboards' card (a switch on, one off), the Cassette Theme picker's rows (the check) and a slider row (the pull-down's drop_bg / drop_fg / pod_sl_thumb art)."""
-    kb = PS.draw_page(s, 'm1plus_keyboards', pal=pal)
+    kb = PS.draw_page(s, 'm1plus_display', pal=pal)
     ao = PS.draw_page(s, 'm1plus_tapetheme', pal=pal, state={'shown': {'pod_check0'}})
     im = Image.new('RGBA', (W, H), pal.base + (255,))
     im.alpha_composite(kb.crop((0, 0, W, 176)), (0, 0))

@@ -18,7 +18,7 @@ import preview_nowplaying as NP
 
 ROW_H, SCREEN_H, SHEET_W, SV_W = 50, 480, 320, 310
 PAGE1 = ['listitem4', 'listitem5', 'listitem2', 'pod_mode', 'pod_more']   # Look up album, Look up artist, Add to playlist, Display Mode, More
-PAGE_MODE = ['pod_back', 'pod_tape', 'pod_vinyl', 'pod_vu', 'pod_lyr']               # the Display Mode page: the back header (reading "Display Mode"), Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode
+PAGE_MODE = ['pod_back', 'pod_tape', 'pod_vinyl', 'pod_vu', 'pod_lyr', 'pod_signal']               # the Display Mode page: the back header (reading "Display Mode"), Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode
 PAGE2 = ['pod_back', 'listitem1', 'pod_sleep', 'listitem0', 'pod_art', 'listitem6']   # the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete
 PAGE_EP = ['pod_goep', 'listitem1', 'pod_sleep', 'pod_more']   # page 1 of a podcast episode: Go to Podcasts, Playback speed, Sleep Timer, More
 PAGE_BOOK = ['pod_mode', 'listitem1', 'pod_sleep', 'pod_more']   # page 1 of an audiobook part: Display Mode, Playback speed, Sleep Timer, More
@@ -27,7 +27,7 @@ ART_DIM = 100                                                                   
 DIM_ALPHA = 130                                                                   # the asset's highlight="default(alpha=130)"
 KEYS = {'scrlabel0': 'player_abrepeat', 'scrlabel1': 'Speed', 'scrlabel2': 'batch_addplaylist', 'scrlabel3': 'player_onlinesearch',
         'scrlabel4': 'player_albuminfo', 'scrlabel5': 'player_songerinfo', 'scrlabel6': 'player_delete', 'label1_msg': 'Files below 48 kHz only',
-        'pod_more_label': 'More', 'pod_back_label': 'More', 'pod_tape_label': 'Cassette Mode', 'pod_vinyl_label': 'Vinyl Mode', 'pod_vu_label': 'VU Meter Mode', 'pod_art_label': 'Cover & Lyrics', 'pod_sleep_label': 'powerm_sleep', 'pod_mode_label': 'Display Mode', 'pod_lyr_label': 'Lyrics Mode', 'pod_goep_label': 'Go to Podcasts'}
+        'pod_more_label': 'More', 'pod_back_label': 'More', 'pod_tape_label': 'Cassette Mode', 'pod_vinyl_label': 'Vinyl Mode', 'pod_vu_label': 'VU Meter Mode', 'pod_art_label': 'Cover & Lyrics', 'pod_sleep_label': 'powerm_sleep', 'pod_mode_label': 'Display Mode', 'pod_lyr_label': 'Lyrics Mode', 'pod_signal_label': 'Signal Path', 'pod_goep_label': 'Go to Podcasts'}
 SPEED_SEL = {'img_1x': 'p_1_sel'}                                                  # 1.0X is the selected speed in the mock-up
 
 
@@ -52,7 +52,7 @@ def sheet(p, im, tree, order, pressed=None, offline=False):
                 if c.name.startswith('img_'):
                     c.y, c.h = 8, 20
                     if c.name in SPEED_SEL: c.set('image', SPEED_SEL[c.name])
-        if name in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu'):
+        if name in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal'):
             row.remove('visible'); row.remove('sensitive')       # the asset starts it hidden; the payload shows it
         if name == pressed:
             im.alpha_composite(Image.new('RGBA', (SV_W, ROW_H), tint(tree.find(name).get('style:pressed:bg_color'))), (0, sy + pos * ROW_H))

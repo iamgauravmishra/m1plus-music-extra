@@ -128,6 +128,8 @@ A plain fwtool rebuild of stock is 12 KB under the stock size, which fwtool enfo
 The checkappprocess.sh watchdog (`usr/bin/checkappprocess.sh`, started by `demo`) polls
 `pgrep /release/bin/demo` every 2 s and reboots if it is gone; the release leaves it as it is.
 
+The private build also omits the stock Pinyin dictionary; its keyboard and Pinyin-initial search are unavailable, while the multilingual font is retained.
+
 The space step is part of every package. `fwtool diff` against stock lists exactly `demo` (content), the removed files and
 the mod's own files.
 

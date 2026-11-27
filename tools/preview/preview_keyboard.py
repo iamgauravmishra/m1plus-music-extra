@@ -341,15 +341,6 @@ def stock_t9(s, pg, text):
     return im
 
 
-def keyboards_page(s, fr, zh):
-    """Settings > General > Keyboards: English (always on, the row dimmed to 60 % by the payload), French (AZERTY) and Chinese (Pinyin) switches."""
-    im = PS.draw_page(s, 'm1plus_keyboards', state={'switches': {'pod_switch0': True, 'pod_switch1': fr, 'pod_switch2': zh}}).convert('RGBA')
-    row = im.crop((10, 60, 310, 60 + 52))
-    dim = Image.blend(Image.new('RGBA', row.size, (0, 0, 0, 255)), row, 153 / 255)
-    im.paste(dim, (10, 60))
-    return im
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('workdir'); ap.add_argument('out'); ap.add_argument('--lang', default='en_US')
@@ -357,10 +348,6 @@ def main():
     s = PI.Side(a.workdir, True, a.lang)
     pg = Page(s)
     long_text = 'all in with chamath jason sacks and friedberg'
-    # what the engine says (test/pod/pinyin.py runs demo's own code on the shipped dictionary; these are its answers)
-    nihao = ['你好', '你', '拟', '尼', '呢', '泥', '妳', '妮', '腻', '逆', '倪', '昵']
-    after_nihao = ['啊', '吗', '像', '的', '了', '好', '多', '久', '吧', '看']
-    rest = ['喜欢听博客', '喜欢', '喜欢听', '系', '西', '洗', '戏', '喜', '係', '细', '吸', '希']
     panels = [('Stock T9 (tree as laid out)', stock_t9(s, pg, '')),
               ('Name entry (KB_DONE): Rename Playlist, empty', screen(s, pg, '', 'ABC', hint='Enter a playlist name', title='Rename Playlist', name=True)),
               ('Name entry (KB_DONE): a name typed', screen(s, pg, 'Road Trip', 'abc', title='Rename Playlist', name=True)),
@@ -370,18 +357,7 @@ def main():
               ('#+= page', screen(s, pg, 'all in', '#+=')),
               ('A long text: its end', screen(s, pg, long_text, 'abc')),
               ('After Search', results_page(s, pg, 'all in')),
-              ('Chinese on: English layer with the language key', screen(s, pg, '', 'ABC', lang=True)),
-              ('French on: English layer, the key reads FR', screen(s, pg, '', 'ABC', lang=True, tag=PK.FR_TAG)),
-              ('French layer: AZERTY capitals', screen(s, pg, '', 'ABC', lang=True, fr=True, tag='EN')),
-              ('French layer: typing, "e" held', screen(s, pg, 'bonjour', 'abc', held='e', lang=True, fr=True, tag='EN')),
-              ('French layer: "e" held 500 ms, second variant under the finger', screen(s, pg, 'bonjour', 'abc', held='e', lang=True, fr=True, tag='EN', acc=1)),
-              ('English capital "O" held: seven variants grow left', screen(s, pg, '', 'ABC', held='O', lang=True, tag=PK.FR_TAG, acc=2)),
-              ('French layer: "a" held at the left edge', screen(s, pg, 'bonjour', 'abc', held='a', lang=True, fr=True, tag='EN', acc=0)),
-              ('Chinese layer: typing nihao (a candidate held)', screen(s, pg, '', 'abc', lang=True, zh=True, strip=('ni hao', nihao, 2))),
-              ('Space took the first: what follows it', screen(s, pg, '你好', 'abc', lang=True, zh=True, strip=('', after_nihao))),
-              ('woxihuantingboke, the first word taken', screen(s, pg, '我', 'abc', lang=True, zh=True, strip=('xi huan ting bo ke', rest))),
-              ('Row scrolled 80 px', screen(s, pg, '', 'abc', lang=True, zh=True, strip=('ni hao', nihao, None, 80))),
-              ('Chinese layer, 123 page (the key stays)', screen(s, pg, '你好', '123', lang=True, zh=True)),
+              ('English capital "O" held: seven variants grow left', screen(s, pg, '', 'ABC', held='O', acc=2)),
               ('Wi-Fi password: empty (Join dimmed)', password_page(s, pg, '')),
               ('Wi-Fi password: 8 characters', password_page(s, pg, 'hunter22')),
               ('Wi-Fi password: shown', password_page(s, pg, 'hunter22', shown=True)),
@@ -392,9 +368,7 @@ def main():
               ('Join Wi-Fi Network: wrong password', other_page(s, pg, 'Hidden net', 'pass', error=True, page='abc')),
               ('Join Wi-Fi Network: None', other_page(s, pg, 'Hidden net', sec='None', page='abc')),
               ('Security picker (the check follows)', PS.draw_wifisec(s)),
-              ('Settings', PS.draw_page(s, 'm1plus_settings').convert('RGBA')),
-              ('Settings > General > Keyboards, all off', keyboards_page(s, False, False)),
-              ('Settings > General > Keyboards, French and Chinese on', keyboards_page(s, True, True))]
+              ('Settings', PS.draw_page(s, 'm1plus_settings').convert('RGBA'))]
     pad, lab = 12, 20
     sheet = Image.new('RGB', (len(panels) * (W + pad) + pad, H + lab + 2 * pad), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet)
     for i, (title, im) in enumerate(panels):

@@ -577,7 +577,6 @@ GS_SEP_FN(1)
 GS_SEP_FN(2)
 GS_SEP_FN(3)
 GS_SEP_FN(7)
-static int sw_always(void) { return 1; } /* Keyboards > English: always on, and its row takes no tap */
 static int rgb_volume_toggle(void) { return tl_volume_brightness_set(!tl_volume_brightness()); }
 static int rgb_reminders_toggle(void) { return tl_reminders_set(!tl_reminders()); }
 static int rgb_vu_toggle(void) { return tl_vu_enabled_set(!tl_vu_enabled()); }
@@ -590,9 +589,6 @@ static const struct pod_switch {
     {ACT_LANDSCAPE, coverflow_landscape, coverflow_landscape_toggle},
     {ACT_SHELF, recent_setting, recent_toggle},
     {ACT_DAILY, dailymix_setting, dailymix_toggle},
-    {ACT_KB_EN, sw_always, sw_always},
-    {ACT_KB_FR, kb_fr_setting, kb_fr_toggle},
-    {ACT_KB_ZH, kb_zh_setting, kb_zh_toggle},
     {ACT_PCSEARCH, pcsearch_setting, pcsearch_toggle},
     {ACT_BATTPCT, battpct_setting, battpct_toggle},
     {ACT_BATTHIST, bh_setting, bh_toggle},
@@ -699,16 +695,12 @@ static void bind_switch(void *win, unsigned i, const struct pod_row *row) {
     snprintf(name, sizeof name, "pod_switch%u", i);
     sw_slot[k].sw = &sw_tab[k];
     sw_slot[k].img = widget_lookup(win, name, 1);
-    if (row->action == ACT_KB_EN) { /* English cannot be turned off: on, dimmed, and the row takes no tap */
-        if (r) widget_set_opacity(r, KB_EN_DIM), widget_set_sensitive(r, 0);
-        return;
-    }
     if (r) widget_on(r, EVT_CLICK, on_switch, &sw_slot[k]);
 }
 
 /* The values (tr keys of the stock tables where the value is stock's own, so they follow Settings > General > Language): Wi-Fi and Bluetooth On / Off (the flags the status bar reads), the EQ (Off, or the preset's name from stock's own lookup), the album order and the
  * cassette theme (ours). */
-static const char *const idle_key[6] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter"};
+static const char *const idle_key[7] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter", "Signal Path"};
 static const char *const lyrsize_key[3] = {"Small", "Medium", "Large"};
 static const char *const tape_theme_key[4] = {"Normal", "Chrome", "Metal", "Auto"};
 static const char *const record_key[VN_RECS] = {"Black", "Cover"};

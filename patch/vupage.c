@@ -767,11 +767,38 @@ vp_mark(void) { /* the file the player's tap looks for: just the magic (the play
     fclose(f);
 }
 
+/* A foreground page may borrow the same meter without allocating its artwork.
+ * It cannot take the shared state from a VU page, even a background one. */
+static int vu_lamp_borrowed __attribute__((section(".scratch")));
+int vu_lamp_open(void) {
+    int i;
+    if (vu.win || vu_lamp_borrowed || !tl_vu_enabled()) return 0;
+    memset(&vu, 0, sizeof vu);
+    vp_lv.lt = VP_LT0;
+    vp_lv.peg = vp_lv.fast = 0;
+    for (i = 0; i < 2; ++i) vu.m[i].x = vu.m[i].tgt = VP_REST;
+    vp_mark();
+    tl_vu_begin();
+    vu_lamp_borrowed = 1;
+    return 1;
+}
+void vu_lamp_tick(void) {
+    if (vu_lamp_borrowed) vp_led_dark_tick();
+}
+void vu_lamp_close(void) {
+    if (!vu_lamp_borrowed) return;
+    vu_lamp_borrowed = 0;
+    tl_vu_end();
+    unlink(VU_FILE);
+    memset(&vu, 0, sizeof vu);
+}
+
 /* Demo starts: a mark left by an earlier run (the page closed by a crash, the player kept measuring) goes; /tmp is empty after a reboot anyway. Called from home_boot. */
 void vupage_boot(void) { unlink(VU_FILE); }
 
 /* Open: the page. 0 once it is up (or already open); -1 when it could not open (nothing is left of it). */
 int vupage_open(void) {
+    if (vu_lamp_borrowed) return -1;
     if (vu.win) return 0;
     memset(&vu, 0, sizeof vu);
     /* the reference starts again at every open, and stays over track changes */

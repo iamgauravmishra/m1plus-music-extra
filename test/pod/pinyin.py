@@ -13,7 +13,7 @@ from unicorn.mips_const import UC_MIPS_REG_F12, UC_MIPS_REG_F0, UC_MIPS_REG_CP0_
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 import cdefs
 
-DICT = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'data', 'gpinyin.dat')
+DICT = os.path.join(paths.find_stock(paths.ZIP), 'rootfs', 'release', 'assets', 'default', 'raw', 'data', 'gpinyin.dat')
 DEFS = cdefs.defines(os.path.join(ROOT, 'patch', 'keyboard.h'), strings=True)
 SYS_PATH, USER_PATH, CAND_LEN = (DEFS[k] for k in ('PINYIN_DICT', 'PINYIN_USER', 'KB_CAND_U16'))
 CANDS = 8   # candidates read per input by the research tests
@@ -233,8 +233,9 @@ def engine_tests(ctx):
     expect = ctx.expect
     data = open(DICT, 'rb').read()
     stock = open(os.path.join(paths.find_stock(paths.ZIP), 'rootfs', 'release/assets/default/raw/data/gpinyin.dat'), 'rb').read()
-    expect(data == stock and len(data) == 1068442 and SYS_PATH == '/release/assets/default/raw/data/gpinyin.dat',
-           'the dictionary the keyboard opens is the stock asset, unchanged in the build (1068442 bytes), at the path stock reads its other assets from')
+    expect(data == stock and len(data) == 1068442 and SYS_PATH == '/release/assets/default/raw/data/gpinyin.dat'
+           and not os.path.exists(os.path.join(WORK, 'rootfs', SYS_PATH.lstrip('/'))),
+           'the stock dictionary remains available for engine tests but is omitted from the firmware')
 
     # 1. the real dictionary
     m = Engine({SYS_PATH: data})

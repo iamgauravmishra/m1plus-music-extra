@@ -1122,6 +1122,14 @@ def text_tests(ctx):
 
 def life_tests(ctx):
     expect = ctx.expect
+    borrowed = VUM()
+    expect(borrowed.call(PSYMS['vu_lamp_open'], count=4000000) == 1 and borrowed.vufile == bytearray(MAGIC), 'a foreground page can borrow the level tap without meter artwork')
+    expect(borrowed.call(PSYMS['vu_lamp_open'], count=4000000) == 0 and borrowed.open() == 0xffffffff, 'a second owner cannot take the borrowed meter')
+    borrowed.call(PSYMS['vu_lamp_tick'], count=4000000)
+    borrowed.call(PSYMS['vu_lamp_close'], count=4000000)
+    expect(borrowed.vufile is None and not borrowed.bitmaps, 'releasing the borrowed meter removes the level mark and allocates no artwork')
+    expect(borrowed.open() == 0, 'the VU page opens after the borrowed meter is released')
+    expect(borrowed.call(PSYMS['vu_lamp_open'], count=4000000) == 0, 'a live VU page keeps its own meter state')
     m = opened(); m.signal(0.1995)
     m.calls = []; m.call(PSYMS['vp_first'], a0=0, count=400000000)
     expect(('timer_add', PSYMS['vp_tick'], O['VU_TICK_MS']) in m.calls, 'playing: the tick at VU_TICK_MS (33 ms)')
