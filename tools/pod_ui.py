@@ -307,15 +307,36 @@ def build_cover_page(page):
     covers, and the first-run cache build's progress label and Cancel button. patch/coverflow.c
     fills view_covers with a stock slide_menu; the frame's size must match the CF_* constants in
     patch/offsets.inc."""
+    o = OFFSETS
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
-    root.children.append(navbar(page.title, artist_songs=True))
+    root.children.append(navbar(page.title, artist_songs=True, show_more=True))   # btn_more: the main page's "..." (the artist page's btn_songs shares its slot)
     fy, ay, ah, ry, rh = cover_layout()
     frame = Widget('view', 0, fy, SCREEN_W, COVER_FRAME_H, [('name', 'view_covers')])
     styled(frame, ('normal',), 'bg_color', '#000000')
     root.children.append(frame)
     root.children.append(scroll_caption('label_album', ay, ah, 22, INK_RGB))
     root.children.append(scroll_caption('label_artist', ry, rh, 18, SUB_RGB))
+    # the main page's scrubber (patch/coverflow.c paints the ticks in it and takes its touch), its counter and the bubble over the centre cover; all hidden until the payload shows them
+    scrub = hidden(Widget('view', 0, o['CF_SCRUB_Y'], SCREEN_W, o['CF_SCRUB_H'], [('name', 'cf_scrub')]))
+    for st in STATES: styled(scrub, (st,), 'bg_color', '#00000000')
+    root.children.append(scrub)
+    root.children.append(hidden(label('cf_count', 0, o['CF_COUNT_Y'], SCREEN_W, o['CF_COUNT_H'], '', o['CF_COUNT_PX'], HINT_RGB)))
+    b = o['SG_BUBBLE']
+    bubble = hidden(Widget('view', (SCREEN_W - b) // 2, fy + o['CF_TOP'] + (o['ART_SIZE'] - b) // 2, b, b, [('name', 'cf_bubble')]))
+    for st in STATES:   # the A-Z rail's bubble (azlist_rail)
+        styled(bubble, (st,), 'bg_color', '#262626')
+        styled(bubble, (st,), 'round_radius', '14')
+        styled(bubble, (st,), 'border_color', '#3A3A3A')
+        styled(bubble, (st,), 'border_width', '1')
+    letter = Widget('label', 0, 0, b, b, [('name', 'cf_bubble_letter'), ('text', ''), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(letter, (st,), 'text_color', INK_RGB)
+        styled(letter, (st,), 'font_size', str(SG_BUBBLE_PX))
+        styled(letter, (st,), 'text_align_h', 'center')
+        styled(letter, (st,), 'text_align_v', 'middle')
+    bubble.children.append(letter)
+    root.children.append(bubble)
     status = label('label_status', 10, 210, SCREEN_W - 20, 30, '', 20, HINT_RGB)
     root.children.append(hidden(status))
     cancel = Widget('button', 100, 260, 120, 46, [('name', 'btn_cancel'), ('enable', 'true'),
@@ -330,6 +351,7 @@ def build_cover_page(page):
     styled(cancel, ('pressed',), 'text_color', INK_RGB)
     styled(cancel, ('pressed',), 'font_size', '20')
     root.children.append(hidden(cancel))
+    root.children.extend(view_sort_card(select_key='Playing Album', act_glyphs=('pod_ic_vssearch', 'pod_ic_vslocate')))   # the main page's "..." card: Search Albums, Playing Album, the Albums sort rows (patch/coverflow.c)
     return root
 
 
@@ -899,8 +921,8 @@ def build_playlists_page(page):
     root = build_grid_page(page, toggle=None, coverflow=False, more_left=True, plactions=True, names=('playlists_listview', 'playlists_scrollview'), title_name='pl_title')
     root.children[0].children.append(selall_button())   # the navbar's select mode text (the card's Delete Playlists starts select mode: patch/playlists.c)
     root.children.append(select_bar('pl_bar', [('pl_del', 'one')]))
-    root.children.extend(view_sort_card(sort_keys=('Name',) * len(VS_SORT_KEYS), act_keys=pod_pages.PLAYLIST_MENU, act_glyphs=[n for n, _ in PL_MENU_ICONS]))   # above the list, the bar and the navbar
-    root.children.extend(row_menu(pins=True))   # last: the long press sheet of a playlist (Play, Shuffle, Pin Playlist / Unpin Playlist; patch/playlists.c, docs/modules/pins.md)
+    root.children.extend(view_sort_card(sort_keys=('Title', 'Date Added', 'Last Played', 'Updated'), act_keys=pod_pages.PLAYLIST_MENU, act_glyphs=[n for n, _ in PL_MENU_ICONS]))   # above the list, the bar and the navbar
+    root.children.extend(row_menu(album=True))   # last: the long press sheet of a playlist (the album sheet's six rows with Pin Playlist / Unpin Playlist; patch/playlists.c, docs/modules/pins.md)
     return root
 
 
@@ -924,7 +946,7 @@ def row_menu(queue=False, pins=False, album=False):
     Hidden AND insensitive until the payload shows them; nothing is placed or sized at open. Put it last in the window, above the list, the bars and the navbar.
     queue: the Queue page's sheet, three rows (Play Next, Play After, Remove from Queue) on the three-row glass.
     pins: the Artists page's long press sheet, three rows: Play, Shuffle, Unpin Album (the payload sets Pin Artist / Unpin Artist).
-    album: the album long press sheet (Home pins, Recently Played, Albums page), five rows: Play, Shuffle, Play Next, Play After, Unpin Album on pc_sheet5 (Home shrinks it to three rows for a pinned playlist or artist, and two for a pinned song)."""
+    album: the album long press sheet (Home pins, Recently Played, Albums page, Playlists page), six rows in three groups on pc_sheet6: Play, Shuffle | Pin / Unpin, Add to Playlist | Play Next, Play After (Home shrinks it to three rows for a pinned artist, and two for a pinned song)."""
     from mod_icons import RM_MENU_ICONS, RM_REMOVE, RM_PIN_ICONS, BARE_PX
     if album:
         keys, icons, glass, rows = ALBUM_SHEET_KEYS, RM_PIN_ICONS + (RM_MENU_ICONS[2],) + RM_MENU_ICONS[:2], ALBUM_SHEET_GLASS, OFFSETS['RM_ALBUM_ROWS']
@@ -1309,6 +1331,7 @@ def build_search_page(page):
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, PS.TITLE_RGB), ('label_row_sub', LIST_SUB_PX, PS.SUB_RGB), ('label_chip', PS.SE_CHIP_PX, PS.CHIP_INK, 'center'),
                                    ('label_chip_on', PS.SE_CHIP_PX, PS.CHIP_ON_INK, 'center')), {'label_chip_on': PS.CHIP_ON_RGB})   # the dark text is on the selected pill (the contrast scan reads the label's own background)
     root.children += keyboard_pad_widgets()
+    root.children.extend(row_menu())   # last: the long press sheet of a result row (patch/search.c; the song's track sheet, the album, playlist and artist sheets worded from the same rows)
     return root
 
 
@@ -2452,6 +2475,23 @@ def cards_volume():
     return v
 
 
+def cards_cover():
+    """The Cover page's card (patch/plcpage.c): a sensitive transparent view the payload paints (the six thumbnails and the ring in its EVT_BEFORE_PAINT) and takes the touch of, and under each thumbnail its name, pod_covl<k> (14 px centred, insensitive;
+    the payload makes the chosen one white and the others grey)."""
+    import pod_settings as ST
+    v = Widget('view', 0, 0, ST.LIST_W, ST.COVER_ITEM_H, [('name', 'pod_cover')])
+    for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
+    for k, key in enumerate(pod_pages.COVER_STYLES):
+        lab = Widget('label', ST.CM + k % 3 * ST.COVER_PITCH_X, k // 3 * ST.COVER_PITCH_Y + ST.COVER_LAB_Y, ST.COVER_T, ST.COVER_LAB_H, [('name', f'pod_covl{k}'), pod_i18n.text_prop(key), ('sensitive', 'false')])
+        for st in ('normal', 'disable', 'focused'):
+            styled(lab, (st,), 'font_size', str(ST.COVER_PX)); styled(lab, (st,), 'text_color', ST.GREY)
+            styled(lab, (st,), 'text_align_h', 'center'); styled(lab, (st,), 'text_align_v', 'middle')
+            styled(lab, (st,), 'margin_left', '0'); styled(lab, (st,), 'margin_right', '0')
+        v.children.append(lab)
+    v.children += style_labels((('pod_covname', GRID_ALBUM_PX - 4, INK_RGB),))   # the text style of the name drawn on a thumbnail (grid_plc_name)
+    return v
+
+
 def cards_segment():
     """The band page's Peak / Low shelf / High shelf control (patch/peqband.c): a sensitive transparent view (the payload blits the container and the selected pill in its EVT_BEFORE_PAINT and takes the touch) with the three labels pod_seg_l<k> over it
     (white; the selected one is black on its pill, set by the payload), none sensitive."""
@@ -2632,6 +2672,29 @@ def cards_bigcard(n):
     return v
 
 
+def cards_qr(card):
+    """A QrCard: a black view as high as its Hero (hidden and insensitive until the payload shows it in the Hero's place) holding pod_qr_code, a QR_SIDE square centred on the card column and on the
+    item's height that the payload paints in its EVT_AFTER_PAINT (patch/netservice.c wt_qr_paint: the paper, the modules, the corners)."""
+    import pod_settings as ST
+    v = cards_spacer('pod_qr', ST.hero_h(card.hero))
+    v.children.append(Widget('view', ST.CM + (ST.CARD_W - ST.QR_SIDE) // 2, (v.h - ST.QR_SIDE) // 2, ST.QR_SIDE, ST.QR_SIDE, [('name', 'pod_qr_code'), ('sensitive', 'false')]))
+    return v
+
+
+def cards_qrpill(pill):
+    """A QrPill: a sensitive black view (its button must be reachable) holding the flat pill pod_qrbtn in the flat pills' colours (SG_PILL_RGB, pressed SG_PILL_DOWN_RGB), the grey 14 px label and the wt_qr glyph; the
+    payload sets its width and centres it for the language (patch/netservice.c wt_pill_fit), the asset's is the English label's at most."""
+    import pod_settings as ST
+    v = Widget('view', 0, 0, ST.LIST_W, ST.PILL_ITEM_H, [('name', 'pod_qrpill')])
+    for st in STATES: styled(v, (st,), 'bg_color', '#000000')
+    w = 2 * ST.PILL_PAD + ST.PILL_GLYPH + ST.PILL_GAP + 100
+    b = Widget('button', ST.CM + (ST.CARD_W - w) // 2, ST.PILL_Y, w, ST.PILL_H, [('name', 'pod_qrbtn'), ('enable', 'true'), pod_i18n.text_prop(pill.text)])
+    for st in STATES:   # the label ST.PILL_DROP px low, its caps centred on the glyph (whose PNG is padded below to stay where it was)
+        styled(b, (st,), 'margin_top', str(2 + ST.PILL_DROP)); styled(b, (st,), 'margin_bottom', str(2 - ST.PILL_DROP))
+    v.children.append(flat_pill(b, SG_PILL_RGB, SG_PILL_DOWN_RGB, ST.PILL_R, ink=ST.GREY, px=ST.PILL_PX, icon='wt_qr'))
+    return v
+
+
 def cards_cnote(name, note):
     """A centred note (Note.center): a view holding the note-size grey wrapping label pod_note<n>_t, centred on the card column."""
     import pod_settings as ST
@@ -2665,9 +2728,12 @@ def build_cards_page(page):
         elif isinstance(it, pod_pages.VolCard): sv.children.append(cards_volcard(it))
         elif isinstance(it, pod_pages.XfadeCard): sv.children.append(cards_xfade())
         elif isinstance(it, pod_pages.VolumeCard): sv.children.append(cards_volume())
+        elif isinstance(it, pod_pages.CoverCard): sv.children.append(cards_cover())
         elif isinstance(it, pod_pages.Hdr): sv.children.append(cards_text(f'pod_sec{n_hdr}', ST.HDR_LABEL_Y, ST.HDR_LABEL_H, it.text, ST.HDR_PX, ST.HDR_H)); n_hdr += 1
         elif isinstance(it, pod_pages.Hero): sv.children.append(cards_hero(it, n_note)); n_note += 1
         elif isinstance(it, pod_pages.BigCard): sv.children.append(cards_bigcard(n_big)); n_big += 1
+        elif isinstance(it, pod_pages.QrCard): sv.children.append(cards_qr(it))
+        elif isinstance(it, pod_pages.QrPill): sv.children.append(cards_qrpill(it))
         elif isinstance(it, pod_pages.Note) and it.center: sv.children.append(cards_cnote(f'pod_note{n_note}', it)); n_note += 1
         elif isinstance(it, pod_pages.Note):
             sv.children.append(cards_text(f'pod_note{n_note}', ST.NOTE_LABEL_Y, ST.NOTE_LABEL_H + (it.lines - 1) * ST.WRAP_LINE, it.text, ST.NOTE_PX, ST.item_h(it), it.lines > 1)); n_note += 1
@@ -3745,7 +3811,7 @@ def build_page(page):
         sv.children.append(hidden(Widget('view', 0, len(page.rows) * ROW_H, sv.w, MB_PAD, [('name', 'pod_pad')])))   # last child; the payload shows it with the bar
         root.children.append(cache_pill())   # (hidden; the bar stays the last child: it paints over everything)
         root.children.append(minibar())
-        root.children.extend(row_menu(album=True))   # the pins' / Recently Played long press sheet: five rows for an album (shrunk to three for playlist/artist, two for song), above the bar
+        root.children.extend(row_menu(album=True))   # the pins' / Recently Played long press sheet: six rows for an album or a playlist (shrunk to three for an artist, two for a song), above the bar
     return root
 
 

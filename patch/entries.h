@@ -108,6 +108,10 @@ int signalpath_open(void);
 int signalpath_open_idle(void);
 int vupage_open_idle(void); /* the same for Now Playing's idle timer (a tap on the page closes it) */
 void vupage_boot(void); /* demo starts: a level-tap mark left by an earlier run is removed */
+void vupage_on_dark(void);
+void vupage_on_wake(void);
+void signalpath_on_dark(void);
+void signalpath_on_wake(void);
 int vu_lamp_open(void);
 void vu_lamp_tick(void);
 void vu_lamp_close(void);
@@ -134,6 +138,7 @@ unsigned ip_fit(void *canvas, unsigned *s, int maxw); /* the wide string cut wit
 /* patch/ipod_cf.c */
 int ipcf_open(void *win), ipcf_busy(void), ipcf_tick(void *list, unsigned count);
 int ipcf_start(void *list, unsigned count);
+void ipcf_order_load(void), ipcf_arrange(void *list);
 int ipcf_flipping(void), ipcf_flip_tick(void), ipcf_going(void), ipcf_gone(void), ipcf_go_tick(void);
 void ipcf_go_open(void *list, unsigned count, int sel), ipcf_go_close(int quiet), ipcf_rush(void),
     ipcf_go_card(int row), ipcf_paint_go(void *canvas, void *list, unsigned count, void *style);
@@ -248,6 +253,7 @@ void volpage_opened(void *win); /* the Volume page's window is up: stock's volum
 void volpage_go(
     int k); /* the Volume page's second card: row k (0 Max Volume, 1 Equalizer, 2 Volume & Sound) opens its page without a second window */
 int vol_tap_open(const char *name, int ctx); /* payload hook 33: the status bar tap's open of the volume dialog */
+void *ly_lrc_open(const char *path, const char *mode); /* payload hook 43: the stock local .lrc reader's fopen */
 int pc_mem_type(
     void); /* payload hook 42: save_memoryplay_info's mclGetPlayType; spoken audio is saved as type 1 (folder) */
 int vol_tap_on(void); /* Tap for Volume, ours (VOLTAP_FILE): 0 off, anything else on (the default) */
@@ -310,6 +316,14 @@ void wt_url_text(char *buf, unsigned n); /* "<ip>:8888", or "-" */
 void wt_opened(
     void *win); /* the page's window is up: stop_player, switch_wifitransport(1), and the exits that stop it */
 void wt_front(void); /* back in front after the player: the server again */
+
+/* patch/qr.c: the QR code of the Wi-Fi Transfer page's address (version 2, level M, alphanumeric; tools/qr.py is its model) */
+#define QR_SIZE 25 /* modules per side */
+#define QR_BYTES ((QR_SIZE * QR_SIZE + 7) / 8) /* the symbol as bits, row by row, the first module in bit 7 of byte 0 */
+int qr_make(
+    const char *text, int mask,
+    unsigned char *
+        bits); /* bits: the symbol of text with mask 0..7, or the least penalty's (-1); QR_SIZE, or 0 when text does not fit */
 
 /* patch/libupdate.c: Settings > Library > Update Library (stock's autoscan_flag, scan dialog and folder page; the Last Updated record) */
 int lu_auto(void);

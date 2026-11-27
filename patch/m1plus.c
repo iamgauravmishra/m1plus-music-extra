@@ -57,6 +57,7 @@ enum {
     VK_LOCKSTYLE,
     VK_IDLE,
     VK_LYRSIZE,
+    VK_CFSTART,
     VK_NA,
     VK_LIGHT,
     VK_LED,
@@ -123,10 +124,12 @@ static const char HOME_NAMES[18][3] = {"0", "1",  "2",  "3",  "4",  "5",  "6",  
 #include "albums.h"
 #include "artists.h"
 #include "entries.h"
+#include "coverflow.h"
 #include "lyrics.h"
 #include "peqlib.h"
 #include "peqpage.h"
 #include "playlists.h"
+#include "plcover.h"
 #include "podcasts.h"
 #include "radio.h"
 #include "search.h"
@@ -326,6 +329,7 @@ static const struct pick_def {
     {ACT_LOCKSTYLE, VK_LOCKSTYLE, ACT_LOCKSET, lk_layout, lk_layout_set},
     {ACT_IDLE, VK_IDLE, ACT_IDLESET, idle_choice, idle_set},
     {ACT_LYRSIZE, VK_LYRSIZE, ACT_LYRSIZESET, ly_size, ly_size_set},
+    {ACT_CFSTART, VK_CFSTART, ACT_CFSTARTSET, coverflow_start, coverflow_start_set},
     {ACT_NEXTALBUM, VK_NA, ACT_NASET, na_setting, na_set},
     {ACT_LIGHT, VK_LIGHT, ACT_LIGHTSET, disp_light, disp_light_set},
     {ACT_LED, VK_LED, ACT_LEDSET, tl_led, tl_led_set},
@@ -536,7 +540,8 @@ static void switch_show(void *img, int on) {
  * there are none) while no mix can be made (the Daily Mix switch off, or a library under MIX_MIN_LIB songs); the Daily Mix switch updates them in place. The row is a card of its own
  * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and fourth note (pod_note3; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
 static void *regen_row __attribute__((section(".scratch"))), *regen_note __attribute__((section(".scratch")));
-#define KB_EN_DIM 153 /* 60 %: Settings > General > Keyboards > English, always on and not switchable */
+#define KB_EN_DIM \
+    153 /* 60 %: a dimmed row that takes no tap (first: Settings > General > Keyboards, the only keyboard on) */
 
 /* Settings > Library > Podcasts: the Directory and Podcast Region rows are dimmed and take no tap while Podcast Discover is off (there is then no search to ask and no Discover to show). */
 static void *pcdir_row __attribute__((section(".scratch"))), *pcreg_row __attribute__((section(".scratch")));
@@ -599,6 +604,7 @@ static const struct pod_switch {
     {ACT_LOCKON, lk_enabled, lk_enabled_toggle},
     {ACT_LOCKTIME, lk_time, lk_time_toggle},
     {ACT_VOLKEYS, coverflow_volkeys, coverflow_volkeys_toggle},
+    {ACT_CFBAR, coverflow_bar, coverflow_bar_toggle},
     {ACT_LEDFOLLOW, disp_follow, disp_follow_toggle},
     {ACT_RGBVOLUME, tl_volume_brightness, rgb_volume_toggle},
     {ACT_RGBREMINDERS, tl_reminders, rgb_reminders_toggle},
@@ -643,6 +649,7 @@ static const struct pod_switch {
     {ACT_MONO, stereo_mono, stereo_mono_toggle},
     {ACT_DTAUTO, dt_auto, dt_auto_toggle},
     {ACT_DT24, dt_24h, dt_24h_toggle},
+    {ACT_COVNAME, plcpage_name_on, plcpage_name_toggle}, /* the Cover page (patch/plcpage.c) */
 };
 #define SW_N ((int)(sizeof sw_tab / sizeof *sw_tab))
 struct swctx {
@@ -702,6 +709,7 @@ static void bind_switch(void *win, unsigned i, const struct pod_row *row) {
  * cassette theme (ours). */
 static const char *const idle_key[7] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter", "Signal Path"};
 static const char *const lyrsize_key[3] = {"Small", "Medium", "Large"};
+static const char *const cfstart_key[3] = {"Playing Album", "Last Position", "First Album"};
 static const char *const tape_theme_key[4] = {"Normal", "Chrome", "Metal", "Auto"};
 static const char *const record_key[VN_RECS] = {"Black", "Cover"};
 static const char *const vtheme_key[VN_THEMES] = {"Graphite", "Snow"};
@@ -725,6 +733,8 @@ static void value_text(void *label, int kind) {
         key = idle_key[idle_choice()];
     else if (kind == VK_LYRSIZE)
         key = lyrsize_key[ly_size()];
+    else if (kind == VK_CFSTART)
+        key = cfstart_key[coverflow_start()];
     else if (kind == VK_RECORD)
         key = record_key[vinyl_record()];
     else if (kind == VK_VTHEME)
@@ -973,6 +983,12 @@ static void page_refresh(void *win, const struct pod_page *page) {
             void *item = widget_lookup(win, row->name, 1);
             int on = tl_led() == TL_LED_DYNAMIC;
             if (item) widget_set_visible(item, on, 0), widget_set_sensitive(item, on);
+        }
+        if (row->action ==
+            ACT_COVNAME) { /* the Cover page: Albums stores nothing, so Name on Cover is dimmed and inert for it */
+            void *item = widget_lookup(win, row->name, 1);
+            int on = plcpage_style() != 0;
+            if (item) widget_set_opacity(item, on ? 255 : KB_EN_DIM), widget_set_sensitive(item, on);
         }
         if (row->action == ACT_DTDATE || row->action == ACT_DTTIME) {
             /* stock disables its Manual (date and time) row while Set Automatically is on: Date and Time are dimmed and take no tap then
@@ -1237,6 +1253,8 @@ static int open_page(int index, int as_home) {
         xfade_opened(win); /* the duration slider's handlers (after the refresh: setting it is not a change to save) */
     else if (index == POD_VOLUME_PAGE)
         volpage_opened(win); /* stock's volume handlers, bound to our widgets */
+    else if (index == POD_PLCOVER_PAGE)
+        plcpage_opened(win, index); /* the thumbnails and their taps */
     { /* the Settings page is the way out to the grid; the menu may be the Home instance (no navbar) */
         int entry = as_home && index == POD_ENTRY_PAGE;
         if (index == POD_SETTINGS_PAGE || entry) home_menu_opened(win, index == POD_SETTINGS_PAGE, entry);
@@ -1269,6 +1287,9 @@ int pod_open_wifitransfer(void) { return open_page(POD_WIFITRANSFER_PAGE, 0); }
 
 /* The Volume page, for the status bar tap (patch/volume.c vol_tap_open): the normal instance, with Back. */
 int pod_open_volume(void) { return open_page(POD_VOLUME_PAGE, 0); }
+
+/* The Cover page, for the Songs page's Edit mode (patch/plcpage.c plcpage_open): the normal instance, with Back. */
+int pod_open_plcover(void) { return open_page(POD_PLCOVER_PAGE, 0); }
 
 /* The Gain picker, Max Volume and Volume & Sound, for open_shared and the Volume page's rows (patch/volume.c volpage_go): the normal instance, with Back. */
 int pod_open_psgain(void) { return open_page(POD_PSGAIN_PAGE, 0); }

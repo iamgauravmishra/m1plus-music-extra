@@ -189,13 +189,24 @@
 #define CFL_W 400          /* the window's 450 px less the navbar */
 #define CFL_H 320
 #define CFL_CX 200
-#define CFL_TOP 28
+#define CFL_TOP 14
 #define CFL_X1 160
 #define CFL_XS 84
 #define CFL_DRAG_PX 132    /* finger travel per album */
-#define CFL_ALBUM_Y 244    /* the caption lines' tops (logical), the album's 22 px, the artist's 18 px */
-#define CFL_ARTIST_Y 274
+#define CFL_ALBUM_Y 230    /* the caption lines' tops (logical), the album's 22 px, the artist's 18 px */
+#define CFL_ARTIST_Y 260
 #define CFL_CAP_W 368      /* 16 px margins, as portrait's captions */
+/* The scrubber in landscape (docs/modules/coverflow.md "Scrubber"): the band CFL_SCRUB_Y .. + CFL_SCRUB_H of the logical frame, its full width (physically the body's left CFL_SCRUB_H px,
+ * the view cf_scrub turned over it), the ticks on the line CFL_TICK_Y of the band from CFL_TICK_X0 to CFL_TICK_X1 and the playing album's dot CFL_DOT_DY above it. The bubble and the counter are
+ * drawn into the frame: the counter's line top is CFL_COUNT_Y. */
+#define CFL_SCRUB_Y 280
+#define CFL_SCRUB_H 40
+#define CFL_TICK_Y 22
+#define CFL_TICK_X0 20 /* 8 px apart (CF_TICKS - 1 divides the span), centred in the 400 px band */
+#define CFL_TICK_X1 380
+#define CFL_DOT_DY 22
+#define CFL_COUNT_Y 196
+#define CFL_BUBBLE_R 14 /* the bubble's corner radius (cf_bubble's round_radius) */
 #define CANVAS_FONT_SIZE 0x0c   /* canvas_t: font_size u16 @0xc, font_t * @0x34 (canvas_draw_text @0x645348 reads both) */
 #define CANVAS_FONT 0x34
 #define GLYPH_FORMAT_ALPHA 0    /* glyph_t: x,y s16, w,h,advance u16 @0..9, format u8 @0xa (0 = 8 bit alpha, rows w bytes), pitch u8, data @0xc */
@@ -230,7 +241,40 @@
 
 /* Cover Flow page geometry (the ui/m1plus_cover.bin asset must match; tools/pod_ui.py) */
 #define CF_COVER_Y 89      /* view_covers' y in the window (NAVBAR_H + 39) */
-
+/* The main page's scrubber (patch/coverflow.c, docs/modules/coverflow.md "Scrubber"): cf_scrub, a transparent view CF_SCRUB_Y .. CF_SCRUB_Y + CF_SCRUB_H in the window (under the artist
+ * caption, to the client's bottom), paints CF_TICKS ticks CF_TICK_W wide with their centres from CF_TICK_X0 to CF_TICK_X1 across the shelf (a whole number of px apart, centred on the
+ * screen), centred on the line CF_TICK_Y of the view. At rest a tick is CF_REST_H + CF_REST_BUMP * g high and CF_REST_A + CF_REST_DA * g of 255 from the background to the ink,
+ * g = exp(-(d / CF_REST_SIGMA)^2) at d px from the tick nearest the shelf's position; while a finger is on it CF_DRAG_H, CF_DRAG_BUMP, CF_DRAG_A, CF_DRAG_DA and CF_DRAG_SIGMA, with the
+ * needle (CF_NEEDLE_W x CF_NEEDLE_H, the ink, as wide as a tick) on the exact position and the playing album's dot
+ * (CF_DOT px, CF_DOT_A, its top CF_DOT_DY above the line). The bubble (cf_bubble, SG_BUBBLE square) is centred on the centre cover; the counter (cf_count) is CF_COUNT_Y .. + CF_COUNT_H in
+ * the window, CF_COUNT_PX px grey. A library of fewer than CF_SCRUB_MIN albums has no scrubber. */
+#define CF_SCRUB_Y 384
+#define CF_SCRUB_H 66
+#define CF_TICK_Y 34
+#define CF_TICKS 46
+#define CF_TICK_W 2
+#define CF_TICK_X0 25
+#define CF_TICK_X1 295
+#define CF_REST_H 6
+#define CF_REST_BUMP 5
+#define CF_REST_A 0x2c
+#define CF_REST_DA 0x54
+#define CF_REST_SIGMA 9
+#define CF_DRAG_H 8
+#define CF_DRAG_BUMP 18
+#define CF_DRAG_A 0x48
+#define CF_DRAG_DA 0x70
+#define CF_DRAG_SIGMA 24
+#define CF_NEEDLE_W 2
+#define CF_NEEDLE_H 32
+#define CF_DOT 4
+#define CF_DOT_A 0xb0
+#define CF_DOT_DY 24
+#define CF_COUNT_Y 436
+#define CF_COUNT_H 14
+#define CF_COUNT_PX 13
+#define CF_SCRUB_MIN 10
+#define CF_SCRUB_SETTLE_MS 60 /* while a finger is on the scrubber, covers decode only once the shelf has stayed on one album this long */
 /* ---------------------------------------------------------------------------
  * Shuffle (patch/shuffle.c, docs/architecture.md). Read from this demo with tools/disasm.py.
  */
@@ -517,6 +561,15 @@
 #define NP_ALPHA_TOP 38
 #define NP_ALPHA_BOTTOM 235
 #define NP_WIN_H 450
+/* The progress bar (slider_play, tools/mod_nowplaying.py BAR): NP_BAR px thick, NP_BAR_SCRUB px while a finger is on it (np_on_scrub, Apple Music's scrubber); its corners are
+ * half the thickness plus one in either size, as the asset styles them. */
+#define NP_BAR 6
+#define NP_BAR_SCRUB 12
+#define NP_SCRUB_MS 250 /* the ease either way (np_bar_frame) */
+/* The page dots (slide_indicator) in the middle of the times row: while the track position shows there, a page change brings the dots in for NP_DOTS_MS
+ * (from the change to the start of their fade out), each fade NP_DOTS_FADE_MS (np_dots_at). */
+#define NP_DOTS_MS 1500
+#define NP_DOTS_FADE_MS 200
 /* Paused, the cover is NP_ART_SMALL px (0.80), centred on the full cover at window x NP_ART_X; its shadow (img_np_shadow, NP_SHADOW_PAD px round the art at full size)
  * scales with it and fades with the size to NP_SHADOW_DIM opacity at the small one. np_art_size: a critically damped spring of NP_SHRINK_MS to the small size, an underdamped one of NP_GROW_MS
  * (about 3 % overshoot, 2 px) back, a frame every NP_FRAME_MS. A tap on
@@ -553,7 +606,7 @@
 #define NPI_X 16
 #define NPI_R 304
 #define NPI_TOP 36
-#define NPI_VIEW_H 252
+#define NPI_VIEW_H 300
 #define NPI_ART 64
 #define NPI_ART_Y 36
 #define NPI_ART_R 8
@@ -588,7 +641,7 @@
 #define NPN_PAGE 1 /* the notes page: the slide view's second page, the lyrics slot while spoken audio plays (np_notes_layout: the hairline at NPI_ROW_Y plus the title shift, the notes NPN_GAP under it and NPN_GAP of air under the last line; its header, scrim, scroll and fades are the info page's) */
 #define NPN_GAP 12
 #define NP_SCRIM_Y 8
-#define NP_SCRIM_H 324
+#define NP_SCRIM_H 364
 #define NP_SCRIM_ALPHA 128
 #define NP_SCRIM_EDGE 36
 /* The status bar follows the page (EXPERIMENTAL, np_bar_*): the window events of the page (widget_on on the window:
@@ -610,10 +663,10 @@
  * (at most LY_MAX; each row's int property "lrc_time" and its text, LY_BUF bytes). A move of the anchored line is a damped spring of LY_SPRING_MS per line (a table of 65 entries, overshoot cut at LY_OVERSHOOT_MAX px), each line starting LY_DELAY_MS
  * (shrinking 20/21 a line) after the one before, in LY_FRAME_MS steps; a move over LY_SNAP_LINES lines jumps. The window of lines laid out round the anchor is LY_POOL, those
  * further than LY_OFF_MAX px are not measured (4 x LY_VIEW_H, the most an offset can be, ly_move: a move of LY_SNAP_LINES lines of LY_LINES_MAX rows is 929 px, and a line that was on the screen has to stay laid out until its spring has taken it out). Touch: a vertical drag over LY_TAP_PX scrolls, LY_IDLE_MS after the last touch the lines come back, a tap under LY_TAP_PX (not within
- * LY_COAST_MS of a started move) seeks (seek_time) and the tick leaves the lines alone for LY_HOLD_MS. Opacity table 1.0 / 0.45 / 0.32 / 0.24 / 0.18, times an edge factor over the last LY_FADE px at the top and bottom of the view. LY_FIT_W (LY_W less the style's 0 px left and 4 px right margins) is what a one-row line may measure, LY_ROW_W (one less: stock's wrap check adds 1 px) what a row of a broken line may (ly_break). A line past LY_LINES_MAX rows is cut and ends in LY_MARK (U+2026). An anchored line of more than three rows sits higher (ly_anchor): the next line's first row ends LY_ANCHOR_ROOM px above the view's bottom, the line's top not above LY_ANCHOR_MIN. get_playtime is the stock call the lyric timers compare "lrc_time" with (0x5385e0). */
+ * LY_COAST_MS of a started move) seeks (seek_time) and the tick leaves the lines alone for LY_HOLD_MS. Opacity table 1.0 / 0.45 / 0.32 / 0.24 / 0.18, times an edge factor over the last LY_FADE px at the top and bottom of the view. LY_FIT_W (LY_W less the style's 0 px left and 4 px right margins) is what a one-row line may measure, LY_ROW_W (one less: stock's wrap check adds 1 px) what a row of a broken line may (ly_break). A line past LY_LINES_MAX rows is cut and ends in LY_MARK (U+2026). An anchored line of more than four rows sits higher (ly_anchor): the next line's first row ends LY_ANCHOR_ROOM px above the view's bottom, the line's top not above LY_ANCHOR_MIN. get_playtime is the stock call the lyric timers compare "lrc_time" with (0x5385e0). */
 #define LY_W 264
-#define LY_VIEW_H 244
-#define LY_ANCHOR 85
+#define LY_VIEW_H 292
+#define LY_ANCHOR 102
 #define LY_FONT 30
 #define LY_LINE_H 34
 #define LY_GAP 12
@@ -631,7 +684,7 @@
 #define LY_OVERSHOOT_MAX 6
 #define LY_DELAY_MS 50
 #define LY_SNAP_LINES 4
-#define LY_OFF_MAX 976
+#define LY_OFF_MAX 1168
 /* The idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md; tools/pod_ui.py build_idlelyrics_page reads these): a fullscreen 320 x 480 window (no status bar). Header IL_HEAD_H high: the cover IL_ART px at
  * (IL_ART_X, IL_ART_Y) with IL_ART_R px corners (the mini bar's mb_art_* machinery at another size), the title (IL_TITLE_PX) and the artist (IL_ARTIST_PX) IL_TEXT_W wide from IL_TEXT_X, centred on the cover
  * with a 23 px line pitch (a size up from the mini bar's 17 / 16 px at 21). The lyrics view np-lyrics-like: IL_BOX_X, IL_BOX_Y, LY_W x IL_BOX_H (the engine's anchor is 0.35 of it, ly_retarget); the hint IL_HINT_PX px
@@ -1036,6 +1089,19 @@
 #define SG_PILL_R 20
 #define SG_PILL_GLYPH 16
 #define SG_PILL_GAP 8
+/* The Wi-Fi Transfer page's QR code and its pill (patch/netservice.c; tools/pod_settings.py QR_* / PILL_*, the same numbers): the code 4 px a module with a 4-module border on its
+ * near-white paper (raw colours: Light Mode keeps them), radius 12; the pill 32 high, the 14 px glyph and label 5 apart, 14 px each side, centred on the card column (x 160 of the item). */
+#define WT_QR_MOD 4
+#define WT_QR_QUIET 4
+#define WT_QR_R 12
+#define WT_QR_PAPER 0xffeae5e5u /* #E5E5EA as a color_t word (r, g, b, a bytes) */
+#define WT_QR_DARK 0xff000000u
+#define WT_PILL_Y 6
+#define WT_PILL_H 32
+#define WT_PILL_GLYPH 14
+#define WT_PILL_GAP 5
+#define WT_PILL_PAD 14
+#define WT_PILL_MID 160
 #define SG_PILL_PX_SMALL 16     /* a pill label too wide beside its glyph at 18 px is drawn at this size (patch/common.c m1_centre_pill) */
 #define SG_TOP 104
 #define SG_HDR_H 28
@@ -1996,3 +2062,36 @@
 #define VB_TICK_W 2
 #define VB_TICK_INSET 12
 #define VB_TICK 0xff6e6a6au
+
+/* The Cover page's thumbnails (patch/plcpage.c, docs/modules/plcover.md "Cover page"; test/pod/plcover.py checks them against tools/pod_settings.py COVER_* and tools/mod_icons.py COVER_*): PLP_T px squares with PLP_R corners, PLP_PX / PLP_PY apart from x PLP_X and y PLP_TY in the item, the ring image PLP_RING px square PLP_GROW outside each. */
+#define PLP_T 88
+#define PLP_R 10
+#define PLP_X 10
+#define PLP_TY 4
+#define PLP_PX 101
+#define PLP_PY 124
+#define PLP_GROW 4
+#define PLP_RING 96
+
+/* The generated playlist covers (patch/plcover.c, docs/modules/plcover.md; tools/pod_plcover.py has the same numbers, test/pod/plcover.py asserts it). Ratios are /256. */
+#define PLC_MAX 320            /* the largest side plc_art draws */
+#define PLC_K 41               /* K, the dark end of the colour ramp: the first tone at 16 % */
+#define PLC_L 179              /* L, the light end: the first tone 70 % toward white */
+#define PLC_SOLID_TOP 287      /* Solid: the tone x 1.12 at the top */
+#define PLC_SOLID_BOT 210      /* ... x 0.82 at the bottom */
+#define PLC_STRIPE_LO 31       /* Stripes: the ramp position 0.12 + 0.78 x smoothstep */
+#define PLC_STRIPE_SPAN 199
+#define PLC_BAND_Y 154         /* Band: the light band's centre at 0.6 of the height */
+#define PLC_BAND_R2 4424       /* ... its reach squared: 3 x (0.15 x 256)^2 */
+#define PLC_BAND_MIX 243       /* ... its weight toward L, 0.95 */
+#define PLC_BAND_T0 38         /* ... the ramp behind it: position 0.15 + 0.35 v */
+#define PLC_BAND_TS 90
+#define PLC_SUN_X 14           /* Sunburst: the apex at (0.7, 1.1) of the side, in tenths of the doubled side */
+#define PLC_SUN_Y 22
+#define PLC_SUN_RAYS 7         /* ... rays per turn */
+#define PLC_SUN_T0 31          /* ... ramp position 0.12 + 0.70 rays (1 - 0.45 far) + 0.18 glow */
+#define PLC_SUN_RAY 179
+#define PLC_SUN_FADE 115
+#define PLC_SUN_GLOW 46
+#define PLC_SUN_FAR 20         /* ... the far fade's and the glow's reach in tenths of the side (squared they are the smoothsteps' scale) */
+#define PLC_SUN_NEAR 8

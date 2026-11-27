@@ -57,7 +57,7 @@ ACT_PODCASTS = 23   # open the Podcasts page: the shows in /mnt/mmc/Podcasts and
 ACT_RADIO = 50    # open the Radio page: Stations, Recently Played, Radio Browser (the directory's top stations, countries and genres, a station's search) (patch/radiopage.c radio_open)
 ACT_SUBSONIC = 93 # the Navidrome root page (patch/ndroot.c)
 ACT_SEARCH = 35   # open the library search page (patch/search.c search_open; the stock search_page where ours will not open), the Search item of the menu and Extras
-ACT_KB_EN = 27  # switch row (Settings > General > Keyboards): English, always on and not switchable (the row's switch is shown on and the row is dimmed)
+ACT_KB_EN = 27  # switch row (Settings > General > Keyboards): English, on by default (patch/keyboard.c kb_en_toggle); the only keyboard on is dimmed and takes no tap (kb_only_on)
 ACT_KB_ZH = 28  # switch row (Settings > General > Keyboards): Chinese (Pinyin), off by default; on gives the on-screen keyboard a language key and the pinyin layer (patch/keyboard.c kb_zh_toggle)
 ACT_NPPOS = 192  # switch row (Settings > Now Playing): Track Position, off by default; on shows the queue position (5/10) between the times (patch/nowplaying.c np_pos_toggle, /mnt/data/m1plus/nowplaying-position)
 ACT_NPSHRINK = 218  # switch row (Settings > Now Playing): Shrink on Pause, on by default: the cover shrinks while paused or stopped and springs back on play (patch/nowplaying.c np_shrink_toggle, /mnt/data/m1plus/nowplaying-shrink)
@@ -157,7 +157,7 @@ ACT_RGBROW = 143      # value row (LED Light, a card of its own under the choice
 ACT_RGBTHEME = 140    # picker row: choose the Dynamic theme
 ACT_RGBVOLUME = 141   # switch: volume-based Dynamic brightness
 ACT_RGBREMINDERS = 142 # switch: high-volume and low-battery reminders
-ACT_RGBVU = 220       # switch: let the VU page control the lamp
+ACT_RGBVU = 224       # switch: let the VU page control the lamp
 ACT_ROTATE = 153      # switch row (Settings > Display): Screen Rotation, stock's two choices of systemset/screenrotate_page as one switch (the word rotate_mode, 0 = 0 degrees, 1 = 180 degrees, saved as [SYSSET] ROTATEMODE, then tk_set_lcd_orientation; patch/display.c disp_rotate_toggle)
 ACT_CARMODE = 154     # switch row (Settings > Buttons & Power): Car Mode, stock's row 6 of systemset/sysset_page (the byte car_mode saved as [SYSSET] CARMODE, then carmode_startflag cleared; patch/keyspower.c kp_car_toggle)
 ACT_LB = 108       # value row (Settings > Library): ListenBrainz, the account's user name (Not Set, Invalid Token, or nothing until a check); opens the ListenBrainz page (arg = its page index; patch/scrobpage.c lb_row_text)
@@ -214,6 +214,10 @@ ACT_LUNOW = 193       # action row (Settings > Library > Update Library): Update
 ACT_LUFOLDERS = 194   # link row (Update Library): Choose Folders: the card check, then our folder picker (patch/libupdate.c lu_folders, patch/lupick.c)
 ACT_SWAPKEYS = 196    # switch row (Buttons & Power): Swap Prev / Next, off by default; on swaps the physical previous and next buttons (patch/keyspower.c kp_swap_toggle and kp_key_map, /mnt/data/m1plus/buttons-swap)
 ACT_VOLTAP = 219      # switch row (Buttons & Power): Tap for Volume, on by default; off makes the status bar tap do nothing (patch/volume.c vol_tap_toggle and vol_tap_open, /mnt/data/m1plus/volume-tap)
+ACT_COVNAME = 220     # switch row (the Cover page): Name on Cover, the playlist's PLC_FLAG_NAME (patch/plcpage.c plcpage_name; dimmed and inert while Albums is chosen)
+ACT_CFSTART = 221     # value row (Settings > Library > Cover Flow > Start At): Playing Album (default), Last Position or First Album (the saved file /mnt/data/m1plus/coverflow-start); opens its picker page (arg = the page index; patch/coverflow.c coverflow_start)
+ACT_CFBAR = 223       # switch row (Settings > Library > Cover Flow > Slider): on by default; off, the main Cover Flow page has no row of ticks (the saved file /mnt/data/m1plus/coverflow-slider; patch/coverflow.c coverflow_bar)
+ACT_CFSTARTSET = 222  # picker row (Start At): choose Playing Album (arg 0), Last Position (1) or First Album (2); a check shows on the chosen row (patch/coverflow.c coverflow_start_set)
 ACT_CRRUN = 210       # action row (Settings > Developer > Tools > Card Script): Run Now, starts /usr/bin/m1plus-run (patch/cardrun.c cardrun_run); reads Stop during a run and then SIGTERMs it (cardrun_stop); 211 is unused
 ACT_CRLOG = 212       # link row (Card Script): View Log, the log as a Release Notes page of our own (patch/relnotes.c cardlog_open)
 ACT_CRSRC = 214       # link row (Card Script): View Script, the card's m1plus-run.sh as a Release Notes page of our own (patch/relnotes.c cardsrc_open)
@@ -222,16 +226,16 @@ ACT_PDLABELS = 209    # switch row (Settings > Appearance): Control Labels, on b
 _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
 assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
 SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_TAPWAKE, ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_SHELF, ACT_DAILY, ACT_PCSEARCH, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPPOS, ACT_NPSHRINK)
-SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_VOLTAP, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_RGBVOLUME, ACT_RGBREMINDERS, ACT_RGBVU)
+SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_VOLTAP, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_RGBVOLUME, ACT_RGBREMINDERS, ACT_RGBVU, ACT_CFBAR)
 NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
-VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
-CHECK_ACTIONS = (ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_SLEEPSET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
+VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_CFSTART, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
+CHECK_ACTIONS = (ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_CFSTARTSET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_SLEEPSET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
 ACTION_ACTIONS = NO_CHEVRON_ACTIONS + (ACT_LUNOW, ACT_SHOT, ACT_REBUILD, ACT_AREBUILD, ACT_CLEARCACHE, ACT_CLEARDUR, ACT_SFDELALL, ACT_RESETALL, ACT_GRID, ACT_NDACT, ACT_SCROBUP)   # rows that act in place on a settings page: no chevron
-VALUE_INIT = {ACT_ASPAGE: 'Off', ACT_GSPAGE: 'Off', ACT_PCDIR: 'Apple Podcasts', ACT_CTHEME: 'Normal', ACT_VREC: 'Black', ACT_VTHEME: 'Graphite', ACT_BG: 'Black', ACT_ACCENT: 'Neutral', ACT_REGION: 'Automatic', ACT_CHGLIM: '100%', ACT_BHPAGE: 'Off', ACT_LOCKSTYLE: 'Large Cover', ACT_IDLE: 'Album Cover', ACT_LYRSIZE: 'Large', ACT_NEXTALBUM: 'Off', ACT_NDVALUE: '', ACT_LIGHT: '30s', ACT_LED: 'Off', ACT_KEYLOCK: 'Off', ACT_SHUTDOWN: 'Off', ACT_LB: 'Not Set', ACT_LF: 'Not Set', ACT_SCROBPAGE: 'Off', ACT_PLAYMODE: 'Repeat All', ACT_MEMPLAY: 'Location', ACT_GAIN: 'Low', ACT_REPLAYGAIN: 'Off', ACT_DSD: 'D2P', ACT_USBVOL: 'Variable', ACT_MAXVOL: '100', ACT_BOOTVOL: 'Memory', ACT_BALANCE: '0', ACT_RGBROW: 'Reference', ACT_XFEED: 'Off', ACT_XFADE: 'Off'}   # what the asset's value label says before the payload sets it
+VALUE_INIT = {ACT_ASPAGE: 'Off', ACT_GSPAGE: 'Off', ACT_PCDIR: 'Apple Podcasts', ACT_CTHEME: 'Normal', ACT_VREC: 'Black', ACT_VTHEME: 'Graphite', ACT_BG: 'Black', ACT_ACCENT: 'Neutral', ACT_REGION: 'Automatic', ACT_CHGLIM: '100%', ACT_BHPAGE: 'Off', ACT_LOCKSTYLE: 'Large Cover', ACT_IDLE: 'Album Cover', ACT_LYRSIZE: 'Large', ACT_CFSTART: 'Playing Album', ACT_NEXTALBUM: 'Off', ACT_NDVALUE: '', ACT_LIGHT: '30s', ACT_LED: 'Off', ACT_KEYLOCK: 'Off', ACT_SHUTDOWN: 'Off', ACT_LB: 'Not Set', ACT_LF: 'Not Set', ACT_SCROBPAGE: 'Off', ACT_PLAYMODE: 'Repeat All', ACT_MEMPLAY: 'Location', ACT_GAIN: 'Low', ACT_REPLAYGAIN: 'Off', ACT_DSD: 'D2P', ACT_USBVOL: 'Variable', ACT_MAXVOL: '100', ACT_BOOTVOL: 'Memory', ACT_BALANCE: '0', ACT_RGBROW: 'Reference', ACT_XFEED: 'Off', ACT_XFADE: 'Off'}   # what the asset's value label says before the payload sets it
 VALUE_ACTIONS += (ACT_LANG,)
 CHECK_ACTIONS += (ACT_LANGSET, ACT_BTCODECSET)
 VALUE_INIT[ACT_LANG] = ''   # the language's own name: the payload sets it as the page opens
-SWITCH_ACTIONS += (ACT_DTAUTO, ACT_DT24)   # Settings > General > Date & Time (patch/datetime.c, docs/modules/datetime.md)
+SWITCH_ACTIONS += (ACT_DTAUTO, ACT_DT24, ACT_COVNAME)   # Settings > General > Date & Time (patch/datetime.c, docs/modules/datetime.md)
 VALUE_ACTIONS += (ACT_DTZONE, ACT_DTDATE, ACT_DTTIME, ACT_DTFIELD)
 CHECK_ACTIONS += (ACT_DTZONESET, ACT_DTSET)
 ACTION_ACTIONS += (ACT_DTAPPLY,)
@@ -307,6 +311,18 @@ class BigCard:
     """A one-line card of large centred text (a card piece 60 px high, the text written by the payload as the page opens: the label pod_big<n>_t; the Wi-Fi Transfer page's address)."""
 
 
+class QrCard:
+    """A QR code the payload paints (patch/netservice.c wt_qr_paint, tools/qr.py), in a view as high as `hero`, the Hero it takes the place of: it starts hidden, and showing it hides the Hero,
+    so nothing under them moves (the Wi-Fi Transfer page's address as a code)."""
+    start_hidden = True
+    def __init__(self, hero): self.hero = hero
+
+
+class QrPill:
+    """A small flat pill centred under the page's last item (a glyph and a grey label, the payload sizes it to the label): the Wi-Fi Transfer page's Show QR Code / Hide QR Code."""
+    def __init__(self, text): self.text = text
+
+
 class Sliders:
     """The 10-Band editor's card of ten vertical sliders (a view the payload paints: patch/tenband.c; tools/pod_settings.py SLIDERS_H high)."""
 
@@ -349,6 +365,10 @@ class XfadeCard:
 class VolumeCard:
     """The Volume page's card (patch/volume.c, docs/modules/volume.md): three rows high, holding stock's widgets by stock's names (vol_label hidden, vol_slider, btn_dec, btn_add) and ours (pod_volnum, pod_volinfo); the payload
     runs stock's volume handlers on them."""
+
+
+class CoverCard:
+    """The Cover page's thumbnail card (patch/plcpage.c, docs/modules/plcover.md "Cover page"): a transparent sensitive view the payload paints (six thumbnails in two rows of three and the selection ring) with the six style names under them as labels."""
 
 
 class HSliders:
@@ -495,6 +515,8 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_cardlog',
     'm1plus_cardsrc',
     'm1plus_psxfade',
+    'm1plus_plcover',
+    'm1plus_cfstart',
     'm1plus_signalpath',
 ]
 _PAGE_NUMBER = {k: i for i, k in enumerate(PAGE_ORDER)}
@@ -611,7 +633,9 @@ PSBOOTVOL_PAGE_INDEX = page_index('m1plus_psbootvol')
 PSBAL_PAGE_INDEX = page_index('m1plus_psbal')
 PSXFEED_PAGE_INDEX = page_index('m1plus_psxfeed')   # the Crossfeed picker (last in PAGE_ORDER: no other page's number moved)
 PSXFADE_PAGE_INDEX = page_index('m1plus_psxfade')   # the Crossfade page (last in PAGE_ORDER: no other page's number moved)
+PLCOVER_PAGE_INDEX = page_index('m1plus_plcover')   # a playlist's Cover page (patch/plcpage.c; last in PAGE_ORDER: no other page's number moved)
 LYRSIZE_PAGE_INDEX = page_index('m1plus_lyrsize')   # the Lyrics Text Size picker
+CFSTART_PAGE_INDEX = page_index('m1plus_cfstart')   # the Cover Flow Start At picker
 PCSET_PAGE_INDEX = page_index('m1plus_podcastsettings')   # Settings > Library > Podcasts
 PCDIR_PAGE_INDEX = page_index('m1plus_podcastdirectory')   # Settings > Library > Podcasts > Podcast Directory picker
 LANGUAGE_PAGE_INDEX = page_index('m1plus_language')   # Settings > General > Language picker
@@ -782,7 +806,7 @@ ABOUT_PAGE = Page('m1plus_about', 'm1plus_about_page', 'About', layout=[
 # Settings > Developer > Cache (patch/homecover.c, docs/modules/homecover.md "Cache page"): the Covers card holds the cache folder's counts (INFO_CC_*: homecover_stat reads each, an ellipsis until counted), the build's Status and Clear Cover Cache;
 # the Track Durations card holds Measured Tracks (INFO_DUR: dur_stat, patch/durations.c) and Clear Track Durations.
 INFO_CC_ALBUMS, INFO_CC_COVERS, INFO_CC_NOART, INFO_CC_MISSING, INFO_CC_OLD, INFO_CC_SIZE, INFO_CC_STATUS = range(8, 15)   # (acts.h also names INFO_CC = INFO_CC_ALBUMS: 8 + the index homecover_stat takes)
-INFO_DUR = INFO_CC_STATUS + 65  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
+INFO_DUR = INFO_CC_STATUS + 70  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
 INFO_APHOTOS, INFO_ANONE = INFO_DUR + 1, INFO_DUR + 2   # patch/m1plus.c: the Artist Photos card's counts (homecover_stat 7, 8)
 INFO_LBACCT = INFO_DUR + 3   # patch/m1plus.c: the ListenBrainz page's Account row (patch/scrobpage.c lb_account_text)
 INFO_LFACCT = INFO_DUR + 4   # ... and the Last.fm page's
@@ -814,8 +838,8 @@ COVLIST = Page('m1plus_covlist', 'm1plus_covlist_page', 'Missing Covers', kind='
 
 # Settings > Developer > Tools > Settings Files (patch/setfiles.c, docs/modules/settings.md "Settings Files"): the payload's own files as read when the page opens. The labels are the file names (identifiers, not translated).
 # Only the setting files (ACT_SFDEL) are tappable, while present: a tap deletes the file after a confirm. The guard files and the folder stay ACT_INFO (never deleted).
-SETTING_FILES = ('albums-view', 'albums-sort', 'artists-sort', 'genres-sort', 'composers-sort', 'songs-sort-rev', 'folders-sort', 'playlists-sort', 'playlists-view', 'recently-added-view', 'coverflow-landscape', 'coverflow-volume-keys', 'cassette-theme', 'vinyl-record', 'vinyl-base', 'nowplaying-idle', 'nowplaying-lyrics-size', 'nowplaying-position', 'nowplaying-shrink', 'pod-appearance',
-                 'appearance-accent', 'appearance-background', 'lockscreen-layout', 'appearance-index-rail', 'appearance-headers', 'home-recent-albums', 'home-daily-mix', 'home-menu', 'pulldown-tiles', 'keyboard-pinyin', 'keyboard-french', 'podcast-online-search', 'podcast-region',
+SETTING_FILES = ('albums-view', 'albums-sort', 'artists-sort', 'genres-sort', 'composers-sort', 'songs-sort-rev', 'folders-sort', 'playlists-sort', 'playlists-meta', 'playlists-view', 'recently-added-view', 'coverflow-landscape', 'coverflow-volume-keys', 'cassette-theme', 'vinyl-record', 'vinyl-base', 'nowplaying-idle', 'nowplaying-lyrics-size', 'coverflow-start', 'coverflow-slider', 'nowplaying-position', 'nowplaying-shrink', 'pod-appearance',
+                 'appearance-accent', 'appearance-background', 'lockscreen-layout', 'appearance-index-rail', 'appearance-headers', 'home-recent-albums', 'home-daily-mix', 'home-menu', 'pulldown-tiles', 'keyboard-pinyin', 'keyboard-french', 'keyboard-english', 'keyboard-last', 'podcast-online-search', 'podcast-region',
                  'battery-percentage', 'battery-charge-limit', 'battery-history', 'playback-shuffle', 'playback-eq', 'playback-next-album', 'scrobbling', 'scrobble-auto', 'search-history', 'radio-view', 'radio-recent', 'covers-rebuild', 'artists-rebuild', 'wifi-networks', 'podcast-directory', 'led-dynamic', 'playback-mono', 'playback-crossfeed', 'library-artist-split', 'buttons-swap', 'volume-tap', 'library-genre-split', 'pulldown-labels', 'playback-crossfade', 'playback-crossfade-auto')
 GUARD_FILES = ('m1plus-start', 'm1plus-run', 'm1plus-bad', 'm1plus-off')
 # The files older builds left behind (patch/setfiles.c sf_retired, the same order; each with its .tmp sibling). Unsupported Files counts and lists them and
@@ -826,7 +850,7 @@ RETIRED_FILES = ('/mnt/data/m1plus-albums', '/mnt/data/m1plus-playlists', '/mnt/
                  '/mnt/data/m1plus-battpct', '/mnt/data/m1plus-pod-theme', '/mnt/data/m1plus-mix', '/mnt/data/m1plus-mix.art', '/mnt/data/m1plus/recently-played')
 FOLDER_LABEL = 'm1plus/'
 INFO_SF = INFO_CC_STATUS + 1   # patch/m1plus.c INFO_SF = INFO_CC + 7; row k reads setfiles_stat(k): 4 guard files, the folder, the settings
-INFO_SFOLD = INFO_SF + 63     # patch/m1plus.c: the Unsupported Files count (setfiles_old_count), above the setting rows
+INFO_SFOLD = INFO_SF + 68     # patch/m1plus.c: the Unsupported Files count (setfiles_old_count), above the setting rows
 assert len(GUARD_FILES) + 1 + len(SETTING_FILES) <= INFO_SFOLD - INFO_SF, 'the Settings Files rows reach INFO_SFOLD: raise it here'
 assert INFO_DUR == INFO_SFOLD + 1, 'INFO_DUR must follow INFO_SFOLD'
 FILES_PAGE_INDEX = page_index('m1plus_files')
@@ -977,6 +1001,8 @@ LIBRARY_PAGE = Page('m1plus_library', 'm1plus_library_page', 'Library', layout=[
     Row('Folder Album Cover', ACT_FOLDERCOVER),
     Hdr('Cover Flow'),
     Row('Landscape', ACT_LANDSCAPE),
+    Row('Start At', ACT_CFSTART, CFSTART_PAGE_INDEX),
+    Row('Slider', ACT_CFBAR),
     Row('Volume Buttons', ACT_VOLKEYS),
     Note('In Cover Flow, the volume buttons move between albums.', lines=2),
     Row('Podcasts', ACT_PAGE, PCSET_PAGE_INDEX),   # the last card (after a note): a plain page link (ACT_PAGE), no value
@@ -1069,6 +1095,12 @@ LYRSIZE_PAGE = Page('m1plus_lyrsize', 'm1plus_lyrsize_page', 'Lyrics Text Size',
     Row('Medium', ACT_LYRSIZESET, 1),
     Row('Large', ACT_LYRSIZESET, 2),
 ])
+CFSTART_PAGE = Page('m1plus_cfstart', 'm1plus_cfstart_page', 'Start At', layout=[
+    Row('Playing Album', ACT_CFSTARTSET, 0),
+    Row('Last Position', ACT_CFSTARTSET, 1),
+    Row('First Album', ACT_CFSTARTSET, 2),
+])
+CFSTART_VALUES = ('Playing Album', 'Last Position', 'First Album')   # the value the Start At row shows, in the order of the picker's rows
 LYRSIZE_VALUES = ('Small', 'Medium', 'Large')   # the value the Lyrics Text Size row shows, in the order of the picker's rows
 IDLE_VALUES = ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter', 'Signal Path')   # the value the Idle Display row shows, in the order of the picker's rows
 # Settings > Now Playing > Theme: the picker (a check on the chosen row).
@@ -1289,6 +1321,8 @@ PSXFADE_PAGE = Page('m1plus_psxfade', 'm1plus_psxfade_page', 'Crossfade', layout
     Hdr('Crossfade Duration'), XfadeCard(), Row('Keep Albums Gapless', ACT_XFADEAUTO),
     Note('Overlaps tracks at transitions. Not applied to DSD, CUE, podcasts or audiobooks.', lines=2),
     Note("The sample rate stays the same from track to track; later tracks are resampled to it. Pause or skip to return to a track's own rate.", lines=4))))
+COVER_STYLES = ('Albums', 'Solid', 'Mesh', 'Sunburst', 'Stripes', 'Band')   # the thumbnails' names, by style number (PLC_STYLE_*)
+PLCOVER_PAGE = Page('m1plus_plcover', 'm1plus_plcover_page', 'Playlist Cover', layout=[CoverCard(), Row('Name on Cover', ACT_COVNAME), Note('Colours come from the albums in this playlist.', lines=2)])
 PSFILTER_PAGE = Page('m1plus_psfilter', 'm1plus_psfilter_page', 'Digital Filter', layout=[Row(v, ACT_FILTERSET, i) for i, v in enumerate(FILTER_VALUES)])
 PSDSD_PAGE = Page('m1plus_psdsd', 'm1plus_psdsd_page', 'DSD Output Mode', layout=[Row(v, ACT_DSDSET, i) for i, v in enumerate(DSD_VALUES)])
 PSUSB_PAGE = Page('m1plus_psusb', 'm1plus_psusb_page', 'USB Volume', layout=[Row(v, ACT_USBVOLSET, i) for i, v in enumerate(USBVOL_VALUES)])
@@ -1554,7 +1588,9 @@ SLEEPTIMER_PAGE_INDEX = page_index('m1plus_sleeptimer')
 NETSERVICE_PAGE = Page('m1plus_netservice', 'm1plus_netservice_page', 'Network Services', layout=[Row('AirPlay', ACT_NETAIR), Row('DLNA', ACT_NETDLNA), GAP, Row('SyncLink', ACT_STOCK, STOCK_SYNCLINK), Row('Wi-Fi Transfer', ACT_NETTRANS, WIFITRANSFER_PAGE_INDEX)])   # SyncLink: stock's synclink page (ACT_STOCK; Back returns here)
 WT_INFO = 'On the same Wi-Fi, open this address in a browser to manage your music.'
 WT_NOTE = 'Playback is paused while this page is open. Leave the page to turn it off.'
-WIFITRANSFER_PAGE = Page('m1plus_wifitransfer', 'm1plus_wifitransfer_page', 'Wi-Fi Transfer', layout=[Hero('wifi', 'Wi-Fi Transfer', WT_INFO), BigCard(), Note(WT_NOTE, lines=3, center=True)])
+WT_SHOW_QR, WT_HIDE_QR = 'Show QR Code', 'Hide QR Code'   # the pill's two labels (patch/netservice.c wt_qr_set)
+WT_HERO = Hero('wifi', 'Wi-Fi Transfer', WT_INFO)
+WIFITRANSFER_PAGE = Page('m1plus_wifitransfer', 'm1plus_wifitransfer_page', 'Wi-Fi Transfer', layout=[WT_HERO, QrCard(WT_HERO), BigCard(), Note(WT_NOTE, lines=3, center=True), QrPill(WT_SHOW_QR)])   # the code takes the hero's place while shown
 
 # Settings > Library > Update Library (patch/libupdate.c, docs/modules/libupdate.md): what the library holds and when it was last scanned, the two scans of stock's scan dialog, and stock's Auto Update switch. The rows have no glyphs (NOGLYPH_ACTIONS).
 LU_NOTE1 = 'Choose Folders only adds new music. To remove deleted songs, use Update Now.'
@@ -1575,7 +1611,7 @@ CARDRUN_PAGE = Page('m1plus_cardrun', 'm1plus_cardrun_page', 'Card Script', layo
 ])
 CARDLOG_PAGE = Page('m1plus_cardlog', 'm1plus_cardlog_page', 'Card Script Log', kind='relnotes')
 CARDSRC_PAGE = Page('m1plus_cardsrc', 'm1plus_cardsrc_page', 'm1plus-run.sh', kind='relnotes')
-NOGLYPH_ACTIONS = (ACT_LUNOW, ACT_LUFOLDERS, ACT_LUAUTO, ACT_CRRUN, ACT_CRLOG, ACT_CRSRC, ACT_XFADEAUTO, ACT_XFADESET)   # rows with no glyph: Update Library, Card Script, Crossfade's switches (tools/pod_ui.py cards_row)
+NOGLYPH_ACTIONS = (ACT_LUNOW, ACT_LUFOLDERS, ACT_LUAUTO, ACT_CRRUN, ACT_CRLOG, ACT_CRSRC, ACT_XFADEAUTO, ACT_XFADESET, ACT_COVNAME)   # rows with no glyph: Update Library, Card Script, Crossfade's switches (tools/pod_ui.py cards_row)
 
 # PAGES[0] is the entry page. The order is PAGE_ORDER's; a key with no page, or a page missing from PAGE_ORDER, stops the import.
 _missing = [k for k in PAGE_ORDER if k not in _REGISTRY]

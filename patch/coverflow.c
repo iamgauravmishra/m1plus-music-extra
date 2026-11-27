@@ -40,6 +40,8 @@
 #include "home.h"
 #endif
 #include "covercache.h"
+#include "viewsort.h"
+#include "search.h"
 #include "nextalbum.h"
 #include "common.h"
 #include "fnv.h"
@@ -557,6 +559,21 @@ static struct {
     /* the snap animation: from and to offsets, its start (time_now_ms) and length, and its timer */
     int snap_from, snap_to, snap_ms;
     unsigned snap_t0, snap_timer;
+    /* the main page's "..." card and scrubber (an artist's page has neither): the card (vs.card NULL: no card), the order shown (CC_SORT_*, reversed) and for Year each stock row's year
+     * (cc_album_order_years, else NULL); the scrubber's widgets (scrub NULL: none), a finger on it, the playing album's place found when it went down (-1 none), the swell centre its
+     * ticks were last painted at, and the bubble's small font (a year) */
+    vs_t vs;
+    void *more;
+    int sort, rev;
+    unsigned *years;
+    void *scrub, *count_lab, *bubble, *bubble_letter;
+    int scrubbing, play_at, scrub_px, bub_small, bar; /* (bar: the Slider setting as scrub_show last read it) */
+    /* the bubble's and the counter's text while a finger is down ("" none); landscape draws them into the frame */
+    char bub_txt[8], cnt_txt[24];
+    /* a finger moving on the scrubber: the x of its last move and the one-shot timer that applies it (0: none waiting) */
+    int scrub_want;
+    unsigned scrub_timer;
+    unsigned scrub_at; /* when the scrubber last moved the shelf (time_now_ms): on_load waits for it to rest */
 } cf __attribute__((section(".scratch")));
 
 /* The depth renderer's state: the frame, the textures of the covers around the visual position
@@ -586,8 +603,10 @@ static struct {
  * (slide_menu_set_prop 0x613c94 and slide_menu_set_value 0x613a1c -> widget_invalidate 0x668d9c), which is
  * not the landscape frame: without this only that part of the frame changed on the screen. The touch layer
  * is the frame's size in both modes. */
+static void scrub_redraw(void);
 static void redraw(void) {
     if (cf.input) widget_invalidate_force(cf.input, (void *)0);
+    scrub_redraw(); /* the ticks follow the shelf */
 }
 
 static unsigned album_count(void) { return cf.albums ? cf.count : 0; }
@@ -812,10 +831,19 @@ static int fx_fill(int budget) {
     return more;
 }
 
+/* One decode per tick. While a finger is on the scrubber the shelf moves album by album with it, and a decode stalls the UI thread (the next move waits for it) for a cover the
+ * shelf has usually left by then: the tick waits until the shelf has stayed on one album CF_SCRUB_SETTLE_MS, then the covers come one per tick as at any other time. */
 static int on_load(const void *unused) {
+    unsigned rest;
     (void)unused;
     fx.load_timer = 0;
-    if (cf.screen == CF_COVERS && shelf_up() && fx_fill(1)) fx.load_timer = timer_add(on_load, (void *)0, LOAD_MS);
+    if (cf.screen != CF_COVERS || !shelf_up()) return RET_OK;
+    rest = (unsigned)time_now_ms() - cf.scrub_at;
+    if (cf.scrubbing && rest < CF_SCRUB_SETTLE_MS) {
+        fx.load_timer = timer_add(on_load, (void *)0, CF_SCRUB_SETTLE_MS - rest);
+        return RET_OK;
+    }
+    if (fx_fill(1)) fx.load_timer = timer_add(on_load, (void *)0, LOAD_MS);
     return RET_OK;
 }
 
@@ -896,6 +924,45 @@ static void captions_land(unsigned *d, int pitch, void *canvas) {
     caption_line(d, pitch, canvas, cf.artist, cc_str(r, REC_ARTIST), CFL_ARTIST_Y, ui_ink(0xffaaaaaau) & 0xffffffu);
 }
 
+/* How much of the pixel (x, y) of an n px square with corner radius r is inside it, 0..255: from the distance of the pixel's centre to the corner's circle, in quarter pixels. */
+static int round_cover(int x, int y, int n, int r) {
+    int dx = 0, dy = 0, d;
+    if ((unsigned)x >= (unsigned)n || (unsigned)y >= (unsigned)n) return 0;
+    if (x < r)
+        dx = 4 * (r - x) - 2;
+    else if (x >= n - r)
+        dx = 4 * (x - (n - r)) + 2;
+    if (y < r)
+        dy = 4 * (r - y) - 2;
+    else if (y >= n - r)
+        dy = 4 * (y - (n - r)) + 2;
+    d = (int)m1_isqrt((unsigned)(dx * dx + dy * dy));
+    return clamp_i(128 + 64 * (4 * r - d), 0, 255);
+}
+
+/* The scrubber's bubble and counter while a finger is on the ticks (text in cf.bub_txt / cf.cnt_txt, set by scrub_labels): the bubble is cf_bubble's square (the A-Z rail's, its
+ * fill and rim through the palette) centred on the centre cover with the letter or the year in the label's size, the counter is the line CFL_COUNT_Y in cf_count's size, under the
+ * centre cover. The widgets themselves stay hidden: text is drawn into the frame as the captions are. */
+static void scrub_land(unsigned *d, int pitch, void *canvas) {
+    if (*cf.bub_txt) {
+        int n = SG_BUBBLE, x0 = CFL_CX - n / 2, y0 = CFL_TOP + ART_SIZE / 2 - n / 2, x, y;
+        int px = cf.bub_small ? SG_BUBBLE_PX_YEAR : SG_BUBBLE_PX;
+        unsigned rim = pal_map(0xff3a3a3au) & 0xffffffu, fill = pal_map(0xff262626u) & 0xffffffu;
+        for (y = 0; y < n; ++y)
+            for (x = 0; x < n; ++x) {
+                unsigned *p = turned(d, pitch, x0 + x, y0 + y);
+                int o = round_cover(x, y, n, CFL_BUBBLE_R), i = round_cover(x - 1, y - 1, n - 2, CFL_BUBBLE_R - 1);
+                if (!p) continue;
+                if (o) *p = m1_mix(*p, rim, (unsigned)o);
+                if (i) *p = m1_mix(*p, fill, (unsigned)i);
+            }
+        caption_line(d, pitch, canvas, cf.bubble_letter, cf.bub_txt, y0 + (n - px) / 2,
+                     ui_ink(0xffffffffu) & 0xffffffu);
+    }
+    if (*cf.cnt_txt)
+        caption_line(d, pitch, canvas, cf.count_lab, cf.cnt_txt, CFL_COUNT_Y, ui_ink(0xffaaaaaau) & 0xffffffu);
+}
+
 /* The touch layer's EVT_AFTER_PAINT: the frame, from resident textures only (an artist's shelf
  * stops at both ends, q2-pod coverflow_bounded: no repeats); missing covers go to the loader. */
 static int on_paint(void *ctx, void *e) {
@@ -915,7 +982,10 @@ static int on_paint(void *ctx, void *e) {
         int pitch = (int)(bitmap_get_line_length(fx.frame) / 4);
         if (!d) return RET_OK;
         coverflow_render(g, d, pitch, frac, ring);
-        if (cf.land) captions_land(d, pitch, canvas);
+        if (cf.land) {
+            captions_land(d, pitch, canvas);
+            scrub_land(d, pitch, canvas);
+        }
         bitmap_unlock_buffer(fx.frame);
         fx.c = c, fx.frac = frac, fx.bg = g->bg, fx.drawn = 1;
     }
@@ -1208,15 +1278,23 @@ static void layout(void) {
     widget_move(cf.covers, 0, on ? CFL_Y : CF_COVER_Y);
     widget_resize(cf.covers, SCREEN_W, on ? CFL_W : CF_VIEW_H);
     widget_resize(cf.input, SCREEN_W, on ? CFL_W : CF_VIEW_H);
+    if (cf.scrub) { /* the scrubber's band, turned: the body's left CFL_SCRUB_H px; a later sibling of view_covers, so it takes the touch there */
+        widget_move(cf.scrub, 0, on ? CFL_Y : CF_SCRUB_Y);
+        widget_resize(cf.scrub, on ? CFL_SCRUB_H : SCREEN_W, on ? CFL_W : CF_SCRUB_H);
+    }
 }
 
-/* The artist page's Songs button (the capsule's left cap at NAV_VIEW_X, as the Artists page's switch): shown, Now Playing becomes the capsule's right cap
- * (the asset has the disc, which the main page keeps); the title ends before the slot. */
-static void artist_nav(void) {
+static void scrub_show(void);
+
+/* The capsule's left cap at NAV_VIEW_X: the artist page's Songs button (as the Artists page's switch), the main page's "..." (its card). Shown, Now Playing becomes the
+ * capsule's right cap (the asset has the disc, which a page without one keeps); the title ends before the slot. */
+static void nav(void) {
     void *title = widget_lookup(cf.win, "label_title", 1), *np = widget_lookup(cf.win, "btn_backtoplayer", 1);
-    if (!cf.scoped) return;
-    m1_show(cf.songs, has_songs());
-    if (has_songs() && np) {
+    int cap = cf.scoped ? has_songs() : cf.vs.card != (void *)0;
+    m1_show(cf.songs, cf.scoped && cap);
+    if (cf.more) m1_show(cf.more, !cf.scoped && cap);
+    if (!cap) return;
+    if (np) {
         widget_set_prop_str(np, "style:normal:icon", "ah_nav_play");
         widget_set_prop_str(np, "style:over:icon", "ah_nav_play");
         widget_set_prop_str(np, "style:pressed:icon", "ah_nav_play_down");
@@ -1234,7 +1312,7 @@ static void to_covers(void) {
     m1_show(cf.cancel, 0);
     m1_show(cf.covers, 1); /* the captions are never hidden, and stay insensitive (the asset): they
                          * lie over the frame's black bottom rows, so its touch layer gets the touch */
-    artist_nav();
+    nav();
     if (!cf.built) {
         unsigned n = album_count(), i;
         cf.built = 1;
@@ -1279,6 +1357,7 @@ static void to_covers(void) {
         }
     }
     show_album();
+    scrub_show();
     widget_invalidate_force(cf.win, (void *)0);
 }
 
@@ -1387,10 +1466,20 @@ static int on_cancel(void *ctx, void *e) {
 /* The albums, exactly as the stock Albums page lists them, copied (cc_albums) so later stock queries (the
  * album page's) cannot pull them away. They are shown in the Settings > Library > Album Order order (patch/covercache.c;
  * the copy itself keeps the stock order, cf.order maps the shelf to it); a library over MAX_ALBUMS is not shown. */
+static void order_load(void) {
+    free(cf.order);
+    free(cf.years);
+    cf.order = cf.years = (unsigned *)0;
+    if (!cf.count || cf.count > MAX_ALBUMS) return;
+    cf.order = cf.sort == CC_SORT_YEAR ? cc_album_order_years(cf.albums, cf.rev, &cf.years)
+                                       : cc_album_order_mode(cf.albums, cf.sort, cf.rev);
+}
+
 static int load_albums(void) {
     cf.albums = cc_albums();
     cf.count = cf.albums ? deque_size(cf.albums) : 0;
-    if (cf.count && cf.count <= MAX_ALBUMS) cf.order = cc_album_order(cf.albums);
+    cf.sort = cc_sort_both(&cf.rev); /* the Albums page's order, which the card changes for both */
+    order_load();
     return (int)cf.count;
 }
 
@@ -1412,15 +1501,393 @@ static int find_playing(void) {
     return -1;
 }
 
+/* Settings > Library > Cover Flow > Start At (CFSTART_FILE), shared with the Pod's Cover Flow (patch/ipod_cf.c): CF_START_PLAYING (the default) opens on
+ * the playing album, else the album last centred, else the first; CF_START_LAST on the album last centred, else the first; CF_START_FIRST on the first.
+ * Reading never writes. */
+int coverflow_start(void) {
+    int c = set_read(CFSTART_FILE, '0');
+    return c == '1' ? CF_START_LAST : c == '2' ? CF_START_FIRST : CF_START_PLAYING;
+}
+
+/* The picker's rows: saved atomically; the mode, or -1. */
+int coverflow_start_set(int mode) { return home_set_digit(CFSTART_FILE, mode, CF_START_FIRST); }
+
+/* The key of the album last centred on either shelf (POSITION_FILE; 0 none), and its save. */
+unsigned coverflow_position(void) { return position_load(); }
+void coverflow_position_save(unsigned key) {
+    if (key) position_save(key);
+}
+
+/* An artist's shelf has no setting and no saved album: the playing album, else its first. */
 static void pick_start(void) {
     unsigned n = album_count(), i;
-    int playing = find_playing();
+    int mode = cf.scoped ? CF_START_PLAYING : coverflow_start();
+    int playing = mode == CF_START_PLAYING ? find_playing() : -1;
     if (playing >= 0) {
         cf.album = playing;
         return;
     }
-    for (i = 0; cf.saved_album && i < n; ++i)
+    for (i = 0; mode != CF_START_FIRST && cf.saved_album && i < n; ++i)
         if (key_at(i) == cf.saved_album) cf.album = (int)i;
+}
+
+/* ---------------------------------------------------------------------------
+ * The main page's "..." card and scrubber (docs/modules/coverflow.md "Menu" and "Scrubber"); an artist's page has neither.
+ * The card is the Albums page's (patch/viewsort.c): Search Albums, Playing Album, then the sort rows of the order both pages
+ * share (cc_sort_mode): a sort row reorders the shelf in place and keeps the centre album. The scrubber is a row of evenly spaced ticks under the
+ * captions spanning the shelf from its first album to its last; the ticks swell, mirrored, around the tick nearest the shelf's position. A finger on it jumps the
+ * shelf to the album under it (no easing): the ticks grow, a needle marks the position and a dot the playing album, the bubble over
+ * the centre cover shows the section (the title's or the artist's initial, the year; none in the Recently Added order) and the
+ * counter the album's place. Portrait depth mode only, CF_SCRUB_MIN albums or more.
+ */
+static const unsigned char bell_tab[49] = {255, 226, 199, 176, 155, 137, 121, 107, 94, 83, 73, 65, 57, 50, 44, 39, 35,
+                                           31,  27,  24,  21,  19,  16,  14,  13,  11, 10, 9,  8,  7,  6,  5,  5,  4,
+                                           4,   3,   3,   3,   2,   2,   2,   2,   1,  1,  1,  1,  1,  1,  1};
+
+/* exp(-(d / sigma)^2) of 256 (255 at the peak: the table is bytes), u = (d / sigma)^2 looked up in eighths */
+static int bell(int d, int sigma) {
+    int k = d * d * 8 / (sigma * sigma);
+    return k < (int)sizeof bell_tab ? bell_tab[k] : 0;
+}
+
+/* The ticks' geometry in the band's own axes (x along the ticks, y across, down as the user sees it): portrait's view is the band, landscape's is the band turned a quarter (the
+ * view is CFL_SCRUB_H px wide and CFL_W high at the body's left, band (x, y) is view (CFL_SCRUB_H - 1 - y, x)). */
+#define TICK_X0 (cf.land ? CFL_TICK_X0 : CF_TICK_X0)
+#define TICK_SPAN ((cf.land ? CFL_TICK_X1 : CF_TICK_X1) - TICK_X0)
+#define TICK_Y (cf.land ? CFL_TICK_Y : CF_TICK_Y)
+#define DOT_DY (cf.land ? CFL_DOT_DY : CF_DOT_DY)
+#define TICK_PITCH (TICK_SPAN / (CF_TICKS - 1))
+/* the ticks a whole number of px apart, so the ticks either side of one are at the same distances */
+typedef char cf_tick_pitch_check
+    [(CF_TICK_X1 - CF_TICK_X0) % (CF_TICKS - 1) == 0 && (CFL_TICK_X1 - CFL_TICK_X0) % (CF_TICKS - 1) == 0 ? 1 : -1];
+
+/* Settings > Library > Cover Flow > Slider (CFBAR_FILE): on unless the file says "0". The page reads it when it shows its covers (scrub_show). */
+int coverflow_bar(void) { return set_read(CFBAR_FILE, 0) != '0'; }
+
+/* Flip it (atomic write, patch/home.c); the new state, or -1 when it could not be saved. */
+int coverflow_bar_toggle(void) {
+    int next = !coverflow_bar();
+    return home_set_digit(CFBAR_FILE, next, 1);
+}
+
+static int scrub_on(void) {
+    return cf.scrub && cf.bar && !cf.scoped && depth() && cf.screen == CF_COVERS && shelf_up() &&
+           album_count() >= CF_SCRUB_MIN;
+}
+
+/* The scrubber's x (along the band) of shelf position p, of 256 albums. */
+static int tick_x(int p256) {
+    int n = count();
+    return n < 2 ? TICK_X0 : TICK_X0 + clamp_i(p256 * TICK_SPAN / ((n - 1) * 256), 0, TICK_SPAN);
+}
+
+/* The shelf's position on the ticks: the visual one, so the swell follows a drag of the covers. */
+static int scrub_x(void) {
+    int c, frac;
+    if (!visual(count(), &c, &frac)) return TICK_X0;
+    return tick_x(c * 256 + (frac >> 8));
+}
+
+/* The swell's centre for position x: the nearest tick, so it is mirrored however the albums fall between the ticks. */
+static int swell_x(int x) {
+    return TICK_X0 + clamp_i((x - TICK_X0 + TICK_PITCH / 2) / TICK_PITCH, 0, CF_TICKS - 1) * TICK_PITCH;
+}
+
+/* The album under x. */
+static int index_at(int x) {
+    int n = count();
+    return n < 2 ? 0 : clamp_i(((x - TICK_X0) * (n - 1) + TICK_SPAN / 2) / TICK_SPAN, 0, n - 1);
+}
+
+/* A rectangle of the band's axes (x, y, w, h) filled on the view's canvas: as it is in portrait, turned in landscape. */
+static void band_fill(void *canvas, int x, int y, int w, int h) {
+    if (cf.land)
+        canvas_fill_rect(canvas, CFL_SCRUB_H - y - h, x, h, w);
+    else
+        canvas_fill_rect(canvas, x, y, w, h);
+}
+
+/* An opaque colour a of 255 of the way from bg to ink (the canvas fill is not blended). */
+static unsigned blend(unsigned bg, unsigned ink, int a) {
+    unsigned c = 0xff000000u;
+    int s;
+    for (s = 0; s < 24; s += 8) {
+        int b = (int)(bg >> s & 0xff), i = (int)(ink >> s & 0xff);
+        c |= (unsigned)(b + (i - b) * a / 255) << s;
+    }
+    return c;
+}
+
+/* The scrubber's EVT_AFTER_PAINT: the ticks over the page's own background (the shelf's colour), the needle and the playing album's dot while a finger is on it. Under an accent a
+ * dragged swell turns from the ink to the accent by the same Gaussian (the peak tick is the accent); the needle stays the ink so it stands out of it. At rest the ticks are grey. */
+static int on_scrub_paint(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    unsigned bg = pal_light() ? LIGHT_PAPER * 0x010101u : pal_map(0xff000000u) & 0xffffffu, ink, acc;
+    int i, x0, xc, on = cf.scrubbing;
+    (void)ctx;
+    if (!canvas || !scrub_on()) return RET_OK;
+    ink = ui_ink(0xffffffffu) & 0xffffffu;
+    acc = on && pal_accent() ? pal_fill() & 0xffffffu : ink;
+    x0 = scrub_x();
+    xc = cf.scrub_px = swell_x(x0);
+    for (i = 0; i < CF_TICKS; ++i) {
+        int x = TICK_X0 + i * TICK_PITCH, g = bell(m1_abs(x - xc), on ? CF_DRAG_SIGMA : CF_REST_SIGMA);
+        int h = (on ? CF_DRAG_H : CF_REST_H) + ((on ? CF_DRAG_BUMP : CF_REST_BUMP) * g + 128) / 256;
+        canvas_set_fill_color(canvas,
+                              blend(bg, blend(ink, acc, g) & 0xffffffu,
+                                    (on ? CF_DRAG_A : CF_REST_A) + ((on ? CF_DRAG_DA : CF_REST_DA) * g + 128) / 256));
+        band_fill(canvas, x - 1, TICK_Y - h / 2, CF_TICK_W, h);
+    }
+    if (on) {
+        canvas_set_fill_color(canvas, 0xff000000u | ink);
+        band_fill(canvas, x0 - 1, TICK_Y - CF_NEEDLE_H / 2, CF_NEEDLE_W, CF_NEEDLE_H);
+        if (cf.play_at >= 0 &&
+            cf.sort !=
+                CC_SORT_RECENT) { /* a round dot of CF_DOT px: the cross of two bars cuts its corners (no dot in Recently Added) */
+            int px = tick_x(cf.play_at * 256), y = TICK_Y - DOT_DY;
+            canvas_set_fill_color(canvas, blend(bg, ink, CF_DOT_A));
+            band_fill(canvas, px - CF_DOT / 2, y + 1, CF_DOT, CF_DOT - 2);
+            band_fill(canvas, px - CF_DOT / 2 + 1, y, CF_DOT - 2, CF_DOT);
+        }
+    }
+    return RET_OK;
+}
+
+/* The shelf moved: the ticks again when their swell moved (a finger on them: always). */
+static void scrub_redraw(void) {
+    if (scrub_on() && (cf.scrubbing || swell_x(scrub_x()) != cf.scrub_px)) widget_invalidate_force(cf.scrub, (void *)0);
+}
+
+/* The scrubber shown when the shelf has one. */
+static void scrub_show(void) {
+    cf.bar = coverflow_bar();
+    if (cf.scrub) m1_show(cf.scrub, scrub_on());
+}
+
+/* The bubble's font: four digits are set smaller than a letter (patch/azlist.c az_bubble). */
+static void bubble_font(int small) {
+    static const char *const key[3] = {"normal:font_size", "disable:font_size", "focused:font_size"};
+    unsigned v[4];
+    int k;
+    if (small == cf.bub_small) return;
+    for (k = 0; k < 3; ++k) {
+        memset(v, 0, sizeof v);
+        value_set_uint32(v, small ? SG_BUBBLE_PX_YEAR : SG_BUBBLE_PX);
+        widget_set_style(cf.bubble_letter, key[k], v);
+    }
+    cf.bub_small = small;
+}
+
+/* The bubble and the counter for the centre album (on), or gone. Portrait only changes their visibility (they stay insensitive, so they take no touch). Landscape keeps the widgets
+ * hidden, sets their text and size all the same (the frame draws with the labels' styles) and draws the text itself (scrub_land): the frame is due again. */
+static void scrub_labels(int on) {
+    char s[32];
+    int i = value();
+    void *r = on ? album_at((unsigned)i) : (void *)0;
+    s[0] = 0;
+    if (r && cf.sort == CC_SORT_YEAR) {
+        unsigned y = cf.years ? cf.years[cf.order ? cf.order[i] : (unsigned)i] : 0;
+        if (y) snprintf(s, sizeof s, "%u", y);
+    } else if (r && cf.sort != CC_SORT_RECENT) {
+        int c = cc_name_initial(cc_str(r, cf.sort == CC_SORT_ARTIST ? REC_ARTIST : REC_ALBUM));
+        s[0] = (char)(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c >= 'A' && c <= 'Z' ? c : '#'), s[1] = 0;
+    }
+    snprintf(cf.bub_txt, sizeof cf.bub_txt, "%s", s);
+    if (*s) {
+        bubble_font(s[1] != 0);
+        widget_set_text_utf8(cf.bubble_letter, s);
+    }
+    if (!cf.land) widget_set_visible(cf.bubble, *s != 0, 0);
+    cf.cnt_txt[0] = 0;
+    if (r) {
+        snprintf(s, sizeof s, TR("%d of %d"), i + 1, count());
+        snprintf(cf.cnt_txt, sizeof cf.cnt_txt, "%s", s);
+        widget_set_text_utf8(cf.count_lab, s);
+    }
+    if (!cf.land) widget_set_visible(cf.count_lab, r != (void *)0, 0);
+    if (cf.land) {
+        fx.drawn = 0; /* the text is part of the frame */
+        redraw();
+    }
+}
+
+/* The shelf on the album under x, where it is not already. */
+static void scrub_seek(int x) {
+    int i = index_at(x);
+    if (offset()) set_offset(0);
+    if (i != value()) {
+        set_value(i);
+        cf.scrub_at = (unsigned)time_now_ms();
+    }
+}
+
+static void scrub_to(int x) {
+    scrub_seek(x);
+    scrub_labels(1);
+    widget_invalidate_force(cf.scrub, (void *)0);
+}
+
+/* The finger left: the labels go. */
+static void scrub_end(void) {
+    if (!cf.scrubbing) return;
+    cf.scrubbing = 0;
+    m1_timer_stop(&cf.scrub_timer);
+    widget_ungrab(cf.win, cf.scrub);
+    scrub_labels(0);
+    redraw();
+    widget_invalidate_force(cf.scrub, (void *)0);
+}
+
+/* The last move's x applied: once per main-loop turn, however many moves the turn handed out. */
+static int on_scrub_turn(const void *unused) {
+    (void)unused;
+    cf.scrub_timer = 0;
+    if (!cf.scrubbing) return RET_OK;
+    if (scrub_on())
+        scrub_to(cf.scrub_want);
+    else
+        scrub_end();
+    return RET_OK;
+}
+
+/* The finger's x along the band: portrait's pointer x, landscape's local y of the turned view (which starts at the frame's logical x 0, so that is the logical x). */
+static int scrub_pos(void *e) {
+    int p[2];
+    p[0] = pe(e, PE_X), p[1] = pe(e, PE_Y);
+    if (!cf.land) return p[0];
+    widget_to_local(cf.scrub, p);
+    return p[1];
+}
+
+/* The scrubber's touch. DOWN grabs the gesture and jumps at once. A MOVE only notes its x for on_scrub_turn: stock's event queue holds 20 events and drops what arrives
+ * while it is full (event_queue_create(20) @0x693f58, event_queue_send 0x6a3e70), and a turn hands events out for 20 ms at most before its timers and its paint (0x6939d4),
+ * so moves that each set the captions, the bubble and the counter can fall behind the finger, and the later ones and the release are then lost. UP leaves the shelf on the
+ * album it shows and drops a move still waiting: a lifting finger's point slides a few px, and with many albums a few px are several of them.
+ *
+ * The screen's bottom 30 px are stock's swipe-up-to-Home zone, and the scrubber's lower half is in it (the window starts under the 30 px status bar: view y 36 is screen y
+ * 450, two px under the ticks). Stock's handlers on the window manager run before any child: on_wm_before_tsdown_fun (0x4cd608, EVT_POINTER_DOWN_BEFORE_CHILDREN) stores
+ * the press's y in beforechild_pressdown_y, on_wm_before_tsmove_fun (0x4cd5e0) answers RET_STOP to every move while that is 450 or more, so no child sees one, and
+ * on_wm_before_tsup_fun (0x4cd65c) goes Home for a release 50 px or more above such a press. A press the scrubber takes is its own: it clears the stored y (as stock does
+ * after going Home, @0x4cd6d0), so its moves come and its release is no Home swipe.
+ *
+ * Landscape's band runs down the screen from y 80 (window y 50), so a press at its very start has a pressdown_y (PRESSDOWN_Y, stored by on_wm_tsdown_fun, which runs after the
+ * children) under 81, and on_wm_tsmove_fun (0x4cd788) opens the pull-down for such a press once the finger is 11 px further down: every move sets it out of reach, as the Control
+ * Center's hold does (patch/pulldown.c). */
+static int on_scrub(void *ctx, void *e) {
+    int type, x;
+    (void)ctx;
+    if (!e) return RET_OK;
+    type = pe(e, 0), x = scrub_pos(e);
+    if (type == EVT_POINTER_DOWN && scrub_on()) {
+        *(volatile int *)BEFORE_PRESS_Y = 0;
+        snap_stop();
+        if (!cf.scrubbing) widget_grab(cf.win, cf.scrub); /* moves and the release come here wherever they go */
+        cf.scrubbing = 1;
+        m1_timer_stop(&cf.scrub_timer);
+        cf.play_at = find_playing();
+        scrub_to(x);
+    } else if (type == EVT_POINTER_MOVE && cf.scrubbing) {
+        if (cf.land) *(volatile int *)PRESSDOWN_Y = 480;
+        cf.scrub_want = x;
+        if (!cf.scrub_timer && !(cf.scrub_timer = timer_add(on_scrub_turn, (void *)0, LOAD_MS)))
+            on_scrub_turn((void *)0); /* no timer: now */
+    } else if (type == EVT_POINTER_UP || type == EVT_POINTER_ABORT) {
+        scrub_end();
+    }
+    return RET_OK;
+}
+
+/* The order changed (cf.sort, cf.rev): the shelf in it, on the same album; the textures are by position, so they load again. */
+static void resort(void) {
+    unsigned key = key_at((unsigned)value()), n, i;
+    int at = 0;
+    snap_stop();
+    order_load();
+    for (i = 0, n = album_count(); i < n; ++i)
+        if (key_at(i) == key) {
+            at = (int)i;
+            break;
+        }
+    memset(fx.album, 0, sizeof fx.album);
+    fx.drawn = fx.seen = 0;
+    set_offset(0);
+    if (at != value())
+        set_value(at);
+    else
+        show_album();
+    if (fx_fill(1) && !fx.load_timer) fx.load_timer = timer_add(on_load, (void *)0, LOAD_MS);
+}
+
+/* Playing Album: the shelf jumps to it; "Not Playing" when nothing queued is on the shelf. */
+static void go_playing(void) {
+    int i = find_playing();
+    if (i < 0) {
+        pod_toast(TR("Not Playing"));
+        return;
+    }
+    snap_stop();
+    set_offset(0);
+    if (i != value())
+        set_value(i);
+    else
+        show_album();
+}
+
+/* The card's rows (the Albums page's al_on_item): the ticked sort row reverses the order, another one sets it in its default direction (saved first: a save that
+ * fails leaves the old order). The card closes. */
+static int on_item(void *ctx, void *e) {
+    int k = (int)(long)ctx;
+    (void)e;
+    if (!cf.vs.on) return RET_OK;
+    vs_menu(&cf.vs, 0, cf.sort, cf.rev, 0);
+    if (cf.screen != CF_COVERS || !shelf_up()) return RET_OK;
+    if (k == VS_SEARCH) {
+        if (search_open_in(SEARCH_ALBUMS) < 0) search_open();
+    } else if (k == VS_SELECT) {
+        go_playing();
+    } else if (k >= 0 && k < VS_SORTS) {
+        int rev = k == cf.sort ? !cf.rev : 0;
+        if (cc_sort_mode_set(k, rev) == k) {
+            cf.sort = k, cf.rev = rev;
+            resort();
+        }
+    }
+    return RET_OK;
+}
+
+static int on_scrim(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    vs_menu(&cf.vs, 0, cf.sort, cf.rev, 0);
+    return RET_OK;
+}
+
+static int on_more(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (cf.vs.card && cf.screen == CF_COVERS && shelf_up() && !cf.scrubbing)
+        vs_menu(&cf.vs, !cf.vs.on, cf.sort, cf.rev, 0);
+    return RET_OK;
+}
+
+/* The main page's card and scrubber, found and bound at open (an asset without them: the page has neither). */
+static void bind_extras(void) {
+    cf.more = m1_bind(cf.win, "btn_more", on_more, (void *)0);
+    if (!cf.more || vs_bind(&cf.vs, cf.win, on_item, on_scrim, VS_ALL_SORTS | VS_WITH_SEARCH | VS_WITH_SELECT))
+        memset(&cf.vs, 0, sizeof cf.vs);
+    cf.scrub = widget_lookup(cf.win, "cf_scrub", 1);
+    cf.count_lab = widget_lookup(cf.win, "cf_count", 1);
+    cf.bubble = widget_lookup(cf.win, "cf_bubble", 1);
+    cf.bubble_letter = widget_lookup(cf.win, "cf_bubble_letter", 1);
+    if (!cf.scrub || !cf.count_lab || !cf.bubble || !cf.bubble_letter) {
+        cf.scrub = (void *)0;
+        return;
+    }
+    widget_on(cf.scrub, EVT_POINTER_DOWN, on_scrub, (void *)0);
+    widget_on(cf.scrub, EVT_POINTER_MOVE, on_scrub, (void *)0);
+    widget_on(cf.scrub, EVT_POINTER_UP, on_scrub, (void *)0);
+    widget_on(cf.scrub, EVT_POINTER_ABORT, on_scrub, (void *)0);
+    widget_on(cf.scrub, EVT_AFTER_PAINT, on_scrub_paint, (void *)0);
 }
 
 /* One artist's albums, exactly as the stock artist page lists them (loadAlbumList(0xf004, artist),
@@ -1565,6 +2032,7 @@ static int on_back(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (cf.screen == CF_PREPARING) return on_cancel((void *)0, (void *)0);
+    if (cf.vs.on) return on_scrim((void *)0, (void *)0); /* an open card closes first */
     navigator_back();
     return RET_OK;
 }
@@ -1577,7 +2045,10 @@ static int on_destroy(void *ctx, void *e) {
     stop_timer();
     snap_stop();
     if (cf.dragging) widget_ungrab(cf.covers, cf.input);
-    cf.dragging = cf.vk_taken = 0;
+    if (cf.scrubbing) widget_ungrab(cf.win, cf.scrub);
+    m1_timer_stop(&cf.scrub_timer);
+    cf.dragging = cf.vk_taken = cf.scrubbing = 0;
+    cf.bub_txt[0] = cf.cnt_txt[0] = 0;
     build_end();
     fx_close();
     if (cf.saved_album && !cf.scoped) position_save(cf.saved_album);
@@ -1585,10 +2056,13 @@ static int on_destroy(void *ctx, void *e) {
     if (cf.artist_row) deque_destroy(cf.artist_row);
     free(cf.keys);
     free(cf.order);
+    free(cf.years);
     cf.albums = cf.artist_row = (void *)0;
-    cf.keys = cf.order = (unsigned *)0;
+    cf.keys = cf.order = cf.years = (unsigned *)0;
     cf.win = cf.covers = cf.slide = cf.input = cf.name = cf.artist = (void *)0;
-    cf.status = cf.cancel = cf.songs = (void *)0;
+    cf.status = cf.cancel = cf.songs = cf.more = (void *)0;
+    cf.scrub = cf.count_lab = cf.bubble = cf.bubble_letter = (void *)0;
+    memset(&cf.vs, 0, sizeof cf.vs);
     cf.screen = CF_COVERS;
     cf.album = cf.scoped = cf.land = cf.built = 0;
     cfpos.value = cfpos.off = 0;
@@ -1625,7 +2099,8 @@ static int on_volkey(void *ctx, void *e) {
     if (type != EVT_KEY_DOWN) return RET_OK;
     if (*(volatile int *)ROTATEMODE == 1) key = key == KEY_VOL_UP ? KEY_VOL_DOWN : KEY_VOL_UP;
     h = stride();
-    if (!m1_screen_lit() || cf.screen != CF_COVERS || !shelf_up() || cf.dragging || h <= 0 || !volkeys_on())
+    if (!m1_screen_lit() || cf.screen != CF_COVERS || !shelf_up() || cf.dragging || cf.scrubbing || cf.vs.on ||
+        h <= 0 || !volkeys_on())
         return RET_OK;
     /* from the destination of a running snap (so quick presses add up), else from the committed album; bound() stops at the ends */
     snap((cf.snap_timer ? cf.snap_to / h : 0) + (key == KEY_VOL_DOWN ? -1 : 1));
@@ -1655,6 +2130,7 @@ static int open_page(void) {
     }
     m1_show(cf.status, 0);
     m1_show(cf.cancel, 0);
+    if (!cf.scoped) bind_extras();
     return 0;
 }
 

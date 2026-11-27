@@ -44,6 +44,9 @@ STOCK = {
     'msg_delplaylist': 'Delete Playlist?',     # the Playlists page's select mode: the stock delete handler's confirm dialog and message boxes (@0x53dbcc)
     'msg_delplaylistfailed': 'Failed To Delete Playlist',
     'msg_delplaylistsuccess': 'Playlist Deleted',
+    'msg_importplaylist': 'Import Playlist?',  # the Playlists page's Import (patch/playlists.c pl_import): the stock import handler's confirm dialog and message boxes (@0x53dedc)
+    'msg_importsuccess': 'Successfully imported',
+    'msg_notplaylist': 'Playlist Not Found',
     'msg_delfile': 'Delete File?',             # the Folders page's select mode: the stock folder handler's confirm dialog and message boxes (@0x5324d0), and the stock messages of a level that cannot be entered
     'msg_delfilefailed': 'Failed To Delete File',
     'msg_delfilesuccess': 'File Deleted',
@@ -396,6 +399,17 @@ TEXT = dict([
     # the Settings > Cover Flow sub-page (landscape switch; sort order, valued Artist or Album: "Album" is the stock key 'album')
     _t('Landscape', '横屏', '橫向', '横向き', '가로 모드', 'Paysage', 'Querformat',
        'Horizontal', 'Orizzontale', 'แนวนอน', 'Poziomo', 'Горизонтально', 'Горизонтально'),
+    # Settings > Library > Cover Flow > Start At and the Cover Flow menu's Playing Album (patch/coverflow.c coverflow_start); machine translations, unreviewed
+    _t('Start At', '起始位置', '起始位置', '開始位置', '시작 위치', 'Début', 'Start bei',
+       'Inicio', 'Inizia da', 'เริ่มที่', 'Start', 'Начать с', 'Почати з'),
+    _t('Slider', '滑块', '滑桿', 'スライダー', '슬라이더', 'Curseur', 'Schieberegler',
+       'Deslizador', 'Cursore', 'แถบเลื่อน', 'Suwak', 'Ползунок', 'Повзунок'),   # Settings > Library > Cover Flow > Slider (patch/coverflow.c coverflow_bar); machine translations, unreviewed
+    _t('Playing Album', '正在播放的专辑', '正在播放的專輯', '再生中のアルバム', '재생 중인 앨범', 'Album en cours', 'Aktuelles Album',
+       'Álbum en curso', 'Album in riproduzione', 'อัลบั้มที่กำลังเล่น', 'Odtwarzany album', 'Играющий альбом', 'Альбом, що грає'),
+    _t('Last Position', '上次位置', '上次位置', '前回の位置', '마지막 위치', 'Dernière position', 'Letzte Position',
+       'Última posición', 'Ultima posizione', 'ตำแหน่งล่าสุด', 'Ostatnia pozycja', 'Последняя позиция', 'Остання позиція'),
+    _t('First Album', '第一张专辑', '第一張專輯', '最初のアルバム', '첫 번째 앨범', 'Premier album', 'Erstes Album',
+       'Primer álbum', 'Primo album', 'อัลบั้มแรก', 'Pierwszy album', 'Первый альбом', 'Перший альбом'),
     # Settings > Library > Cover Flow > Volume Buttons (patch/coverflow.c on_volkey) and its note
     _t('Volume Buttons', '音量键', '音量鍵', '音量ボタン', '볼륨 버튼', 'Boutons de volume', 'Lautstärketasten',
        'Teclas de volumen', 'Tasti volume', 'ปุ่มปรับเสียง', 'Przyciski głośności', 'Кнопки громкости', 'Кнопки гучності'),
@@ -606,6 +620,24 @@ TEXT = dict([
        'No se puede quitar', 'Impossibile rimuovere', 'ลบออกจากเพลย์ลิสต์ไม่ได้', 'Nie można usunąć z playlisty', 'Не удалось удалить из плейлиста', 'Не вдалося видалити з плейлиста'),
     _t("Can't reorder playlist", '无法调整歌单顺序', '無法調整歌單順序', 'プレイリストを並べ替えできません', '재생 목록 순서를 바꿀 수 없음', 'Réorganisation impossible', 'Umsortieren nicht möglich',
        'No se puede reordenar', 'Impossibile riordinare', 'จัดลำดับเพลย์ลิสต์ไม่ได้', 'Nie można zmienić kolejności', 'Не удалось изменить порядок', 'Не вдалося змінити порядок'),
+    _t("Can't change cover", '无法更改封面', '無法更改封面', 'ジャケットを変更できません', '커버를 변경할 수 없음', 'Changement impossible', 'Cover nicht änderbar',
+       'No se puede cambiar la portada', 'Impossibile cambiare la copertina', 'เปลี่ยนปกไม่ได้', 'Nie można zmienić okładki', 'Не удалось изменить обложку', 'Не вдалося змінити обкладинку'),
+    _t('Solid', '纯色', '純色', 'ソリッド', '단색', 'Uni', 'Einfarbig',
+       'Sólido', 'Tinta unita', 'สีทึบ', 'Jednolita', 'Сплошной', 'Суцільний'),
+    _t('Mesh', '渐变网格', '漸層網格', 'メッシュ', '메시', 'Maillage', 'Mesh',
+       'Malla', 'Mesh', 'เมช', 'Siatka', 'Сетка', 'Сітка'),
+    _t('Sunburst', '放射光', '放射光', 'サンバースト', '선버스트', 'Rayons', 'Sonnenstrahlen',
+       'Rayos', 'Raggiera', 'แสงรัศมี', 'Promienie', 'Лучи', 'Промені'),
+    _t('Stripes', '条纹', '條紋', 'ストライプ', '줄무늬', 'Rayures', 'Streifen',
+       'Rayas', 'Strisce', 'ลายทาง', 'Paski', 'Полосы', 'Смуги'),
+    _t('Band', '色带', '色帶', 'バンド', '밴드', 'Bande', 'Band',
+       'Banda', 'Fascia', 'แถบ', 'Pasmo', 'Полоса', 'Смуга'),
+    _t('Name on Cover', '封面显示名称', '封面顯示名稱', 'ジャケットに名前を表示', '커버에 이름 표시', 'Nom sur la pochette', 'Name auf Cover',
+       'Nombre en la portada', 'Nome sulla copertina', 'แสดงชื่อบนปก', 'Nazwa na okładce', 'Название на обложке', 'Назва на обкладинці'),
+    _t('Playlist Cover', '歌单封面', '歌單封面', 'プレイリストカバー', '플레이리스트 커버', 'Pochette de la playlist', 'Playlist-Cover',
+       'Portada de la lista', 'Copertina della playlist', 'ปกเพลย์ลิสต์', 'Okładka playlisty', 'Обложка плейлиста', 'Обкладинка плейлиста'),
+    _t('Colours come from the albums in this playlist.', '颜色取自此歌单中的专辑。', '顏色取自此歌單中的專輯。', '色はこのプレイリストのアルバムから決まります。', '색상은 이 재생 목록의 앨범에서 가져옵니다.', "Les couleurs viennent des albums de cette playlist.", 'Die Farben stammen von den Alben dieser Playlist.',
+       'Los colores vienen de los álbumes de esta lista.', 'I colori derivano dagli album di questa playlist.', 'สีมาจากอัลบั้มในเพลย์ลิสต์นี้', 'Kolory pochodzą z albumów w tej playliście.', 'Цвета берутся из альбомов этого плейлиста.', 'Кольори беруться з альбомів цього плейлиста.'),
     _t('Add to %s', '添加到“%s”', '加入「%s」', '“%s”に追加', '“%s”에 추가', 'Ajouter à « %s »', 'Zu „%s“ hinzufügen',
        'Añadir a “%s”', 'Aggiungi a “%s”', 'เพิ่มไปยัง “%s”', 'Dodaj do „%s”', 'Добавить в «%s»', 'Додати до «%s»'),
     _t('Add Songs', '添加歌曲', '加入歌曲', '曲を追加', '노래 추가', 'Ajouter des morceaux', 'Titel hinzufügen',
@@ -685,7 +717,7 @@ TEXT = dict([
        'Directorio', 'Directory', 'ไดเรกทอรี', 'Katalog', 'Каталог', 'Каталог'),   # (the row's label: it shares the room with the name of the directory)
     _t('Search Podcast Index', '搜索 Podcast Index', '搜尋 Podcast Index', 'Podcast Index を検索', 'Podcast Index 검색', 'Chercher sur Podcast Index', 'Podcast Index durchsuchen',
        'Buscar en Podcast Index', 'Cerca su Podcast Index', 'ค้นหา Podcast Index', 'Szukaj w Podcast Index', 'Поиск в Podcast Index', 'Пошук у Podcast Index'),
-    _t('Search words go to the chosen directory.', '搜索词会发送给所选目录。', '搜尋詞會傳送給所選目錄。', '検索語は選択したディレクトリに送信されます。', '검색어는 선택한 디렉터리로 전송됩니다.',
+    _t('Search words go to the chosen directory.', '搜索词会发送给所选目录。', '搜尋詞會傳送給所選目錄。', '検索語は選択したディレクトリに送られます。', '검색어는 선택한 디렉터리로 전송됩니다.',
        'Les mots recherchés vont à l\'annuaire choisi.', 'Suchbegriffe gehen an das gewählte Verzeichnis.', 'Los términos van al directorio elegido.', 'Le parole cercate vanno alla directory scelta.',
        'คำค้นหาจะถูกส่งไปยังไดเรกทอรีที่เลือก', 'Szukane słowa trafiają do wybranego katalogu.', 'Слова запроса отправляются в выбранный каталог.', 'Слова запиту надсилаються до вибраного каталогу.'),
     # Battery Percentage (patch/battery.c, docs/modules/battery.md): Settings > Battery
@@ -737,7 +769,7 @@ TEXT = dict([
        'Desactivarlo elimina el historial.', 'Disattivare elimina la cronologia.', 'การปิดจะลบประวัติ', 'Wyłączenie usuwa historię.', 'Выключение удаляет историю.', 'Вимкнення видаляє історію.'),
     _t('Estimated from the battery gauge.', '根据电量计估算。', '根據電量計估算。', 'バッテリーゲージからの推定値。', '배터리 게이지로 추정한 값입니다.', 'Estimé d’après la jauge de batterie.', 'Anhand des Akku-Messchips geschätzt.',
        'Estimado a partir del indicador de batería.', 'Stimato dall’indicatore della batteria.', 'ประมาณจากเกจแบตเตอรี่', 'Szacowane na podstawie wskaźnika baterii.', 'Оценка по датчику заряда.', 'Оцінка за датчиком заряду.'),
-    _t('Battery history appears after the first 15 minutes.', '电池记录将在最初 15 分钟后显示。', '電池記錄將在最初 15 分鐘後顯示。', '最初の15分後にバッテリー履歴が表示されます。',
+    _t('Battery history appears after the first 15 minutes.', '电池记录将在最初 15 分钟后显示。', '電池記錄將在最初 15 分鐘後顯示。', '15分後にバッテリー履歴が表示されます。',
        '처음 15분 후에 배터리 기록이 표시됩니다.', 'L’historique apparaît après les 15 premières minutes.', 'Der Akkuverlauf erscheint nach den ersten 15 Minuten.',
        'El historial aparece tras los primeros 15 minutos.', 'La cronologia appare dopo i primi 15 minuti.', 'ประวัติแบตเตอรี่จะแสดงหลัง 15 นาทีแรก',
        'Historia baterii pojawi się po pierwszych 15 minutach.', 'История появится через 15 минут.', 'Історія з’явиться через 15 хвилин.'),
@@ -949,7 +981,7 @@ TEXT = dict([
     _t("The sample rate stays the same from track to track; later tracks are resampled to it. Pause or skip to return to a track's own rate.",
        '曲目连续播放时采样率保持不变，后面的曲目会重采样到该采样率。暂停或切歌后恢复曲目自身的采样率。',
        '曲目連續播放時取樣率保持不變，後面的曲目會重新取樣到該取樣率。暫停或切歌後恢復曲目本身的取樣率。',
-       '曲が続けて再生される間はサンプルレートが変わらず、後の曲はそれに合わせて変換されます。一時停止またはスキップで曲本来のレートに戻ります。',
+       '曲が続く間はサンプルレートが変わらず、後の曲はそれに合わせて変換されます。一時停止またはスキップで曲本来のレートに戻ります。',
        '곡이 이어서 재생되는 동안 샘플링 속도는 유지되며, 다음 곡은 그 속도로 변환됩니다. 일시 정지하거나 건너뛰면 곡 본래의 속도로 돌아갑니다.',
        'La fréquence d’échantillonnage reste la même d’un titre à l’autre ; les titres suivants y sont convertis. Une pause ou un saut de titre rétablit celle du titre.',
        'Die Abtastrate bleibt von Titel zu Titel gleich; folgende Titel werden darauf umgerechnet. Pause oder Titelwechsel stellt die Rate des Titels wieder her.',
@@ -1314,6 +1346,13 @@ TEXT = dict([
     # the Albums "..." card (patch/viewsort.c, docs/modules/albums.md): the Title sort row, the View group (Grid, List) and the direction line under the ticked sort row
     _t('Title', '标题', '標題', 'タイトル', '제목', 'Titre', 'Titel',
        'Título', 'Titolo', 'ชื่อเรื่อง', 'Tytuł', 'Название', 'Назва'),
+    # the Playlists "..." card's date orders (patch/playlists.c, patch/plmeta.c)
+    _t('Date Added', '添加日期', '加入日期', '追加日', '추가한 날짜', "Date d'ajout", 'Hinzufügedatum',
+       'Fecha de adición', 'Data di aggiunta', 'วันที่เพิ่ม', 'Data dodania', 'Дата добавления', 'Дата додавання'),
+    _t('Last Played', '上次播放', '上次播放', '最後に再生した日', '마지막 재생 날짜', 'Dernière lecture', 'Zuletzt gespielt',
+       'Última reproducción', 'Ultima riproduzione', 'เล่นล่าสุด', 'Ostatnio odtwarzane', 'Последнее воспроизведение', 'Останнє відтворення'),
+    _t('Updated', '更新日期', '更新日期', '更新日', '업데이트한 날짜', 'Mise à jour', 'Aktualisiert',
+       'Actualizada', 'Aggiornamento', 'อัปเดตแล้ว', 'Zaktualizowano', 'Обновлено', 'Оновлено'),
     # the Songs page's Sort card (the same shared card): File Name beside Title, Format and Recently Added
     _t('File Name', '文件名', '檔案名稱', 'ファイル名', '파일 이름', 'Nom du fichier', 'Dateiname',
        'Nombre de archivo', 'Nome file', 'ชื่อไฟล์', 'Nazwa pliku', 'Имя файла', 'Назва файлу'),
@@ -1649,6 +1688,14 @@ TEXT = dict([
        'Ninguno', 'Nessuno', 'ไม่เลือกเลย', 'Odznacz', 'Снять все', 'Зняти все'),
     _t('Add to Playlist', '加入歌单', '加入歌單', 'リストに追加', '목록에 추가', 'Ajouter', 'Hinzufügen',
        'Añadir', 'Aggiungi', 'เพิ่ม', 'Dodaj', 'Добавить', 'Додати'),   # (the stock key's texts are longer than a 145 px pill holds beside its glyph: German 30 characters, Japanese 144 px)
+    # the Add to Playlist picker (patch/playlists.c, patch/picker.c): a tap on a row that holds every song being added, and an add where some were there already
+    # (two or more songs: a plural-form-free text in pl, ru, uk)
+    _t('Already in Playlist', '已在歌单中', '已在歌單中', 'すでにプレイリストにあります', '이미 플레이리스트에 있음', 'Déjà dans la playlist', 'Schon in der Playlist',
+       'Ya está en la lista', 'Già nella playlist', 'มีในเพลย์ลิสต์แล้ว', 'Już na playliście', 'Уже в плейлисте', 'Вже в плейлисті'),
+    _t('Already in Favorites', '已在收藏中', '已在收藏中', 'すでにお気に入りにあります', '이미 즐겨찾기에 있음', 'Déjà dans les favoris', 'Schon in den Favoriten',
+       'Ya está en Favoritos', 'Già nei preferiti', 'มีในรายการโปรดแล้ว', 'Już w ulubionych', 'Уже в избранном', 'Вже в обраному'),
+    _t('Added %d of %d songs', '已添加 %d 首（共 %d 首）', '已加入 %d 首（共 %d 首）', '%d/%d曲を追加しました', '%d/%d곡 추가됨', '%d titres sur %d ajoutés', '%d von %d Titeln hinzugefügt',
+       '%d de %d canciones añadidas', '%d brani su %d aggiunti', 'เพิ่มแล้ว %d จาก %d เพลง', 'Dodano utwory: %d z %d', 'Добавлено песен: %d из %d', 'Додано пісень: %d з %d'),
     _t('Delete', '删除', '刪除', '削除', '삭제', 'Supprimer', 'Löschen',
        'Eliminar', 'Elimina', 'ลบ', 'Usuń', 'Удалить', 'Видалити'),   # (the Wi-Fi Transfer page's, WEB_KEYS)
     _t('%d Selected', '已选 %d 项', '已選 %d 項', '%d 件選択', '%d개 선택', '%d choisis', '%d gewählt',
@@ -1778,6 +1825,8 @@ TEXT = dict([
        'Reproducidas recientemente borradas', 'Riprodotte di recente cancellate', 'ล้างรายการที่เล่นล่าสุดแล้ว', 'Wyczyszczono ostatnio odtwarzane', 'Недавно воспроизведённые очищены', 'Нещодавно відтворені очищено'),
     _t('Could not clear Recently Played', '无法清除最近播放', '無法清除最近播放', '最近再生した局を消去できません', '최근 재생을 지울 수 없음', 'Impossible d’effacer les lus récemment', 'Zuletzt gespielte nicht gelöscht',
        'No se pudo borrar lo reproducido recientemente', 'Impossibile cancellare le riprodotte di recente', 'ล้างรายการที่เล่นล่าสุดไม่ได้', 'Nie można wyczyścić ostatnio odtwarzanych', 'Не удалось очистить недавно воспроизведённые', 'Не вдалося очистити нещодавно відтворені'),
+    _t('No playlists played yet', '还没有播放过歌单', '還沒有播放過歌單', 'まだ再生したプレイリストはありません', '재생한 재생 목록 없음', 'Aucune playlist lue pour l’instant', 'Noch keine Playlist gespielt',
+       'Aún no se ha reproducido ninguna lista', 'Nessuna playlist ancora riprodotta', 'ยังไม่ได้เล่นเพลย์ลิสต์ใด', 'Nie odtworzono jeszcze żadnej playlisty', 'Плейлисты ещё не воспроизводились', 'Плейлисти ще не відтворювалися'),
     _t('No radio is playing', '没有正在播放的电台', '沒有正在播放的電台', 'ラジオを再生していません', '재생 중인 라디오 없음', 'Aucune radio en cours de lecture', 'Kein Radio läuft',
        'No hay radio en reproducción', 'Nessuna radio in riproduzione', 'ไม่มีวิทยุที่กำลังเล่น', 'Radio nie jest odtwarzane', 'Радио не воспроизводится', 'Радіо не відтворюється'),
     _t('Station Info', '电台信息', '電台資訊', '局の情報', '방송국 정보', 'Infos sur la station', 'Senderinfo',
@@ -2226,12 +2275,16 @@ TEXT.update([
        'Con el mismo Wi-Fi, abre esta dirección en un navegador para gestionar tu música.', 'Sulla stessa rete Wi-Fi, apri questo indirizzo in un browser per gestire la tua musica.',
        'ใช้ Wi-Fi เดียวกัน แล้วเปิดที่อยู่นี้ในเบราว์เซอร์เพื่อจัดการเพลงของคุณ', 'W tej samej sieci Wi-Fi otwórz ten adres w przeglądarce, aby zarządzać muzyką.',
        'В той же сети Wi-Fi откройте этот адрес в браузере, чтобы управлять музыкой.', 'У тій самій мережі Wi-Fi відкрийте цю адресу в браузері, щоб керувати музикою.'),
-    _t('Playback is paused while this page is open. Leave the page to turn it off.', '此页面打开时播放会暂停，离开页面即关闭。', '此頁面開啟時播放會暫停，離開頁面即關閉。',
+    _t('Playback is paused while this page is open. Leave the page to turn it off.', '此页面打开时暂停播放，离开页面即关闭。', '此頁面開啟時暫停播放，離開頁面即關閉。',
        'このページを開いている間は再生が一時停止します。ページを離れるとオフになります。', '이 페이지가 열려 있는 동안 재생이 일시 중지됩니다. 페이지를 나가면 꺼집니다.',
        'La lecture est en pause tant que cette page est ouverte. Quittez la page pour la désactiver.', 'Die Wiedergabe pausiert, solange diese Seite offen ist. Verlasse sie zum Beenden.',
        'La reproducción se pausa mientras esta página está abierta. Sal de la página para desactivarlo.', 'La riproduzione è in pausa finché questa pagina è aperta. Esci dalla pagina per disattivarlo.',
        'การเล่นจะหยุดชั่วคราวขณะเปิดหน้านี้ ออกจากหน้านี้เพื่อปิด', 'Odtwarzanie jest wstrzymane, gdy ta strona jest otwarta. Wyjdź ze strony, aby wyłączyć.',
        'Пока эта страница открыта, воспроизведение приостановлено. Покиньте страницу, чтобы выключить.', 'Поки ця сторінка відкрита, відтворення призупинено. Залиште сторінку, щоб вимкнути.'),
+    _t('Show QR Code', '显示二维码', '顯示 QR 碼', 'QRコードを表示', 'QR 코드 보기', 'Afficher le code QR', 'QR-Code anzeigen', 'Mostrar código QR', 'Mostra codice QR',
+       'แสดงคิวอาร์โค้ด', 'Pokaż kod QR', 'Показать QR-код', 'Показати QR-код'),
+    _t('Hide QR Code', '隐藏二维码', '隱藏 QR 碼', 'QRコードを隠す', 'QR 코드 숨기기', 'Masquer le code QR', 'QR-Code ausblenden', 'Ocultar código QR', 'Nascondi codice QR',
+       'ซ่อนคิวอาร์โค้ด', 'Ukryj kod QR', 'Скрыть QR-код', 'Сховати QR-код'),
 ])
 # Settings > Library > Update Library (patch/libupdate.c, docs/modules/libupdate.md). The page title and the row are stock's sset_updatemusic. Machine translations, checked for fit only.
 TEXT.update([
@@ -2258,7 +2311,7 @@ TEXT.update([
     _t('Auto Update', '自动更新', '自動更新', '自動更新', '자동 업데이트', 'Mise à jour auto', 'Auto-Update',
        'Actualizar auto', 'Aggiorna auto', 'อัปเดตอัตโนมัติ', 'Auto-aktualizacja', 'Автообновление', 'Автооновлення'),
     _t('Choose Folders only adds new music. To remove deleted songs, use Update Now.', '“选择文件夹”只会添加新音乐。要移除已删除的歌曲，请使用“立即更新”。',
-       '「選擇資料夾」只會新增音樂。要移除已刪除的歌曲，請使用「立即更新」。', '「フォルダを選択」は新しい曲の追加のみです。削除した曲は「今すぐ更新」で除かれます。',
+       '「選擇資料夾」只會新增音樂。要移除已刪除的歌曲，請使用「立即更新」。', '「フォルダを選択」は新曲の追加のみです。削除した曲は「今すぐ更新」で除かれます。',
        '“폴더 선택”은 새 음악만 추가합니다. 삭제한 곡을 제거하려면 “지금 업데이트”를 사용하세요.',
        'Choisir les dossiers n’ajoute que du neuf. Titres supprimés : Mettre à jour.',
        'Ordner wählen fügt nur Neues hinzu. Gelöschte Titel entfernt Jetzt aktualisieren.',

@@ -72,11 +72,13 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   spacers, glyphs and accessories are never sensitive.
 - **Wrapping notes.** A `Note` with `lines > 1`, a centred note or a `Hero` description is a plain label
   and wraps only after `label_set_line_wrap`. `tools/pod.py` writes `Page.wrap_notes()` as the page's
-  `wrap_notes` field and `open_page` turns the wrap on, so no page or note number is hardcoded. Three layout
+  `wrap_notes` field and `open_page` turns the wrap on, so no page or note number is hardcoded. Five layout
   items serve the Wi-Fi Transfer page ([wifi-transfer](wifi-transfer.md)): `Hero(glyph, title, text)` (a
   rounded tile with a white glyph, a 22 px title and a wrapping 14 px grey description, all centred),
-  `BigCard()` (one tall card with a large centred label the payload fills) and `Note(center=True)` (a centred
-  wrapping footer at the note size).
+  `QrCard(hero)` (a hidden view as high as the hero, placed at its y and adding no height: the payload shows
+  one of the two), `BigCard()` (one tall card with a large centred label the payload fills),
+  `Note(center=True)` (a centred wrapping footer at the note size) and `QrPill(text)` (a small flat pill the
+  payload sizes to its label).
 
 ## Page notes
 
@@ -99,11 +101,13 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
     its page (below).
   - **List Navigation:** **Index Rail** and **Section Headers** switches, note "Songs, Artists, Albums and
     Radio lists" ([songs](songs.md), [artists](artists.md)).
-  - **Cover Flow:** Landscape and **Volume Buttons** (`coverflow_volkeys`; two-line note "In Cover Flow,
-    the volume buttons move between albums.").
+  - **Cover Flow:** Landscape, **Start At** (value row and picker `m1plus_cfstart`: Playing Album,
+    Last Position, First Album; `coverflow_start`), **Slider** (switch, on by default;
+    `coverflow_bar`) and **Volume Buttons** (`coverflow_volkeys`;
+    two-line note "In Cover Flow, the volume buttons move between albums.").
   - Last card: **Podcasts** (link row, no value) and **Scrobbling** (value row On / Off, opens
     [scrobble](scrobble.md#settings)).
-  - The album order is set on the Albums "..." card ([albums](albums.md)), not here.
+  - The album order is set on the Albums and Cover Flow "..." cards ([albums](albums.md)), not here.
 - **Library > Podcasts** (`m1plus_podcastsettings`): Podcast Discover switch (on by default; off hides the
   Discover row and the search level), Podcast Directory (Apple Podcasts or Podcast Index) and Podcast
   Region (Automatic and 34 storefronts; serves Discover's charts, which are always Apple's, and the Apple
@@ -169,6 +173,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `covers-rebuild` | Rebuild Covers request | exists while requested; written as `1\n`; removed when Home's cover build completes ([homecover](homecover.md#rebuild-covers)) |
 | `coverflow-landscape` | Cover Flow Landscape | `1` landscape; missing/other portrait ([coverflow](coverflow.md)) |
 | `coverflow-volume-keys` | Cover Flow Volume Buttons | `1` the volume buttons step Cover Flow; missing/other off (the default) ([coverflow](coverflow.md) "Volume buttons") |
+| `coverflow-start` | Cover Flow Start At | `1` the last position, `2` the first album; missing/other the playing album (the default) ([coverflow](coverflow.md) "Shelf") |
+| `coverflow-slider` | Cover Flow Slider | `0` no row of ticks on the main page; missing/other shown (the default) ([coverflow](coverflow.md) "Scrubber") |
 | `folders-sort` | Folders order | `0` Name, `1` Date Modified, `2` Type, or `a` `b` `c` for the same order reversed; missing/other Name A-Z; one order for every level ([folders](folders.md)) |
 | `home-daily-mix` | Daily Mix | `0` off; missing/other on ([dailymix](dailymix.md)) |
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
@@ -177,6 +183,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `home-recent-albums` | Recent Albums | `0` off; missing/other on |
 | `keyboard-pinyin` | Chinese (Pinyin) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
 | `keyboard-french` | French (AZERTY) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
+| `keyboard-english` | English keyboard | `0` off; missing/other on ([keyboard](keyboard.md)) |
+| `keyboard-last` | The layer the language key last chose | `0` English, `1` Chinese, `2` French; missing/other: the first keyboard on ([keyboard](keyboard.md)) |
 | `library-genre-split` | Split Genres | The same format as `library-artist-split`; `1` is on with the semicolon alone ([artists](artists.md) "Split Genres") |
 | `library-artist-split` | Split Artists | `0` or missing: off (the default); `1`: on with the default separators (`;` `/` `&` `feat.`); `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
 | `lockscreen-layout` | Lock Screen > Player Style | `1` Mini Player; missing/other Large Cover (the default); applies the next time the lock screen opens ([lockscreen](lockscreen.md)) |
@@ -191,7 +199,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `playback-crossfade-auto` | Crossfade > Keep Albums Gapless | `0` Always; missing/other `1` Keep Albums Gapless (default) ([crossfade](crossfade.md)) |
 | `playback-next-album` | Continue Playing | `1` Next Albums; missing/other Off (the default); `2` reserved for Auto Mix ([nextalbum](nextalbum.md)) |
 | `playback-shuffle` | Shuffle (the payload's flag; stock's mode is never 2) | `1` songs, `2` albums; missing/other off ([shuffle](shuffle.md)) |
-| `playlists-sort` | Playlists order | `a` Name Z-A; missing/other Name A-Z ([playlists](playlists.md)) |
+| `playlists-sort` | Playlists order | `0` Title, `1` Date Added, `2` Last Played, `3` Updated, or `a`..`d` reversed; missing/other Title A-Z ([playlists](playlists.md)) |
+| `playlists-meta` | Playlists' added, updated and played times | text, one line per playlist (id, three times, name); shown present or missing; never written over when unreadable ([playlists](playlists.md) "Order") |
 | `playlists-view` | Playlists view | `0` list; missing/other grid |
 | `pod-appearance` | Pod Appearance | `1` Dark; missing/other Light |
 | `podcast-online-search` | Podcast Discover | `0` off; missing/other on (the default); gates Discover and the search level ([podcasts](podcasts.md)) |
@@ -265,6 +274,7 @@ touches none of these.
 | the Podcasts folder | episode folders (its name as the card spells it, patch/podcasts.h) | [podcasts](podcasts.md) |
 | `screenshots/` | screenshots (`shot-NNNN.bmp`) | [screenshot](screenshot.md) |
 | `lockscreenimage/` | the lock screen pictures (up to five) | [lockscreen](lockscreen.md) |
+| `boot-logo.jpg` | the boot logo, imported at boot into `/mnt/data/m1plus/boot-logo*.jpg` | [boot](boot.md#card-logo) |
 
 ## Cache
 
@@ -373,7 +383,7 @@ as the page opens; a refresh on coming back reads nothing, and there is no timer
   `m1plus-off` present or missing).
 - **Card 2:** `m1plus/` (present or missing), then one row per file in it. A one-character setting shows
   its character (`other` for anything longer, `empty`); `home-menu` and `pulldown-tiles` their first 12
-  characters; `playback-eq` (binary) present or missing; `search-history` its line count; the two rebuild
+  characters; `playback-eq` (binary) and `playlists-meta` (text) present or missing; `search-history` its line count; the two rebuild
   requests present or missing; an absent file reads `missing`.
 - **Delete.** Only setting-file rows are tappable (`ACT_SFDEL`), and only while their file is there. A tap
   asks "Delete this settings file?"; Yes calls `setfiles_delete`, which unlinks that one file, reads that

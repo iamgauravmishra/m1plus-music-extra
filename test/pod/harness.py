@@ -6,7 +6,7 @@ Modelled on q2-pod's test/patch.py.
 Requires unicorn (venv) and a workdir patched by tools/pod.py (its podbuild/manifest.json).
 test/patch.py calls init(WORKDIR) first, then loads the feature modules, which star-import this one.
 """
-import ctypes, functools, hashlib, importlib.util, json, math, os, re, struct, sys, unicodedata
+import ctypes, functools, hashlib, importlib.util, json, math, os, re, struct, sys, unicodedata, zlib
 from unicorn import Uc, UcError, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_LITTLE_ENDIAN, UC_HOOK_CODE, UC_HOOK_BLOCK, UC_HOOK_INTR
 from unicorn.unicorn_py3.unicorn import uclib as _UCLIB
 from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3,
@@ -179,7 +179,7 @@ REC_SIZE = 0x58
 
 
 _ARG_REGS = (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_SP)
-HOT_MOCKS = frozenset(('memcpy', 'memset', 'strlen', 'strcmp', 'pow', 'sqrt', 'cos', 'sin'))
+HOT_MOCKS = frozenset(('memcpy', 'memmove', 'memset', 'strlen', 'strcmp', 'pow', 'sqrt', 'cos', 'sin'))
 _COPY_REGS = (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_RA)
 _MATH_REGS = (UC_MIPS_REG_F12, UC_MIPS_REG_F14, UC_MIPS_REG_RA)
 
@@ -267,6 +267,7 @@ class Machine:
         self.playlist_songs = {}    # playlist id -> its song rows (loadLocalClassList(0xff13) with classinfo[1] = the id)
         self.genre_songs = {}       # (genre name, Unknown Genre byte) -> its song rows (loadLocalClassList(0xff09) with classinfo[0], classinfo + 0x30d, classinfo + 0xc as the stock row tap leaves them)
         self.create_ret = 5         # createPlayListItem's result (-1 full, -2 exists)
+        self.import_ret, self.on_import = 1, None   # importPlayList's result (-2 no card, -6 no file) and a test's function run in it
         self.pl_names = set()       # playlist names createPlayListItem answers -2 for (a test sets them)
         self.fav_rows = []          # myfav as stock has it, in insertion order: (name, path, title); checkFavExist / addMyFav / deleteMusicFromFav and loadLocalClassList(0xf00a) read them
         self.pl_rows = []           # the playlist table's song rows addPlayList was given: (row id, playlist id, path, title); checkPlayListExist / getPlayListMaxId read them
@@ -315,8 +316,7 @@ class Machine:
         self.watch.update({PSYMS[n]: n for n in ('set_value', 'set_offset') if n in PSYMS})
         self.handlers[pod.HOME_INIT + 12] = 'stock_init_resume'
         self.handlers[pod.TF_UPDATE] = 'tf_update_click'
-        self.handlers[pod.PLAYLIST_IMPORT] = 'stock_playlist_import'   # the stock Playlists page's Import / Export click handlers
-        self.handlers[pod.PLAYLIST_EXPORT] = 'stock_playlist_export'
+        self.handlers[pod.PLAYLIST_EXPORT] = 'stock_playlist_export'   # the stock Playlists page's Export click handler
         self.handlers[pod.GLYPH_CACHE_LOOKUP] = 'glyph_cache_lookup'   # the stb font's glyph path (patch/textgamma.c wraps it): mocked, test/pod/textgamma.py
         self.handlers[pod.MCL_GAPLESS_PRELOAD] = 'mcl_gapless_preload'   # Crossfade early preload (patch/xfadeset.c; XFADE_PINS)
         self.handlers[O['STB_GET_GLYPH']] = 'font_stb_get_glyph'
@@ -500,7 +500,7 @@ class Machine:
             if w: self.calls.append((w, struct.unpack('<i', struct.pack('<I', u.reg_read(UC_MIPS_REG_A0)))[0]))
             return
         if name in HOT_MOCKS:   # the mocks called by the million (a path joined, a curve's points): answered here, before the long chain below
-            if name == 'memcpy':
+            if name in ('memcpy', 'memmove'):   # (the bytes are read before they are written: an overlap is safe)
                 a0, a1, a2, ra = u.reg_read_batch(_COPY_REGS); u.mem_write(a0, bytes(u.mem_read(a1, a2)))
             elif name == 'memset':
                 a0, a1, a2, ra = u.reg_read_batch(_COPY_REGS); u.mem_write(a0, bytes([a1 & 0xff]) * a2)
@@ -530,8 +530,11 @@ class Machine:
             self.calls.append(('access', p))
         elif name == '__xstat':   # a file's state, for the callers that keep a signature (the Home cache check: patch/homecover.c hc_dbsig): path -> [mtime, nsec, size] in self.db; anything else is missing
             p = self.read_cstr(a1); self.calls.append(('__xstat', p)); ret = 0xffffffff
-            if p in self.db:
-                self.u.mem_write(a2, bytes(144)); mt, ns, sz = self.db[p]
+            st = self.db.get(p)
+            if st is None and p in self.stat_fs and p in self.fs and (self.card_mounted or not p.startswith('/mnt/mmc/')):   # a file whose state follows its text in fs: the text's CRC as the mtime, its length as the size
+                st = [zlib.crc32(bytes(self.fs[p])), 0, len(self.fs[p])]
+            if st is not None:
+                self.u.mem_write(a2, bytes(144)); mt, ns, sz = st
                 self.setword(a2 + 0x40, mt); self.setword(a2 + 0x44, ns); self.setword(a2 + 0x30, sz); ret = 0
         elif name == 'album_open':   # patch/albumpage.c, trapped: the callers' tests (the Albums grid, Cover Flow, Artists, Recently Played) see the stock album page open; test/pod/albumpage.py runs it for real (real_album)
             if self.real_album: return
@@ -788,7 +791,10 @@ class Machine:
             self.calls.append(('widget_prepare_text_style', a0))
             self.cur_style = next((n for n, h in self.widgets.items() if h == a0), '')
             if a1 and a1 == self.canvas_mem:   # the canvas takes the widget's font and size (canvas_t @0x34 / @0xc)
-                size = {'label_album': 22, 'label_artist': 18, 'label_row_title': 21, 'label_row_sub': 18}.get(next((n for n, h in self.widgets.items() if h == a0), ''), 16)
+                wname = next((n for n, h in self.widgets.items() if h == a0), '')
+                size = {'label_album': 22, 'label_artist': 18, 'label_row_title': 21, 'label_row_sub': 18, 'cf_count': 13}.get(wname, 16)
+                if wname == 'cf_bubble_letter':   # the scrubber's bubble: its style as the payload last set it (56 px, a year smaller)
+                    size = next((v for w, k, v in reversed(getattr(self, 'styled', [])) if w == a0 and k == 'normal:font_size'), 56)
                 self.setword(a1 + O['CANVAS_FONT'], self.font_mem)
                 self.u.mem_write(a1 + O['CANVAS_FONT_SIZE'], struct.pack('<H', size))
         elif name == 'font_get_vmetrics':   # the 8 byte struct through the hidden pointer in $a0: ascent, descent, line gap
@@ -880,6 +886,8 @@ class Machine:
             items = self.class_lists.get(a0, self.showlist)
             if a0 == O['CLASS_ARTISTS'] and self.album_artists:   # GetAllAlbumArtist when artist_type == 1
                 items = self.album_artists if self.word(pod.DATA['ARTIST_TYPE'][0]) == 1 else items
+            if self.__dict__.get('fresh_rows'):   # new records each read, as the stock query makes them (a payload that moves records in place moves its own copies)
+                items = [self.u.mem_write(c, bytes(self.u.mem_read(r, REC_SIZE))) or c for r in items for c in (self.alloc(REC_SIZE),)]
             self.setword(pod.DATA['PDEQ_SHOWLIST'][0], self.new_deque(items))
             ret = len(items)
         elif name == 'loadAlbumList':
@@ -925,7 +933,20 @@ class Machine:
             n_ = re.fullmatch(r"select \* from songtable where filename in \((.*)\)", sql)
             g_ = re.fullmatch(r"select \* from songtable where (?:style like '((?:[^']|'')*)'|(ifnull\(style,''\)='')) group by (songer|album) COLLATE NOCASE", sql)   # a Pod genre row's artists or albums (patch/ipod.c ip_genre_count): the genre's songs (self.genre_songs), one row per group, ASCII case folded   # the library's rows with those file names (Clean Up Playlist's repair, patch/songops.c so_relink_chunk)
             u_ = sql == pod.UNTAGGED_SQL and a2 == 0x4e9058   # patch/covercache.c cc_drop_unknown_album: the library's (class_lists[0xf001], else the shown list) first track without an album tag
-            if (album_sql or a_) and self.__dict__.get('album_query_fails') or u_ and self.__dict__.get('untagged_fails'):
+            pk_ = sql == "select cd_num,min(id),max(id) from playlist where id>100 group by cd_num" and a2 not in (0x4e9058, 0x4e93c8) and a3 == 0   # the Playlists page's date-order keys (payload pl_keys): our own row callback, one row per playlist that has songs: (cd_num, lowest, highest song row id) from self.pl_rowids
+            if pk_:
+                ret = -1 if self.__dict__.get('pl_keys_fail') else 0
+                self.__dict__.setdefault('pl_key_cbs', []).append(a2)
+                for cd, (lo, hi) in sorted(self.__dict__.get('pl_rowids', {}).items()):   # (a nested call: the callback runs on its own stack below this frame)
+                    if ret: break
+                    cols = [self.cstr(str(x)) for x in (cd, lo, hi)]
+                    arr = self.alloc(16)
+                    for k, c_ in enumerate(cols): self.setword(arr + 4 * k, c_)
+                    saved = {r_: self.u.reg_read(r_) for r_ in (UC_MIPS_REG_SP, UC_MIPS_REG_RA, UC_MIPS_REG_T9, UC_MIPS_REG_GP, UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3)}
+                    for r_, v_ in ((UC_MIPS_REG_SP, sp - 0x400), (UC_MIPS_REG_RA, RET), (UC_MIPS_REG_T9, a2), (UC_MIPS_REG_A0, 0), (UC_MIPS_REG_A1, 3), (UC_MIPS_REG_A2, arr), (UC_MIPS_REG_A3, 0)): self.u.reg_write(r_, v_)
+                    self.u.emu_start(a2, RET)
+                    for r_, v_ in saved.items(): self.u.reg_write(r_, v_)
+            elif (album_sql or a_) and self.__dict__.get('album_query_fails') or u_ and self.__dict__.get('untagged_fails'):
                 ret = -1
             elif not m_ and not a_ and not album_sql and not f_ and not d_ and not n_ and not u_ and not g_:
                 ret = -1
@@ -1062,8 +1083,12 @@ class Machine:
         elif name == 'addPlayList':   # (song record): the row's id is REC_ID, its playlist REC_DISC
             row = (self.s32(a0 + O['REC_ID']), self.s32(a0 + O['REC_DISC']), self.read_cstr(self.word(a0 + O['REC_PATH'])), self.read_cstr(self.word(a0 + O['REC_TITLE'])))
             self.pl_rows.append(row); self.calls.append(('addPlayList',) + row); ret = 1
-        elif name in ('stock_playlist_import', 'stock_playlist_export'):
+        elif name == 'stock_playlist_export':
             self.calls.append((name, self.word(pod.DATA['NAVIGATION_STATUS'][0])))
+        elif name == 'importPlayList':   # the stock import: on_import (a test's) changes the playlists as stock would; import_ret is its answer
+            self.calls.append(('importPlayList',))
+            if self.on_import: self.on_import()
+            ret = self.import_ret
         elif name == 'albumcoverinfo_init':
             self.calls.append(('albumcoverinfo_init', a0))
         elif name == 'batchadd_albumcover_task':
@@ -1593,6 +1618,7 @@ class Machine:
     gpio = {}                 # patch/power.c: the levels /dev/gpio's ioctl answers with, by pin name
     fb = None                 # Screenshot: the frame buffer /dev/fb0 answers with (see the ioctl / mmap mocks)
     db = {}                   # __xstat: path -> [mtime, nsec, size]
+    stat_fs = ('/mnt/mmc/.m1plus/playlist-covers', '/mnt/data/m1plus/playlists-meta')   # __xstat: paths not in db whose state follows their text in fs (patch/plcover.c, patch/plmeta.c keep the text they read while the state holds)
     card_mounted = True       # statfs tells the card's mount point from its parent
     blits = ()              # the Albums grid's canvas_draw_image calls (bitmap, src rect, dst rect), texts, text measures
     texts = ()
@@ -1720,6 +1746,7 @@ class SelectMachine(Machine):
     def __init__(self):
         super().__init__()
         self.styled, self.sel_vec = [], None
+        self.on_batch_delete = None   # a test's function run when the stock delete is called (what the stock does to its list)
         for n in self.SELECT_CALLS:
             self.handlers[pod.FUNCTIONS[n][2]] = n
 
@@ -1739,6 +1766,7 @@ class SelectMachine(Machine):
         elif name == 'batch_delete_file':
             flag = self.word(sp + 16)
             self.calls.append(('batch_delete_file', a0, a1, a2, a3, flag, [i for i, v in enumerate(self.sel_vec or []) if v]))
+            if self.on_batch_delete: self.on_batch_delete()
             ret = 1
         elif name == 'batch_add_file':   # (class, 0xf00b, the list, the vector, playlist id): recorded with the selected rows
             self.calls.append(('batch_add_file', a0, a1, a2, a3, self.word(sp + 16), [i for i, v in enumerate(self.sel_vec or []) if v]))

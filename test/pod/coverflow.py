@@ -676,18 +676,23 @@ PORTRAIT_RECT = (0, CF_FRAME_Y, O['CF_VIEW_W'], O['CF_VIEW_H'])
 NAV_NAMES = ('navigationbar_view', 'btn_return', 'btn_backtoplayer', 'label_title')
 
 
-def land_machine(albums=5, saved=None, **kw):
+def land_machine(albums=5, saved=None, extras=False, files=None, **kw):
     """A machine opened on Cover Flow with the page's geometry modelled: view_covers at its asset place in the 450 px
     window, every widget_move / widget_resize written to the widget_t too, and the touch layer's parent chain in
-    emulated memory for the stock widget_to_local (the window under the 30 px status bar)."""
+    emulated memory for the stock widget_to_local (the window under the 30 px status bar). extras: the page's "..." card and
+    scrubber widgets too (CF_EXTRA). files: card files present when the page opens."""
     m = cover_machine(albums=albums, **kw)
+    if extras:
+        for n in CF_EXTRA: m.widget(n)
     m.nav_asset = ui_asset('m1plus_cover')
     m.load_image = 0
     m.mem_geometry = True
     cover_rects(m)
     if saved is not None: m.fs[LFILE] = saved
+    m.fs.update(files or {})
     m.canvas_mem = m.alloc(0x80)
-    m.call(PSYMS['coverflow_open'], count=5000000)
+    if extras: m.canvas = m.canvas_mem
+    m.call(PSYMS['coverflow_open'], count=8000000 if extras else 5000000)
     land_parents(m)
     return m
 
@@ -702,10 +707,12 @@ def land_parents(m):
     if 'view' in m.widgets:
         win = m.alloc(0x80); m.setword(win + 4, 30)
         covers, inp = m.widgets['view_covers'], m.widgets['view']
-        for w in (covers, inp):   # x, y, w, h @0..0xc as the props stand (later moves write them too)
+        scrub = m.widgets.get('cf_scrub')   # the scrubber's view, when the machine has the page's extras
+        for w in (covers, inp) + ((scrub,) if scrub else ()):   # x, y, w, h @0..0xc as the props stand (later moves write them too)
             for i, k in enumerate('xywh'): m.setword(w + 4 * i, m.props.get((w, k), 0))
         m.setword(covers + 0x44, win)
         m.setword(inp + 0x44, covers)
+        if scrub: m.setword(scrub + 0x44, win)
 
 
 def lt(m, kind, lx, ly, t):
@@ -925,8 +932,8 @@ def landscape_tests(ctx, asset):
            'the navbar has no landscape button (the Settings switch replaced it)')
     lbl = tree.find('label_title')
     settings_lbl = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui/m1plus_settings.bin'), 'rb').read()).find('label_title')
-    expect((lbl.x, lbl.w) == (settings_lbl.x, settings_lbl.w) and lbl.x + lbl.w > O['NAV_VIEW_X'] and [c.name for c in tree.find('navigationbar_view').children] == ['label_title', 'btn_return', 'btn_backtoplayer', 'btn_songs'],
-           'the title has the whole navbar between Back and Now Playing, as on the other pages without a toggle')
+    expect(lbl.x == settings_lbl.x and lbl.x + lbl.w == O['NAV_VIEW_X'] and [c.name for c in tree.find('navigationbar_view').children] == ['label_title', 'btn_return', 'btn_backtoplayer', 'btn_more', 'btn_songs'],
+           'the title ends before the capsule\'s left cap (the main page\'s "...", the artist page\'s Songs button share the slot)')
     imgs = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/images/xx')
     expect(not any(os.path.exists(os.path.join(imgs, f'pod_nav_rotate{s}.png')) for s in ('', '_down')), 'the rotate glyph images are no longer in the tree')
     m = land_machine(saved=b'1\n')
@@ -939,6 +946,149 @@ def landscape_tests(ctx, asset):
     for x, y in ((160, LY + 2), (160, CF_ALBUM_Y + 4), (160, CF_ARTIST_Y + 4), (10, CLIENT_H - 2), (310, 60)):
         got = stock_target(m, cover_page_tree(m, asset), x, y)
         expect(got[-1] == 'touch_layer', f'a touch at ({x},{y}) in the landscape body reaches the touch layer ({got})')
+
+
+def landscape_scrub_tests(ctx):
+    """The scrubber on the landscape page (docs/modules/coverflow.md "Scrubber"): its view turned over the band, the touch along it, the fills turned,
+    the bubble and the counter drawn into the frame; the Slider switch and portrait as before."""
+    expect = ctx.expect
+    asset = ui_asset('m1plus_cover')
+    SH, SY, TX0, TX1 = O['CFL_SCRUB_H'], O['CFL_SCRUB_Y'], O['CFL_TICK_X0'], O['CFL_TICK_X1']
+    BEFORE_Y, PRESS_Y = pod.DATA['BEFORE_PRESS_Y'][0], pod.DATA['PRESSDOWN_Y'][0]
+    BAR_FILE = '/mnt/data/m1plus/coverflow-slider'
+
+    def band(m, kind, lx, ly=SY + 20, t=1000):
+        """A pointer event at the band's logical x lx (ly: across it, logical y): physical x = CFL_H - 1 - ly, screen y = 30 + CFL_Y + lx."""
+        m.touch(kind, LH - 1 - ly, 30 + LY + lx, t, fn='on_scrub')
+
+    def fills(m):
+        m.fills = []
+        m.call(PSYMS['on_scrub_paint'], a0=0, a1=m.paint_event(), count=4000000)
+        return m.fills
+
+    def tree(m):
+        """The page as the window manager sees it, the scrubber's place and flags as the payload left them."""
+        t, h = cover_page_tree(m, asset), m.widgets['cf_scrub']
+        n = node(t, 'cf_scrub')
+        n.x, n.y, n.w, n.h = (m.props.get((h, k), v) for k, v in zip('xywh', (n.x, n.y, n.w, n.h)))
+        for key, bit in (('visible', F_VISIBLE), ('sensitive', F_SENSITIVE)):
+            if (h, key) in m.props: n.flags = n.flags & ~bit | (bit if m.props[(h, key)] else 0)
+        return t
+
+    expect(SY + SH == LH and O['CFL_TICK_Y'] < SH and O['CFL_TICK_Y'] - O['CFL_DOT_DY'] >= 0 and O['CFL_TICK_Y'] - O['CF_NEEDLE_H'] // 2 >= 0 and O['CFL_TICK_Y'] + O['CF_NEEDLE_H'] // 2 <= SH
+           and 0 <= TX0 - 1 and TX1 + O['CF_TICK_W'] <= LW, 'the band is the frame\'s last CFL_SCRUB_H rows, the ticks, the needle and the dot fit in it, the ticks end inside the width')
+
+    # the view moves over the band: the body's left CFL_SCRUB_H px, the body's height; it is later than view_covers on the page, so it takes the touch there
+    m = land_machine(albums=12, saved=b'1\n', extras=True)
+    sc = m.widgets['cf_scrub']
+    place = tuple(m.props.get((sc, k)) for k in 'xywh')
+    expect(vis(m, 'cf_scrub') == (1, 1) and place == (0, LY, SH, LW), f'landscape: the scrubber is shown, its view is the band turned ({place})')
+    t = tree(m)
+    order = [c.name for c in t.children]
+    expect(order.index('cf_scrub') > order.index('view_covers'), f'cf_scrub comes after view_covers in the page ({order})')
+    for x, y, want in ((20, LY + 200, 'cf_scrub'), (0, LY, 'cf_scrub'), (SH - 1, LY + LW - 1, 'cf_scrub'), (SH, LY + 200, 'touch_layer'), (160, LY + 200, 'touch_layer'), (20, LY + 3, 'cf_scrub')):
+        got = stock_target(m, tree(m), x, y)[-1]
+        expect(got == want, f'a touch at ({x},{y}) in the landscape body reaches {want} ({got})')
+    expect(all(m.props.get((m.widgets[n], 'visible'), 0) == 0 for n in ('cf_bubble', 'cf_count')), 'the bubble and the counter widgets stay hidden')
+
+    # a press maps the logical x along the band to the album (the ticks span TX0..TX1, the middle ticks between), whatever the finger's distance across the band
+    x5 = TX0 + 5 * (TX1 - TX0) // 11
+    for lx, want in ((TX1, 11), (TX0, 0), (x5, 5), (LW - 1, 11), (0, 0), (TX1 - 5, 11), (TX0 + (TX1 - TX0) // 22 + 1, 1)):
+        band(m, 'down', lx, ly=SY + 3 if lx % 2 else LH - 1); calls = list(m.calls)
+        expect(shelf_value(m) == want and ('widget_grab', m.window, sc) in calls, f'a press at logical x {lx} jumps to album {want} ({shelf_value(m)})')
+        band(m, 'up', lx)
+    band(m, 'down', TX0)
+    turn_timer = ('timer_add', PSYMS['on_scrub_turn'], 1)
+    band(m, 'move', LW - 1, ly=100)
+    expect(shelf_value(m) == 0 and turn_timer in m.calls, 'a move far from the band arms the turn and sets nothing')
+    band(m, 'move', x5, ly=100)
+    fired(m, 'on_scrub_turn')
+    expect(shelf_value(m) == 5, f'the turn puts the shelf under the last move, wherever across it ({shelf_value(m)})')
+    band(m, 'move', TX1); band(m, 'up', TX0 + 2 * (TX1 - TX0) // 11)
+    expect(shelf_value(m) == 5 and ('timer_remove', 0x777) in m.calls, 'the release keeps the album on screen and drops the waiting turn')
+    band(m, 'down', TX1, ly=SY + 7); band(m, 'abort', TX0)
+    expect(shelf_value(m) == 11, f'an abort leaves the shelf where the press put it ({shelf_value(m)})')
+
+    # the paint: ticks, needle and dot are the band's rectangles turned; at rest, dragged, with a playing album
+    f = fills(m)
+    hs = [r[3] for r in f]
+    expect(len(f) == O['CF_TICKS'] and all(r[4] == O['CF_TICK_W'] for r in f) and [r[2] for r in f] == [TX0 + i * (TX1 - TX0) // (O['CF_TICKS'] - 1) - 1 for i in range(O['CF_TICKS'])],
+           f'at rest: {O["CF_TICKS"]} ticks along the view\'s y, each CF_TICK_W high there (its turned width)')
+    expect(all(SH - r[1] - r[3] + r[3] // 2 == O['CFL_TICK_Y'] for r in f), 'every tick is centred on the line CFL_TICK_Y of the band, counted from the view\'s right edge (the turn)')
+    expect(O['CF_REST_H'] <= min(hs) and max(hs) <= O['CF_REST_H'] + O['CF_REST_BUMP'] and hs[-1] == max(hs) and hs[-1] > hs[0] and all(c >> 24 == 0xff for c, *_ in f), 'a swell on the last album, where the shelf is, opaque blends')
+    expect(all(0 <= r[1] and r[1] + r[3] <= SH and 0 <= r[2] and r[2] + r[4] <= LW for r in f), 'all inside the view')
+    m.play([m.showlist[7]], 0)
+    band(m, 'down', TX1)
+    f = fills(m)
+    needle = [r for r in f if (r[3], r[4]) == (O['CF_NEEDLE_H'], O['CF_NEEDLE_W'])]
+    dot = [r for r in f if r[3:] in ((O['CF_DOT'] - 2, O['CF_DOT']), (O['CF_DOT'], O['CF_DOT'] - 2))]
+    expect(len(f) == O['CF_TICKS'] + 3 and len(needle) == 1 and needle[0][1:3] == (SH - (O['CFL_TICK_Y'] - O['CF_NEEDLE_H'] // 2) - O['CF_NEEDLE_H'], TX1 - 1),
+           f'dragged: the needle on the last album, turned ({needle}), and the dot\'s two bars')
+    px = TX0 + 7 * (TX1 - TX0) // 11
+    y = O['CFL_TICK_Y'] - O['CFL_DOT_DY']
+    expect(sorted(r[1:] for r in dot) == sorted([(SH - (y + 1) - (O['CF_DOT'] - 2), px - O['CF_DOT'] // 2, O['CF_DOT'] - 2, O['CF_DOT']), (SH - y - O['CF_DOT'], px - O['CF_DOT'] // 2 + 1, O['CF_DOT'], O['CF_DOT'] - 2)])
+           and all(0 <= r[1] and r[1] + r[3] <= SH for r in f), f'the playing album\'s dot over its tick, turned, inside the band ({dot})')
+    band(m, 'up', TX1)
+
+    # stock's bottom zone and its pull-down: logical x 370 and over is screen y 450 and below; the very start of the band is the pull-down's (press y < 81)
+    expect(LY + 30 + 370 >= 450, 'the band\'s logical x from 370 is in stock\'s bottom zone')
+    m.setword(BEFORE_Y, 460); band(m, 'down', 380, ly=SY + 30)
+    expect(m.word(BEFORE_Y) == 0, f'a landscape press clears stock\'s bottom-zone press ({m.word(BEFORE_Y)})')
+    m.setword(PRESS_Y, 80); band(m, 'down', 0)
+    expect(m.word(PRESS_Y) == 80, 'a press leaves PRESSDOWN_Y (stock stores its own after the children)')
+    band(m, 'move', 5)
+    expect(m.word(PRESS_Y) == 480, f'a landscape move puts PRESSDOWN_Y out of the pull-down\'s reach ({m.word(PRESS_Y)})')
+    band(m, 'up', 5)
+
+    # the bubble and the counter are drawn into the frame (the widgets stay hidden): at rest nothing, with a finger the bubble and the counter, gone on release
+    m = land_machine(albums=12, saved=b'1\n', extras=True)
+    bx, by, n = O['CFL_CX'] - O['SG_BUBBLE'] // 2, O['CFL_TOP'] + O['ART_SIZE'] // 2 - O['SG_BUBBLE'] // 2, O['SG_BUBBLE']
+    probes = {'corner': (bx, by), 'rim': (bx + n // 2, by), 'fill': (bx + 20, by + 20), 'letter': (O['CFL_CX'] - 1, by + n // 2 + 2), 'count': (O['CFL_CX'] - 31, O['CFL_COUNT_Y'] + 4)}
+    def look(m):
+        m.glyphs.clear(); paint_canvas(m)
+        return {k: physical(m, *p) & 0xffffff for k, p in probes.items()}
+    rest = look(m)
+    expect(rest['rim'] != 0x3a3a3a and rest['fill'] != 0x262626 and rest['count'] != 0xaaaaaa and rest['letter'] != 0xffffff, 'at rest the frame has no bubble and no counter')
+    band(m, 'down', TX1)
+    now = look(m)
+    sizes = {(chr(c), s) for c, s in m.glyphs}
+    expect(now['rim'] == 0x3a3a3a and now['fill'] == 0x262626 and now['corner'] == rest['corner'], f'the bubble: the rim, the fill, rounded corners left to the covers ({now})')
+    expect(now['letter'] == 0xffffff and ('A', O['SG_BUBBLE_PX']) in sizes, 'the title\'s initial in the bubble\'s size, in the ink')
+    expect(now['count'] == 0xaaaaaa and ('1', O['CF_COUNT_PX']) in sizes and ('2', O['CF_COUNT_PX']) in sizes, '"12 of 12" under the centre cover, in the counter\'s size and the grey')
+    expect(physical(m, bx + n // 2, by) >> 24 == 255, 'the frame stays opaque')
+    expect(not any(c[0] == 'widget_set_visible' and c[1] in (m.widgets['cf_bubble'], m.widgets['cf_count']) and c[2] for c in m.calls)
+           and all(m.props.get((m.widgets[w], 'visible'), 0) == 0 for w in ('cf_bubble', 'cf_count')), 'the widgets are never shown')
+    band(m, 'move', TX0); fired(m, 'on_scrub_turn')
+    moved = look(m)
+    expect(shelf_value(m) == 0 and {chr(c) for c, s in m.glyphs if s == O['CF_COUNT_PX']} >= set('1of') and moved['fill'] == 0x262626, 'a turn draws the frame again with the new place (1 of 12)')
+    band(m, 'up', TX0)
+    gone = look(m)
+    expect(gone == rest, f'the release takes both out of the frame again ({gone})')
+    # Recently Added has no bubble, only the counter; the frame is redrawn for the counter alone
+    m = land_machine(albums=12, saved=b'1\n', extras=True, files={SORT_FILE: b'2\n'})
+    rest = look(m); band(m, 'down', TX1); now = look(m)
+    expect(now['rim'] != 0x3a3a3a and now['fill'] != 0x262626 and now['count'] == 0xaaaaaa, f'Recently Added: the counter only ({now})')
+    band(m, 'up', TX1)
+
+    # the switch, small libraries: no scrubber, no press taken, in landscape too
+    for what, m in (('Slider off', land_machine(albums=12, saved=b'1\n', extras=True, files={BAR_FILE: b'0\n'})),
+                    (f'under {O["CF_SCRUB_MIN"]} albums', land_machine(albums=O['CF_SCRUB_MIN'] - 1, saved=b'1\n', extras=True))):
+        expect(vis(m, 'cf_scrub')[0] == 0 and vis(m, 'btn_more') == (1, 1), f'{what}: no scrubber, the card stays')
+        m.setword(BEFORE_Y, 460); band(m, 'down', TX1)
+        expect(shelf_value(m) == 0 and m.word(BEFORE_Y) == 460 and not any(c[0] == 'widget_grab' for c in m.calls), f'{what}: a press on the band does nothing')
+        expect(stock_target(m, tree(m), 20, LY + 200)[-1] == 'touch_layer', f'{what}: the band\'s touches go to the covers')
+        m.fills = []; m.call(PSYMS['on_scrub_paint'], a0=0, a1=m.paint_event(), count=4000000)
+        expect(not m.fills, f'{what}: nothing is painted')
+
+    # portrait as before: the view where the asset has it (never moved), the ticks across the width, the bubble and the counter widgets
+    m = land_machine(albums=12, extras=True)
+    sc = m.widgets['cf_scrub']
+    expect(vis(m, 'cf_scrub') == (1, 1) and not any(c[0] in ('widget_move', 'widget_resize') and c[1] == sc for c in m.calls) and (sc, 'y') not in m.props, 'portrait: the scrubber\'s view is the asset\'s, not moved')
+    f = fills(m)
+    expect(len(f) == O['CF_TICKS'] and f[0][1] == O['CF_TICK_X0'] - 1 and f[-1][1] == O['CF_TICK_X1'] - 1 and all(r[3] == O['CF_TICK_W'] for r in f), 'portrait: the ticks across the view')
+    m.setword(PRESS_Y, 80); m.touch('down', O['CF_TICK_X1'], 20, fn='on_scrub'); m.touch('move', O['CF_TICK_X0'], 20, fn='on_scrub')
+    expect(shelf_value(m) == 11 and m.word(PRESS_Y) == 80 and vis(m, 'cf_bubble') == (1, 1) and vis(m, 'cf_count') == (1, 1), 'portrait: the press jumps, the widgets show, PRESSDOWN_Y is left alone')
+    expect(not any(c[0] == 'bitmap_create_ex' for c in m.calls), 'portrait draws no frame of its own')
 
 
 def missing_only_tests(ctx):
@@ -1154,4 +1304,208 @@ def volkeys_tests(ctx):
     expect(shelf_value(am) == 2, 'volume up goes back')
 
 
-SECTIONS = [page_tests, volkeys_tests, keyroute_tests]   # tools/check.py runs each as its own task
+CF_EXTRA = VS_WIDGETS + ('cf_scrub', 'cf_count', 'cf_bubble', 'cf_bubble_letter')   # the main page's "..." card and scrubber
+CFSTART_FILE, POS_FILE = '/mnt/data/m1plus/coverflow-start', '/mnt/mmc/.m1plus/coverflow-position'
+
+
+def menu_tests(ctx):
+    """The main page's "..." card and scrubber (docs/modules/coverflow.md "Menu", "Scrubber") and Start At: the capsule, the shared order, Playing Album, the ticks' paint and touch."""
+    expect = ctx.expect
+    expect(cdefs.defines(os.path.join(ROOT, 'patch', 'home.h'), strings=True)['CFSTART_FILE'] == CFSTART_FILE, 'the Start At file')
+
+    def shelf(albums=12, extras=True, **fs):
+        m = cover_machine(albums=albums)
+        if extras:
+            for n in CF_EXTRA: m.widget(n)
+        m.fs.update(fs)
+        m.call(PSYMS['coverflow_open'], count=8000000)
+        return m
+
+    def paint(m):
+        m.fills = []
+        if not getattr(m, 'canvas', 0): m.canvas = m.alloc(0x80)
+        m.call(PSYMS['on_scrub_paint'], a0=0, a1=m.paint_event(), count=4000000)
+        return m.fills
+
+    def scrub(m, kind, x):
+        m.touch(kind, x, 20, fn='on_scrub')
+
+    def shown_album(m):
+        return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['label_album']][-1]
+
+    m = shelf()
+    expect(vis(m, 'btn_more') == (1, 1) and vis(m, 'btn_songs')[0] == 0 and m.props.get((m.widgets['btn_backtoplayer'], 'style:normal:icon')) == 'ah_nav_play',
+           'the main page shows "..." as the capsule\'s left cap, Now Playing its right cap; no Songs button')
+    expect(vis(m, 'cf_scrub') == (1, 1) and vis(m, 'cf_bubble')[0] == 0 or (m.widgets['cf_bubble'], 'visible') not in m.props, 'the scrubber is shown, the bubble not')
+    f = paint(m)
+    tops = [r for r in f if r[3] == O['CF_TICK_W']]
+    expect(len(f) == O['CF_TICKS'] and len(tops) == O['CF_TICKS'] and f[0][1] == O['CF_TICK_X0'] - 1 and f[-1][1] == O['CF_TICK_X1'] - 1,
+           f'at rest: {O["CF_TICKS"]} ticks across, nothing else ({len(f)} fills)')
+    hs = [r[4] for r in f]
+    expect(hs[0] == O['CF_REST_H'] + O['CF_REST_BUMP'] and hs[-1] == O['CF_REST_H'] and hs == sorted(hs, reverse=True),
+           f'the swell is on the first album, where the shelf is ({hs[:4]} .. {hs[-1]})')
+    expect(f[0][0] != f[-1][0] and all(c >> 24 == 0xff for c, *_ in f), 'the ticks are opaque blends, brighter at the swell')
+    # a finger on the ticks: the album under it, the bubble and the counter, the needle
+    scrub(m, 'down', O['CF_TICK_X1'])
+    expect(shelf_value(m) == 11 and shown_album(m) == 'Album 11' and ('widget_grab', m.window, m.widgets['cf_scrub']) in m.calls,
+           'a press at the right end jumps to the last album, the scrubber takes the gesture')
+    expect(('widget_set_text_utf8', m.widgets['cf_bubble_letter'], 'A') in m.calls and ('widget_set_text_utf8', m.widgets['cf_count'], '12 of 12') in m.calls
+           and vis(m, 'cf_bubble') == (1, 1) and vis(m, 'cf_count') == (1, 1),
+           'the bubble shows the title\'s initial (Title order), the counter the place')
+    expect(('widget_set_sensitive', m.widgets['cf_bubble'], 1) not in m.calls and ('widget_set_sensitive', m.widgets['cf_count'], 1) not in m.calls,
+           'the bubble and the counter only show: they stay insensitive (no touch)')
+    f = paint(m)
+    needle = [r for r in f if r[3] == O['CF_NEEDLE_W'] and r[4] == O['CF_NEEDLE_H']]
+    expect(len(f) == O['CF_TICKS'] + 1 and len(needle) == 1 and needle[0][1] == O['CF_TICK_X1'] - 1,
+           'dragged: the ticks and the needle on the position (nothing plays: no dot)')
+    expect(max(r[4] for r in f if r[3] == O['CF_TICK_W'] and r[4] != O['CF_NEEDLE_H']) == O['CF_DRAG_H'] + O['CF_DRAG_BUMP'], 'the ticks grow while a finger is on them')
+    x5 = O['CF_TICK_X0'] + 5 * (O['CF_TICK_X1'] - O['CF_TICK_X0']) // 11
+    # a move only notes its x and arms the page's one-shot timer: the turn applies the last one (stock's 20-event queue drops what a slow handler leaves waiting)
+    turn_timer = ('timer_add', PSYMS['on_scrub_turn'], 1)
+    scrub(m, 'move', O['CF_TICK_X0'])
+    expect(shelf_value(m) == 11 and turn_timer in m.calls and not any(c[0].startswith('widget_') for c in m.calls),
+           f'a move sets nothing: it arms the turn ({m.calls})')
+    scrub(m, 'move', x5)
+    expect(shelf_value(m) == 11 and not any(c[0] == 'timer_add' or c[0].startswith('widget_') for c in m.calls), 'more moves in the same turn: the one timer, still nothing set')
+    fired(m, 'on_scrub_turn')
+    expect(shelf_value(m) == 5 and ('widget_set_text_utf8', m.widgets['cf_count'], '6 of 12') in m.calls, 'the turn puts the shelf under the last move')
+    # album 5 of 12 falls between two ticks: the swell is on the nearest one, mirrored about it (height and colour), the needle on the exact place
+    f = paint(m)
+    ticks = [r for r in f if r[3] == O['CF_TICK_W'] and r[4] != O['CF_NEEDLE_H']]
+    pitch = (O['CF_TICK_X1'] - O['CF_TICK_X0']) // (O['CF_TICKS'] - 1)
+    x0 = O['CF_TICK_X0'] + 5 * (O['CF_TICK_X1'] - O['CF_TICK_X0']) // 11
+    pk = (x0 - O['CF_TICK_X0'] + pitch // 2) // pitch
+    side = [(ticks[pk - k][0], ticks[pk - k][4], ticks[pk + k][0], ticks[pk + k][4]) for k in range(1, min(pk, len(ticks) - 1 - pk) + 1)]
+    expect(len(ticks) == O['CF_TICKS'] and ticks[pk][4] == max(r[4] for r in ticks) and all(a == c and b == d for a, b, c, d in side) and (x0 - O['CF_TICK_X0']) % pitch,
+           f'dragged between ticks: the swell mirrored about the nearest tick ({side[:4]})')
+    expect([r[1] for r in f if r[4] == O['CF_NEEDLE_H']] == [x0 - 1], 'the needle stays on the exact place, centred like a tick')
+    needle_rgb = lambda f: [struct.pack('<I', r[0])[:3] for r in f if r[4] == O['CF_NEEDLE_H']]
+    expect(needle_rgb(f) == [b'\xff\xff\xff'], 'Neutral: the needle is the ink (white on black)')
+    ma = shelf(**{'/mnt/data/m1plus/appearance-accent': b'4\n'})   # Teal
+    scrub(ma, 'down', x0); fa = paint(ma)
+    ta = [r for r in fa if r[4] != O['CF_NEEDLE_H']]
+    peak_a = O['CF_DRAG_A'] + O['CF_DRAG_DA']
+    expect(needle_rgb(fa) == [b'\xff\xff\xff'] and struct.pack('<I', ta[pk][0])[:3] == bytes(c * peak_a // 255 for c in (0x40, 0xc8, 0xe0))
+           and ta[0][0] == ticks[0][0] and ta[-1][0] == ticks[-1][0] and [r[4] for r in ta] == [r[4] for r in ticks],
+           f'an accent: the dragged swell turns to the accent (the peak tick is it), the far ticks keep their greys, the needle stays white ({hex(ta[pk][0])})')
+    scrub(ma, 'up', x0); fr = paint(ma)
+    expect(len(fr) == O['CF_TICKS'] and all(len(set(struct.pack('<I', r[0])[:3])) == 1 for r in fr), 'an accent at rest: the ticks stay grey')
+    # the covers wait while the shelf moves under the finger: a decode tick comes back until the shelf has stayed on one album CF_SCRUB_SETTLE_MS, then decodes
+    settle, decoded = O['CF_SCRUB_SETTLE_MS'], lambda c: any(k[0] == 'widget_load_image' for k in c)
+    c = fired(m, 'on_load')
+    expect(('timer_add', PSYMS['on_load'], settle) in c and not decoded(c), f'the shelf just moved: the decode tick waits ({c})')
+    m.clock += settle - 20; c = fired(m, 'on_load')
+    expect(('timer_add', PSYMS['on_load'], 20) in c and not decoded(c), f'still moving lately: it waits the rest ({c})')
+    m.clock += 20; c = fired(m, 'on_load')
+    expect(decoded(c) and not any(k[0] == 'timer_add' and k[2] > 1 for k in c), f'the shelf at rest under the finger: the covers decode ({c})')
+    m.timer_fail = True
+    scrub(m, 'move', O['CF_TICK_X0'] + 3 * (O['CF_TICK_X1'] - O['CF_TICK_X0']) // 11)
+    expect(shelf_value(m) == 3, 'a refused timer: the move is applied as it comes')
+    m.timer_fail = False
+    scrub(m, 'move', -40); fired(m, 'on_scrub_turn')
+    expect(shelf_value(m) == 0, 'past the left end: the first album')
+    # the release keeps the album on screen: a lifting finger's point slides, so neither its own place nor a move still waiting is applied
+    scrub(m, 'move', x5)
+    scrub(m, 'up', O['CF_TICK_X0'] + 2 * (O['CF_TICK_X1'] - O['CF_TICK_X0']) // 11)
+    expect(shelf_value(m) == 0 and ('timer_remove', 0x777) in m.calls, f'the release leaves the shelf where it shows and stops the waiting turn ({shelf_value(m)})')
+    expect(vis(m, 'cf_bubble')[0] == 0 and vis(m, 'cf_count')[0] == 0 and any(c[0] == 'widget_ungrab' for c in m.calls), 'the release hides the bubble and the counter')
+    at = shelf_value(m); fired(m, 'on_scrub_turn')
+    expect(shelf_value(m) == at, 'a turn after the release does nothing')
+    expect(len(paint(m)) == O['CF_TICKS'], 'at rest again')
+    scrub(m, 'down', O['CF_TICK_X1']); scrub(m, 'move', x5); fired(m, 'on_scrub_turn'); scrub(m, 'abort', O['CF_TICK_X0'])
+    expect(shelf_value(m) == 5 and vis(m, 'cf_bubble')[0] == 0, f'an abort leaves the shelf where it was and hides the bubble ({shelf_value(m)})')
+    # the scrubber's lower half is in stock's swipe-up-to-Home zone (screen y 450 and below): stock's window-manager handler, which runs before the scrubber's, has stored the
+    # press's y, and with that 450 or more it stops every move before the page sees one. The press the scrubber takes clears it (the moves come, the release is no Home swipe).
+    BEFORE_Y = pod.DATA['BEFORE_PRESS_Y'][0]
+    m.setword(BEFORE_Y, 460); scrub(m, 'down', x5)
+    expect(BEFORE_Y == 0xa05a28 and pod.DATA['BEFORE_PRESS_Y'][1] == 'beforechild_pressdown_y' and m.word(BEFORE_Y) == 0,
+           f'a press on the scrubber clears stock\'s bottom-zone press ({m.word(BEFORE_Y)})')
+    scrub(m, 'up', x5)
+    scrub(m, 'down', O['CF_TICK_X0']); scrub(m, 'up', O['CF_TICK_X0'])
+    # the playing album's dot
+    m.play([m.showlist[7]], 0)
+    scrub(m, 'down', O['CF_TICK_X0'])
+    f = paint(m)
+    expect(len(f) == O['CF_TICKS'] + 3, 'with album 7 playing: the dot (two bars) while dragged')
+    scrub(m, 'up', O['CF_TICK_X0'])
+
+    # the card: Search Albums, Playing Album, the sorts on the shared file
+    m.click('btn_more')
+    expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_item6') == (1, 1) and vis(m, 'vs_item7') == (1, 1) and vis(m, 'vs_item4')[0] == 0 and vis(m, 'vs_item5')[0] == 0,
+           'the card: Search and Playing Album, no view rows')
+    m.click('vs_item7')
+    expect(shelf_value(m) == 7 and vis(m, 'vs_card')[0] == 0, 'Playing Album: the shelf jumps to the playing album, the card closes')
+    m.play_pos = -1
+    m.calls = []; m.click('btn_more'); m.click('vs_item7')
+    expect(shelf_value(m) == 7 and [c[1] for c in m.calls if c[0] == 'toast'] == ['Not Playing'], 'nothing playing: a toast, the shelf stays')
+    m.calls = []; m.click('btn_more'); m.click('vs_item1')
+    # the Artist order (numbers in names compare as numbers): Album 7 stays the eighth; the shelf is reordered (album 0 is Artist 0's again)
+    expect(m.fs.get(SORT_FILE) == b'1\n' and shelf_value(m) == 7 and shown_album(m) == 'Album 7', f'a sort row saves the shared order and keeps the centre album ({m.fs.get(SORT_FILE)}, {shelf_value(m)}, {shown_album(m)})')
+    m.click('btn_more')
+    expect(ticks_on(m) == [0, 1, 0, 0], 'the tick follows')
+    m.click('vs_scrim')
+    expect(vis(m, 'vs_card')[0] == 0, 'the scrim closes the card')
+    m.click('vs_item1')
+    expect(vis(m, 'vs_card')[0] == 0, 'a row with the card closed does nothing')
+    m.click('btn_more'); m.click('vs_item1')
+    expect(m.fs.get(SORT_FILE) != b'1\n' and shelf_value(m) == 4 and shown_album(m) == 'Album 7', f'the ticked row reverses the order (Z-A), on the same album ({shelf_value(m)})')
+    scrub(m, 'down', O['CF_TICK_X1'])
+    expect(('widget_set_text_utf8', m.widgets['cf_bubble_letter'], 'A') in m.calls and shown_album(m) == 'Album 0', 'Artist order Z-A: the last album, its artist\'s initial')
+    scrub(m, 'up', O['CF_TICK_X1'])
+    m.click('btn_more'); m.click('vs_item2')
+    m.play([m.showlist[7]], 0)
+    m.calls = []; scrub(m, 'down', O['CF_TICK_X1'])
+    expect(vis(m, 'cf_bubble')[0] == 0 and vis(m, 'cf_count') == (1, 1) and len(paint(m)) == O['CF_TICKS'] + 1,
+           'Recently Added: no bubble and no playing-album dot, the counter and needle only')
+    scrub(m, 'up', O['CF_TICK_X1'])
+    # Back closes an open card first
+    m.click('btn_more'); m.calls = []
+    m.click('btn_return')
+    expect(vis(m, 'vs_card')[0] == 0 and 'navigator_back' not in m.names(), 'Back with the card open closes it, the page stays')
+    # volume keys and the covers' drag wait for an open card / a finger on the ticks (the card's scrim takes touches itself)
+    m.click('btn_more')
+    m.fs[VFILE] = b'1\n'; at = shelf_value(m)
+    expect(key(m, 'down', DOWN) == O['RET_OK'] and shelf_value(m) == at, 'a volume key with the card open is stock\'s')
+    m.click('vs_scrim')
+
+    # small libraries, an asset without the extras, an artist's page
+    m = shelf(albums=O['CF_SCRUB_MIN'] - 1)
+    expect(vis(m, 'cf_scrub')[0] == 0 and vis(m, 'btn_more') == (1, 1), f'under {O["CF_SCRUB_MIN"]} albums: no scrubber, the card stays')
+    m.setword(pod.DATA['BEFORE_PRESS_Y'][0], 460); m.touch('down', 100, 20, fn='on_scrub')
+    expect(m.word(pod.DATA['BEFORE_PRESS_Y'][0]) == 460, 'no scrubber: a press there is not taken, stock\'s bottom-zone press stays (the Home swipe works)')
+    m = shelf(extras=False)
+    expect(shelf_value(m) == 0 and m.props.get((m.widgets['btn_backtoplayer'], 'style:normal:icon')) != 'ah_nav_play', 'an asset without them: the page works as before')
+    # Settings > Library > Cover Flow > Slider: on unless its file says 0; the page reads it when it shows its covers
+    BAR_FILE = '/mnt/data/m1plus/coverflow-slider'
+    expect(cdefs.defines(os.path.join(ROOT, 'patch', 'home.h'), strings=True)['CFBAR_FILE'] == BAR_FILE, 'the Slider file')
+    m = shelf(**{BAR_FILE: b'0\n'})
+    expect(vis(m, 'cf_scrub')[0] == 0 and vis(m, 'btn_more') == (1, 1), 'Slider off: no scrubber, the card stays')
+    m.setword(pod.DATA['BEFORE_PRESS_Y'][0], 460); m.touch('down', O['CF_TICK_X1'], 20, fn='on_scrub')
+    expect(shelf_value(m) == 0 and m.word(pod.DATA['BEFORE_PRESS_Y'][0]) == 460 and not any(c[0] == 'widget_grab' for c in m.calls), 'off: a press where the ticks were does nothing')
+    for data in (b'1\n', b'', b'x'):
+        expect(vis(shelf(**{BAR_FILE: data}), 'cf_scrub') == (1, 1), f'setting {data!r}: on')
+    expect(m.call(PSYMS['coverflow_bar'], count=2000000) == 0 and m.call(PSYMS['coverflow_bar_toggle'], count=2000000) == 1 and m.fs.get(BAR_FILE) == b'1\n'
+           and m.call(PSYMS['coverflow_bar_toggle'], count=2000000) == 0 and m.fs.get(BAR_FILE) == b'0\n', f'the switch reads and flips the file ({m.fs.get(BAR_FILE)})')
+    m = shelf(albums=12); m.fs.pop(BAR_FILE, None)
+    expect(m.call(PSYMS['coverflow_bar'], count=2000000) == 1, 'no file: on (the default)')
+
+    # Start At: Playing Album (the default), Last Position, First Album
+    def key_of(i): return fnv(fnv(O['FNV_SEED'], f'Artist {i}'), f'Album {i}') or 1
+    for data, want in ((None, 4), (b'0\n', 4), (b'1\n', 8), (b'2\n', 0), (b'x', 4)):
+        m = cover_machine(albums=12)
+        m.play([m.showlist[4]], 0)
+        m.fs[POS_FILE] = b'%08x\n' % key_of(8)
+        if data is not None: m.fs[CFSTART_FILE] = data
+        m.call(PSYMS['coverflow_open'], count=8000000)
+        expect(shelf_value(m) == want, f'Start At {data!r}: opens on album {want} ({shelf_value(m)})')
+    m = cover_machine(albums=12); m.fs[CFSTART_FILE] = b'0\n'; m.fs[POS_FILE] = b'%08x\n' % key_of(8)
+    m.call(PSYMS['coverflow_open'], count=8000000)
+    expect(shelf_value(m) == 8, 'Playing Album with nothing playing: the last position')
+    expect(m.call(PSYMS['coverflow_start_set'], a0=2, count=2000000) == 2 and m.fs.get(CFSTART_FILE) == b'2\n' and m.call(PSYMS['coverflow_start'], count=2000000) == 2,
+           'the picker saves the mode')
+
+
+def ticks_on(m): return [vis(m, f'vs_tick{i}')[0] for i in range(4)]
+
+
+SECTIONS = [page_tests, volkeys_tests, keyroute_tests, menu_tests, landscape_scrub_tests]   # tools/check.py runs each as its own task

@@ -68,6 +68,13 @@ def page_tests(ctx):
     expect(('timer_remove', 0x777) in m.calls and ('vu_lamp_close',) in m.calls, 'background stops the timer and releases the lamp')
     m.calls = []; m.call(PSYMS['sp_foreground'], a0=m.window, a1=0, count=4000000)
     expect(any(c[0] == 'timer_add' for c in m.calls) and ('vu_lamp_open',) in m.calls, 'foreground restarts the timer and lamp')
+    m.call(PSYMS['signalpath_on_dark'], count=4000000)
+    m.calls = []; m.call(PSYMS['sp_background'], a0=m.window, a1=0, count=4000000)
+    m.call(PSYMS['sp_tick'], a0=0, count=4000000)
+    expect(m.borrowed and ('vu_lamp_tick',) in m.calls and not any(c[0] == 'widget_move' for c in m.calls), 'locking while Signal Path is visible keeps the lamp alive without painting')
+    m.call(PSYMS['signalpath_on_wake'], count=4000000)
+    expect(not m.borrowed, 'waking while still covered releases the lamp until the page returns')
+    m.call(PSYMS['sp_foreground'], a0=m.window, a1=0, count=4000000)
     down = m.alloc(0x30); up = m.alloc(0x30)
     for e, kind in ((down, O['EVT_POINTER_DOWN']), (up, O['EVT_POINTER_UP'])):
         m.u.mem_write(e, bytes(0x30)); m.setword(e, kind); m.setword(e + O['PE_X'], 20); m.setword(e + O['PE_Y'], 20)

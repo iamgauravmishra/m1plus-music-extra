@@ -418,6 +418,7 @@ class VUM(Machine):
         self.mock_ms = 1000
         self.mono_us = 5000000000
         self.vufile, self.vh, self.feed, self.log = None, {}, None, []
+        self.mark_fail = False   # True: VU_FILE cannot be created (fopen "wb" answers NULL)
         self.pin = -14.0   # the reference every call of the page's look is made at (dBFS rms at 0 VU; None: the page's automatic level runs)
         self.view = self.widgets['vu_view']
         win = self.alloc(0x80)
@@ -463,9 +464,10 @@ class VUM(Machine):
             else: self.setword(a1, self.mono_us // 1000000); self.setword(a1 + 4, self.mono_us % 1000000 * 1000); ret = 0
         elif name == 'fopen' and self.read_cstr(a0) == VU:
             mode = self.read_cstr(a1); self.calls.append(('fopen', VU, mode)); self.log.append(('fopen', mode))
-            if 'w' in mode: self.vufile = bytearray()
+            made = 'w' not in mode or not self.mark_fail
+            if 'w' in mode and made: self.vufile = bytearray()
             ret = 0
-            if self.vufile is not None: ret = self.alloc(4); self.vh[ret] = 0
+            if made and self.vufile is not None: ret = self.alloc(4); self.vh[ret] = 0
         elif name in ('fread', 'fwrite', 'fclose', 'fseek') and (a0 if name in ('fclose', 'fseek') else a3) in self.vh:
             h = a0 if name in ('fclose', 'fseek') else a3
             if name == 'fread':
@@ -1141,6 +1143,12 @@ def life_tests(ctx):
     expect(handoff.call(PSYMS['vu_lamp_open'], count=4000000) == 1 and handoff.open() == 0, 'the VU page takes the meter even before Signal Path is backgrounded')
     handoff.call(PSYMS['vu_lamp_close'], count=4000000)
     expect(handoff.vufile is not None, 'a late Signal Path release does not tear down the VU page mark')
+    locked = opened(); locked.signal(0.2)
+    locked.call(PSYMS['vupage_on_dark'], count=4000000)
+    locked.fire(EVT_BG, WIN); locked.screen(False); locked.tick(250)
+    expect(locked.vufile is not None and not locked.rects, 'locking over the VU page keeps its level mark without painting')
+    locked.call(PSYMS['vupage_on_wake'], count=4000000)
+    expect(locked.vufile is None, 'waking while still covered releases the VU mark')
     m = opened(); m.signal(0.1995)
     m.calls = []; m.call(PSYMS['vp_first'], a0=0, count=400000000)
     expect(('timer_add', PSYMS['vp_tick'], O['VU_TICK_MS']) in m.calls, 'playing: the tick at VU_TICK_MS (33 ms)')
@@ -1166,7 +1174,7 @@ def life_tests(ctx):
     m2.calls = []; m2.call(PSYMS['vp_tick'], a0=0, count=100000)
     expect(not any(c[0] in ('widget_invalidate_force', 'timer_modify') for c in m2.calls), 'a stray tick in the background draws nothing')
     m2.screen(False); m2.calls = []; m2.fire(EVT_FG, WIN); m2.first()
-    expect(('timer_add', PSYMS['vp_first'], 1000) in m2.calls and not m2.rects, 'the first look with the screen off waits for the light')
+    expect(('timer_add', PSYMS['vp_first'], O['VU_LED_DARK_MS']) in m2.calls and not m2.rects, 'the first look in the dark keeps the lamp moving without drawing')
     m2.screen(True)
     fn, cx = m2.bound[(WIN, EVT_DESTROY)]
     m2.calls = []; m2.call(fn, a0=cx, a1=0)
@@ -1177,6 +1185,38 @@ def life_tests(ctx):
     m3 = opened(); m3.fs['/mnt/data/m1plus/scrobbling'] = b'1\n'
     m3.screen(False); m3.calls = []; m3.tick(1000)
     expect(('open', '/mnt/data/m1plus/scrobbling', 0) in m3.calls and not m3.rects, 'screen off: the tick still polls scrobbling and draws nothing')
+    # With VU Light disabled, the upstream screen-off optimization removes the mark.
+    m = machine(); m.fs['/mnt/data/m1plus/led-dynamic-options'] = b'100\n'
+    expect(m.open() == 0, 'the VU page opens with VU Light disabled'); m.first()
+    expect(m.vufile is not None, 'open and lit: the mark exists')
+    m.screen(False); m.tick(1000)
+    expect(m.vufile is None, 'a dark tick: the mark is gone (the player stops measuring)')
+    m.tick(1000)
+    expect(m.vufile is None, 'dark again: still none')
+    m.screen(True); m.tick(1000)
+    expect(m.vufile is not None and bytes(m.vufile[:8]) == bytes(MAGIC), 'the first lit tick: the mark is back')
+    m.screen(False); m.tick(1000); m.mark_fail = True; m.screen(True); m.calls = []; m.tick(1000)
+    expect(m.vufile is None and ('fopen', VU, 'wb') in m.calls, 'a mark that cannot be made: none')
+    m.mark_fail = False; m.tick(1000)
+    expect(m.vufile is not None and bytes(m.vufile[:8]) == bytes(MAGIC), 'the next lit tick tries again: the mark is there')
+    fn, cx = m.bound[(WIN, EVT_BG)]
+    m.call(fn, a0=cx, a1=0)
+    expect(m.vufile is None, 'covered by another window (the lock screen as the screen goes dark): the mark is gone')
+    m.screen(False)
+    fn, cx = m.bound[(WIN, EVT_FG)]
+    m.call(fn, a0=cx, a1=0)
+    expect(m.vufile is None, 'back in front in the dark: still none')
+    m.call(m.bound[(WIN, EVT_BG)][0], a0=cx, a1=0); m.screen(True); m.call(fn, a0=cx, a1=0)
+    expect(m.vufile is not None and bytes(m.vufile[:8]) == bytes(MAGIC), 'back in front and lit: the mark is back')
+    fn, cx = m.bound[(WIN, EVT_DESTROY)]
+    m.call(fn, a0=cx, a1=0)
+    expect(m.vufile is None, 'destroy: the mark is gone')
+    m = machine(); m.fs['/mnt/data/m1plus/led-dynamic-options'] = b'100\n'; m.screen(False)
+    expect(m.open() == 0 and m.vufile is None, 'opened with the screen off: no mark')
+    m.first()
+    expect(m.vufile is None, 'the first look in the dark: still none')
+    m.screen(True); m.first()
+    expect(m.vufile is not None, 'the first look once lit: the mark')
     # the paint blits the frame 1:1
     m = opened()
     expect(m.paint() != [], 'the paint blits the frame')

@@ -19,12 +19,13 @@
  *             decodes, and neither does the loader while the scroll_view drags or flings.
  *   modes     the card's Grid / List rows switch the grid and the list (LIST_ROW_H rows, 52 px mosaics, patch/grid.c grid_list_paint) in place;
  *             the choice is saved in PLAYLISTS_FILE.
- *   order     the card's Name row (A-Z, Z-A when ticked again, PLAYLISTS_SORT_FILE): pl.ord is the stock row at each display position, the stock list is never reordered.
+ *   order     the card's Title, Date Added, Last Played and Updated rows (the ticked row again reverses, PLAYLISTS_SORT_FILE; the times are patch/plmeta.c's): pl.ord is the stock row at each
+ *             display position, the stock list is never reordered.
  *   touch     a tap on a cell or row opens the playlist in our Songs page (patch/songs.c, class 0xff13), or the stock songs page (allmusic_page) as the stock
  *             Playlists page does when ours does not open.
  *   menu      the "..." button opens the shared view-sort card (patch/viewsort.c): New Playlist, Import, Export (the stock code), Delete Playlists (select mode on this
  *             page: marks, a bar with the Delete pill, the stock delete handler's sequence on the stock selection vector; the stock Playlists page only where the page
- *             cannot), then Grid / List, then Name. No hook.
+ *             cannot), then Grid / List, then Title, Date Added, Last Played, Updated. No hook.
  */
 #include "selmode.h"
 #include "offsets.inc"
@@ -47,6 +48,7 @@
 #include "entries.h"
 #include "rowmenu.h"
 #include "pins.h"
+#include "plmeta.h"
 
 #define CELL_H GRID_CELL_H
 #define PITCH GRID_PITCH
@@ -74,6 +76,7 @@ typedef struct {
     unsigned key[4]; /* the first distinct albums of the playlist that have a cache file */
     int nk, songs;
     int scanned; /* 0 not read, 1 read, PL_SCAN_MISS read and an album had a key but no cache file (its file may appear: read again when the page returns) */
+    int has; /* the picker: how many of the songs being added the playlist (row 1: Favourites) holds, by its scan (picker_in); 0 before it */
 } info_t;
 #define PL_SCAN_MISS 2
 
@@ -96,13 +99,15 @@ static struct {
     int down;
     m1_tap_t tap;
     rowmenu_t
-        rm; /* the long press sheet (Play, Shuffle, Pin Playlist / Unpin Playlist; the library's page only: rm.on) */
-    void *rm_label, *rm_icon; /* its third row's label and glyph */
+        rm; /* the long press sheet (Play, Shuffle | Pin / Unpin Playlist, Add to Playlist | Play Next, Play After; the library's page only: rm.on) */
     int menu; /* a card is open: 0 none, 1 the "..." card (views, order), 2 the list-plus button's (the four actions) */
     unsigned more_timer;
     vs_t vs; /* the "..." card (patch/viewsort.c) */
     unsigned *ord; /* the stock playlist at each display position (after the picker's rows), NULL = the stock order */
-    int rev; /* the name order is Z-A */
+    int sort,
+        rev; /* the order: 0 Title, 1 Date Added, 2 Last Played, 3 Updated (PLAYLISTS_SORT_FILE); rev = the other direction (Z-A, Oldest First) */
+    unsigned msig
+        [3]; /* PLAYLISTS_META_FILE's state (pl_metasig) when the playlists were last read: a date order sorts again when it moved */
     void *fade; /* the navbar's fade (img_nb_fade, optional): shown only while the list is scrolled */
     void *big; /* pl_title, the large title: the first thing in the content (optional) */
     int title_on; /* the navbar's small title (pl.title) is shown: the large one has scrolled away, or select mode, or the scroll events are missing */
@@ -153,6 +158,9 @@ static struct {
     unsigned timer;
     void *stash;
     void *star; /* the Favourites row's glyph: a 24 px white star, alpha bitmap */
+    void *
+        tick; /* the mark of a row that holds every song being added: the Add Songs page's grey tick (sg_pdone), RM_DOTS_PX */
+    char name[0x100]; /* the playlist id belongs to while the add waits on its timer (pl_pick_later) */
 } pick __attribute__((section(".scratch")));
 
 /* A playlist just made on the Playlists page (not the picker): its page opens once the keyboard has gone (pl_new_later). */
@@ -162,6 +170,10 @@ static struct {
     char name[0x100];
 } pl_new __attribute__((section(".scratch")));
 static int pl_v(void) { return pick.on ? 2 : 0; } /* the rows before the playlists: New playlist, Favourites */
+/* The picker's row i (Favourites or a playlist) holds every song being added (its scan said so): the tick, and a tap adds nothing. */
+static int pl_full(int i) {
+    return pick.on && i > 0 && pl.info[i].has > 0 && (unsigned)pl.info[i].has == picker_count();
+}
 /* The stock playlist (index in the copy of the stock list) shown at display position k, after the picker's rows. */
 static unsigned pl_slot(unsigned k) { return pl.ord ? pl.ord[k] : k; }
 static void *pl_rec(int i) { return deque_at(pl.pls, pl_slot((unsigned)(i - pl_v()))); }
@@ -209,6 +221,8 @@ static void pl_texts(tile_t *t, int a) {
     info_t *in = &pl.info[a];
     char sub[48];
     sub[0] = 0;
+    t->markw = pl_full(a) ? rowmenu_text_end(RM_MORE_RIGHT, 0) - LIST_TEXT_X
+                          : 0; /* (the tick's room: the callers clear fit) */
     if (a < pl_v()) {
         grid_set(t, TR(a ? "Favorites" : "playlist_create"), sub, 0);
         return;
@@ -247,15 +261,32 @@ static void pl_loading(tile_t *t, int a) {
     if (pl.view) ls_cover_poll(&pl.cp, pl.win, pl_cp_ask, pl_cp_spin, pl_cp_giveup);
 }
 
+/* Playlist a's chosen cover (patch/plcover.h; a local playlist only: a source's never looks): its sig, 0 for none, c filled. The picker's rows have none. */
+static unsigned pl_cover(int a, plc_t *c) {
+    if (pl.src || a < pl_v() || !pl.pls || a >= (int)pl.count) return 0;
+    return plc_get(pl_id(a), cc_str(pl_rec(a), REC_TITLE), c) ? c->sig : 0;
+}
+
+/* The tile's cover: the chosen cover of its playlist when it has one, else the next step of its mosaic. */
+static void pl_art(tile_t *t, int a) {
+    plc_t c;
+    if (t->cov && pl_cover(a, &c))
+        grid_plc(&pl.g, t, &c), t->cov = c.sig;
+    else
+        grid_mosaic(&pl.g, t, pl.tmp);
+}
+
 /* The tile's texts and mosaic keys from the playlist's scan (the count shows once the playlist has been read). */
 static void pl_prep(tile_t *t, int a) {
     info_t *in = &pl.info[a];
+    plc_t c;
     grid_free_art(t);
     t->fit = 0, t->art = 0, t->qi = 0;
     t->mid = a < pl_v();
     t->nq = in->nk > 1 && !pl.tmp ? 1 : in->nk;
     memcpy(t->qkey, in->key, sizeof t->qkey);
-    if (in->scanned && !in->nk) t->art = 2; /* no album with a cover: the placeholder */
+    t->cov = pl_cover(a, &c);
+    if (in->scanned && !in->nk && !t->cov) t->art = 2; /* no album with a cover: the placeholder */
     pl_texts(t, a);
     pl_loading(t, a);
 }
@@ -379,10 +410,20 @@ static int pl_on_paint(void *ctx, void *e) {
                         pl.select ? SG_SEL_COL : 0, !pl.select && !pl_v(), pl_tile_of, (void *)0);
         if (pl_v() && r0 == 0) pl_plus(canvas, LIST_ART_Y - co);
         if (pl_v() && r0 <= 1 && r1 >= 1) pl_star(canvas, LIST_ROW_H + LIST_ART_Y - co);
+        for (a = r0; pick.tick && a <= r1; ++a) /* the picker's tick where the "..." would be */
+            if (pl_full(a))
+                rowmenu_paint_bmp(canvas, pick.tick, RM_MORE_RIGHT, 0, a * LIST_ROW_H - co, LIST_ROW_H, GRID_VIEW_H);
     } else if (r1 >= r0) {
         last = (r1 + 1) * GRID_COLS;
         if (last > (int)pl.count) last = (int)pl.count;
         grid_paint(canvas, &pl.g, r0 * GRID_COLS, last, GRID_ROW_GAP - co, GRID_VIEW_H, pl_tile_of, (void *)0);
+        /* the names on the covers: the tiles are a ring keyed by the playlist (grid_find), not tiles[a] */
+        for (a = r0 * GRID_COLS; a < last && !pl.src && pl.pls; ++a) {
+            grid_tile_t *t = a >= pl_v() ? grid_find(&pl.g, a) : (grid_tile_t *)0;
+            if (t)
+                grid_plc_name(canvas, &pl.g, t, cc_str(pl_rec(a), REC_TITLE), grid_cell_x(a),
+                              grid_cell_y(a, GRID_ROW_GAP - co), GRID_VIEW_H);
+        }
         for (a = r0 * GRID_COLS; pl.select && pl.sel.mark[0] && a < last; ++a)
             pl_mark(canvas, a, grid_cell_x(a) + GRID_COVER - SG_MARK - 6,
                     grid_cell_y(a, GRID_ROW_GAP - co) + GRID_COVER - SG_MARK - 6);
@@ -418,9 +459,11 @@ static void pl_scan_src(info_t *in, void *rec) {
 
 static void pl_scan(int i) {
     info_t *in = &pl.info[i];
-    int n, miss;
+    int n, miss, got;
     void *list;
-    if (i < pl_v()) { /* the picker's New playlist and Favourites rows have nothing to read */
+    if (i <
+        pl_v()) { /* the picker's New playlist row has nothing to read; Favourites only what it holds of the songs being added */
+        if (i == 1) in->has = picker_in_fav();
         in->scanned = 1;
         return;
     }
@@ -433,10 +476,11 @@ static void pl_scan(int i) {
         return;
     }
     *(int *)(CLASSINFO + 4) = pl_id(i);
-    loadLocalClassList(CLASS_PLAYLIST_SONGS);
+    got = loadLocalClassList(CLASS_PLAYLIST_SONGS);
     list = *(void **)PDEQ_SHOWLIST;
     n = list ? (int)deque_size(list) : 0;
     in->songs = n;
+    in->has = pick.on && got > 0 ? picker_in(list) : 0;
     in->nk = grid_mosaic_keys(list, pl.albums, in->key,
                               &miss); /* patch/grid.c: shared with the Songs page's playlist header */
     in->scanned = miss ? PL_SCAN_MISS : 1;
@@ -472,7 +516,8 @@ static void pl_kick(void) {
 /* The tile's finished picture is made of the albums the scan found, in the same order: pl_prep would compose it again unchanged. */
 static int pl_same_art(const tile_t *t, const info_t *in) {
     int i;
-    if (t->art != 1 || t->nq != (in->nk > 1 && !pl.tmp ? 1 : in->nk)) return 0;
+    plc_t c;
+    if (t->art != 1 || t->nq != (in->nk > 1 && !pl.tmp ? 1 : in->nk) || t->cov != pl_cover(t->album - 1, &c)) return 0;
     for (i = 0; i < t->nq; ++i)
         if (t->qkey[i] != in->key[i]) return 0;
     return 1;
@@ -502,7 +547,7 @@ static int pl_on_load(const void *unused) {
                 pl_prep(t, a);
             pl_loading(t, a);
         } else if (!t->art)
-            grid_mosaic(&pl.g, t, pl.tmp);
+            pl_art(t, a);
         if (top < GRID_VIEW_H && top + pl_height() > 0) pl_redraw();
     }
     pl_kick();
@@ -550,6 +595,16 @@ static int pl_dbsig(unsigned sig[PL_SIG]) {
     return 1;
 }
 
+/* PLAYLISTS_META_FILE's state, as pl_dbsig takes a file's: all ones when there is none. A date order that moved (a playlist was played, a song added) sorts again. */
+static void pl_metasig(unsigned sig[3]) {
+    unsigned st[40];
+    memset(st, 0, sizeof st);
+    if (__xstat(3, PLAYLISTS_META_FILE, st) != 0)
+        sig[0] = sig[1] = sig[2] = 0xffffffffu;
+    else
+        sig[0] = st[0x40 / 4], sig[1] = st[0x44 / 4], sig[2] = st[0x30 / 4];
+}
+
 static int pl_same_str(const char *a, const char *b) {
     while (*a && *a == *b) ++a, ++b;
     return *a == *b;
@@ -573,35 +628,125 @@ static int pl_same_list(void *old, unsigned oldn, void *fresh, unsigned n) {
     return 1;
 }
 
-/* The name order (the card's Name row): pl.ord[k] = the stock playlist shown at position k. Names compare as the Artist order does (cc_name_keys / cc_key_cmp: digit runs by value, ASCII case
- * folded, a CJK name by its pinyin initials; ties keep the stock order); Z-A is the whole order reversed. The stock list is never reordered. No memory: NULL (the stock order). */
+/* The order (the card's rows): pl.ord[k] = the stock playlist shown at position k. Title compares names as the Artist order does (cc_name_keys / cc_key_cmp: digit runs by value, ASCII case
+ * folded, a CJK name by its pinyin initials; ties keep the stock order); Z-A is the whole order reversed. A date order puts the newest first (Oldest First reversed) by the time patch/plmeta.c keeps
+ * for the playlist (stock id and name); ties go by Title A-Z. A playlist with no such time: Last Played puts it after all the others in both directions; Date Added and Updated rank it by a key of the
+ * stock table (pl_keys) below every stamped playlist, so Oldest First is the exact reverse of Newest First. A source's playlists are Title only.
+ * The stock list is never reordered. No memory: NULL (the stock order). */
 static const char **pl_key __attribute__((section(".scratch")));
+static unsigned *pl_when
+    __attribute__((section(".scratch"))); /* the time of each stock playlist for the date order, 0 = none */
+static unsigned *pl_fb __attribute__((
+    section(".scratch"))); /* its key from the stock table when it has no time (Date Added, Updated); NULL: none read */
+static unsigned *pl_kmin __attribute__((section(
+    ".scratch"))); /* pl_keys' answer by playlist id: the lowest and the highest row id of its songs, 0 = none (an empty playlist) */
+static unsigned *pl_kmax __attribute__((section(".scratch")));
+static unsigned char pl_unplayed
+    __attribute__((section(".scratch"))); /* the last pl_sort was Last Played and no playlist had been played */
+
+static int pl_sort_now(void) { return pl.src ? 0 : pl.sort; }
+static int pl_rev_now(void) { return pl.src && pl.sort ? 0 : pl.rev; }
 
 static int pl_cmp(unsigned a, unsigned b) {
-    int d = cc_key_cmp(pl_key[a], pl_key[b]);
+    int d, rev = pl_rev_now() != 0;
+    if (pl_when) {
+        unsigned ta = pl_when[a], tb = pl_when[b];
+        if (pl_fb && (!ta || !tb)) {
+            if (ta || tb) return (ta != 0) != rev ? -1 : 1; /* a stamp is newer than a key */
+            if (pl_fb[a] != pl_fb[b]) return (pl_fb[a] > pl_fb[b]) != rev ? -1 : 1;
+        } else if (ta != tb) {
+            if (!ta || !tb) return ta ? -1 : 1;
+            return (ta > tb) != rev ? -1 : 1;
+        }
+    }
+    d = cc_key_cmp(pl_key[a], pl_key[b]);
     return d ? d : a < b ? -1 : a > b;
 }
 
 static const char *pl_ntext(const void *ctx, unsigned i) { return cc_str(deque_at((void *)ctx, i), REC_TITLE); }
 
+/* One row of pl_keys' query: cd_num, min(id), max(id) as text. A row of another shape, or an id out of range, is skipped. */
+static unsigned pl_num(const char *s) {
+    unsigned v = 0;
+    if (!s || !*s) return ~0u;
+    for (; *s; ++s) {
+        if (*s < '0' || *s > '9' || v > 0x0ccccccc) return ~0u;
+        v = v * 10 + (unsigned)(*s - '0');
+    }
+    return v;
+}
+static int pl_key_row(void *arg, int n, char **v, char **names) {
+    unsigned id, lo, hi;
+    (void)arg, (void)names;
+    if (n != 3 || !pl_kmin || !pl_kmax) return 0;
+    id = pl_num(v[0]), lo = pl_num(v[1]), hi = pl_num(v[2]);
+    if (id <= PL_MAX && lo != ~0u && hi != ~0u) pl_kmin[id] = lo, pl_kmax[id] = hi;
+    return 0;
+}
+
+/* The lowest and the highest row id of every playlist's songs, in ONE read-only statement through the hooked toolsQueryDbTable (our row callback, no argument; it clears *tools_pdeq_directory and
+ * touches no list; the Library filter passes a statement that does not read songtable). Rows of a playlist are numbered upward through the table (a new song takes the highest id + 1), so these order
+ * the playlists that have no time: Date Added by the lowest, Updated by the highest, an empty one by its own id. 0 when the query failed or there is no memory (the keys stay unread). */
+static int pl_keys(void) {
+    free(pl_kmin);
+    pl_kmin = calloc(2 * (PL_MAX + 1), sizeof *pl_kmin);
+    pl_kmax = pl_kmin ? pl_kmin + PL_MAX + 1 : (unsigned *)0;
+    if (!pl_kmin) return 0;
+    if (toolsQueryDbTable(STOCK_DB_PATH, "select cd_num,min(id),max(id) from playlist where id>100 group by cd_num",
+                          (void *)pl_key_row, 0) >= 0)
+        return 1;
+    free(pl_kmin);
+    pl_kmin = pl_kmax = (unsigned *)0;
+    return 0;
+}
+
 static void pl_sort(void) {
     unsigned n = pl.count > (unsigned)pl_v() ? pl.count - (unsigned)pl_v() : 0, i;
+    int sort = pl_sort_now(), title_rev = !sort && pl_rev_now();
     free(pl.ord);
     pl.ord = (unsigned *)0;
+    pl_unplayed = 0;
+    if (n == 1 && pl.pls &&
+        sort == PLM_PLAYED) { /* (one playlist: nothing to order, but the card still says it was never played) */
+        plm_read();
+        pl_unplayed = !plm_get(I(deque_at(pl.pls, 0), REC_DISC), cc_str(deque_at(pl.pls, 0), REC_TITLE), sort);
+    }
     if (n < 2 || !pl.pls) return;
     pl.ord = calloc(n, sizeof *pl.ord);
     pl_key = pl.ord ? cc_name_keys(n, pl_ntext, pl.pls) : (const char **)0;
+    pl_when = sort && pl_key ? calloc(n, sizeof *pl_when) : (unsigned *)0;
+    pl_fb = (unsigned *)0;
+    if (sort && !pl_when) sort = 0; /* no memory for the times: Title */
     if (!pl.ord || !pl_key) {
         free(pl.ord);
         pl.ord = (unsigned *)0;
     } else {
+        if (sort) {
+            unsigned any = 0, miss = 0;
+            plm_read();
+            for (i = 0; i < n; ++i)
+                any |= pl_when[i] =
+                    plm_get(I(deque_at(pl.pls, i), REC_DISC), cc_str(deque_at(pl.pls, i), REC_TITLE), sort),
+                       miss |= !pl_when[i];
+            pl_unplayed = sort == PLM_PLAYED && !any;
+            if (sort != PLM_PLAYED && miss && pl_keys())
+                pl_fb /* (every playlist stamped: no query) */ = calloc(n, sizeof *pl_fb);
+            for (i = 0; pl_fb && i < n; ++i) {
+                unsigned id = (unsigned)I(deque_at(pl.pls, i), REC_DISC);
+                pl_fb[i] = id <= PL_MAX ? (pl_kmax[id] ? (sort == PLM_ADDED ? pl_kmin[id] : pl_kmax[id]) : id) : 0;
+            }
+        }
         for (i = 0; i < n; ++i) pl.ord[i] = i;
         cc_heapsort(pl.ord, n, pl_cmp);
-        for (i = 0; pl.rev && i < n / 2; ++i) {
+        for (i = 0; title_rev && i < n / 2; ++i) {
             unsigned t = pl.ord[i];
             pl.ord[i] = pl.ord[n - 1 - i], pl.ord[n - 1 - i] = t;
         }
     }
+    free(pl_when);
+    free(pl_fb);
+    free(pl_kmin);
+    pl_when = pl_fb = pl_kmin = pl_kmax = (unsigned *)0;
     free((void *)pl_key);
     pl_key = (const char **)0;
 }
@@ -670,12 +815,16 @@ static int pl_carry(void *old, unsigned oldn, const unsigned *oldord, unsigned n
     return 1;
 }
 
+static void pl_reorder(void);
+static void pl_resort(void);
+
 static void pl_load(void) {
     void *list, *old = pl.pls;
     unsigned oldn = pl.count, *oldord = pl.ord, was = pl.count;
     int carry = 0;
     unsigned sig[PL_SIG];
-    int have, keep, i;
+    int have, keep, i, redo = 0;
+    unsigned msig[3];
     pl_select(0); /* a page read again is not in select mode (the marks were of the old list) */
     m1_timer_stop(&pl.more_timer);
     pl.pls = (void *)0;
@@ -705,6 +854,12 @@ static void pl_load(void) {
     keep = have && pl.have_sig && pl.info && pl.g.tiles && pl.count && oldn == pl.count &&
            pl_same_list(old, oldn - (unsigned)pl_v(), pl.pls, pl.count - (unsigned)pl_v());
     for (oldn = 0; keep && oldn < PL_SIG; ++oldn) keep = sig[oldn] == pl.sig[oldn];
+    /* A cover chosen, changed or removed meanwhile (the file's, not the database's): that tile is made again (its scan stays). */
+    for (i = 0; keep && i < pl.g.n; ++i) {
+        tile_t *t = &pl.g.tiles[i];
+        plc_t c;
+        if (t->album && t->album - 1 < (int)pl.count && t->cov != pl_cover(t->album - 1, &c)) pl_prep(t, t->album - 1);
+    }
     /* The cover cache grows while another page is open (the Cover Flow build): a playlist whose scan found an album without a file is read again, and its
      * tile composed again, by the loader. Complete scans (every album had its file or none) stay: no query, no decode. */
     for (oldn = 0; keep && oldn < pl.count; ++oldn)
@@ -721,7 +876,8 @@ static void pl_load(void) {
             pl.info = pl.count ? calloc(pl.count, sizeof(info_t)) : (info_t *)0;
             if (pl.count && !pl.info) pl.count = 0;
             for (i = 0; pl.info && i < pl_v(); ++i)
-                pl.info[i].scanned = 1; /* New playlist, Favourites: nothing to read */
+                pl.info[i].scanned =
+                    !i; /* New playlist: nothing to read; Favourites: the loader reads what it holds (pl_scan) */
             grid_placeholder(&pl.g);
         }
         free(oldord);
@@ -729,6 +885,11 @@ static void pl_load(void) {
     if (old) deque_destroy(old);
     pl.have_sig = have;
     memcpy(pl.sig, sig, sizeof pl.sig);
+    pl_metasig(msig);
+    redo = keep && pl_sort_now() &&
+           (msig[0] != pl.msig[0] || msig[1] != pl.msig[1] ||
+            msig[2] != pl.msig[2]); /* nothing else changed, but a time did: the order may be another */
+    memcpy(pl.msig, msig, sizeof msig);
     m1_sel_reset(&pl.sel, pl.count); /* none: no select mode (the menu's Delete opens the stock page) */
     {
         int st = pl.src && !pl.count && pl.src->state ? pl.src->state(pl.src, LS_PLAYLISTS, (void *)0) : LS_ST_READY;
@@ -743,6 +904,7 @@ static void pl_load(void) {
     pl.seen = pl_off();
     pl_redraw();
     pl_kick();
+    if (redo) pl_resort();
 }
 
 /* The card's Name row: the order changes (pl.rev is set). The playlists are put in the new order and every playlist keeps its scan (info follows its playlist); the tiles are made again for the
@@ -771,7 +933,8 @@ static void pl_reorder(void) {
         const info_t *from = &pl.info[k < v ? k : v + inv[pl_slot(k - v)]];
         int j;
         for (j = 0; j < 4; ++j) fresh[k].key[j] = from->key[j];
-        fresh[k].nk = from->nk, fresh[k].songs = from->songs, fresh[k].scanned = from->scanned;
+        fresh[k].nk = from->nk, fresh[k].songs = from->songs, fresh[k].scanned = from->scanned,
+        fresh[k].has = from->has;
     }
     free(pl.info);
     pl.info = fresh;
@@ -791,6 +954,19 @@ static void pl_reorder(void) {
     pl_fade();
     pl_redraw();
     pl_kick();
+}
+
+/* A date order after a read that kept everything else: the playlists are put in the order the times give now, only when that is another one (the list stays where it is otherwise). */
+static void pl_resort(void) {
+    unsigned n = pl.count > (unsigned)pl_v() ? pl.count - (unsigned)pl_v() : 0, k, *old = pl.ord;
+    int same = 1;
+    pl.ord = (unsigned *)0;
+    pl_sort();
+    for (k = 0; k < n; ++k)
+        if ((old ? old[k] : k) != (pl.ord ? pl.ord[k] : k)) same = 0;
+    free(pl.ord);
+    pl.ord = old;
+    if (!same) pl_reorder();
 }
 
 /* ---------------------------------------------------------------------------
@@ -815,8 +991,8 @@ static int pl_item_of(void *e) {
  * stock Playlists page's row handler (@0x53d300, mode 0): the name for the page's title, the id into classinfo[1], then the stock Songs page with the
  * playlist class. Back returns here. */
 static void pl_create(void);
-static void pl_pick_add(int id);
-static void pl_pick_later(int id);
+static void pl_pick_add(int id, int have, const char *name);
+static void pl_pick_later(int id, const char *name);
 static void pl_new_later(int id, const char *name);
 
 /* A tap on a source's playlist: its Songs page; if that page does not open, the playlist plays in order (the tap of a row). */
@@ -834,8 +1010,11 @@ static void pl_open(int i) {
     if (pl_v()) { /* the picker: New playlist (row 0), Favourites (row 1), or the add to that playlist */
         if (i == 0)
             pl_create();
+        else if (pl_full(i)) /* every song being added is there: said, and the picker stays for another choice */
+            pod_toast(TR(i == 1 ? "Already in Favorites" : "Already in Playlist"));
         else
-            pl_pick_add(i == 1 ? PICKER_FAVOURITES : pl_id(i));
+            pl_pick_add(i == 1 ? PICKER_FAVOURITES : pl_id(i), pl.info[i].has,
+                        i == 1 ? "" : cc_str(pl_rec(i), REC_TITLE));
         return;
     }
     rec = pl_rec(i);
@@ -921,7 +1100,8 @@ static void *pl_pin_rec(int a) {
     return pl_rec(a);
 }
 
-/* A row of the sheet (it has closed): Play, Shuffle, Pin Playlist / Unpin Playlist for the playlist it was opened on. The scans run in this thread's ticks, so none is between the row and the player. */
+/* A row of the sheet (it has closed): Play, Shuffle, Pin Playlist / Unpin Playlist, Add to Playlist, Play Next, Play After for the playlist it was opened on (pins_playlist_act for all but the pin, which
+ * needs the page's cover keys). The scans run in this thread's ticks, so none is between the row and the player. */
 static void pl_sheet(int a, int act) {
     void *rec = pl_pin_rec(a);
     const char *name;
@@ -929,28 +1109,24 @@ static void pl_sheet(int a, int act) {
     unsigned nk;
     if (!rec || !pl.info) return;
     id = I(rec, REC_DISC), name = cc_str(rec, REC_TITLE);
-    if (act == RMP_UNPIN) {
+    if (act == RMA_PIN) {
         if (pins_has_playlist(id, name))
             pins_unpin_playlist(id, name);
         else {
             nk = (unsigned)pl.info[a].nk;
             pins_pin_playlist(id, name, pl.info[a].key, nk > 4 ? 4 : nk);
         }
-    } else if (pins_play_playlist(id, name, act == RMP_SHUFFLE) < 0)
-        pod_toast(TR("Can't play"));
+    } else
+        pins_playlist_act(id, name, act);
 }
 
 /* A press held RM_LONG_MS on a playlist: the sheet opens while the finger is down; the press is forgotten, so the release opens nothing. */
 static void pl_on_hold(int a) {
     void *rec = pl_pin_rec(a);
-    int has;
     pl.down = 0;
     if (pl.list) grid_set_press(&pl.press, 0, pl.sv);
     if (!rec || pl.bg) return;
-    has = pins_has_playlist(I(rec, REC_DISC), cc_str(rec, REC_TITLE));
-    if (pl.rm_label) widget_set_tr_text(pl.rm_label, has ? "Unpin Playlist" : "Pin Playlist");
-    if (pl.rm_icon) widget_set_prop_str(pl.rm_icon, "image", has ? "rm_ic_unpin" : "rm_ic_pin");
-    rowmenu_open_queue(&pl.rm, a, pl_sheet);
+    rowmenu_open_playlist(&pl.rm, a, pins_has_playlist(I(rec, REC_DISC), cc_str(rec, REC_TITLE)), pl_sheet);
 }
 
 static int pl_on_down(void *ctx, void *e) {
@@ -997,10 +1173,12 @@ static int pl_on_abort(void *ctx, void *e) {
 }
 
 /* ---------------------------------------------------------------------------
- * The "..." card (patch/viewsort.c): New Playlist, Import, Export and Delete Playlists, then Grid / List, then Name. New playlist, Import and Export run the stock code and the page reads the
- * playlists again; Delete is select mode (above); Grid and List switch the view in place (below); the Name row sets the order (below).
+ * The "..." card (patch/viewsort.c): New Playlist, Import, Export and Delete Playlists, then Grid / List, then Title, Date Added, Last Played, Updated. New playlist, Import and Export run the
+ * stock code and the page reads the playlists again; Delete is select mode (above); Grid and List switch the view in place (below); the four sort rows set the order (below).
  */
-#define PL_ROWS_MORE (VS_WITH_VIEWS | 1u << 0) /* the "..." card: Grid, List, Name (the one sort row is slot 0) */
+#define PL_ROWS_MORE \
+    (VS_WITH_VIEWS | VS_ALL_SORTS) /* the "..." card: Grid, List, then the four sort rows (slots 0..3) */
+#define PL_ROWS_MORE_SRC (VS_WITH_VIEWS | 1u << 0) /* a source's: Title only */
 #define PL_ROWS_ACTIONS \
     (VS_WITH_SEARCH | VS_WITH_SELECT | VS_WITH_ACT2 | \
      VS_WITH_ACT3) /* the list-plus button's card: New Playlist, Import, Export, Delete Playlists (slots 6..9) */
@@ -1008,8 +1186,8 @@ static int pl_on_abort(void *ctx, void *e) {
 /* Closes the open card, or opens card `kind` (1 the "..." card, 2 the list-plus button's: the one card's rows offered again). */
 static void pl_menu_kind(int kind) {
     pl.menu = kind;
-    if (kind) vs_offer(&pl.vs, kind == 1 ? PL_ROWS_MORE : PL_ROWS_ACTIONS);
-    vs_menu(&pl.vs, kind != 0, 0, pl.rev, pl.list);
+    if (kind) vs_offer(&pl.vs, kind == 1 ? (pl.src ? PL_ROWS_MORE_SRC : PL_ROWS_MORE) : PL_ROWS_ACTIONS);
+    vs_menu(&pl.vs, kind != 0, pl_sort_now(), pl_rev_now(), pl.list);
 }
 static void pl_menu(int on) { pl_menu_kind(on ? 1 : 0); }
 
@@ -1035,6 +1213,7 @@ static void pl_named(const char *name) {
     loadLocalClassList(CLASS_PLAYLISTS);
     r = createPlayListItem(*(void **)PDEQ_PLAYLIST, name);
     picker_restore();
+    if (r >= 0) plm_added(r, name); /* its Date Added (a failed write only leaves it without one) */
     if (r == -1)
         pl_toast(TR("msg_playlistfull"));
     else if (r == -2)
@@ -1042,17 +1221,132 @@ static void pl_named(const char *name) {
     else if (
         r >= 0 && pl_v() &&
         pl.win) { /* the picker: the new playlist gets the songs, the page closes, once the keyboard page has gone (pl_pick_later) */
-        pl_pick_later(r);
+        pl_pick_later(r, name);
         return;
     }
     if (pl.win && pl.view) pl_load();
     if (r >= 0 && pl.win && !pl_v()) pl_new_later(r, name);
 }
 
+/* What stock Import reads (importPlayList @0x4ef394 through toolsGetDirectoryM3u8 @0x5e9794): the regular files (d_type 8) of this folder ending .m3u8 or .m3u, any case, in readdir
+ * order. Each is made a playlist by createPlayListItem @0x4eeca8, named after the file without its last extension cut to PL_IMPORT_NAME bytes (snprintf into 0x40; an empty one is
+ * "Playlist<its id>"), at the lowest free id. Before that checkPlayListByName @0x4ef2e4 deletes, with its songs, the playlist whose name is the whole uncut one: so a file whose name
+ * is longer is never a replacement, each Import makes another playlist of the cut name. createPlayListItem returns -1 only at 100 playlists: Import stops there, returning 1. */
+#define PL_IMPORT_DIR "/mnt/mmc/_explaylist_data"
+#define PL_DT_REG 8
+#define PL_IMPORT_NAME 63
+
+/* name is the text from fn up to (not including) end. */
+static int pl_same_span(const char *name, const char *fn, const char *end) {
+    while (fn < end && *name == *fn) ++name, ++fn;
+    return fn == end && !*name;
+}
+
+/* Whether the first n playlists of list have one with this id and this name. */
+static int pl_has_pair(void *list, unsigned n, int id, const char *name) {
+    unsigned i;
+    for (i = 0; i < n; ++i)
+        if (I(deque_at(list, i), REC_DISC) == id && pl_same_str(cc_str(deque_at(list, i), REC_TITLE), name)) return 1;
+    return 0;
+}
+
+/* Takes for a file the first playlist Import made that is not taken yet and has the name stock gave it: fn up to end, or for an empty one (fn == end) "Playlist<its id>". */
+static int pl_take_made(void *list, unsigned m, const unsigned char *made, unsigned char *used, const char *fn,
+                        const char *end) {
+    char gen[16];
+    unsigned i;
+    for (i = 0; i < m; ++i) {
+        const char *nm = cc_str(deque_at(list, i), REC_TITLE);
+        if (!made[i] || used[i]) continue;
+        if (fn == end) snprintf(gen, sizeof gen, "Playlist%d", I(deque_at(list, i), REC_DISC));
+        if (fn == end ? pl_same_str(nm, gen) : pl_same_span(nm, fn, end)) return used[i] = 1, (int)i;
+    }
+    return -1;
+}
+
+/* After importPlayList ran: the stock list read again against this page's copy, read before (nothing else changes the list in between). A playlist (id, name) the copy did not have is
+ * one Import made: new (its Date Added), or the replacement of the copy's playlist of that name that is gone (its times move to the new id). One the copy had is as it was, unless
+ * its file was imported and stock made it again under the same id (Updated). One write. */
+static void pl_stamp_imported(void) {
+    void *list, *d;
+    char *ent;
+    int id[PL_MAX], was[PL_MAX], from[PL_MAX];
+    const char *name[PL_MAX];
+    unsigned char made[PL_MAX], used[PL_MAX], hit[PL_MAX], took[PL_MAX];
+    unsigned i, j, n = 0, m, old = pl.pls ? deque_size(pl.pls) : 0;
+    int k;
+    if (loadLocalClassList(CLASS_PLAYLISTS) <= 0) return;
+    list = *(void **)PDEQ_PLAYLIST;
+    m = list ? deque_size(list) : 0;
+    if (m > PL_MAX) m = PL_MAX;
+    if (old > PL_MAX) old = PL_MAX;
+    memset(used, 0, sizeof used), memset(hit, 0, sizeof hit), memset(took, 0, sizeof took);
+    for (i = 0; i < m; ++i) from[i] = -1;
+    for (i = 0; i < m; ++i)
+        made[i] = !pl_has_pair(pl.pls, old, I(deque_at(list, i), REC_DISC), cc_str(deque_at(list, i), REC_TITLE));
+    /* The folder once, in stock's order, each file taking what stock did with it, to find where stock stopped and which playlists it made again under their own id. Every file stock
+     * reached has its playlist now (made empty when its songs are not found); the first that has none is where it stopped (100 playlists): it and the files after it were not
+     * imported. A cut or empty name is never a replacement: its file takes one playlist Import made. A whole name takes the copy's playlist of that name that is gone (deleted, made
+     * again under another id: one playlist Import made), else one still there (made again under its own id: Updated), else one playlist Import made. */
+    if (m && (d = opendir(PL_IMPORT_DIR)) != (void *)0) {
+        while ((ent = readdir(d)) != (char *)0) {
+            const char *fn = ent + 11, *dot = strrchr(fn, '.'); /* (struct dirent: d_type at 10, d_name at 11) */
+            if ((unsigned char)ent[10] != PL_DT_REG || !dot || (strcasecmp(dot, ".m3u8") && strcasecmp(dot, ".m3u")))
+                continue;
+            if (dot == fn || dot - fn > PL_IMPORT_NAME) {
+                if (pl_take_made(list, m, made, used, fn, dot == fn ? fn : fn + PL_IMPORT_NAME) < 0) break;
+                continue;
+            }
+            for (i = 0; i < m && !pl_same_span(cc_str(deque_at(list, i), REC_TITLE), fn, dot); ++i) {
+            }
+            if (i == m) break;
+            for (j = 0; j < old; ++j) {
+                void *o = deque_at(pl.pls, j);
+                if (!took[j] && pl_same_span(cc_str(o, REC_TITLE), fn, dot) &&
+                    !pl_has_pair(list, m, I(o, REC_DISC), cc_str(o, REC_TITLE)))
+                    break;
+            }
+            if (j < old) { /* the copy's playlist of this name is gone: the playlist this file made replaces it */
+                took[j] = 1;
+                if ((k = pl_take_made(list, m, made, used, fn, dot)) >= 0) from[k] = I(deque_at(pl.pls, j), REC_DISC);
+                continue;
+            }
+            for (i = 0; i < m && (made[i] || hit[i] || !pl_same_span(cc_str(deque_at(list, i), REC_TITLE), fn, dot));
+                 ++i) {
+            }
+            if (i < m)
+                hit[i] = 1;
+            else
+                pl_take_made(list, m, made, used, fn, dot);
+        }
+        closedir(d);
+    }
+    for (i = 0; i < m; ++i) {
+        void *r = deque_at(list, i);
+        const char *nm = cc_str(r, REC_TITLE);
+        int w = -1;
+        if (!made[i] && !hit[i]) continue; /* there before and not imported: as it was */
+        if (hit[i])
+            w = I(r, REC_DISC);
+        else if (from[i] >= 0)
+            w = from[i]; /* the playlist its file replaced */
+        else
+            for (j = 0; j < old && w < 0; ++j) { /* (a file the folder walk did not see) */
+                void *o = deque_at(pl.pls, j);
+                if (took[j] || !pl_same_str(cc_str(o, REC_TITLE), nm) || pl_has_pair(list, m, I(o, REC_DISC), nm))
+                    continue;
+                took[j] = 1,
+                w = I(o, REC_DISC); /* the copy's playlist of this name, gone and not taken by a file: replaced */
+            }
+        id[n] = I(r, REC_DISC), name[n] = nm, was[n++] = w;
+    }
+    plm_imported(n, id, name, was);
+}
+
 /* The picker's add (patch/picker.c: batch_add_file, the message), then the page closes as the stock picker's handler closes its window (window_close on the row's window). */
-static void pl_pick_add(int id) {
+static void pl_pick_add(int id, int have, const char *name) {
     void *win = pl.win;
-    picker_add(id);
+    picker_add(id, have, name);
     if (win) window_close(win);
 }
 
@@ -1062,15 +1356,16 @@ static void pl_pick_add(int id) {
 static int pl_pick_fire(const void *unused) {
     (void)unused;
     pick.timer = 0;
-    if (pick.on && pl.win) pl_pick_add(pick.id);
+    if (pick.on && pl.win) pl_pick_add(pick.id, 0, pick.name);
     return RET_OK;
 }
 
-static void pl_pick_later(int id) {
+static void pl_pick_later(int id, const char *name) {
     if (pick.timer) return;
     pick.id = id;
+    snprintf(pick.name, sizeof pick.name, "%s", name);
     pick.timer = timer_add(pl_pick_fire, (void *)0, PL_PICK_MS);
-    if (!pick.timer) pl_pick_add(id); /* no timer: now */
+    if (!pick.timer) pl_pick_add(id, 0, name); /* no timer: now */
 }
 
 /* The new playlist's own page (empty: its Add Songs row, patch/songs.c), as a tap on its row opens it; PL_PICK_MS after the keyboard's Done, for the reason pl_pick_later waits.
@@ -1106,6 +1401,16 @@ static int pl_ask(const char *text) {
     return pod_confirm_dialog(&info) == CONFIRM_YES;
 }
 
+/* Import: the stock row's handler (@0x53dedc) run here, so the page knows the answer: the stock confirm (msg_importplaylist; Yes 0xa), importPlayList, then its message box (-2
+ * msg_nottf, -6 msg_notplaylist, else msg_importsuccess). No, or nothing imported, stamps nothing. */
+static void pl_import(void) {
+    int r;
+    if (!pl_ask(TR("msg_importplaylist"))) return;
+    r = importPlayList();
+    if (r != -2 && r != -6) pl_stamp_imported();
+    pl_toast(TR(r == -2 ? "msg_nottf" : r == -6 ? "msg_notplaylist" : "msg_importsuccess"));
+}
+
 /* The page's marks into the stock selection: a vector of ints as long as *pdeq_playlist, 1 for each selected row. The stock list is read first (another page's
  * query may have replaced it) and must be what the page shows (as many playlists, the same ids in the same order): else nothing is selected and the page reads again. */
 static int pl_stock_selection(void) {
@@ -1125,6 +1430,28 @@ static int pl_stock_selection(void) {
     return 1;
 }
 
+/* The selected playlists the stock delete took out: their chosen covers and their times go (the page's list is still the one they were selected in; a playlist the stock list still
+ * has stays). */
+static void pl_forget_deleted(void) {
+    int id[PL_MAX];
+    const char *name[PL_MAX];
+    void *list;
+    unsigned i, j, n, gone = 0;
+    if (pl.src || loadLocalClassList(CLASS_PLAYLISTS) < 0) return;
+    list = *(void **)PDEQ_PLAYLIST;
+    n = list ? deque_size(list) : 0;
+    for (i = (unsigned)pl_v(); i < pl.count && gone < PL_MAX; ++i) {
+        if (!m1_sel_is(&pl.sel, (int)i)) continue;
+        for (j = 0; j < n && I(deque_at(list, j), REC_DISC) != pl_id((int)i); ++j) {
+        }
+        if (j < n) continue;
+        id[gone] = pl_id((int)i), name[gone] = cc_str(pl_rec((int)i), REC_TITLE);
+        plc_forget(id[gone], name[gone]);
+        ++gone;
+    }
+    plm_forget_many(gone, id, name);
+}
+
 /* Delete: the stock handler's sequence (@0x53dbcc): nothing selected is the message msg_delplaylistfailed; the confirm dialog (msg_delplaylist; Yes 0xa); then
  * batch_delete_file(0xf00b, *pdeq_playlist, the selection, 0, 0), which runs deletePlaylist and deleteAllMusicByPlaylist for each selected row; the message
  * msg_delplaylistsuccess. The stock page rebuilds its list afterwards: this page reads it again (pl_load ends select mode). */
@@ -1139,6 +1466,7 @@ static int pl_on_delete(void *ctx, void *e) {
     if (!pl_ask(TR("msg_delplaylist"))) return RET_OK;
     if (pl_stock_selection()) {
         batch_delete_file(CLASS_PLAYLISTS, *(void **)PDEQ_PLAYLIST, *(void **)SEL_VEC, 0, 0);
+        pl_forget_deleted();
         pl_toast(TR("msg_delplaylistsuccess"));
     }
     pl_load();
@@ -1172,7 +1500,8 @@ enum { PL_NEW, PL_IMPORT, PL_EXPORT, PL_DELETE };
 
 static void pl_set_mode(int list);
 
-/* A tap on a card row: the slots 6..9 are the page's actions (VS_SEARCH + PL_NEW ..), 4 and 5 Grid and List, 0 the Name row, whose tap reverses the order (it is always the ticked one). */
+/* A tap on a card row: the slots 6..9 are the page's actions (VS_SEARCH + PL_NEW ..), 4 and 5 Grid and List, 0..3 the sort rows: a row sets its order in its default direction (Title A-Z, the dates
+ * Newest First), the ticked row again reverses it. */
 static int pl_on_item(void *ctx, void *e) {
     int which = (int)(long)ctx;
     (void)e;
@@ -1186,13 +1515,14 @@ static int pl_on_item(void *ctx, void *e) {
         }
         return RET_OK;
     }
-    if (which == 0) { /* Name: A-Z, the ticked row the other way; saved first (a save that fails changes nothing) */
-        int rev = !pl.rev;
+    if (which >= 0 && which < VS_SORTS) { /* a sort row; saved first (a save that fails changes nothing) */
+        int rev = which == pl_sort_now() ? !pl_rev_now() : 0;
         char text[3];
-        text[0] = rev ? 'a' : '0', text[1] = '\n', text[2] = 0;
+        text[0] = (char)((rev ? 'a' : '0') + which), text[1] = '\n', text[2] = 0;
         if (home_write_atomic(PLAYLISTS_SORT_FILE, text) != 0) return RET_OK;
-        pl.rev = rev;
+        pl.sort = which, pl.rev = rev;
         pl_reorder();
+        if (pl_unplayed) pod_toast(TR("No playlists played yet")); /* (only on the user's own choice of the order) */
         return RET_OK;
     }
     which -= VS_SEARCH;
@@ -1201,9 +1531,9 @@ static int pl_on_item(void *ctx, void *e) {
     if (which == PL_NEW) {
         pl_create(); /* the keyboard is not modal: pl_named reads the list when the name is in */
         return RET_OK;
-    } else if (which == PL_IMPORT)
-        stock_playlist_import((void *)0, (void *)0);
-    else if (which == PL_EXPORT)
+    } else if (which == PL_IMPORT) {
+        pl_import();
+    } else if (which == PL_EXPORT)
         stock_playlist_export((void *)0, (void *)0);
     else { /* Delete Playlists: select mode on this page (nothing to select with no playlist); where it cannot be (the asset or the marks lack it) the stock Playlists page, whose multi-select deletes */
         if (!pl.count) return RET_OK;
@@ -1237,9 +1567,10 @@ static int pl_on_gen(const void *unused) {
     return RET_REPEAT;
 }
 
+/* ctx is the event's window: while the picker is up pl is the picker's state, and the page below it (playlists_pick) has its own in the stash. */
 static int pl_on_fg(void *ctx, void *e) {
-    (void)ctx;
     (void)e;
+    if (ctx != pl.win) return RET_OK;
     pl.bg = 0;
     if (pl.view && pl.g.tiles) pl_load();
     return RET_OK;
@@ -1248,6 +1579,7 @@ static int pl_on_fg(void *ctx, void *e) {
 /* Behind another window (the stock songs page of a playlist, a dialog) the loader stops: a scan sets classinfo[1] and replaces *pdeq_showlist,
  * the list the songs page draws its rows from and plays. The to-foreground reads everything again and restarts it. */
 static int pl_on_bg(void *ctx, void *e) {
+    if (ctx != pl.win) return RET_OK;
     pl.bg = 1;
     rowmenu_close(&pl.rm);
     m1_timer_stop(&pl.more_timer);
@@ -1312,7 +1644,8 @@ static int pl_on_destroy(void *ctx, void *e) {
     m1_timer_stop(&pick.timer);
     m1_timer_stop(&pl_new.timer);
     if (pick.star) bitmap_destroy(pick.star);
-    pick.star = (void *)0;
+    if (pick.tick) bitmap_destroy(pick.tick);
+    pick.star = pick.tick = (void *)0;
     if (pick.on) { /* the picker's page: its copies freed, the page below it (if there was one) as it was */
         pick.on = 0;
         picker_release();
@@ -1345,9 +1678,7 @@ static int pl_open_page(const lib_src_t *src) {
     pl.btn_plactions = m1_bind(pl.win, "btn_plactions", pl_on_actions, (void *)0);
     pl.view = widget_lookup(pl.win, "view_grid", 1);
     if (!pl.src && !pl_v()) { /* the long press sheet (an asset without it: no long press) */
-        rowmenu_bind_queue(&pl.rm, pl.win);
-        pl.rm_label = widget_lookup(pl.win, "rm_label2", 1);
-        pl.rm_icon = widget_lookup(pl.win, "rm_icon2", 1);
+        rowmenu_bind_album(&pl.rm, pl.win);
     }
     pl.sv = widget_lookup(pl.win, "playlists_scrollview", 1);
     pl.status = widget_lookup(pl.win, "label_status", 1);
@@ -1364,13 +1695,17 @@ static int pl_open_page(const lib_src_t *src) {
         return -2;
     }
     if (vs_bind(&pl.vs, pl.win, pl_on_item, pl_on_scrim,
-                1u << 0 | VS_WITH_VIEWS | VS_WITH_SEARCH | VS_WITH_SELECT | VS_WITH_ACT2 | VS_WITH_ACT3)) {
+                VS_ALL_SORTS | VS_WITH_VIEWS | VS_WITH_SEARCH | VS_WITH_SELECT | VS_WITH_ACT2 | VS_WITH_ACT3)) {
         navigator_back(); /* an asset that is not ours */
         return -2;
     }
-    vs_dated(&pl.vs, 0); /* Name reads A-Z / Z-A */
-    pl.rev = set_read(PLAYLISTS_SORT_FILE, '0') == 'a';
-    vs_offer(&pl.vs, PL_ROWS_MORE);
+    vs_dated(&pl.vs, 1u << 1 | 1u << 2 | 1u << 3); /* Title reads A-Z / Z-A, the dates Newest First / Oldest First */
+    {
+        int c = set_read(PLAYLISTS_SORT_FILE, '0');
+        pl.sort = c >= '0' && c <= '3' ? c - '0' : c >= 'a' && c <= 'd' ? c - 'a' : 0;
+        pl.rev = c >= 'a' && c <= 'd';
+    }
+    vs_offer(&pl.vs, pl.src ? PL_ROWS_MORE_SRC : PL_ROWS_MORE);
     pl.tmp = calloc((GRID_COVER / 2) * (GRID_COVER / 2),
                     4); /* one quadrant of a mosaic; without it a mosaic falls back to its first cover */
     { /* the stock grid, its two text styles are this page's hidden labels */
@@ -1388,6 +1723,7 @@ static int pl_open_page(const lib_src_t *src) {
     m1_sel_init(&pl.sel, pl.win, pl.back, pl.title, pl.btn_selall, pl.bar, pl.del, (void *)0, (void *)0,
                 (void *)0); /* the marks: all or none (no marks: no select mode) */
     if (pl_v() && !pick.star) pick.star = pl_make_star();
+    if (pl_v() && !pick.tick) pick.tick = rowmenu_make_glyph(pl.win, "sg_pdone", SG_HANDLE_RGB);
     pl.list = pl_v() || !pl_use_grid(); /* the picker is always the list (the saved choice is the page's own) */
     pl_shape(pl.list);
     if (pl.src) { /* read-only remote playlists: no list-plus button (New Playlist, Import, Export, Delete Playlists, Clean Up are the stock library's), the title runs on */
@@ -1404,8 +1740,8 @@ static int pl_open_page(const lib_src_t *src) {
     }
     if (pl.big) az_fit(pl.big, pl_v() ? TR("Add to Playlist") : TR("Playlists")); /* (296 px, an ellipsis when wider) */
     pl.noscroll = grid_scroll_bind(pl.sv, pl_on_scroll, pl.title, &pl.title_on);
-    widget_on(pl.win, EVT_WINDOW_TO_FG, pl_on_fg, (void *)0);
-    widget_on(pl.win, EVT_WINDOW_TO_BG, pl_on_bg, (void *)0);
+    widget_on(pl.win, EVT_WINDOW_TO_FG, pl_on_fg, pl.win);
+    widget_on(pl.win, EVT_WINDOW_TO_BG, pl_on_bg, pl.win);
     widget_on(pl.view, EVT_POINTER_DOWN, pl_on_down, (void *)0);
     widget_on(pl.view, EVT_POINTER_MOVE, pl_on_move, (void *)0);
     widget_on(pl.view, EVT_POINTER_UP, pl_on_up, (void *)0);
@@ -1431,11 +1767,16 @@ __attribute__((noinline)) int playlists_open_src(const lib_src_t *src) {
 /* The Add to Playlist picker's page (patch/picker.c picker_open): this page in pick mode. Over our own Playlists page's Songs page the state of the Playlists page below
  * is kept aside first (pl is one struct) and put back by pl_on_destroy. 0 once the page is up; < 0 where it could not open (the caller falls back to the stock picker). */
 int playlists_pick(void) {
-    int r;
+    int r, front = pl.win && !pl.bg;
     if (pick.on) return -1;
     if (pl.win) {
         pick.stash = calloc(1, sizeof pl);
         if (!pick.stash) return -1;
+        if (!pl.bg)
+            pl_on_bg(
+                pl.win,
+                (void
+                     *)0); /* the page in front (its long press sheet's Add to Playlist): it goes behind now, its loader stopped, as its own to-background would (that event finds pl the picker's and leaves it) */
         memcpy(pick.stash, &pl, sizeof pl);
         memset(&pl, 0, sizeof pl);
     }
@@ -1447,6 +1788,7 @@ int playlists_pick(void) {
             memcpy(&pl, pick.stash, sizeof pl);
             free(pick.stash);
             pick.stash = (void *)0;
+            if (front) pl_on_fg(pl.win, (void *)0); /* still in front: its loader runs again */
         }
     }
     return r;

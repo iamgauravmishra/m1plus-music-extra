@@ -30,13 +30,19 @@
 #define PLAYLISTS_FILE \
     "/mnt/data/m1plus/playlists-view" /* the Playlists page's mode, as ALBUMS_FILE: "1" the grid (default), "0" the list */
 #define PLAYLISTS_SORT_FILE \
-    "/mnt/data/m1plus/playlists-sort" /* the Playlists page's name order (its "..." card): "a" Z-A; missing or anything else A-Z (patch/playlists.c) */
+    "/mnt/data/m1plus/playlists-sort" /* the Playlists page's order (its "..." card): "0" Title, "1" Date Added, "2" Last Played, "3" Updated, or "a" .. "d" for the same order reversed (Z-A, Oldest First); missing or anything else Title A-Z (patch/playlists.c) */
+#define PLAYLISTS_META_FILE \
+    "/mnt/data/m1plus/playlists-meta" /* when each playlist was added, updated and played, keyed by stock id and name (patch/plmeta.c): the dates behind the Playlists page's three date orders */
 #define RECENTADD_VIEW_FILE \
     "/mnt/data/m1plus/recently-added-view" /* Recently Added on the Songs page: "1" the albums grid, anything else (missing too) the songs (docs/modules/recent-albums.md) */
 #define LANDSCAPE_FILE \
     "/mnt/data/m1plus/coverflow-landscape" /* "1" = Cover Flow opens in landscape, anything else portrait (the default) */
 #define VOLKEYS_FILE \
     "/mnt/data/m1plus/coverflow-volume-keys" /* "1" = the volume keys step Cover Flow, anything else or missing off (the default) */
+#define CFSTART_FILE \
+    "/mnt/data/m1plus/coverflow-start" /* where Cover Flow opens: "1" the album last centred, "2" the first album, anything else or missing the playing album (the default); docs/modules/coverflow.md "Start At" */
+#define CFBAR_FILE \
+    "/mnt/data/m1plus/coverflow-slider" /* "0" = the main Cover Flow page has no row of ticks, anything else or missing it has (the default); docs/modules/coverflow.md "Scrubber" */
 #define OLD_ORDER_FILE \
     "/mnt/data/m1plus/album-order" /* the retired Settings > Library > Album Order ("0" Title, else Artist): cc_sort_mode moves it into ALBUMS_SORT_FILE once and deletes it */
 #define TAPETHEME_FILE \
@@ -98,6 +104,10 @@
     "/mnt/data/m1plus/keyboard-pinyin" /* the on-screen keyboard's Chinese (Pinyin) layer: "1" = on, anything else or missing = off (Settings > General > Keyboards; patch/keyboard.c) */
 #define KBFR_FILE \
     "/mnt/data/m1plus/keyboard-french" /* the French (AZERTY) layer: "1" = on, anything else or missing = off (Settings > General > Keyboards; patch/keyboard.c) */
+#define KBEN_FILE \
+    "/mnt/data/m1plus/keyboard-english" /* the English layer: "0" = off, anything else or missing = on (Settings > General > Keyboards; patch/keyboard.c) */
+#define KBLAST_FILE \
+    "/mnt/data/m1plus/keyboard-last" /* the layer the language key last chose: "0" English, "1" Chinese, "2" French; missing = the first one on (patch/keyboard.c) */
 #define PCSEARCH_FILE \
     "/mnt/data/m1plus/podcast-online-search" /* Podcast Discover: "0" = off, anything else or missing = on (Settings > Library > Podcasts; patch/podcasts.c) */
 #define PCDIR_FILE \
@@ -233,6 +243,8 @@ extern int pod_open_psmaxvol(
     void); /* patch/m1plus.c: open_page(POD_PSMAXVOL_PAGE), the Max Volume slider page; 0 once its window is up */
 extern int
 pod_open_psvolume(void); /* patch/m1plus.c: open_page(POD_PSVOLUME_PAGE), Volume & Sound; 0 once its window is up */
+extern int
+pod_open_plcover(void); /* patch/m1plus.c: open_page(POD_PLCOVER_PAGE) (patch/plcpage.c); 0 once its window is up */
 extern int pod_open_volume(void); /* patch/m1plus.c: open_page(POD_VOLUME_PAGE); 0 once its window is up */
 extern void *
 pd_window_open(const char *asset); /* patch/pulldown.c: window_open, the page in front recorded as the opener */

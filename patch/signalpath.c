@@ -15,7 +15,7 @@ static struct {
     void *win, *np, *view, *rail, *glow, *dot, *track, *artist, *source, *format, *processing, *output, *status,
         *cards[4], *badges[4];
     unsigned timer, key, step, period, ticks, info_after;
-    int idle, foreground, down, x, y, lamp;
+    int idle, foreground, down, x, y, lamp, dark_hold;
     mb_art_t art;
 } sp __attribute__((section(".scratch")));
 
@@ -103,7 +103,7 @@ static void sp_refresh(void) {
 static int sp_tick(const void *timer) {
     unsigned want;
     (void)timer;
-    if (!sp.win || !sp.foreground) {
+    if (!sp.win || (!sp.foreground && !sp.dark_hold)) {
         sp.timer = 0;
         return RET_OK;
     }
@@ -112,7 +112,7 @@ static int sp_tick(const void *timer) {
         return RET_REPEAT;
     }
     if (sp.lamp) vu_lamp_tick();
-    want = m1_screen_lit() ? 100u : sp.lamp ? VU_LED_DARK_MS : 1000u;
+    want = m1_screen_lit() && !sp.dark_hold ? 100u : sp.lamp ? VU_LED_DARK_MS : 1000u;
     if (want != sp.period && timer_modify(sp.timer, want) == RET_OK) sp.period = want;
     if (want == 100u) {
         if (++sp.ticks >= 10) {
@@ -156,10 +156,22 @@ static int sp_background(void *ctx, void *e) {
     (void)e;
     if (ctx == sp.win) {
         sp.foreground = 0;
+        if (sp.dark_hold && sp.lamp) return RET_OK;
         m1_timer_stop(&sp.timer);
         if (sp.lamp) vu_lamp_close(), sp.lamp = 0;
     }
     return RET_OK;
+}
+void signalpath_on_dark(void) {
+    if (sp.win && sp.foreground && sp.lamp) sp.dark_hold = 1;
+}
+void signalpath_on_wake(void) {
+    if (!sp.win || !sp.dark_hold) return;
+    sp.dark_hold = 0;
+    if (!sp.foreground) {
+        m1_timer_stop(&sp.timer);
+        if (sp.lamp) vu_lamp_close(), sp.lamp = 0;
+    }
 }
 static int sp_foreground(void *ctx, void *e) {
     (void)e;

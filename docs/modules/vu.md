@@ -32,7 +32,8 @@ percent scale, no dust and no screws. **0 VU is an automatic reference level** t
   both meters show the one channel. DSD and special formats: no levels (the page parks the needles).
 - **Only while watched:** the mark is the file `VU_FILE` (`/tmp/m1plus-vu`). The player measures only
   while it exists and starts with `VU_MAGIC`; the cost without it is one failed `fopen` per block. The
-  page creates it with just the 8 magic bytes when it opens and `unlink`s it when it closes.
+  page creates it with just the 8 magic bytes while it is in front and the screen is lit, and `unlink`s
+  it when the screen goes dark, another window covers it or it closes.
 - **The record:** the same file (tmpfs, never fsynced). The player rewrites it whole, in place, with one
   `fwrite` per block (open, check magic, seek, write, close). `patch/vu.h` is shared like
   `patch/stereo.h`; the player side is `patch/vu.c`.
@@ -117,7 +118,14 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
 - **Entries.** `vupage_open()` and `vupage_open_idle()` (`patch/entries.h`) return 0 once the page is up
   (or already open) and -1 when it could not open. The Display Mode row calls the first (the page first,
   then the sheet closes, as Vinyl); the Idle Display dispatcher calls the second.
-- **The mark.** Open creates `VU_FILE` holding `VU_MAGIC` (`vp_mark`); destroy `unlink`s it.
+- **The mark.** `vp_watch` keeps `VU_FILE` (holding `VU_MAGIC`, `vp_mark`) while the page is in front and lit,
+  or while VU Light is enabled and the screen is dark. With VU Light off, a dark tick removes the mark and
+  the first lit tick recreates it. When the screen goes dark with this view in front, VU Light can
+  keep the lamp running even if the lock screen covers the view; no meter is drawn then. Other
+  background events and waking while covered release the mark; destroy also unlinks it.
+  A mark that cannot be created is tried again by the next
+  call. A new mark holds only the magic, which reads as no
+  signal, so the needles settle towards rest until the player writes a record.
   `vupage_boot` unlinks a stale one and is called from `home_boot` (the existing Home init hook).
 - **Reading.** Each tick, while the player plays, `fopen`/`fread`/`fclose` the whole record (3 tries
   until `seq == seq_end`; all torn: the last levels stay). A file shorter than a record, another magic or

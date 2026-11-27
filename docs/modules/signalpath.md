@@ -11,8 +11,9 @@ active for the current format or that the output is bit-perfect.
 
 A point moves along the vertical accent-coloured rail while playing. The page tint follows the
 accent. When the VU lamp option is enabled, the page borrows the VU meter's read-only level tap
-and lamp behaviour, including the quiet charging fallback. It releases the lamp when backgrounded
-or closed, and continues updating it with the screen dark. The point stops while paused and the
+and lamp behaviour, including the quiet charging fallback. When the screen turns off while Signal
+Path is in front, it keeps the lamp running under the lock screen without drawing; on waking while
+covered, normal backgrounding, or closing, it releases the lamp. The point stops while paused and the
 timer stops when the page is in the background. The circular back area
 closes the page; an idle-opened page also closes on a tap. A failed open leaves the caller in place
 or falls back to the stock cover page. The existing VU tap reads PCM levels without altering samples;

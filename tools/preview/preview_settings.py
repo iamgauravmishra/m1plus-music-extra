@@ -19,7 +19,8 @@ WRAP_UNIT = re.compile(r'[^\s⺀-鿿＀-￯฀-๿]+\s*|[⺀-鿿＀-￯฀-๿]\
 RAW = PI.RAW
 
 # What a typical device shows: widget name -> text (values), name -> on (switches), name -> shown (checks, the hidden card), per page key.
-WT_STATE = {'values': {'pod_big0_t': '192.168.100.100:8888'}}   # Wi-Fi Transfer: the big card's text, four three-digit groups (the digits are tabular: 255.255.255.255 is as wide)
+WT_STATE = {'values': {'pod_big0_t': '192.168.100.100:8888'}}
+WT_QR_STATE = dict(WT_STATE, hidden={'pod_hero'}, items={'pod_qr'}, pill='Hide QR Code')   # the pill tapped: the code in the hero's place (patch/netservice.c wt_qr_set)   # Wi-Fi Transfer: the big card's text, four three-digit groups (the digits are tabular: 255.255.255.255 is as wide)
 XFADE_SHOWN = {'pod_sec0', 'pod_xfcard', 'pod_row1', 'pod_note0', 'pod_note1'}   # the items of the Crossfade page the payload shows while its switch is on (patch/xfadeset.c xfade_show)
 XFADE_ON = {'switches': {'pod_switch0': True, 'pod_switch1': True}, 'items': XFADE_SHOWN, 'vol': 5, 'xf_text': '5 seconds'}
 XFADE_OFF = {'switches': {'pod_switch0': False, 'pod_switch1': True}}
@@ -43,6 +44,7 @@ STATE = {
     'm1plus_psoutput': {'values': {'pod_value1': 'D2P', 'pod_value3': 'Variable'}, 'switches': {'pod_switch4': False}},
     'm1plus_psxfeed': {'shown': {'pod_check2'}},
     'm1plus_psmaxvol': {'vol_text': '80', 'vol': 80},
+    'm1plus_plcover': {'cover': 3, 'switches': {'pod_switch0': False}},
     'm1plus_volume': {'volnum': '42', 'volinfo': 'Headphones \u00b7 Max 80', 'vol': 42},
     'm1plus_psbootvol': {'vol_text': '30', 'vol': 30, 'switches': {'pod_switch0': False}},
     'm1plus_psbal': {'vol_text': 'L3', 'vol': 7},
@@ -110,8 +112,11 @@ def draw_page(s, key, full=False, state=None, lit=False, pal=None, pressed=None,
         elif c.name in ('pod_vsval', 'pod_vsctl'): draw_volcard(s, im, c, y, img, ink, st.get('vol_text', ''), st.get('vol', 0), st.get('vol_dim', False))
         elif c.name == 'pod_xfcard': draw_xfcard(s, im, c, y, img, ink, st.get('vol', 5), st.get('xf_text', ''))
         elif c.name == 'pod_volume': draw_volume(s, im, c, y, ink, img, st)
+        elif c.name == 'pod_cover': draw_cover(s, im, c, y, ink, img, st.get('cover', 0), st.get('switches', {}).get('pod_switch0', False))
         elif c.name == 'pod_hero': draw_hero(s, im, c, y, ink, img)
         elif c.name.startswith('pod_big'): draw_bigcard(s, im, c, y, ink, img, values)
+        elif c.name == 'pod_qr': draw_qr(im, c, y, ink, values)
+        elif c.name == 'pod_qrpill': draw_qrpill(s, im, c, y, ink, img, st.get('pill'))
         else: draw_text_item(s, im, c, y, ink, st.get('texts'))
         y += c.h
     d.rectangle((0, 0, W - 1, NAV - 1), fill=base)   # the list is under the navbar: it clips at its top
@@ -196,6 +201,27 @@ def draw_volume(s, im, c, y, ink, img, st):
         elif t.name == 'pod_volbar': draw_volbar(im, t, y, img, ink, st.get('vol', 42), st.get('vmax'))   # (vol_slider is invisible: the bar is the view over it)
 
 
+def draw_cover(s, im, c, y, ink, img, chosen, name_on=False):
+    """The Cover page's card (tools/pod_ui.py cards_cover, patch/plcpage.c pc_paint): the six thumbnails (Albums: a 2 x 2 of sample album colours; the styles from the integer model, tools/pod_plcover.py, over three sample tones, the playlist's seed),
+    each with the grid's rounded corners, the ring (pod_covring) round the `chosen` one, and the names under them (white when chosen, grey otherwise)."""
+    import pod_plcover as PC, preview_plcover as PP; PI2 = PI
+    T, A = 88, PI2.ALBUMS
+    tones = [A[0][2], A[7][2], A[6][2]]
+    for k in range(6):
+        x, ty = 10 + k % 3 * 101, y + k // 3 * 124 + 4
+        if k == 0:
+            t = Image.new('RGBA', (T, T)); h = T // 2
+            for q, a in enumerate((0, 7, 6, 1)): t.paste(A[a][2] + (255,), (q % 2 * h, q // 2 * h, q % 2 * h + h, q // 2 * h + h))
+        else: t = PC.to_image(PC.art(k, tones, 20261123, T)).convert('RGBA')
+        im.alpha_composite(PI2.rounded(t, 10), (x, ty))
+        if k and name_on: PP.put_name(s, im, x, ty, T, 'Road Trip', 14)
+        if k == chosen: im.alpha_composite(img('pod_covring'), (x - 4, ty - 4))
+    for t in c.children:
+        if t.name.startswith('pod_covl'):
+            k = int(t.name[8:]); px = int(style(t, 'font_size'))
+            s.text(im, t.x + t.w / 2, y + t.y + t.h / 2, s.shown(t), px, ink((255, 255, 255) if k == chosen else rgb(style(t, 'text_color'))), anchor='m')
+
+
 def VOLUME_STATES(tr):
     """The Volume page's three samples: 42 with Max 80; 6 with Max 80 (the glyph split at the fill's edge, the tick); Bluetooth at 64 (no Max, no tick). Max Volume 80, Equalizer Off."""
     rows = {'pod_value0': '80', 'pod_value1': tr('Off')}
@@ -254,6 +280,33 @@ def draw_bigcard(s, im, c, y, ink, img, values):
         if not hasattr(s, 'bold'): s.bold = StbFont(os.path.join(s.tree, RAW, 'fonts/lyrics.ttf'))
         px = int(style(t, 'font_size')); text = values.get(t.name) or s.shown(t)
         s.bold.draw(im, int(t.x + t.w / 2 - s.bold.width(text, px) // 2), int(y + card.y + t.y + (t.h - px) / 2), text, px, ink(rgb(style(t, 'text_color'))) + (255,))
+
+
+def draw_qr(im, c, y, ink, values):
+    """A QrCard as patch/netservice.c wt_qr_paint draws it: the near-white paper, the modules of tools/qr.py's symbol of the big card's address (raw colours, as the payload's), the corners rounded
+    in the page's colour (ink: Light Mode flips them with the page)."""
+    import qr
+    code = c.children[0]; mod, quiet = ST.QR_MOD, ST.QR_QUIET; side = code.w
+    ip = (values.get('pod_big0_t') or '').split(':')[0]
+    sym = Image.new('RGBA', (side, side), rgb(ST.QR_RGB) + (255,)); d = ImageDraw.Draw(sym)
+    for r, row in enumerate(qr.encode(qr.address_text(ip)) or ()):
+        for k, v in enumerate(row):
+            if v: d.rectangle(((quiet + k) * mod, (quiet + r) * mod, (quiet + k + 1) * mod - 1, (quiet + r + 1) * mod - 1), fill=rgb(ST.QR_DARK_RGB))
+    mask = Image.new('L', (side * 4, side * 4), 0); ImageDraw.Draw(mask).rounded_rectangle((0, 0, side * 4 - 1, side * 4 - 1), ST.QR_R * 4, fill=255)
+    sym.putalpha(mask.resize((side, side), Image.LANCZOS))
+    under = Image.new('RGBA', (side, side), ink((0, 0, 0)) + (255,)); under.alpha_composite(sym)
+    im.alpha_composite(under, (c.x + code.x, y + code.y))
+
+
+def draw_qrpill(s, im, c, y, ink, img, text=None):
+    """A QrPill as patch/netservice.c wt_pill_fit leaves it: as wide as its label needs, centred, the glyph and the grey label centred as a pair on the flat rest-surface pill."""
+    b = c.children[0]; text = s.strings.get(text, text) if text else s.shown(b)
+    px = ST.PILL_PX; tw = s.font.width(text, px); w = 2 * ST.PILL_PAD + ST.PILL_GLYPH + ST.PILL_GAP + tw; h = ST.PILL_H
+    x0, top = ST.CM + ST.CARD_W // 2 - w // 2, y + ST.PILL_Y
+    big = Image.new('RGBA', (w * 4, h * 4), (0, 0, 0, 0)); ImageDraw.Draw(big).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), ST.PILL_R * 4, fill=ink(rgb(style(b, 'bg_color'))) + (255,))
+    im.alpha_composite(big.resize((w, h), Image.LANCZOS), (x0, top))
+    g = img('wt_qr'); im.alpha_composite(g, (x0 + ST.PILL_PAD, top + ST.PILL_DROP + (h - g.height) // 2))   # the margins move the icon square down PILL_DROP, the PNG's clear rows lift the glyph back
+    s.text(im, x0 + ST.PILL_PAD + ST.PILL_GLYPH + ST.PILL_GAP, top + h / 2 + ST.PILL_DROP, text, px, ink(rgb(style(b, 'text_color'))))
 
 
 def draw_text_item(s, im, c, y, ink=lambda c: c, texts=None):
@@ -603,6 +656,8 @@ def main():
                ('Max Volume', draw_page(t, 'm1plus_psmaxvol', state={'vol_text': '80', 'vol': 80})),
                ('Volume (status bar tap): 42, Max 80', draw_page(t, 'm1plus_volume', full=True, state=VOLUME_STATES(tr)[0])),
                ('Volume: 6, Max 80 (low fill)', draw_page(t, 'm1plus_volume', full=True, state=VOLUME_STATES(tr)[1])),
+               ('Playlist Cover: Sunburst', draw_page(t, 'm1plus_plcover', full=True, state={'cover': 3, 'switches': {'pod_switch0': True}})),
+               ('Playlist Cover: Albums (Name on Cover dimmed)', draw_page(t, 'm1plus_plcover', full=True, state={'cover': 0, 'switches': {'pod_switch0': False}, 'pod_label0.color': '#606060'})),
                ('Volume: Bluetooth, no Max', draw_page(t, 'm1plus_volume', full=True, state=VOLUME_STATES(tr)[2])),
                ('Default Volume (Volume Memory off)', draw_page(t, 'm1plus_psbootvol', state={'vol_text': '30', 'vol': 30, 'switches': {'pod_switch0': False}})),
                ('Default Volume (Volume Memory on)', draw_page(t, 'm1plus_psbootvol', state={'vol_text': '30', 'vol': 30, 'vol_dim': True, 'switches': {'pod_switch0': True}})),
@@ -629,11 +684,12 @@ def main():
                      ('datetime-manual', draw_page(s, 'm1plus_datetime')), ('datetime-auto', draw_page(s, 'm1plus_datetime', state=on)), ('timezone', draw_page(s, 'm1plus_timezone', state={'shown': {'pod_check0'}})),
                      ('dtdate', draw_page(s, 'm1plus_dtdate', state={'values': {'pod_value0': '2026', 'pod_value1': '11', 'pod_value2': '15'}})),
                      ('dttime', draw_page(s, 'm1plus_dttime', state={'values': {'pod_value0': '14', 'pod_value1': '05'}})), ('dtyear', draw_page(s, 'm1plus_dtyear', state={'shown': {'pod_check4'}})),
-                     ('playset', draw_page(s, 'm1plus_playset', full=True)), ('psvolume', draw_page(s, 'm1plus_psvolume', full=True)), ('psoutput', draw_page(s, 'm1plus_psoutput', full=True)), ('library', draw_page(s, 'm1plus_library', full=True)), ('libupdate', draw_page(s, 'm1plus_libupdate', full=True)), ('cardrun', draw_page(s, 'm1plus_cardrun', full=True)), ('cardrun-running', draw_page(s, 'm1plus_cardrun', full=True, state={'values': {'pod_value0': 'Running 0:12', 'pod_label1.text': 'Stop'}})), ('cardlog', draw_cardlog(s, CARDLOG_SAMPLE)), ('cardsrc', draw_cardlog(s, CARDSRC_SAMPLE, 'm1plus_cardsrc')), ('netservice', draw_page(s, 'm1plus_netservice', full=True, state={'switches': {'pod_switch0': True}})), ('wifitransfer', draw_page(s, 'm1plus_wifitransfer', full=True, state=WT_STATE))):
+                     ('playset', draw_page(s, 'm1plus_playset', full=True)), ('psvolume', draw_page(s, 'm1plus_psvolume', full=True)), ('psoutput', draw_page(s, 'm1plus_psoutput', full=True)), ('library', draw_page(s, 'm1plus_library', full=True)), ('libupdate', draw_page(s, 'm1plus_libupdate', full=True)), ('cardrun', draw_page(s, 'm1plus_cardrun', full=True)), ('cardrun-running', draw_page(s, 'm1plus_cardrun', full=True, state={'values': {'pod_value0': 'Running 0:12', 'pod_label1.text': 'Stop'}})), ('cardlog', draw_cardlog(s, CARDLOG_SAMPLE)), ('cardsrc', draw_cardlog(s, CARDSRC_SAMPLE, 'm1plus_cardsrc')), ('netservice', draw_page(s, 'm1plus_netservice', full=True, state={'switches': {'pod_switch0': True}})), ('wifitransfer', draw_page(s, 'm1plus_wifitransfer', full=True, state=WT_STATE)), ('wifitransfer-qr', draw_page(s, 'm1plus_wifitransfer', full=True, state=WT_QR_STATE))):
         os.makedirs(s2, exist_ok=True); im.save(os.path.join(s2, name + '.png')); print('wrote', os.path.join(s2, name + '.png'))
     for loc, tag in (('ge_DE', 'de'), ('ru_RU', 'ru'), ('zh_CN', 'zh'), ('th_TH', 'th'), ('fr_FR', 'fr')):   # the Wi-Fi Transfer page in the long languages (out/preview/stock2/wifitransfer-<tag>.png)
         t = PI.Side(sys.argv[1], True, loc); t.mark = lambda *a: None
         draw_page(t, 'm1plus_wifitransfer', full=True, state=WT_STATE).save(os.path.join(s2, f'wifitransfer-{tag}.png')); print('wrote', os.path.join(s2, f'wifitransfer-{tag}.png'))
+        draw_page(t, 'm1plus_wifitransfer', full=True, state=WT_QR_STATE).save(os.path.join(s2, f'wifitransfer-qr-{tag}.png'))   # the pill's longer label
         draw_page(t, 'm1plus_general', full=True).save(os.path.join(s2, f'general-{tag}.png')); print('wrote', os.path.join(s2, f'general-{tag}.png'))   # General's labels
     # Light Mode (docs/modules/accent.md): the same pages with the hooks' colours and images (tools/palette.py); the Settings page with Light Mode On, and the picker
     lit = os.path.join(os.path.dirname(out), 'settings-light.png')

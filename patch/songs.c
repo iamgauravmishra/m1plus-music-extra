@@ -74,6 +74,7 @@
 #include "pins.h"
 #include "selmode.h"
 #include "keyboard.h"
+#include "plmeta.h"
 
 #define ROW LIST_ROW_H
 #define SG_MARK_UP \
@@ -171,6 +172,10 @@ static struct {
     int tend; /* the text end the tiles were last fitted for (without select mode): a list read again with another one drops them */
     int down_more; /* the press began in a row's "..." zone */
     int down_name; /* Edit mode: the press began on the header's name (a tap renames) */
+    int down_cover; /* Edit mode: the press began on the header's cover (a tap opens the Cover page) */
+    int cover_due; /* the Cover page is open over this page: the header is made again when this page is back in front */
+    void *
+        cbadge; /* Edit mode: the round pencil on the header cover's lower right corner (sg_cbadge, a bitmap painted over the cover); 0: none */
     int pick; /* the Add Songs page (docs/modules/songs.md "Add Songs"): the library over a playlist's Edit page; a tap adds the song to playlist pk_id */
     int pk_id; /* the playlist the picked songs go to */
     unsigned *pk_h; /* the playlist's songs (and those added here) as two FNV words of the path each, pk_n pairs */
@@ -303,6 +308,13 @@ static int sg_cleans(void) {
 } /* a stock playlist's songs: the card has Clean Up Playlist under Select (a source's playlist is the server's: nothing to clean) */
 /* A stock playlist's Edit mode: select mode with the pills gone, the rows higher, the name tappable and the bar's Delete | + (docs/modules/songs.md "A playlist's header"). */
 static int sg_edit(void) { return sg.select && sg.head && sg_cleans(); }
+/* The stock playlist's page changed its songs or their order, or played it: its time in patch/plmeta.c (Updated, Last Played; a failed write leaves the playlist as it was). Other lists: nothing. */
+static void sg_updated(void) {
+    if (sg_cleans()) plm_updated(sg.pl_id, sg.name);
+}
+static void sg_played(void) {
+    if (sg_cleans()) plm_played(sg.pl_id, sg.name);
+}
 /* Edit mode's reorder handles (docs/modules/songs.md "Reorder"): at the right of every row of a plain list (a playlist has no sections); the row text ends at their zone. */
 static int sg_handles(void) { return sg_edit() && sg.handle && !sg.al.nsec && sg.count; }
 static int sg_direct(void) {
@@ -406,7 +418,7 @@ static int sg_edge(void) {
 static int sg_more(void) { return !sg.select && !sg.pick && rowmenu_on(&sg.rm); }
 static int sg_text_end(void) { return sg.select ? (sg_handles() ? SG_HANDLE_X : az_end(&sg.al)) : sg_edge(); }
 
-/* Edit mode's handle as a bitmap, as the rows' "..." is made (patch/rowmenu.c rm_make_dots): the image sg_handle is white on transparent (cc_decode flattens it over black: the red channel is the coverage),
+/* Edit mode's handle as a bitmap, as the rows' "..." is made (patch/rowmenu.c rowmenu_make_glyph): the image sg_handle is white on transparent (cc_decode flattens it over black: the red channel is the coverage),
  * the bitmap's alpha is that coverage and its colour SG_HANDLE_RGB. 0 when it cannot be made. */
 static void *sg_make_bmp(const char *image, unsigned size, unsigned rgb) {
     unsigned *px, i;
@@ -430,20 +442,10 @@ static void *sg_make_bmp(const char *image, unsigned size, unsigned rgb) {
 }
 static void *sg_make_handle(void) { return sg_make_bmp("sg_handle", SG_HANDLE_PX, SG_HANDLE_RGB); }
 
-/* Add Songs: a song's path and its CUE span (REC_CUE_START / REC_CUE_END: a CUE image's tracks share one path; stock's duplicate check also compares them) as two FNV words (the
- * playlist's songs are kept as these, not as strings). */
-#define SG_PK_SEED 2166136261u
-static void sg_pk_hash(void *rec, unsigned h[2]) {
-    const char *p = cc_str(rec, REC_PATH);
-    unsigned cue = (unsigned)I(rec, REC_CUE_START) * 0x9e3779b1u ^ (unsigned)I(rec, REC_CUE_END);
-    h[0] = m1_fnv(SG_PK_SEED ^ cue, p);
-    h[1] = m1_fnv(h[0] ^ 0x9e3779b9u ^ cue, p);
-}
-
-/* The song is in the playlist (or was added here). */
+/* Add Songs: the song is in the playlist (or was added here); the playlist's songs are kept as so_song_key words. */
 static int sg_pk_has(void *rec) {
     unsigned h[2], i;
-    sg_pk_hash(rec, h);
+    so_song_key(rec, h);
     for (i = 0; i < sg.pk_n; ++i)
         if (sg.pk_h[2 * i] == h[0] && sg.pk_h[2 * i + 1] == h[1]) return 1;
     return 0;
@@ -613,6 +615,15 @@ static void sg_paint_float(void *canvas, int tx, int room) {
     sg_handle_paint(canvas, y);
 }
 
+/* Edit mode's round pencil on the header cover's lower right corner, over the cover (a child widget would be under it: the content paints in its EVT_AFTER_PAINT). */
+#define SG_CBADGE 28 /* tools/mod_icons.py SG_CBADGE */
+#define SG_CBADGE_IN 6 /* px in from the cover's corner */
+static void sg_cbadge_paint(void *canvas, int off) {
+    if (!sg_edit() || !sg.cbadge) return;
+    grid_blit_from(canvas, sg.cbadge, 0, 0, SG_CBADGE, SG_CBADGE, PH_COVER_X + PH_COVER - SG_CBADGE - SG_CBADGE_IN,
+                   PH_COVER_Y + PH_COVER - SG_CBADGE - SG_CBADGE_IN - off, GRID_VIEW_H);
+}
+
 static void sg_paint_rows(void *canvas) {
     int r0, r1, r, off = sg_off(), tx = sg_tx(), hair = az_end(&sg.al) - tx, room = sg_text_end() - tx, pass;
     ls_row_t xr[32]; /* a source's row extras, read once per paint (src only; at most 32 rows are in view) */
@@ -621,6 +632,8 @@ static void sg_paint_rows(void *canvas) {
         !sg.wait) { /* a playlist's mosaic (the cover, or the placeholder disc until it is made; not while its tracks are on their way) */
         grid_tile_t *h = grid_find(&sg.hg, 0);
         if (h) grid_blit(canvas, &sg.hg, h, PH_COVER_X, PH_COVER_Y - off, GRID_VIEW_H);
+        if (h && !sg.src) grid_plc_name(canvas, &sg.hg, h, sg.name, PH_COVER_X, PH_COVER_Y - off, GRID_VIEW_H);
+        sg_cbadge_paint(canvas, off);
     }
     if (sg.head && !sg.wait && !sg_edit())
         m1_pill_paint(&sg.pill, canvas, PH_BTN_Y + sg.tsh - off); /* a playlist's Play pill text, over its picture */
@@ -700,6 +713,8 @@ static void sg_paint_add(void *canvas) {
     unsigned n = 0;
     grid_tile_t *h = grid_find(&sg.hg, 0);
     if (h) grid_blit(canvas, &sg.hg, h, PH_COVER_X, PH_COVER_Y - off, GRID_VIEW_H);
+    if (h && !sg.src) grid_plc_name(canvas, &sg.hg, h, sg.name, PH_COVER_X, PH_COVER_Y - off, GRID_VIEW_H);
+    sg_cbadge_paint(canvas, off);
     if (sg.add_down) az_fill(canvas, 0, y, y + ROW - 1, SG_W, LIST_PRESS);
     m1_capsule(canvas, GRID_VIEW_H, LIST_ART_X, y + LIST_ART_Y, LIST_ART, LIST_ART, LIST_R, SG_ADD_TILE_RGB);
     sg_add_blit(canvas, sg.add_note, y + LIST_ART_Y);
@@ -818,7 +833,12 @@ static int sg_on_load(const void *unused) {
         return RET_OK;
     }
     if (sg_head_pending()) { /* the header's mosaic first: it is what the page opens on */
-        grid_mosaic(&sg.hg, grid_find(&sg.hg, 0), sg.htmp);
+        grid_tile_t *h = grid_find(&sg.hg, 0);
+        plc_t c;
+        if (h->cov && !sg.src && plc_get(sg.pl_id, sg.name, &c))
+            grid_plc(&sg.hg, h, &c), h->cov = c.sig; /* the playlist's chosen cover, whole */
+        else
+            grid_mosaic(&sg.hg, h, sg.htmp);
         sg_redraw();
         sg_kick();
         return RET_OK;
@@ -1004,10 +1024,13 @@ static void sg_foot_text(void) {
 /* A playlist's header from the list just read: the tile's four album keys (the Playlists page's mosaic, patch/grid.c grid_mosaic_keys, from the first PL_SCAN songs and
  * the library's albums for the lookup), the tile made again only when they changed (a return to the front keeps the mosaic: no flicker), and the count. */
 static void sg_head_prep(void) {
-    unsigned key[4];
+    unsigned key[4], cov = 0;
     int nk, fresh, i, same, miss = 0;
     grid_tile_t *t;
+    plc_t c;
     if (!sg.head) return;
+    if (!sg.src && plc_get(sg.pl_id, sg.name, &c))
+        cov = c.sig; /* a chosen cover (a source's page never looks) replaces the mosaic */
     memset(key, 0, sizeof key);
     if (sg.src) {
         nk = sg.count ? sbs_mosaic_keys(sg.src, sg.list, key, &miss)
@@ -1016,16 +1039,17 @@ static void sg_head_prep(void) {
     } else
         nk = sg.count ? grid_mosaic_keys(sg.list, sg.albums, key, (int *)0) : 0;
     t = grid_tile(&sg.hg, 0, 0, 0, &fresh);
-    if (sg_edit() && !fresh && t->art)
-        return; /* Edit keeps the tile until Done (sg_select): no new mosaic per move, remove or add */
-    for (i = 0, same = !fresh && t->nq == (nk > 1 && !sg.htmp ? 1 : nk) && t->art; i < 4; ++i)
+    if (sg_edit() && !fresh && t->art && t->cov == cov)
+        return; /* Edit keeps the tile until Done (sg_select): no new mosaic per move, remove or add; a cover chosen there shows */
+    for (i = 0, same = !fresh && t->nq == (nk > 1 && !sg.htmp ? 1 : nk) && t->art && t->cov == cov; i < 4; ++i)
         same = same && t->qkey[i] == key[i];
     if (!same) {
         grid_free_art(t);
         t->art = 0, t->qi = 0;
         t->nq = nk > 1 && !sg.htmp ? 1 : nk;
+        t->cov = cov;
         memcpy(t->qkey, key, sizeof key);
-        if (!nk) t->art = 2; /* no album with a cover: the placeholder */
+        if (!nk && !cov) t->art = 2; /* no album with a cover: the placeholder */
     }
 }
 
@@ -1432,7 +1456,8 @@ static void sg_play_at(int at, int how) {
         so_play_own(sg.list, at, how, pod_start_player);
         return;
     }
-    so_play_dir(sg.cls, sg.list, at, how, pod_start_player, sg_flipped());
+    if (so_play_dir(sg.cls, sg.list, at, how, pod_start_player, sg_flipped()) == 0)
+        sg_played(); /* (nothing started: no Last Played) */
 }
 
 static int sg_on_play(void *ctx, void *e) {
@@ -1534,6 +1559,7 @@ static int sg_remove_marked(void) {
     if (yes) done = so_remove_ids(ids, n);
     free(ids);
     if (!yes) return 0;
+    if (done) sg_updated();
     pod_toast(TR(done ? "Removed from Playlist" : "Can't remove from playlist"));
     return 1;
 }
@@ -1589,7 +1615,7 @@ static void sg_add_songs(void) {
     n = sg.list ? sg.count : 0;
     h = calloc(2 * (n + 1), sizeof *h);
     if (!h) return;
-    for (i = 0; i < n; ++i) sg_pk_hash(deque_at(sg.list, i), &h[2 * i]);
+    for (i = 0; i < n; ++i) so_song_key(deque_at(sg.list, i), &h[2 * i]);
     memcpy(nm, sg.name, sizeof nm);
     sg_pick_h = h, sg_pick_n = n, sg_pick_id = sg.pl_id, sg_pick_next = 1;
     if (sg_open_page(CLASS_ALL_SONGS, 0, (const char *)0, nm, (const lib_src_t *)0, 0, (void *)0) == -1 || sg_pick_next)
@@ -1613,7 +1639,8 @@ static void sg_pick_tap(int a) {
         pod_toast(TR("msg_addfailed"));
         return;
     }
-    sg_pk_hash(rec, h);
+    plm_updated(sg.pk_id, sg.name); /* (the Add Songs page's name is the playlist's) */
+    so_song_key(rec, h);
     g = calloc(2 * (sg.pk_n + 1), sizeof *g);
     if (g) {
         memcpy(g, sg.pk_h, 2 * sg.pk_n * sizeof *g);
@@ -1692,6 +1719,7 @@ static void sg_remove_one(void *rec) {
     unsigned done;
     if (!sg_cleans() || !sg.view || I(rec, REC_DISC) != sg.pl_id) return;
     done = so_remove_ids(&id, 1);
+    if (done) sg_updated();
     pod_toast(TR(done ? "Removed from Playlist" : "Can't remove from playlist"));
     if (done) sg_load(1);
 }
@@ -1847,6 +1875,7 @@ static void sg_reorder(int from, int to) {
         pod_toast(TR("Can't reorder playlist"));
         return;
     }
+    sg_updated();
     sg_move_marks(from, to);
     sg_edit_reload();
 }
@@ -1872,6 +1901,25 @@ static int sg_on_move(void *ctx, void *e) {
 
 static void sg_rename(void);
 
+/* Edit mode: the press or release is on the header's cover (a local playlist's: the Cover page). */
+static int sg_in_cover(void *e) {
+    int pt[2];
+    if (!sg_edit() || !e || !sg.view) return 0;
+    grid_ev_local(sg.view, e, pt);
+    return pt[0] >= PH_COVER_X && pt[0] < PH_COVER_X + PH_COVER && pt[1] >= PH_COVER_Y && pt[1] < PH_COVER_Y + PH_COVER;
+}
+
+/* Opens the Cover page for this playlist (Edit mode): its id, name and the albums' cover keys (the header's); this page makes its header again when it is back in front (sg_on_fg). */
+static void sg_cover(void) {
+    unsigned key[4];
+    int nk;
+    if (!sg_edit() || !sg.view) return;
+    memset(key, 0, sizeof key);
+    nk = sg.count ? grid_mosaic_keys(sg.list, sg.albums, key, (int *)0) : 0;
+    sg.cover_due = 1;
+    if (plcpage_open(sg.pl_id, sg.name, key, nk) < 0) sg.cover_due = 0;
+}
+
 /* Edit mode: the press or release is on the header's name (its lines' band, the full width). */
 static int sg_in_name(void *e) {
     int pt[2];
@@ -1893,7 +1941,8 @@ static int sg_on_down(void *ctx, void *e) {
     (void)ctx;
     sg.down = sg.down_more = 0;
     sg.down_name = sg_in_name(e);
-    if (sg.down_name) m1_tap_at(&sg.tap, e);
+    sg.down_cover = sg_in_cover(e);
+    if (sg.down_name || sg.down_cover) m1_tap_at(&sg.tap, e);
     if (sg_in_add(e)) {
         sg.add_down = 1, m1_tap_at(&sg.tap, e);
         sg_redraw();
@@ -1924,9 +1973,9 @@ static int sg_on_down(void *ctx, void *e) {
 }
 
 static int sg_on_up(void *ctx, void *e) {
-    int a = sg.down - 1, more = sg.down_more, act = sg.down_act, name = sg.down_name;
+    int a = sg.down - 1, more = sg.down_more, act = sg.down_act, name = sg.down_name, cover = sg.down_cover;
     (void)ctx;
-    sg.down_name = 0;
+    sg.down_name = sg.down_cover = 0;
     if (sg.lift) {
         sg.down = sg.down_more = sg.down_act = 0;
         sg_lift_drop(e);
@@ -1935,6 +1984,12 @@ static int sg_on_up(void *ctx, void *e) {
     if (name && e && sg.view && m1_tap_near(&sg.tap, e) && sg_in_name(e)) { /* Edit mode: a tap on the name renames */
         sg.down = sg.down_more = sg.down_act = 0;
         sg_rename();
+        return RET_OK;
+    }
+    if (cover && e && sg.view && m1_tap_near(&sg.tap, e) &&
+        sg_in_cover(e)) { /* Edit mode: a tap on the cover opens the Cover page */
+        sg.down = sg.down_more = sg.down_act = 0;
+        sg_cover();
         return RET_OK;
     }
     if (sg.add_down) { /* the Add Songs row: a tap opens the Add Songs page */
@@ -2099,6 +2154,7 @@ static void sg_clean(void) {
         free(ids);
     }
     if (sg.sel.bits && sg.count) memset(sg.sel.bits, 0, (sg.count + 7) / 8);
+    if (done || fixed) sg_updated();
     if (done) {
         pod_toast(TR("Playlist cleaned up"));
         sg_load(1);
@@ -2180,9 +2236,11 @@ static void sg_renamed(const char *name) {
         return;
     }
     memcpy(old, sg.name, sizeof old);
+    plm_rename(id, old, name); /* its times follow the name (and it is updated) */
     snprintf(sg.name, sizeof sg.name, "%s", name);
     if (!strcmp((const char *)NAV_TITLE, old)) snprintf((char *)NAV_TITLE, 0x200, "%s", name);
     pins_rename_playlist(id, old, name);
+    plc_rename(id, old, name);
     az_fit(sg.big, sg_name_text());
     sg_head();
     if (sg.head) {
@@ -2303,6 +2361,10 @@ static int sg_on_fg(void *ctx, void *e) {
         sg_spinner(sg.wait && sg.spin);
     } else if (!sg.rv && (!sg_valid() || sg_changes())) /* (the album view reads no stock list: nothing is stale) */
         sg_load(1); /* (a list read again whose rows are the same keeps its tiles: sg_load) */
+    if (sg.cover_due) { /* back from the Cover page: the header's cover from the choice made there (Edit keeps the tile only while the choice is the same) */
+        sg.cover_due = 0;
+        if (sg.head && sg.hg.tiles) sg_head_prep();
+    }
     sg_build_later();
     sg_kick(); /* the loader stops on a list another page replaced (Search's queries), and the list can be valid again by now: covers still to load start it here */
     return RET_OK;
@@ -2330,6 +2392,7 @@ static int sg_on_destroy(void *ctx, void *e) {
     if (sg.pk_add) bitmap_destroy(sg.pk_add);
     if (sg.pk_done) bitmap_destroy(sg.pk_done);
     if (sg.add_note) bitmap_destroy(sg.add_note);
+    if (sg.cbadge) bitmap_destroy(sg.cbadge);
     if (sg.add_badge) bitmap_destroy(sg.add_badge);
     free(sg.pk_h);
     m1_timer_stop(&sg.more_timer);
@@ -2507,9 +2570,13 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
         if (grid_init(&sg.hg, sg.win, 1, PH_COVER, PH_COVER_R)) {
             if (sg.src) sg.hg.url = sbs_cover_url;
             grid_placeholder(&sg.hg);
+            sg.hg.st_title = sg.st_gtitle; /* the name on a chosen cover (optional label) */
             sg.head = 1;
             if (sg_cleans()) {
                 sg.handle = sg_make_handle(); /* (without it Edit has no handles) */
+                sg.cbadge =
+                    m1_asset_rgba(sg.win, "sg_cbadge", SG_CBADGE, SG_CBADGE,
+                                  0); /* (without it the cover has no badge; a tap still opens the Cover page) */
                 sg.add_note = sg_make_bmp("sg_addnote", LIST_ART,
                                           SG_HANDLE_RGB); /* (without both an empty playlist says "No songs") */
                 sg.add_badge = sg_make_bmp("sg_addbadge", LIST_ART, 0x00ffffffu);

@@ -12,7 +12,7 @@ installed M1+ Music yet, start with [Install](install.md).
 
 After you add or move music on the card, run **Update Now** again so the player can find it. To add
 only new music in a few folders, use **Choose Folders**, tick the folders and tap **Scan**. Update
-Library shows how many songs you have and when the library was last updated. The page shows when the library was last updated; **Auto Update** does it for you after a card is inserted or a USB transfer ends.
+Library shows how many songs you have and when the library was last updated; **Auto Update** does it for you after a card is inserted or a USB transfer ends.
 
 ## Find your way around
 
@@ -41,7 +41,11 @@ Now Playing, or use its buttons to pause and skip without leaving Home.
 3. To shuffle the album, tap the shuffle button beside **Play all**.
 
 To browse by artist, open **Artists** instead and choose an artist, then an album. In Cover Flow,
-drag through the covers and tap the centre cover to open its album. Songs tagged with several
+drag through the covers and tap the centre cover to open its album. To jump far, drag along the
+ticks under the covers, in landscape too: a large letter or year shows where you are. Tap **…** to
+search, go to the album that is playing, or sort the albums (the order is shared with Albums). **Settings → Library →
+Cover Flow → Start At** chooses where Cover Flow opens, and **Slider** there turns the ticks
+off. Songs tagged with several
 artists or genres can be listed under each name with **Settings → Library → Split Artists** and
 **Split Genres** ([library guide](library-guide.md#split-artists)).
 
@@ -50,7 +54,7 @@ artists or genres can be listed under each name with **Settings → Library → 
 Pin up to six albums, playlists, songs or artists to the top of Home, above Cover Flow. Tap **…**
 (or hold the item) and choose **Pin Album**, **Pin Playlist**, **Pin Song** or **Pin Artist**;
 **Unpin** takes it away. Tap a tile to open or play it, or hold it for **Play**, **Shuffle**, **Unpin**
-(and **Add to Playlist**, **Play Next** and **Play After** on an album). To reorder, hold a tile until it lifts and drag it to another place. A pinned artist
+(and **Add to Playlist**, **Play Next** and **Play After** on an album or a playlist). To reorder, hold a tile until it lifts and drag it to another place. A pinned artist
 stays in the list it came from (**Artists** or **Album Artists**); with Split Artists off, a pinned
 guest artist says "Can't play" until the setting is on again. If the card cannot be read or
 written, pinning says "Can't update pins" and the list is left alone (delete `.m1plus/home-pins`
@@ -60,12 +64,12 @@ unpin it: if its item is no longer in the library, tapping it says "Not found".
 ### Find a song
 
 Open **Songs** and use the A–Z rail to jump through the list. To search, tap the magnifying glass
-in the Songs page's top bar and type a title, artist or album.
+in the Songs page's top bar and type a title, artist or album. Touch and hold a result for its menu: **Play Next**, **Add to Playlist** and more on a song, the album and playlist menus, and **Play**, **Shuffle** and **Pin Artist** on an artist.
 
 ### Change the view or order
 
 On Albums, Artists, Songs or Playlists, tap **…** for the options available on that page. For
-example, in Albums you can switch between grid and list or sort by title, artist, date added or year.
+example, in Albums you can switch between grid and list or sort by title, artist, date added or year. Playlists sort by title, date added, last played or updated; a second tap on the chosen order reverses it. Playlists made before the dates were recorded count as older than the others and are ordered by when their songs were added (approximately); an empty one counts as the oldest. Last Played puts playlists that were never played last, and says so when none has been played yet.
 
 ### Select several items
 
@@ -73,7 +77,11 @@ On Songs, Folders, Playlists, Podcasts or an album, choose **Select** (on an alb
 **Select All** (top right) marks everything. The icons in the pill at the bottom act on the marked items:
 add to a playlist, or delete (the trash can; in a playlist it removes the songs from that playlist only). They stay dim until something is marked. Tap **×** to leave.
 
-In a playlist, open **…** and choose **Edit** instead: the Shuffle and Play buttons make way, the bar shows delete and **+**, and tapping the playlist's name (the pencil beside it) renames it. Press the three-bar handle at the right of a song to lift it, then drag it to a new place (near the top or the bottom edge the list scrolls by itself); the order is saved when you let go. A new playlist opens straight away with an **Add Songs** row; tap it to fill the playlist. Tap **+** to add songs: the library opens with a plus beside every song (a grey check for songs already in the playlist), and one tap adds a song at the end; the check mark at the top left comes back to the playlist. Tap the check mark at the top left when you are done.
+### Edit a playlist
+
+In a playlist, open **…** and choose **Edit**. Tap the playlist's name (the pencil beside it) to rename it, or tap its cover to open **Playlist Cover** and choose either **Albums** (the mosaic) or one of five generated looks (Solid, Mesh, Sunburst, Stripes, Band) coloured from its albums. **Name on Cover** writes the playlist's title at the top left of the cover on the playlist page, the Playlists grid and list, and Home pins.
+
+Press the three-bar handle on the right of a song to lift and drag it to a new place (the list scrolls near the top or bottom edge). Tap **+** to add songs (a grey check marks songs already in the playlist; one tap adds a song at the end), or mark songs and tap the trash can to remove them from this playlist. A new playlist opens with an **Add Songs** row right away. Tap the check mark at the top left when you are done.
 
 ## Control playback
 
@@ -85,8 +93,9 @@ In a playlist, open **…** and choose **Edit** instead: the Shuffle and Play bu
 
 Tap the mini player's cover on Home, or tap the Now Playing button in a page's top bar. On Now Playing:
 
-- Use the centre button to pause or resume, and the buttons beside it to skip tracks. The cover shrinks while paused and springs back when the music resumes; turn this off in Settings → Now Playing → Shrink on Pause.
-- Swipe across the cover to see lyrics, then swipe again for song details. While a podcast episode or an audiobook plays, the first swipe shows the episode's notes instead of lyrics (scroll them with a finger); the file details are on the next page.
+- Use the centre button to pause or resume, and the buttons beside it to skip tracks. The cover shrinks while paused and springs back when the music resumes; turn this off in **Settings → Now Playing → Shrink on Pause**.
+- Drag along the progress bar to move through the song; the bar grows thicker under your finger and the times show where you will land.
+- Swipe across the cover to see lyrics, then swipe again for song details. Lyrics without timings (a plain-text `.lrc`, or plain lyrics saved from Cover & Lyrics) show from the top as a page you scroll yourself. While a podcast episode or an audiobook plays, the first swipe shows the episode's notes instead of lyrics (scroll them with a finger); the file details are on the next page. The page dots sit between the two times; while that spot shows the track's place in the queue, the dots appear there for a moment after each swipe.
 - Tap **…** for more options, including display modes and the Sleep Timer (a moon icon appears in the status bar while a timer is running, when the bar has room for it).
 
 ### Control Center
@@ -102,11 +111,11 @@ While a radio station is up, the page shows the station's logo, name and line wi
 Tap the status bar at the top of any page to open **Volume**. Use the **−** and **+** buttons, drag
 the bar, or press the volume keys. A small mark on the bar shows the **Max Volume** limit. Under
 the bar, shortcuts open **Max Volume**, **Equalizer** and **Volume & Sound**. If you open it by
-accident too often, turn off **Tap for Volume** in Settings > Buttons & Power.
+accident too often, turn off **Tap for Volume** in **Settings → Buttons & Power**.
 
 ### Choose what plays next
 
-1. On an album or Songs list, tap a song's **…**, or touch and hold its row. To queue a whole album, tap **…** on the album, or touch and hold it on **Albums**, **Recently Played**, the **Recently Added** album grid or your Home pins.
+1. On an album or Songs list, tap a song's **…**, or touch and hold its row. To queue a whole album, tap **…** on the album, or touch and hold it on **Albums**, **Recently Played**, the **Recently Added** album grid or your Home pins. The same works on a playlist on **Playlists** or among your Home pins.
 2. Choose **Play Next** to hear it after the current song, or **Play After** to add it to the end.
 
 To see the order, tap the queue button at the bottom right of Now Playing. In **Up Next**, tap a
@@ -129,6 +138,9 @@ Open **Extras → Settings** to change the player. A few places to start:
 - **Playback → EQ:** adjust the sound or choose a preset.
 - **Now Playing:** change the idle display, cassette theme or lyrics size.
 - **Appearance:** choose an accent colour and customize Control Center, which also has Wi-Fi Transfer and Screenshot tiles.
+- **Boot logo:** put a JPG named `boot-logo.jpg` at the top of the card: under 2 MB, at most 4096
+  pixels a side and 8 megapixels. It is stretched to fill the screen, so use a 2:3 portrait picture
+  such as 320 × 480. The first power-on imports it, and it shows from the second power-on. Delete the file to get the M1+ logo back.
 
 To return to Shanling Home, open **Settings → Developer → Startup → Open Shanling Home**. Tap the
 M1+ Music icon on Shanling Home to return.

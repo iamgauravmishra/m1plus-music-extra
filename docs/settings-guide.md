@@ -83,7 +83,7 @@ Settings tile opens its hub and is dimmed on the hub and its Volume & Sound and 
 | Split Genres | List songs under each name of a genre tag such as `Rock; Pop`; choose separators (`;` by default). See [Split Genres](library-guide.md#split-genres). |
 | Index Rail / Section Headers | Show the rail and section letters on supported lists; both are on by default. Albums in Year order use a decades rail in the list. |
 | Folder Album Cover | Show available covers in Folders; on by default. |
-| Cover Flow / Volume Buttons | Choose landscape orientation or use the volume buttons to browse albums. |
+| Cover Flow / Volume Buttons / Start At / Slider | Choose landscape orientation, use the volume buttons to browse albums, choose where Cover Flow opens (the playing album, the last position or the first album), or turn off the row of ticks under the covers. |
 | Podcasts | Choose discovery, directory and region. Directory and region are unavailable when discovery is off. |
 | Scrobbling | Configure listening history uploads; see [Scrobbling](features-guide.md#scrobbling). |
 
@@ -137,13 +137,9 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   row beside it; see [Software update](#software-update).
 - **Date & Time**: Set Automatically syncs over Wi-Fi. Time Zone can always be changed; Date and
   Time can be set while automatic time is off. **24-Hour Time** changes the clock display.
-- **Keyboards**: English is always on. French (AZERTY) adds an AZERTY letter layout. On the English
-  and French letters, hold a key such as e, a, c, u, i, o, y or n for half a second to get its accents:
-  slide to one and lift to type it. Chinese
-  (Pinyin) adds candidates above the keys: swipe sideways, or press space to select the first. With
-  more than one on, a language key next to 123 cycles English, French and Chinese. Wi-Fi
-  passwords always use English. Tidal Search uses this keyboard too;
-  Search hides it and a tap on the search bar brings it back.
+- The on-screen keyboard uses English QWERTY. Hold a key such as e, a, c, u, i, o, y or n for
+  half a second to choose an accent. Tidal Search uses this keyboard too; tapping the search bar
+  brings it back. French AZERTY and Chinese Pinyin input are unavailable in this build.
 - **Language** lists the 13 languages in their own writing. A choice switches the player and returns
   to Home.
 
@@ -218,7 +214,7 @@ Connect to Wi-Fi and open **Settings → General → Software Update** (the row 
 2. Tap **Download and Install**, then confirm the download.
 3. Follow the firmware's update confirmation when the download finishes.
 
-The download is about 55 MB and needs 110 MB of free card space. A completed download replaces
+The download is about 60 MB and needs 110 MB of free card space. A completed download replaces
 `update.bin` on the card. The progress popup's **Cancel** button (or Back) stops the download
 and keeps the old file.
 
