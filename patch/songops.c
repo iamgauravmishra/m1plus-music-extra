@@ -46,10 +46,10 @@ static void so_ask(const char *text, int kind, int *answer) {
     *answer = pod_confirm_dialog(&info);
 }
 
-/* Delete: the stock handler's sequence (@0x527f48): nothing selected is a message; the confirm dialog (0xa: the library only, 0x14: the files too); then
+/* Delete: the stock handler's sequence (@0x529b50): nothing selected is a message; the confirm dialog (0xa: the library only, 0x14: the files too); then
  * batch_delete_file on the shown list and the selection; the message. The stock handler leaves the list as it was (the page rebuilds on its next show): the pages read it again.
  * The class is the list's, as the stock handler passes g_class_type: batch_delete_file removes the songs from the library (the generic loop: the library, Hi-Res,
- * Recently Added, an album's tracks), from myfav, oftenplay, recentplay or the playlist (its jump tables @0x74b7b0, @0x74b7d4; docs/modules/addresses.md), and the files when asked. */
+ * Recently Added, an album's tracks), from myfav, oftenplay, recentplay or the playlist (its jump tables @0x74fda0, @0x74fdc4; docs/modules/addresses.md), and the files when asked. */
 int so_delete(int cls, void *list, unsigned count, const unsigned char *sel, unsigned nsel, int valid) {
     int r;
     if (!nsel) {
@@ -67,6 +67,67 @@ int so_delete(int cls, void *list, unsigned count, const unsigned char *sel, uns
 int so_card(void) { return access("/tmp/mmc_add", F_OK) == 0; }
 
 const char *so_missing(void) { return TR(so_card() ? "File not found" : "Storage unavailable"); }
+
+/* A queue song whose file is gone (docs/modules/queue.md "A missing file while playing"). hciplayer touches /tmp/notfile when it cannot open the song and ends (the running byte
+ * HCI_RUNNING 0); stock's home timer then opens the modal "File Not Found" and calls mclOrderStop, so the queue stops there. Taking the marker leaves the end to stock's idle pass:
+ * mclAutoChange reads the running byte 0 as the song's end and calls mclNextSong(1), as at any song's end (the queue's end, Repeat, Shuffle and Continue with Next Album
+ * included). Only for local play types (0 list, 1 folder: the stream types 2, 3, 0xf0, 0xf1 are not advanced that way), with the card in and the player not stopped.
+ * The idle pass (hook 36, so_auto_hold) and the home timer (hook 37, so_notfile) both take a marker they see, so each failure is counted once: the idle pass runs
+ * between two failures (it starts the next song), the 500 ms timer may not. A run of failures is bounded: the same position failing twice in a row (Repeat One, a one-song
+ * queue) or SO_SKIP_MAX failures (no more than the queue's size) with nothing played between them is over: the marker is left to the timer's dialog and stop, and the idle
+ * pass starts no song until the player is stopped (status 1) or a song starts (hook 16, so_started): the running byte cannot tell a new start from the failing player
+ * that has not exited yet. hciplayer reporting playing ends the run. */
+#define SO_SKIP_MAX 20
+#define SO_NOTFILE "/tmp/notfile"
+static struct {
+    unsigned n; /* failures taken since a song last played */
+    unsigned at; /* the position of the last one plus 1, 0: none */
+    unsigned char over; /* the run is over: no advance until stock's stop or a running player */
+} so_skip __attribute__((section(".scratch")));
+
+/* The marker is there: 1 taken (removed, counted, toasted); 0 left to stock (not a local queue song, a marker that stays, or the run over: so_skip.over). */
+static int so_take(void) {
+    int type = mclGetPlayType(), pos = mclGetPlayPos();
+    unsigned size = *(void **)PLAY_QUEUE ? deque_size(*(void **)PLAY_QUEUE) : 0,
+             cap = size < SO_SKIP_MAX ? size : SO_SKIP_MAX;
+    if (so_skip.over) return 0;
+    if ((type != 0 && type != 1) || !so_card() || mclGetPlayStatus() == 1 || pos < 0 || (unsigned)pos >= size) {
+        so_skip.n = so_skip.at = 0;
+        return 0;
+    }
+    if ((unsigned)pos + 1 == so_skip.at || so_skip.n >= cap) {
+        so_skip.n = so_skip.at = 0, so_skip.over = 1;
+        return 0;
+    }
+    if (unlink(SO_NOTFILE) != 0 && access(SO_NOTFILE, F_OK) == 0) return 0;
+    ++so_skip.n, so_skip.at = (unsigned)pos + 1;
+    pod_toast(so_missing());
+    return 1;
+}
+
+int so_notfile(const char *path, int present) {
+    if (strcmp(path, SO_NOTFILE) != 0 || home_off()) return 0;
+    if (!present) {
+        if (mclGetHciplayerStatus()) so_skip.n = so_skip.at = 0;
+        return 0;
+    }
+    return so_take();
+}
+
+int so_auto_hold(void) {
+    if (so_skip
+            .over) { /* held until a confirmed stop or a new start (so_started): the running byte may still be the failing player's */
+        if (mclGetPlayStatus() != 1) return !home_off();
+        so_skip.over = 0;
+        return 0;
+    }
+    /* a song runs or the player stopped: nothing to take */
+    if (*(volatile unsigned char *)HCI_RUNNING || mclGetPlayStatus() == 1 || home_off()) return 0;
+    if (access(SO_NOTFILE, F_OK) == 0) so_take();
+    return so_skip.over;
+}
+
+void so_started(void) { so_skip.over = 0; }
 
 /* A row is checked only when its path is on the card (SO_CARD_ROOT): any other path (USB, none) is never tested, marked or deleted. */
 #define SO_CARD_ROOT "/mnt/mmc/"
@@ -130,7 +191,7 @@ static int so_same_song(void *lib, void *rec) {
 }
 
 /* text with its quotes doubled, after o; the new end. */
-static char *so_quoted(char *o, const char *text) {
+char *so_quoted(char *o, const char *text) {
     *o++ = '\'';
     for (; *text; ++text) {
         if (*text == '\'') *o++ = '\'';
@@ -202,7 +263,7 @@ static int so_drop(int id) { return id > PL_MAX && toolsDeleteItemById("playlist
 
 static unsigned so_dropped(unsigned done) {
     if (done)
-        *(volatile unsigned char *)DELETE_FLAG = 1; /* as batch_delete_file leaves it after a delete (@0x4e1474) */
+        *(volatile unsigned char *)DELETE_FLAG = 1; /* as batch_delete_file leaves it after a delete (@0x4e1ce0) */
     return done;
 }
 
@@ -272,7 +333,7 @@ int so_reorder_rows(int playlist, const int *ids, unsigned n, unsigned from, uns
 }
 
 /* Add to playlist: our picker (patch/picker.c: the Playlists page in pick mode) over the page, which adds the selection to the playlist that is tapped and closes. Where
- * it cannot open, the stock Add button's path (@0x5280c0) to its playlist picker: playlist_page with the add context; tapping a playlist there adds the
+ * it cannot open, the stock Add button's path (@0x529cc8) to its playlist picker: playlist_page with the add context; tapping a playlist there adds the
  * selection (batch_add_file on *pdeq_showlist and the vector) and closes the picker. The title the picker may overwrite and the browsing class it sets are put back
  * by the page when its window is back in front (ours puts them back itself). */
 int so_add(int cls, unsigned count, const unsigned char *sel, unsigned nsel, int valid, char *title_save, int *picker) {
@@ -288,7 +349,7 @@ int so_add(int cls, unsigned count, const unsigned char *sel, unsigned nsel, int
     }
     if (!so_selection(count, sel)) return -1;
     *(int *)NAVIGATION_STATUS =
-        0; /* the picker's mode is a page that is not in multi-select (@0x53d300 tests navigation_status != 1) */
+        0; /* the picker's mode is a page that is not in multi-select (@0x53ef00 tests navigation_status != 1) */
     *picker = 1;
     navigator_to_with_context(
         "playlist_page",
@@ -322,8 +383,8 @@ void pod_start_player(void *queue, int idx, int cls) {
     navigator_to_with_context("playing_page", &context);
 }
 
-/* Open Now Playing on the queue exactly as a track row's tap does (the stock album row handler @0x52569c, its tail
- * @0x5258c8..0x525970): when songerinfoflag is set and a playing_page is in the stack, the windows above it are popped
+/* Open Now Playing on the queue exactly as a track row's tap does (the stock album row handler @0x52724c, its tail
+ * @0x527478..0x527520): when songerinfoflag is set and a playing_page is in the stack, the windows above it are popped
  * with navigator_back and the old playing_page is closed (the stock loop, which also stops at home_page); then
  * navigator_to_with_context("playing_page", {queue, index, class, 2}), whose init starts the player. Stock's loop
  * trusts every navigator_back to change the top window at once (true for these pages: none has a close animation);
@@ -348,14 +409,27 @@ void pod_open_player(void *queue, int idx,
     pod_start_player(queue, idx, cls); /* playing_page_init -> start_player copies the queue */
 }
 
-/* Song `at` (-1: a random one) of the list and the list as the queue, in Now Playing: the stock Songs row's handler (@0x5275a4: loadSongList of the shown list, then
+/* The queue's row `idx` is gone (a stale row: the file moved or deleted since the last library update, the card in): the row of another song that is on the card, n when none. At most SO_SKIP_MAX
+ * rows are tried in all (idx included), no more than the queue has. A random start (a Shuffle) tries the other rows from a random place on, so one run of missing files is not walked
+ * from its start; otherwise (a Play) the rows after idx in order. */
+unsigned so_next_present(void *queue, unsigned n, unsigned idx, int random) {
+    unsigned cap = n < SO_SKIP_MAX ? n : SO_SKIP_MAX, k, off = n > 1 && random ? pod_rand(n - 1) : 0;
+    for (k = 1; k < cap; ++k) {
+        unsigned t = random ? (idx + 1 + (off + k) % (n - 1)) % n : idx + k;
+        if (t >= n) break;
+        if (access(cc_str(deque_at(queue, t), REC_PATH), F_OK) == 0) return t;
+    }
+    return n;
+}
+
+/* Song `at` (-1: a random one) of the list and the list as the queue, in Now Playing: the stock Songs row's handler (@0x529208: loadSongList of the shown list, then
  * Now Playing at the row), as Shuffle Songs does it (patch/shuffle.c). The caller has put the browsing record back (loadSongList runs the class query again and keeps
  * classinfo for the memory playback). */
 static int so_own __attribute__((section(".scratch"))); /* so_play_own: the list is the queue, no stock query */
 int so_play_with(int cls, void *list, int at, int how, so_open_fn open, int rev, so_reorder_fn reorder) {
     void *pick, *queue, *first;
     unsigned n, idx = 0, count = deque_size(list);
-    int found;
+    int found, gone, random_at = at < 0; /* a random pick: a missing file tries other songs */
     if (at < 0 && count) at = (int)pod_rand(count);
     if (at < 0 || at >= (int)count) return -1;
     pick = deque_at(list, (unsigned)at);
@@ -405,7 +479,14 @@ int so_play_with(int cls, void *list, int at, int how, so_open_fn open, int rev,
         }
     }
     first = n ? deque_at(queue, idx) : (void *)0;
-    if (!first || access(cc_str(first, REC_PATH), F_OK)) {
+    gone = !first || access(cc_str(first, REC_PATH), F_OK);
+    if (first && gone && so_card() &&
+        (how == SO_SHUFFLE || how == SO_IN_ORDER ||
+         random_at)) { /* a stale row: a Shuffle tries other songs, a Play the next rows; a row tap (SO_KEEP, SO_ROW_ORDER) is the song asked for and is refused */
+        unsigned t = so_next_present(queue, n, idx, how != SO_IN_ORDER);
+        if (t < n) idx = t, first = deque_at(queue, idx), gone = 0;
+    }
+    if (gone) {
         deque_destroy(queue);
         if (n)
             pod_toast(so_missing());
@@ -414,7 +495,7 @@ int so_play_with(int cls, void *list, int at, int how, so_open_fn open, int rev,
         return -1;
     }
     if (how == SO_IN_ORDER || how == SO_ROW_ORDER)
-        pod_set_in_order_for_queue(); /* in-order start (Play, or an album track tap): clears Shuffle and Repeat one; SO_KEEP keeps the mode, as stock */
+        pod_set_in_order_for_queue(); /* in-order start (Play, or an album or folder track tap): clears Shuffle and Repeat one; SO_KEEP keeps the mode, as stock */
     else if (how == SO_SHUFFLE)
         pod_set_mode_for_queue(MODE_SHUFFLE);
     *(int *)G_CLASS_TYPE = cls; /* as allmusic_page_init leaves it */
@@ -423,8 +504,8 @@ int so_play_with(int cls, void *list, int at, int how, so_open_fn open, int rev,
     return 0;
 }
 
-/* The queue's class is All Songs, as Daily Mix's and Shuffle Songs' queues are: stock saves the playing class with the track (save_memoryplay_info @0x4e3340: class, position, name,
- * path) and keeps the browsing record from the last loadSongList, which this path never runs. After a restart memeory_startplayer (@0x4e34dc) re-runs the saved class's query and finds the
+/* The queue's class is All Songs, as Daily Mix's and Shuffle Songs' queues are: stock saves the playing class with the track (save_memoryplay_info @0x4e3770: class, position, name,
+ * path) and keeps the browsing record from the last loadSongList, which this path never runs. After a restart memeory_startplayer (@0x4e390c) re-runs the saved class's query and finds the
  * track by name and path: class 0xf001 reads no browsing record (getAllMusic), so the same track resumes in library order whatever record is left; the artist class would run the query
  * on a stale record. */
 int so_play_own(void *list, int at, int how, so_open_fn open) {

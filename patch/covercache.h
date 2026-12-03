@@ -36,7 +36,7 @@ int ar_init(ar_t *a, unsigned ow, unsigned oh, unsigned tw, unsigned th);
  * Every target row the row completes goes to emit (none, one, or several when the target is taller than the source). */
 void ar_push(ar_t *a, const unsigned char *px, unsigned step, unsigned ro, unsigned go, unsigned bo, unsigned ao,
              ar_emit_t emit, void *user);
-/* The size stock's cover resize (0x5e00bc) gives a decoded w x h picture fitted inside t x t, never upscaled: 1 and the size, or 0 when stock keeps the picture as it is (it
+/* The size stock's cover resize (0x5e15d8) gives a decoded w x h picture fitted inside t x t, never upscaled: 1 and the size, or 0 when stock keeps the picture as it is (it
  * is smaller than t in both ways). Stock's float arithmetic, quirks included: a picture exactly t wide (or tall) and shorter is stretched to t x t. */
 /* The whole w x h picture fitted inside size x size (never cropped, size at most AR_MAX), centred over the word bg, in out (size * size words): the longer side becomes size, the other follows, by the
  * exact area average (a longer side of exactly size is a pixel copy). 1; 0 and out untouched when the sizes are over ar_init's limits. */
@@ -78,6 +78,8 @@ cc_cmap_t *cc_cmap_build(cc_cmap_stat_t *st);
  * map NULL ok. */
 unsigned cc_cmap_key(cc_cmap_t *map, const char *album);
 void cc_cmap_free(cc_cmap_t *map);
+/* The album tag of the library's track at path (dir: of the first track under the folder path), copied to out (n bytes) by one targeted query (patch/folders.c); 0 when none. Never from a paint. */
+int fo_album_of(const char *path, int dir, char *out, unsigned n);
 /* box 0 nearest sampling, 1 the area average of the centred square, 2 the same square cut as an artist picture is (pv_square: landscape centred, portrait a third of the extra height from the top). */
 int cc_decode(void *w, const char *url, int unload, unsigned size, int box, unsigned *out);
 /* cc_decode for a picture that must not be cropped: the whole picture fitted inside size x size over the word bg (cc_fit). 1 when out was written. */

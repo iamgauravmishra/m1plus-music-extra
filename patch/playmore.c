@@ -15,14 +15,14 @@
  * back header, A-B repeat and Delete (no Find Cover & Lyrics). Online search (3) is never shown. A switch only hides one row set and shows the other and sets the sheet to the page's height;
  * there is no slide. A tap above the sheet closes it: that is the stock handler's (pointer y < dialog y), which works unchanged with the new y.
  *
- * One hook, dialog_playmore_dialog_init (0x479cc4): run when the dialog is built (a tap on Now Playing's More button, never
+ * One hook, dialog_playmore_dialog_init (0x47a2d4): run when the dialog is built (a tap on Now Playing's More button, never
  * at boot or in the main loop). m1plus_playmore_init runs the stock init to completion (it binds every row's handler and the
  * speed / A-B widgets, which keep their stock handlers: we move rows, we do not replace behaviour; it also pins the sheet at
  * y 130) and then, if every widget of the asset is there, arranges page 1
  * and anchors the sheet. Everything fallible (the widget lookups, the handlers, the labels' texts) is done before the first
  * row moves, so any failure leaves the stock seven rows (the asset's added rows stay hidden and insensitive).
  *
- * The stock to-background handler (0x4789f0, bound by the stock init to the dialog's EVT_WINDOW_TO_BG) moves the dialog back to
+ * The stock to-background handler (0x479000, bound by the stock init to the dialog's EVT_WINDOW_TO_BG) moves the dialog back to
  * y 130 when another dialog (the Delete confirm) opens over it. Ours puts the sheet back on the bottom, so it has to run after the
  * stock one: the emitter runs the newest handler first, so it is bound on the list_view, which the window event reaches after the
  * dialog (widget_dispatch_recursive, the widget before its children).
@@ -49,7 +49,8 @@
 #include "lyrics.h"
 #include "picker.h"
 
-#define PM_ROWS 18 /* stock rows plus custom actions */
+#define PM_ROWS \
+    17 /* listitem0..6, then pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu */
 #define PM_MORE 7
 #define PM_BACK 8
 #define PM_TAPE 9
@@ -60,14 +61,13 @@
 #define PM_MODE 14 /* Display Mode: opens the Display Mode page, page 1 */
 #define PM_LYR 15 /* Lyrics Mode: the full-screen lyrics page, the Display Mode page */
 #define PM_VU 16 /* VU Meter Mode: the VU Meter page, the Display Mode page (between Vinyl Mode and Lyrics Mode) */
-#define PM_SIGNAL 17
 #define PM_ART_DIM \
     100 /* the Find Cover & Lyrics row's opacity (of 255) while the Wi-Fi is off: dimmed, and it takes no tap */
 #define GO_ALBUM 4 /* listitem4, Look up album */
 #define PM_DELETE 6 /* listitem6, Delete song */
 #define PM_ADDPL 2 /* listitem2, Add to playlist */
 #define PM_DEL_FILE \
-    0x14 /* the Delete confirm's second answer (stock 0x4792a8: delete_playqueue_file(1), the file too; 0xa, CONFIRM_YES, is delete_playqueue_file(0)) */
+    0x14 /* the Delete confirm's second answer (stock 0x4798b8: delete_playqueue_file(1), the file too; 0xa, CONFIRM_YES, is delete_playqueue_file(0)) */
 #define GO_ARTIST 5 /* listitem5, Look up artist */
 #define PM_ALBUMS_WINDOW "m1plus_albums_page" /* our Albums page's window (tools/pod_pages.py ALBUMS) */
 
@@ -78,13 +78,14 @@ static const unsigned char pm_page[5][PM_PAGE_MAX] = {
      6}, /* the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete */
     {PM_GOEP, 1, PM_SLEEP,
      0}, /* page 1 of a podcast episode: Go to Podcasts, Playback speed, Sleep Timer, A-B repeat (the rows that mean nothing for an episode are hidden; no More page, so no Delete) */
-    {PM_BACK, PM_TAPE, PM_VINYL, PM_VU, PM_LYR, PM_SIGNAL},
+    {PM_BACK, PM_TAPE, PM_VINYL, PM_VU,
+     PM_LYR}, /* the Display Mode page: the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode */
     {PM_MODE, 1, PM_SLEEP,
      0}, /* page 1 of an audiobook part: Display Mode, Playback speed, Sleep Timer, A-B repeat (a part has no album or artist to look up, nor a playlist to join; no More page, so no Delete) */
 };
 static const unsigned char pm_rows[5] = {PM_PAGE_N, PM_PAGE2_N, PM_PAGE_EP_N, PM_PAGE_MODE_N, PM_PAGE_BOOK_N};
 static const char *const pm_glass[5] = {
-    "pc_sheet5", "pc_sheet6", "pc_sheet4", "pc_sheet6",
+    "pc_sheet5", "pc_sheet6", "pc_sheet4", "pc_sheet5",
     "pc_sheet4"}; /* each set's own picture, as high as its rows (the bottom sheets' one family of panes, tools/mod_icons.py PC_SHEETS) */
 
 static struct {
@@ -235,20 +236,18 @@ static int pm_on_vinyl(void *ctx, void *e) {
 static int pm_on_vu(void *ctx, void *e) {
     (void)e;
     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (vupage_open() == 0) window_close(ctx);
-    return RET_OK;
-}
-
-static int pm_on_signal(void *ctx, void *e) {
-    (void)e;
-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (signalpath_open() == 0) window_close(ctx);
+    /* A VU page may still be behind Now Playing after returning via the
+     * player shortcut. Reuse it before asking the singleton to open. */
+    if (m1_restack_window("m1plus_vu_page") || vupage_open() == 0)
+        window_close(ctx);
+    else
+        pod_toast(TR("Unable to open VU Meter"));
     return RET_OK;
 }
 
 /* Lyrics Mode (the row is pod_lyr): the full-screen lyrics page (patch/idlelyrics.c, the page the Idle Display timer opens), opened the same way: the page first, the sheet closed once it is up. Not for a
  * track without lyric rows (the row is dimmed and insensitive then; this is the second look, and the rows are laid out again so that a track that changed under the open sheet shows it): the Album
- * Cover fallback is the idle timer's, not this row's. Closing the sheet under the page sends stock's EVT_WINDOW_TO_FG to the window then on top, the lyrics page (stock's close, 0x6929c8..0x692a44:
+ * Cover fallback is the idle timer's, not this row's. Closing the sheet under the page sends stock's EVT_WINDOW_TO_FG to the window then on top, the lyrics page (stock's close, 0x696bc8..0x696c44:
  * window_manager_get_top_window after the removal), not to Now Playing, whose handler would take the lyrics engine back (ly_refresh). */
 
 static int pm_on_lyr(void *ctx, void *e) {
@@ -308,8 +307,8 @@ static int pm_on_destroy(void *ctx, void *e) {
 }
 
 /* Look up album (listitem4): our album page instead of the stock playerjumpinfo_page. Bound after the stock init, so it runs
- * before the stock handler (0x4795cc; top comment); RET_STOP keeps the stock one from running, RET_OK lets it run. The order is
- * the stock Look up artist's (0x4793ac): the sheet closes, an albuminfo_page already in the stack is closed, songerinfoflag is
+ * before the stock handler (0x479bdc; top comment); RET_STOP keeps the stock one from running, RET_OK lets it run. The order is
+ * the stock Look up artist's (0x4799bc): the sheet closes, an albuminfo_page already in the stack is closed, songerinfoflag is
  * set (the page's track tap and Play then unwind to the Now Playing that is in the stack instead of stacking a second one),
  * the page opens. The library lookup comes first: no playing track, no album tag or no such album in the list leaves everything
  * as it was and the stock handler runs (its own message or page). Stock clears the flag only on album_page's window event, so
@@ -356,7 +355,7 @@ static void pm_flag_hold(void *below, unsigned char prev) {
  * does not have the album, or has another of the same name). The stock handler never runs (RET_STOP). An album or artist the cache does not know is the toast "Not found" with the sheet left open.
  * The rest is the library path's: the sheet and an album page in the stack close, songerinfoflag is set until the new page ends. An Albums page of ours in the stack (the one the play came from) is
  * closed for the artist's: the page is one window.
- * A page of ours that was closed is still there when navigator_close returns: stock's close (0x692960) takes the window out of the manager and destroys it from an idle (idle_add 0x68f6b8), and only
+ * A page of ours that was closed is still there when navigator_close returns: stock's close (0x696b60) takes the window out of the manager and destroys it from an idle (idle_add 0x697ab8), and only
  * the destroy clears the page's state, so the opener answers -1 until then. The open is therefore tried at once and, when it answers -1 after a close, again from a timer (PM_PEND_MS, at most
  * PM_PEND_TRIES times) while Now Playing is still the window on top; the record waits in pm_pend. A second lookup, or another window on top, drops a pending one. */
 #define PM_PEND_MS 30
@@ -366,6 +365,7 @@ static struct {
     void *d, *below; /* the list of one record to open; the window that was on top (Now Playing) */
     int artist, tries;
     unsigned timer;
+    int lartist; /* Look up artist waits for our Albums page to go (pm_artist_tick): d is the artist's row */
     int local; /* the library's Look up album waits for our album page to go (pm_local_tick): the album's name */
     char name[PM_PEND_NAME];
 } pm_pend __attribute__((section(".scratch")));
@@ -493,19 +493,50 @@ static int pm_on_lookup_album(void *ctx, void *e) {
     return pm_go_album(ctx);
 }
 
-/* Look up artist (listitem5): our Albums page scoped to the artist (albums_open_artist, what the Artists list opens; Cover Flow if that window will not open) instead of the stock album_page.
- * Same mechanism as Look up album: bound after the stock init, so it runs first; RET_STOP keeps the stock handler (0x4793ac) from running, RET_OK
+/* Look up artist (listitem5): our Albums page scoped to the artist (albums_open_artist, what the Artists list opens; Cover Flow if that window will not open; an Albums page in the stack is closed first and the open waits for its destroy, pm_artist_tick) instead of the stock album_page.
+ * Same mechanism as Look up album: bound after the stock init, so it runs first; RET_STOP keeps the stock handler (0x4799bc) from running, RET_OK
  * lets it run. The artist is the playing track's REC_ARTIST, looked up in the Artists list the stock page would show (loadLocalClassList(0xf004):
  * getAllArtist, or the album-artist list when Settings' artist type says so; a row's name is REC_TITLE, compared ASCII case-insensitively as the list
  * groups; the Unknown Artist row, id -1, never matches). The page opens FIRST (as Cassette Mode does) and the sheet closes once it is up, so any
  * failure (nothing playing, no artist tag, not in the list, Cover Flow already open, the page will not open) leaves everything as it was for the
  * stock handler. Like the stock one it sets songerinfoflag (a track tap or Play on an album page above then unwinds to the Now Playing that is
  * in the stack) and closes an albuminfo_page in the stack; the flag is released by the destroy of that page (pm_on_album_gone). */
+/* The library artist's Albums page (Cover Flow if that window will not open) on d's row, with songerinfoflag held by it. 0 once up; else the flag is as it was. */
+static int pm_artist_open(void *d) {
+    unsigned char prev = *(unsigned char *)SONGER_FLAG;
+    void *below = window_manager_get_top_window(window_manager());
+    int ret;
+    *(unsigned char *)SONGER_FLAG = pm_flag_set(prev);
+    ret = albums_open_artist(d, 0, CLASS_ARTISTS);
+    if (ret == -1) ret = coverflow_artist(d, 0, CLASS_ARTISTS);
+    if (ret != 0)
+        *(unsigned char *)SONGER_FLAG = prev;
+    else
+        pm_flag_hold(below, prev);
+    return ret;
+}
+
+/* Our Albums page was in the stack and has been closed (the singleton answers -1 until its destroy has run, pm_lookup_src's note): the artist's page opens once albums_page_up() is false, at most
+ * PM_PEND_TRIES ticks, then anyway (Cover Flow if it still will not open). Another window on top drops it; a failed open leaves the user on the page below (Now Playing). */
+static int pm_artist_tick(const void *unused) {
+    (void)unused;
+    pm_pend.timer = 0;
+    if (!pm_pend.lartist) return RET_OK;
+    if (window_manager_get_top_window(window_manager()) == pm_pend.below) {
+        if (albums_page_up() && ++pm_pend.tries < PM_PEND_TRIES) {
+            pm_pend.timer = timer_add(pm_artist_tick, (void *)0, PM_PEND_MS);
+            if (pm_pend.timer) return RET_OK;
+        }
+        pm_artist_open(pm_pend.d);
+    }
+    pm_pend_drop();
+    return RET_OK;
+}
+
 static int pm_go_artist(void *ctx) {
-    void *track, *one, *top, *below;
+    void *track, *one;
     const char *name;
     int ret;
-    unsigned char prev;
     track = cc_playing();
     if (!track) return RET_OK;
     if (sbs_playing_ours()) return pm_lookup_src(ctx, 1);
@@ -514,22 +545,22 @@ static int pm_go_artist(void *ctx) {
     one =
         artists_find(name); /* (the artist split on: the first name of the field, never the joined name's empty page) */
     if (!one) return RET_OK;
-    prev = *(unsigned char *)SONGER_FLAG;
-    *(unsigned char *)SONGER_FLAG = pm_flag_set(prev);
-    below = window_manager_get_top_window(window_manager());
-    ret = albums_open_artist(one, 0, CLASS_ARTISTS);
-    if (ret == -1) ret = coverflow_artist(one, 0, CLASS_ARTISTS);
-    deque_destroy(one);
-    if (ret != 0) {
-        *(unsigned char *)SONGER_FLAG = prev;
-        return RET_OK;
+    pm_pend_drop(); /* an older lookup still waiting */
+    if (albums_page_up()) { /* the Albums page (the singleton) is in the stack: it closes and the artist's opens once it is destroyed */
+        if (ctx) window_close(ctx);
+        pm_close_albums();
+        if (navigator_window_is_exist(PM_ALBUMS_WINDOW)) navigator_close(PM_ALBUMS_WINDOW);
+        pm_pend.d = one, pm_pend.lartist = 1, pm_pend.below = window_manager_get_top_window(window_manager());
+        pm_pend.timer = timer_add(pm_artist_tick, (void *)0, PM_PEND_MS);
+        if (pm_pend.timer) return RET_STOP;
+        pm_pend.d = (void *)0, pm_pend.lartist = 0;
+        pm_artist_open(one);
+        deque_destroy(one);
+        return RET_STOP;
     }
-    top = window_manager_get_top_window(window_manager());
-    if (top && top != below && widget_on(top, EVT_DESTROY, pm_on_album_gone, top)) {
-        if (!pm_flag_owner) pm_flag_prev = prev;
-        pm_flag_owner = top;
-    } else
-        *(unsigned char *)SONGER_FLAG = prev;
+    ret = pm_artist_open(one);
+    deque_destroy(one);
+    if (ret != 0) return RET_OK;
     if (ctx) window_close(ctx);
     pm_close_albums();
     return RET_STOP;
@@ -573,10 +604,10 @@ static int pm_same_track(int id, const char *path) {
     return rec && *(int *)((char *)rec + REC_ID) == id && !strcmp(cc_str(rec, REC_PATH), path);
 }
 
-/* Delete (listitem6) is stock's handler (0x4791f4) done here, and stock's never runs (RET_STOP). Stock's: with a track in the queue, the modal confirm (dialog/confirminfo_dialog, kind 3, the text
+/* Delete (listitem6) is stock's handler (0x479804) done here, and stock's never runs (RET_STOP). Stock's: with a track in the queue, the modal confirm (dialog/confirminfo_dialog, kind 3, the text
  * msg_delsong), then delete_playqueue_file(0) for the answer 0xa and delete_playqueue_file(1) for 0x14, the message msg_delsongsuccess and the refresh flag; any other answer does nothing; with no
  * track the message msg_delsongfailed. Two things differ. The sheet closes BEFORE the confirm opens (the glass confirm card is translucent, so an open sheet behind it showed through; stock's own Add
- * to playlist, 0x4798f0, closes the sheet the same way). And the track is looked at again AFTER the answer: the confirm is modal but the main loop runs under it, the queue moves on, and
+ * to playlist, 0x479f00, closes the sheet the same way). And the track is looked at again AFTER the answer: the confirm is modal but the main loop runs under it, the queue moves on, and
  * delete_playqueue_file takes whatever plays when it is called. So the answer counts only while the player is still on the track the question was asked for (the same queue id and path) and that
  * track is not a Subsonic stream; otherwise nothing is deleted and the message is msg_delsongfailed. (Stock deleted the next song when the track changed under the question.) */
 static int pm_on_delete(void *ctx, void *e) {
@@ -623,7 +654,7 @@ static int pm_on_delete(void *ctx, void *e) {
     return RET_STOP;
 }
 
-/* Add to playlist (listitem2) is stock's handler (0x4798f0) done here with our picker (patch/picker.c: the page the track rows' Add to Playlist opens) in place of stock's playlist_page. Stock's:
+/* Add to playlist (listitem2) is stock's handler (0x479f00) done here with our picker (patch/picker.c: the page the track rows' Add to Playlist opens) in place of stock's playlist_page. Stock's:
  * player_addplayList() (-5 with no track or a stopped player: a message, the sheet stays; else it fills the tags a folder-played row lacks and puts the playing row in the selection vector), the
  * sheet closed, then playlist_page with PICKER_PLAYING, whose row handler adds the queue's selected row. Ours opens the picker on a copy of the playing row (the queue can move on under it; the
  * add is the track that played at the tap), and stock's never runs (RET_STOP). Stock's runs untouched for its own -5 and for its own stream lists (Tidal, DLNA: the play types the Queue page leaves
@@ -647,9 +678,9 @@ static void pm_start(void *dlg) {
     static const char *const names[PM_ROWS] = {"listitem0", "listitem1", "listitem2", "listitem3", "listitem4",
                                                "listitem5", "listitem6", "pod_more",  "pod_back",  "pod_tape",
                                                "pod_vinyl", "pod_goep",  "pod_art",   "pod_sleep", "pod_mode",
-                                               "pod_lyr",   "pod_vu",    "pod_signal"};
+                                               "pod_lyr",   "pod_vu"};
     void *more_label, *back_label, *speed_label, *note_label, *tape_label, *vinyl_label, *goep_label, *art_label,
-        *sleep_label, *mode_label, *lyr_label, *vu_label, *signal_label, *track;
+        *sleep_label, *mode_label, *lyr_label, *vu_label, *track;
     unsigned i;
     if (pm.dlg) memset(&pm, 0, sizeof pm); /* an earlier dialog that never said it was gone */
     pm.dlg = dlg;
@@ -669,10 +700,9 @@ static void pm_start(void *dlg) {
     mode_label = widget_lookup(dlg, "pod_mode_label", 1);
     lyr_label = widget_lookup(dlg, "pod_lyr_label", 1);
     vu_label = widget_lookup(dlg, "pod_vu_label", 1);
-    signal_label = widget_lookup(dlg, "pod_signal_label", 1);
     if (!pm.lv || !pm.sv || !pm.bar || !pm.glass || !more_label || !back_label || !speed_label || !note_label ||
         !tape_label || !vinyl_label || !goep_label || !art_label || !sleep_label || !mode_label || !lyr_label ||
-        !vu_label || !signal_label)
+        !vu_label)
         goto fail;
     for (i = 0; i < PM_ROWS; i++) { /* exactly the asset: seventeen rows in the scroll_view */
         pm.row[i] = widget_lookup(dlg, names[i], 1);
@@ -691,7 +721,6 @@ static void pm_start(void *dlg) {
     if (widget_set_tr_text(tape_label, "Cassette Mode") != RET_OK) goto fail;
     if (widget_set_tr_text(vinyl_label, "Vinyl Mode") != RET_OK) goto fail;
     if (widget_set_tr_text(vu_label, "VU Meter Mode") != RET_OK) goto fail;
-    if (widget_set_tr_text(signal_label, "Signal Path") != RET_OK) goto fail;
     if (widget_set_tr_text(goep_label, "Go to Podcasts") != RET_OK) goto fail;
     if (widget_set_tr_text(art_label, "Cover & Lyrics") != RET_OK) goto fail;
     if (widget_set_tr_text(sleep_label, "powerm_sleep") != RET_OK)
@@ -709,7 +738,6 @@ static void pm_start(void *dlg) {
     if (!widget_on(pm.row[PM_MODE], EVT_CLICK, pm_on_mode, dlg)) goto fail;
     if (!widget_on(pm.row[PM_LYR], EVT_CLICK, pm_on_lyr, dlg)) goto fail;
     if (!widget_on(pm.row[PM_VU], EVT_CLICK, pm_on_vu, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_SIGNAL], EVT_CLICK, pm_on_signal, dlg)) goto fail;
     pm.back_label = back_label;
     if (!widget_on(pm.row[GO_ALBUM], EVT_CLICK, pm_on_lookup_album, dlg)) goto fail;
     if (!widget_on(pm.row[GO_ARTIST], EVT_CLICK, pm_on_lookup_artist, dlg)) goto fail;

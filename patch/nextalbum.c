@@ -159,6 +159,11 @@ void na_on_load(void) {
     release_active();
 }
 
+/* The Queue page ended the queue at the playing song (Clear, or the last Up Next row removed): the album that would follow no longer applies. UI thread, outside the payload lock. */
+void na_drop_source(void) {
+    if (!na.armed) release_active();
+}
+
 int na_next_key(unsigned cur_key, unsigned *out) {
     struct na_src *s = na.active;
     unsigned i;
@@ -184,8 +189,8 @@ __attribute__((noinline)) int na_active(void) { return na.active != (struct na_s
  * The end of the queue (hook 26, tools/pod.py NEXTALBUM_SITE, the stub pod_na_site): mclNextSong's List play branch found the playing song last.
  */
 #define NA_REC_ALBUMARTIST \
-    0x24 /* an artist row's album-artist string (loadAlbumList @0x4ee968 stores it for ARTIST_TYPE 1; else REC_ARTIST) */
-#define NA_REC_COMPOSER 0x20 /* a composer row's name string (@0x4ee9f4) */
+    0x24 /* an artist row's album-artist string (loadAlbumList @0x4ef030 stores it for ARTIST_TYPE 1; else REC_ARTIST) */
+#define NA_REC_COMPOSER 0x20 /* a composer row's name string (@0x4ef0bc) */
 #define NA_NAME \
     256 /* loadAlbumdetailList snprintf's the album and artist names into 0x100 byte fields of the browsing record; the queries get the same cut */
 
@@ -201,7 +206,7 @@ static void na_copy(char *out, const char *s) {
 }
 
 /* The stock queries of the album page's lists, called as loadLocalClassList / loadAlbumList make them (but not their last step, which replaces *pdeq_showlist): the
- * rows are left in *PDEQ_TOOLS_TMP. The artist's name field depends on the album-artist switch (ARTIST_TYPE 1, @0x4ee960..0x4ee9b4). */
+ * rows are left in *PDEQ_TOOLS_TMP. The artist's name field depends on the album-artist switch (ARTIST_TYPE 1, @0x4ef028..0x4ef07c). */
 static const char *na_scope_name(const struct na_src *s, char *buf, int *unknown) {
     void *r = s->artist ? deque_at(s->artist, 0) : (void *)0;
     const char *n;

@@ -190,7 +190,7 @@ int m1_artist_split(const char *field, m1_artist_span *out, int max, const m1_sp
     return (int)n;
 }
 
-/* A widget's text as UTF-8 in buf (size bytes, never written past): stock widget_get_text_utf8 ignores its size for a wide text (tk_utf8_from_utf16 at 0x70e790 overwrites
+/* A widget's text as UTF-8 in buf (size bytes, never written past): stock widget_get_text_utf8 ignores its size for a wide text (tk_utf8_from_utf16 at 0x712990 overwrites
  * its out_size argument before reading it, counts the whole encoding and writes all of it), so a long lyric line or tag overran the caller's stack buffer. This reads the wide
  * text (widget_get_text) and encodes it here: a text that does not fit is cut at a character boundary, buf is always NUL terminated (size >= 1). Returns the length the whole
  * text needs (snprintf's), so the text fitted when the result is below size; -1 when the widget has no text (buf is then empty). A code point beyond U+10FFFF or a surrogate is U+FFFD. */
@@ -383,7 +383,7 @@ void m1_uncover(void *win) {
 
 /* A stock page opened the way the stock lists would, without stacking a second window of a page that has no single_instance property: the opened window is restacked, else navigator_to(path).
  * window is NULL for a page that must be opened afresh because its init starts or reads something that a restack does not redo: stock's restack sends EVT_WINDOW_TO_FG (0x12d) to the page and EVT_WINDOW_TO_BG (0x12c) to the window it leaves, and
- * only a new open runs init. Wi-Fi (init 0x4b1048 calls wifi_scan on every open, its 0x12d handler 0x4b0a34 only rebuilds the list), Bluetooth (its 0x12c handler 0x4a2a20 calls btStopSearch, its 0x12d handler 0x4a3a28 does not restart discovery, init 0x4a411c does) are opened afresh. */
+ * only a new open runs init. Wi-Fi (init 0x4b1aa8 calls wifi_scan on every open, its 0x12d handler 0x4b1494 only rebuilds the list), Bluetooth (its 0x12c handler 0x4a3480 calls btStopSearch, its 0x12d handler 0x4a4488 does not restart discovery, init 0x4a4b7c does) are opened afresh. */
 int m1_open_stock(const char *path, const char *window) {
     if (window && m1_restack_window(window)) return RET_OK;
     return navigator_to(path);
@@ -421,6 +421,62 @@ unsigned m1_sel_all_can(unsigned char *sel, unsigned count, unsigned nsel, unsig
 void m1_timer_stop(unsigned *t) {
     if (*t) timer_remove(*t);
     *t = 0;
+}
+
+#define RO_MS 30
+#define RO_TRIES 40
+static struct {
+    const m1_reopen_t *r;
+    void *d, *below; /* the row to open; the window that was on top when asked */
+    unsigned scope, timer;
+    int tries;
+} ro __attribute__((section(".scratch")));
+
+static void ro_drop(void) {
+    m1_timer_stop(&ro.timer);
+    if (ro.d) deque_destroy(ro.d);
+    memset(&ro, 0, sizeof ro);
+}
+
+static int ro_tick(const void *unused) {
+    (void)unused;
+    ro.timer = 0;
+    if (!ro.r) return RET_OK;
+    if (window_manager_get_top_window(window_manager()) == ro.below) {
+        if (ro.r->up()) {
+            if (++ro.tries < RO_TRIES) ro.timer = timer_add(ro_tick, (void *)0, RO_MS);
+            if (ro.timer) return RET_OK;
+        } else
+            ro.r->open(ro.d, ro.scope);
+    }
+    ro_drop();
+    return RET_OK;
+}
+
+static int ro_gone(void *ctx, void *e) {
+    (void)e;
+    if (ro.r && ctx == ro.below) ro_drop();
+    return RET_OK;
+}
+
+int m1_reopen(const m1_reopen_t *r, void *d, unsigned scope) {
+    int ret;
+    ro_drop();
+    if (!r->up()) {
+        ret = r->open(d, scope);
+        if (d) deque_destroy(d);
+        return ret;
+    }
+    if (navigator_window_is_exist(r->page)) navigator_close(r->page);
+    ro.below = window_manager_get_top_window(window_manager());
+    ro.timer = ro.below ? timer_add(ro_tick, (void *)0, RO_MS) : 0;
+    if (!ro.timer) {
+        if (d) deque_destroy(d);
+        return -1;
+    }
+    ro.r = r, ro.d = d, ro.scope = scope;
+    widget_on(ro.below, EVT_DESTROY, ro_gone, ro.below); /* the page that asked is gone: nothing to open over */
+    return 1;
 }
 
 void m1_show(void *w, int on) {
@@ -823,8 +879,8 @@ void m1_pill_place(m1_pill_t *p, int y) {
 }
 
 void m1_sheet_rows(void *scrim, void *card, int w, void *const *rows, void *const *hrs, int n) {
-    static const char *const glass[] = {"",          "pc_sheet1", "pc_sheet2", "pc_sheet3",
-                                        "pc_sheet4", "pc_sheet5", "pc_sheet6", "pc_sheet7"};
+    static const char *const glass[] = {"",          "pc_sheet1", "pc_sheet2", "pc_sheet3", "pc_sheet4",
+                                        "pc_sheet5", "pc_sheet6", "pc_sheet7", "pc_sheet8"};
     int i, h = n * PM_ROW_H;
     for (i = 0; i < n; ++i) {
         widget_move(rows[i], 0, i * PM_ROW_H);

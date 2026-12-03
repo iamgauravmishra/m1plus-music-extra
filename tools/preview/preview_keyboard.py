@@ -62,7 +62,7 @@ def keys_of(pg, page, lang=False, zh=False, go=None, fr=False, tag=None):
     return out
 
 
-def keyboard(pg, im, page, held=None, lang=False, zh=False, go=None, fr=False, tag=None, acc=None):
+def keyboard(pg, im, page, held=None, lang=False, zh=False, go=None, fr=False, tag=None, acc=None, trackpad=False):
     s = pg.s
     keys = keys_of(pg, page, lang, zh, go, fr, tag)
     top = BAR + pg.pad.y
@@ -78,7 +78,7 @@ def keyboard(pg, im, page, held=None, lang=False, zh=False, go=None, fr=False, t
         cy = BAR + y + PK.KB_KH / 2
         if icon:
             g = s.img(icon); im.alpha_composite(g, (int(x + (w - g.width) // 2), int(cy - g.height / 2)))
-        elif lab:
+        elif lab and not (trackpad and name.startswith('kb_k')):   # (space held: the pad is a trackpad, the char keys are blank)
             px = int(node.get('style:normal:font_size'))
             ink = rgb(PK.KB_DIM if go and go[1] and name == 'kb_go' else node.get('style:normal:text_color'))   # (go = (label, dimmed): the password page's Join)
             s.text(im, x + w / 2, cy - (1 if len(lab) == 1 and lab.islower() else 0), lab, px, ink, 'm')
@@ -172,7 +172,7 @@ def screen(s, pg, text, page=None, held=None, hint='Shows, e.g. All-In', title='
         t, w = shown_text(s, text, px)
         s.text(im, tx, ty, t, px, rgb(pg.root.find('kb_text').get('style:normal:text_color')))
         c = s.img(clear.get('style:normal:icon')); im.alpha_composite(c, (fx + cx0 + (clear.w - c.width) // 2, int(ty - c.height / 2)))
-        cx = tx + w + 1
+        cx = tx + w + PK.CARET_GAP
     else:
         s.text(im, tx, ty, hint, px, rgb(pg.root.find('kb_hint').get('style:normal:text_color')))
         cx = tx
@@ -224,7 +224,7 @@ def other_page(s, pg, name='', focus='name', sec='WPA2/WPA3', password='', shown
     f, car = by['kb_field'], by['kb_caret']
     if focus == 'name':
         t, w = fitted(name, 156)
-        fx, fy, caret_x = 100, 56, 100 + (w + 1 if name else 0)
+        fx, fy, caret_x = 100, 56, 100 + (w + PK.CARET_GAP if name else 0)
         if name:
             s.text(im, fx, BAR + fy + 24, t, 18, WHITE)
             c = s.img(by['kb_clear'].get('style:normal:icon')); cl = by['kb_clear']
@@ -237,7 +237,7 @@ def other_page(s, pg, name='', focus='name', sec='WPA2/WPA3', password='', shown
         cy = fy
     else:
         t, w = fitted(pw_text, 118)
-        fx, fy, caret_x = 144, 164, 144 + (w + 1 if password else 0)
+        fx, fy, caret_x = 144, 164, 144 + (w + PK.CARET_GAP if password else 0)
         if password: s.text(im, fx, BAR + fy + 24, t, 18, WHITE)
         if name:
             t2, _ = fitted(name, 156)
@@ -259,7 +259,7 @@ def other_page(s, pg, name='', focus='name', sec='WPA2/WPA3', password='', shown
     return im
 
 
-def password_page(s, pg, text, shown=False, error=False, name='Sam’s iPhone', dim=None, page='abc'):
+def password_page(s, pg, text, shown=False, error=False, name='Phone Hotspot', dim=None, page='abc'):
     """The Wi-Fi password page (patch/wifipage.c wk_open, docs/modules/wifi.md "The password page"): the widgets of ui/m1plus_wifipass.bin, the field's text as keyboard_attach places it (dots or the text, the end after an ellipsis
     when wider than 118 px), the keyboard's pad below with Join as its action key (dimmed until the password is valid)."""
     root = awtk_ui.parse(open(os.path.join(s.tree, PI.RAW, 'ui', 'm1plus_wifipass.bin'), 'rb').read())
@@ -285,7 +285,7 @@ def password_page(s, pg, text, shown=False, error=False, name='Sam’s iPhone', 
         if w <= f.w - 2 or off >= len(shown_t): break
         off += 1; prefix = '…'
     if text: s.text(im, f.x + tx.x, BAR + f.y + f.h / 2, t, 18, WHITE)
-    cx = f.x + (w + 1 if text else 0)
+    cx = f.x + (w + PK.CARET_GAP if text else 0)
     car = by['kb_caret']
     ImageDraw.Draw(im).rectangle((cx, BAR + f.y + car.y, cx + car.w - 1, BAR + f.y + car.y + car.h - 1), fill=WHITE)
     eye = by['wk_eye']; g = s.img('wf_eye' if shown else 'wf_eyeoff')
@@ -341,6 +341,15 @@ def stock_t9(s, pg, text):
     return im
 
 
+def keyboards_page(s, fr, zh):
+    """Settings > General > Keyboards: English (always on, the row dimmed to 60 % by the payload), French (AZERTY) and Chinese (Pinyin) switches."""
+    im = PS.draw_page(s, 'm1plus_keyboards', state={'switches': {'pod_switch0': True, 'pod_switch1': fr, 'pod_switch2': zh}}).convert('RGBA')
+    row = im.crop((10, 60, 310, 60 + 52))
+    dim = Image.blend(Image.new('RGBA', row.size, (0, 0, 0, 255)), row, 153 / 255)
+    im.paste(dim, (10, 60))
+    return im
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('workdir'); ap.add_argument('out'); ap.add_argument('--lang', default='en_US')
@@ -348,6 +357,10 @@ def main():
     s = PI.Side(a.workdir, True, a.lang)
     pg = Page(s)
     long_text = 'all in with chamath jason sacks and friedberg'
+    # what the engine says (test/pod/pinyin.py runs demo's own code on the shipped dictionary; these are its answers)
+    nihao = ['你好', '你', '拟', '尼', '呢', '泥', '妳', '妮', '腻', '逆', '倪', '昵']
+    after_nihao = ['啊', '吗', '像', '的', '了', '好', '多', '久', '吧', '看']
+    rest = ['喜欢听博客', '喜欢', '喜欢听', '系', '西', '洗', '戏', '喜', '係', '细', '吸', '希']
     panels = [('Stock T9 (tree as laid out)', stock_t9(s, pg, '')),
               ('Name entry (KB_DONE): Rename Playlist, empty', screen(s, pg, '', 'ABC', hint='Enter a playlist name', title='Rename Playlist', name=True)),
               ('Name entry (KB_DONE): a name typed', screen(s, pg, 'Road Trip', 'abc', title='Rename Playlist', name=True)),
@@ -357,7 +370,18 @@ def main():
               ('#+= page', screen(s, pg, 'all in', '#+=')),
               ('A long text: its end', screen(s, pg, long_text, 'abc')),
               ('After Search', results_page(s, pg, 'all in')),
-              ('English capital "O" held: seven variants grow left', screen(s, pg, '', 'ABC', held='O', acc=2)),
+              ('Chinese on: English layer with the language key', screen(s, pg, '', 'ABC', lang=True)),
+              ('French on: English layer, the key reads FR', screen(s, pg, '', 'ABC', lang=True, tag=PK.FR_TAG)),
+              ('French layer: AZERTY capitals', screen(s, pg, '', 'ABC', lang=True, fr=True, tag='EN')),
+              ('French layer: typing, "e" held', screen(s, pg, 'bonjour', 'abc', held='e', lang=True, fr=True, tag='EN')),
+              ('French layer: "e" held 500 ms, second variant under the finger', screen(s, pg, 'bonjour', 'abc', held='e', lang=True, fr=True, tag='EN', acc=1)),
+              ('English capital "O" held: seven variants grow left', screen(s, pg, '', 'ABC', held='O', lang=True, tag=PK.FR_TAG, acc=2)),
+              ('French layer: "a" held at the left edge', screen(s, pg, 'bonjour', 'abc', held='a', lang=True, fr=True, tag='EN', acc=0)),
+              ('Chinese layer: typing nihao (a candidate held)', screen(s, pg, '', 'abc', lang=True, zh=True, strip=('ni hao', nihao, 2))),
+              ('Space took the first: what follows it', screen(s, pg, '你好', 'abc', lang=True, zh=True, strip=('', after_nihao))),
+              ('woxihuantingboke, the first word taken', screen(s, pg, '我', 'abc', lang=True, zh=True, strip=('xi huan ting bo ke', rest))),
+              ('Row scrolled 80 px', screen(s, pg, '', 'abc', lang=True, zh=True, strip=('ni hao', nihao, None, 80))),
+              ('Chinese layer, 123 page (the key stays)', screen(s, pg, '你好', '123', lang=True, zh=True)),
               ('Wi-Fi password: empty (Join dimmed)', password_page(s, pg, '')),
               ('Wi-Fi password: 8 characters', password_page(s, pg, 'hunter22')),
               ('Wi-Fi password: shown', password_page(s, pg, 'hunter22', shown=True)),
@@ -368,7 +392,9 @@ def main():
               ('Join Wi-Fi Network: wrong password', other_page(s, pg, 'Hidden net', 'pass', error=True, page='abc')),
               ('Join Wi-Fi Network: None', other_page(s, pg, 'Hidden net', sec='None', page='abc')),
               ('Security picker (the check follows)', PS.draw_wifisec(s)),
-              ('Settings', PS.draw_page(s, 'm1plus_settings').convert('RGBA'))]
+              ('Settings', PS.draw_page(s, 'm1plus_settings').convert('RGBA')),
+              ('Settings > General > Keyboards, all off', keyboards_page(s, False, False)),
+              ('Settings > General > Keyboards, French and Chinese on', keyboards_page(s, True, True))]
     pad, lab = 12, 20
     sheet = Image.new('RGB', (len(panels) * (W + pad) + pad, H + lab + 2 * pad), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet)
     for i, (title, im) in enumerate(panels):

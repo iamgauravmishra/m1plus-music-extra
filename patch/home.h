@@ -17,6 +17,8 @@
 #define START_FILE "/mnt/data/m1plus-start" /* "1" = start in M1+ Music (default when missing), "0" = Shanling */
 #define ALBUMS_FILE \
     "/mnt/data/m1plus/albums-view" /* "1" = the Albums grid (default when missing, ALBUMS_DEFAULT_GRID), "0" = the list mode of the same page */
+#define ALBUMS_COLS_FILE \
+    "/mnt/data/m1plus/albums-cols" /* the Albums grid's covers a row: "2", "3" or "4" (the wall); missing or anything else is 2. Kept while the page is a list */
 #define ALBUMS_SORT_FILE \
     "/mnt/data/m1plus/albums-sort" /* the Albums page's order (its "..." card): "0" Title, "1" Artist, "2" Recently Added, "3" Year, or "a" .. "d" for the same order in its other direction; missing or anything else is Artist (cc_sort_mode, cc_sort_rev) */
 #define ARTISTS_SORT_FILE \
@@ -52,11 +54,19 @@
 #define LYRSIZE_FILE \
     "/mnt/data/m1plus/nowplaying-lyrics-size" /* the lyrics page's text size: "0" Small (22 px), "1" Medium (26), "2" Large (30; also a missing or invalid file); docs/modules/lyrics.md "Text size" */
 #define NPPOS_FILE \
-    "/mnt/data/m1plus/nowplaying-position" /* "1" = Now Playing shows the queue position (5/10) between the times, anything else or missing off (the default); docs/modules/nowplaying.md */
+    "/mnt/data/m1plus/nowplaying-position" /* Center Info, between Now Playing's times: "1" the queue position (5/10), "2" the audio quality, anything else or missing off (the default); docs/modules/nowplaying.md */
 #define NPSHRINK_FILE \
     "/mnt/data/m1plus/nowplaying-shrink" /* "0" = the Now Playing cover stays full size while paused, anything else or missing: it shrinks (a spring; the default); docs/modules/nowplaying.md */
+#define NPAWAKE_FILE \
+    "/mnt/data/m1plus/nowplaying-awake" /* "1" = keep the screen on while playing in a display mode (Album Cover, Cassette, Vinyl, Lyrics, VU Meter), anything else or missing off (the default); docs/modules/bigcover.md */
+#define NPTIP_FILE \
+    "/mnt/data/m1plus/nowplaying-tip" /* one digit, the Now Playing close tip's state: missing, invalid or "0" = the tip is still to be shown, any other digit = shown (np_tip_poll writes "1"); docs/modules/nowplaying.md "Close tip" */
 #define SWAPKEYS_FILE \
     "/mnt/data/m1plus/buttons-swap" /* "1" = the previous and next buttons are swapped, anything else or missing off (the default); docs/modules/keyspower.md */
+#define SEEKKEYS_FILE \
+    "/mnt/data/m1plus/buttons-seek" /* "0" = off (stock Now Playing only), anything else or missing on (the default): long-press prev/next seeks anywhere including screen off; docs/modules/keyspower.md */
+#define TAPWAKE_FILE \
+    "/mnt/data/m1plus/double-tap-wake" /* "1" = software Double Tap to Wake while screen is off (stock DOUBLEWAKE stays 0), anything else or missing off; docs/modules/keyspower.md */
 #define VOLTAP_FILE \
     "/mnt/data/m1plus/volume-tap" /* "0" = the status bar tap does not open the Volume page, anything else or missing on (the default); docs/modules/volume.md */
 #define VINYLREC_FILE \
@@ -116,6 +126,8 @@
     "/mnt/data/m1plus/wifi-networks" /* the saved networks a stock 2.9 supplicant cannot read (WPA3, Enhanced Open, Enterprise): network={} blocks the Wi-Fi page writes (patch/wifipage.c) and /usr/bin/wifi_connect.sh adds to the copy of the configuration only the newer supplicant reads */
 #define SCROBBLE_FILE \
     "/mnt/data/m1plus/scrobbling" /* the scrobble log: "1" = on, anything else or missing = off (Settings > Library; patch/scrobble.c) */
+#define LISTENS_FILE \
+    "/mnt/data/m1plus/listening-history" /* the listening history (patch/listens.c): "0" = off, anything else or missing = on (Settings > Library; patch/scrobble.c) */
 #define SCROBBLE_AUTO_FILE \
     "/mnt/data/m1plus/scrobble-auto" /* Settings > Library > Scrobbling > Auto Upload: "1" = on, anything else or missing = off (patch/scrobble.c sa_*) */
 #define MIX_DIR \
@@ -301,12 +313,23 @@ extern void dailymix_regen(
 extern int dailymix_can_regen(
     void); /* Regenerate can make a mix: the switch is on and the last job did not find the library too small */
 extern int recent_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
-extern int
-np_pos_setting(void); /* Settings > Now Playing > Track Position: 1 on, 0 off (the default) (patch/nowplaying.c) */
-extern int np_pos_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+extern int kb_zh_setting(
+    void); /* patch/keyboard.c: Settings > General > Keyboards > Chinese (Pinyin): 1 on, 0 off (the default) */
+extern int np_pos_setting(
+    void); /* Settings > Now Playing > Center Info: 0 Off (the default), 1 Track Position, 2 Audio Quality (patch/nowplaying.c) */
+extern int np_pos_set(int v); /* choose it, saved atomically; the choice, or -1 when it could not be saved */
 extern int
 np_shrink_setting(void); /* Settings > Now Playing > Shrink on Pause: 1 on (the default), 0 off (patch/nowplaying.c) */
 extern int np_shrink_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+extern int
+idle_awake_setting(void); /* Settings > Now Playing > Keep Screen On: 1 on, 0 off (the default) (patch/bigcover.c) */
+extern int idle_awake_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+extern int kb_en_setting(void); /* ... > English: 1 on (the default), 0 off */
+extern int kb_en_toggle(
+    void); /* flip it, saved atomically; the new state, or -1 when it could not be saved (the last keyboard on stays on) */
+extern int kb_fr_setting(void); /* ... > French (AZERTY): 1 on, 0 off (the default) */
+extern int kb_fr_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+extern int kb_zh_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 extern int pcsearch_setting(
     void); /* patch/podcasts.c: Settings > Library > Podcasts > Podcast Discover: 1 on (the default), 0 off */
 extern int pcsearch_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */

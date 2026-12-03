@@ -6,7 +6,7 @@
  * the album), GRID_COLS cells a row GRID_GAP apart from x GRID_MARGIN, rows GRID_ROW_GAP apart (PITCH from row to row): the geometry of
  * offsets.inc GRID_*. This module is what both users do with a cell and neither owns:
  *   tiles    grid_tile_t: a cell's album text (wide chars, cut with an ellipsis ONCE, the first time it is drawn) and its cover, a bitmap the
- *            loader made once from the Cover Flow cache file (cc_url; box-reduced by cc_decode) or the stock placeholder disc.
+ *            loader made once from the Cover Flow cache file (cc_url; box-reduced by cc_decode) or the placeholder.
  *   ring     grid_tile / grid_find: the tiles are a fixed ring keyed by the user's album number; the least recently used one outside the
  *            window the user protects is replaced (the shelf has as many tiles as cells, so its ring never replaces).
  *   loader   grid_art makes ONE cover (the user decides when: the Albums page one per 16 ms tick for the cell nearest the middle of its
@@ -30,7 +30,12 @@
 #define GRID_LIST_W 320 /* the list mode's fills: the content view's width */
 #define GRID_FIT_TITLE 1
 #define GRID_FIT_ARTIST 2
-#define GRID_PLACEHOLDER "p_default" /* the stock 254 px disc, as Cover Flow's */
+/* The wall's covers (offsets.inc GRID_WALL_*): the side and the gap between covers (and rows) for 3 or 4 a row. */
+#define GRID_WALL_GAP(c) ((c) == 3 ? GRID_WALL_GAP3 : GRID_WALL_GAP4)
+#define GRID_WALL_SIDE(c) ((GRID_LIST_W - 2 * GRID_WALL_EDGE - ((c) - 1) * GRID_WALL_GAP(c)) / (c))
+#define GRID_PLACEHOLDER "p_default" /* the 254 px no-cover tile (tools/mod_icons.py nocover), as Cover Flow's */
+#define GRID_FOLDER \
+    "p_folder" /* the same tile with a folder glyph for the note: a pinned folder with no cover (tools/mod_icons.py FOLDER_COVER) */
 #define GRID_GREY 0xff2b2b2bu
 #define GRID_MAX_ROUND 22 /* the largest corner radius (the Search page's round artist thumbnails: half of 44) */
 
@@ -45,9 +50,10 @@ typedef struct {
     unsigned title[GRID_TEXT], artist[GRID_TEXT];
     unsigned qkey
         [4]; /* a mosaic tile (grid_mosaic): the distinct cover keys, nq of them (0..4), qi of them already placed in bmp */
-    int nq, qi;
+    int nq, qi, qok; /* qok: how many of the qi placed decoded */
     int mid; /* list mode: the title alone in the row, centred vertically (the picker's New playlist row) */
     int xw; /* a source's row: the width its marks / state value take from the text (the text was cut for it; patch/albumpage.c, patch/songs.c cut it again when it changes) */
+    int favw; /* a favourite's row: FS_STAR_ROOM, the width its star takes from the title (the title was cut for it; the page cuts it again when it changes; patch/favset.h) */
     int load; /* a source's cover on its way (the page sets it; with art not 1 the grid draws the spinner on the disc) */
     int subx; /* list mode: the grey line starts this far right of the text (a download ring sits before it); the owner clears GRID_FIT_ARTIST when it changes */
     unsigned
@@ -77,6 +83,9 @@ typedef struct {
     int person; /* 1: the pictures are artists' (the Artists page): a portrait file is cut as pv_square cuts it, from the top third (cc_decode box 2) */
     /* the file of a cover key as "file://<path>" into out (80 bytes), NULL when there is none; NULL here: the Cover Flow cache file (cc_url). A source's page sets it. */
     const char *(*url)(char *out, unsigned key);
+    /* The cell geometry, the Albums grid's GRID_* from grid_init (every page but the Albums page keeps it); grid_wall changes it: cols covers a row colp apart from x margin,
+     * rows pitch apart, the first row rgap under the origin, a cell cell_h high (the cover, and with text the two lines under it); text 0: the wall, covers only. */
+    int cols, colp, margin, rgap, cell_h, pitch, text;
 } grid_t;
 
 /* n tiles on the heap; 0 when there is no memory (the grid is then unusable: grid_free it). side and round as above. */
@@ -114,11 +123,14 @@ void grid_set(grid_tile_t *t, const char *album, const char *artist, unsigned ck
 void grid_art(grid_t *g, grid_tile_t *t);
 /* The same from a picture file at url ("file://<path>", any size the stock loader takes; NULL: no picture, the placeholder): the Podcasts page's covers. The caller has checked the size (pc_cover_ok). */
 void grid_art_url(grid_t *g, grid_tile_t *t, const char *url);
+/* The cover from the asset image `name` (a resource such as "p_folder", not a file), reduced like a cover and rounded: t->art 1 with its own bitmap, else 2 (the shared placeholder). */
+void grid_art_res(grid_t *g, grid_tile_t *t, const char *name);
 
 /* A mosaic cover (the Playlists page): the tile's nq distinct cover keys qkey[] (the caller sets them, qi 0), ONE source decoded per call into
  * tmp (side / 2 squared words, the caller's) and placed in its quadrants; the covers repeat to fill four quadrants (1: the one cover full size,
  * 2: A B / B A, 3: A B / C A, 4: A B / C D). The tile's bitmap exists, unfinished, until the last call, which rounds the corners and sets
- * art 1; 0 keys, or a bitmap that cannot be made, give art 2 (the placeholder). A source that does not decode leaves its quadrants grey. */
+ * art 1; 0 keys, or a bitmap that cannot be made, give art 2 (the placeholder). A source that does not decode leaves its quadrants grey; when none
+ * decoded the last call drops the bitmap and gives art 2 too (a grey square is no cover). */
 void grid_mosaic(grid_t *g, grid_tile_t *t, unsigned *tmp);
 /* A playlist's chosen cover (patch/plcover.h) as the whole tile in one call: plc_art at the grid's side, the rounded corners, art 1 (art 2 without memory). */
 void grid_plc(grid_t *g, grid_tile_t *t, const plc_t *c);
@@ -131,6 +143,16 @@ int grid_cell_x(int i);
 int grid_cell_y(int i, int origin_y);
 /* The cell under view point (x, y) among count cells, or -1: the cover and the two lines, not the gaps, margins or air. */
 int grid_cell_at(int x, int y, int origin_y, int count);
+/* The same for a grid's own geometry (g->cols .. g->pitch: the Albums page, which has the wall): the cover alone is a cell of the wall. */
+int grid_x(const grid_t *g, int i);
+int grid_y(const grid_t *g, int i, int origin_y);
+int grid_hit(const grid_t *g, int x, int y, int origin_y, int count);
+/* The geometry and the covers' shape of `cols` a row: 2 the GRID_* grid with its two text lines (GRID_COVER, GRID_R), 3 and 4 the wall (GRID_WALL_*: covers only, GRID_WALL_R). Call grid_drop first when tiles exist. */
+void grid_wall(grid_t *g, int cols);
+
+/* The wall's name on a tile that has no cover (art 2, none on its way): the album's title in white on the placeholder at (x, y), top left, as grid_plc_name draws a playlist's; nothing in a grid with text,
+ * on a cover or while the cover is on its way. The canvas' clip cuts the lines at the view's edges. Sets the canvas' text style. */
+void grid_wall_name(void *canvas, grid_t *g, const grid_tile_t *t, int x, int y);
 
 /* A cover of the tile (its bitmap, else the placeholder) at (x, y) in the view; rows beyond view_h (> 0) are cut by hand. */
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h);
@@ -161,7 +183,8 @@ int grid_mosaic_keys(void *songs, void *albums, unsigned *key, int *miss);
 /* Cells [first, last): the covers, then the albums, then the artists. tile_of(ctx, a) gives cell a's tile. */
 void grid_paint(void *canvas, grid_t *g, int first, int last, int origin_y, int view_h,
                 grid_tile_t *(*tile_of)(void *, int), void *ctx);
-/* The same for a run of cells that starts a row of its own: cell a sits at the position a - base of the run (column, row) from origin_y (the Albums grid's sections). */
+/* The same for a run of cells that starts a row of its own: cell a sits at the position a - base of the run (column, row) from origin_y (the Albums grid's sections). The grid's own geometry (g->cols ...);
+ * the wall draws no text, only the names of the tiles without a cover (grid_wall_name). */
 void grid_paint_base(void *canvas, grid_t *g, int first, int last, int base, int origin_y, int view_h,
                      grid_tile_t *(*tile_of)(void *, int), void *ctx);
 

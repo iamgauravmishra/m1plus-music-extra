@@ -511,11 +511,8 @@ def footer_tests(ctx):
                 widest[loc] = max(widest.get(loc, 0), px(phrase(built[loc], n, h, mi)))
     room = 320 - O['AB_NUM_X'] - O['AB_FOOT_R']
     expect(max(widest.values()) <= room, f'"999 tracks, 24 hours, 59 minutes" fits the 298 px footer line in all 13 languages (widest {max(widest.values()):.0f} of {room} px: {max(widest, key=widest.get)})')
-    expect(foot_words(built['zh_CN']) == ('13 首歌，49 分钟', '1 首歌，2 分钟', '13 首歌，1 小时 12 分钟') and foot_words(built['zh_HK']) == ('13 首歌，49 分鐘', '1 首歌，2 分鐘', '13 首歌，1 小時 12 分鐘')
-           and foot_words(built['ja_JP']) == ('13曲、49分', '1曲、2分', '13曲、1時間12分') and foot_words(built['ko_KR']) == ('13곡, 49분', '1곡, 2분', '13곡, 1시간 12분'),
-           f'Chinese, Japanese and Korean read as Apple writes them, each with its own hours-and-minutes join ({foot_words(built["zh_CN"])}, {foot_words(built["ja_JP"])}, {foot_words(built["ko_KR"])})')
-    expect(foot_words(built['en_US']) == ('13 tracks, 49 minutes', '1 track, 2 minutes', '13 tracks, 1 hour, 12 minutes') and foot_words(built['fr_FR'])[2] == '13 titres, 1 heure, 12 minutes' and foot_words(built['ge_DE'])[2] == '13 Titel, 1 Stunde, 12 Minuten',
-           'the Latin languages keep the comma')
+    expected = ('13 tracks, 49 minutes', '1 track, 2 minutes', '13 tracks, 1 hour, 12 minutes')
+    expect(all(foot_words(built[loc]) == expected for loc in pod_i18n.LOCALES), 'every locale uses the English footer and duration wording')
     # and through the payload in a CJK language: the compiled text equals the model
     m = Machine(); m.set_language('zh_CN')
     expect(text_of(m, 3600 + 12 * 60) == '1 小时 12 分钟'.encode('utf-8').decode('latin-1') and text_of(m, 49 * 60) == '49 分钟'.encode('utf-8').decode('latin-1'), 'dur_text in zh_CN: "1 小时 12 分钟", "49 分钟"')

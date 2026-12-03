@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of the Add to Playlist picker (patch/playlists.c pick mode, docs/modules/picker.md): the Playlists page in list mode under a
-navbar with Back and the title only, the first rows "New playlist" (a plus) and "Favorites" (a star), no count, then the playlists; one panel at rest, one with a row
-held down, and one where Favorites and two playlists hold every song being added (the grey tick). Not pixel-exact AWTK.
+navbar with Back and the title only, the first rows "New playlist" (a plus) and "Favorites" (a star), no count, then the playlists; three panels: at rest (ticks on the
+playlists that hold the song), changes pending (a row held, the X and check in the navbar), and several tracks where a playlist holds only some of them (the partial
+minus), as in docs/modules/picker.md "Multi-select and membership". Not pixel-exact AWTK.
 
   preview_picker.py WORKDIR OUT.png [--lang CODE]
 
@@ -19,9 +20,9 @@ def main():
     ap.add_argument('workdir'); ap.add_argument('out'); ap.add_argument('--lang', default='en_US')
     a = ap.parse_args()
     s = PI.Side(a.workdir, True, a.lang)
-    panels = [('Add to Playlist: at rest', PI.playlists_grid(s, list_mode=True, row_pressed=-1, pick=True)),
-              ('A playlist row held down', PI.playlists_grid(s, list_mode=True, row_pressed=3, pick=True)),
-              ('Already there: the grey tick', PI.playlists_grid(s, list_mode=True, row_pressed=-1, pick=True, have=('Favorites', 'Evening Jazz', 'Late Night')))]
+    panels = [('Add to Playlist: at rest', PI.playlists_grid(s, list_mode=True, row_pressed=-1, pick=True, have=('Favorites', 'Evening Jazz', 'Late Night'))),
+              ('Changes pending: X and check', PI.playlists_grid(s, list_mode=True, row_pressed=4, pick=True, have=('Favorites', 'Focus', 'Late Night'), dirty=True)),
+              ('Multi-track: partial minus', PI.playlists_grid(s, list_mode=True, row_pressed=-1, pick=True, have=('Favorites',), partial=('Evening Jazz', 'Late Night')))]
     pad, lab = 12, 20
     sheet = Image.new('RGB', (len(panels) * (320 + pad) + pad, 450 + lab + 2 * pad), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet)
     for i, (title, im) in enumerate(panels):

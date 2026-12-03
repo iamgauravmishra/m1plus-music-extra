@@ -2,7 +2,8 @@
 
 **Sources:** `patch/folders.c` (the page), `patch/viewsort.c` (the card), `patch/songops.c`
 (`so_play_with`, `so_selection`, `so_add`), `tools/pod_ui.py` `build_folders_page`,
-`tools/pod_pages.py` (`FOLDERS`, `ACT_FOLDERS`), `tools/pod_pins.py` (`FOLDER_PINS`).
+`tools/pod_pages.py` (`FOLDERS`, `ACT_FOLDERS`), `tools/pod_pins.py` (`FOLDER_PINS`),
+`patch/rowmenu.c` (the long press sheets), `patch/upnext.c` (`upnext_refusal`).
 The Extras Folders row (`ACT_FOLDERS`, arg `HOME_FOLDER`) opens `ui/m1plus_folders.bin` in place of
 stock's `folder_page`. The stock page ([navbar](navbar.md), [rows](rows.md) restyle it) is only the
 fallback when the window or asset will not open (`folders_open` returns through
@@ -11,7 +12,7 @@ fallback when the window or asset will not open (`folders_open` returns through
 ## What stock does (read from the binary)
 
 - **A filesystem walk, not the database.** `toolsLoadDirectory(path)` lists one directory into the
-  queue deque `*0xa03964`: folders first, then files with an audio extension (and `.m3u8`). `.`,
+  queue deque `*0xa08070`: folders first, then files with an audio extension (and `.m3u8`). `.`,
   `..` and junk names (`lost+found`, `System Volume Information`) are skipped; every other dot name
   is listed (ours hides them). It never touches `*pdeq_showlist`; `folder_enter` copies the queue
   into it only after a load that returned > 0.
@@ -44,7 +45,7 @@ Both work on folder records, so our page passes them through `so_selection` unch
 
 ## Our page
 
-One window for every level, the Songs page's structure ([songs](songs.md)): the glass navbar
+An audio file that is a favourite has a grey star after its name ([favset](favset.md)). One window for every level, the Songs page's structure ([songs](songs.md)): the glass navbar
 (Back, the small title, the capsule **"..." | Now Playing**), over a stock list whose one content
 view holds the large title and, when the folder holds an audio file, the Play / Shuffle pills. The
 page paints the rows itself.
@@ -102,13 +103,14 @@ when the window comes back. Off: the rows above, and the library is never asked.
   first record, as on Songs). A paint over a replaced list reads nothing; a 100 ms timer reads it
   when the page is on top.
 - **Play** is the first audio file in order (`SO_IN_ORDER`); **Shuffle** a random file with Shuffle
-  on (`SO_SHUFFLE`, [shuffle](shuffle.md)). Both use `so_play(class 1)`. A file's tap is `SO_KEEP`
-  and the stock open (`navigator_to_with_context`).
+  on (`SO_SHUFFLE`, [shuffle](shuffle.md)). Both use `so_play(class 1)`. A file's tap is `SO_ROW_ORDER`
+  (in order from it, as an album page's track tap; a playlist file's track keeps the mode,
+  `SO_KEEP`) and the stock open (`navigator_to_with_context`).
 
 ### Order
 
-The "..." card (`vs_glass4`): **Select** above one group **Name, Date Modified, Type**, one hairline
-between. The ticked row is the order, its second line A-Z / Z-A (Date Modified: Newest First /
+The "..." card (`vs_glass5`): **Select** and **Pin Folder** / **Unpin Folder** (slot 8, `VS_ACT2`: words and glyph `pod_ic_vspin` / `pod_ic_vsunpin` set at each open, [pins](pins.md) "Folder pins") above one group **Name, Date Modified, Type**, one hairline
+between the groups. The pin row pins the folder the level lists: the parent directory of the first record's url (`fo_level_path`; the stock path buffer is not read). There is none at the root, on a playlist file's tracks, on a storage's own listing (not pinnable) or on a level with no record; the card is then `vs_glass4`. The ticked row is the order, its second line A-Z / Z-A (Date Modified: Newest First /
 Oldest First, `vs_dated`). A row not ticked starts in its default direction; a tap on the ticked row
 reverses it.
 
@@ -124,7 +126,7 @@ reverses it.
   `statx` per entry (`ft_statx`) taken when the level is read, newest first, ties by name.
 - Stock records carry no mtime, so Date Modified costs one syscall per entry. It is offered only on
   levels of at most `FO_STAT_MAX` (2000) entries; a bigger level shows by Name and the card has
-  three rows (`vs_glass3`).
+  three rows (`vs_glass3`; four with the pin row, `vs_glass4`).
 - The storages list has no card and is not sorted. A playlist file's tracks keep the file's order
   and have no card (Select is a navbar button instead).
 - **Play order.** The queue `loadSongList` builds is put in the order shown by `fo_reorder`
@@ -154,9 +156,60 @@ reverses it.
 - **Add** is `so_add(1, ...)`: the stock playlist picker with `0x10001`. The stock Favourites
   question is not asked, as on the Songs page.
 
+### Long press
+
+A press held `RM_LONG_MS` (500 ms) on a row opens its sheet while the finger is down; the release
+does nothing, and a drift of `SC_DRAG_PX`, an abort or an earlier release cancels it
+(`rowmenu_hold_*`, [rowmenu](rowmenu.md)). No "..." is painted on the rows. The asset ends with
+`row_menu()` (the track sheet's widgets); the page binds it with `rowmenu_bind`.
+
+- **No hold** in select mode, at the root (the storages), on a playlist file's row (`.m3u8`), on the
+  title block or below the last row. Rows inside a playlist file's tracks are audio files and get the
+  track sheet.
+- **An audio file** opens the Songs page's track sheet (`rowmenu_open_src`): Pin Song, Add to
+  Playlist, Favorite, Get Info | Play Next, Play After. The record has a file name and no tags.
+  Pin Song, Favorite (`checkFavExist` / `addMyFav` key on the file name, url and CUE times, as
+  Now Playing's star does on a folder-played song) and Get Info (title falls back to the file name,
+  the facts come from the file) all work on it. Add to Playlist is `so_add` on a one-bit selection of
+  the record (`fo_add_one`, as the Songs page's `sg_add_one`).
+- **A folder** opens six rows: Play, Shuffle | Pin Folder / Unpin Folder, Add to Playlist | Play Next, Play After
+  (`rowmenu_open_rows`, the album sheet's words and glyphs; the pin row only where `pins_folder_ok` of the record's url, glyph `rm_ic_pin` / `rm_ic_unpin`, acts silently), on its **direct** audio files only, as
+  stock's Add does for a marked folder.
+  - The files come from stock's `toolsLoadDirectory(url)` (`fo_files` over `fo_listed_files`; pinned in `FOLDER_PINS`): it
+    fills the folder deque with the child's records, so the type 8 records not starting with `.` are
+    copied into a new deque, then `folder_reload()` and `fo_load(1)` read the current level again.
+    The page's list and the stock state are as they were. Files come in the listing order, as Add's do.
+  - **Play / Shuffle** go into the folder (`fo_enter`, the stock enter) and then do what the Play and
+    Shuffle pills there do (`SO_IN_ORDER`, or a random file with `SO_SHUFFLE`), so the queue is the
+    folder's files in the order shown and the stock folder state is the folder's. `loadSongList`
+    builds a class 1 queue from the shown list and stock rebuilds a folder queue at its end
+    ([queue](queue.md)), so a queue is only ever built from a list the stock state describes (a
+    copied deque played without entering would not be). The page stays in the folder afterwards.
+  - **Add to Playlist** is `fo_add_one` on the folder's record: stock's Add expands it.
+  - **Play Next / Play After** pass the copied deque to `upnext_add` and toast its answer
+    (`rowmenu_upnext_toast`); the page does not move.
+  - A folder with no direct audio file (nothing, or dot names only) toasts "No music in this folder"
+    for Play, Shuffle, Play Next and Play After; the page stays.
+- **Play Next / Play After are left out** while `upnext_add` would refuse for the playback state
+  alone (`upnext_refusal()`, [queue](queue.md): folder playback, a stream, Radio): a file's sheet is
+  Pin Song, Add to Playlist, Favorite, Get Info (`rowmenu_t.no_next`, no break), a folder's is
+  Play, Shuffle | Pin Folder, Add to Playlist. The state is read at each hold. Other pages' sheets keep the rows
+  and toast the refusal.
+- The level read again (`fo_load`) and the page going behind another close an open sheet; the
+  sheet's row is a record index of the list it was opened on.
+
+### Home pins
+
+A Home pin of a folder ([pins](pins.md) "Folder pins") calls `patch/folders.h`; the page need not be open.
+
+- **Open at a path** (`folders_open_pin`): a path that is gone (`open()` says `ENOENT` / `ENOTDIR`, or the card is out for a path on `/mnt/mmc`) answers -1 with no window. Else the page opens as from the menu (`fo_open_page`, synchronous: the stock state is at the root, layer 1, when it returns) and `fo_walk` enters the storage whose url is the longest prefix of the path, then each component as the folder record of that name in the level's list, each by `fo_enter` (stock's `folder_enter`). A complete walk sets `fo.pin_layer` to the stock layer; a storage stock cannot enter says its own message, a component the level lacks says "Not found", and an empty folder says "No music in this folder": the page stays on the deepest level reached with no pin layer.
+- **Back at the pin layer** (not in select mode) leaves to Home: `folder_back` until it returns 0, which clears the stock state exactly as at the root, then `navigator_back`. Deeper levels go up normally. `pin_layer` is cleared when the page opens from the menu and when the window closes.
+- **Play / Shuffle** (`folders_play_pin`): the walk, then the Play pill's `fo_play(first_file, SO_IN_ORDER)` or `fo_shuffle()`; no direct audio file toasts "No music in this folder". The page stays under Now Playing, so Back from it lands on the page at the pin layer.
+- **Files without the page** (`folders_pin_files`): `fo_listed_files` of `toolsLoadDirectory(path)`. Page open: `folder_reload` and `fo_load(1)` as `fo_files` does. Page closed: nothing to restore. The listing only replaces the tools deque (`*0xa08070`, scratch every query clears first and the page's Delete and Add read only while it is open); stock's layer, path and shown list are not touched, and the layer is already cleared (0) by the page's last Back, which a later Folders open resets with `folder_enter(-1, 0)`. A playing folder queue is unaffected.
+
 ### Texts
 
-Translated: "Date Modified", "Type", "Empty folder", "No music in this folder", "Delete folder and
+Translated: "Date Modified", "Type", "Pin Folder", "Unpin Folder", "Empty folder", "No music in this folder", "Delete folder and
 everything in it?" (that one wraps to at most three lines in all 13 languages). Stock keys:
 `msg_delfile`, `msg_delfilefailed`, `msg_delfilesuccess`, `msg_notsupportdel`, `msg_nottf`,
 `msg_nototg`, `msg_notfile`.

@@ -2,7 +2,7 @@
 """The VU Meter page's art (docs/modules/vu.md): the drawing code of the approved mock "A4", shared by the preview (tools/preview/preview_vu.py `design`), the
 build (`images()`: the installed pictures; tools/mod_icons.py puts them in the tree, assets/icons/png keeps the generated files) and test/pod/vu.py (the numbers).
 
-The page is PORTRAIT, 320 x 480, fullscreen (no status bar), like Vinyl and Cassette: a brushed aluminium faceplate with two cream needle meters (LEFT above RIGHT) lit
+The page is PORTRAIT, 320 x 480, fullscreen (no status bar), like Vinyl and Cassette: a brushed metal faceplate with two cream needle meters (LEFT above RIGHT) lit
 softly from three bulbs above, a small black hood at each pivot, a PEAK lamp, the Vinyl page's close chevron, status line, text lines and round
 keys (its 'white' key theme). Nothing under the main scale but "VU". The dial print is Jost (see FONT), drawn at 1x so it stays crisp.
 
@@ -41,7 +41,7 @@ FONT = os.path.join(ROOT, 'assets', 'vu', 'Jost-Medium-vu.ttf')           # the 
 FONT_BOLD = os.path.join(ROOT, 'assets', 'vu', 'Jost-Bold-vu.ttf')        # wght 500 and 700 instances of the variable font, cut to the print's characters; build-time only (not installed)
 
 # ---- the page's layout (framebuffer px) -------------------------------------------------------------------------------------------------------------
-NAMES = ('vu_base', 'vu_hood', 'vu_lamp', 'vu_keys')
+NAMES = ('vu_base', 'vu_base_blue', 'vu_hood', 'vu_lamp', 'vu_keys', 'vu_keys_blue')
 BOXES = ((12, 26, 308, 180), (12, 188, 308, 342))                        # the recessed frames: meter 0 (LEFT, above), meter 1 (RIGHT)
 FRAME_R, FRAME_DEPTH = 9, 5                                              # their corner radius; the frame's width: the window is inside it
 WINDOWS = tuple((b[0] + FRAME_DEPTH, b[1] + FRAME_DEPTH, b[2] - FRAME_DEPTH, b[3] - FRAME_DEPTH) for b in BOXES)   # the dials (286 x 144): what a needle is clipped to
@@ -273,21 +273,22 @@ def print_dial(im, m, C=DIAL):
 
 
 # ---- the page ----------------------------------------------------------------------------------------------------------------------------------------
-def faceplate3():
+def faceplate3(dark=False):
     """The faceplate with both dials at 3x (no keys)."""
-    if 'plate' not in _CACHE:
-        im = brushed((S(W), S(H)), FACE, FACE_AMP, 3)
+    key = 'plate_dark' if dark else 'plate'
+    if key not in _CACHE:
+        im = brushed((S(W), S(H)), (0x22, 0x23, 0x25) if dark else FACE, 0.18 if dark else FACE_AMP, 3)
         dial, _ = dial_parts()
         for b in BOXES:
             win = recess(im, b, FRAME_R, DIAL['frame'], FRAME_DEPTH); im.alpha_composite(dial, win[:2])
-        _CACHE['plate'] = im
-    return _CACHE['plate'].copy()
+        _CACHE[key] = im
+    return _CACHE[key].copy()
 
 
-def base_frame(pause=False, pressed=None):
+def base_frame(pause=False, pressed=None, dark=False):
     """The page's background at 1x RGBA with the keys in one look: vu_base is (play glyph, nothing pressed); the key cells are crops of the others."""
-    im = faceplate3()
-    VA.use('white')
+    im = faceplate3(dark)
+    VA.use('graphite' if dark else 'white')
     try:
         VA.transport(im, pause, pressed)
         out = im.resize((W, H), Image.LANCZOS); VA.chevron(out)
@@ -296,11 +297,20 @@ def base_frame(pause=False, pressed=None):
     return out
 
 
-def keys_image():
+def blue_frame():
+    """A blue illuminated face with the original meter scale and artwork."""
+    im = base_frame(dark=True)
+    for x0, y0, x1, y1 in WINDOWS:
+        grey = ImageOps.grayscale(im.crop((x0, y0, x1, y1)).convert('RGB'))
+        im.paste(ImageOps.colorize(grey, (5, 21, 30), (55, 203, 255), mid=(11, 115, 171)), (x0, y0))
+    return im
+
+
+def keys_image(dark=False):
     """vu_keys: KEY_CELLS cut from the band of the base in each look."""
     sheet = Image.new('RGBA', KEY_SHEET, (0, 0, 0, 255)); y0, y1 = BAND_Y
     for (name, state), sx in KEY_CELLS.items():
-        im = base_frame(pause=bool(state & 1) if name == 'play' else False, pressed=name if state & 2 else None)
+        im = base_frame(pause=bool(state & 1) if name == 'play' else False, pressed=name if state & 2 else None, dark=dark)
         x0, x1 = KEY_COLS[name]; sheet.paste(im.crop((x0, y0, x1, y1)), (sx, 0))
     return sheet
 
@@ -322,7 +332,7 @@ def lamp_image():
 
 def images():
     """name -> PIL image of every installed VU picture (RGBA: the device's decoder gives 32 bit pixels for every picture the payload loads)."""
-    return {'vu_base': base_frame(), 'vu_hood': hood_image(), 'vu_lamp': lamp_image(), 'vu_keys': keys_image()}
+    return {'vu_base': base_frame(), 'vu_base_blue': blue_frame(), 'vu_hood': hood_image(), 'vu_lamp': lamp_image(), 'vu_keys': keys_image(), 'vu_keys_blue': keys_image(dark=True)}
 
 
 # ---- the needle: the reference renderer -------------------------------------------------------------------------------------------------------------

@@ -57,6 +57,8 @@ typedef struct {
 int pc_root(char *out);
 /* The shows: the folders in it (those with an episode file or a metadata file), the most recently updated first (newest episode, remote or local; ties by title, a leading "The " aside); at most max. Returns the count. */
 int pc_scan_shows(pc_show_t *out, int max);
+/* The show whose folder has pc_hash `hash` (pc_show_t.hash), summarised into *out as pc_scan_shows does; 1 when it is there, else 0. One directory read, no other show is summarised. */
+int pc_show_find(unsigned hash, pc_show_t *out);
 /* Whether any show folder holds an episode file (the Pod's No Podcasts): stops at the first one, no metadata read. */
 int pc_any_episode(void);
 /* The RECENT list of a show, in the show's order (pc_order_get): newest first (publication date, then file name, digit runs by value, descending; a show of copied files only, no metadata entry, by file name alone), or the exact reverse, PC_LOCAL / PC_PART /
@@ -149,10 +151,10 @@ unsigned bk_book_of(
 /* The timer hook: the track the player is on (cc_playing(), NULL when none). Called by the places that already see it on a timer (recent_note, so the
  * Now Playing tick, the mini bar's and the Podcasts page's). Saves the place, marks played, jumps to a saved place after a start, and puts the speed back. */
 void pc_note(void *track);
-/* The hook in stock's tag reader (get_id3info 0x4dfd58, the strcpy of the parsed path at 0x4dff4c; docs/modules/podcasts.md): stock's strcpy(info, path), then for a podcast path the episode and the show
+/* The hook in stock's tag reader (get_id3info 0x4e05c4, the strcpy of the parsed path at 0x4e07b8; docs/modules/podcasts.md): stock's strcpy(info, path), then for a podcast path the episode and the show
  * in the struct's title / artist / album. Returns info, as strcpy does. */
 char *pc_id3_path(char *info, const char *path);
-/* The Library query filter (the two hooks on toolsQueryDbTable 0x5ee77c and toolsQueryDbTableAndSort 0x5ee9ac; docs/modules/payload.md hook 6): stock's query with songtable replaced by a subquery without
+/* The Library query filter (the two hooks on toolsQueryDbTable 0x5f29a4 and toolsQueryDbTableAndSort 0x5f2bd4; docs/modules/payload.md hook 6): stock's query with songtable replaced by a subquery without
  * the /mnt/mmc/Podcasts/ and /mnt/mmc/Audiobooks/ paths. Same arguments and result as the stock functions. */
 int pc_library_query(const char *db, const char *sql, void *row, int sort);
 int pc_sorted_query(const char *db, const char *sql, void *row, int sort);
@@ -170,6 +172,10 @@ void *pc_strip(void *queue, int *idx);
 void *pg_episode_queue(const char *root, const pc_show_t *s, const pc_ep_t *eps, int neps, int at, int *idx);
 int podcasts_open(void); /* the shows on the card and their episodes */
 int podcasts_go(void);
+/* Home pins of shows (patch/pins.c kind c): the Podcasts page opened at the Show page of the show whose folder has pc_hash `hash`; Back from there leaves to Home. -1 with no window when the show is not on the card (or the page is
+ * already up). podcasts_play_latest: the show's newest episode on the card plays as the show tile's Play Latest does (Now Playing opens, the page need not be open); -1 when there is none. */
+int podcasts_open_show(unsigned hash);
+int podcasts_play_latest(unsigned hash);
 int podcasts_goto(
     const char *path,
     int notes); /* the Control Center's shortcuts: the Shows level (path 0), the Show page of the episode path, or (notes) its own page */

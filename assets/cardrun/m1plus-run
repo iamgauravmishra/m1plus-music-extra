@@ -13,7 +13,7 @@ EXIT=/tmp/m1plus-run.exit
 
 [ -f $SRC ] || exit 0
 # one run at a time
-if [ -f $PID ]; then
+if [ -f "$PID" ]; then
     oldpid=$(cat "$PID")
     if [ -n "$oldpid" ] && kill -0 "$oldpid" 2> /dev/null; then exit 0; fi
 fi

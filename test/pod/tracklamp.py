@@ -90,7 +90,7 @@ def smooth(writes):
 def hook_tests(ctx):
     """Opt in: nothing but a compare with the setting off; with it on the hook starts one timer and the timer does the work."""
     expect = ctx.expect
-    expect(MANIFEST['hook_format_lamp'] == {'addr': pod.FORMAT_LAMP_SITE, 'target': PSYMS['tl_play_status']} and pod.FORMAT_LAMP_SITE == 0x4ce968, 'the hook is on_wm_idle_status\'s mclGetPlayStatus call')
+    expect(MANIFEST['hook_format_lamp'] == {'addr': pod.FORMAT_LAMP_SITE, 'target': PSYMS['tl_play_status']} and pod.FORMAT_LAMP_SITE == 0x4cec70, 'the hook is on_wm_idle_status\'s mclGetPlayStatus call')
     m = machine()
     m.call(PSYMS['tl_vu_begin'], count=400000)
     def vu_level(level):
@@ -125,10 +125,50 @@ def hook_tests(ctx):
     m = machine(); m.fs[DEFS['TL_OPTIONS']] = saved_options
     expect(m.call(PSYMS['tl_vu_enabled'], count=400000) == 0 and m.call(PSYMS['tl_reminders'], count=400000) == 1 and m.call(PSYMS['tl_volume_brightness'], count=400000) == 0,
            'VU choice and existing preferences persist after restart')
+    # Each selectable VU style persists and reacts without changing the LED mode.
+    for style in range(19):
+        v = machine()
+        expect(v.call(PSYMS['tl_vu_style_set'], a0=style, count=4000000) == style
+               and v.fs[DEFS['TL_VU_STYLE_FILE']] == f'{style}\n'.encode(), f'VU style {style} saves atomically')
+        restored = machine(); restored.fs[DEFS['TL_VU_STYLE_FILE']] = v.fs[DEFS['TL_VU_STYLE_FILE']]
+        expect(restored.call(PSYMS['tl_vu_style'], count=400000) == style, f'VU style {style} survives restart')
+        restored.call(PSYMS['tl_vu_begin'], count=400000)
+        def signal(value):
+            bits = struct.unpack('<Q', struct.pack('<d', value))[0]
+            restored.u.reg_write(UC_MIPS_REG_F12, bits); restored.u.reg_write(UC_MIPS_REG_F14, bits)
+            restored.call(PSYMS['tl_vu_levels'], count=400000)
+        restored.clock += 50; signal(0.05)
+        restored.clock += 50; signal(0.9)
+        if style == 16:
+            for _ in range(20):
+                restored.clock += 50; signal(0.9)
+        peak = lamp(restored)
+        expect(all(0 <= x <= LEVEL for x in peak) and any(peak), f'VU style {style} responds within lamp limits: {peak}')
+        if style == 3:
+            restored.clock += 50; signal(0.0); mid = lamp(restored)
+            restored.clock += 150; signal(0.0); end = lamp(restored)
+            expect(mid[0] > end[0] and end == (0, 0, 2), 'percussive flash decays to the blue baseline through silence')
+        if style == 4:
+            expect(peak == (17, 17, 0), f'peak flash reacts yellow: {peak}')
+            restored.clock += 150; signal(0.0)
+            expect(lamp(restored) == (5, 0, 8), 'peak flash returns to purple')
+        if style == 6:
+            restored.clock += 50; signal(0.0)
+            expect(lamp(restored)[0] > 0, 'Afterglow fades rather than going dark at once')
+            for _ in range(8):
+                restored.clock += 250; signal(0.0)
+            expect(lamp(restored) == (0, 0, 0), 'Afterglow eventually reaches darkness')
+        if style in (5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18):
+            restored.setword(EXT, 1); restored.setword(PMU, 1)
+            restored.clock += 50; signal(0.0)
+            restored.clock += DEFS['TL_VU_CHARGE_FALLBACK_MS'] + 1; signal(0.0)
+            expect(lamp(restored) == (LEVEL, 0, 0), f'VU style {style}: charging red returns during silence')
+    invalid = machine()
+    expect(invalid.call(PSYMS['tl_vu_style_set'], a0=19, count=4000000) == 0xffffffff, 'out of range VU style is refused')
     pins = {a: w for a, w, _ in pod.FORMAT_LAMP_PINS}
-    expect(pins[0x4ce968] == 0x0320f809 and pins[0x4ce96c] == 0 and all(a in pins for a in (0x4cff88, 0x4cff9c, 0x4e6bac, 0x4e6bd0, 0x4e6bdc, 0x4e6be0)),
+    expect(pins[0x4cec70] == 0x0320f809 and pins[0x4cec74] == 0 and all(a in pins for a in (0x4d0290, 0x4d02a4, 0x4e7038, 0x4e705c, 0x4e7068, 0x4e706c)),
            'pinned: the call and its delay slot, stock\'s lamp timer (the state and its pending byte), and reset_atmosphereled_rgb\'s charging rule')
-    for saved in (None, b'0\n', b'11\n', b'x\n', b''):
+    for saved in (None, b'0\n', b'16\n', b'x\n', b''):
         m = machine(saved=saved)
         for st in (1, 2, 3):
             m.status = st
@@ -158,8 +198,15 @@ def colour_tests(ctx):
     m.fs[DEFS['TL_CUSTOM']] = b'2\n'
     m.fs['/mnt/data/m1plus/appearance-accent'] = b'4\n'
     rgb = palette.ACCENT_RGB['teal']
-    want = tuple((LEVEL * ((c * 100 + 127) // 255) + 50) // 100 for c in rgb)
+    want = tuple((LEVEL * ((c * 100 + max(rgb) // 2) // max(rgb)) + 50) // 100 for c in rgb)
     expect(run(m, 1000) == [want], f'Follow Accent maps 8-bit UI colours to lamp percentages without clipping ({want})')
+    for index, name in enumerate(palette.ACCENTS[1:], 1):
+        m = machine(saved=None)
+        m.fs[DEFS['TL_CUSTOM']] = b'2\n'
+        m.fs['/mnt/data/m1plus/appearance-accent'] = f'{index}\n'.encode()
+        rgb = palette.ACCENT_RGB[name]
+        want = tuple((LEVEL * ((c * 100 + max(rgb) // 2) // max(rgb)) + 50) // 100 for c in rgb)
+        expect(run(m, 1000) == [want], f'Follow Accent preserves the RGB proportions for {name}')
     bands = ((8000, (11, 2, 4)), (44100, (11, 2, 4)), (44101, (9, 2, 7)), (48000, (9, 2, 7)), (88200, (5, 2, 10)), (96000, (2, 3, 12)), (176400, (2, 6, 9)), (192000, (2, 9, 7)),
              (352800, (2, 11, 4)), (384000, (3, 13, 2)), (705600, (2, 14, 2)), (768000, (2, 14, 2)), (1411199, (2, 14, 2)), (1411200, (0, 17, 0)))
     for rate, want in bands:
@@ -237,6 +284,32 @@ def theme_tests(ctx):
     expect(m.periods == [POLL, FAST] and all(b == 0 and 9 <= r <= 17 and 1 <= g <= 9 and g < r for r, g, b in w) and len(set(w)) > 3 and smooth(w), f'Candle: red over a little green, never blue, flickering a level at a time ({sorted(set(w))})')
     m2, w2 = play(CANDLE, 6000, rate=44100)
     expect(w2 == w, 'its colours are its own: the rate does not change them')
+    m, w = play(DEFS['TL_TUBE'], 9000)
+    expect(m.periods == [POLL] and w and all(0 <= r <= 13 and 0 <= g <= 2 and b == 0 for r, g, b in w) and w[-1] == (13, 2, 0),
+           f'Tube Glow is a slow, warm amber with bounded brightness ({w})')
+    m2, w2 = play(DEFS['TL_TUBE'], 9000, rate=192000)
+    expect(w2 == w, 'Tube Glow is independent of sample rate')
+    for name in ('TL_SAWTOOTH', 'TL_POLYRHYTHM', 'TL_GLITCH', 'TL_PENDULUM'):
+        m, values = play(DEFS[name], 12000)
+        expect(values and len(set(values)) >= (2 if name == 'TL_GLITCH' else 4) and all(0 <= c <= LEVEL for rgb in values for c in rgb),
+               f'{name}: animated output stays within hardware channel limits')
+        _, other = play(DEFS[name], 12000, rate=192000)
+        expect(values == other, f'{name}: independent of sample rate')
+    _, saw = play(DEFS['TL_SAWTOOTH'], 4500)
+    expect((0, 0, 0) in saw, 'Sawtooth reaches black between ramps')
+    _, glitch = play(DEFS['TL_GLITCH'], 12000)
+    expect((17, 17, 17) in glitch and any(r != g for r, g, b in glitch), 'Glitch alternates its neon background with white flashes')
+    m, w = play(DEFS['TL_FOREST'], 124000)
+    expect(w and max(max(abs(a[i] - b[i]) for i in range(3)) for a, b in zip(w, w[1:])) <= 1,
+           'Forest changes continuously across both long cycle boundaries')
+    m = machine(saved=b'9\n'); run(m, 1000)
+    # The device reports no duration: simulate time already spent on the first track.
+    m.setword(PSYMS['tl'] + 96, 600000)
+    run(m, 500); before = lamp(m)
+    m.play([m.record(name='2.flac', path='/mnt/mmc/a/2.flac')], 0)
+    run(m, 500)
+    expect(lamp(m) != before and m.word(PSYMS['tl'] + 96) < 2000,
+           'Focus restarts its fallback clock when a different track starts without a duration')
     m, w = play(OCEAN, 12500)
     expect(m.periods == [POLL, FAST] and smooth(w) and {(17, 0, 0), (0, 17, 0), (0, 0, 17)} <= set(w) and all(sum(p) in (16, 17, 18) for p in w), f'Wave: 12 s around the wheel through red, green and blue at full brightness, a level at a time ({len(w)} writes)')
     # the screen goes dark without Follow Screen: the theme goes on (the lamp is what is left to see)
@@ -257,6 +330,11 @@ def theme_tests(ctx):
 def pause_tests(ctx):
     """A pause fades to a fifth and then lets the lamp go; a stop lets it go after a second; the kill switch, Follow Screen and the radio at once. Let go, the lamp is stock's."""
     expect = ctx.expect
+    m = machine(); m.fs[DEFS['TL_OPTIONS']] = b'110\n'; m.u.mem_write(FOLLOW, b'\1')
+    run(m, 1000); m.setword(pod.DATA['G_VOLUME'][0], 80); run(m, POLL)
+    m.u.mem_write(LIT, b'\0'); w = run(m, 2 * POLL)
+    expect(lamp(m) == (0, 0, 0) and not any(r and g for r, g, _ in w),
+           'Follow Screen immediately ends a pending high-volume reminder when the screen goes dark')
     m = machine(); run(m, 1000)
     m.status = 3
     w = run(m, POLL + FADE + 100)
@@ -359,22 +437,22 @@ def setting_tests(ctx):
     display = sibling('display')
     P = pod_pages
     T = P.RGB_THEME_PAGE
-    expect(DEFS['TL_THEMES'] == len(P.RGB_THEMES) == 10 and P.RGB_THEMES == ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade')
-           and [DEFS[k] for k in ('TL_REFERENCE', 'TL_BREATHE', 'TL_HEARTBEAT', 'TL_LIGHTHOUSE', 'TL_CANDLE', 'TL_OCEAN', 'TL_FOREST', 'TL_NEBULA', 'TL_FOCUS', 'TL_EMBER')] == list(range(10)), 'ten themes numbered from Reference (the default)')
+    expect(DEFS['TL_THEMES'] == len(P.RGB_THEMES) == 15 and P.RGB_THEMES == ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum')
+           and [DEFS[k] for k in ('TL_REFERENCE', 'TL_BREATHE', 'TL_HEARTBEAT', 'TL_LIGHTHOUSE', 'TL_CANDLE', 'TL_OCEAN', 'TL_FOREST', 'TL_NEBULA', 'TL_FOCUS', 'TL_EMBER', 'TL_TUBE', 'TL_SAWTOOTH', 'TL_POLYRHYTHM', 'TL_GLITCH', 'TL_PENDULUM')] == list(range(15)), 'ten themes numbered from Reference (the default)')
     expect([(r.label, r.action, r.arg) for r in T.rows] == [(n, P.ACT_RGBTHEME, i) for i, n in list(enumerate(P.RGB_THEMES))[4:] + list(enumerate(P.RGB_THEMES))[:4]] and all(P.row_kind(r) == 'theme' for r in T.rows) and P.ACT_RGBTHEME == 140
            and (T.key, T.title) == ('m1plus_rgbtheme', 'Theme') and P.PAGES[P.RGB_THEME_PAGE_INDEX] is T, 'the Theme picker groups ambient and sample-rate themes, with a two-line row each')
     lay = [x.label if isinstance(x, P.Row) else (type(x).__name__, x.text) for x in T.layout]
-    expect(lay == [('Hdr', 'Ambient'), 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
+    expect(lay == [('Hdr', 'Ambient'), 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
            f'two headed cards: six ambient themes, then four sample-rate themes ({lay})')
     led = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in P.LED_PAGE.layout]
-    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Full brightness at volume 75 and above.', 'Lighting Reminders', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'VU Light', 'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
+    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Full brightness at volume 75 and above.', 'Lighting Reminders', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'VU Light', 'VU Light Style', 'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
     expect(all(not isinstance(x, P.Row) or P.row_kind(x) != 'switch' for x in T.layout), 'the Theme page remains a simple picker')
     expect(FILE == '/mnt/data/m1plus/led-dynamic' and 'led-dynamic' in P.SETTING_FILES, 'the Dynamic selection file is listed on Settings Files')
     import pod_i18n
     for loc in pod_i18n.LOCALES:
         expect(all(pod_i18n.TEXT[k][loc] for k in P.RGB_THEMES + ('Dynamic', 'Theme', 'Sample Rate', 'Ambient', 'The light is off while the screen is off') + P.RGB_NOTES), f'the page texts have a translation in {loc}')
     # the saved character
-    for saved, led, theme in ((None, 0, 0), (b'0\n', 0, 0), (b'1\n', 5, 0), (b'1', 5, 0), (b'4\n', 5, 3), (b'6\n', 5, 5), (b'10\n', 5, 9), (b'11\n', 0, 0), (b'x\n', 0, 0)):
+    for saved, led, theme in ((None, 0, 0), (b'0\n', 0, 0), (b'1\n', 5, 0), (b'1', 5, 0), (b'4\n', 5, 3), (b'6\n', 5, 5), (b'10\n', 5, 9), (b'11\n', 5, 10), (b'12\n', 5, 11), (b'15\n', 5, 14), (b'16\n', 0, 0), (b'x\n', 0, 0)):
         m = machine(saved=saved)
         expect((m.call(PSYMS['tl_led'], count=400000), m.call(PSYMS['tl_theme'], count=400000)) == (led, theme), f'the file {saved}: LED Light {led}, theme {theme}')
     for stock, want in ((1, 2), (2, 3)):
@@ -421,7 +499,7 @@ def setting_tests(ctx):
         expect(r == 0 and m.fs[FILE] == f'{theme + 1}\n'.encode() and m.call(PSYMS['tl_theme'], count=400000) == theme, f'theme {theme}: saved as {theme + 1}')
     m.call(PSYMS['tl_theme_set'], a0=3, count=4000000)
     expect(not any(c[0] == 'open' for c in m.calls), 'the chosen theme again: nothing written')
-    for bad in (-1, 10, 11):
+    for bad in (-1, 15, 16):
         expect(m.call(PSYMS['tl_theme_set'], a0=bad & 0xffffffff, count=4000000) == 0xffffffff and m.fs[FILE] == b'4\n', f'theme {bad}: refused')
     # the pickers on the device: LED Light's Dynamic row saves and shows the Theme row, which opens the theme page; a theme row moves the check
     def page(index, nrows, saved):
@@ -457,7 +535,7 @@ def setting_tests(ctx):
     m.click('pod_row5')
     expect(m.fs[FILE] == b'1\n' and ('window_open', T.key) in m.calls, 'a tap on Dynamic enables Reference and opens the Theme page directly')
     m = page(P.RGB_THEME_PAGE_INDEX, len(T.rows), b'1\n')
-    expect(checks(m, len(T.rows)) == [0] * 6 + [1, 0, 0, 0], 'Reference has its check in the Sample Rate group')
+    expect(checks(m, len(T.rows)) == [0] * 11 + [1, 0, 0, 0], 'Reference has its check in the Sample Rate group')
     m.click('pod_row0')
     expect(m.fs[FILE] == b'5\n' and checks(m, len(T.rows))[0] == 1, 'Candle saves as theme five and moves the check')
     m = page(P.RGB_THEME_PAGE_INDEX, len(T.rows), b'10\n')

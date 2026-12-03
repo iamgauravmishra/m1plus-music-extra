@@ -17,10 +17,15 @@ WALL = 1800000000
 SETTING = '/mnt/data/m1plus/scrobbling'
 
 
-def machine(cls=None, on=True):
-    """A machine with the setting on (and read, as the first poll would) unless on is False."""
+HISTORY = '/mnt/data/m1plus/listening-history'
+
+
+def machine(cls=None, on=True, history=False):
+    """A machine with the setting on (and read, as the first poll would) unless on is False; the listening history (on by default, test/pod/listens.py) off unless
+    history is True."""
     m = (cls or podcasts.PM)()
     m.wall, m.clock = WALL, 1000
+    if not history: m.fs[HISTORY] = b'0\n'
     if on:
         m.fs[SETTING] = b'1\n'
         m.call(PSYMS['scrobble_setting'], count=200000); m.calls = []
@@ -234,7 +239,7 @@ def setting_tests(ctx):
     m = machine(on=False); r = song(m)
     expect(m.call(PSYMS['scrobble_setting'], count=200000) == 0, 'no setting file: off')
     m.calls = []; note(m, r, 0, 300); play(m, r, 1, 200, 300, 10)
-    expect(LOG not in m.fs and 'get_playtimeandlength' not in m.names(), 'off: the poll asks the player nothing and nothing is logged')
+    expect(LOG not in m.fs and 'get_wifisignal' not in m.names(), 'off: nothing is logged (the poll still asks the player, for Queue History: test/pod/qhist.py)')
     expect(m.call(PSYMS['scrobble_toggle'], count=3000000) == 1 and m.fs.get(SETTING) == b'1\n' and ('rename', SETTING + '.tmp', SETTING) in m.calls,
            'the switch: on, saved atomically as "1"')
     note(m, r, 200, 300, 1000); play(m, r, 201, 351, 300)
@@ -414,7 +419,8 @@ def auto_idle_tests(ctx):
     m = auto_machine(on=False, old=range(5)); r = song(m); look(m, r, 0, 300, 1000); m.log = []   # (the first look reads the Scrobbling switch)
     for p in range(10, 301, 10): look(m, r, p, 300, 10000)
     wait(m, r, 1800)
-    expect(not m.log and sau(m, 'pending') == 0, f'Scrobbling off, Auto Upload on: the poll makes no call at all ({sorted(set(lnames(m)))})')
+    expect(set(lnames(m)) <= {'get_playtimeandlength', 'open', 'write', 'fsync', 'close', 'lseek', 'read', 'mkdir', 'statfs', 'access', 'snprintf'} and not threads(m) and sau(m, 'pending') == 0,
+           f'Scrobbling off, Auto Upload on: the poll asks the player and writes Queue History\'s line, nothing of the upload ({sorted(set(lnames(m)))})')
     t = until_bar(m, LONG)
     expect(t is not None and t <= EVAL + 1, f'Scrobbling off with a log on the card: Auto Upload still sends it, at the status bar\'s tick ({t} s)')
     # on, a listen waiting, the Wi-Fi down: one look at the conditions every ten seconds, each the Wi-Fi's state and nothing else

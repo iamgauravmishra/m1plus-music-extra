@@ -4,8 +4,8 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * One hook, bigcover_page_init (0x529a24, tools/pod.py BIGCOVER_INIT): the page's init, run by the navigator's page-init dispatcher whenever the page is built, whoever opened it (the
- * timed open is the only caller of navigator_to("bigcover_page"), 0x53d0ec, but the hook does not depend on that). It runs the stock init to completion and then starts a page-scoped
+ * One hook, bigcover_page_init (0x52b624, tools/pod.py BIGCOVER_INIT): the page's init, run by the navigator's page-init dispatcher whenever the page is built, whoever opened it (the
+ * timed open is the only caller of navigator_to("bigcover_page"), 0x53ecec, but the hook does not depend on that). It runs the stock init to completion and then starts a page-scoped
  * 250 ms timer (bc_tick), registers EVT_DESTROY on the window and EVT_AFTER_PAINT on img_playcover. Never at boot, never in the main loop; the kill switch /mnt/mmc/m1plus-off
  * leaves the stock page untouched.
  * The timer, for the track that plays now (cc_playing; a track is its path's hash):
@@ -48,9 +48,14 @@ static struct {
         *bmp; /* the page, img_playcover, the 320 x 320 RGBA bitmap (made on first use, freed with the page) */
     unsigned timer, tkey, t1,
         t0; /* the timer, the playing track's key (0 none), time_now_ms of the track's first sight / its job's start */
+    unsigned interval,
+        synced_key; /* current timer period (BC_TICK_MS / POD_DARK_MS); track key whose stock cover has been synced */
     int st, worker,
         src; /* BC_*; this page holds the shared job set; the cover source the job (or the picture) was made for */
     int srv; /* the picture is not a job's: BC_SRV the server's cover file (a server track, no source word to compare), BC_BOOK the book's cover (np_cover_file still answering it) */
+    int cache; /* 168 px covercache placeholder while stock's parser is busy: 0 untried, 1 loaded in bmp, -1 none */
+    int dark; /* screen off via bp_light_off */
+    int fg; /* page is in the foreground (EVT_WINDOW_TO_BG / FG) */
 } bc __attribute__((section(".scratch")));
 
 /* A server track (streamed or downloaded): its queue record is in the queue map. */
@@ -74,8 +79,15 @@ static void bc_drop(void) {
     if (bc.worker) cc_build_stop();
     if (bc.worker || bc.st == BC_RUN) bc_unlink();
     bc.worker = 0;
-    if (bc.st == BC_READY && bc.img) widget_invalidate_force(bc.img, (void *)0); /* stock's picture shows again */
-    bc.st = BC_IDLE, bc.srv = 0;
+    if ((bc.st == BC_READY || bc.cache == 1) && bc.img)
+        widget_invalidate_force(bc.img, (void *)0); /* stock's picture shows again */
+    bc.st = BC_IDLE, bc.srv = 0, bc.cache = 0;
+}
+
+/* Stock's parser has finished the playing track: not busy and, for a local file, savecover_path matches path. */
+static int bc_parsed(const char *path) {
+    if (*(volatile int *)COVER_SRC == COVER_SRC_BUSY) return 0;
+    return *path != '/' || !strcmp((const char *)COVER_PARSED, path);
 }
 
 /* Stock's picture is the track's own embedded art (source 2) or its folder art (3), which is what the worker searches for, and the source is this track's: stock's parser stores
@@ -128,9 +140,9 @@ static void bc_finish(void) {
 }
 
 /* Ask the worker for the track's art. Whether it is running; busy or not yet allowed: nothing is changed (the next tick retries). */
-static void bc_start_job(const char *path) {
+static void bc_start_job(const char *path, int lit) {
     int busy, src = bc_src(path);
-    if (*path != '/' || !src || !np_cover_file(&busy) || busy || cc_build_busy() || !m1_screen_lit()) return;
+    if (*path != '/' || !src || !np_cover_file(&busy) || busy || cc_build_busy() || !lit) return;
     bc_unlink();
     if (!cc_build_open(1, CC_MISSING)) return;
     if (cc_build_add_aspect(path, BC_TMP, BC_SIZE, src) != 1 || !cc_build_start()) {
@@ -177,15 +189,57 @@ static int bc_book_art(void) {
     return bc_show(url, BC_BOOK);
 }
 
+/* Temporary 168 px covercache thumbnail while stock's parser is still extracting a slow/hi-res track's cover. */
+static int bc_cache_art(void *rec) {
+    char url[80];
+    unsigned *px;
+    int ok = 0;
+    unsigned akey = rec ? cc_album_key(rec) : 0;
+    if (!akey || !cc_url(url, akey)) return 0;
+    if (!bc.bmp) bc.bmp = bitmap_create_ex(BC_SIZE, BC_SIZE, BC_SIZE * 4, BITMAP_RGBA8888);
+    px = bc.bmp ? (unsigned *)bitmap_lock_buffer_for_write(bc.bmp) : (unsigned *)0;
+    if (px) {
+        ok = cc_decode_fit(bc.win, url, 1, BC_SIZE, BC_BG, px);
+        bitmap_unlock_buffer(bc.bmp);
+    }
+    if (!ok) return 0;
+    bc.cache = 1;
+    if (bc.img) widget_invalidate_force(bc.img, (void *)0);
+    return 1;
+}
+
 /* One step: the track, its job. */
-static void bc_step(void) {
+static void bc_step(int lit) {
     unsigned key, now = time_now_ms();
+    void *rec = cc_playing();
     const char *path = bc_track(&key);
     if (key != bc.tkey) { /* a new track (or none): the old one's job and picture go */
         bc_drop();
         bc.tkey = key, bc.t0 = bc.t1 = now;
     }
-    if (!key || bc.st == BC_GAVE) return;
+    if (!key) return;
+    if (!lit) {
+        if (bc.st == BC_RUN) {
+            if (cc_build_done() >= cc_build_total())
+                bc_finish();
+            else if (now - bc.t0 > BC_RUN_MS) {
+                bc_drop();
+                bc.st = BC_GAVE;
+            }
+        }
+        return;
+    }
+    if (bc.synced_key != key && bc_parsed(path)) {
+        bigcover_show_info(bc.win);
+        bigcover_show_cover(bc.win);
+        bc.synced_key = key;
+        if (bc.cache) {
+            int had = bc.cache == 1;
+            bc.cache = 0;
+            if (had && bc.img) widget_invalidate_force(bc.img, (void *)0);
+        }
+    }
+    if (bc.st == BC_GAVE) return;
     if (bc.st ==
         BC_READY) { /* the source moved on (another picture, or stock is making a new one): ours goes, the job is asked again */
         if (bc_same()) return;
@@ -200,9 +254,9 @@ static void bc_step(void) {
         }
         return;
     }
-    if (bc_server(cc_playing())) {
+    if (bc_server(rec)) {
         int wait;
-        if (bc_server_art(cc_playing(), &wait)) return;
+        if (bc_server_art(rec, &wait)) return;
         if (*path !=
             '/') { /* a stream: stock never makes a picture for it, so only the server's file is waited for (fetched meanwhile, the stock page stays) */
             if (!wait || now - bc.t1 > BC_SRV_MS) bc.st = BC_GAVE;
@@ -210,16 +264,51 @@ static void bc_step(void) {
         }
     }
     if (bc_book_art()) return;
+    if (!bc_parsed(path)) {
+        if (!bc.cache && *path == '/') bc.cache = bc_cache_art(rec) ? 1 : -1;
+        if (now - bc.t1 > BC_TRY_MS) bc.st = BC_GAVE;
+        return;
+    }
     if (now - bc.t1 > BC_TRY_MS)
         bc.st = BC_GAVE;
     else
-        bc_start_job(path);
+        bc_start_job(path, lit);
+}
+
+void bc_on_dark(void) {
+    if (!bc.win) return;
+    bc.dark = 1;
+    if (bc.timer && bc.interval != POD_DARK_MS && timer_modify(bc.timer, POD_DARK_MS) == RET_OK)
+        bc.interval = POD_DARK_MS;
+}
+
+void bc_on_wake(void) {
+    unsigned key;
+    const char *path;
+    if (!bc.win) return;
+    bc.dark = 0;
+    if (bc.timer && bc.interval != BC_TICK_MS && timer_modify(bc.timer, BC_TICK_MS) == RET_OK) bc.interval = BC_TICK_MS;
+    bigcover_show_info(bc.win); /* unconditional: cue tracks share an audio path (same key) */
+    path = bc_track(&key);
+    if (key && bc.synced_key != key && bc_parsed(path)) {
+        bigcover_show_cover(bc.win);
+        bc.synced_key = key;
+    }
+    bc.t1 = time_now_ms();
+    bc_step(1);
 }
 
 static int bc_tick(const void *timer) {
+    int lit;
+    unsigned want;
     (void)timer;
     if (!bc.win) return RET_OK; /* not ours any more: a timer that returns RET_OK ends */
-    bc_step();
+    lit = m1_screen_lit();
+    bc.dark = !lit;
+    want = lit ? BC_TICK_MS : POD_DARK_MS;
+    if (bc.timer && bc.interval != want && timer_modify(bc.timer, want) == RET_OK) bc.interval = want;
+    bc_step(lit);
+    if (bc.fg) idle_keep_awake();
     return RET_REPEAT;
 }
 
@@ -228,11 +317,24 @@ static int bc_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int r[4] = {0, 0, BC_SIZE, BC_SIZE};
     unsigned key;
+    void *rec;
+    const char *path;
     (void)ctx;
-    if (!canvas || !bc.win || bc.st != BC_READY || !bc.bmp) return RET_OK;
-    bc_track(&key);
-    if (key != bc.tkey || !bc_same()) return RET_OK; /* (the track's, and for the source it was made for) */
-    canvas_draw_image(canvas, bc.bmp, r, r);
+    if (!canvas || !bc.win) return RET_OK;
+    rec = cc_playing();
+    path = bc_track(&key);
+    if (bc.st == BC_READY && bc.bmp && key == bc.tkey && bc_same()) {
+        canvas_draw_image(canvas, bc.bmp, r, r);
+        return RET_OK;
+    }
+    if (bc.cache == 1 && bc.bmp && key == bc.tkey && !bc_parsed(path)) {
+        canvas_draw_image(canvas, bc.bmp, r, r);
+        return RET_OK;
+    }
+    if (key && *path == '/' && !bc_server(rec) && !bc_book_file() && (!bc_parsed(path) || bc.synced_key != key)) {
+        canvas_set_fill_color(canvas, BC_BG);
+        canvas_fill_rect(canvas, 0, 0, BC_SIZE, BC_SIZE);
+    }
     return RET_OK;
 }
 
@@ -242,6 +344,18 @@ static void bc_stop(void) {
     m1_timer_stop(&bc.timer);
     if (bc.bmp) bitmap_destroy(bc.bmp);
     memset(&bc, 0, sizeof bc);
+}
+
+static int bc_on_background(void *ctx, void *e) {
+    (void)e;
+    if (ctx == bc.win) bc.fg = 0;
+    return RET_OK;
+}
+
+static int bc_on_foreground(void *ctx, void *e) {
+    (void)e;
+    if (ctx == bc.win) bc.fg = 1;
+    return RET_OK;
 }
 
 static int bc_on_destroy(void *ctx, void *e) {
@@ -268,6 +382,7 @@ static void bc_start(void *win) {
         return;
     }
     bc.timer = timer_add(bc_tick, (void *)0, BC_TICK_MS);
+    bc.interval = BC_TICK_MS;
     if (!bc.timer ||
         !widget_on(bc.img, EVT_AFTER_PAINT, bc_on_paint,
                    (void *)0)) { /* the page stays stock; the destroy handler finds no window of ours any more */
@@ -275,7 +390,14 @@ static void bc_start(void *win) {
         memset(&bc, 0, sizeof bc);
         return;
     }
-    bc_step();
+    {
+        unsigned key;
+        const char *path = bc_track(&key);
+        if (key && bc_parsed(path)) bc.synced_key = key; /* stock init just called bigcover_show_info/cover */
+    }
+    bc.fg = widget_on(win, EVT_WINDOW_TO_BG, bc_on_background, win) &&
+            widget_on(win, EVT_WINDOW_TO_FG, bc_on_foreground, win);
+    bc_step(m1_screen_lit());
 }
 
 /* The hook (tools/pod.py BIGCOVER_INIT): stock first, then ours. */
@@ -286,7 +408,7 @@ int m1plus_bigcover_init(void *win, void *ctx) {
 }
 
 /* ---------------------------------------------------------------------------
- * Idle view (docs/modules/bigcover.md "Idle view"): where Now Playing's timed view goes. Stock's callback 0x53cf48 calls navigator_to("bigcover_page") at 0x53d0ec once the ten second
+ * Idle view (docs/modules/bigcover.md "Idle view"): where Now Playing's timed view goes. Stock's callback 0x53eb48 calls navigator_to("bigcover_page") at 0x53ecec once the ten second
  * countdown ends, and only while its Cover mode byte (COVER_MODE) is on; that call becomes bc_timed_open (tools/pod.py IDLE_SITE, payload hook 24).
  *
  * The choice is two things: stock's Cover mode byte is the switch (Off), and /mnt/data/m1plus/nowplaying-idle says where it goes when on (IDLE_FILE: Album Cover, Cassette, Vinyl, Lyrics, VU Meter).
@@ -297,23 +419,17 @@ int m1plus_bigcover_init(void *win, void *ctx) {
 #define IDLE_VINYL 2
 #define IDLE_LYRICS 3
 #define IDLE_VU 4
-#define IDLE_SIGNAL 5
 
 /* The saved destination: IDLE_COVER (default, also for a missing or invalid file), IDLE_TAPE, IDLE_VINYL, IDLE_LYRICS, IDLE_VU. Reading never writes. */
 int idle_view(void) {
     int c = set_read(IDLE_FILE, 0);
-    return c == '1'   ? IDLE_TAPE
-           : c == '2' ? IDLE_VINYL
-           : c == '3' ? IDLE_LYRICS
-           : c == '4' ? IDLE_VU
-           : c == '5' ? IDLE_SIGNAL
-                      : IDLE_COVER;
+    return c == '1' ? IDLE_TAPE : c == '2' ? IDLE_VINYL : c == '3' ? IDLE_LYRICS : c == '4' ? IDLE_VU : IDLE_COVER;
 }
 
 /* What the row and the picker show: 0 Off (stock's Cover mode byte is off), else 1 + the destination (1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter). Read live, each time. */
 int idle_choice(void) { return *(volatile unsigned char *)COVER_MODE ? 1 + idle_view() : 0; }
 
-/* Stock's Cover mode toggle, as its row's handler does (0x4a0098: [SYSSET] COVERMODE saved with write_int_config, the byte stored), but saved first: -1 when the save failed (write_int_config
+/* Stock's Cover mode toggle, as its row's handler does (0x4a0af8: [SYSSET] COVERMODE saved with write_int_config, the byte stored), but saved first: -1 when the save failed (write_int_config
  * returns 0 when toolsWriteConfig finished, -1 when it could not open config.ini), and then the byte is as it was. */
 static int idle_cover_mode(int on) {
     if (write_int_config(on, "SYSSET", "COVERMODE") != 0) return -1;
@@ -325,17 +441,17 @@ static int idle_cover_mode(int on) {
  * is kept for when it is turned on again); a destination is saved first and turns the byte on when it is off, and the file goes back if that fails. */
 int idle_set(int choice) {
     int dest = choice - 1, was = idle_view(), had, changed;
-    if (choice < 0 || choice > 6) return -1;
+    if (choice < 0 || choice > 5) return -1;
     if (choice == 0) return !*(volatile unsigned char *)COVER_MODE || idle_cover_mode(0) == 0 ? 0 : -1;
     had = access(IDLE_FILE, F_OK) == 0;
     changed = !had || dest != was;
-    if (changed && home_set_digit(IDLE_FILE, dest, IDLE_SIGNAL) < 0) return -1;
+    if (changed && home_set_digit(IDLE_FILE, dest, IDLE_VU) < 0) return -1;
     if (!*(volatile unsigned char *)COVER_MODE && idle_cover_mode(1) != 0) {
         if (changed) {
             if (had)
                 home_set_digit(
                     IDLE_FILE, was,
-                    IDLE_SIGNAL); /* (best effort: a file that cannot be put back still reads as a destination) */
+                    IDLE_VU); /* (best effort: a file that cannot be put back still reads as a destination) */
             else
                 unlink(IDLE_FILE);
         }
@@ -353,11 +469,38 @@ int bc_timed_open(const char *name) {
     int v;
     if (!name || strcmp(name, "bigcover_page") != 0 || access(KILL_SD, F_OK) == 0) return navigator_to(name);
     v = idle_view();
-    if (v == IDLE_TAPE     ? tape_open_idle() == 0
-        : v == IDLE_VINYL  ? vinyl_open_idle() == 0
-        : v == IDLE_VU     ? vupage_open_idle() == 0
-        : v == IDLE_SIGNAL ? signalpath_open_idle() == 0
-                           : v == IDLE_LYRICS && (idlelyrics_up() || ly_has_rows()) && idlelyrics_open_idle() == 0)
+    if (v == IDLE_TAPE    ? tape_open_idle() == 0
+        : v == IDLE_VINYL ? vinyl_open_idle() == 0
+        : v == IDLE_VU    ? vupage_open_idle() == 0
+                          : v == IDLE_LYRICS && (idlelyrics_up() || ly_has_rows()) && idlelyrics_open_idle() == 0)
         return 0;
     return navigator_to(name);
+}
+
+/* Keep Screen On (Settings > Now Playing > Keep Screen On, /mnt/data/m1plus/nowplaying-awake): off by default.
+ * While on, a lit screen and active playback in any display mode reset stock's screen-off countdown at most once every IA_POLL_MS. */
+#define IA_POLL_MS 2000
+
+static struct {
+    unsigned last_ms;
+    int armed;
+} ia __attribute__((section(".scratch")));
+
+int idle_awake_setting(void) { return set_read(NPAWAKE_FILE, 0) == '1'; }
+
+int idle_awake_toggle(void) {
+    int r = home_set_digit(NPAWAKE_FILE, !idle_awake_setting(), 1);
+    if (r >= 0) ia.armed = 0;
+    return r;
+}
+
+void idle_keep_awake(void) {
+    unsigned now;
+    if (!m1_screen_lit() || mclGetPlayStatus() != MB_PLAYING) return;
+    now = time_now_ms();
+    if (ia.armed && (unsigned)(now - ia.last_ms) < IA_POLL_MS) return;
+    ia.armed = 1;
+    ia.last_ms = now;
+    if (!idle_awake_setting()) return;
+    reset_poweroptions_timer(0, 0, 1);
 }

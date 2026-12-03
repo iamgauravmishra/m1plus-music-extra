@@ -90,16 +90,28 @@ def content(s, title, rows, select=None, playing=(), covers=False):
         if name in playing: im.alpha_composite(s.img('pod_ic_nowplaying'), (F['FO_MARK_X_CHEV'] if chev else F['FO_MARK_X'], y + F['FO_ICON_Y']))
         if chev: chevron(im, F['FO_CHEV_X'], y + (ROW_H - 1 - 16) // 2)
         text_end = F['FO_TEXT_END_CHEV'] if chev and name in playing else TEXT_END
-        s.text(im, tx, y + F['FO_TEXT_Y'] + O['LIST_TITLE_H'] / 2, s.clip(name, 20, text_end - tx), 20)
+        fav = type == T_FILE and i % 2 == 0   # sample favourites: every other audio file
+        shown = s.clip(name, 20, text_end - tx - (O['FS_STAR_ROOM'] if fav else 0))
+        s.text(im, tx, y + F['FO_TEXT_Y'] + O['LIST_TITLE_H'] / 2, shown, 20)
+        if fav: PI.fav_star(s, im, tx, shown, 20, y + (ROW_H - O['LIST_TITLE_H']) // 2, O['LIST_TITLE_H'])
     return im, end
 
 
-def card(s, im, current=0, rev=False):
-    """The \"...\" card (patch/viewsort.c, patch/folders.c): the scrim's dim, then Select above Name, Date Modified and Type in vs_glass4, a tick on `current` with its direction line under the label."""
+def card(s, im, current=0, rev=False, pin='Pin Folder'):
+    """The \"...\" card (patch/viewsort.c, patch/folders.c): the scrim's dim, then Select and Pin Folder / Unpin Folder (the level's folder can be pinned: `pin` its word, None for a card without it) above Name, Date Modified and Type
+    in vs_glass5 (vs_glass4 without the pin row), a tick on `current` with its direction line under the label."""
     im.alpha_composite(Image.new('RGBA', im.size, (0, 0, 0, 0x82)))
     sub = PS.tr(s, ('Oldest First' if rev else 'Newest First') if current == 1 else ('Z–A' if rev else 'A–Z'))
-    rows = [('Select', 'pod_ic_vsselect', False, None)] + [(k, None, i == current, sub if i == current else None) for i, k in enumerate(pod_pages.FOLDERS_SORT_KEYS[:3])]
-    PI.view_card(s, im, rows, 'vs_glass4', (1,))
+    acts = [('Select', 'pod_ic_vsselect', False, None)] + ([(pin, 'pod_ic_vsunpin' if pin.startswith('Unpin') else 'pod_ic_vspin', False, None)] if pin else [])
+    rows = acts + [(k, None, i == current, sub if i == current else None) for i, k in enumerate(pod_pages.FOLDERS_SORT_KEYS[:3])]
+    PI.view_card(s, im, rows, 'vs_glass%d' % len(rows), (len(acts),))
+
+
+def folder_sheet(s, im, pin='Pin Folder'):
+    """A folder row's long press sheet (patch/folders.c fo_on_hold): Play, Shuffle | Pin Folder / Unpin Folder, Add to Playlist | Play Next, Play After on pc_sheet6."""
+    pin_g = 'rm_ic_unpin' if pin.startswith('Unpin') else 'rm_ic_pin'
+    rows = (('Play', 'rm_ic_pplay'), ('Shuffle', 'rm_ic_pshuffle'), (pin, pin_g), ('Add to Playlist', 'rm_ic_add'), ('Play Next', 'rm_ic_next'), ('Play After', 'rm_ic_after'))
+    PS.row_menu(s, im, keys=tuple(k for k, _ in rows), glyphs=tuple(g for _, g in rows))
 
 
 def page(s, title, rows, scroll=0, select=None, playing=(), empty=False, root=False, menu=None, direct=False, covers=False):
@@ -178,6 +190,8 @@ def main():
               ('Name, Z–A: folders first, each group reversed', page(s, 'Kind of Blue', NAME_ZA_ROWS, playing={'03 Blue in Green.flac'}, menu=(0, True))),
               ('Date Modified: the card, Newest First', page(s, 'Kind of Blue', ALBUM_ROWS, playing={'03 Blue in Green.flac'}, menu=(1, False))),
               ('A playlist file\'s tracks: Select in the "..." place, no card', page(s, 'Mix', ALBUM_ROWS, playing={'03 Blue in Green.flac'}, direct=True)),
+              ('A folder row held: Pin Folder in the album sheet\'s layout', (lambda im: (folder_sheet(s, im), im)[1])(page(s, 'Kind of Blue', ALBUM_ROWS, playing={'03 Blue in Green.flac'}))),
+              ('A pinned folder: the card has Unpin Folder', page(s, 'Kind of Blue', ALBUM_ROWS, playing={'03 Blue in Green.flac'}, menu=(0, False, 'Unpin Folder'))),
               ('Select: marks on folders and audio files', page(s, 'Kind of Blue', ALBUM_ROWS, select={'Live 1964', '01 So What.flac', '04 All Blues.flac'})),
               ('Long names, a CJK name', page(s, 'Disc 1 - The Complete Columbia Studio Recordings', LONG_ROWS)),
               ('An empty folder', page(s, 'Artwork', [], empty=True))]

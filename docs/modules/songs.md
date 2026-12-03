@@ -27,7 +27,7 @@ marks use `patch/common.c`, shared with Playlists.
   - Glass is on the toolbar only; every other button of the page is flat.
 - **Content** (one scrolling list): the large title (32 px white, x 12), the **Play and Shuffle
   pills** (flat `#1C1C1E`, pressed `#333335`, 129 x 40 at x 10 and 149, ending at x 278, short of
-  the rail's touch column at 284), then the songs.
+  the rail's touch column at 284), then the songs. A favourite song's row has a grey star after its title ([favset](favset.md); not in the Favorites list).
 - **Title order (`sort_flag` 0): sections.** A 28 px header over each group: the letter alone,
   20 px white at x 10, no band and no hairline (the Recently Played shelf's header style).
   - Rows at a 64 px pitch: 52 px cover at (10, 4) with 4 px corners, title 21 px white at y 7,
@@ -165,7 +165,7 @@ at scan time from the title through `utf8_to_pinyin`: a digit gives `'*'`, a let
 anything else `'#'`. The page's section letter is that byte folded to `A..Z` or `#` (digits and
 symbols are one section); 0 (a database older than the column) takes the title's first character.
 
-Stock's own order is the title comparator `0x5e0dac`: digits first, then ASCII letters and CJK (by
+Stock's own order is the title comparator `0x5e44d8`: digits first, then ASCII letters and CJK (by
 pinyin), then other non-ASCII, kana and CJK punctuation, Hangul, then symbol classes. So a
 symbol-led title sits after Z and `az_sections` folds that tail into the last section. The rail
 cannot reorder the list. The Albums Title order does not have this problem: it uses our name keys
@@ -367,23 +367,16 @@ and blitted by `sg_handle_paint`, centred at x `SG_HANDLE_CX` 286 on the row. Th
 `SG_HANDLE_X` 262 .. 310; the row text ends at 262 (`sg_text_end`), the hairline still at
 `LIST_HAIR_END`. Without the bitmap, or on a list with sections, there are no handles and no reorder.
 
-- **Lift.** A press in the zone (`sg_on_down` → `sg_lift_start`) lifts that row at once, with no hold:
-  the touch is grabbed at the list (`widget_grab(sv, view)`), the list's `yslidable` is turned off and
-  `m1_lift_sv` (patch/scroll.c, shared with the Home pins' lift, [gestures](gestures.md)) names the
-  list so the gesture hook clears `yslidable` again before each pointer event. A press elsewhere on the
-  row is today's (marks the row). `sg_lift_end` gives all of it back on release, abort, select mode
-  ending (`sg_select`), a list read again (`sg_load`), the window leaving the front and the page's end.
-- **Drag.** The row is painted last (`sg_paint_float`) at the finger minus where on the row it was
-  taken, on `SG_FLOAT_BG` (#242426), with its cover, texts, mark and handle; there is no shadow (the list
-  is black around it). Its slot (`sg_lift_slot`: the row whose band holds the floating row's middle)
-  is empty and the rows between close up one position (`sg_vrow`; the paint widens its row span by one).
-- **Edge scroll.** A finger within `SG_EDGE` 40 px of the list's top, or of the select bar's top, starts
-  a timer (`sg_edge_arm`, `SG_EDGE_MS` 30) that scrolls `SG_EDGE_STEP` 8 px per tick and recomputes the
-  slot (`sg_on_edge`). It ends by itself at an end of the list or away from the edge (a move re-arms
-  it) and is removed by `sg_lift_end`.
-- **Drop** (`sg_lift_drop`, `sg_reorder`). The slot under the release point; if it changed, the rows
+- **Lift, drag, edge scroll.** The shared lift of [select mode](selmode.md) "Reorder" (patch/lift.c,
+  `m1_lift_*`): a press in the zone (`sg_on_down` → `m1_lift_start`) lifts that row at once, with no hold; a
+  press elsewhere on the row is today's (marks the row). The lift ends on release, abort, select mode ending
+  (`sg_select`), a list read again (`sg_load`), the window leaving the front and the page's end
+  (`m1_lift_end`). The row is painted last (`sg_paint_float`) at the finger on `SG_FLOAT_BG` (#242426), with
+  its cover, texts, mark and handle; there is no shadow. The rows between close up through `m1_lift_vrow`
+  (the paint widens its row span by one). The edge zone and step are the lift module's.
+- **Drop** (`m1_lift_drop`, `sg_reorder`). The slot under the release point; if it changed, the rows
   of the range take their ids in the new order (`so_reorder_rows`, [playlists](playlists.md)
-  "Reorder"), the marks move with their rows (`sg_move_marks`) and the list is read again with the
+  "Reorder"), the marks move with their rows (`m1_sel_move`) and the list is read again with the
   offset, Edit and the marks (`sg_edit_reload`). A write that did not run toasts "Can't reorder
   playlist" and leaves the list as it was, the row back in its place. No change writes nothing.
 - The lifted row's cover shows the placeholder if the auto-scroll took its tile out of the cover ring.
@@ -417,7 +410,7 @@ and blitted by `sg_handle_paint`, centred at x `SG_HANDLE_CX` 286 on the row. Th
 Stock's multi-select **Add to Playlist** and **Delete** are called with a selection made on OUR page
 (pins: `SONGS_PINS` in `tools/pod.py`).
 
-- **The selection** is the global vector `*0xa045e0` (`SEL_VEC`), indexed by the row of
+- **The selection** is the global vector `*0xa08d00` (`SEL_VEC`), indexed by the row of
   `*pdeq_showlist`, 1 = selected, tied to no page. Our page keeps marks in its own bitset and fills
   the stock vector **at the moment of the action** (`select_recordinit(count)`, then
   `set_selectindex(i)` per marked row, once the list is checked to be the stock one).
@@ -472,8 +465,8 @@ duration: the song table has none.
 ## Recently Added dates (`patch/filetime.c`, payload hook 19)
 
 Recently Added orders by `songtable.time_create`, which the library scan takes from stock's
-`toolsGetFileCreateTime` (`0x5e4ac8`). Stock returns `st_ctime` (the creation time on FAT) but
-`st_atime` when the filesystem byte `0xa0ac7c` says exFAT or NTFS, where `stat` has no creation
+`toolsGetFileCreateTime` (`0x5e85d4`). Stock returns `st_ctime` (the creation time on FAT) but
+`st_atime` when the filesystem byte `0xa0f3ec` says exFAT or NTFS, where `stat` has no creation
 time. Reads move the access time, so on an exFAT card a rescan dated the whole library to the update
 day.
 

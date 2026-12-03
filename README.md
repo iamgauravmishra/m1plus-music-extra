@@ -3,16 +3,15 @@
 </p>
 
 <p align="center">
-  A modern music-player interface for the <b>Shanling M1 Plus</b>.<br>
-  Built on official V2.1 firmware.
+  M1+ Music with expanded lighting and Subsonic features for the <b>Shanling M1 Plus</b>.<br>
+  Built on official V2.3 firmware.
 </p>
 
 <p align="center">
-  <b><a href="https://github.com/imfing/m1plus-music/releases/latest">Download</a></b> ·
+  <b><a href="https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest">Download</a></b> ·
   <b><a href="#install-and-update">Install</a></b> ·
-  <b><a href="docs/guide.md">User guide</a></b> ·
-  <b><a href="#screenshots">Screenshots</a></b> ·
-  <b><a href="#documentation">Development</a></b>
+  <b><a href="https://github.com/imfing/m1plus-music/releases/latest/download/M1Plus-Music-User-Guide.pdf">PDF guide</a></b> ·
+  <b><a href="#screenshots">Screenshots</a></b>
 </p>
 
 ## Features
@@ -29,9 +28,9 @@
 - **Subsonic:** browse, search, stream and download from Navidrome, Gonic or Airsonic.
 - **Equalizer:** 10-band editor, AutoEq downloads and a separate EQ per output.
 - **Wi-Fi:** WPA3 and Enhanced Open, plus a browser page to manage the card.
-- **Settings:** menu and pull-down tiles, a Volume page, playback, display, charge limit and a music-driven LED.
+- **Settings:** menu and pull-down tiles, playback and display controls, charge limit, dynamic lighting and selectable VU-reactive lamp styles.
 - **Appearance:** accent colours, a lock screen with mini player, Inter and Source Han Sans.
-- **Languages:** 13 translations following the player's language setting.
+- **Language:** English interface with retained multilingual metadata font support.
 
 Stock settings and Tidal remain accessible. See the [user guide](docs/guide.md) for controls.
 
@@ -55,14 +54,19 @@ Stock settings and Tidal remain accessible. See the [user guide](docs/guide.md) 
 
 ## Install and update
 
-Download `update.bin` and `SHA256SUMS` from the [latest release](https://github.com/imfing/m1plus-music/releases/latest).
+Download `update.bin` and `SHA256SUMS` from the [latest release](https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest).
 Verify the checksum, then install `update.bin` from the TF card using the player's System Update menu.
 Once installed, later releases can be installed over Wi-Fi from **Settings → General → Software Update**.
 Follow the [installation guide](docs/install.md) for preparation, updates and restoring stock.
 
+**Flashing risk:** Custom firmware can fail or render a device unusable. Charge the player, verify the
+checksum, and keep the official firmware available for recovery. You install it at your own risk;
+the contributors are not responsible for damage or data loss.
+
 ## Documentation
 
-Start with [installation](docs/install.md) and the [user guide](docs/guide.md). For building or
+Start with [installation](docs/install.md) and the [user guide](docs/guide.md), also a
+[PDF with screenshots](https://github.com/imfing/m1plus-music/releases/latest/download/M1Plus-Music-User-Guide.pdf) attached to each release. For building or
 contributing, see the [development workflow](docs/workflow.md) and the
 [documentation index](docs/README.md).
 
@@ -75,6 +79,9 @@ If M1+ Music is useful to you, you can support its development on [Ko-fi](https:
 [MIT](LICENSE). Shanling firmware is not included. Font and icon licenses accompany their assets.
 
 ## Acknowledgements
+
+This project builds on [imfing/m1plus-music](https://github.com/imfing/m1plus-music) by **@imfing**.
+The additional lighting and integration work is maintained by **@iamgauravmishra**.
 
 Inspired by Diamond Bond's [q2-pod](https://github.com/DiamondBond/q2-pod) for the Shanling Q2, which
 also supplied the parametric EQ design, the UTC RTC fix and the charge-limit idea. Other borrowed

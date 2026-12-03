@@ -12,6 +12,8 @@ def run(ctx):
     stock = mw.stock_root()
     ours = os.path.join(root, mw.REL_BIN)
     read = lambda p: open(p, 'rb').read()
+    expect(int(os.stat(os.path.join(root, mw.REL_DIR)).st_mtime) == mw.MTIME,
+           'the added supplicant directory has a deterministic timestamp, including after cache replay')
 
     # ---- pins ----
     expect(mw.HOSTAP_VERSION == '2.12' and mw.HOSTAP[0].endswith('wpa_supplicant-2.12.tar.gz') and re.fullmatch('[0-9a-f]{64}', mw.HOSTAP[1]),

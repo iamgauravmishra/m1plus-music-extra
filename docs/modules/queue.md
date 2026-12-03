@@ -36,7 +36,11 @@ y   0   (back)                                  glass Back, over the rows
   226   [cover 52] Title 21 / Artist 18   ...   Up Next rows 64 px, hairline x 74..298
 ```
 
-- **Up Next** is the tracks after the play position in queue order, which is the real play order.
+When the block above the header is there (folder playback: "Earlier tracks"; a local music queue
+with History: "History") every y here is the block's height further down, and the page opens
+scrolled to the header.
+
+- **Up Next** is the tracks after the play position in queue order, which is the real play order. A favourite's row has a grey star after its title, also on the earlier tracks of folder playback ([favset](favset.md)).
   The playing track is only in the header. Row text follows the stock drawer (CUE track or no
   title: file name). Empty: "No upcoming songs".
 - **Decision: no Shuffle placeholder.** Turning Shuffle on shuffles the queue in place
@@ -48,14 +52,15 @@ y   0   (back)                                  glass Back, over the rows
   (`QP_PILL_ON` `#C8C8C8`) with a near-black glyph, off is a dark pill (`#2C2C2E`, role
   `ROLE_PRESS_QPILL`, [accent](accent.md)) with a white glyph. Repeat one shows the repeat-1 glyph.
   Neutral greys, no accent; no autoplay or infinity button (stock has none).
-- **Sync with Now Playing.** Now Playing's button reads the shown mode (`sh_display_mode`: 2 while
+- **Sync with Now Playing.** Now Playing's button reads the shown mode (`sh_display_mode`: Repeat one when stock's mode is 1, else 2 while
   the flag is on, so it shows Shuffle also with Repeat all; its cycle Shuffle -> Repeat all turns the
   flag off). This page's `qp_sync` reads stock's mode and the flag: a flag change reloads the rows
   from the top, a repeat change only touches the buttons. Our setters repeat stock's click handler calls (`mclSetPlayMode`,
   `write_int_config`, `notifyPlayMode`, `dmrSendPlayMode`) except the button picture, so
   `np_on_foreground` redraws it (pinned `stock_np_mode_button`) when Now Playing is back in front.
 - **Tap a row:** `start_playqueue(play position + 1 + row)`, then the page reads the player again
-  and stays. A drag, the header and the air play nothing.
+  and stays. A drag, the header and the air play nothing. Earlier rows play the same way with
+  their own queue index.
 - **Refresh timer** (`QP_TICK_MS` 500 ms, 1 s with the screen dark): a moved play position reloads
   the rows, a mode change touches the buttons, a replaced queue reloads when the page is on top.
   The queue is checked by pointer, size and first record (`qp_valid`).
@@ -70,6 +75,83 @@ y   0   (back)                                  glass Back, over the rows
   book whose art file is not made yet shows the placeholder. A server queue is this page's, not the stock drawer's:
   `qp_stream` reads the class word the play set, and only stock's stream classes (2, 3, `0xf0`,
   `0xf1`) count as streams.
+
+### Earlier tracks (folder playback)
+
+`qp_fold` is true while `mclGetPlayType() == 1` and the playing track is not a podcast episode or
+an audiobook part (`pc_is_path`, `bk_is_path`: one resumed at boot plays as type 1 and keeps the
+page as it is). Every other play type is the page above, unchanged, except that a local music
+queue can have History in the same block (next section).
+
+- **Block.** Above the header: `QP_HIST_TOP` 56 px of air (room for the glass Back), the folder's
+  name (20 px white at `SG_HDR_X`, a `QP_HEAD_H` line), then the queue rows before the play
+  position, index 0 to position - 1, in queue order, in the Up Next row style without the "...".
+  Its height is `qp.h` = `QP_HIST_TOP + QP_HIST_HEAD` 34 + one `LIST_ROW_H` per earlier track, 0
+  when the first track plays.
+- **Opens scrolled past it.** `yoffset` cannot be negative, so the header's seven widgets
+  (`qp_title`, `qp_artist`, both pills, `qp_head`, `btn_qclear`, `qp_empty`) are moved down by
+  `qp.h` with `widget_move` (back to the asset's y when it is 0), every row y, the hit test and
+  the header cover carry the term, and the page opens at `yoffset = qp.h`, so it looks exactly like
+  the page without the block. The user pulls down to see it. A reload after a new position
+  re-anchors at the header (`qp_load(0)`); a reload that keeps the place (`qp_load(1)`: a replaced
+  queue, a menu action, the play type changing under the page) keeps the distance from the header,
+  as the block's height may differ. The content is at least `qp.h` plus a window, so the offset
+  `qp.h` is always reachable (also with nothing after the playing track).
+- **Rows.** Row `a`: 0.. Up Next, -hist..-1 the earlier ones (`qp_idx`: queue index). They share
+  the tile ring (keyed from the first earlier row), the loader and the window logic with Up Next,
+  so an earlier row's cover loads only once it is in view. `QP_NONE` is "no row".
+- **Tap.** `qp_play_at(a)` is `start_playqueue(queue index)`, as for Up Next; the page reloads
+  around the new position, at the header. The name and the air play nothing.
+- **Folder name.** The last part of the playing track's directory (`qp_folder`); the card's and
+  OTG's own folders are "SD" and "OTG", as the Folders page lists them. A queue from a playlist
+  file shows the playing track's directory.
+- **Position.** "5 of 17" (`TR("%d of %d")`: play position + 1 of the queue size) in Clear's slot,
+  right-aligned at x 310, in the Clear button's style (hidden in folder playback). It shows even
+  when the first track plays and there is no block. Both texts are painted by hand
+  (`qp_paint_folder`) from wide strings made at each load (`qp_texts`), cut with an ellipsis to
+  their room.
+- **Shuffle** needs no case: turning it on keeps the slots before the playing song, turning it off
+  restores them ([shuffle](shuffle.md)), and either reloads the page at the header.
+
+### History (the block's other source)
+
+A local music queue (album, playlist, Songs, Daily Mix, ...) has History in the block above the
+header: the songs played before, from the play log ([qhist](qhist.md)). It is one block with two
+sources: `qp.fold` (the queue's own earlier tracks, folder name, position) or `qp.hs` (History).
+The geometry, the opening at the header, the row numbering (`a` < 0), the tile ring, the loader and
+the press fill are the same; only the data differs.
+
+- **When.** `qp_hshow`: not folder playback, not a stream (`qp_stream`), the playing record not a
+  podcast episode, an audiobook part or a server track (`pc_is_path`, `bk_is_path`, `qp_srv`:
+  History holds local songs only). `qp.hok` keeps the answer; `qp_sync` reloads when it changes
+  (the play type moving under the page). Otherwise the page is as before.
+- **Entries.** `qp_hload` (from `qp_load`, so a new play position reads it again) takes
+  `qhist_load`'s entries, newest first, and drops the one whose path and CUE start are the playing
+  record's: it is written at 3 s into the play but is not History while it plays. They stay in the
+  loader's one heap block (`qp.he`), freed by `qp_hfree` at each reload and in `qp_on_destroy`.
+  None left: no block (`qp.h` 0), the page as today.
+- **Rows.** Row `-1` (next to the header) is entry 0, the newest; the oldest is at the top. Cover,
+  title (else the file name) and artist as an Up Next row, no "...", the same press fill. The
+  cover key is the entry's `ckey`; when its cache file is missing, the album name goes through
+  the cover map as in "Covers" (a collab's key misses), so there is no query per row; no match is
+  the placeholder.
+- **Heading.** "History" (`TR`, 20 px white) where the folder's name is, and **Clear** hand-drawn
+  on the same line: 17 px `#AAAAAA`, right aligned at x 310, centred on the heading
+  (`QP_HCLEAR_Y`), in `btn_qclear`'s style (`qp_paint_folder`, wide strings from `qp_texts`).
+  `qp_on_down` / `qp_on_up` hit-test its 100 x 40 px (`qp_in_hclear`); while the finger is down
+  `btn_qclear` is put in its "pressed" state so the text takes its dimmer colour, and a release on
+  it (not dragged off) calls `qhist_clear`, with no confirmation, and reloads: the block goes.
+  There is no widget of its own. The Queue line's Clear is separate and still clears Up Next.
+- **Tap.** `qp_play_hist`. A song that is in the queue (path and `REC_CUE_START` both match) plays
+  with `start_playqueue(index)`. Otherwise the library's row is asked for by path
+  (`select * from songtable where fileurl='<path>'`, quotes doubled by `so_quoted`, no `limit 1`:
+  a CUE image's tracks share a path, so the row with the entry's CUE start is taken), copied into a
+  one-row deque (`so_row_deque`) and put after the playing song with `upnext_add(rows, 0)` (Play
+  Next: Up Next continues after it, Shuffle's order is kept in step); the answer is cleared
+  (`deque_clear`) and the copy destroyed. That slot, `play position + 1`, then plays
+  (`start_playqueue`), and the page reloads at the header. A file the library does not list
+  (never scanned, or deleted) is the toast "Not found"; `upnext_add`'s refusal is
+  `rowmenu_upnext_toast`; nothing plays then.
 
 ### Covers
 
@@ -93,6 +175,11 @@ nearest the middle first. A miss with an album tag asks the **cover map** (`cc_c
 - With the opt-in log (`m1plus-log` on the card) each build writes
   `queue: cover map <ms> ms, <rows> albums, <kept> kept, <ambiguous> ambiguous, <n> queued`.
 
+In folder playback (`qp.fold`) a record with no album tag (a folder queue's records carry a path and
+a file name until they play) asks the library for the track at its path, with the Folders page's lookup (`fo_album_of`, one
+targeted query from the loader, never a paint), and the album it finds goes through the map; no
+track in the library is the placeholder.
+
 Get Info does not use the map ([songinfo](songinfo.md)).
 
 ### Clear
@@ -105,7 +192,7 @@ no DLNA service running); otherwise hidden. `qp_clear_sync` re-reads this on eve
 - **Decision: no confirmation.** A tap calls `pod_clear_upnext`, then the page reloads: Up Next
   shows "No upcoming songs". The playing track keeps playing; the play position and the tracks
   before it stay.
-- **Hidden in folder playback** (play type 1): stock rebuilds a folder queue at its end, so a
+- **Hidden in folder playback** (play type 1; its slot shows the position): stock rebuilds a folder queue at its end, so a
   cleared Up Next would come back on the next Next. Podcasts and Audiobooks play as class
   `0xf001` ([podcasts](podcasts.md) "Playback, resume and speed"), so Clear shows for them; an
   episode resumed at boot is a folder queue again until it is played from its page.
@@ -114,6 +201,11 @@ no DLNA service running); otherwise hidden. `qp_clear_sync` re-reads this on eve
   service runs), read again under the lock. Clear shows with the DLNA switch off or Wi-Fi off.
 - **Clear drops Shuffle's saved order**: it describes a queue that is gone. The flag stays, and
   Shuffle off afterwards restores nothing.
+- **Clear drops the Next Album source** ([nextalbum](nextalbum.md)): playback stops at the end of
+  the playing song. A Remove that takes the last Up Next row does the same (the page then shows
+  the same empty Up Next). The page calls `na_drop_source` after the engine answered success,
+  outside the payload lock. A refused or empty Clear, a Remove that leaves rows, a move, Play Next
+  and Play After keep it.
 - **Engine** (`pod_clear_upnext`): under the payload lock it re-reads position and size, closes an
   open gapless preload (`cancel_preload`), then calls libcstl's `deque_pop_back` until the size is
   `pos + 1`. Records `0..pos` are never moved or copied; nothing is allocated, so Clear cannot fail
@@ -151,6 +243,11 @@ pool or `mclNextSong` hook.
   podcast episode; a row with no file; a stream play type (2, 3, `0xf0`, `0xf1`); folder playback
   (play type 1: stock rebuilds a folder queue at its end, which drops inserted rows); over 65536
   songs; no memory for the order; the DLNA renderer service running (checked under the lock).
+- **State-only refusal**: `upnext_refusal()` answers what the playback state alone decides, with no
+  rows: Radio running or a stream play type is `UPNEXT_STREAM`, folder playback `UPNEXT_FOLDER`,
+  otherwise 0. The play type counts only while a queue plays (as `upnext_add` asks); with nothing
+  playing the rows start a queue and it answers 0. `upnext_add` uses the same two helpers. The
+  Folders page hides Play Next / Play After on it ([folders](folders.md) "Long press").
 - **Nothing playing:** the rows become the queue as other play paths start one (class of the first
   row or `0xf001`, `start_player`), answer `UPNEXT_STARTED`. The Shuffle flag and repeat mode are kept
   (with Shuffle on, `sh_load_playlist` shuffles the rows with the first row first). The caller may
@@ -215,9 +312,51 @@ of the album in order to `upnext_add`. Continue with Next Album also uses `upnex
   unless the queue is still the page's, the play position is unchanged and the record at `at` has
   that path pointer, so a stale sheet never edits another track.
 
+## A missing file while playing (`patch/songops.c`, hooks 36 and 37)
+
+A queue song whose file is gone (moved, renamed or deleted, the playlist or Favorites row keeping
+the old path) does not stop the queue.
+
+- **Stock.** hciplayer cannot open the file: it touches `/tmp/notfile` and ends (the running byte
+  `HCI_RUNNING` 0). Home's timer (`on_wm_timer_dialogresponse`, `0x4cf8b8`) then opens the modal
+  `msg_notfile` ("File Not Found") and calls `mclOrderStop`, whatever the dialog returns: the
+  queue stops there.
+- **Ours.** The marker is taken (removed, `so_missing` "File not found" toasted, counted) by
+  whichever sees it first: `so_auto_hold` from `rd_auto_change` (hook 36, the idle pass, before
+  stock's `mclAutoChange`, only with the running byte 0 and the player not stopped) or
+  `so_notfile` from `rd_notice` (hook 37, the 500 ms home timer, which then reports it absent:
+  no dialog, no stop). The idle pass then reads the running byte 0 as the song's end and calls
+  `mclNextSong(1)`, as at any song's end: the queue's end, Repeat, Shuffle, Continue with Next
+  Album and Crossfade behave as there. No stock call is added.
+- **Why both.** The idle pass starts the next song itself and can run many times between two
+  timer ticks, so several failures can come and go while the timer sees one marker. The idle
+  pass runs between any two failures, so taking the marker there counts each one.
+- **Only when** the play type is 0 (list) or 1 (folder; the stream types are not advanced by
+  `mclAutoChange` that way), the card is in (`/tmp/mmc_add`), the player is not stopped
+  (`mclGetPlayStatus` 1) and the play position is inside the queue.
+- **Bounded run** (`so_skip` in `.scratch`): the same position failing again with nothing played
+  between (Repeat one, a one-song queue), or `SO_SKIP_MAX` (20) failures, never more than the
+  queue's size, ends the run: the marker is left, the timer's access finds it (stock's dialog and
+  stop), and `so_auto_hold` keeps the idle pass from starting a song (also while the dialog is up)
+  until the player stops (`mclGetPlayStatus` 1) or a song starts (`so_started` from
+  `rd_start_player`, hook 16). The running byte cannot release it: the timer can end the run
+  before the failing player's exit clears it. `mclGetHciplayerStatus` reporting playing on
+  a timer pass without a marker starts a new run.
+- `/tmp/notsupport` (an unsupported file) and the kill switch stay stock's.
+- **Starting a play over stale rows** (`so_play_with`, `shuffle_play`, `ip_play`; `so_next_present`): when the song a start would open is gone and the card is in, a random pick (Shuffle
+  buttons, Shuffle Songs, Albums, Folders, the Pod's shuffle) tries the other rows from a random place on, and a Play (`SO_IN_ORDER`, and the Shuffle Albums / Folders queues) the rows after
+  it, at most `SO_SKIP_MAX` tries in all and no more than the queue has rows. A row tap (`SO_KEEP`, `SO_ROW_ORDER`: the song asked for) and a card that is out are refused at once, as when
+  every try fails ("File not found" / "Storage unavailable", nothing starts, no mode change); the mode setters run only after a start is certain.
+
 ## Limits
 
-- No drag handles, swipe, marker or count on rows.
+- No drag handles, swipe or marker on rows; the earlier tracks and History's rows have no "..."
+  (folder playback has no row edit; History has no per-row Remove, Clear empties it).
+- A song played from History moves to the front of the log once it has played 3 s; History holds
+  local songs only, so a server queue shows none.
+- The block is arithmetic like the rows, so its size is bounded by the queue, not by memory; a
+  folder of tens of thousands of files makes a page tens of thousands of rows high (untested
+  beyond 3,000 rows).
 - No cover tint. The playing track's `/tmp` cover is not used when the cache has no file.
 - Now Playing's idle countdown is not reset (the big-cover page opens only over `playing_page`).
 - Stock's unlocked readers on other threads can see a row mid-swap ([shuffle](shuffle.md)).

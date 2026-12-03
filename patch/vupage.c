@@ -15,7 +15,7 @@
  *             that stopped being written, a player that is not playing): the target is the rest position.
  *   needle    a second-order model (VP_OMEGA, VP_ZETA: 99 % of a step in about 300 ms, about 1 % overshoot) stepped by the real elapsed time, in 1 ms steps, capped at VN_DT_MAX.
  *   lamp      PEAK lights when a block's peak is at or above ref + 8 dB (VP_G11) or at digital full scale (VP_PEAK_FS), and stays VU_HOLD_MS after the last such block.
- *   touch     as the Vinyl page: the chevron closes, the keys play / pause and skip, a tap on the page above the keys plays / pauses (closes, when Now Playing's idle timer opened it).
+ *   touch     the chevron closes, the keys play / pause and skip, a single tap changes the face and a double tap rotates the view.
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -30,7 +30,13 @@
 #include "vu.h"
 #include "tracklamp.h"
 
-enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY };
+enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_SKIN, K_ROTATE };
+#define VP_DOUBLE_MS 500u
+#define VP_DOUBLE_PX 72
+#define VP_TAP_PX 24
+#define VP_VIEW_FILE "/tmp/m1plus-vu-view"
+#define VP_VIEW_TMP "/tmp/m1plus-vu-view.tmp"
+#define VP_LAND_MS 50u /* up to 20 fps, with only changed regions recomposed */
 
 #define VP_DEG 0.017453292519943295
 #define VP_SWEEP (46 * VP_DEG) /* the scale's half sweep (tools/vu_art.py SWEEP) */
@@ -104,9 +110,40 @@ static struct {
     vu_record rec; /* the last read */
     int watch; /* the mark file exists (vp_watch) */
     int dark_hold; /* the page was in front when the screen went dark */
+    void *output; /* landscape presentation, allocated only on demand */
+    int blue, land, land_ready, land_text_dirty, land_key_dirty, restoring;
+    int land_meter_dirty[2][4]; /* source-frame rectangles, accumulated until painted */
+    unsigned tap_timer, tap_at;
+    int tap_x, tap_y, tap_second;
 } vu __attribute__((section(".scratch")));
 
 static void vp_watch(int on);
+static int vp_view_value __attribute__((section(".scratch")));
+static int vp_view_loaded __attribute__((section(".scratch")));
+
+/* /tmp is a stock tmpfs: survives a UI restart but clears at a full reboot. */
+static int vp_view_load(void) {
+    if (!vp_view_loaded) {
+        int c = set_read(VP_VIEW_FILE, '0') - '0';
+        vp_view_value = c >= 0 && c <= 3 ? c : 0;
+        vp_view_loaded = 1;
+    }
+    return vp_view_value;
+}
+
+static void vp_view_save(void) {
+    int fd, ok;
+    char c;
+    if (vu.restoring) return;
+    vp_view_value = !!vu.blue | (!!vu.land << 1);
+    vp_view_loaded = 1;
+    c = (char)('0' + vp_view_value);
+    fd = open(VP_VIEW_TMP, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return; /* the current process still remembers it */
+    ok = write(fd, &c, 1) == 1;
+    if (close(fd) != 0) ok = 0;
+    if (!ok || rename(VP_VIEW_TMP, VP_VIEW_FILE) != 0) unlink(VP_VIEW_TMP);
+}
 
 /* ---------------------------------------------------------------------------
  * The record
@@ -223,6 +260,7 @@ static void vp_step(vp_meter *m, int ms) {
  * Composing: what changed is drawn again into the frame and its rectangle marked to invalidate
  */
 static void vp_dirty(int x0, int y0, int x1, int y1) {
+    if (vu.land) x0 = 0, y0 = 0, x1 = VN_W, y1 = VN_H;
     if (vu.dx1 <= vu.dx0)
         vu.dx0 = x0, vu.dy0 = y0, vu.dx1 = x1, vu.dy1 = y1;
     else {
@@ -392,6 +430,7 @@ static void vp_meter_draw(int m, int force) {
     vp_over(vl.hood, hr[0], hr[1], VU_HOOD_W, VU_HOOD_H, d, 255);
     vm->ad = a, vm->drawn = 1, vm->lvl_drawn = vm->lvl;
     memcpy(vm->r, nr, 16);
+    if (vu.land) vp_union(vu.land_meter_dirty[m], d);
     vp_dirty(d[0], d[1], d[2], d[3]);
     vp_flush();
 }
@@ -416,6 +455,7 @@ static void vp_key(int k) {
         for (y = VN_BAND_Y0; y < VN_BAND_Y1; ++y)
             for (x = x0; x < x1; ++x)
                 f[y * VN_W + x] = cell < 0 ? base[y * VN_W + x] : keys[(y - VN_BAND_Y0) * VN_KEYS_W + cell + x - x0];
+        if (vu.land) vu.land_key_dirty = 1;
         vp_dirty(x0, VN_BAND_Y0, x1, VN_BAND_Y1);
     }
     if (f) bitmap_unlock_buffer(vu.frame);
@@ -423,11 +463,157 @@ static void vp_key(int k) {
     if (keys) bitmap_unlock_buffer(vu.keys);
 }
 
+static unsigned *vp_land_pixel(unsigned *f, int x, int y) { return f + x * VN_W + VN_W - 1 - y; }
+
+static unsigned vp_interp(unsigned a, unsigned b, unsigned c, unsigned d, unsigned fx, unsigned fy) {
+    unsigned out = 0xff000000u, s;
+    for (s = 0; s < 24; s += 8) {
+        unsigned v = ((a >> s) & 255) * (256 - fx) * (256 - fy) + ((b >> s) & 255) * fx * (256 - fy) +
+                     ((c >> s) & 255) * (256 - fx) * fy + ((d >> s) & 255) * fx * fy;
+        out |= ((v + 32768) >> 16) << s;
+    }
+    return out;
+}
+
+static void vp_land_copy(unsigned *out, const unsigned *in, int x, int y, int w, int h, int sx, int sy, int sw, int sh,
+                         const int *dirty) {
+    int i, j;
+    unsigned short xs[226];
+    unsigned char fs[226];
+    int x0 = 0, y0 = 0, x1 = w, y1 = h;
+    if (w <= 0 || w > 226) return;
+    if (dirty) {
+        /* Bilinear interpolation reads a neighbour: include two source pixels
+         * on each side and conservatively round the destination outward. */
+        x0 = (dirty[0] - sx - 2) * w / sw - 1;
+        y0 = (dirty[1] - sy - 2) * h / sh - 1;
+        x1 = (dirty[2] - sx + 2) * w / sw + 2;
+        y1 = (dirty[3] - sy + 2) * h / sh + 2;
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > w) x1 = w;
+        if (y1 > h) y1 = h;
+        if (x1 <= x0 || y1 <= y0) return;
+    }
+    for (i = x0; i < x1; ++i) {
+        int qx = ((2 * i + 1) * sw * 128) / w - 128, x0 = qx >> 8, fx = qx & 255;
+        if (x0 < 0) x0 = 0, fx = 0;
+        if (x0 >= sw - 1) x0 = sw - 1, fx = 0;
+        xs[i] = x0, fs[i] = fx;
+    }
+    for (j = y0; j < y1; ++j) {
+        int qy = ((2 * j + 1) * sh * 128) / h - 128, y0 = qy >> 8, fy = qy & 255;
+        if (y0 < 0) y0 = 0, fy = 0;
+        if (y0 >= sh - 1) y0 = sh - 1, fy = 0;
+        for (i = x0; i < x1; ++i) {
+            int x0 = xs[i], fx = fs[i];
+            *vp_land_pixel(out, x + i, y + j) =
+                vp_interp(in[(sy + y0) * VN_W + sx + x0], in[(sy + y0) * VN_W + sx + x0 + !!fx],
+                          in[(sy + y0 + !!fy) * VN_W + sx + x0], in[(sy + y0 + !!fy) * VN_W + sx + x0 + !!fx], fx, fy);
+        }
+    }
+}
+
+typedef struct {
+    short x, y;
+    unsigned short w, h, advance;
+    unsigned char format, pitch;
+    const unsigned char *data;
+} vp_glyph;
+
+static void vp_land_text(unsigned *f, void *font, void *label, int x, int y, int room, unsigned px) {
+    char text[256];
+    unsigned wide[96] = {0}, i, n;
+    short vm[4];
+    vp_glyph g;
+    int pen = x;
+    m1_text_utf8(label, text, sizeof text);
+    n = strlen(text);
+    tk_utf8_to_utf16_ex(text, n, wide, 95);
+    wide[95] = 0;
+    font_get_vmetrics(vm, font, px);
+    for (i = 0; wide[i]; ++i) {
+        int row, col;
+        if (font_get_glyph(font, wide[i], px, &g)) continue;
+        if (pen + g.advance > x + room) break;
+        if (g.data && g.format == GLYPH_FORMAT_ALPHA)
+            for (row = 0; row < g.h; ++row)
+                for (col = 0; col < g.w; ++col) {
+                    int gx = pen + g.x + col, gy = y + g.y + vm[0] + row;
+                    unsigned a = g.data[row * g.w + col];
+                    if (a && gx >= x && gx < x + room && gy >= y && gy < y + (int)px + 6) {
+                        unsigned *p = vp_land_pixel(f, gx, gy);
+                        *p = m1_mix(*p, vu.blue ? 0xffeeeeeeu : 0xff1c1a1au, a);
+                    }
+                }
+        pen += g.advance + 1;
+    }
+}
+
+static void vp_land_clean(unsigned *out, const unsigned *in, int x, int y, int w, int h) {
+    int i, j;
+    for (j = y; j < y + h; ++j)
+        for (i = x; i < x + w; ++i) *vp_land_pixel(out, i, j) = in[(350 + j % 70) * VN_W + i * VN_W / 480];
+}
+
+static void vp_land_paint(void *canvas) {
+    int rect[4] = {0, 0, VN_W, VN_H};
+    unsigned *out = vu.output ? (unsigned *)bitmap_lock_buffer_for_write(vu.output) : (void *)0;
+    const unsigned *in = (const unsigned *)bitmap_lock_buffer_for_read(vu.frame);
+    void *font;
+    if (out && in) {
+        if (!vu.land_ready) {
+            vp_land_clean(out, in, 0, 0, 480, 320);
+            vp_land_copy(out, in, 0, 0, 32, 24, 0, 0, 32, 24, (const int *)0);
+            vu.land_ready = 1;
+            vu.land_text_dirty = 1;
+            vu.land_key_dirty = 1;
+            vu.land_meter_dirty[0][0] = 12, vu.land_meter_dirty[0][1] = 26;
+            vu.land_meter_dirty[0][2] = 308, vu.land_meter_dirty[0][3] = 180;
+            vu.land_meter_dirty[1][0] = 12, vu.land_meter_dirty[1][1] = 188;
+            vu.land_meter_dirty[1][2] = 308, vu.land_meter_dirty[1][3] = 342;
+        }
+        if (vu.land_meter_dirty[0][2] > vu.land_meter_dirty[0][0]) {
+            vp_land_copy(out, in, 10, 42, 226, 118, 12, 26, 296, 154, vu.land_meter_dirty[0]);
+            memset(vu.land_meter_dirty[0], 0, sizeof vu.land_meter_dirty[0]);
+        }
+        if (vu.land_meter_dirty[1][2] > vu.land_meter_dirty[1][0]) {
+            vp_land_copy(out, in, 244, 42, 226, 118, 12, 188, 296, 154, vu.land_meter_dirty[1]);
+            memset(vu.land_meter_dirty[1], 0, sizeof vu.land_meter_dirty[1]);
+        }
+        if (vu.land_key_dirty) {
+            vp_land_copy(out, in, 167, 254, 146, 56, 174, 420, 146, 56, (const int *)0);
+            vu.land_key_dirty = 0;
+        }
+        if (vu.land_text_dirty) {
+            widget_prepare_text_style(vu.title, canvas);
+            font = *(void **)((char *)canvas + CANVAS_FONT);
+            if (font) {
+                vp_land_clean(out, in, 34, 0, 280, 24);
+                vp_land_clean(out, in, 16, 190, 448, 50);
+                vp_land_clean(out, in, 16, 280, 145, 22);
+                vp_land_text(out, font, vu.status, 34, 5, 280, 10);
+                vp_land_text(out, font, vu.title, 16, 190, 448, 22);
+                vp_land_text(out, font, vu.artist, 16, 218, 448, 14);
+                vp_land_text(out, font, vu.times, 16, 280, 145, 12);
+                vu.land_text_dirty = 0;
+            }
+        }
+    }
+    if (in) bitmap_unlock_buffer(vu.frame);
+    if (out) bitmap_unlock_buffer(vu.output);
+    canvas_draw_image(canvas, out && in ? vu.output : vu.frame, rect, rect);
+}
+
 static int vp_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int src[4];
     (void)ctx;
     if (!canvas || !vu.win || !vu.frame) return RET_OK;
+    if (vu.land) {
+        vp_land_paint(canvas);
+        return RET_OK;
+    }
     src[0] = 0, src[1] = 0, src[2] = VN_W, src[3] = VN_H;
     canvas_draw_image(canvas, vu.frame, src, src);
     return RET_OK;
@@ -500,7 +686,7 @@ static void vp_lamp_show(void) { tl_vu_levels(vp_lamp_level(&vu.m[0]), vp_lamp_l
 /* One look at everything: the text, the record, the needles, the lamps, the keys; draws what changed and invalidates it. */
 static void vp_update(int force) {
     void *t = cc_playing();
-    int pos = 0, len = 0, vol, playing = mclGetPlayStatus() == 2, status = force, fresh = 0, i;
+    int pos = 0, len = 0, vol, playing = mclGetPlayStatus() == 2, status = force, fresh = 0, text_changed = 0, i;
     double full;
     unsigned key = t ? vp_track_key(t) : 0, now = time_now_ms(), dt = now - vu.t_last;
     long secs = time((long *)0);
@@ -524,6 +710,7 @@ static void vp_update(int force) {
         widget_set_text_utf8(vu.title, line);
         vp_copy(line, sizeof line, t ? cc_str(t, REC_ARTIST) : "");
         widget_set_text_utf8(vu.artist, line);
+        text_changed = 1;
         vp_format(vu.fmt, t ? cc_str(t, REC_PATH) : "");
         vu.pos = -1, status = 1;
     }
@@ -531,12 +718,14 @@ static void vp_update(int force) {
         vu.pos = pos, vu.len = len;
         snprintf(line, sizeof line, "%d:%02d  -%d:%02d", pos / 60, pos % 60, (len - pos) / 60, (len - pos) % 60);
         widget_set_text_utf8(vu.times, line);
+        text_changed = 1;
     }
     vol = vp_volume();
     if (status || vol != vu.vol || hh != vu.hh || mm != vu.mm) {
         vu.vol = vol, vu.hh = hh, vu.mm = mm;
         vp_status(line, sizeof line);
         widget_set_text_utf8(vu.status, line);
+        text_changed = 1;
     }
     vu.playing = playing;
     /* the levels: only a player that plays has any; a torn read (the player writing as it was read) keeps the last */
@@ -578,6 +767,7 @@ static void vp_update(int force) {
         vu.playkey = playing;
         for (i = force ? K_PREV : K_PLAY; i <= (force ? K_NEXT : K_PLAY); ++i) vp_key(i);
     }
+    if (vu.land && text_changed) vu.land_text_dirty = 1, vp_dirty(0, 0, VN_W, VN_H);
     vp_flush();
 }
 
@@ -585,7 +775,12 @@ static void vp_update(int force) {
  * The timer, the window's events
  */
 static unsigned vp_want_ms(void) {
-    return !m1_screen_lit() ? VU_LED_DARK_MS : vp_moving() ? VU_TICK_MS : VN_IDLE_MS;
+    return !m1_screen_lit() ? (tl_vu_enabled() && (tl_vu_style() == 3 || tl_vu_style() == 4 || tl_vu_style() == 7 ||
+                                                   tl_vu_style() == 8 || tl_vu_style() == 13 || tl_vu_style() == 17)
+                                   ? 50u
+                                   : VU_LED_DARK_MS)
+           : vp_moving()    ? (vu.land ? VP_LAND_MS : VU_TICK_MS)
+                            : VN_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/vinyl.md "Timer and idle power") */
 
 /* The VU page remains the sole owner of the lamp while it is open. With the
@@ -633,9 +828,10 @@ static int vp_tick(const void *timer) {
     }
     scrobble_note(cc_playing()); /* lit or dark (patch/scrobble.c) */
     vp_watch(m1_screen_lit() || tl_vu_enabled());
-    if (m1_screen_lit() && !vu.dark_hold)
+    if (m1_screen_lit() && !vu.dark_hold) {
         vp_update(0);
-    else if (tl_vu_enabled())
+        idle_keep_awake();
+    } else if (tl_vu_enabled())
         vp_led_dark_tick();
     vp_retime();
     return RET_REPEAT;
@@ -648,7 +844,12 @@ static int vp_first(const void *timer) {
     vp_watch(m1_screen_lit() || tl_vu_enabled());
     if (!m1_screen_lit() || vu.dark_hold) { /* no painting while the screen is dark */
         if (tl_vu_enabled()) vp_led_dark_tick();
-        vu.timer = timer_add(vp_first, (void *)0, tl_vu_enabled() ? VU_LED_DARK_MS : POD_DARK_MS);
+        vu.timer = timer_add(vp_first, (void *)0,
+                             tl_vu_enabled() ? ((tl_vu_style() == 3 || tl_vu_style() == 4 || tl_vu_style() == 7 ||
+                                                 tl_vu_style() == 8 || tl_vu_style() == 13 || tl_vu_style() == 17)
+                                                    ? 50u
+                                                    : VU_LED_DARK_MS)
+                                             : POD_DARK_MS);
         return RET_OK;
     }
     vp_update(1);
@@ -658,9 +859,9 @@ static int vp_first(const void *timer) {
 }
 
 static void vp_free(void) {
-    void **b[5] = {&vu.frame, &vu.base, &vu.keys, &vu.hood, &vu.lamp};
+    void **b[6] = {&vu.frame, &vu.base, &vu.keys, &vu.hood, &vu.lamp, &vu.output};
     int i;
-    for (i = 0; i < 5; ++i)
+    for (i = 0; i < 6; ++i)
         if (*b[i]) bitmap_destroy(*b[i]), *b[i] = (void *)0;
 }
 
@@ -675,6 +876,8 @@ static void vp_release(void) { /* the touch is over (or never was): a key held i
 static int vp_on_background(void *ctx, void *e) {
     (void)e;
     if (!vu.win || ctx != vu.win) return RET_OK;
+    m1_timer_stop(&vu.tap_timer);
+    vu.tap_second = 0;
     vu.fg = 0;
     if (vu.dark_hold && tl_vu_enabled()) {
         vp_release();
@@ -698,6 +901,8 @@ static int vp_on_foreground(void *ctx, void *e) {
 }
 
 void vupage_on_dark(void) {
+    m1_timer_stop(&vu.tap_timer);
+    vu.tap_second = 0;
     if (vu.win && vu.fg && tl_vu_enabled()) vu.dark_hold = 1;
 }
 
@@ -714,6 +919,7 @@ void vupage_on_wake(void) {
 static int vp_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx != vu.win) return RET_OK; /* an earlier window's end leaves a newer page alone */
+    m1_timer_stop(&vu.tap_timer);
     vp_unarm();
     tl_vu_end();
     vp_free();
@@ -733,11 +939,96 @@ static void vp_local(void *e, int *x, int *y) {
 }
 
 __attribute__((noinline)) int vp_hit(int x, int y) {
+    if (vu.land) {
+        int px = x;
+        x = y, y = VN_W - 1 - px;
+        if (x >= 0 && x < VN_CLOSE_X1 && y >= 0 && y < VN_CLOSE_Y1) return K_CLOSE;
+        if (y >= 254 && y < 310 && x >= 167 && x < 313) return x < 213 ? K_PREV : x < 259 ? K_PLAY : K_NEXT;
+        return x >= 0 && x < 480 && y >= 0 && y < 320 ? K_BODY : K_NONE;
+    }
     if (x >= 0 && x < VN_CLOSE_X1 && y >= 0 && y < VN_CLOSE_Y1) return K_CLOSE;
     if (y >= VN_BAND_Y0 && y < VN_H && x >= VN_PREV_X0 && x < VN_NEXT_X1)
         return x < VN_PLAY_X0 ? K_PREV : x < VN_NEXT_X0 ? K_PLAY : K_NEXT;
-    if (y < VN_BAND_Y0) return K_BODY;
+    if (x >= 0 && x < VN_W && y >= 0 && y < VN_H) return K_BODY;
     return K_NONE;
+}
+
+static void vp_toggle(int key) {
+    if (key == K_ROTATE) {
+        void *labels[4] = {vu.title, vu.artist, vu.times, vu.status};
+        int i;
+        if (!vu.output) vu.output = bitmap_create_ex(VN_W, VN_H, VN_W * 4, BITMAP_RGBA8888);
+        if (!vu.output) return;
+        vu.land = !vu.land;
+        vu.land_ready = 0;
+        for (i = 0; i < 4; ++i) widget_set_visible(labels[i], !vu.land, 0), widget_set_sensitive(labels[i], 0);
+    } else {
+        void *base = m1_asset_rgba(vu.win, vu.blue ? "vu_base" : "vu_base_blue", VN_W, VN_H, 0);
+        void *keys = m1_asset_rgba(vu.win, vu.blue ? "vu_keys" : "vu_keys_blue", VN_KEYS_W, VN_BAND_Y1 - VN_BAND_Y0, 0);
+        void *labels[4] = {vu.title, vu.artist, vu.times, vu.status};
+        static const char *const props[3] = {"style:normal:text_color", "style:disable:text_color",
+                                             "style:focused:text_color"};
+        unsigned *f;
+        const unsigned *b;
+        int i, j;
+        if (!base || !keys) {
+            if (base) bitmap_destroy(base);
+            if (keys) bitmap_destroy(keys);
+            return;
+        }
+        f = (unsigned *)bitmap_lock_buffer_for_write(vu.frame);
+        b = (const unsigned *)bitmap_lock_buffer_for_read(base);
+        if (f && b) memcpy(f, b, (unsigned)VN_W * VN_H * 4);
+        if (f) bitmap_unlock_buffer(vu.frame);
+        if (b) bitmap_unlock_buffer(base);
+        if (!f || !b) {
+            bitmap_destroy(base);
+            bitmap_destroy(keys);
+            return;
+        }
+        bitmap_destroy(vu.base);
+        bitmap_destroy(vu.keys);
+        vu.base = base;
+        vu.keys = keys;
+        vu.blue = !vu.blue;
+        for (i = 0; i < 4; ++i)
+            for (j = 0; j < 3; ++j)
+                widget_set_prop_str(labels[i], props[j],
+                                    vu.blue  ? "#EEEEEE"
+                                    : i == 0 ? "#1A1A1C"
+                                    : i == 1 ? "#3C3C40"
+                                             : "#4E4E52");
+        vu.land_ready = 0;
+        vp_update(1);
+    }
+    vp_view_save();
+    vp_dirty(0, 0, VN_W, VN_H);
+    vp_flush();
+}
+
+static int vp_single_tap(const void *timer) {
+    (void)timer;
+    vu.tap_timer = 0;
+    if (vu.win && vu.fg && m1_screen_lit()) vp_toggle(K_SKIN);
+    return RET_OK;
+}
+
+static void vp_body_tap(int x, int y) {
+    unsigned now = (unsigned)time_now_ms();
+    int dx = x - vu.tap_x, dy = y - vu.tap_y;
+    if (vu.tap_timer && now - vu.tap_at <= VP_DOUBLE_MS && dx >= -VP_DOUBLE_PX && dx <= VP_DOUBLE_PX &&
+        dy >= -VP_DOUBLE_PX && dy <= VP_DOUBLE_PX) {
+        m1_timer_stop(&vu.tap_timer);
+        vp_toggle(K_ROTATE);
+        return;
+    }
+    if (vu.tap_timer) {
+        m1_timer_stop(&vu.tap_timer);
+        vp_toggle(K_SKIN);
+    }
+    vu.tap_x = x, vu.tap_y = y, vu.tap_at = now;
+    vu.tap_timer = timer_add(vp_single_tap, (void *)0, VP_DOUBLE_MS);
+    if (!vu.tap_timer) vp_toggle(K_SKIN); /* a failed timer must not swallow the tap */
 }
 
 /* DOWN, UP and ABORT of the view; nothing else is bound and nothing is grabbed (a MOVE is never consumed here: the stock pull-down from the top edge reads the drag itself). */
@@ -747,26 +1038,46 @@ static int vp_on_touch(void *ctx, void *e) {
     if (!e || !vu.win) return RET_OK;
     type = *(int *)e;
     if (type == EVT_POINTER_DOWN) {
+        unsigned now;
+        int tx, ty;
         vp_release();
         vp_local(e, &x, &y);
         vu.touch = 1, vu.sx = x, vu.sy = y, vu.down = vp_hit(x, y);
+        vu.tap_second = 0;
+        now = (unsigned)time_now_ms(), tx = x - vu.tap_x, ty = y - vu.tap_y;
+        if (vu.down == K_BODY && vu.tap_timer && now - vu.tap_at <= VP_DOUBLE_MS && tx >= -VP_DOUBLE_PX &&
+            tx <= VP_DOUBLE_PX && ty >= -VP_DOUBLE_PX && ty <= VP_DOUBLE_PX) {
+            m1_timer_stop(&vu.tap_timer);
+            vu.tap_second = 1;
+        } else if (vu.down != K_BODY)
+            m1_timer_stop(&vu.tap_timer);
         if (vu.down >= K_PREV && vu.down <= K_NEXT) vu.pressed = vu.down, vp_key(vu.down), vp_flush();
     } else if (type == EVT_POINTER_UP && vu.touch) {
-        int dx, dy, down = vu.down, hit;
+        int dx, dy, down = vu.down, hit, second = vu.tap_second;
+        vu.tap_second = 0;
         vp_local(e, &x, &y);
         dx = x - vu.sx, dy = y - vu.sy, hit = vp_hit(x, y);
         vp_release();
-        if (hit != down) return RET_OK; /* the finger left what it began on: nothing */
+        if (hit != down) {
+            if (second) vp_toggle(K_SKIN);
+            return RET_OK;
+        }
         if (down == K_CLOSE) {
             navigator_back();
             return RET_OK;
         }
-        if (down == K_BODY && ((dx < 0 ? -dx : dx) >= VN_TAP_PX || (dy < 0 ? -dy : dy) >= VN_TAP_PX)) return RET_OK;
-        if (down == K_BODY && vu.idle) {
-            navigator_back();
+        if (down == K_BODY && ((dx < 0 ? -dx : dx) >= VP_TAP_PX || (dy < 0 ? -dy : dy) >= VP_TAP_PX)) {
+            if (second) vp_toggle(K_SKIN);
             return RET_OK;
         }
-        if (down == K_PLAY || down == K_BODY)
+        if (down == K_BODY) {
+            if (second)
+                vp_toggle(K_ROTATE);
+            else
+                vp_body_tap(x, y);
+            return RET_OK;
+        }
+        if (down == K_PLAY)
             playpause_quick_click();
         else if (down == K_NEXT)
             next_quick_click(
@@ -778,7 +1089,10 @@ static int vp_on_touch(void *ctx, void *e) {
         vp_update(0); /* the page looks again at once: the key's glyph follows without waiting a tick */
         vp_retime();
     } else if (type == EVT_POINTER_ABORT) {
+        int second = vu.tap_second;
+        vu.tap_second = 0;
         vp_release();
+        if (second) vp_toggle(K_SKIN);
     }
     return RET_OK;
 }
@@ -838,11 +1152,15 @@ void vupage_boot(void) { unlink(VU_FILE); }
 
 /* Open: the page. 0 once it is up (or already open); -1 when it could not open (nothing is left of it). */
 int vupage_open(void) {
+    int saved;
     /* The VU page takes precedence even if the previous page's background
      * notification has not run yet. Its later release is then harmless. */
     if (vu_lamp_borrowed) vu_lamp_close();
-    if (vu.win) return 0;
+    /* A background page is not on screen. The caller must restack it;
+     * a window being destroyed must not be reported as a successful open. */
+    if (vu.win) return vu.fg ? 0 : -1;
     memset(&vu, 0, sizeof vu);
+    saved = vp_view_load();
     /* the reference starts again at every open, and stays over track changes */
     vp_lv.lt = VP_LT0;
     vp_lv.peg = vp_lv.fast = 0;
@@ -881,6 +1199,10 @@ int vupage_open(void) {
             vu.key = ~0u;
             vu.playkey = -1;
             for (i = 0; i < 2; ++i) vu.m[i].x = vu.m[i].tgt = VP_REST, vu.m[i].v = VP_KICK;
+            vu.restoring = 1;
+            if (saved & 1) vp_toggle(K_SKIN);
+            if (saved & 2) vp_toggle(K_ROTATE);
+            vu.restoring = 0;
             widget_on(vu.win, EVT_WINDOW_TO_BG, vp_on_background, vu.win);
             widget_on(vu.win, EVT_WINDOW_TO_FG, vp_on_foreground, vu.win);
             widget_on(vu.view, EVT_POINTER_DOWN, vp_on_touch, (void *)0);

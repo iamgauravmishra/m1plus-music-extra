@@ -601,6 +601,8 @@ static int tp_lossless(const char *s) {
     return 0;
 }
 
+int tape_lossless(const char *fmt) { return tp_lossless(fmt); }
+
 static void tp_quality(void *t, int look, struct tp_q *q);
 
 /* The sticker for another page (Now Playing's information page): 0 none, 1 HI-RES, 2 DSD, by the same rule as the cassette's. */
@@ -835,9 +837,11 @@ static int tp_tick(const void *timer) {
         return RET_OK;
     }
     scrobble_note(cc_playing()); /* lit or dark (patch/scrobble.c) */
-    if (m1_screen_lit())
+    if (m1_screen_lit()) {
         tp_update(
             0); /* dark: no reels, no text, no invalidation; the first lit tick looks at everything (dt is capped, the text compares with what it shows) */
+        idle_keep_awake();
+    }
     tp_retime();
     return RET_REPEAT;
 }

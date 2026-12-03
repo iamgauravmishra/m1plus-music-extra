@@ -59,8 +59,10 @@ ACT_SUBSONIC = 93 # the Navidrome root page (patch/ndroot.c)
 ACT_SEARCH = 35   # open the library search page (patch/search.c search_open; the stock search_page where ours will not open), the Search item of the menu and Extras
 ACT_KB_EN = 27  # switch row (Settings > General > Keyboards): English, on by default (patch/keyboard.c kb_en_toggle); the only keyboard on is dimmed and takes no tap (kb_only_on)
 ACT_KB_ZH = 28  # switch row (Settings > General > Keyboards): Chinese (Pinyin), off by default; on gives the on-screen keyboard a language key and the pinyin layer (patch/keyboard.c kb_zh_toggle)
-ACT_NPPOS = 192  # switch row (Settings > Now Playing): Track Position, off by default; on shows the queue position (5/10) between the times (patch/nowplaying.c np_pos_toggle, /mnt/data/m1plus/nowplaying-position)
+ACT_NPPOS = 192  # value row (Settings > Now Playing): Center Info, what shows between the times: Off (the default), Track Position (5/10) or Audio Quality (FLAC 24/96); opens its picker page (arg = the page index; patch/nowplaying.c np_pos_setting, /mnt/data/m1plus/nowplaying-position)
+ACT_NPPOSSET = 228  # picker row (Center Info): choose Off (arg 0), Track Position (1) or Audio Quality (2); a check shows on the chosen row (patch/nowplaying.c np_pos_set)
 ACT_NPSHRINK = 218  # switch row (Settings > Now Playing): Shrink on Pause, on by default: the cover shrinks while paused or stopped and springs back on play (patch/nowplaying.c np_shrink_toggle, /mnt/data/m1plus/nowplaying-shrink)
+ACT_NPAWAKE = 226  # switch row (Settings > Now Playing > Display Mode): Keep Screen On, off by default; on resets stock's screen-off countdown while playing in a display mode (patch/bigcover.c idle_awake_toggle, /mnt/data/m1plus/nowplaying-awake)
 ACT_KB_FR = 191  # switch row (Settings > General > Keyboards): French (AZERTY), off by default; on gives the keyboard a French layer (patch/keyboard.c kb_fr_toggle)
 ACT_CTHEME = 24  # value row: the Cassette Mode theme, Normal, Chrome, Metal or Auto; opens its picker page (arg = the page index); the payload shows the saved theme (patch/tape.c tape_theme)
 ACT_STOCK = 29   # open a stock page by name (arg = index in STOCK_PAGES; patch/m1plus.c navigator_to, no context); some show a value of the stock state at the right
@@ -130,6 +132,7 @@ ACT_LOCKINFO = 87   # link row (Settings > Lock Screen): Custom Wallpaper, the i
 ACT_NEXTALBUM = 90  # value row (Settings > Playback): Continue Playing, Off (the default) or Next Albums; opens its picker page (arg = the page index; patch/nextalbum.c na_setting). Next Albums plays the next album of the list an album was opened from when its queue ends (/mnt/data/m1plus/playback-next-album)
 ACT_NASET = 91      # picker row (Continue Playing): choose the mode (arg = 0 Off, 1 Next Albums; 2 Auto Mix is planned); a check shows on the chosen row (patch/nextalbum.c na_set)
 ACT_LOCKTIME = 86   # switch row (Settings > Lock Screen): Show Time, stock's lock screen clock switch, the byte screensaver_timeshow saved as [SYSSET] SSAVERTIMESHOW (patch/lockscreen.c lk_time_toggle)
+ACT_LISTENS = 227   # switch row (Settings > Library): Listening Stats, on by default; the local songs' listens go to /mnt/mmc/.m1plus/listens/ (patch/scrobble.c listens_toggle, patch/listens.c, /mnt/data/m1plus/listening-history)
 ACT_SCROBBLE = 96   # switch row (Settings > Library): the scrobble log, off by default; on, listens go to /mnt/mmc/.scrobbler.log (patch/scrobble.c scrobble_toggle, /mnt/data/m1plus/scrobbling)
 ACT_LIGHT = 97      # value row (Settings > Display): Screen Timeout, stock's backlight time (Never, 15s, 30s, 1min, 5min: the word lighttime_index saved as [SYSSET] LIGHTTIME); opens its picker page (arg = the page index; patch/display.c disp_light)
 ACT_LIGHTSET = 98   # picker row (Screen Timeout): choose the time (arg = stock's index, 0 Never .. 4 5min); a check shows on the chosen row (patch/display.c disp_light_set)
@@ -138,10 +141,10 @@ ACT_LEDSET = 100    # picker row (LED Light): choose the mode (arg = stock's val
 ACT_LEDFOLLOW = 101 # switch row (Settings > Display > LED Light): Follow Screen, stock's switch of the same name (the byte ledfollowscreen_flag saved as [SYSSET] LEDFOLLOWSCREEN; patch/display.c disp_follow_toggle)
 ACT_KEYLOCK = 102     # value row (Settings > Buttons & Power): Button Lock, stock's key lock (Off, Volume, Buttons, Both: the byte keylock_flag saved as [SYSSET] LOCKFLAG and the word keylock_mode as LOCKMODE); opens its picker page (arg = the page index; patch/keyspower.c kp_lock)
 ACT_KEYLOCKSET = 103  # picker row (Button Lock): choose Off (arg 0) or stock's mode (1 volume keys, 2 the other keys, 3 both); a check shows on the chosen row (patch/keyspower.c kp_lock_set)
-ACT_TAPWAKE = 104     # switch row (Buttons & Power): Tap to Wake, stock's switch (the byte doublewake_flag saved as [SYSSET] DOUBLEWAKE; patch/keyspower.c kp_tap_toggle)
+ACT_TAPWAKE = 104     # value row (Buttons & Power): Tap to Wake (Off, Single, Double); opens its picker page (arg = the page index; patch/keyspower.c kp_tap)
 ACT_STANDBY = 105     # switch row (Buttons & Power): Auto-Standby, stock's switch (the byte standbyflag saved as [SYSSET] STANDBYMODE; turning it on turns Auto-Shutdown off; patch/keyspower.c kp_standby_toggle)
-ACT_SHUTDOWN = 106    # value row (Buttons & Power): Auto-Shutdown, stock's savepowermode (Off, 1min, 3min, 5min, 10min saved as [SYSSET] SAVEPOWERMODE; turning it on turns Auto-Standby off); opens its picker page (arg = the page index; patch/keyspower.c kp_shutdown)
-ACT_SHUTDOWNSET = 107 # picker row (Auto-Shutdown): choose the word (arg = stock's savepowermode, 0 off .. 4 10min); a check shows on the chosen row (patch/keyspower.c kp_shutdown_set)
+ACT_SHUTDOWN = 106    # value row (Buttons & Power): Auto-Shutdown, stock's savepowermode (Off, 1min, 3min, 5min, 10min, 20min, 30min, 60min saved as [SYSSET] SAVEPOWERMODE; turning it on turns Auto-Standby off); opens its picker page (arg = the page index; patch/keyspower.c kp_shutdown)
+ACT_SHUTDOWNSET = 107 # picker row (Auto-Shutdown): choose the word (arg = stock's savepowermode, 0 off .. 7 60min); a check shows on the chosen row (patch/keyspower.c kp_shutdown_set)
 ACT_ASPAGE = 172      # value row (Settings > Library): Split Artists, On or Off as the switch on its page; opens the Split Artists page (arg = its page index; patch/artsplit.c as_setting)
 ACT_ASPLIT = 173      # switch row (Split Artists page): Split Artists, off by default (patch/artsplit.c as_toggle, /mnt/data/m1plus/library-artist-split)
 ASSEP_LABELS = (';', '/', '&', ',', 'feat.', 'vs.', 'x', '+', 'with', 'and')   # the splitter's separators in M1_SPLIT_* bit order (patch/common.h)
@@ -154,10 +157,12 @@ GSSEP_LABELS = tuple(ASSEP_LABELS[_k] for _k in GSSEP_BITS)
 for _k in GSSEP_BITS: globals()[f'ACT_GSSEP{_k}'] = 199 + _k   # ACT_GSSEP0 .. 3 and 7: switch rows (Split Genres page, Separators): separator bit k, no glyph (patch/genresplit.c gs_sep_toggle)
 GSSEP_ACTIONS = tuple(199 + _k for _k in GSSEP_BITS)
 ACT_RGBROW = 143      # value row (LED Light, a card of its own under the choices, shown only while Dynamic is chosen): Theme, the Dynamic lamp's theme name; opens the Theme page (arg = its page index; patch/tracklamp.c tl_theme)
-ACT_RGBTHEME = 140    # picker row: choose the Dynamic theme
-ACT_RGBVOLUME = 141   # switch: volume-based Dynamic brightness
-ACT_RGBREMINDERS = 142 # switch: high-volume and low-battery reminders
-ACT_RGBVU = 224       # switch: let the VU page control the lamp
+ACT_RGBTHEME = 140    # picker row (Theme, opened by the LED Light page's Theme row): choose the theme (arg = 0 .. 5, patch/tracklamp.h TL_REFERENCE ..; patch/tracklamp.c tl_theme_set)
+ACT_RGBVOLUME = 229
+ACT_RGBREMINDERS = 230
+ACT_RGBVU = 231
+ACT_VUSTYLE = 232
+ACT_VUSTYLESET = 233
 ACT_ROTATE = 153      # switch row (Settings > Display): Screen Rotation, stock's two choices of systemset/screenrotate_page as one switch (the word rotate_mode, 0 = 0 degrees, 1 = 180 degrees, saved as [SYSSET] ROTATEMODE, then tk_set_lcd_orientation; patch/display.c disp_rotate_toggle)
 ACT_CARMODE = 154     # switch row (Settings > Buttons & Power): Car Mode, stock's row 6 of systemset/sysset_page (the byte car_mode saved as [SYSSET] CARMODE, then carmode_startflag cleared; patch/keyspower.c kp_car_toggle)
 ACT_LB = 108       # value row (Settings > Library): ListenBrainz, the account's user name (Not Set, Invalid Token, or nothing until a check); opens the ListenBrainz page (arg = its page index; patch/scrobpage.c lb_row_text)
@@ -213,11 +218,13 @@ ACT_BTCODECSET = 184  # picker row (the Audio Codec page of the Bluetooth page):
 ACT_LUNOW = 193       # action row (Settings > Library > Update Library): Update Now, stock's scan dialog with no context, a full scan (patch/libupdate.c lu_update_now)
 ACT_LUFOLDERS = 194   # link row (Update Library): Choose Folders: the card check, then our folder picker (patch/libupdate.c lu_folders, patch/lupick.c)
 ACT_SWAPKEYS = 196    # switch row (Buttons & Power): Swap Prev / Next, off by default; on swaps the physical previous and next buttons (patch/keyspower.c kp_swap_toggle and kp_key_map, /mnt/data/m1plus/buttons-swap)
+ACT_SEEKKEYS = 225    # switch row (Buttons & Power): Hold to Seek, on by default; long-press prev/next seeks anywhere including screen off (patch/keyspower.c kp_seek_toggle and kp_seek_boot, /mnt/data/m1plus/buttons-seek)
 ACT_VOLTAP = 219      # switch row (Buttons & Power): Tap for Volume, on by default; off makes the status bar tap do nothing (patch/volume.c vol_tap_toggle and vol_tap_open, /mnt/data/m1plus/volume-tap)
 ACT_COVNAME = 220     # switch row (the Cover page): Name on Cover, the playlist's PLC_FLAG_NAME (patch/plcpage.c plcpage_name; dimmed and inert while Albums is chosen)
 ACT_CFSTART = 221     # value row (Settings > Library > Cover Flow > Start At): Playing Album (default), Last Position or First Album (the saved file /mnt/data/m1plus/coverflow-start); opens its picker page (arg = the page index; patch/coverflow.c coverflow_start)
 ACT_CFBAR = 223       # switch row (Settings > Library > Cover Flow > Slider): on by default; off, the main Cover Flow page has no row of ticks (the saved file /mnt/data/m1plus/coverflow-slider; patch/coverflow.c coverflow_bar)
 ACT_CFSTARTSET = 222  # picker row (Start At): choose Playing Album (arg 0), Last Position (1) or First Album (2); a check shows on the chosen row (patch/coverflow.c coverflow_start_set)
+ACT_TAPWAKESET = 224  # picker row (Tap to Wake): choose Off (arg 0), Single Tap (1, stock DOUBLEWAKE) or Double Tap (2, screen-off software double tap in /mnt/data/m1plus/double-tap-wake); patch/keyspower.c kp_tap_set
 ACT_CRRUN = 210       # action row (Settings > Developer > Tools > Card Script): Run Now, starts /usr/bin/m1plus-run (patch/cardrun.c cardrun_run); reads Stop during a run and then SIGTERMs it (cardrun_stop); 211 is unused
 ACT_CRLOG = 212       # link row (Card Script): View Log, the log as a Release Notes page of our own (patch/relnotes.c cardlog_open)
 ACT_CRSRC = 214       # link row (Card Script): View Script, the card's m1plus-run.sh as a Release Notes page of our own (patch/relnotes.c cardsrc_open)
@@ -225,13 +232,13 @@ ACT_LUAUTO = 195      # switch row (Update Library): Auto Update, stock's switch
 ACT_PDLABELS = 209    # switch row (Settings > Appearance): Control Labels, on by default; off hides the Control Center tile captions (patch/pulldown.c pd_labels_toggle, /mnt/data/m1plus/pulldown-labels)
 _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
 assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
-SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_TAPWAKE, ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_SHELF, ACT_DAILY, ACT_PCSEARCH, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPPOS, ACT_NPSHRINK)
-SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_VOLTAP, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_RGBVOLUME, ACT_RGBREMINDERS, ACT_RGBVU, ACT_CFBAR)
+SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_SHELF, ACT_DAILY, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPSHRINK, ACT_NPAWAKE)
+SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_SEEKKEYS, ACT_VOLTAP, ACT_LISTENS, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_CFBAR, ACT_RGBVOLUME, ACT_RGBREMINDERS, ACT_RGBVU)
 NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
-VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_CFSTART, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
-CHECK_ACTIONS = (ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_CFSTARTSET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_SLEEPSET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
+VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_CFSTART, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_TAPWAKE, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE, ACT_NPPOS, ACT_VUSTYLE)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
+CHECK_ACTIONS = (ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_CFSTARTSET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_TAPWAKESET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_SLEEPSET, ACT_NPPOSSET, ACT_VUSTYLESET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
 ACTION_ACTIONS = NO_CHEVRON_ACTIONS + (ACT_LUNOW, ACT_SHOT, ACT_REBUILD, ACT_AREBUILD, ACT_CLEARCACHE, ACT_CLEARDUR, ACT_SFDELALL, ACT_RESETALL, ACT_GRID, ACT_NDACT, ACT_SCROBUP)   # rows that act in place on a settings page: no chevron
-VALUE_INIT = {ACT_ASPAGE: 'Off', ACT_GSPAGE: 'Off', ACT_PCDIR: 'Apple Podcasts', ACT_CTHEME: 'Normal', ACT_VREC: 'Black', ACT_VTHEME: 'Graphite', ACT_BG: 'Black', ACT_ACCENT: 'Neutral', ACT_REGION: 'Automatic', ACT_CHGLIM: '100%', ACT_BHPAGE: 'Off', ACT_LOCKSTYLE: 'Large Cover', ACT_IDLE: 'Album Cover', ACT_LYRSIZE: 'Large', ACT_CFSTART: 'Playing Album', ACT_NEXTALBUM: 'Off', ACT_NDVALUE: '', ACT_LIGHT: '30s', ACT_LED: 'Off', ACT_KEYLOCK: 'Off', ACT_SHUTDOWN: 'Off', ACT_LB: 'Not Set', ACT_LF: 'Not Set', ACT_SCROBPAGE: 'Off', ACT_PLAYMODE: 'Repeat All', ACT_MEMPLAY: 'Location', ACT_GAIN: 'Low', ACT_REPLAYGAIN: 'Off', ACT_DSD: 'D2P', ACT_USBVOL: 'Variable', ACT_MAXVOL: '100', ACT_BOOTVOL: 'Memory', ACT_BALANCE: '0', ACT_RGBROW: 'Reference', ACT_XFEED: 'Off', ACT_XFADE: 'Off'}   # what the asset's value label says before the payload sets it
+VALUE_INIT = {ACT_ASPAGE: 'Off', ACT_GSPAGE: 'Off', ACT_PCDIR: 'Apple Podcasts', ACT_CTHEME: 'Normal', ACT_VREC: 'Black', ACT_VTHEME: 'Graphite', ACT_BG: 'Black', ACT_ACCENT: 'Neutral', ACT_REGION: 'Automatic', ACT_CHGLIM: '100%', ACT_BHPAGE: 'Off', ACT_LOCKSTYLE: 'Large Cover', ACT_IDLE: 'Album Cover', ACT_LYRSIZE: 'Large', ACT_CFSTART: 'Playing Album', ACT_NEXTALBUM: 'Off', ACT_NDVALUE: '', ACT_LIGHT: '30s', ACT_LED: 'Off', ACT_KEYLOCK: 'Off', ACT_TAPWAKE: 'Off', ACT_SHUTDOWN: 'Off', ACT_LB: 'Not Set', ACT_LF: 'Not Set', ACT_SCROBPAGE: 'Off', ACT_PLAYMODE: 'Repeat All', ACT_MEMPLAY: 'Location', ACT_GAIN: 'Low', ACT_REPLAYGAIN: 'Off', ACT_DSD: 'D2P', ACT_USBVOL: 'Variable', ACT_MAXVOL: '100', ACT_BOOTVOL: 'Memory', ACT_BALANCE: '0', ACT_RGBROW: 'Reference', ACT_VUSTYLE: 'Classic Zones', ACT_XFEED: 'Off', ACT_XFADE: 'Off', ACT_NPPOS: 'Off'}   # what the asset's value label says before the payload sets it
 VALUE_ACTIONS += (ACT_LANG,)
 CHECK_ACTIONS += (ACT_LANGSET, ACT_BTCODECSET)
 VALUE_INIT[ACT_LANG] = ''   # the language's own name: the payload sets it as the page opens
@@ -407,6 +414,7 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_tape',
     'm1plus_npset',
     'm1plus_keyboard',
+    'm1plus_keyboards',
     'm1plus_tapetheme',
     'm1plus_about',
     'm1plus_search',
@@ -517,7 +525,10 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_psxfade',
     'm1plus_plcover',
     'm1plus_cfstart',
-    'm1plus_signalpath',
+    'm1plus_tapwake',
+    'm1plus_dispmode',
+    'm1plus_npcentre',
+    'm1plus_vulightstyle',
 ]
 _PAGE_NUMBER = {k: i for i, k in enumerate(PAGE_ORDER)}
 assert len(_PAGE_NUMBER) == len(PAGE_ORDER), 'PAGE_ORDER lists a page key twice: ' + ', '.join(sorted({k for k in PAGE_ORDER if PAGE_ORDER.count(k) > 1}))
@@ -565,6 +576,8 @@ EXTRAS_PAGE_INDEX = page_index('m1plus_extras')
 MENUCFG_PAGE_INDEX = page_index('m1plus_mainmenu')
 LIBRARY_PAGE_INDEX = page_index('m1plus_library')
 NPSET_PAGE_INDEX = page_index('m1plus_npset')
+DISPMODE_PAGE_INDEX = page_index('m1plus_dispmode')
+KEYBOARDS_PAGE_INDEX = page_index('m1plus_keyboards')
 HOMESET_PAGE_INDEX = page_index('m1plus_homeset')
 EXTRASCFG_PAGE_INDEX = page_index('m1plus_extrascfg')
 DEVELOPER_PAGE_INDEX = page_index('m1plus_developer')
@@ -607,8 +620,9 @@ NDFOLDERS_PAGE_INDEX = page_index('m1plus_ndfolders')   # the Subsonic Folders b
 DISPLAY_PAGE_INDEX = page_index('m1plus_display')   # Settings > Display, then its Screen Timeout picker
 LIGHTTIME_PAGE_INDEX = page_index('m1plus_lighttime')
 LED_PAGE_INDEX = page_index('m1plus_ledlight')
-KEYSPOWER_PAGE_INDEX = page_index('m1plus_keyspower')   # Settings > Buttons & Power, then its Button Lock and Auto-Shutdown pickers
+KEYSPOWER_PAGE_INDEX = page_index('m1plus_keyspower')   # Settings > Buttons & Power, then its Button Lock, Tap to Wake and Auto-Shutdown pickers
 KEYLOCK_PAGE_INDEX = page_index('m1plus_keylock')
+TAPWAKE_PAGE_INDEX = page_index('m1plus_tapwake')
 SHUTDOWN_PAGE_INDEX = page_index('m1plus_shutdown')
 RGB_THEME_PAGE_INDEX = page_index('m1plus_rgbtheme')   # the Theme picker, opened by the LED Light page's Theme row
 PCFIND_PAGE_INDEX = page_index('m1plus_pcfind')   # the Podcasts page's search inside one show
@@ -636,6 +650,7 @@ PSXFADE_PAGE_INDEX = page_index('m1plus_psxfade')   # the Crossfade page (last i
 PLCOVER_PAGE_INDEX = page_index('m1plus_plcover')   # a playlist's Cover page (patch/plcpage.c; last in PAGE_ORDER: no other page's number moved)
 LYRSIZE_PAGE_INDEX = page_index('m1plus_lyrsize')   # the Lyrics Text Size picker
 CFSTART_PAGE_INDEX = page_index('m1plus_cfstart')   # the Cover Flow Start At picker
+NPPOS_PAGE_INDEX = page_index('m1plus_npcentre')   # the Center Info picker (last in PAGE_ORDER: no other page's number moved)
 PCSET_PAGE_INDEX = page_index('m1plus_podcastsettings')   # Settings > Library > Podcasts
 PCDIR_PAGE_INDEX = page_index('m1plus_podcastdirectory')   # Settings > Library > Podcasts > Podcast Directory picker
 LANGUAGE_PAGE_INDEX = page_index('m1plus_language')   # Settings > General > Language picker
@@ -806,7 +821,7 @@ ABOUT_PAGE = Page('m1plus_about', 'm1plus_about_page', 'About', layout=[
 # Settings > Developer > Cache (patch/homecover.c, docs/modules/homecover.md "Cache page"): the Covers card holds the cache folder's counts (INFO_CC_*: homecover_stat reads each, an ellipsis until counted), the build's Status and Clear Cover Cache;
 # the Track Durations card holds Measured Tracks (INFO_DUR: dur_stat, patch/durations.c) and Clear Track Durations.
 INFO_CC_ALBUMS, INFO_CC_COVERS, INFO_CC_NOART, INFO_CC_MISSING, INFO_CC_OLD, INFO_CC_SIZE, INFO_CC_STATUS = range(8, 15)   # (acts.h also names INFO_CC = INFO_CC_ALBUMS: 8 + the index homecover_stat takes)
-INFO_DUR = INFO_CC_STATUS + 70  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
+INFO_DUR = INFO_CC_STATUS + 78  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
 INFO_APHOTOS, INFO_ANONE = INFO_DUR + 1, INFO_DUR + 2   # patch/m1plus.c: the Artist Photos card's counts (homecover_stat 7, 8)
 INFO_LBACCT = INFO_DUR + 3   # patch/m1plus.c: the ListenBrainz page's Account row (patch/scrobpage.c lb_account_text)
 INFO_LFACCT = INFO_DUR + 4   # ... and the Last.fm page's
@@ -838,9 +853,9 @@ COVLIST = Page('m1plus_covlist', 'm1plus_covlist_page', 'Missing Covers', kind='
 
 # Settings > Developer > Tools > Settings Files (patch/setfiles.c, docs/modules/settings.md "Settings Files"): the payload's own files as read when the page opens. The labels are the file names (identifiers, not translated).
 # Only the setting files (ACT_SFDEL) are tappable, while present: a tap deletes the file after a confirm. The guard files and the folder stay ACT_INFO (never deleted).
-SETTING_FILES = ('albums-view', 'albums-sort', 'artists-sort', 'genres-sort', 'composers-sort', 'songs-sort-rev', 'folders-sort', 'playlists-sort', 'playlists-meta', 'playlists-view', 'recently-added-view', 'coverflow-landscape', 'coverflow-volume-keys', 'cassette-theme', 'vinyl-record', 'vinyl-base', 'nowplaying-idle', 'nowplaying-lyrics-size', 'coverflow-start', 'coverflow-slider', 'nowplaying-position', 'nowplaying-shrink', 'pod-appearance',
+SETTING_FILES = ('albums-view', 'albums-cols', 'albums-sort', 'artists-sort', 'genres-sort', 'composers-sort', 'songs-sort-rev', 'folders-sort', 'playlists-sort', 'playlists-meta', 'playlists-view', 'recently-added-view', 'coverflow-landscape', 'coverflow-volume-keys', 'cassette-theme', 'vinyl-record', 'vinyl-base', 'nowplaying-idle', 'nowplaying-lyrics-size', 'coverflow-start', 'coverflow-slider', 'nowplaying-position', 'nowplaying-shrink', 'nowplaying-awake', 'pod-appearance',
                  'appearance-accent', 'appearance-background', 'lockscreen-layout', 'appearance-index-rail', 'appearance-headers', 'home-recent-albums', 'home-daily-mix', 'home-menu', 'pulldown-tiles', 'keyboard-pinyin', 'keyboard-french', 'keyboard-english', 'keyboard-last', 'podcast-online-search', 'podcast-region',
-                 'battery-percentage', 'battery-charge-limit', 'battery-history', 'playback-shuffle', 'playback-eq', 'playback-next-album', 'scrobbling', 'scrobble-auto', 'search-history', 'radio-view', 'radio-recent', 'covers-rebuild', 'artists-rebuild', 'wifi-networks', 'podcast-directory', 'led-dynamic', 'playback-mono', 'playback-crossfeed', 'library-artist-split', 'buttons-swap', 'volume-tap', 'library-genre-split', 'pulldown-labels', 'playback-crossfade', 'playback-crossfade-auto')
+                 'battery-percentage', 'battery-charge-limit', 'battery-history', 'playback-shuffle', 'playback-eq', 'playback-next-album', 'scrobbling', 'scrobble-auto', 'search-history', 'radio-view', 'radio-recent', 'covers-rebuild', 'artists-rebuild', 'wifi-networks', 'podcast-directory', 'led-dynamic', 'led-vu-style', 'playback-mono', 'playback-crossfeed', 'library-artist-split', 'buttons-swap', 'volume-tap', 'listening-history', 'library-genre-split', 'pulldown-labels', 'playback-crossfade', 'playback-crossfade-auto', 'double-tap-wake', 'buttons-seek', 'bluetooth-sync-volume', 'nowplaying-tip')
 GUARD_FILES = ('m1plus-start', 'm1plus-run', 'm1plus-bad', 'm1plus-off')
 # The files older builds left behind (patch/setfiles.c sf_retired, the same order; each with its .tmp sibling). Unsupported Files counts and lists them and
 # Delete Unsupported Files removes them. A renamed setting's old name goes here, never a guard file or a setting above (tests: unsupported_tests).
@@ -850,7 +865,7 @@ RETIRED_FILES = ('/mnt/data/m1plus-albums', '/mnt/data/m1plus-playlists', '/mnt/
                  '/mnt/data/m1plus-battpct', '/mnt/data/m1plus-pod-theme', '/mnt/data/m1plus-mix', '/mnt/data/m1plus-mix.art', '/mnt/data/m1plus/recently-played')
 FOLDER_LABEL = 'm1plus/'
 INFO_SF = INFO_CC_STATUS + 1   # patch/m1plus.c INFO_SF = INFO_CC + 7; row k reads setfiles_stat(k): 4 guard files, the folder, the settings
-INFO_SFOLD = INFO_SF + 68     # patch/m1plus.c: the Unsupported Files count (setfiles_old_count), above the setting rows
+INFO_SFOLD = INFO_SF + 76     # patch/m1plus.c: the Unsupported Files count (setfiles_old_count), above the setting rows
 assert len(GUARD_FILES) + 1 + len(SETTING_FILES) <= INFO_SFOLD - INFO_SF, 'the Settings Files rows reach INFO_SFOLD: raise it here'
 assert INFO_DUR == INFO_SFOLD + 1, 'INFO_DUR must follow INFO_SFOLD'
 FILES_PAGE_INDEX = page_index('m1plus_files')
@@ -1005,6 +1020,8 @@ LIBRARY_PAGE = Page('m1plus_library', 'm1plus_library_page', 'Library', layout=[
     Row('Slider', ACT_CFBAR),
     Row('Volume Buttons', ACT_VOLKEYS),
     Note('In Cover Flow, the volume buttons move between albums.', lines=2),
+    Row('Listening Stats', ACT_LISTENS),
+    Note('Keeps the songs you play on the card, for listening stats', lines=2),
     Row('Podcasts', ACT_PAGE, PCSET_PAGE_INDEX),   # the last card (after a note): a plain page link (ACT_PAGE), no value
     Row('Scrobbling', ACT_SCROBPAGE, SCROBBLING_PAGE_INDEX),   # On or Off; opens the Scrobbling page
 ])
@@ -1046,7 +1063,6 @@ VINYL_WHITE.theme = 'white'
 
 # The VU Meter page (patch/vupage.c, docs/modules/vu.md): a fullscreen portrait Now Playing page of two needle meters; one view the payload paints and the text as the Vinyl page's labels (opened from the Display Mode page and Idle Display).
 VU_PAGE = Page('m1plus_vu', 'm1plus_vu_page', 'VU Meter Mode', kind='vu')
-SIGNAL_PAGE = Page('m1plus_signalpath', 'm1plus_signalpath_page', 'Signal Path', kind='signalpath')
 
 # Find Cover & Lyrics (patch/onlineart.c): the stock navbar over a content view the payload paints the cover thumbnails on, with the status and lyrics labels and one pill (opened from Now Playing's
 # More dialog, not from a menu row).
@@ -1060,24 +1076,27 @@ RELNOTES = Page('m1plus_relnotes', 'm1plus_relnotes_page', 'Release Notes', kind
 
 # Settings > Now Playing: the cassette's look. Theme shows its value (Normal, Chrome or Metal) at the right and opens a picker; the choice is saved and the Tape page reads it when it opens.
 NPSET_PAGE = Page('m1plus_npset', 'm1plus_npset_page', 'Now Playing', layout=[
+    Row('Display Mode', ACT_PAGE, DISPMODE_PAGE_INDEX),
+    Row('Idle Display', ACT_IDLE, IDLE_PAGE_INDEX),
+    Note('Shown after 10 seconds on Now Playing.'),
+    GAP,
+    Row('Lyrics Text Size', ACT_LYRSIZE, LYRSIZE_PAGE_INDEX),
+    Row('Cover Shrink', ACT_NPSHRINK),
+    Note('Shrinks the cover while paused.'),
+    GAP,
+    Row('Center Info', ACT_NPPOS, NPPOS_PAGE_INDEX),
+    Note('Shown between the elapsed and remaining times.', lines=2),
+])
+DISPMODE_PAGE = Page('m1plus_dispmode', 'm1plus_dispmode_page', 'Display Mode', layout=[
+    Row('Keep Screen On', ACT_NPAWAKE),
+    Note('Keeps the screen on while playing in a display mode.', lines=2),
     Hdr('Cassette Mode'),
     Row('Theme', ACT_CTHEME, THEME_PAGE_INDEX),
     Hdr('Vinyl Mode'),
     Row('Record', ACT_VREC, RECORD_PAGE_INDEX),
     Row('Base', ACT_VTHEME, VTHEME_PAGE_INDEX),
-    GAP,
-    Row('Lyrics Text Size', ACT_LYRSIZE, LYRSIZE_PAGE_INDEX),
-    GAP,
-    Row('Idle Display', ACT_IDLE, IDLE_PAGE_INDEX),
-    Note('Shown after 10 seconds on Now Playing.'),
-    GAP,
-    Row('Track Position', ACT_NPPOS),
-    Note('Shows the queue position, such as 5/10, between the times.', lines=2),
-    GAP,
-    Row('Shrink on Pause', ACT_NPSHRINK),
-    Note('The cover shrinks while paused and grows back when playing.', lines=2),
 ])
-# Settings > Now Playing > Idle Display: the picker (a check on the chosen row). Off is stock's Cover mode switch off (the byte 0xa05aa5, [SYSSET] COVERMODE); the others turn it on and say where the
+# Settings > Now Playing > Idle Display: the picker (a check on the chosen row). Off is stock's Cover mode switch off (the byte 0xa0a1c5, [SYSSET] COVERMODE); the others turn it on and say where the
 # timed view goes (patch/bigcover.c idle_set; the destination is /mnt/data/m1plus/nowplaying-idle: "0\n" Album Cover, "1\n" Cassette, "2\n" Vinyl, "3\n" Lyrics, "4\n" VU Meter).
 IDLE_PAGE = Page('m1plus_idleview', 'm1plus_idleview_page', 'Idle Display', layout=[
     Row('Off', ACT_IDLESET, 0),
@@ -1086,7 +1105,6 @@ IDLE_PAGE = Page('m1plus_idleview', 'm1plus_idleview_page', 'Idle Display', layo
     Row('Vinyl', ACT_IDLESET, 3),
     Row('Lyrics', ACT_IDLESET, 4),
     Row('VU Meter', ACT_IDLESET, 5),
-    Row('Signal Path', ACT_IDLESET, 6),
     Note('Shown after 10 seconds on Now Playing.'),
 ])
 # Settings > Now Playing > Lyrics Text Size: the picker (a check on the chosen row); the choice is /mnt/data/m1plus/nowplaying-lyrics-size ("0\n" Small 22 px, "1\n" Medium 26 px, "2\n" Large 30 px, the default).
@@ -1102,7 +1120,15 @@ CFSTART_PAGE = Page('m1plus_cfstart', 'm1plus_cfstart_page', 'Start At', layout=
 ])
 CFSTART_VALUES = ('Playing Album', 'Last Position', 'First Album')   # the value the Start At row shows, in the order of the picker's rows
 LYRSIZE_VALUES = ('Small', 'Medium', 'Large')   # the value the Lyrics Text Size row shows, in the order of the picker's rows
-IDLE_VALUES = ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter', 'Signal Path')   # the value the Idle Display row shows, in the order of the picker's rows
+# Settings > Now Playing > Center Info: the picker (a check on the chosen row); the choice is /mnt/data/m1plus/nowplaying-position ("1\n" Track Position, "2\n" Audio Quality, anything else or missing Off).
+NPPOS_PAGE = Page('m1plus_npcentre', 'm1plus_npcentre_page', 'Center Info', layout=[
+    Row('Off', ACT_NPPOSSET, 0),
+    Row('Track Position', ACT_NPPOSSET, 1),
+    Row('Audio Quality', ACT_NPPOSSET, 2),
+    Note('For example 5/10, or FLAC 24/96.'),
+])
+NPPOS_VALUES = ('Off', 'Track Position', 'Audio Quality')   # the value the Center Info row shows, in the order of the picker's rows
+IDLE_VALUES = ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter')   # the value the Idle Display row shows, in the order of the picker's rows
 # Settings > Now Playing > Theme: the picker (a check on the chosen row).
 THEME_PAGE = Page('m1plus_tapetheme', 'm1plus_tapetheme_page', 'Cassette Theme', layout=[
     Row('Normal', ACT_THEMESET, 0),
@@ -1139,7 +1165,7 @@ BG_VALUES = ('Black', 'Tinted')   # the value the Background row shows for the s
 
 # Settings > Appearance > Accent (docs/modules/accent.md): the picker, one row per accent with its round swatch where a row's glyph goes (the image pod_sw<arg>, tools/mod_icons.py) and a check on the
 # chosen one. The choice applies at once (patch/palette.c pal_accent_set). ACCENT_VALUES is tools/palette.py ACCENTS in the saved order, as the names the rows show.
-ACCENT_VALUES = ('Neutral', 'Red', 'Orange', 'Green', 'Teal', 'Purple', 'Champagne')
+ACCENT_VALUES = ('Neutral', 'Red', 'Orange', 'Green', 'Teal', 'Purple', 'Champagne', 'Blue', 'Pink', 'Yellow', 'Cyan', 'Mint', 'Coral', 'Violet')
 ACCENT_PAGE = Page('m1plus_accent', 'm1plus_accent_page', 'Accent', layout=[Row(n, ACT_ACCENTSET, i) for i, n in enumerate(ACCENT_VALUES)])
 
 # Settings > Appearance > Lock Screen (patch/lockscreen.c, docs/modules/lockscreen.md): it replaces stock's systemset/screensaver_page (the Display page's Lock Screen row opens this page, tools/pod.py LOCKROW).
@@ -1222,28 +1248,34 @@ DISPLAY_PAGE = Page('m1plus_display', 'm1plus_display_page', 'Display', layout=[
     Row('LED Light', ACT_LED, LED_PAGE_INDEX),
 ])
 LED_VALUES = ('Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic')
-LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Note('The light is off while the screen is off'), Row('Volume Brightness', ACT_RGBVOLUME), Note('Full brightness at volume 75 and above.', lines=2), Row('Lighting Reminders', ACT_RGBREMINDERS), Note('Yellow above volume 75; amber at battery 20, 10 and 5 percent.', lines=2), Row('VU Light', ACT_RGBVU), Note('Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.', lines=3)])
+LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Note('The light is off while the screen is off'), Row('Volume Brightness', ACT_RGBVOLUME), Note('Full brightness at volume 75 and above.', lines=2), Row('Lighting Reminders', ACT_RGBREMINDERS), Note('Yellow above volume 75; amber at battery 20, 10 and 5 percent.', lines=2), Row('VU Light', ACT_RGBVU), Row('VU Light Style', ACT_VUSTYLE, page_index('m1plus_vulightstyle')), Note('Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.', lines=3)])
 # LED Light > Dynamic (patch/tracklamp.c, docs/modules/display.md "Sample Rate"): the theme, a check on the chosen one, in two cards, Ambient above Sample Rate (a row's argument is its theme, not its place). The Sample Rate card's four show the playing track's sample rate as a colour
 # (steady, or moving in brightness; the note above the cards describes the chosen theme's colours); the Ambient card's two are colours of their own. The themes are numbered patch/tracklamp.h's TL_REFERENCE .. TL_OCEAN (Reference, the default, is 0).
-RGB_THEMES = ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade')
+VU_LIGHT_STYLES = ('Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate')
+VU_LIGHT_STYLE_PAGE = Page('m1plus_vulightstyle', 'm1plus_vulightstyle_page', 'VU Light Style', layout=[Row(n, ACT_VUSTYLESET, i) for i, n in enumerate(VU_LIGHT_STYLES)])
+RGB_THEMES = ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum')
 RGB_RATE_THEMES = 4
-RGB_NOTES = ('Red to blue to green as the sample rate rises', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet')
-def RGB_THEME_ROWS(indices):
-    return [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in indices]
+RGB_NOTES = ('Red to blue to green as the sample rate rises', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet', 'Steady deep amber after a slow warm-up', 'Violet ramp and sudden blackout', 'Overlapping purple and pink waves', 'Neon glow with brief white flashes', 'Red to white in shortening bounces')
 RGB_THEME_PAGE = Page('m1plus_rgbtheme', 'm1plus_rgbtheme_page', 'Theme', layout=
-    [Hdr('Ambient')] + RGB_THEME_ROWS(range(RGB_RATE_THEMES, len(RGB_THEMES))) + [Hdr('Sample Rate')] + RGB_THEME_ROWS(range(RGB_RATE_THEMES)))
+    [Hdr('Ambient')] + [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in range(4, len(RGB_THEMES))]
+    + [Hdr('Sample Rate')] + [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in range(4)])
 LIGHTTIME_PAGE = Page('m1plus_lighttime', 'm1plus_lighttime_page', 'Screen Timeout', layout=[Row(v, ACT_LIGHTSET, i) for i, v in enumerate(LIGHTTIME_VALUES)])
 # Settings > Buttons & Power (patch/keyspower.c, docs/modules/keyspower.md): Button Lock (a value row and its picker, stock's switch and three choices merged: Off, or one of the three modes) with its note,
-# Tap to Wake (stock's switch) in a card, and Auto-Standby (stock's switch) with Auto-Shutdown (a value row and its picker: stock's switch and four durations merged, Off or the duration) in a card. Every state is stock's own.
+# Tap to Wake (stock's switch) in a card, and Auto-Standby (stock's switch) with Auto-Shutdown (a value row and its picker: stock's switch and four durations merged, with three longer ones, Off or the duration) in a card. Every state is stock's own.
 KEYLOCK_VALUES = ('Off', 'Volume', 'Buttons', 'Both')   # the value row's text, by the picker's argument: 0 off, else stock's keylock_mode 1 volume keys, 2 the other keys, 3 both
-SHUTDOWN_VALUES = ('Off', '1min', '3min', '5min', '10min')   # stock's savepowermode 0 .. 4 (the times are stock's plain texts, the same in every language)
+TAPWAKE_VALUES = ('Off', 'Single', 'Double')            # the value row's text: 0 Off, 1 stock DOUBLEWAKE, 2 screen-off software double tap
+TAPWAKE_NOTE = 'Double Tap works while the screen is off, not in standby.'
+SHUTDOWN_VALUES = ('Off', '1min', '3min', '5min', '10min', '20min', '30min', '60min')   # stock's savepowermode 0 .. 7: 1 .. 4 are stock's durations and plain texts (the same in every language), 5 .. 7 are tools/savepower.py's, written the same way
 KEYSPOWER_PAGE = Page('m1plus_keyspower', 'm1plus_keyspower_page', 'Buttons & Power', layout=[
     Row('Button Lock', ACT_KEYLOCK, KEYLOCK_PAGE_INDEX),
     Note('Only effective when the screen is off'),
-    Row('Tap to Wake', ACT_TAPWAKE),
+    Row('Tap to Wake', ACT_TAPWAKE, TAPWAKE_PAGE_INDEX),
     GAP,
     Row('Swap Prev / Next', ACT_SWAPKEYS),
     Note('Next moves to the upper button'),
+    GAP,
+    Row('Hold to Seek', ACT_SEEKKEYS),
+    Note('Hold prev/next to seek anywhere, including screen off', lines=2),
     GAP,
     Row('Tap for Volume', ACT_VOLTAP),
     Note('Tapping the top of the screen opens the Volume page', lines=2),
@@ -1258,6 +1290,10 @@ KEYSPOWER_PAGE = Page('m1plus_keyspower', 'm1plus_keyspower_page', 'Buttons & Po
 KEYLOCK_PAGE = Page('m1plus_keylock', 'm1plus_keylock_page', 'Button Lock', layout=[
     Row('Off', ACT_KEYLOCKSET, 0), Row('Lock Volume Only', ACT_KEYLOCKSET, 1), Row('Lock Buttons Only', ACT_KEYLOCKSET, 2), Row('Lock Volume & Buttons', ACT_KEYLOCKSET, 3),
     Note('Only effective when the screen is off'),
+])
+TAPWAKE_PAGE = Page('m1plus_tapwake', 'm1plus_tapwake_page', 'Tap to Wake', layout=[
+    Row('Off', ACT_TAPWAKESET, 0), Row('Single Tap', ACT_TAPWAKESET, 1), Row('Double Tap', ACT_TAPWAKESET, 2),
+    Note(TAPWAKE_NOTE, lines=2),
 ])
 SHUTDOWN_PAGE = Page('m1plus_shutdown', 'm1plus_shutdown_page', 'Auto-Shutdown', layout=[Row(v, ACT_SHUTDOWNSET, i) for i, v in enumerate(SHUTDOWN_VALUES)])
 # Settings > Playback Settings (patch/playset.c, docs/modules/playset.md): stock's All Playback Settings list as a hub and two sub-pages, every state stock's own. The hub has three groups: Queue holds Play Mode (a value row and its picker), Continue Playing (ours, patch/nextalbum.c),
@@ -1348,6 +1384,14 @@ NEXTALBUM_PAGE = Page('m1plus_nextalbum', 'm1plus_nextalbum_page', 'Continue Pla
 
 # The keyboard page (patch/keyboard.c, docs/modules/keyboard.md): the navbar, a search field and our own QWERTY pad; opened by keyboard_open (the Developer row, later podcast search), no menu row.
 KEYBOARD = Page('m1plus_keyboard', 'm1plus_keyboard_page', 'Keyboard', kind='keyboard')
+
+# Settings > General > Keyboards (iOS style): the keyboards the on-screen keyboard offers. English is on by default, French (AZERTY) and Chinese (Pinyin) off, in iOS order; any of them may be
+# turned off but the last one on (its row is dimmed and takes no tap). With two or more on, the keyboard page has a language key (and with Chinese a pinyin layer with a candidate strip, docs/modules/keyboard.md). The choices are saved in /mnt/data/m1plus/keyboard-english, keyboard-french and keyboard-pinyin (patch/keyboard.c).
+KEYBOARDS_PAGE = Page('m1plus_keyboards', 'm1plus_keyboards_page', 'Keyboards', layout=[
+    Row('English', ACT_KB_EN),
+    Row('French (AZERTY)', ACT_KB_FR),
+    Row('Chinese (Pinyin)', ACT_KB_ZH),
+])
 
 # The Search results page (patch/search.c, docs/modules/search.md): the plain navbar (Back, the query as the title, an edit-search button, Now Playing) over a stock list holding one content view the payload paints
 # (Artists, Albums and Songs sections); opened by search_open after our keyboard, from the Songs page's Search and the album page's search disc, no menu row.
@@ -1517,7 +1561,7 @@ GSPLIT_PAGE = Page('m1plus_genresplit', 'm1plus_genresplit_page', 'Split Genres'
     Note(GSPLIT_NOTE, lines=4),
 ])
 
-# Settings > General > Language (patch/language.c, docs/modules/language.md): one card of stock's own thirteen languages in the order of stock's language page (systemset/language_page; its table at 0x97c880,
+# Settings > General > Language (patch/language.c, docs/modules/language.md): one card of stock's own thirteen languages in the order of stock's language page (systemset/language_page; its table at 0x980f10,
 # the word 0 .. 12 of the config key [SYSSET] LANGUAGE). Each row reads the language's own name by stock's key lan_* (the same text in every table, so the list does not follow the UI language).
 LANGUAGE_KEYS = ('lan_simplified', 'lan_traditional', 'lan_english', 'lan_japanese', 'lan_korean', 'lan_french', 'lan_german', 'lan_spanish', 'lan_italian', 'lan_thai', 'lan_polish', 'lan_russian', 'lan_ukrainian')
 LANGUAGE_NAMES = ('简体中文', '繁體中文', 'English', '日本語', '한국어', 'Français', 'Deutsch', 'español', 'Italiano', 'ภาษาไทย', 'Polski', 'Русский', 'Українська')   # the same text in all 16 stock tables (lan_english is 'English' here, where our own key English also exists)
@@ -1547,7 +1591,7 @@ DTTIME_PAGE_INDEX = page_index('m1plus_dttime')
 DTFIELD_PAGES = tuple(page_index(k) for k in ('m1plus_dtyear', 'm1plus_dtmonth', 'm1plus_dtday', 'm1plus_dthour', 'm1plus_dtminute'))   # the fields' picker pages, in the order of the field numbers 0 .. 4
 DTYEAR_PAGE_INDEX = DTFIELD_PAGES[0]
 assert DTFIELD_PAGES == tuple(range(DTYEAR_PAGE_INDEX, DTYEAR_PAGE_INDEX + 5)), 'the five field pickers are consecutive (patch/m1plus.c takes the field from the page number)'
-DT_YEARS = (2022, 2050)   # stock's manual time page: the year selector's range (its init clamps anything else to 2022, 0x4a5aa8)
+DT_YEARS = (2022, 2050)   # stock's manual time page: the year selector's range (its init clamps anything else to 2022, 0x4a6508)
 TZ_LABELS = tuple(label for label, _ in _tz.TIMEZONES)   # the picker's row labels: English zone names in every language (tools/pod_i18n.py BRANDS)
 DT_NUMBERS = tuple(str(y) for y in range(DT_YEARS[0], DT_YEARS[1] + 1)) + tuple(str(i) for i in range(1, 32)) + tuple(f'{i:02d}' for i in range(60))   # the pickers' number labels, shown as they are
 DATETIME_PAGE = Page('m1plus_datetime', 'm1plus_datetime_page', 'Date & Time', layout=[
@@ -1611,7 +1655,7 @@ CARDRUN_PAGE = Page('m1plus_cardrun', 'm1plus_cardrun_page', 'Card Script', layo
 ])
 CARDLOG_PAGE = Page('m1plus_cardlog', 'm1plus_cardlog_page', 'Card Script Log', kind='relnotes')
 CARDSRC_PAGE = Page('m1plus_cardsrc', 'm1plus_cardsrc_page', 'm1plus-run.sh', kind='relnotes')
-NOGLYPH_ACTIONS = (ACT_LUNOW, ACT_LUFOLDERS, ACT_LUAUTO, ACT_CRRUN, ACT_CRLOG, ACT_CRSRC, ACT_XFADEAUTO, ACT_XFADESET, ACT_COVNAME)   # rows with no glyph: Update Library, Card Script, Crossfade's switches (tools/pod_ui.py cards_row)
+NOGLYPH_ACTIONS = (ACT_LUNOW, ACT_LUFOLDERS, ACT_LUAUTO, ACT_CRRUN, ACT_CRLOG, ACT_CRSRC, ACT_XFADEAUTO, ACT_XFADESET, ACT_COVNAME, ACT_VUSTYLE)   # rows with no glyph: Update Library, Card Script, Crossfade's switches (tools/pod_ui.py cards_row)
 
 # PAGES[0] is the entry page. The order is PAGE_ORDER's; a key with no page, or a page missing from PAGE_ORDER, stops the import.
 _missing = [k for k in PAGE_ORDER if k not in _REGISTRY]

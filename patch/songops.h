@@ -24,6 +24,9 @@ void pod_start_player(void *queue, int idx, int cls);
 /* Now Playing opens on queue at idx with class cls the way a stock album row's tap opens it (a so_open_fn; also the Daily Mix card's play disc). */
 void pod_open_player(void *queue, int idx, int cls);
 
+/* text with its quotes doubled and quoted, written after o (no NUL); the new end. */
+char *so_quoted(char *o, const char *text);
+
 /* A deque holding a copy of rec alone (as the stock queries push rows); NULL without memory. The caller destroys it. */
 void *so_row_deque(void *rec);
 
@@ -37,7 +40,7 @@ int so_selection(unsigned count, const unsigned char *sel);
 /* One row of the stock list `list` (count rows, class cls) added to playlist `playlist` as the stock picker adds: the vector holds that row alone, batch_add_file appends it (a song the playlist has is skipped). 0 when there is no vector. */
 int so_add_row(int cls, void *list, unsigned count, unsigned row, int playlist);
 
-/* The Delete button (the stock handler's sequence, @0x527f48): nothing marked is a message; the confirm dialog (the library only, or the files too); batch_delete_file(cls, list,
+/* The Delete button (the stock handler's sequence, @0x529b50): nothing marked is a message; the confirm dialog (the library only, or the files too); batch_delete_file(cls, list,
  * the selection); the message. 0: nothing was deleted (nothing marked, or the dialog said no); 1: deleted; -1: the selection could not be made (valid 0: the stock list is not
  * the page's any more). The caller leaves select mode and reads the list again for 1 and -1. */
 int so_delete(int cls, void *list, unsigned count, const unsigned char *sel, unsigned nsel, int valid);
@@ -46,6 +49,17 @@ int so_delete(int cls, void *list, unsigned count, const unsigned char *sel, uns
 int so_card(void);
 /* The translated message for a song whose file is not found: "File not found" with the card in, "Storage unavailable" without it. */
 const char *so_missing(void);
+unsigned so_next_present(void *queue, unsigned n, unsigned idx, int random);
+/* Hook 37's local half (rd_notice, the home timer's access of hciplayer's markers; present: that access found the marker): 1 when path is /tmp/notfile for a queue song whose
+ * file is gone and the marker was taken (removed, "File not found" toasted; stock's idle pass then plays the next song instead of the timer's dialog and stop); 0: stock's
+ * access decides. */
+int so_notfile(const char *path, int present);
+/* Hook 36's local half (rd_auto_change, before stock's mclAutoChange on every idle pass): with the running byte 0 and the player not stopped, takes a /tmp/notfile
+ * there as so_notfile does, before the pass starts the next song. 1 while a run of missing files is over (the pass must not advance: the marker waits for the
+ * timer's dialog and stop) until the player stops or so_started; 0: stock's pass. */
+int so_auto_hold(void);
+/* Hook 16 (rd_start_player, every local track's start): a run of missing files that was over is released (a store, any thread). */
+void so_started(void);
 /* Clean Up Playlist, the check: marks in sel ((count + 7) / 8 bytes, cleared first) the rows of list whose path is under /mnt/mmc/ and whose file is not there. Returns
  * how many; *checked is how many rows had a path on the card (the others are never marked). */
 unsigned so_gone_mark(void *list, unsigned count, unsigned char *sel, unsigned *checked);
@@ -74,7 +88,7 @@ int so_rename_pl(int id, const char *name);
  * no memory, a scan's transaction, a statement that failed: the handle's close rolled ours back) and nothing changed. The list in memory is not changed (the caller reads it again). */
 int so_reorder_rows(int playlist, const int *ids, unsigned n, unsigned from, unsigned to);
 
-/* The Add button: our picker (patch/picker.h) over the page, or where it cannot open the stock one (@0x5280c0: playlist_page with PICKER_ADD | cls). Either adds the selection to the playlist that is tapped and closes
+/* The Add button: our picker (patch/picker.h) over the page, or where it cannot open the stock one (@0x529cc8: playlist_page with PICKER_ADD | cls). Either adds the selection to the playlist that is tapped and closes
  * itself. title_save (0x200 bytes) takes nagvation_title, which the picker may overwrite; *picker is set before the picker opens. 0: nothing marked; 1: the picker is open;
  * -1: the selection could not be made. */
 int so_add(int cls, unsigned count, const unsigned char *sel, unsigned nsel, int valid, char *title_save, int *picker);

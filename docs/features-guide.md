@@ -23,8 +23,7 @@ Open **Extras → Radio** to play internet stations over Wi-Fi. To put it on the
 
 To manage **My Stations**, use its **…** menu:
 
-- **Select** marks stations; **Delete** removes them after asking.
-- **Sort by Name** puts the list in A–Z order.
+- **Edit** lets you drag a station by its handle to reorder, or mark stations and delete them.
 - **Add by URL** takes a stream address (`http://` or `https://`), then a name, on a two-row card.
   Tap a row to go back to it.
 - **Import from Card** adds the playlists in `Radio/` (below).
@@ -154,7 +153,7 @@ Open **Extras → Pod** for a virtual iPod.
 - In **Cover Flow**, turn the wheel to slide through the albums (it follows Cover Flow's sort order
   and **Start At** setting). Tap the centre to flip the album
   over and see its songs; tap a song to play it, or tap MENU to flip back. Press the bottom button
-  on an album to play it from the first song.
+  on an album to play it from the first song (the first one whose file is on the card).
 - Tap MENU to go back. Hold it to return to the Pod's main menu, then tap it to close Pod.
 - Use the bottom button to pause or resume and the side buttons to skip tracks. On the Pod's Now
   Playing screen, hold a side button to rewind or fast-forward; let go to play from there.
@@ -204,7 +203,10 @@ Use a show's **…** menu to change its list:
 | Episode Order | Switch between **Newest First** (default) and **Oldest First**, for both the list and playback queue. Oldest First suits a series. |
 | Filter | Cycle through **All**, **Unplayed** (including partially played episodes) and **Downloaded**. |
 
-Use an episode's **…** menu to mark it played or unplayed. While an episode plays, Now Playing's **…**
+Use an episode's **…** menu to mark it played or unplayed. Touch and hold an episode on a show's page
+(or on the All Episodes page) for the same menu, which starts with **Play** for an episode on the card; touch and hold a **Downloaded** or **Saved**
+row or a **Continue Listening** item for **Play**, **Save Episode**, **Mark as Played**, **Go to Show** and **Remove Download**. Touch and hold a show on the Podcasts page, or a row of the
+Subscriptions list, for **Play Latest** (the newest episode on the card), **Refresh Feed**, **Mark All as Played**, **Pin Show** (the show's tile on Home) and **Unsubscribe**; the page stays where it is. While an episode plays, Now Playing's **…**
 offers Go to Podcasts, Playback Speed, Sleep Timer and A-B Repeat. Now Playing's bottom row becomes
 speed, back 15 seconds, play, forward 30 seconds and queue: tap the speed (**1×**) to step through
 1×, 1.25×, 1.5× and 2× for that show. The hardware keys still change episode. Swipe across the
@@ -256,7 +258,7 @@ Tap the magnifier on the show's page and type. Results update as you type:
 
 - Letters and spaces match anywhere in the title.
 - A number such as 37 matches Ep 37, not 137.
-- Pinyin-initial matching is unavailable in this English-input build.
+- Chinese titles match by pinyin initials.
 
 Tap a result to open it; Back returns to the results. Playing starts the queue from that episode
 in the show's order, not just among search results.
@@ -287,6 +289,7 @@ Split such books into parts or chapters first.
   or **Not started · 12 parts**. With more than 20 books, **See All (N)** opens the full list.
 - Open a book and tap **Play**, **Resume** or **Play Again**. Resume returns to your saved position
   in the part you were listening to; tapping a part plays from it to the end of the book.
+- Touch and hold a book (or the Continue Listening cover) to **Play** or **Resume** it, **Play from Beginning**, **Mark as Finished** or **Mark as Unplayed**, pause or resume its download, or delete a LibriVox book. Touch and hold a part to **Play** it or mark it **Played** or **Unplayed**; a part still to download offers **Download**.
 - **… → Playback Speed** cycles through 1x, 1.25x, 1.5x and 2x. The playing part shows a wave icon.
 - While a part plays, Now Playing's bottom row is speed, back 15 seconds, play, forward 30 seconds
   and queue. Tap the speed (**1×**) to step through the speeds; the book plays its parts in order,
@@ -329,6 +332,15 @@ For technical details, see [Audiobooks](modules/audiobooks.md).
 
 **Search** opens the same library search as the Songs page's Search button. Touch and hold a result
 for its action menu (song, album, playlist or artist). It is hidden from the main menu by default.
+
+## Listening stats
+
+The player keeps a record of the songs you play from the card, in `.m1plus/listens` on the card,
+for listening stats. A song counts by the same rule as scrobbling (half of it or four minutes
+heard), and the record also keeps how long you actually listened. Podcasts, audiobooks, radio and
+Subsonic songs are not included. It is on by default; turn it off in **Settings → Library →
+Listening Stats**. Turning it off stops recording but keeps what is already on the card.
+See [details](modules/listens.md).
 
 ## Scrobbling
 

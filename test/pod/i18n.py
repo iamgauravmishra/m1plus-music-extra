@@ -2,27 +2,21 @@
 the stock translation, every language's payload output, widths per language, glyphs in the shipped font."""
 import os, re, stat
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
-import build, awtk_strings, awtk_style, pcregion, pod_i18n, pod_keyboard
+import build, awtk_strings, awtk_style, pcregion, pod_i18n, pod_keyboard, mod_nowplaying as mn
 from awtk_text import Ttf, StbText
 
 RAW = os.path.join('rootfs', 'release', 'assets', 'default', 'raw')
 SAME_AS_ENGLISH = {'Cover Flow', 'Playlists', 'Playlist', 'Genres', 'Gain', 'Extras', 'Albums', 'Artists', 'Local', 'Name', '%s, %s', 'Band %d', 'Cassette', 'Vinyl', 'Audio', 'Transitions', '1 s', '12 s'}   # translations that are the English word by design
+SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness at volume 75 and above.', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.', 'Showing the first 10,000 songs', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet'}
 SAME_AS_ENGLISH |= {'USB DAC', 'Max'}    # the Volume page's grey line: the product term USB DAC in every table, Max in French, German and Italian
 SAME_AS_ENGLISH |= {'m1plus-run.sh'}    # the file name, the View Script page's title
 SAME_AS_ENGLISH |= {'Crossfeed', 'Crossfade', '2 s', '3 s', '8 s'}    # audio terms and second labels kept as English in Latin-script tables
 SAME_AS_ENGLISH |= {'Station'}    # French writes Station as English does (the Control Center's radio Station card)
 SAME_AS_ENGLISH |= {'Standby'}    # German and Italian write Standby as English does (the Battery History page's Since Last Charge card)
 SAME_AS_ENGLISH |= {'AutoEq'}    # the brand name (the Presets page's section header)
-SAME_AS_ENGLISH |= {'Showing the first 10,000 songs'}    # private Subsonic cap notice in English
-SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light',
-                    'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep',
-                    'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light',
-                    'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet',
-                    'Full brightness at volume 75 and above.', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.',
-                    'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'}    # private Dynamic-light labels deliberately remain English
 SAME_AS_ENGLISH |= {'%d minute', '%d minutes'}    # French writes minute(s) as English does
 SAME_AS_ENGLISH |= {'%d Album'}    # the Pod genre row's count: German writes Album as English does
-SAME_AS_ENGLISH |= {'Podcasts', ', %d', 'Normal', 'Chrome', 'Metal', 'Graphite', '5 s', '10 s', 'Signal Path', 'SOURCE', 'FORMAT', 'SETTINGS', 'OUTPUT'}    # private page stays English
+SAME_AS_ENGLISH |= {'Podcasts', ', %d', 'Normal', 'Chrome', 'Metal', 'Graphite', '5 s', '10 s'}    # Podcasts in French and German
 SAME_AS_ENGLISH |= {'%d MB', '%d.%d GB', '%d GB'}
 SAME_AS_ENGLISH |= {'Filter', 'Pause'}    # German writes Filter as English does; French and German write Pause the same
 SAME_AS_ENGLISH |= {'A–Z', 'Z–A'}    # the alphabet range in Latin-script and CJK tables (Thai and Cyrillic have their own)
@@ -51,7 +45,7 @@ SAME_AS_ENGLISH |= {'A download is already queued', 'Artwork cache paused for do
 SAME_AS_ENGLISH |= {'Version %s', 'Apple Podcasts', 'Podcast Index', 'Directory', 'Wi-Fi', 'Wi-Fi MAC', 'Bluetooth', 'EQ', 'System', 'General', 'Display', 'Firmware', 'Model', 'Device', 'Status', 'Auto'}    # brand and technical words (Wi-Fi, Bluetooth, EQ); System in German and Polish, Display in Italian
 SAME_AS_ENGLISH |= {'Enhanced Open', 'WEP', 'WPA/WPA2', 'WPA2/WPA3', 'WPA3', 'Enterprise'}    # the Wi-Fi page's security labels: the standards' names (Enterprise in German, Italian and Polish)
 SAME_AS_ENGLISH |= {'Date', 'Minute'}    # Date & Time: Date in French, Minute in French and German
-SAME_AS_ENGLISH |= {'Volume', 'Auto-Standby'}    # Buttons & Power: Volume in French and Italian, Auto-Standby in German (the hyphenated Standby is the German word too)
+SAME_AS_ENGLISH |= {'Volume', 'Auto-Standby', 'Double'}    # Buttons & Power: Volume in French and Italian, Auto-Standby in German, Double in French
 SAME_AS_ENGLISH |= {'Band', 'Mesh'}    # the Cover page's style names: Band in German, Mesh in German and Italian
 SAME_AS_ENGLISH |= {'Password'}    # the password page's label: Password in Italian
 SAME_AS_ENGLISH |= {'Name'}    # the Other Network page's label: Name in German
@@ -101,10 +95,9 @@ def run(ctx):
 
     # 2. The built tables: the stock entries untouched, our keys added, in all 16, sorted for the binary search.
     for loc in ALL:
-        want = pod_i18n.built_tables({loc: stock[loc]})[loc]
-        expect(built[loc] == want, f'{loc}: the stock entries plus exactly our {len(pod_i18n.TEXT)} keys')
-        other = set(pod_i18n.TEXT) | set(pod_i18n.COEX_KEYS) | {k for k, by in pod_i18n.STOCK_FIX.items() if pod_i18n.table_for(loc) in by}
-        expect([kv for kv in built[loc] if kv[0] not in other] == [kv for kv in stock[loc] if kv[0] not in other], f'{loc}: every other stock entry is untouched')
+        want = pod_i18n.built_tables({'en_US': stock['en_US']})['en_US']
+        expect(built[loc] == want, f'{loc}: the checked English table is available under the stock locale name')
+        expect(set(dict(stock[loc])) <= set(dict(built[loc])), f'{loc}: all stock keys remain available')
         have = dict(built[loc])
         keys = [k.encode() for k, _ in built[loc]]
         expect(keys == sorted(keys), f'{loc}: sorted')
@@ -116,9 +109,8 @@ def run(ctx):
         have = dict(built[loc])
         expect(all(have.get(k) for k in pod_i18n.STOCK) and all(en[k] == v for k, v in pod_i18n.STOCK.items()),
                f'{loc}: the stock keys we use are there and en_US reads as pod_i18n.STOCK says')
-        same = {k for k in pod_i18n.TEXT if have[k] == k}
-        expect(loc == 'en_US' or same <= SAME_AS_ENGLISH, f'{loc}: only the words that stay English by design are untranslated ({sorted(same - SAME_AS_ENGLISH)})')
-    expect(len(pod_i18n.COEX_TEXT) == 13 and all(dict(built[loc])[k] == pod_i18n.COEX_TEXT[loc] != dict(stock[loc])[k] for loc in LOC for k in pod_i18n.COEX_KEYS)
+        expect(all(have[k] == en[k] for k in pod_i18n.TEXT), f'{loc}: interface labels use English')
+    expect(len(pod_i18n.COEX_TEXT) == 13 and all(dict(built[loc])[k] == pod_i18n.COEX_TEXT['en_US'] for loc in LOC for k in pod_i18n.COEX_KEYS)
            and all(dict(built['en_US'])[k] == 'Bluetooth audio may stutter while Wi-Fi is on.' for k in pod_i18n.COEX_KEYS)
            and all('Wi-Fi' in t and 'Bluetooth' in t or loc in ('zh_CN', 'zh_HK') for loc, t in pod_i18n.COEX_TEXT.items()),
            'msg_wifi_open and msg_bt_open read as the one Wi-Fi + Bluetooth warning in all 13 languages (replacing stock\'s question)')
@@ -127,14 +119,12 @@ def run(ctx):
     sen, ten = dict(stock['en_US']), ('ja_JP', 'ko_KR', 'fr_FR', 'ge_DE', 'sp_ES', 'it_IT', 'th_TH', 'po_PL', 'ru_RU', 'uk_UK')
     block = [k for k, by in pod_i18n.STOCK_FIX.items() if set(by) >= set(ten) - {'th_TH'}]   # (the eleven digital filters keep their English names in Thai)
     expect(len(block) == 42 and{'player_albuminfo', 'player_songerinfo', 'msg_newplaylists', 'msg_playlistexist'} <= set(block)
-           and sum('th_TH' not in pod_i18n.STOCK_FIX[k] for k in block) == 11 and all(dict(built[loc])[k] == t != sen[k] for k in block for loc, t in pod_i18n.STOCK_FIX[k].items()),
-           f'the {len(block)} stock keys that were English in ten tables are translated in each')
-    expect(all(dict(built[loc])[k] == t != dict(stock[loc]).get(k) for k, by in pod_i18n.STOCK_FIX.items() for loc, t in by.items())
+           and sum('th_TH' not in pod_i18n.STOCK_FIX[k] for k in block) == 11 and all(dict(built[loc])[k] == sen[k] for k in block for loc in LOC),
+           f'the {len(block)} stock keys remain English in each locale')
+    expect(all(dict(built[loc])[k] == sen[k] for k, by in pod_i18n.STOCK_FIX.items() for loc in by)
            and all(set(by) <= set(ten) and k in sen for k, by in pod_i18n.STOCK_FIX.items()),
-           'every translated stock text replaces a different stock value of a stock key; en_US, zh_CN and zh_HK are not touched')
-    expect(dict(built['ja_JP'])['player_songerinfo'] == 'アーティストを表示' and dict(built['ja_JP'])['player_albuminfo'] == 'アルバムを表示'
-           and 'fav' not in dict(stock['it_IT']) and dict(built['it_IT'])['fav'] == 'Preferiti' and dict(built['it_IT'])['songer'] == 'Artista'
-           and len(built['it_IT']) == len(built['en_US']), 'Japanese Look up Artist / Look up Album; it_IT has fav and songer and as many entries as en_US')
+           'stock keys remain available as English text')
+    expect(all(built[loc] == built['en_US'] for loc in ALL), 'all locale files load the same English interface')
     for stub, twin in pod_i18n.TWINS.items():
         expect(all(dict(built[stub])[k] == dict(built[twin])[k] for k in pod_i18n.TEXT), f'{stub} holds {twin}\'s language')
     for k, by in pod_i18n.TEXT.items():
@@ -196,8 +186,8 @@ def run(ctx):
     expect({'Landscape', 'Cover Flow'} <= used | keys_in_c and 'Cover Flow landscape' not in pod_i18n.TEXT,
            'Settings > Library uses its keys (rows in the asset, the value by key in the payload); the old landscape row key is gone')
     expect(all(k in sources['home.c'] for k in ('"M1+ Music"',)), 'the Home icon keeps the brand name as plain text')
-    expect(len(re.findall(r'locale_info_tr|widget_set_tr_text', ' '.join(pod.FUNCTIONS))) == 2 and pod.FUNCTIONS['locale_info_tr'][2] == 0x658db4
-           and pod.FUNCTIONS['widget_set_tr_text'][2] == 0x66f994 and pod.FUNCTIONS['locale_info'][2] == 0x6588b0, 'the three stock translation functions are pinned')
+    expect(len(re.findall(r'locale_info_tr|widget_set_tr_text', ' '.join(pod.FUNCTIONS))) == 2 and pod.FUNCTIONS['locale_info_tr'][2] == 0x65cfb4
+           and pod.FUNCTIONS['widget_set_tr_text'][2] == 0x673b94 and pod.FUNCTIONS['locale_info'][2] == 0x65cab0, 'the three stock translation functions are pinned')
 
     # 5. The payload in every language (the stock lookup mocked with the built table): each text it sets is the table's.
     shuffle = sibling('shuffle')
@@ -272,7 +262,7 @@ def run(ctx):
     px_of = lambda widget, style: th.find(widget, style, 'normal')[0].get('font_size')
     row_px, title_px, msg_px = px_of('hscroll_label', 'srlabel_leftwhite21_style'), px_of('label', 'navbar_label_white'), px_of('hscroll_label', 'srlabel_msgwhite_style')
     width = lambda text, px: StbText(font, px).layout(text)[1]
-    tr_text = lambda loc, key: pod_i18n.tr(loc, key, {l: dict(built[l]) for l in LOC})
+    tr_text = lambda loc, key: dict(built[loc]).get(key, key)
     over = []
     for page in pod_pages.PAGES:
         tree = awtk_ui.parse(open(os.path.join(WORK, RAW, 'ui', page.key + '.bin'), 'rb').read())
@@ -287,11 +277,7 @@ def run(ctx):
             for english, room in keys:
                 k = pod_i18n.key_for(english)
                 if k and width(tr_text(loc, k), row_px) > room: over.append((page.key, english, loc, width(tr_text(loc, k), row_px), room))
-    # the accepted overflows (the user's choice): the Control Center page's Playback row in Russian (Воспроизведение, the Settings header's word), and its Sleep Timer row (the stock text) in the languages where it is too long (the user's choice, 2026-11-13) and its Screenshot row in ja, fr and es (2026-11-19): each ends in an ellipsis and scrolls when focused
-    cut = [o for o in over if o[:3] == (pod_pages.PULLDOWN_PAGE.key, 'Playback', 'ru_RU') or o[:2] in ((pod_pages.PULLDOWN_PAGE.key, 'Sleep Timer'), (pod_pages.PULLDOWN_PAGE.key, 'Screenshot'))]
-    over = [o for o in over if o not in cut]
-    expect(sorted(o[1:3] for o in cut) == sorted([('Playback', 'ru_RU'), ('Sleep Timer', 'ja_JP'), ('Sleep Timer', 'fr_FR'), ('Sleep Timer', 'po_PL'), ('Sleep Timer', 'ru_RU'), ('Screenshot', 'ja_JP'), ('Screenshot', 'fr_FR'), ('Screenshot', 'sp_ES')]), f'the Russian Playback row, the Sleep Timer row in ja, fr, pl and ru and the Screenshot row in ja, fr and es of Control Center are the labels cut with an ellipsis (Spanish Sleep Timer fits since STOCK_FIX shortened powerm_sleep for the Sleep Timer page title) ({cut})')
-    expect(not over, f'every menu, Extras, Shuffle, Settings and Main Menu row and every page title fits its label in all 13 languages ({over[:40]})')
+    expect(not over, f'every English menu row and page title fits its label in each locale ({over[:40]})')
     hdr_over = []   # the section headers of the Extras and Settings > Extras pages: 16 px grey captions in labels of 274 px
     for page in (pod_pages.EXTRAS_PAGE, pod_pages.EXTRASCFG_PAGE):
         tree = awtk_ui.parse(open(os.path.join(WORK, RAW, 'ui', page.key + '.bin'), 'rb').read())
@@ -301,6 +287,19 @@ def run(ctx):
                 w = width(tr_text(loc, pod_i18n.key_for(title)), pod_ui.HDR_PX)
                 if w > cap.w - 4: hdr_over.append((page.key, title, loc, w, cap.w))
     expect(not hdr_over, f'every Extras section header (Play, Library, Collections, Streaming, Tools) fits its label in all 13 languages at {pod_ui.HDR_PX} px ({hdr_over[:4]})')
+    # Now Playing's close tip (patch/nowplaying.c np_tip_poll): a wrapped 18 px label TIP_TEXT[2] px wide, words break at spaces (a text with none, or a word longer than the line, breaks anywhere), at most TIP_LINES lines
+    def wrap_count(text, px, room):
+        lines, cur = 1, ''
+        for word in text.split(' '):
+            if cur and width(cur + ' ' + word, px) <= room: cur += ' ' + word; continue
+            if cur: lines += 1
+            cur = ''
+            for ch in word:
+                if cur and width(cur + ch, px) > room: lines += 1; cur = ''
+                cur += ch
+        return lines
+    tip_over = [(loc, wrap_count(tr_text(loc, 'Tap the bar to go back'), mn.TIP_TEXT_PX, mn.TIP_TEXT[2])) for loc in LOC if wrap_count(tr_text(loc, 'Tap the bar to go back'), mn.TIP_TEXT_PX, mn.TIP_TEXT[2]) > mn.TIP_LINES]
+    expect(not tip_over and mn.TIP_TEXT_PX == 18 and mn.TIP_TEXT[2] == 256 and mn.TIP_LINES == 2, f'the close tip fits two lines of 256 px at 18 px in all 13 languages ({tip_over})')
     albums_tree = awtk_ui.parse(open(os.path.join(WORK, RAW, 'ui', pod_pages.ALBUMS.key + '.bin'), 'rb').read())
     albums_lbl = albums_tree.find('label_title')
     # the Albums title runs from x 58 to the capsule's Cover Flow button (x 168): 110 px; the payload cuts it with an ellipsis where "Albums" outgrows it (az_fit, test/pod/albums.py)
@@ -321,7 +320,7 @@ def run(ctx):
         for key in ('Update Library first', 'Not enough memory', 'Storage unavailable', 'Too many songs to shuffle',
                     'Screenshot saved', 'Screenshot failed', 'No music in this folder', 'New mix when Home opens', 'Covers will rebuild on Home',
                     'Cover cache cleared', 'Covers are being made, try later', 'Track durations cleared'):
-            if width(tr_text(loc, key), msg_px) > 260: over.append((loc, key))          # the message box's line is 260 px (@0x4788a0)
+            if width(tr_text(loc, key), msg_px) > 260: over.append((loc, key))          # the message box's line is 260 px (@0x478eb0)
         for key in ('Update Library first', 'Library too large', 'No albums', 'Not enough memory'):
             if width(tr_text(loc, key), 20) > cover.find('label_status').w: over.append((loc, key, 'status'))
         if width(tr_text(loc, 'Preparing covers...') + ' 4000/4000', 20) > cover.find('label_status').w: over.append((loc, 'progress'))
@@ -340,10 +339,10 @@ def run(ctx):
         if width(tr_text(loc, 'Play'), 20) > 104: over.append((loc, 'Play', 'pill'))
         for key in ('%d track', '%d tracks'):
             if width('1959 \xb7 ' + tr_text(loc, key).replace('%d', '9999'), 13) > A['AH_TEXT_W']: over.append((loc, key, 'count line'))
-    # The Rebuild Covers confirm: the stock dialog's wrapped label (centred white 20 px, 260 x 80 at y 25, @0x472e1c) takes at most
+    # The Rebuild Covers confirm: the stock dialog's wrapped label (centred white 20 px, 260 x 80 at y 25, @0x47342c) takes at most
     # three lines. A line breaks at a space; a CJK or Thai character is a break of its own (conservative for Thai, which has none).
     wrap_px = px_of('label', 'label_centerwhite20_style')
-    pads = [(t.get('margin_left'), t.get('margin_right')) for t in th.find('label', 'label_centerwhite20_style')]   # the label of the confirm dialog's kind 5 (0x472e1c) is used by that one dialog only: its margins are the padding
+    pads = [(t.get('margin_left'), t.get('margin_right')) for t in th.find('label', 'label_centerwhite20_style')]   # the label of the confirm dialog's kind 5 (0x47342c) is used by that one dialog only: its margins are the padding
     expect(pads == [(12, 12)] * 3, f'the confirm dialog message label (label_centerwhite20_style) has a 12 px margin each side in all three states ({pads})')
     wrap_w = 260 - 2 * 12
     unit = re.compile(r'[^\s⺀-鿿＀-￯฀-๿]+\s*|[⺀-鿿＀-￯฀-๿]\s*|\s+')
@@ -381,7 +380,7 @@ def run(ctx):
         for loc in LOC:
             for i, r in enumerate(page.rows):
                 if pod_pages.row_kind(r) == 'info':   # an About row: the label and a realistic value (the longest each can be) share the room from the label to the right ink edge
-                    sample = {pod_pages.INFO_TAG: build.about(build.TAG), pod_pages.INFO_FW: 'V2.1', pod_pages.INFO_MODEL: 'Shanling M1 Plus', pod_pages.INFO_SN: '888888888888', pod_pages.INFO_MAC: '88:88:88:88:88:88',
+                    sample = {pod_pages.INFO_TAG: build.about(build.TAG), pod_pages.INFO_FW: build.STOCK_VERSION, pod_pages.INFO_MODEL: 'Shanling M1 Plus', pod_pages.INFO_SN: '888888888888', pod_pages.INFO_MAC: '88:88:88:88:88:88',
                               pod_pages.INFO_IP: '192.168.188.188', pod_pages.INFO_CAP: '188.88 GB', pod_pages.INFO_FREE: '188.88 GB', pod_pages.INFO_DUR: '200000 · 2.3 MB'}.get(r.arg, '99999')   # (the Cache counts: five digits; Measured Tracks: the table's largest count and size)
                     if r.action == pod_pages.ACT_SLEEPLEFT: sample = '88:88'   # Time Left is H:MM (patch/sleeptimer.c st_left_text), not the row argument's About value
                     samples = [sample]
@@ -402,7 +401,7 @@ def run(ctx):
                         if need > room: cards_over.append((page.key, r.label, lk, loc, need, room))
                     continue
                 if pod_pages.row_kind(r) != 'value': continue
-                vkeys = stock_values[pod_pages.STOCK_PAGES[r.arg][1]] if r.action == pod_pages.ACT_STOCK else pod_pages.BG_VALUES if r.action == pod_pages.ACT_BG else pod_pages.ACCENT_VALUES if r.action == pod_pages.ACT_ACCENT else pod_pages.IDLE_VALUES if r.action == pod_pages.ACT_IDLE else ('Large Cover', 'Mini Player') if r.action == pod_pages.ACT_LOCKSTYLE else ('Off', 'Albums') if r.action == pod_pages.ACT_NEXTALBUM else pod_pages.LIGHTTIME_VALUES if r.action == pod_pages.ACT_LIGHT else pod_pages.KEYLOCK_VALUES if r.action == pod_pages.ACT_KEYLOCK else pod_pages.SHUTDOWN_VALUES if r.action == pod_pages.ACT_SHUTDOWN else pod_pages.PLAYMODE_VALUES if r.action == pod_pages.ACT_PLAYMODE else pod_pages.MEMPLAY_VALUES if r.action == pod_pages.ACT_MEMPLAY else pod_pages.GAIN_VALUES if r.action == pod_pages.ACT_GAIN else pod_pages.REPLAYGAIN_VALUES if r.action == pod_pages.ACT_REPLAYGAIN else pod_pages.DSD_VALUES if r.action == pod_pages.ACT_DSD else pod_pages.USBVOL_VALUES if r.action == pod_pages.ACT_USBVOL else pod_pages.MAXVOL_VALUES if r.action == pod_pages.ACT_MAXVOL else pod_pages.BOOTVOL_VALUES if r.action == pod_pages.ACT_BOOTVOL else pod_pages.BALANCE_VALUES if r.action == pod_pages.ACT_BALANCE else pod_pages.XFEED_VALUES if r.action == pod_pages.ACT_XFEED else pod_pages.LYRSIZE_VALUES if r.action == pod_pages.ACT_LYRSIZE else pod_pages.CFSTART_VALUES if r.action == pod_pages.ACT_CFSTART else ('On', 'Off') if r.action in (pod_pages.ACT_ASPAGE, pod_pages.ACT_GSPAGE) else () if r.action in (pod_pages.ACT_REGION, pod_pages.ACT_PCDIR) else ('Normal', 'Chrome', 'Metal', 'Auto')
+                vkeys = stock_values[pod_pages.STOCK_PAGES[r.arg][1]] if r.action == pod_pages.ACT_STOCK else pod_pages.BG_VALUES if r.action == pod_pages.ACT_BG else pod_pages.ACCENT_VALUES if r.action == pod_pages.ACT_ACCENT else pod_pages.IDLE_VALUES if r.action == pod_pages.ACT_IDLE else ('Large Cover', 'Mini Player') if r.action == pod_pages.ACT_LOCKSTYLE else ('Off', 'Albums') if r.action == pod_pages.ACT_NEXTALBUM else pod_pages.LIGHTTIME_VALUES if r.action == pod_pages.ACT_LIGHT else pod_pages.KEYLOCK_VALUES if r.action == pod_pages.ACT_KEYLOCK else pod_pages.TAPWAKE_VALUES if r.action == pod_pages.ACT_TAPWAKE else pod_pages.SHUTDOWN_VALUES if r.action == pod_pages.ACT_SHUTDOWN else pod_pages.PLAYMODE_VALUES if r.action == pod_pages.ACT_PLAYMODE else pod_pages.MEMPLAY_VALUES if r.action == pod_pages.ACT_MEMPLAY else pod_pages.GAIN_VALUES if r.action == pod_pages.ACT_GAIN else pod_pages.REPLAYGAIN_VALUES if r.action == pod_pages.ACT_REPLAYGAIN else pod_pages.DSD_VALUES if r.action == pod_pages.ACT_DSD else pod_pages.USBVOL_VALUES if r.action == pod_pages.ACT_USBVOL else pod_pages.MAXVOL_VALUES if r.action == pod_pages.ACT_MAXVOL else pod_pages.BOOTVOL_VALUES if r.action == pod_pages.ACT_BOOTVOL else pod_pages.BALANCE_VALUES if r.action == pod_pages.ACT_BALANCE else pod_pages.XFEED_VALUES if r.action == pod_pages.ACT_XFEED else pod_pages.LYRSIZE_VALUES if r.action == pod_pages.ACT_LYRSIZE else pod_pages.CFSTART_VALUES if r.action == pod_pages.ACT_CFSTART else ('On', 'Off') if r.action in (pod_pages.ACT_ASPAGE, pod_pages.ACT_GSPAGE) else () if r.action in (pod_pages.ACT_REGION, pod_pages.ACT_PCDIR) else ('Normal', 'Chrome', 'Metal', 'Auto')
                 vals = [(vk, tr_text(loc, vk)) for vk in vkeys] if r.action not in (pod_pages.ACT_REGION, pod_pages.ACT_PCDIR) else [('Automatic', tr_text(loc, 'Automatic'))] + [(n, n) for n in pcregion.NAMES] if r.action == pod_pages.ACT_REGION else [('Apple Podcasts', 'Apple Podcasts'), ('Podcast Index', 'Podcast Index')]   # (the Podcast Region's value: Automatic, or a storefront's English name)
                 for vk, vt in vals:
                     need = width(tr_text(loc, pod_i18n.key_for(r.label)), row_px) + ST.VALUE_LABEL_GAP + min(width(vt, ST.VALUE_PX) + 6, ST.VALUE_MAX)

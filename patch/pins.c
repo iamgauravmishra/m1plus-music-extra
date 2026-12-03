@@ -7,17 +7,19 @@
  *
  * The file .m1plus/home-pins on the card (PINS_FILE; no card: no pins, nothing written; tools/pod_pins_home.py is the model the tests compare with), strictly validated when read (anything else shows no pins and is never written over: pn_load, pn.good):
  *     M1P1\n
- *     <a|p|s|r>\t<key 8 hex>\t<cover key 8 hex> x 4\t<name>\t<path>\n      (one line per pin, in the user's order)
+ *     <a|p|s|r|f|c>\t<key 8 hex>\t<cover key 8 hex> x 4\t<name>\t<path>\n      (one line per pin, in the user's order)
  * An album's key is its title's identity as Recently Played has it (the stock list groups albums by title alone), its first cover key the Cover Flow cache key of the album row and its
  * path a track of the album. A playlist's key is its stock id, its cover keys the (up to four) albums of the mosaic the Playlists page makes, found when it was pinned (so Home runs
- * no query to draw them), its path empty.
+ * no query to draw them), its path empty. A folder's key is the FNV-1a of its path (as a song's, no CUE part), its name the folder's own, its path the folder's, under PIN_PATH, no trailing slash, three components or more
+ * (a storage cannot be pinned); its cover keys are those of up to four albums of the library's tracks under it (a playlist's mosaic; none: the folder placeholder), found when it was pinned.
+ * A podcast show's key is pc_hash of its folder name (its ring key), its name the show's title, its path the folder name, its cover keys all zero (the tile is the show's own picture).
  *
  * The API (patch/pins.h) reads the file fresh, changes it and writes it back; it needs no menu. The section:
  *   start    looks the widgets up, registers the window events and the section's paint and pointer events, arms a one-shot PIN_FIRST_MS later (the menu's first paint decodes
  *            nothing) and, when something is pinned, sizes and shows the section (menu_pins in patch/menu.c: visible and sensitive together, the rows move down).
  *            Any widget missing, any registration or the timer failing: nothing is shown or moved, the menu is as it was.
  *   tiles    the grid's (patch/grid.c with PIN_COVER and PIN_R): an album's cover is its cache file box-reduced, a playlist's the mosaic of its keys (one source a tick), else the
- *            shared placeholder disc; ONE cover (or mosaic quarter) per PIN_TICK_MS tick on the page's timer, paint never decodes.
+ *            shared placeholder; ONE cover (or mosaic quarter) per PIN_TICK_MS tick on the page's timer, paint never decodes.
  *   refresh  EVT_WINDOW_TO_FG reads the file again and redoes only the tiles whose pin changed.
  *   check    once, from the menu's to-foreground at least PIN_CHECK_MS after the menu opened (the stock album list is loaded: never at boot, in a tick or in paint): an album pin
  *            takes its row's new cover key. No pin is ever dropped for a missing item (a library mid-scan lists fewer): a tap on one says "Not found" / "Can't play"; only Unpin removes.
@@ -45,6 +47,8 @@
 #include "artists.h"
 #include "albums.h"
 #include "coverflow.h"
+#include "folders.h"
+#include "podcasts.h"
 #include "pins.h"
 #include "plmeta.h"
 #include "scroll.h"
@@ -58,7 +62,7 @@
 #endif
 
 typedef struct {
-    char kind; /* a album, p playlist, s song, r artist */
+    char kind; /* a album, p playlist, s song, r artist, f folder, c podcast show */
     unsigned key; /* an album's identity (pn_album_id), a playlist's stock id (from 0); else never 0 */
     unsigned ck[4]; /* cover keys: an album's row key then zeros; a playlist's distinct album keys, then zeros */
     char name[PIN_STR],
@@ -133,13 +137,26 @@ static int pn_field(const char **pp, const char *stop, char end, char *out, unsi
     return (int)n;
 }
 
+/* A kind whose tile is a mosaic of up to four cover keys (none allowed): a playlist, a folder. */
+static int pn_mosaic(char kind) { return kind == 'p' || kind == 'f'; }
+
+/* A podcast show's folder name as the file holds it: not empty, under PC_FILE bytes, no slash (a name inside the Podcasts folder), not a dot name. */
+static int pn_show_dir_ok(const char *dir) {
+    unsigned i;
+    if (!dir || !dir[0] || dir[0] == '.') return 0;
+    for (i = 0; dir[i]; ++i)
+        if (dir[i] == '/' || pn_bad((unsigned char)dir[i])) return 0;
+    return i < PC_FILE;
+}
+
 /* One line at *pp into e; 1 when it is a valid pin. */
 static int pn_line(const char **pp, const char *stop, pin_t *e) {
     const char *p = *pp;
     int ok = 1, k, nz = 0;
     if (stop - p < PN_HEAD + 2) return 0;
     e->kind = p[0];
-    if ((e->kind != 'a' && e->kind != 'p' && e->kind != 's' && e->kind != 'r') || p[1] != '\t' || p[10] != '\t')
+    if ((e->kind != 'a' && e->kind != 'p' && e->kind != 's' && e->kind != 'r' && e->kind != 'f' && e->kind != 'c') ||
+        p[1] != '\t' || p[10] != '\t')
         return 0;
     e->key = pn_hex8(p + 2, &ok);
     for (k = 0; k < 4; ++k) {
@@ -148,8 +165,12 @@ static int pn_line(const char **pp, const char *stop, pin_t *e) {
         if (e->ck[k]) ++nz;
     }
     if (!ok || (!e->key && e->kind != 'p')) return 0; /* (stock playlist ids start at 0) */
-    if (e->kind != 'p' && (!e->ck[0] || nz != 1)) return 0; /* an album's, a song's and an artist's one cover key */
-    if (e->kind == 'p') { /* the non-zero keys first, then zeros, no key twice */
+    if (e->kind == 'c') {
+        if (e->ck[1] || e->ck[2] || e->ck[3])
+            return 0; /* a show's cover is its own picture: no cover key; ck[0] is the feed's hash (0 = no feed) */
+    } else if (!pn_mosaic(e->kind) && (!e->ck[0] || nz != 1))
+        return 0; /* an album's, a song's and an artist's one cover key */
+    if (pn_mosaic(e->kind)) { /* the non-zero keys first, then zeros, no key twice */
         for (k = 0; k < 4; ++k)
             if ((k < nz) != (e->ck[k] != 0)) return 0;
         for (k = 1; k < nz; ++k)
@@ -160,6 +181,8 @@ static int pn_line(const char **pp, const char *stop, pin_t *e) {
     if (pn_field(&p, stop, '\n', e->path, PIN_PATH) < 0) return 0;
     e->start = 0;
     if (e->kind == 'p' && *e->path) return 0;
+    if (e->kind == 'f' && !pins_folder_ok(e->path)) return 0;
+    if (e->kind == 'c' && !pn_show_dir_ok(e->path)) return 0;
     if (e->kind == 'r' && *e->path && ((e->path[0] != '0' && e->path[0] != '1') || e->path[1]))
         return 0; /* the scope, or an old line's none */
     if (e->kind == 's') { /* "/path", or "<CUE start>@/path" (a CUE track: no leading zero, 1 to 9 digits) */
@@ -544,6 +567,145 @@ int pins_unpin_artist(const char *name) {
     return pn_artist_id(name) && pn_unpin('r', pn_artist_id(name), (const char *)0, 1);
 }
 
+/* A folder's path as the file holds it: absolute, no control byte (the line's tab and newline), no empty component, no trailing slash, under PIN_PATH bytes, at least three components (a storage, "/mnt/mmc", is not a folder to pin). */
+int pins_folder_ok(const char *path) {
+    unsigned i, n, comps = 0;
+    if (!path || path[0] != '/') return 0;
+    for (i = 0; path[i]; ++i) {
+        if (pn_bad((unsigned char)path[i]) || (path[i] == '/' && path[i + 1] == '/')) return 0;
+        if (path[i] != '/' && path[i - 1] == '/')
+            ++comps; /* (a component starts after a slash; the first byte is one, so i is 1 or more here) */
+    }
+    n = i;
+    return n < PIN_PATH && path[n - 1] != '/' && comps >= 3;
+}
+
+/* The folder's cover keys: the distinct keys of the first (up to) four albums of the library's tracks under it that have a cover file, into key[4] (zeros after), and how many. ONE targeted query as the Folders page's covers make
+ * it (the album list's statement over the folder's range of paths, `fileurl>='<path>/' and fileurl<'<path>0'`, the quotes doubled), the album rows in the list's order, then grid_mosaic_keys as the Playlists page's mosaic has them;
+ * *pdeq_showlist is untouched. A failed query or no cover: 0, the placeholder. */
+static unsigned pn_folder_keys(const char *path, unsigned *key) {
+    static const char head[] = STOCK_ALBUM_HEAD " where fileurl>='", mid[] = "/' and fileurl<'",
+                      tail[] = "0'" STOCK_ALBUM_GROUP;
+    char sql[sizeof head + sizeof mid + sizeof tail + 4 * PIN_PATH], *o = sql;
+    const char *p;
+    void *dq = (void *)0;
+    unsigned nk = 0;
+    memset(key, 0, 4 * sizeof *key);
+    memcpy(o, head, sizeof head - 1), o += sizeof head - 1;
+    for (p = path; *p; ++p) {
+        if (*p == '\'') *o++ = '\'';
+        *o++ = *p;
+    }
+    memcpy(o, mid, sizeof mid - 1), o += sizeof mid - 1;
+    for (p = path; *p; ++p) {
+        if (*p == '\'') *o++ = '\'';
+        *o++ = *p;
+    }
+    memcpy(o, tail, sizeof tail);
+    if (toolsQueryDbTable(STOCK_DB_PATH, sql, STOCK_ALBUM_ROW, 0) >= 0) dq = *(void **)PDEQ_TOOLS_TMP;
+    if (dq) {
+        if (deque_size(dq)) nk = (unsigned)grid_mosaic_keys(dq, (void *)0, key, (int *)0);
+        deque_clear(dq);
+    }
+    return nk;
+}
+
+/* A folder's identity: FNV-1a of its path, case as written (a song's, with no CUE part). */
+static unsigned pn_folder_id(const char *path) { return pn_song_id(path, 0); }
+
+int pins_pin_folder(const char *path) {
+    pin_t e;
+    const char *base, *p;
+    if (!pins_folder_ok(path)) return PINS_FAIL;
+    memset(&e, 0, sizeof e);
+    e.kind = 'f';
+    e.key = pn_folder_id(path);
+    for (base = p = path; *p; ++p)
+        if (*p == '/') base = p + 1; /* the folder's own name: the last component */
+    pn_copy(e.name, sizeof e.name, base);
+    pn_copy(e.path, sizeof e.path, path);
+    if (!*e.name) return PINS_FAIL;
+    if (pn_load() >= 0 && pn_at('f', e.key) < 0 && pn.n < PIN_MAX) /* (a pin that is there, or no room: no query) */
+        pn_folder_keys(e.path, e.ck);
+    return pn_pin(&e);
+}
+
+int pins_has_folder(const char *path) {
+    if (!pins_folder_ok(path)) return 0;
+    pn_load();
+    return pn_at('f', pn_folder_id(path)) >= 0;
+}
+
+int pins_unpin_folder(const char *path) {
+    return pins_folder_ok(path) && pn_unpin('f', pn_folder_id(path), (const char *)0, 1);
+}
+
+const char *pins_label_folder(const char *path) { return pins_has_folder(path) ? "Unpin Folder" : "Pin Folder"; }
+
+int pins_pin_show(const char *dir, const char *title, const char *feed) {
+    pin_t e;
+    if (!pn_show_dir_ok(dir)) return PINS_FAIL;
+    memset(&e, 0, sizeof e);
+    e.kind = 'c';
+    e.key = pc_hash(dir);
+    e.ck[0] = feed && *feed ? pc_hash(feed) : 0; /* the show's identity across the folder's first rename */
+    pn_copy(e.name, sizeof e.name, title && *title ? title : dir);
+    pn_copy(e.path, sizeof e.path, dir);
+    if (!*e.name) return PINS_FAIL;
+    return pn_pin(&e);
+}
+
+/* A show pin whose folder is gone (an import's temporary name, renamed by the first refresh) follows its feed: the folder with the same feed hash that no pin holds takes the pin's key, path and name, one write for all. A failed write puts the
+ * list back and stays quiet (the card still holds the stale pins: the next call tries again). Returns the pins changed. UI thread only. */
+int pins_heal_shows(void) {
+    pin_t old[PIN_MAX];
+    pc_show_t *probe, *all;
+    unsigned i, stale = 0, changed = 0, on;
+    int n, k;
+    if (pn_load() < 0) return 0;
+    probe = (pc_show_t *)calloc(1, sizeof *probe);
+    if (!probe) return 0;
+    for (i = 0; i < pn.n; ++i) /* bit i: pin i's own folder is gone (only those move) */
+        if (pn.ent[i].kind == 'c' && pn.ent[i].ck[0] && !pc_show_find(pn.ent[i].key, probe)) stale |= 1u << i;
+    free(probe);
+    if (!stale) return 0;
+    all = (pc_show_t *)calloc(PC_MAX_SHOWS, sizeof *all);
+    if (!all) return 0;
+    n = pc_scan_shows(all, PC_MAX_SHOWS);
+    memcpy(old, pn.ent, sizeof old);
+    on = pn.n;
+    for (i = 0; i < pn.n; ++i) {
+        pin_t *e = &pn.ent[i];
+        if (!(stale & 1u << i) || pn_at('c', e->key) != (int)i) continue;
+        for (k = 0; k < n; ++k)
+            if (all[k].feed[0] && pc_hash(all[k].feed) == e->ck[0] && all[k].hash != e->key &&
+                pn_at('c', all[k].hash) < 0) {
+                if (pc_hash(all[k].dir) != all[k].hash || !pn_show_dir_ok(all[k].dir)) continue;
+                e->key = all[k].hash;
+                pn_copy(e->path, sizeof e->path, all[k].dir);
+                pn_copy(e->name, sizeof e->name, all[k].title[0] ? all[k].title : all[k].dir);
+                ++changed;
+                break;
+            }
+    }
+    free(all);
+    if (!changed) return 0;
+    if (pn_save() == 0) return (int)changed;
+    memcpy(pn.ent, old, sizeof old);
+    pn.n = on;
+    return 0;
+}
+
+int pins_has_show(const char *dir) {
+    if (!pn_show_dir_ok(dir)) return 0;
+    pn_load();
+    return pn_at('c', pc_hash(dir)) >= 0;
+}
+
+int pins_unpin_show(const char *dir) { return pn_show_dir_ok(dir) && pn_unpin('c', pc_hash(dir), (const char *)0, 1); }
+
+const char *pins_label_show(const char *dir) { return pins_has_show(dir) ? "Unpin Show" : "Pin Show"; }
+
 /* ---------------------------------------------------------------------------
  * Tiles (the grid's, patch/grid.c: tile i shows entry i)
  */
@@ -562,14 +724,15 @@ static unsigned pn_cover(const pin_t *e, plc_t *c) {
 static void pn_set(grid_tile_t *t, const pin_t *e) {
     unsigned nk = 0;
     plc_t c;
-    grid_set(t, e->name, "", e->kind != 'p' ? e->ck[0] : 0);
-    if (e->kind != 'p') return;
+    grid_set(t, e->name, "", pn_mosaic(e->kind) || e->kind == 'c' ? 0 : e->ck[0]);
+    if (!pn_mosaic(e->kind)) return;
     while (nk < 4 && e->ck[nk]) ++nk;
     t->nq = nk > 1 && !pn.tmp ? 1 : (int)nk;
     t->qi = 0;
     memcpy(t->qkey, e->ck, sizeof t->qkey);
     t->cov = pn_cover(e, &c);
-    if (!nk && !t->cov) t->art = 2; /* no album with a cover: the placeholder */
+    if (!nk && !t->cov && e->kind == 'p')
+        t->art = 2; /* no album with a cover: the placeholder (a folder's own, pn_make) */
 }
 
 /* The tiles for the pins. A tile whose pin (and cover keys) moved to another place keeps its cover and takes the pin's name again; the others are made again; a tile whose cover was only the placeholder
@@ -610,7 +773,9 @@ static void pn_tiles(void) {
                         grid_free_art(&pn.g.tiles[i]);
                         pn.g.tiles[i].art = 0, pn.tph[i] = 0;
                     }
-                } else if (old[j].art == 2 && e->kind != 'p' && cc_url(url, e->ck[0]))
+                } else if (e->kind == 'c') {
+                    if (old[j].art == 2) pn.g.tiles[i].art = 0; /* the show may have a picture now */
+                } else if (old[j].art == 2 && !pn_mosaic(e->kind) && cc_url(url, e->ck[0]))
                     pn.g.tiles[i].art = 0; /* the cover exists now */
                 break;
             }
@@ -655,7 +820,21 @@ static void pn_artist_art(unsigned i) {
     t->bmp = b, t->art = 1, pn.tph[i] = 1;
 }
 
-/* The next step of tile i's cover: an album's cache file box-reduced to the tile's size, a playlist's one mosaic source; else the placeholder disc. */
+/* The picture of the show folder `dir` (the Podcasts page's choice, pc_show_cover over a path inside it) as a file:// url, NULL when there is none or it is too big to decode. */
+static const char *pn_show_url(const char *dir, char *url, unsigned size) {
+    char path[PC_FILE + 20 + PC_FILE + 4];
+    unsigned n;
+    if (!pc_root(path)) return (const char *)0;
+    n = (unsigned)strlen(path);
+    if (n + 1 + strlen(dir) + 2 >= sizeof path) return (const char *)0;
+    path[n++] = '/';
+    memcpy(path + n, dir, strlen(dir) + 1);
+    n += (unsigned)strlen(dir);
+    memcpy(path + n, "/x", 3);
+    return pc_show_cover(path, url, size);
+}
+
+/* The next step of tile i's cover: an album's cache file box-reduced to the tile's size, a playlist's one mosaic source, a show's picture file; else the placeholder. */
 static void pn_make(unsigned i) {
     grid_tile_t *t = &pn.g.tiles[i];
     plc_t pc;
@@ -663,9 +842,20 @@ static void pn_make(unsigned i) {
         grid_plc(&pn.g, t, &pc);
     else if (pn.tkind[i] == 'p')
         grid_mosaic(&pn.g, t, pn.tmp);
-    else if (pn.tkind[i] == 'r')
+    else if (
+        pn.tkind[i] ==
+        'f') { /* the mosaic of its albums; no cover (or none that decodes): the folder placeholder, the tile's own bitmap */
+        if (pn.tck[i][0]) grid_mosaic(&pn.g, t, pn.tmp);
+        if (t->art != 1 && !t->bmp) grid_art_res(&pn.g, t, GRID_FOLDER);
+    } else if (pn.tkind[i] == 'r')
         pn_artist_art(i);
-    else
+    else if (
+        pn.tkind[i] ==
+        'c') { /* the show's own picture (decoded now, one a tick); none, or one that does not decode: the shared placeholder */
+        char url[PC_FILE * 2 + 60];
+        pin_t e;
+        grid_art_url(&pn.g, t, pn_pin_of((int)i, &e) ? pn_show_url(e.path, url, sizeof url) : (const char *)0);
+    } else
         grid_art(&pn.g, t);
     if (t->art != 1 && !pn.g.placeholder)
         grid_placeholder(
@@ -1012,6 +1202,36 @@ static void pn_play_artist(const pin_t *e, int how) {
     if (r < 0) pod_toast(TR("Can't play"));
 }
 
+/* The Folders page at the folder, as a tap on the tile (patch/folders.c folders_open_pin). A folder that is not there: "Not found", the pin stays. */
+static void pn_open_folder(const pin_t *e) {
+    if (folders_open_pin(e->path) < 0) pod_toast(TR("Not found"));
+}
+
+/* The Podcasts page at the show's page, as a tap on the tile (patch/podcasts.c podcasts_open_show). A show that is not on the card: "Not found", the pin stays. */
+static void pn_open_show(const pin_t *e) {
+    if (podcasts_open_show(e->key) < 0) pod_toast(TR("Not found"));
+}
+
+/* A row of a folder's sheet: Play, Shuffle (the folder's direct audio files, folders_play_pin; "Can't play" when it cannot), Play Next, Play After (the same files via upnext_add; "No music in this folder" when there are none). */
+static void pn_folder_run(const pin_t *e, int act) {
+    unsigned n;
+    void *files;
+    int r;
+    if (act == RMA_PLAY || act == RMA_SHUFFLE) {
+        if (folders_play_pin(e->path, act == RMA_SHUFFLE) < 0) pod_toast(TR("Can't play"));
+        return;
+    }
+    if (act != RMA_NEXT && act != RMA_AFTER) return;
+    files = folders_pin_files(e->path, &n);
+    if (!files) {
+        pod_toast(TR("No music in this folder"));
+        return;
+    }
+    r = upnext_add(files, act == RMA_AFTER);
+    deque_destroy(files);
+    rowmenu_upnext_toast(r, act == RMA_AFTER);
+}
+
 /* Loads the album's tracks into *PDEQ_SHOWLIST in album order (disc, then track): the stock album list, loadAlbumdetailList on the matched row, loadLocalClassList on the class it leaves.
  * NULL when the album is not in the library or has no tracks. */
 static void *pn_album_tracks(const pin_t *e, const char *rtitle, int untagged, int *cls_out) {
@@ -1324,6 +1544,8 @@ static int pn_pin_of(int i, pin_t *out) {
 
 static void pn_open(int i) {
     pin_t e;
+    if (i >= 0 && i < PIN_MAX && pn.tkind[i] == 'c' && pins_heal_shows() && pn.win)
+        pn_apply(); /* (a renamed show's pin follows it) */
     if (!pn_pin_of(i, &e)) return;
     if (e.kind == 'a')
         pn_open_album(&e);
@@ -1331,6 +1553,10 @@ static void pn_open(int i) {
         pn_play_song(&e);
     else if (e.kind == 'r')
         pn_open_artist(&e);
+    else if (e.kind == 'f')
+        pn_open_folder(&e);
+    else if (e.kind == 'c')
+        pn_open_show(&e);
     else
         pn_open_playlist(&e);
 }
@@ -1338,6 +1564,7 @@ static void pn_open(int i) {
 /* A row of the long press sheet (the sheet has closed): Play, Shuffle, (Add to Playlist, Play Next, Play After for an album or a playlist), Unpin for the tile it was opened on. */
 static void pn_sheet(int tile, int act) {
     pin_t e;
+    if (tile >= 0 && tile < PIN_MAX && pn.tkind[tile] == 'c' && pins_heal_shows() && pn.win) pn_apply();
     if (!pn_pin_of(tile, &e)) return;
     if (act == RMA_PIN) {
         pn_remove(e.kind, e.key);
@@ -1358,6 +1585,14 @@ static void pn_sheet(int tile, int act) {
     }
     if (e.kind == 'r') {
         pn_play_artist(&e, act == RMA_SHUFFLE ? SO_SHUFFLE : SO_IN_ORDER);
+        return;
+    }
+    if (e.kind == 'f') {
+        pn_folder_run(&e, act);
+        return;
+    }
+    if (e.kind == 'c') { /* Play Latest */
+        if (podcasts_play_latest(e.key) < 0) pod_toast(TR("Can't play"));
         return;
     }
     pn_playlist_run(&e, act);
@@ -1387,9 +1622,35 @@ static void pn_open_sheet(int row) {
                                     {"Shuffle", "rm_ic_pshuffle", RMA_SHUFFLE},
                                     RM_GROUP,
                                     {"Unpin Artist", "rm_ic_unpin", RMA_PIN}};
+    const rowmenu_row_t folder[] = {{"Play", "rm_ic_pplay", RMA_PLAY},
+                                    {"Shuffle", "rm_ic_pshuffle", RMA_SHUFFLE},
+                                    RM_GROUP,
+                                    {"Unpin Folder", "rm_ic_unpin", RMA_PIN},
+                                    RM_GROUP,
+                                    {"Play Next", "rm_ic_next", RMA_NEXT},
+                                    {"Play After", "rm_ic_after", RMA_AFTER}};
+    const rowmenu_row_t show[] = {
+        {"Play Latest", "rm_ic_pplay", RMA_PLAY}, RM_GROUP, {"Unpin Show", "rm_ic_unpin", RMA_PIN}};
     int k;
     if (!pn.win || !pn.shown || !pn.fg || row < 0 || row >= PIN_MAX) return;
     k = pn.tkind[row];
+    if (k == 'c') {
+        rowmenu_open_rows(&pn.rm, row, show, (int)(sizeof show / sizeof show[0]), pn_sheet);
+        return;
+    }
+    if (k ==
+        'f') { /* Play, Shuffle | Unpin | Play Next, Play After when the folder has files (and the queue takes them); else Unpin alone */
+        pin_t e;
+        unsigned n = 0;
+        void *files = pn_pin_of(row, &e) ? folders_pin_files(e.path, &n) : (void *)0;
+        int rows = !files ? -1 : upnext_refusal() ? 4 : 7;
+        if (files) deque_destroy(files);
+        if (rows < 0) /* no files: the one row */
+            rowmenu_open_rows(&pn.rm, row, folder + 3, 1, pn_sheet);
+        else
+            rowmenu_open_rows(&pn.rm, row, folder, rows, pn_sheet);
+        return;
+    }
     if (k == 'a') {
         rowmenu_open_album(&pn.rm, row, 1, pn_sheet);
     } else if (k == 's') {

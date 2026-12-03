@@ -58,9 +58,11 @@ def machine(n=12, pos=3, mode=0, flag=False, boot=True):
 
 
 def shuffled(n=12, pos=3, repeat=None):
-    """The same with Shuffle on (the songs after pos reordered, the original order kept), and Repeat all or one when asked."""
+    """The same with Shuffle on (the whole queue reordered, the original order kept), the player then on to pos in the shuffled queue (the same index, so
+    pos songs of history), and Repeat all or one when asked."""
     m = machine(n, pos)
     SHM.hook(m, SH)
+    m.play_pos = pos
     if repeat is not None: m.call(PSYMS['pod_set_repeat'], a0=repeat, count=900000000)
     m.calls = []
     return m
@@ -160,10 +162,10 @@ def shuffle_tests(ctx):
         p = qpaths(m)[m.play_pos]
         SHM.hook(m, OR)
         expect(qpaths(m) == expected_off(p0, [(('a',), 0)]) and qpaths(m)[m.play_pos] == p, f'playing {label} when Shuffle goes off: the original order with the row after the song that was playing, the playing song kept ({m.play_pos})')
-    # Shuffle on after the adds: the new size is shuffled again from the playing song
+    # Shuffle on after the adds: the new size is shuffled again behind the playing song
     m = machine(); add(m, new_rows(m, ['a', 'b'])); before = qpaths(m)
     SHM.hook(m, SH)
-    expect(qpaths(m)[:4] == before[:4] and sorted(qpaths(m)) == sorted(before) and is_perm(orig_of(m)[2], 14) and orig_of(m)[1] == 14, 'Shuffle turned on after an add shuffles the 14 songs after the playing one')
+    expect(qpaths(m)[0] == before[3] and m.play_pos == 0 and sorted(qpaths(m)) == sorted(before) and is_perm(orig_of(m)[2], 14) and orig_of(m)[1] == 14, 'Shuffle turned on after an add puts the playing song first and shuffles the other 13')
     SHM.hook(m, OR)
     expect(qpaths(m) == before, 'and off again restores the queue as it was with the adds')
     # Shuffle on with a one-song queue keeps no order: the add still works, off keeps the order
@@ -252,6 +254,21 @@ def refusal_tests(ctx):
         expect(r == MEMORY and snapshot(m) == before and not names(m, '_deque_push_back') and m.word(PRELOAD) == 1 and not names(m, 'mclSetGaplessMode'), f'no memory for the new order ({fail}): refused with {MEMORY}, queue, order and preload unchanged ({r})')
         c = [x[0] for x in m.calls]
         expect(c.count('lock') == c.count('unlock') == 1, 'the lock is released on the refusal')
+    # upnext_refusal: the refusals the playback state alone decides (a page hides Play Next / Play After by it), the same answers upnext_add gives for good rows
+    ref = lambda m: signed(m.call(PSYMS['upnext_refusal'], count=900000000))
+    expect(ref(machine()) == 0 and ref(shuffled()) == 0, 'upnext_refusal: a local queue playing is not refused')
+    for t, want in ((1, FOLDER), (2, STREAM), (3, STREAM), (0xf0, STREAM), (0xf1, STREAM)):
+        m = machine(); m.ptype = t
+        r, got = ref(m), add(m, new_rows(m, ['a']))
+        expect(r == want == got, f'upnext_refusal: play type {t:#x} is {want}, as upnext_add answers ({r}, {got})')
+    m = machine(); m.radio = 1
+    expect(ref(m) == STREAM == add(m, new_rows(m, ['a'])), 'upnext_refusal: Radio running is a stream')
+    m = machine(n=6, pos=1); m.play_pos = -1; m.ptype = 1
+    expect(ref(m) == 0 and add(m, new_rows(m, ['a'])) == STARTED, 'upnext_refusal: nothing playing is not refused whatever the play type (the rows start a queue)')
+    m = machine(n=6, pos=1); m.setword(PLAY_Q, m.new_deque([])); m.ptype = 3
+    expect(ref(m) == 0, 'upnext_refusal: an empty queue is not refused')
+    m = machine(n=6, pos=1); m.setword(PLAY_Q, m.new_deque([])); m.radio = 1
+    expect(ref(m) == STREAM, 'upnext_refusal: Radio running is refused with nothing playing too')
     m = machine(); m.calloc_fail = True
     expect(add(m, new_rows(m, ['a'])) == ADDED, 'without a saved order nothing is allocated, so a failing calloc does not matter')
     # SHUFFLE_MAX: size + n over the cap is refused, with the order kept untouched (its n stands for the shuffled queue, which is replaced here by a long one)
@@ -331,7 +348,7 @@ def lock_tests(ctx):
     go(m, ui)
     unl = max(i for i, e in enumerate(m.events) if e == ('dlna', 'pthread_mutex_unlock'))
     expect(max(i for i, e in enumerate(m.events) if e == ('ui', 'pthread_mutex_lock')) > unl, 'interleaving A: the insert got the lock only after the reorder released it')
-    expect(ui['done'] and m.owner is None and qpaths(m) == done[:4] + X('a') + done[4:] and is_perm(orig_of(m)[2], 13) and orig_of(m)[1] == 13, f'interleaving A: after the reorder the row goes in after the playing song and the order has 13 entries ({qpaths(m)})')
+    expect(ui['done'] and m.owner is None and qpaths(m) == done[:1] + X('a') + done[1:] and is_perm(orig_of(m)[2], 13) and orig_of(m)[1] == 13, f'interleaving A: after the reorder the row goes in after the playing song and the order has 13 entries ({qpaths(m)})')
     m.sched = False; SHM.hook(m, OR)
     expect(qpaths(m) == expected_off(ORIG()[3], [(('a',), 0)]), 'interleaving A: Shuffle off then restores the original order with the row after the playing song')
     # (b) the insert is paused mid-rotation (lock held): a queue load on DLNA's thread waits; stock's loader does not run until the insert released the lock.
@@ -358,7 +375,7 @@ def lock_tests(ctx):
 
 def pinned_tests(ctx):
     """7. The pinned addresses the insert relies on."""
-    ctx.expect(O['SHUFFLE_MAX'] == 65536 and pod.FUNCTIONS['mclSetGaplessMode'][2] == 0x5d28ac and D['MCL_PRELOAD'][0] == 0xa0abd0 and D['MCL_GAPLESS'][0] == 0xa0ab89, 'the pinned addresses')
+    ctx.expect(O['SHUFFLE_MAX'] == 65536 and pod.FUNCTIONS['mclSetGaplessMode'][2] == 0x5d5270 and D['MCL_PRELOAD'][0] == 0xa0f340 and D['MCL_GAPLESS'][0] == 0xa0f2fc, 'the pinned addresses')
 
 
 def clear_tests(ctx):
@@ -451,7 +468,7 @@ def edit_tests(ctx):
         expect(r == OK and qpaths(m) == movedl(before, f, t) and consistent(m) and orig_of(m)[2] == (movedl(o0, f, t)), f'Shuffle on, move {f} -> {t}: queue and saved order rotated together, still a permutation')
         expect(orig_of(m)[0] and not [c for c in m.calls if c[0] in ('calloc', 'free', '_deque_push_back', 'mclSetPlayPos')] and locked(m), f'move {f} -> {t}: the order is the same array (no allocation), the lock once')
         SHM.hook(m, OR)
-        expect(qpaths(m) == ORIG() and qpaths(m)[m.play_pos] == playing and m.play_pos == 3 and not SHM.flag_on(m), f'move {f} -> {t}, then Shuffle off: the original order, the position on the playing song')
+        expect(qpaths(m) == ORIG() and qpaths(m)[m.play_pos] == playing and m.play_pos == ORIG().index(playing) and not SHM.flag_on(m), f'move {f} -> {t}, then Shuffle off: the original order, the position on the playing song')
 
     # remove: first / middle / last Up Next row, the record destroyed once (libcstl's pop_back, the last slot), nothing else freed, copied or allocated
     for label, make in (('List play', machine), ('Shuffle on', shuffled)):
@@ -466,7 +483,7 @@ def edit_tests(ctx):
             if make is shuffled:
                 expect(consistent(m, removed=(ps[i],)) and orig_of(m)[1] == 11 and orig_of(m)[0], f'remove {i}: the saved order lost the entry and is a permutation of 11, shrunk in place')
                 SHM.hook(m, OR)
-                expect(qpaths(m) == [x for x in ORIG() if x != ps[i]] and m.play_pos == 3 and qpaths(m)[3] == ps[3], f'remove {i}, then Shuffle off: the original order without that song, the playing song at the position')
+                expect(qpaths(m) == [x for x in ORIG() if x != ps[i]] and qpaths(m)[m.play_pos] == ps[3] and m.play_pos == [x for x in ORIG() if x != ps[i]].index(ps[3]), f'remove {i}, then Shuffle off: the original order without that song, the playing song at the position')
     # remove of the song that is first in the original order of the Up Next rows and of the one right after the playing song, with Shuffle on
     m = made(shuffled, n=12, pos=3); lo = min(range(4, 12), key=lambda j: orig_of(m)[2][j]); p0 = qpaths(m)[lo]
     expect(rm(m, lo) == OK and consistent(m, removed=(p0,)), 'Shuffle on: removing the up-next song with the lowest original position keeps the order a permutation')

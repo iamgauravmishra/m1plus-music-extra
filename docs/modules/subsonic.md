@@ -386,8 +386,7 @@ download) calls `reset_poweroptions_timer(1, 1, 0)` while the player plays a ser
 `songs.idx` rows are 820 bytes (41 MB at 50,000), so the Songs list is read 32 rows at a time
 (`sba_songs_window`) and holds records for the first `SBS_SONGS_MAX` 10,000 rows (about 3.4 MB).
 Past the cap `songs.idx` is not read further, the list counts as complete and the A-Z rail
-appears. A toast warns that the first 10,000 songs are shown when more songs are known to exist;
-it is shown once until the cached count falls below the cap.
+appears.
 
 ## Files on the card
 
@@ -450,8 +449,9 @@ LMS the levels are the real directories. A directory child has `isDir`, `title`,
 - No "..." on any Folders level (navbar: Back and Now Playing only). No Download Folder.
 - Each level is cached as `nd/dir/<key>.idx` under the Subsonic cache dir; the page shows the cache
   first and refreshes in the background.
-- A song tap plays the level's songs from the tapped index, by the rules of the other source rows (list
-  order, window around the tapped row, `SBA_QUEUE_MAX`).
+- A song tap plays the level's songs in order from the tapped index (`SO_ROW_ORDER`, as an album
+  page's track tap), by the rules of the other source rows (list order, window around the tapped row,
+  `SBA_QUEUE_MAX`).
 
 ### Look (rows are the local [Folders page](folders.md)'s with its `--covers` geometry)
 

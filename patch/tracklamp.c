@@ -28,10 +28,13 @@ static struct {
     int active; /* the lamp shows a colour of ours */
     int mode, gone, cue, vu_active, vu_level, vu_charge_fallback, custom_loaded, custom, options_loaded,
         volume_brightness, reminders, vu_enabled, volume_seen, volume_high, battery_seen, battery_level, output_pending;
-    unsigned timer, period, poll_at, pause_at, last, elapsed, vu_quiet_at;
+    unsigned timer, period, poll_at, pause_at, last, elapsed, vu_quiet_at, focus_key;
     unsigned alert_at, battery_at, battery_next;
     unsigned mix; /* the rate's colour in the theme's palette, 0xRRGGBB, each channel 0 .. 100 */
     unsigned random, flame, warm, candle_mode, candle_next; /* Candle's calm, gust, ember and recovery state */
+    int vu_style_cache;
+    unsigned vu_attack_at, vu_peak_at, vu_avg, vu_last, vu_previous;
+    unsigned vu_motion, vu_motion_at, vu_hold, vu_hold_at, vu_slow;
 } tl __attribute__((section(".scratch")));
 
 /* A palette is ten colours (red, green, blue; the three add up to about 100), one per rate band. */
@@ -69,8 +72,8 @@ static const unsigned char tl_palettes[3][10][3] = {/* Reference, Lighthouse */
                                                      {30, 50, 20},
                                                      {35, 45, 20},
                                                      {40, 40, 20}}};
-static const unsigned char tl_palette_of[TL_THEMES] = {0, 1, 2, 0, 0,
-                                                       0, 0, 0, 0, 0}; /* ambient themes have their own colours */
+static const unsigned char tl_palette_of[TL_THEMES] = {0, 1, 2, 0, 0, 0, 0, 0,
+                                                       0, 0, 0, 0, 0, 0, 0}; /* ambient themes have their own colours */
 
 /* ---- the setting ---- */
 
@@ -163,6 +166,25 @@ int tl_reminders_set(int enabled) {
     if (!enabled) tl.alert_at = tl.battery_at = 0;
     return tl_options_save(tl.volume_brightness, enabled, tl.vu_enabled);
 }
+int tl_vu_style(void) {
+    if (!tl.vu_style_cache) {
+        char text[5] = {0};
+        int fd = open(TL_VU_STYLE_FILE, O_RDONLY, 0), n, i, value = 0;
+        n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
+        if (fd >= 0) close(fd);
+        for (i = 0; i < n && text[i] >= '0' && text[i] <= '9'; ++i) value = value * 10 + text[i] - '0';
+        tl.vu_style_cache = (i && (i == n || (i + 1 == n && text[i] == '\n')) && value < TL_VU_STYLES ? value : 0) + 1;
+    }
+    return tl.vu_style_cache - 1;
+}
+int tl_vu_style_set(int style) {
+    char text[5];
+    if (style < 0 || style >= TL_VU_STYLES) return -1;
+    snprintf(text, sizeof text, "%d\n", style);
+    if (home_write_atomic(TL_VU_STYLE_FILE, text) != 0) return -1;
+    tl.vu_style_cache = style + 1;
+    return style;
+}
 int tl_vu_enabled(void) {
     tl_options();
     return tl.vu_enabled;
@@ -176,8 +198,8 @@ int tl_vu_enabled_set(int enabled) {
 
 static unsigned tl_rgb(unsigned red, unsigned green, unsigned blue) { return (red << 16) | (green << 8) | blue; }
 
-/* Levels 0 .. TL_LEVEL, written the way stock's config_atmosphere_light (0x4e6fec) writes them, and stock's own state follows: light_state is
- * [red, blue, green, pending], and its 100 ms timer (0x4cff40) writes the state again only while pending is 1.
+/* Levels 0 .. TL_LEVEL, written the way stock's config_atmosphere_light (0x4e7478) writes them, and stock's own state follows: light_state is
+ * [red, blue, green, pending], and its 100 ms timer (0x4d0248) writes the state again only while pending is 1.
  * 0 when the lamp shows the levels, -1 when the write failed. */
 static int tl_output(unsigned red, unsigned green, unsigned blue) {
     volatile unsigned char *rgb = (volatile unsigned char *)ATMOSPHERE_RGB_STATE;
@@ -198,7 +220,7 @@ static int tl_output(unsigned red, unsigned green, unsigned blue) {
     return 0;
 }
 
-/* The lamp goes back to what stock shows with its mode Off (reset_atmosphereled_rgb 0x4e6b9c): red while external power charges the battery,
+/* The lamp goes back to what stock shows with its mode Off (reset_atmosphereled_rgb 0x4e7028): red while external power charges the battery,
  * dark otherwise. (Stock's function is not called: it also saves three config values every time.) A write that failed leaves tl.active set, so
  * the release is tried again: by every poll while the setting is on, by the timer after it was turned off. */
 static void tl_release(void) {
@@ -309,9 +331,14 @@ static unsigned tl_colour(unsigned rate) {
 
 static unsigned tl_custom_colour(void) {
     unsigned c = pal_accent_color(pal_accent_saved());
+    unsigned r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
+    unsigned max = r > g ? r : g;
     if (tl_custom() == 1) return tl_rgb(100, 0, 0);
-    return tl_rgb(((c & 255u) * 100u + 127u) / 255u, (((c >> 8) & 255u) * 100u + 127u) / 255u,
-                  (((c >> 16) & 255u) * 100u + 127u) / 255u);
+    if (b > max) max = b;
+    if (!max) return 0;
+    /* Use the available lamp range while preserving channel ratios. Physical
+     * LED and display primaries differ, so this is not color calibration. */
+    return tl_rgb((r * 100u + max / 2u) / max, (g * 100u + max / 2u) / max, (b * 100u + max / 2u) / max);
 }
 
 /* ---- the themes ---- */
@@ -319,6 +346,14 @@ static unsigned tl_custom_colour(void) {
 static unsigned tl_smooth(unsigned position, unsigned duration) { /* 0 .. 1000, eased */
     unsigned t = position * 1000u / duration;
     return t * t * (3000u - 2u * t) / 1000000u;
+}
+
+/* A 16-point sine wave with linear interpolation, scaled to 0..1000. */
+static unsigned tl_sine(unsigned elapsed, unsigned period) {
+    static const unsigned short wave[17] = {500, 691, 854, 962, 1000, 962, 854, 691, 500,
+                                            309, 146, 38,  0,   38,   146, 309, 500};
+    unsigned p = (elapsed % period) * 16u, i = p / period, f = p % period;
+    return (wave[i] * (period - f) + wave[i + 1u] * f) / period;
 }
 
 /* Mix packed 0..100 channel colours without ever touching audio data. */
@@ -412,10 +447,14 @@ static unsigned tl_frame(unsigned *scale) {
     }
     case TL_FOREST: {
         unsigned phase = t % 22000u;
-        unsigned base = tl_blend(tl_rgb(8, 75, 17), tl_rgb(35, 55, 10), tl_smooth(t % 17000u, 17000), 1000);
+        unsigned leaf = t % 34000u, sun = t % 122000u;
+        unsigned base;
+        if (leaf > 17000u) leaf = 34000u - leaf;
+        if (sun > 61000u) sun = 122000u - sun;
+        base = tl_blend(tl_rgb(8, 75, 17), tl_rgb(35, 55, 10), tl_smooth(leaf, 17000), 1000);
         if (phase > 11000u) phase = 22000u - phase;
         *scale = 70u + tl_smooth(phase, 11000u) * 30u / 1000u;
-        return tl_blend(base, tl_rgb(65, 30, 5), tl_smooth(t % 61000u, 61000) / 3u, 1000);
+        return tl_blend(base, tl_rgb(65, 30, 5), tl_smooth(sun, 61000) / 3u, 1000);
     }
     case TL_NEBULA: {
         static const unsigned nebula[5] = {0x320a32, 0x140550, 0x230a41, 0x460f1e, 0x28143c};
@@ -436,6 +475,46 @@ static unsigned tl_frame(unsigned *scale) {
         unsigned part = (t % 90000u) / 22500u;
         if (part >= 4) part = 3;
         return tl_blend(ember[part], ember[part + 1u], tl_smooth(t % 22500u, 22500), 1000);
+    }
+    case TL_TUBE: {
+        /* A valve warms up slowly, then holds a steady deep amber. */
+        *scale = t < 5000u ? 25u + tl_smooth(t, 5000u) * 50u / 1000u : 75u;
+        return tl_rgb(100, 14, 0);
+    }
+    case TL_SAWTOOTH:
+        phase = t % 2200u;
+        if (phase >= 2000u) {
+            *scale = 0;
+            return 0;
+        }
+        *scale = 10u + phase * 90u / 2000u;
+        return tl_blend(tl_rgb(24, 0, 60), tl_rgb(100, 0, 65), phase, 2000u);
+    case TL_POLYRHYTHM: {
+        unsigned a = tl_sine(t, 3000u), b = tl_sine(t, 4000u);
+        return tl_rgb(12u + a * 88u / 1000u, 0, 12u + b * 88u / 1000u);
+    }
+    case TL_GLITCH: { /* deterministic pseudo-random clusters, 50 ms flashes */
+        unsigned cycle = t / 5000u, slot = t % 5000u;
+        unsigned seed = cycle * 1664525u + 1013904223u;
+        unsigned start = 2000u + (seed % 40u) * 50u;
+        unsigned count = 3u + ((seed >> 12) % 3u);
+        if (slot >= start && slot < start + count * 100u && ((slot - start) / 50u) % 2u == 0)
+            return tl_rgb(100, 100, 100);
+        return tl_rgb(65, 0, 100);
+    }
+    case TL_PENDULUM: {
+        /* Repeated four-bounce sequence, each bounce progressively shorter. */
+        static const unsigned ends[] = {0, 4000, 7000, 9200, 10800};
+        unsigned i, local, duration, rise;
+        phase = t % 10800u;
+        for (i = 0; i < 3 && phase >= ends[i + 1]; ++i) {
+        }
+        local = phase - ends[i];
+        duration = ends[i + 1] - ends[i];
+        rise = local < duration / 2u ? tl_smooth(local, duration / 2u)
+                                     : 1000u - tl_smooth(local - duration / 2u, duration / 2u);
+        *scale = 15u + rise * 85u / 1000u;
+        return tl_blend(tl_rgb(100, 0, 0), tl_rgb(100, 100, 100), rise, 1000u);
     }
     default: /* Reference: the rate's colour, steady */
         break;
@@ -477,6 +556,7 @@ static void tl_poll(unsigned now) {
     unsigned rate = 0;
     int status = 0;
     if (access(KILL_SD, F_OK) == 0 || (disp_follow() && !m1_screen_lit()) || rd_running()) {
+        tl.alert_at = tl.battery_at = 0;
         tl_release();
         return;
     }
@@ -490,8 +570,15 @@ static void tl_poll(unsigned now) {
         tl.mix = tl_custom_colour();
     } else if (*(volatile int *)POWER_USBSTATE == 2 && *(volatile unsigned char *)POWER_FLAG == 1)
         rate = tl_dac_rate();
-    else if ((status = mclGetPlayStatus()) == 2)
+    else if ((status = mclGetPlayStatus()) == 2) {
+        if (tl_setting() == TL_FOCUS + 1) {
+            void *record = cc_playing();
+            unsigned key = record ? cc_fnv(cc_fnv(FNV_SEED, cc_str(record, REC_PATH)), cc_str(record, REC_NAME)) : 0;
+            if (key != tl.focus_key) tl.focus_key = key, tl.elapsed = 0;
+        }
         rate = tl_track_rate();
+    } else if (status != 3)
+        tl.focus_key = 0;
     if (rate) {
         if (!tl_custom()) tl.mix = tl_colour(rate);
         tl.mode = TL_PLAY;
@@ -505,6 +592,11 @@ static void tl_poll(unsigned now) {
 
 static void tl_draw(unsigned now) {
     unsigned colour, scale, paused;
+    if ((tl.alert_at || tl.battery_at) && disp_follow() && !m1_screen_lit()) {
+        tl.alert_at = tl.battery_at = 0;
+        tl_release();
+        return;
+    }
     if (tl.alert_at && now - tl.alert_at < 900u) {
         tl_output(((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL, ((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL,
                   0);
@@ -538,7 +630,7 @@ static unsigned tl_period(unsigned now) {
     if (tl_custom()) return TL_POLL_MS;
     if (tl.mode == TL_PLAY)
         return theme == TL_REFERENCE || theme == TL_FOREST || theme == TL_NEBULA || theme == TL_FOCUS ||
-                       theme == TL_EMBER
+                       theme == TL_EMBER || theme == TL_TUBE
                    ? TL_POLL_MS
                    : TL_FAST_MS;
     return tl.mode == TL_PAUSE && now - tl.pause_at < TL_FADE_MS ? TL_FAST_MS : TL_POLL_MS;
@@ -619,6 +711,7 @@ int tl_theme(void) { return tl_setting() ? tl_setting() - 1 : 0; }
 int tl_theme_set(int theme) {
     if (theme < 0 || theme >= TL_THEMES || tl_custom_save(0) != 0 || tl_save(theme + 1) != 0) return -1;
     tl.elapsed = 0;
+    tl.focus_key = 0;
     return 0;
 }
 
@@ -630,6 +723,9 @@ void tl_vu_begin(void) {
     tl.vu_active = 1;
     m1_timer_stop(&tl.timer);
     tl.vu_level = -1;
+    tl.vu_avg = tl.vu_previous = tl.vu_attack_at = tl.vu_peak_at = 0;
+    tl.vu_motion = tl.vu_motion_at = tl.vu_hold = tl.vu_hold_at = tl.vu_slow = 0;
+    tl.vu_last = (unsigned)time_now_ms();
     tl.vu_charge_fallback = -1;
     tl.vu_quiet_at = (unsigned)time_now_ms();
 }
@@ -637,6 +733,7 @@ void tl_vu_begin(void) {
 void tl_vu_levels(double left, double right) {
     double peak = left > right ? left : right;
     unsigned level, now;
+    int style;
     if (!tl.vu_active) return;
     if (peak <= 0.0)
         level = 0;
@@ -645,19 +742,164 @@ void tl_vu_levels(double left, double right) {
         if (level > 16) level = 16;
     }
     now = (unsigned)time_now_ms();
+    style = tl_vu_style();
     if (!level) {
         int charging;
         if (!tl.vu_quiet_at) tl.vu_quiet_at = now;
         charging = now - tl.vu_quiet_at >= TL_VU_CHARGE_FALLBACK_MS && *(volatile int *)POWER_EXT == 1 &&
                    *(volatile int *)PMUCHARGE_STATUS != 2;
-        if (tl.vu_level != 0 || tl.vu_charge_fallback != charging || tl.output_pending)
-            tl_output(charging ? TL_LEVEL : 0, 0, 0);
-        tl.vu_level = 0;
-        tl.vu_charge_fallback = charging;
+        if (charging || style < 3) {
+            if (tl.vu_level != 0 || tl.vu_charge_fallback != charging || tl.output_pending)
+                tl_output(charging ? TL_LEVEL : 0, 0, 0);
+            tl.vu_level = 0;
+            tl.vu_previous = 0;
+            tl.vu_last = now;
+            tl.vu_charge_fallback = charging;
+            return;
+        }
+    } else
+        tl.vu_quiet_at = 0;
+    tl.vu_charge_fallback = 0;
+    if (style != 0) {
+        unsigned dt = now - tl.vu_last;
+        unsigned average = tl.vu_avg / 256u;
+        if (level >= tl.vu_previous + 3u && level >= average + 3u && level >= 4u) {
+            tl.vu_attack_at = now | !now;
+            tl.vu_peak_at = now | !now;
+        }
+        if (dt > 1000u) dt = 1000u;
+        tl.vu_avg = (tl.vu_avg * (1000u - dt) + level * 256u * dt) / 1000u;
+        tl.vu_previous = level;
+        tl.vu_last = now;
+        tl.vu_level = (int)level;
+        if (style == 1) { /* ocean: blue, cyan, icy white */
+            unsigned green = level * TL_LEVEL / 16u;
+            unsigned red = level > 12u ? (level - 12u) * TL_LEVEL / 4u : 0;
+            tl_output(red, green, 3u + level * 14u / 16u);
+        } else if (style == 2) { /* selected accent at meter brightness */
+            unsigned c = pal_accent_color(pal_accent_saved());
+            unsigned r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
+            unsigned max = r > g ? r : g;
+            if (b > max) max = b;
+            if (max)
+                tl_output((r * level + max / 2u) / max, (g * level + max / 2u) / max, (b * level + max / 2u) / max);
+        } else if (style == 3) { /* 150 ms stepped exponential decay over blue */
+            unsigned age = tl.vu_attack_at ? now - tl.vu_attack_at : 150u;
+            unsigned glow = age < 50u ? 17u : age < 100u ? 11u : age < 150u ? 6u : 0u;
+            tl_output(glow, glow, glow > 2u ? glow : 2u);
+        } else if (style == 4) { /* complementary flash held for 100 ms */
+            int flash = tl.vu_peak_at && now - tl.vu_peak_at < 100u;
+            tl_output(flash ? 17u : 5u, flash ? 17u : 0u, flash ? 0u : 8u);
+        } else {
+            unsigned target = level * 1000u, age, brightness, red, green, blue;
+            unsigned alpha = dt > 300u ? 300u : dt;
+            /* Integer smoothing and held peaks, evaluated only while the VU owns the lamp. */
+            if (style == 6 || style == 10 || style == 12 || style == 14 || style == 15) {
+                if (target >= tl.vu_motion)
+                    tl.vu_motion = target;
+                else {
+                    unsigned fall = dt * (style == 14 ? 10u : style == 12 ? 18u : 12u);
+                    tl.vu_motion = fall >= tl.vu_motion - target ? target : tl.vu_motion - fall;
+                }
+            } else if (style == 5 || style == 11 || style == 16) {
+                unsigned period = style == 16 ? 4000u : style == 5 ? 350u : 600u;
+                if (dt > period) dt = period;
+                tl.vu_motion = (tl.vu_motion * (period - dt) + target * dt) / period;
+            } else
+                tl.vu_motion = target;
+            if (target >= tl.vu_hold || !tl.vu_hold_at)
+                tl.vu_hold = target, tl.vu_hold_at = now | !now;
+            else if (now - tl.vu_hold_at >= 600u) {
+                unsigned fall = alpha * 12u;
+                tl.vu_hold = fall >= tl.vu_hold - target ? target : tl.vu_hold - fall;
+            }
+            brightness = (tl.vu_motion + 500u) / 1000u;
+            if (brightness > 16u) brightness = 16u;
+            red = green = blue = 0;
+            age = tl.vu_attack_at ? now - tl.vu_attack_at : 9999u;
+            switch (style) {
+            case 5: /* Vinyl Lounge: warm amber, softly following music */
+                red = brightness;
+                green = brightness * 5u / 16u;
+                break;
+            case 6: /* Afterglow: warm peak trails */
+                red = brightness;
+                green = brightness * 6u / 16u;
+                blue = brightness / 10u;
+                break;
+            case 7: /* Spotlight: dim amber, white on a strong transient */
+                brightness = age < 300u ? 16u - age * 14u / 300u : 2u;
+                red = brightness;
+                green = brightness * 14u / 16u;
+                blue = brightness * 10u / 16u;
+                break;
+            case 8: /* Firefly: green with a short yellow glimmer */
+                red = age < 180u ? 11u : 0u;
+                green = age < 180u ? 16u : 2u + brightness / 2u;
+                break;
+            case 9: /* Analog Redline: warm white, red for a held high reading */
+                if (tl.vu_hold >= 13000u)
+                    red = 16u;
+                else
+                    red = brightness, green = brightness * 13u / 16u, blue = brightness * 9u / 16u;
+                break;
+            case 10: /* Glacier Trail: cyan peak, blue fade */
+                blue = brightness;
+                green = brightness * (4u + level / 2u) / 16u;
+                red = level > 12u ? (level - 12u) * 3u : 0u;
+                break;
+            case 11: /* Soft Chase */
+                red = brightness * 4u / 16u;
+                green = brightness * 8u / 16u;
+                blue = brightness;
+                break;
+            case 12: /* Snap & Melt */
+                red = brightness;
+                green = brightness / 3u;
+                blue = brightness / 2u;
+                break;
+            case 13: /* Double Echo: two softer repeats after a transient */
+                brightness = age < 100u ? 16u : age >= 200u && age < 300u ? 10u : age >= 400u && age < 500u ? 5u : 1u;
+                red = brightness / 2u;
+                blue = brightness;
+                break;
+            case 14: /* Peak Hold */
+                brightness = (tl.vu_hold + 500u) / 1000u;
+                red = brightness;
+                green = brightness * 3u / 4u;
+                break;
+            case 15: /* Shimmer: gentle changes during sustained loud passages */
+                if (level >= 8u && ((now / 300u) & 1u) && brightness > 2u) brightness -= 2u;
+                red = brightness * 2u / 3u;
+                green = brightness / 3u;
+                blue = brightness;
+                break;
+            case 16: /* Slow Swell: four-second response */
+                blue = brightness;
+                green = brightness / 2u;
+                break;
+            case 17: /* Heartbeat Accent: two differently sized beats */
+                brightness = age < 120u ? 16u : age >= 230u && age < 350u ? 9u : 1u;
+                {
+                    unsigned c = pal_accent_color(pal_accent_saved());
+                    unsigned r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
+                    unsigned max = r > g ? r : g;
+                    if (b > max) max = b;
+                    if (max)
+                        red = (r * brightness + max / 2u) / max, green = (g * brightness + max / 2u) / max,
+                        blue = (b * brightness + max / 2u) / max;
+                }
+                break;
+            case 18: /* Gate */
+                red = level >= 6u ? 12u : 1u;
+                green = level >= 6u ? 6u : 0u;
+                blue = level >= 6u ? 3u : 0u;
+                break;
+            }
+            tl_output(red, green, blue);
+        }
         return;
     }
-    tl.vu_quiet_at = 0;
-    tl.vu_charge_fallback = 0;
     if ((int)level == tl.vu_level && !tl.output_pending) return;
     tl.vu_level = (int)level;
     /* Four traditional meter zones: green, lime, amber, then red. */

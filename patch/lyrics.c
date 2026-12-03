@@ -13,7 +13,7 @@
  * their names and stock keeps filling and scrolling them. label_lyricmsg ("No lyrics") stays stock's.
  *
  * Layout: line i has LYH pixels a text row (1..LY_LINES_MAX rows, estimated from the line's measured width) and LYG below (the chosen text size, ly_sizes; Large is LY_LINE_H / LY_GAP).
- * The anchored line's top sits at LY_ANCHOR (0.35 of the view) plus `man`, the manual scroll; the other lines follow from it up and down. A line of more
+ * The anchored line's top sits at LY_ANCHOR plus `man`, the manual scroll; the other lines follow from it up and down. A line of more
  * than four rows is anchored higher (ly_anchor), so that it and, while there is room, the next line's first row stay in the view.
  * Opacity by distance from the current line: 1.0, 0.45, 0.32, 0.24, 0.18 (ly_opacity) times an edge factor that takes a line to 0 over the last LY_FADE px at the top and bottom
  * of the view (ly_edge); while the user has scrolled, every other line is LY_BROWSE_OP. Every line is white; the current one is only the most opaque. Face: a line of
@@ -41,6 +41,7 @@
 #include "stock.h"
 #include "home.h"
 #include "lyrics.h"
+#include "entries.h"
 #include "common.h"
 #include "textgamma.h"
 #include "fnv.h"
@@ -63,7 +64,7 @@ static const struct {
 #define LYH (ly_sizes[ly.sz].lh)
 #define LYG (ly_sizes[ly.sz].gap)
 #define LYSTYLE(face) (ly_sizes[ly.sz].style[(face) ? 1 : 0])
-/* The view the engine drives: its height (LY_VIEW_H for Now Playing's np_lyrics, the idle page's box otherwise), the anchor (0.35 of it, LY_ANCHOR for np_lyrics) and the offset bound (4 x the height, LY_OFF_MAX). */
+/* The view the engine drives: its height (LY_VIEW_H for Now Playing's np_lyrics, the idle page's box otherwise), the anchor (LY_ANCHOR for np_lyrics, 0.35 of the height otherwise) and the offset bound (4 x the height, LY_OFF_MAX). */
 #define LYVH (ly.vh ? ly.vh : LY_VIEW_H) /* (a stopped engine is Now Playing's geometry) */
 #define LYANC (ly.vh ? ly.anc : LY_ANCHOR)
 #define LYOFF (4 * LYVH)
@@ -121,12 +122,12 @@ static unsigned char ly_reloading __attribute__((section(".scratch")));
 /* Plain lyrics: the lines the last .lrc the stock reader opened gave it through ly_lrc_open's timed copy (0: it read the file itself). Kept outside ly, as ly_reloading. */
 static unsigned short ly_plain_n __attribute__((section(".scratch")));
 
-/* ---- The stock .lrc reader's fopen (payload hook, LRCOPEN_SITE in the reader 0x5d3670, mclLoadExLyric's tail call; the UI thread).
- * The reader keeps only lines with a time tag: one without '[' is skipped (0x5d3eec), so plain lyrics (LRCLIB's plainLyrics, which Cover & Lyrics saves as given, or a
+/* ---- The stock .lrc reader's fopen (payload hook, LRCOPEN_SITE in the reader 0x5d3598, mclLoadExLyric's tail call; the UI thread).
+ * The reader keeps only lines with a time tag: one without '[' is skipped (0x5d3dec), so plain lyrics (LRCLIB's plainLyrics, which Cover & Lyrics saves as given, or a
  * text file of the user's) gave no rows at all. A file with no time tag anywhere is handed over as a copy with one tag a line, [00:00.00], [00:01.00] and so on: whole
  * seconds (the unit of lrc_time), so the keys are distinct and the reader's sort keeps the order. ly_tick sees those times and shows the lines unsynced (ly.plain).
- * The copy lives in /tmp (tmpfs), unlinked as soon as it is open: the reader's fclose frees it. The text after the last ']' is the reader's line (0x5d3ef8), so '[' and ']'
- * in a line become '(' and ')'; a blank line stays a blank row (the reader's " ", 0x5d4194; runs of them are one). Any failure, a file over LY_LRC_CAP or one with a tag:
+ * The copy lives in /tmp (tmpfs), unlinked as soon as it is open: the reader's fclose frees it. The text after the last ']' is the reader's line (0x5d3df8), so '[' and ']'
+ * in a line become '(' and ')'; a blank line stays a blank row (the reader's " ", 0x5d4094; runs of them are one). Any failure, a file over LY_LRC_CAP or one with a tag:
  * stock fopen on the path, as before; so is the kill switch. */
 #define LY_LRC_CAP 65536
 /* The bytes of a line kept (cut at a character): far more than LY_LINES_MAX rows, well inside the reader's 0x600 buffer. */
@@ -276,7 +277,7 @@ static int ly_lead(const char *s) {
 }
 
 /* The text of stock row i into buf (LY_BUF bytes), without its leading blanks (ly_lead); 0 when the row or its text is missing. Stock's loader keeps everything after
- * the time stamp's ']' (0x5d3f28), so a file written "[00:12.34] text" gave every line a space: its first row was indented and the rows we break were not. */
+ * the time stamp's ']' (0x5d3e28), so a file written "[00:12.34] text" gave every line a space: its first row was indented and the rows we break were not. */
 static int ly_text(int i, char *buf) {
     void *c = widget_get_child(ly.src, (unsigned)i);
     int p, k = 0;
@@ -394,7 +395,7 @@ static int ly_span(const char *s, int n) {
 
 /* Breaks line i (text s, probe ready in its face) into rows ourselves: greedy at the spaces, a word wider than a row (or a text with no spaces: CJK) at any code point.
  * Stock's label wrap would break a row at its first character past the content width (LY_W less the style's side margins), but leaves an overflowing LAST character on
- * its row, clipped at the label's edge, and its row count would then differ from ours. Every row here is at most LY_ROW_W wide: stock's check (0x62ddf0: the row so far +
+ * its row, clipped at the label's edge, and its row count would then differ from ours. Every row here is at most LY_ROW_W wide: stock's check (0x631ff0: the row so far +
  * the character + 1 px over the content width) never fires and our '\n's are its only breaks. A line that fits in LY_FIT_W is left to stock (a last character may then
  * reach LY_FIT_W, its ink ends before the label's edge). ly.brk[i] gets the break offsets (a space there becomes the '\n', else the '\n' is put before the byte) and,
  * in its last byte, the offset the text is cut at when it has more than LY_LINES_MAX rows: ly_wrapped puts LY_MARK ("...", one character) there. The last row keeps
@@ -839,7 +840,7 @@ static void ly_dkick(void) {
 static void ly_poll(unsigned now) {
     int pos, st = mclGetPlayStatus(), k, len, np;
     if (ly.hold && (int)(now - ly.hold_until) >= 0) ly.hold = 0;
-    pos = st == 1 ? 0 : get_playtime(); /* as the stock tick (0x5385b4..0x5385e8): stopped is 0 */
+    pos = st == 1 ? 0 : get_playtime(); /* as the stock tick (0x53a1b4..0x53a1e8): stopped is 0 */
     if (pos >= 0) {
         ly_clock(pos, now, st == MB_PLAYING);
         if (!ly.hold && !ly.plain) { /* (unsynced: no line is ever current) */
@@ -872,11 +873,15 @@ static void ly_poll(unsigned now) {
 static void ly_awake(void) { *(volatile int *)NP_IDLE_COUNT = NP_IDLE_TICKS; }
 
 static int ly_stand(void);
+static void ly_full_update(int stood);
 
 void ly_tick(void) {
-    int n;
+    int n, st;
     unsigned now;
-    if (!ly.box || ly_stand()) return;
+    if (!ly.box) return;
+    st = ly_stand();
+    ly_full_update(st);
+    if (st) return;
     now = time_now_ms();
     if (ly.view && widget_get_visible(ly.view)) { /* stock shows it again for its own purposes: ours is the page */
         widget_set_visible(ly.view, 0, 0);
@@ -952,7 +957,7 @@ static void ly_tap(int x, int y) {
 }
 
 /* DOWN, MOVE, UP and ABORT of np_lyrics (listeners: they run after the scroll_view's own handler, which has no slidable axis). Once the drag is vertical every MOVE of it answers RET_STOP: the slide view gets an
- * ABORT in its place (widget_on_pointer_move @0x6716f8) and turns no page however far the finger drifts sideways. */
+ * ABORT in its place (widget_on_pointer_move @0x6758f8) and turns no page however far the finger drifts sideways. */
 static int ly_on_touch(void *ctx, void *e) {
     int type, x, y;
     unsigned now;
@@ -1077,9 +1082,24 @@ void ly_reload(void) {
 /* Now Playing's notes page replaces the lyrics page while spoken audio plays (ly_standdown). want: the page's wish; parked: the lyrics widgets are hidden; msg and scrim: label_lyricmsg and img_np_scrim_lyrics.
  * The message is hidden by its opacity, never its visible flag: that flag stays stock's (set as each track loads), so standing up shows the message exactly when stock has it for the track playing then. */
 static struct {
-    void *msg, *scrim;
-    int want, parked;
+    void *msg, *scrim, *full;
+    int want, parked, full_on;
 } ly_sd __attribute__((section(".scratch")));
+
+/* The full-screen button (np_lyrics_full, bottom-right of the lyrics page): shown while Now Playing has the engine, the track has lyric rows and the page does not stand down; the tick sets it only on a change. */
+static int ly_on_full(void *ctx, void *e) {
+    (void)ctx, (void)e;
+    if (!ly_sd.full || !ly_has_rows()) return RET_OK;
+    idlelyrics_open_idle(); /* -1: nothing opens */
+    return RET_OK;
+}
+
+static void ly_full_show(int on) {
+    if (!ly_sd.full || ly_sd.full_on == on) return;
+    ly_sd.full_on = on;
+    widget_set_visible(ly_sd.full, on, 0);
+    widget_set_sensitive(ly_sd.full, on);
+}
 
 void ly_standdown(int on) { ly_sd.want = on != 0; }
 
@@ -1103,6 +1123,8 @@ static int ly_stand(void) {
     return ly_sd.parked;
 }
 
+static void ly_full_update(int stood) { ly_full_show(!stood && !lyp.box && ly_has_rows()); }
+
 void ly_stop(void) {
     memset(&ly_sd, 0, sizeof ly_sd);
     ly_reloading = 0;
@@ -1120,6 +1142,9 @@ void ly_start(void *win) {
     memset(&ly_sd, 0, sizeof ly_sd);
     ly_sd.msg = widget_lookup(win, "label_lyricmsg", 1);
     ly_sd.scrim = widget_lookup(win, "img_np_scrim_lyrics", 1);
+    ly_sd.full = widget_lookup(win, "np_lyrics_full", 1);
+    if (ly_sd.full && !widget_on(ly_sd.full, EVT_CLICK, ly_on_full, ly_sd.full))
+        ly_sd.full = 0; /* a refusal leaves the button hidden */
     ly.sz = 2 - ly_size();
     ly.vh = LY_VIEW_H, ly.anc = LY_ANCHOR;
     ly.src = widget_lookup(win, "scroll_lrc", 1);

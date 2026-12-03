@@ -7,14 +7,14 @@
  * active and every hook is a plain pass-through to stock.
  *
  * Three hooks, each pinned by tools/pod.py and a plain pass-through while the palette is not active (also: the kill switch /mnt/mmc/m1plus-off, or the bad-boot note):
- *   style_get_color     (0x659fcc, PIC prologue) every colour a style gives the painter. A neutral colour (channels within LIGHT_SPREAD) is flipped per channel: black becomes
+ *   style_get_color     (0x65e1cc, PIC prologue) every colour a style gives the painter. A neutral colour (channels within LIGHT_SPREAD) is flipped per channel: black becomes
  *                       LIGHT_PAPER, white LIGHT_INK; any other hue and the alpha stay. Only the outermost call maps: a mutable style (inline style:*, widget_set_style) answers from its
  *                       default style through style_get_color again, and the flip is not idempotent. `selected_text_color` is not mapped (a text input's pending letter is near-black
  *                       on its light blue selection, which stays).
- *   style_get_gradient  (0x659f9c, a leaf without prologue: its first two words become the jump, this function is the whole of it) the stops of a background gradient
+ *   style_get_gradient  (0x65e19c, a leaf without prologue: its first two words become the jump, this function is the whole of it) the stops of a background gradient
  *                       (widget_fill_rect asks for bg_color here). style_get_color's own call (return address STYLE_COLOR_GRADIENT_RET) stays unmapped: its colour is mapped once, by the
  *                       colour hook.
- *   image_manager_add   (0x655638, PIC prologue) a decoded theme image before the manager caches it: see pal_image.
+ *   image_manager_add   (0x659838, PIC prologue) a decoded theme image before the manager caches it: see pal_image.
  * The payload's own drawing passes ui_ink (the canvas colour setters it calls: ui_fill_color). Album art, covers, wallpapers, photos and videos are never changed.
  *
  * The background (/mnt/data/m1plus/appearance-background: "1" Tinted, "2" Light, "3" Light Auto, anything else or missing Black) is read at the first call. The accent (/mnt/data/m1plus/appearance-accent, one digit) is read with it. While the background is not Black or the accent not Neutral one timer (LIGHT_TICK_MS, UI thread,
@@ -95,8 +95,9 @@ unsigned light_flip(unsigned c) {
 #define ACC_CARD_WORD RGBW(ACC_CARD)
 #define ACC_NEUTRAL_WORD 0xffeceeeeu /* Neutral's fill, #EEEEEC (not an accent: nothing is mapped) */
 static const unsigned acc_word[ACC_COUNT] = {
-    ACC_NEUTRAL_WORD, RGBW(ACC_RED),    RGBW(ACC_ORANGE),    RGBW(ACC_GREEN),
-    RGBW(ACC_TEAL),   RGBW(ACC_PURPLE), RGBW(ACC_CHAMPAGNE),
+    ACC_NEUTRAL_WORD, RGBW(ACC_RED),       RGBW(ACC_ORANGE), RGBW(ACC_GREEN),  RGBW(ACC_TEAL),
+    RGBW(ACC_PURPLE), RGBW(ACC_CHAMPAGNE), RGBW(ACC_BLUE),   RGBW(ACC_PINK),   RGBW(ACC_YELLOW),
+    RGBW(ACC_CYAN),   RGBW(ACC_MINT),      RGBW(ACC_CORAL),  RGBW(ACC_VIOLET),
 };
 
 static void pal_load(void);
@@ -203,8 +204,13 @@ static int pal_day(void) {
 
 /* The saved accent: one digit 0 .. ACC_COUNT - 1 (set_read: "x" or "x\n"), else Neutral. */
 static int pal_read_accent(void) {
-    int c = set_read(ACCENT_FILE, '0') - '0';
-    return c >= 0 && c < ACC_COUNT ? c : 0;
+    char text[5] = {0};
+    int fd = open(ACCENT_FILE, O_RDONLY, 0), n, i, value = 0;
+    if (fd < 0) return 0;
+    n = read(fd, text, sizeof text - 1);
+    close(fd);
+    for (i = 0; i < n && text[i] >= '0' && text[i] <= '9'; ++i) value = value * 10 + text[i] - '0';
+    return i && (i == n || (i + 1 == n && text[i] == '\n')) && value < ACC_COUNT ? value : 0;
 }
 
 /* What the settings, the kill switch and the bad-boot note (an earlier boot failed: stock until re-enabled) say now: sets the effective background (pal.on) and accent (pal.acc_on),
@@ -285,7 +291,9 @@ int pal_accent_saved(void) {
 int pal_accent_set(int index) {
     if (index < 0 || index >= ACC_COUNT) return -1;
     if (!pal.read) pal_load();
-    if (home_set_digit(ACCENT_FILE, index, ACC_COUNT - 1) < 0) return -1;
+    char text[5];
+    snprintf(text, sizeof text, "%d\n", index);
+    if (home_write_atomic(ACCENT_FILE, text) < 0) return -1;
     pal.acc = index;
     if (pal_refresh()) pal_apply();
     pal_arm();

@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""out/preview/icons.png: the icon set before (the stock tree) and after (the release tree), 1:1 device pixels, with a
-3x zoom strip. Markers on the "after" side: blue C = custom Tabler-style SVG, orange K = stock image kept.
-
-  preview_icons.py BEFORE_TREE AFTER_TREE OUT.png        (unpacked work trees; venv python)
-"""
+"""The shared painters of the look previews: Side (a tree's images, strings and font), the status bars, the Home and M1+ Music pages (pod_page), the
+Albums and Playlists grids and lists, the favourite star and the sample covers. Approximate (PIL, not AWTK). A library; the sheets are made by preview.py and the feature previews."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -156,7 +153,7 @@ def bars_compare(s):
 
 def home(s, page):
     """A Home page (English: ids 1..17, 6 per page). The sixth slot of page 3 is the M1+ Music icon patch/home.c adds
-    (after side); the stock side shows the HiFi store there (zh_CN only), the way the old preview did."""
+    (after side); the stock side shows the HiFi store there (zh_CN only), as the stock page does."""
     im = Image.new('RGBA', (W, 330), (0, 0, 0, 255)); status_bar(s, im)
     tiles = [t for t in M.HOME if t[0] != 'hifimusic'] + [('m1plus' if s.after else 'hifimusic', 'M1+ Music', None)]
     for i, (n, label, g) in enumerate(tiles[page * 6:(page + 1) * 6]):
@@ -166,36 +163,6 @@ def home(s, page):
         px = 18
         while s.font.width(label, px) > 98 and px > 12: px -= 1
         s.text(im, cx, cy + 86, label, px, anchor='m')
-    return im
-
-def settings(s):
-    cell = 45; im = Image.new('RGBA', (W, 7 * cell + 6), (0, 0, 0, 255))
-    for k, (n, _, g) in enumerate(M.SETTINGS):
-        x, y = (k % 7) * 45 + 4, (k // 7) * cell + 4
-        im.alpha_composite(s.img(n), (x, y)); s.mark(im, n, x + 30, y - 3)
-    return im
-
-def pulldown(s):
-    im = Image.new('RGBA', (W, 290), (0x14, 0x14, 0x14, 255)); status_bar(s, im, bg=(0x14, 0x14, 0x14), vol='100')
-    tiles = [('drop_wifiopen', 'Wi-Fi'), ('drop_bt', 'Bluetooth'), ('drop_keylockopen', 'Key lock'), ('drop_eqopen', 'EQ'),
-             ('drop_usbaudio', 'USB audio'), ('drop_usbdac', 'USB DAC'), ('drop_usbstorage', 'USB storage'),
-             ('drop_playset', 'Play set'), ('drop_syssetdown', 'Settings (off)'), ('drop_wifi', 'Wi-Fi (off)'),
-             ('drop_keylock', 'Lock (off)'), ('drop_btopen', 'BT (on)')]
-    for k, (n, label) in enumerate(tiles):
-        x, y = 12 + (k % 4) * 76, 40 + (k // 4) * 78
-        im.alpha_composite(s.img(n), (x, y)); s.mark(im, n.replace('open', ''), x + 38, y)
-        s.text(im, x + 25, y + 62, label, 12, anchor='m')
-    for n, x in (('drop_lighticon0', 30), ('drop_lighticon1', 270)):
-        im.alpha_composite(s.img(n), (x, 262))
-    return im
-
-def lists(s):
-    im = Image.new('RGBA', (W, 70), (0, 0, 0, 255)); x = 6
-    for n in ('icon_folder', 'icon_playlist', 'icon_artist', 'icon_genre', 'icon_composer', 'icon_cdalbum'):
-        im.alpha_composite(s.img(n), (x, 6)); s.mark(im, n, x + 26, 2); x += 42
-    x = 6
-    for n in M.COVERS[:1]:
-        im.alpha_composite(s.img(n), (258, 6)); x += 70
     return im
 
 def title_px(tree):
@@ -226,8 +193,13 @@ def pod_page(s, key, tree_rows=8, home=False, first=0, title=None, icon=None, or
     if not home:
         lt = next(w for w in root.walk() if w.name == 'label_title')
         title = title or s.shown(lt)
-        s.text(im, 36, 25, s.clip(title, title_px(s.tree), lt.w), title_px(s.tree))
-        im.alpha_composite(s.img('return'), (14, 14))
+        ret = next((w for w in root.walk() if w.name == 'btn_return'), None)
+        if ret is not None and ret.get('style') == 'img_btn_style':   # our pages: the round glass Back centred in its button, the title from the label's own x
+            g = s.img(ret.get('style:normal:icon')); im.alpha_composite(g, (ret.x + (ret.w - g.width) // 2, (50 - g.height) // 2))
+            s.text(im, lt.x, 25, s.clip(title, title_px(s.tree), lt.w), title_px(s.tree))
+        else:   # the stock navbar: the small arrow at the left edge
+            s.text(im, 36, 25, s.clip(title, title_px(s.tree), lt.w), title_px(s.tree))
+            im.alpha_composite(s.img('return'), (14, 14))
         tog = next((w for w in root.walk() if w.name in ('btn_more', 'btn_settings')), None)
         if tog and icon != '':   # a capsule piece on the 214 slot: Now Playing is its right cap (ah_nav_play, the whole 60 x 50 button), else the stock glyph
             np_ = s.img('ah_nav_play'); im.alpha_composite(np_, (260 + (60 - np_.width) // 2, (50 - np_.height) // 2))
@@ -273,6 +245,12 @@ def offsets():
     """The numeric #defines of patch/offsets.inc (the Albums grid's geometry)."""
     return cdefs.defines(os.path.join(M.ROOT, 'patch', 'offsets.inc'))
 
+def fav_star(s, im, x, title, px, box_y, box_h):
+    """A favourite's star (patch/favset.c fs_star_after): sg_star tinted FS_STAR_RGB, FS_STAR_GAP after the drawn title (x its left edge), centred FS_STAR_DY px from the middle of the title's box."""
+    o = offsets(); g = s.img('sg_star')
+    star = Image.new('RGBA', g.size, (0x8E, 0x8E, 0x93, 0)); star.putalpha(g.getchannel('A'))
+    im.alpha_composite(star, (int(x + s.font.width(title, px) + o['FS_STAR_GAP']), box_y + box_h // 2 - o['FS_STAR'] // 2 + o['FS_STAR_DY']))
+
 ALBUMS = [('Kind of Blue', 'Miles Davis', (70, 110, 190)), ('A Love Supreme', 'John Coltrane', (190, 140, 60)),
           ('Abbey Road', 'The Beatles', (90, 160, 110)), ('The Dark Side of the Moon', 'Pink Floyd', (60, 40, 110)),
           ('Rumours', 'Fleetwood Mac', (170, 90, 80)), ('Thriller', 'Michael Jackson', None),
@@ -281,13 +259,10 @@ ALBUMS = [('Kind of Blue', 'Miles Davis', (70, 110, 190)), ('A Love Supreme', 'J
           ('日本語のアルバム名前', 'ユーミン', (150, 80, 140)), ('Low', 'David Bowie', (120, 120, 90))]
 
 def sample_cover(rgb, size):
-    """A stand-in cover: a diagonal gradient of rgb; None is the stock placeholder disc (no cache file)."""
+    """A stand-in cover: a diagonal gradient of rgb; None is the placeholder (no cache file)."""
+    if rgb is None:   # the committed 254 px tile box-reduced, as cc_decode does on the device
+        return Image.open(os.path.join(M.PNG, 'p_default.png')).convert('RGBA').resize((size, size), Image.BOX)
     im = Image.new('RGB', (size, size)); d = ImageDraw.Draw(im)
-    if rgb is None:
-        d.rectangle((0, 0, size, size), fill=(0x2B,) * 3); c = size // 2
-        d.ellipse((c - size * 0.42, c - size * 0.42, c + size * 0.42, c + size * 0.42), fill=(0x40,) * 3)
-        d.ellipse((c - size * 0.12, c - size * 0.12, c + size * 0.12, c + size * 0.12), fill=(0x2B,) * 3)
-        return im.convert('RGBA')
     for y in range(size):
         k = 0.55 + 0.45 * (1 - y / size)
         d.line((0, y, size, y), fill=tuple(int(v * k) for v in rgb))
@@ -298,7 +273,7 @@ def save_compact(im, path, colors=128):
     """A palette PNG (median cut, no dither): the previews are flat UI, and docs/ history keeps every regeneration."""
     im.convert('RGB').quantize(colors, Image.Quantize.MEDIANCUT).save(path, optimize=True)
 
-# An artist's albums page (scope CLASS_ARTISTS): the year is the grey line, the All Songs tile / row last (the placeholder disc, no line)
+# An artist's albums page (scope CLASS_ARTISTS): the year is the grey line, the All Songs tile / row last (the placeholder, no line)
 ARTIST_NAME = 'Miles Davis'
 ARTIST_ALBUMS = [('Kind of Blue', '1959', (70, 110, 190)), ('Sketches of Spain', '1960', (190, 140, 60)), ('Milestones', '1958', (90, 160, 110)),
                  ('Bitches Brew', '1970', (60, 40, 110)), ('Miles Smiles', '1967', (170, 90, 80)), ('Get Up with It', '', None),
@@ -331,18 +306,18 @@ def albums_big_title(s, im, scroll, text='Albums'):
     y = 50 - scroll
     if y + t.height > 50: im.paste(t.crop((0, max(0, 50 - y), t.width, t.height)), (0, max(50, y)))
 
-def albums_card(s, list_mode=False, current=1, pressed=None, scoped=False, rev=False):
+def albums_card(s, list_mode=False, current=1, pressed=None, scoped=False, rev=False, cols=2):
     """The Albums page with the "..." card open (patch/viewsort.c): the scrim's dim, the card fitted to the language as vs_fit does, its own glass (vs_glass7, the six-row vs_glass6 on one
     artist's page) stretched as patch3_x does, the Search Albums row (glyph, no tick), a hairline, the View group (Grid, List with their glyphs; a tick on the current view), one hairline, then the Sort group (Title, Artist, Recently Added, Year;
     a tick on `current` and its direction line under the label, `rev`: Z-A / Oldest First). `scoped`: one artist's page, no Artist row, `current` the sort row's number among Title,
-    Recently Added, Year (0..2). `pressed`: the row's position from the top."""
+    Recently Added, Year (0..2). `pressed`: the row's position from the top. `cols`: the grid's size, shown under the ticked Grid row ("N Columns")."""
     import preview_songs as PS
-    im = albums_list(s) if list_mode else albums_grid(s)
+    im = albums_list(s) if list_mode else albums_grid(s, cols=cols)
     im.alpha_composite(Image.new('RGBA', im.size, (0, 0, 0, 0x82)))
     sorts = ('Title', 'Recently Added', 'Year') if scoped else ('Title', 'Artist', 'Recently Added', 'Year')
     kind = (0, 2, 3) if scoped else (0, 1, 2, 3)   # the order each sort row stands for: 0 Title, 1 Artist, 2 Recently Added, 3 Year
     sub = lambda k: PS.tr(s, ('Z–A' if rev else 'A–Z') if k < 2 else ('Oldest First' if rev else 'Newest First'))
-    rows = [('Search Albums', 'pod_ic_vssearch', False, None), ('Grid', 'pod_ic_vsgrid', not list_mode, None), ('List', 'pod_ic_vslist', list_mode, None)]
+    rows = [('Search Albums', 'pod_ic_vssearch', False, None), ('Grid', 'pod_ic_vsgrid', not list_mode, None if list_mode else PS.tr(s, '%d Columns').replace('%d', str(cols))), ('List', 'pod_ic_vslist', list_mode, None)]
     rows += [(k, None, i == current, sub(kind[i]) if i == current else None) for i, k in enumerate(sorts)]
     return view_card(s, im, rows, 'vs_glass6' if scoped else 'vs_glass7', (1, 3), pressed)
 
@@ -388,25 +363,41 @@ def rounded(c, r, k=4):
     c = c.copy(); c.putalpha(mask.resize((n, n), Image.LANCZOS))
     return c
 
-def albums_grid(s, scroll=0, artist=False):
-    """ui/m1plus_albums.bin as patch/albums.c paints it: GRID_COLS covers a row, a one-line title (ellipsis) under each."""
+def albums_grid(s, scroll=0, artist=False, cols=2):
+    """ui/m1plus_albums.bin as patch/albums.c paints it: GRID_COLS covers a row, a one-line title (ellipsis) under each; cols 3 or 4: the wall (patch/grid.c grid_wall), covers only
+    (GRID_WALL_* geometry and corners), the album's name in white on a cover without a picture (grid_wall_name: up to two lines wrapped by tools/pod_wrap.py)."""
+    import pod_wrap
     o = offsets(); W_, H_ = 320, 450
     im = Image.new('RGBA', (W_, H_), (0, 0, 0, 255)); albums_big_title(s, im, scroll, ARTIST_NAME if artist else 'Albums'); albums_navbar(s, im, 'list', scroll)
     if artist: albums_artist_pills(s, im)
-    cover, gap, m, tg, th, sh = o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN'], o['GRID_TITLE_GAP'], o['GRID_TITLE_H'], o['GRID_SUB_H']
-    rgap = o['GRID_ROW_GAP']
-    pitch = cover + tg + th + sh + rgap
+    wall = cols in (3, 4)
+    tg, th, sh = o['GRID_TITLE_GAP'], o['GRID_TITLE_H'], o['GRID_SUB_H']
+    if wall:
+        gap = o[f"GRID_WALL_GAP{cols}"]
+        cover = (W_ - 2 * o['GRID_WALL_EDGE'] - (cols - 1) * gap) // cols
+        m, rgap, cell, radius = (W_ - cols * cover - (cols - 1) * gap) // 2, gap, cover, o['GRID_WALL_R']
+    else:
+        cols, cover, gap, m, rgap, radius = o['GRID_COLS'], o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN'], o['GRID_ROW_GAP'], o['GRID_R']
+        cell = cover + tg + th + sh
+    pitch = cell + rgap
     def cut(text, px):
         while s.font.width(text, px) > cover and len(text) > 1:      # the ellipsis cut, as al_fit
             text = text[:-2] + '…' if text.endswith('…') else text[:-1] + '…'
         return text
     block = o['AL_PILLS_END'] if artist else o['SG_TITLE_H']
-    for a, (title, artist_line, rgb) in enumerate(ARTIST_ALBUMS if artist else ALBUMS * 2):
-        x, top = m + (a % o['GRID_COLS']) * (cover + gap), 50 + block + rgap + (a // o['GRID_COLS']) * pitch - scroll
-        if top >= H_ or top + cover + tg + th + sh <= 50: continue
-        c = rounded(sample_cover(rgb, cover), o['GRID_R'])
+    for a, (title, artist_line, rgb) in enumerate(ARTIST_ALBUMS if artist else ALBUMS * (3 if wall else 2)):
+        x, top = m + (a % cols) * (cover + gap), 50 + block + rgap + (a // cols) * pitch - scroll
+        if top >= H_ or top + cell <= 50: continue
+        c = rounded(sample_cover(rgb, cover), radius)
         y0, y1 = max(50, top), min(H_, top + cover)
         if y1 > y0: im.alpha_composite(c.crop((0, y0 - top, cover, y1 - top)), (x, y0))
+        if wall:
+            if rgb is None:   # the name on the placeholder, as grid_wall_name draws it
+                inset, lp = cover * 8 // 100, 22 if cover >= 120 else 18
+                for k, line in enumerate(pod_wrap.wrap_font(s.font, title, 18, cover - 2 * inset, 2)):
+                    ly = top + inset + k * lp
+                    if ly >= 50 and ly + lp <= H_: s.text(im, x + inset, ly + lp / 2, line, 18)
+            continue
         ty = top + cover + tg
         if ty >= 50 and ty + th <= H_:
             s.text(im, x, ty + th / 2, cut(title, 18), 18)
@@ -418,7 +409,7 @@ PLAYLISTS = [('Road Trip', 12, (0, 1, 2, 3)), ('Late Night', 31, (4, 6)), ('日�
              ('Workout with a very long name', 1, ()), ('Evening Jazz', 27, (0, 1, 2, 3, 4, 5, 6)), ('Favourites', 118, (9, 11))]   # name, tracks, the albums with a cover (indexes into ALBUMS)
 
 def mosaic(rgbs, size, r):
-    """A playlist's tile as patch/grid.c grid_mosaic composes it: no cover is the placeholder disc, one the cover itself, 2..4 repeat to fill the
+    """A playlist's tile as patch/grid.c grid_mosaic composes it: no cover is the placeholder, one the cover itself, 2..4 repeat to fill the
     quadrants (A B / B A, A B / C A, A B / C D), the corners rounded as the Albums covers."""
     n = min(len(rgbs), 4)
     if n == 0: return rounded(sample_cover(None, size), r)
@@ -428,13 +419,13 @@ def mosaic(rgbs, size, r):
     for q, k in enumerate(quad): im.paste(sample_cover(rgbs[k], h), ((q & 1) * h, (q >> 1) * h))
     return rounded(im, r)
 
-def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, select=None, pick=False, order='az', have=()):
+def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, select=None, pick=False, order='az', have=(), partial=(), dirty=False):
     """ui/m1plus_playlists.bin as patch/playlists.c paints it: the Albums grid's cells (a mosaic cover, the playlist's name in 18 px, "N tracks" in
     15 px #AAAAAA) under a navbar with the "..." button; menu=True: the popup card open (row `pressed` held down) under the button. select: the set of marked
     playlists (indexes into PLAYLISTS) in select mode (the menu's Delete Playlists): the glass x, "N Selected", Select All, a mark on every cell or row (the list's rows
     and texts 30 px to the right), the bar with the Delete pill. The navbar is list-plus | "..." | Now Playing; menu=True (or 'more') opens the shared view-sort card (patch/viewsort.c) of the "...": Grid, List,
     Name; menu='actions' the list-plus button's: New Playlist, Import, Export, Delete Playlists (`pressed`: the row held down, from the top). order: the page's order, the firmware's default 'az' (Name A-Z) or 'za'; the card ticks Name with its direction line.
-    have (the picker): the rows (playlist names, or 'Favorites') that hold every song being added: the grey tick where the "..." would be, the texts ending before it."""
+    have / partial / dirty (the picker): right-side checkboxes (selected / partial minus / unselect) on rows >= 1; dirty switches Back to × and shows ✓ (ah_nav_done)."""
     pls = sorted(PLAYLISTS, key=lambda p: p[0].casefold(), reverse=order == 'za')
     o = offsets(); W_, H_ = 320, 450
     im = Image.new('RGBA', (W_, H_), (0, 0, 0, 255))
@@ -444,9 +435,10 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         PS.glass(s, im, 'ah_nav_close', 7, 44)
         s.text(im, o['NAV_TITLE_X'], 25, s.strings.get('%d Selected', '%d Selected').replace('%d', str(len(select))), title_px(s.tree))
         PS.selall(s, im, s.strings.get('Select All', 'Select All'))
-    elif pick:   # the Add to Playlist picker (patch/playlists.c pick mode): Back only at rest; its large title is "Add to Playlist"
+    elif pick:   # the Add to Playlist picker (patch/playlists.c pick mode): Back at rest, × and ✓ once changes are pending
         import preview_songs as PS
-        PS.glass(s, im, 'ah_nav_back', 7, 44)   # the asset's btn_return: the glass disc
+        PS.glass(s, im, 'ah_nav_close' if dirty else 'ah_nav_back', 7, 44)
+        if dirty: PS.glass(s, im, 'ah_nav_done', 260, 60)
     else:
         import preview_songs as PS
         PS.glass(s, im, 'ah_nav_back', 7, 44); PS.glass(s, im, 'ah_nav_play', 260, 60); PS.glass(s, im, 'pod_nav_listplus', o['NAV_CF_X']); PS.glass(s, im, 'pod_nav_moremid', o['NAV_VIEW_X'])   # Back, list-plus | "..." | Now Playing; the small title only once the large one has scrolled away (never at rest)
@@ -467,16 +459,20 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         view_card(s, im, rows, 'vs_glass3', (2,), pressed)
     if list_mode:   # 64 px rows as patch/grid.c grid_list_paint draws them: 52 px mosaic, name 21 px, count 18 px #AAAAAA, hairline, the pressed row
         d = ImageDraw.Draw(im); rh = o['LIST_ROW_H']
-        import preview_songs as PS
-        tick_x = PS.dots_x(o['RM_MORE_RIGHT'], False)
+        mk_w = o['SG_MARK']; mk_x = W_ - 16 - mk_w; pick_tw = mk_x - 10 - o['LIST_TEXT_X']
         def lcut(text, px, w=o['LIST_TEXT_W']):
             while s.font.width(text, px) > w - shift and len(text) > 1: text = text[:-2] + '…' if text.endswith('…') else text[:-1] + '…'
             return text
-        def tick(y, key):   # the picker's tick (patch/playlists.c pick.tick: the baked sg_pdone in #8E8E93, rowmenu_paint_bmp at RM_MORE_RIGHT); the text width it leaves (rowmenu_text_end)
-            if key not in have: return o['LIST_TEXT_W']
-            mk = Image.new('RGBA', (PS.DOTS_PX,) * 2, (0x8E, 0x8E, 0x93, 0)); mk.putalpha(s.img('sg_pdone').getchannel('A'))
-            im.alpha_composite(mk, (tick_x, y + (rh - 1 - PS.DOTS_PX) // 2))
-            return tick_x + PS.INK_X - PS.INK_GAP - o['LIST_TEXT_X']
+        def part_bmp():
+            k = 4; S = mk_w * k; p = Image.new('RGBA', (S, S), (0, 0, 0, 0)); pd = ImageDraw.Draw(p)
+            pd.ellipse((2 * k, 2 * k, S - 1 - 2 * k, S - 1 - 2 * k), fill=(0x8E, 0x8E, 0x93, 255))
+            pd.rectangle((S // 2 - 5 * k, S // 2 - k, S // 2 + 5 * k, S // 2 + k), fill=(0, 0, 0, 255))
+            return p.resize((mk_w, mk_w), Image.LANCZOS)
+        p_bmp = part_bmp() if pick and partial else None
+        def tick(y, key):   # the picker's right-side checkbox (selected / partial / unselect)
+            mk = s.img('selected') if key in have else (p_bmp if key in partial else s.img('unselect'))
+            im.alpha_composite(mk, (mk_x, y + (rh - 1 - mk_w) // 2))
+            return pick_tw
         rows = [(s.strings.get('New playlist', 'New playlist'), None, []), (s.strings.get('Favorites', 'Favorites'), None, [])] + pls if pick else pls   # the picker's first rows make a playlist and add to Favourites: no count
         for r, (name, tracks, albums) in enumerate(rows):
             y = 50 + o['SG_TITLE_H'] + r * rh   # the rows start under the large title block
@@ -555,36 +551,3 @@ def albums_list(s, pressed=1, scroll=0, artist=False):
             s.text(im, o['LIST_TEXT_X'], y + o['LIST_SUB_Y'] + o['LIST_SUB_H'] / 2, cut(artist_line, 18), 18, (0xAA, 0xAA, 0xAA))
     d.rectangle((0, 0, W - 1, 49), fill=(0, 0, 0, 255)); albums_navbar(s, im, 'grid', scroll)   # (the scroll_view clips the rows under the bar)
     return im.crop((0, 0, W, H_))
-
-def zoom_strip(s):
-    names = ['bar_play', 'bar_pause', 'bar_vol0', 'bar_vol1', 'bar_vol2', 'bar_vol3', 'bar_vol4', 'bar_wifi1', 'bar_wifi2',
-             'bar_wifi3', 'bar_wifi4', 'bar_bt', 'bar_btcon', 'bar_digital', 'bar_power']
-    im = Image.new('RGBA', (len(names) * 28, 26), (0, 0, 0, 255)); x = 2
-    for n in names:
-        ic = s.img(n); ic = ic.crop((0, 0, min(ic.width, 26), ic.height)) if n.startswith('bar_bt') is False else ic
-        if n in ('bar_bt', 'bar_btcon'): ic = ic.crop((ic.width - 24, 0, ic.width, ic.height))
-        im.alpha_composite(ic, (x, (26 - ic.height) // 2)); x += 28
-    return im.resize((im.width * 3, 78), Image.NEAREST)
-
-def main():
-    before, after, out = sys.argv[1:4]
-    sides = [('stock', Side(before, False)), ('release (Tabler Icons)', Side(after, True))]
-    sections = [('Home page 1', lambda s: home(s, 0)), ('Home page 2', lambda s: home(s, 1)), ('Home page 3 (after: with the M1+ Music icon)', lambda s: home(s, 2)),
-                ('M1+ Music menu (opened from the grid icon)', lambda s: pod_page(s, 'm1plus_menu', 8)), ('M1+ Music > Extras page', lambda s: pod_page(s, 'm1plus_extras', 7)),
-                ('M1+ Music > Shuffle page', lambda s: pod_page(s, 'm1plus_shuffle', 3)),
-                ('Settings icons (46)', settings), ('Pull-down', pulldown), ('List placeholders', lists)]
-    pad = 14
-    heights = [330, 330, 330, 50 + 8 * 52, 50 + 4 * 52, 50 + 3 * 52, 7 * 45 + 6, 290, 70]
-    sh = Image.new('RGBA', (2 * W + 3 * pad, 30 + sum(h + 26 for h in heights) + 3 * 78 // 3 + 96), (0x2A, 0x2A, 0x2A, 255))
-    d = ImageDraw.Draw(sh)
-    d.text((pad, 6), 'Icons before / after, 1:1 device pixels. Markers (after): blue C = custom Tabler-style SVG, orange K = stock image kept. Zoom strip: status icons at 3x.', fill=WHITE, font=ANN)
-    y = 30
-    for (title, fn), h in zip(sections, heights):
-        d.text((pad, y), title, fill=(0xAA,) * 3, font=ANN_B); y += 22
-        for i, (_, s) in enumerate(sides): sh.alpha_composite(fn(s), (pad + i * (W + pad), y))
-        y += h + 4
-    d.text((pad, y), 'Status bar icons 3x: ' + sides[0][0] + ' above, ' + sides[1][0] + ' below', fill=(0xAA,) * 3, font=ANN_B); y += 22
-    for _, s in sides: sh.alpha_composite(zoom_strip(s), (pad, y)); y += 84
-    save_compact(sh.crop((0, 0, sh.width, y)), out); print('wrote', out)
-
-if __name__ == '__main__': main()

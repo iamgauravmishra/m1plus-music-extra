@@ -97,8 +97,8 @@ def home_tests(expect, page):
     expect(m.timers == [(clear_cb, CLEAR_MS), (open_cb, OPEN_FIRST_MS)], f'also the first open timer ({m.timers})')
     wo = [c for c in m.calls if c[0] == 'widget_on' and c[1] != m.wm]   # (fr_boot's theme handler is on the window manager)
     expect(wo == [('widget_on', HOME_WIN, 0x12d, fg_cb, HOME_WIN)], f'one Home-foreground handler on the Home window ({wo})')
-    expect([c[1:3] for c in m.calls if c[0] == 'widget_on' and c[1] == m.wm] == [(m.wm, 0x14a)] and len([c for c in m.calls if c[0] == 'locale_info_on']) == 1,
-           'the ready path runs fr_boot: one theme handler on the window manager, one locale handler')
+    expect([c[1:3] for c in m.calls if c[0] == 'widget_on' and c[1] == m.wm] == [(m.wm, 0x14a), (m.wm, 0x111), (m.wm, 0x110), (m.wm, 0x114)] and len([c for c in m.calls if c[0] == 'locale_info_on']) == 1,
+           'the ready path runs fr_boot and kp_seek_boot: theme + hold-seek handlers on the window manager, one locale handler')
     # a stock init that fails leaves everything stock
     m = Machine(); boot(m, ret=0x10)
     expect(not m.fs and not m.timers and m.names() == ['stock_init_resume'], 'a stock init failure: no marker, no timer, no access')
@@ -250,7 +250,7 @@ def home_tests(expect, page):
     expect(m.props.get((img, 'style')) == ICON_STYLE and ('widget_set_prop_bool', img, 'clickable', 1) in m.calls,
            'clickable, with the style whose images are the smartphone disc (m1plus / m1plus_down)')
     expect(('widget_on', img, O['EVT_CLICK'], pod.HOME_CLICK, img) in m.calls,
-           'the stock click handler (0x533b80, the dispatcher m1plus_home_click wraps) with the image as ctx, as stock registers it')
+           'the stock click handler (0x535780, the dispatcher m1plus_home_click wraps) with the image as ctx, as stock registers it')
     expect(('widget_set_text_utf8', lab, 'M1+ Music') in m.calls and m.props.get((lab, 'style')) == 'label_centerwhitehome_white'
            and ('label_set_line_wrap', lab, 1) in m.calls, 'the label "M1+ Music" in the stock Home label style, wrapped')
     order = [c[0] for c in m.calls if c[0] in ('rename', 'view_create', 'image_create', 'label_create', 'widget_set_visible')]

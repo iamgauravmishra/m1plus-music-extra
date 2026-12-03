@@ -220,12 +220,14 @@ one the stock queries last made (`ip_valid`).
   [payload](payload.md). **Paint never queries and never reads a stale list.**
 - Albums are in the stock query's order, not the Albums "..." card's order.
 - **Play:** a track does what the stock Songs row does (`loadSongList`, then `start_player` and
-  `force_refreshflag`), and the Pod pushes its own Now Playing level. A missing file shows the
-  stock message box.
+  `force_refreshflag`), and the Pod pushes its own Now Playing level. A tapped row whose file is
+  missing is refused with `Storage unavailable`. A Play (Cover Flow's play key, from the album's first
+  track) with the card in starts at the first present row (`so_next_present`, as
+  [queue](queue.md) "A missing file while playing"); none present, or the card out: the same refusal.
 - **Shuffle Songs** loads the Songs query, picks a random first song, then plays as a tapped track
   with `pod_set_mode(MODE_SHUFFLE)` first ([shuffle](shuffle.md)). An empty library: stock's
-  `Update Library first`; a missing first file: `Storage unavailable`, and the mode is left
-  untouched.
+  `Update Library first`; a missing first song draws again (as [queue](queue.md) "A missing file while playing"); none present:
+  `Storage unavailable`, and the mode is left untouched.
 - **Podcasts** (`K_PODCASTS`, `K_PC_EPS`) over the podcast model (`patch/pcmodel.c`): shows with at
   least one episode file, then local episodes in the show's Episode Order ([podcasts](podcasts.md)).
   An 8 px blue dot marks unplayed episodes. Play goes through `pg_episode_queue`. Local files only.
@@ -236,14 +238,15 @@ Three rows; a value shows right aligned instead of a chevron.
 
 | Row | Value | Centre press |
 |---|---|---|
-| Shuffle | Off / Songs / Albums | `pod_set_mode(MODE_SHUFFLE)`; on, `pod_set_in_order()` (Albums only from the Now Playing slider) |
-| Repeat | Off / One / All | cycles with `pod_set_mode` |
+| Shuffle | Off / Songs / Albums | `pod_set_shuffle(!pod_shuffle_on())`: the flag, the repeat mode kept (Albums only from the Now Playing slider) |
+| Repeat | Off / One / All | cycles stock's mode with `pod_set_repeat`, the flag kept |
 | Appearance | Light / Dark | saves the Pod appearance, updates the live page |
 
-**Shuffle and Repeat are one stock setting** (modes 0 List, 1 Repeat one, 2 Shuffle, 3 Repeat all),
-so turning one on turns the other off; Repeat reads Off in Shuffle mode. The row's press only
-flips Off / Songs; Albums is chosen on Now Playing's shuffle slider ([shuffle](shuffle.md)). Other
-settings are absent: their setters are not pinned.
+**Shuffle and Repeat are independent**, as the Queue page's two pills ([queue](queue.md)): the
+Shuffle row reads the flag (`pod_shuffle_kind`) and the Repeat row stock's mode (`mclGetPlayMode`),
+never the one shown mode (`pod_play_mode`), which cannot name Shuffle with Repeat one or Repeat
+all. The Shuffle row's press only flips Off / Songs; Albums is chosen on Now Playing's shuffle
+slider ([shuffle](shuffle.md)). Other settings are absent: their setters are not pinned.
 
 ## Appearance
 

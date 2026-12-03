@@ -42,7 +42,7 @@ def sheet_tests(ctx):
     m = PSH.shown()
     rows, h, glass, _ = PSH.show_sheet(m)
     expect(rows[:3] == ['speed', 'order', 'filter'] and PSH.text_of(m, 'pg_sh_filter_tx') == 'Filter' and PSH.text_of(m, 'pg_sh_filter_vl') == 'All', f'Filter follows Episode Order and says All ({rows})')
-    expect(h == 350 and glass == 'pc_sheet7' and ('widget_move', m.widgets['pg_sh_card'], 0, 100) in m.calls, f'the sheet is seven rows, 350 px, on the 450 px window ({h}, {glass})')
+    expect(h == 400 and glass == 'pc_sheet8' and ('widget_move', m.widgets['pg_sh_card'], 0, 50) in m.calls, f'the sheet is eight rows (Pin Show too), 400 px, on the 450 px window ({h}, {glass})')
     expect(('widget_resize', m.widgets['pg_sh_filter_vl'], PSH.font().width('All', 18), 50) in m.calls, 'its value label is as wide as the text, as Episode Order\'s')
     files = set(m.fs)
     seq = []
@@ -146,7 +146,7 @@ def index_tests(ctx):
     expect(ids(m) == [0, 2, 3, 4, 5, 6, 7], 'Back: the same rows')
     # the cell's sheet and its Mark as Played reach the row's episode
     PCP.dots(m, 1)
-    expect(PSH.sheet_state(m)[0] == ['rm', 'save', 'mark'], 'the sheet of row 1: e2 is on the card, unplayed (a started one)')
+    expect(PSH.sheet_state(m)[0] == ['play', 'rm', 'save', 'mark'], 'the sheet of row 1: e2 is on the card, unplayed (a started one): Play first')
     PCP.click(m, 'pg_sh_mark')
     expect(m.state(h_of(2))[0] == 2 and m.state(h_of(1))[0] == 2 and PCP.all_cells(m)[1]['played'] and ids(m) == [0, 2, 3, 4, 5, 6, 7],
            'Mark as Played marks e2; the row stays under the finger, grey')

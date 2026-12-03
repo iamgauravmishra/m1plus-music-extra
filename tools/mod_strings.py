@@ -1,20 +1,11 @@
 #!/usr/bin/env python3
-"""M1+ Music's texts in every language: our translation keys added to all 16 string tables (asset-only).
+"""Build English interface strings for every stock locale filename.
 
-The pages we add (ui/m1plus_*.bin) and the payload show their texts through the stock translation:
-`tr_text = key` in an asset, widget_set_tr_text / locale_info_tr in the payload (docs/architecture.md
-"Localisation"). Stock keys are used as they are (tools/pod_i18n.py STOCK); the texts the stock tables have
-no good key for are our own keys (the key is the English text), added here to strings/<lang>_<COUNTRY>.bin
-in sorted position (the app finds a key by binary search). Each table keeps its other entries and its mode.
-The stock texts the stock tables leave in English or in another language are translated (pod_i18n.STOCK_FIX).
+The stock locale files remain present for reset and locale loading, but contain
+identical English strings. Track metadata and lyrics use the retained fonts,
+independently of the interface locale. All stock keys must be represented.
 
-Checks, all before anything is written: every table parses and round-trips; the stock keys exist in the 13
-tables the language menu reaches, with the English the code says; no table has one of our keys already;
-every translation is non-empty, has no control characters, and (the track counts) exactly one %d; every
-character of every translation has a glyph with ink in the tree's font (the font step runs first, so this
-is the shipped font).
-
-Usage: mod_strings.py SRC_WORKDIR OUT_WORKDIR     (OUT == SRC edits in place)
+Usage: mod_strings.py SRC_WORKDIR OUT_WORKDIR (OUT == SRC edits in place)
 """
 import argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -90,7 +81,16 @@ def apply(work):
     check_texts(font)
     check_coex(font, tables)
     check_fix(font, tables)
-    new = pod_i18n.built_tables(tables)   # (our keys, the stock texts left untranslated, and Wi-Fi and Bluetooth together: stock's two switch-on questions become one warning)
+    new = pod_i18n.built_tables(tables)   # build the checked English table and all required locale names
+    # Keep every locale file so stock's reset and locale loader still work, but
+    # supply the same English strings for each one.  Fonts are independent of
+    # these tables, so Unicode metadata keeps its normal glyph coverage.
+    english = new['en_US']
+    english_keys = set(dict(english))
+    for loc, table in tables.items():
+        check(set(dict(table)) <= english_keys, f'{loc}: stock keys missing from English table')
+    for loc in new:
+        new[loc] = english
     grew = {}
     for loc, p in table_paths(work).items():
         data = awtk_strings.serialize(new[loc])

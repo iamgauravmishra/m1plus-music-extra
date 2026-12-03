@@ -37,6 +37,7 @@ class BC(Machine):
     def __init__(self, tracks=(T1,), src=2):
         super().__init__()
         self.handlers[INIT + 12] = 'stock_bigcover_resume'
+        self.handlers[pod.FUNCTIONS['window_manager_check_and_layout'][2]] = 'window_manager_check_and_layout'
         for n in WORKER: self.handlers[PSYMS[n]] = n
         self.init_ret = 0
         self.img = self.widget('img_playcover')
@@ -121,7 +122,7 @@ class BC(Machine):
         """The cover widget's EVT_AFTER_PAINT with a canvas; the blits it made."""
         fn, ctx = self.bound[(self.img, EVT_AFTER_PAINT)]
         e = self.alloc(0x40); self.u.mem_write(e, bytes(0x40)); self.setword(e + O['EVENT_PAINT_CANVAS'], 0x5000)
-        self.blits = []
+        self.blits = []; self.fills = []
         self.call(fn, a0=ctx, a1=e, count=2000000)
         return list(self.blits)
 
@@ -153,10 +154,10 @@ def hook_tests(ctx):
     word = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]
 
     # -- 0. the hook, its pins and the stock paths that reach the page
-    expect(PARSED == 0xa04c3c and COVER_SRC == 0x97cad8, 'the cover source word and the parser\'s path buffer (savecover_path, checked against .dynsym by pod.DATA)')
-    expect(INIT == 0x529a24 and pod.BIGCOVER_INIT_PROLOGUE == (0x3c1c004e, 0x279ca4ac, 0x0399e021)
+    expect(PARSED == 0xa0935c and COVER_SRC == 0x981164, 'the cover source word and the parser\'s path buffer (savecover_path, checked against .dynsym by pod.DATA)')
+    expect(INIT == 0x52b624 and pod.BIGCOVER_INIT_PROLOGUE == (0x3c1c004e, 0x279ccf2c, 0x0399e021)
            and tuple(word(stock, INIT + 4 * i) for i in range(3)) == pod.BIGCOVER_INIT_PROLOGUE, 'stock has the three PIC prologue words the hook pins (bigcover_page_init)')
-    expect(0x4e0000 - 0x5b54 + INIT == pod.GP, 'the prologue computes $gp = 0xa03ed0')
+    expect(0x4e0000 - 0x30d4 + INIT == pod.GP, 'the prologue computes $gp = 0xa08550')
     expect((word(built, INIT), word(built, INIT + 4), word(built, INIT + 8), word(built, INIT + 12)) == (pod.j(PSYMS['m1plus_bigcover_init']), 0, pod.BIGCOVER_INIT_PROLOGUE[2], 0x10800046),
            'the build has `j m1plus_bigcover_init; nop` over the first two prologue words; the trampoline resumes at stock\'s beqz a0')
     tramp = struct.unpack_from('<4I', open(os.path.join(BUILD, 'patch.bin'), 'rb').read(), PSYMS['stock_bigcover_init_trampoline'] - pod.BASE)
@@ -164,8 +165,9 @@ def hook_tests(ctx):
     expect(MANIFEST['hook_bigcover'] == {'addr': INIT, 'target': PSYMS['m1plus_bigcover_init']}, 'the manifest records the hook')
     expect(all(word(stock, a) == old and word(built, a) == old for a, old, _ in pod.BIGCOVER_PINS[1:]),
            'the pinned stock words of the page-init dispatcher (its compare and call) are stock\'s in stock and in the build: only the init\'s prologue is hooked')
-    expect(stock[pod.fileoff(stock, 0x749f50):][:14] == b'bigcover_page\0', 'the name the dispatcher compares with, and the timed open passes')
-    expect([a for a, _, _ in pod.BIGCOVER_PINS] == [0x529a30, 0x4d10c8, 0x4d10cc, 0x4d10d8, 0x4d10e0], 'the pins: init resume, dispatcher (the timed open is the idle view\'s: idle_tests)')
+    expect(stock[pod.fileoff(stock, 0x74e43c):][:14] == b'bigcover_page\0', 'the name the dispatcher compares with, and the timed open passes')
+    expect([a for a, _, _ in pod.BIGCOVER_PINS] == [0x52b630, 0x4d13fc, 0x4d1400, 0x4d140c, 0x4d1414, 0x52b12c, 0x52b130, 0x52b2f8, 0x52b2fc],
+           'the pins: init resume, dispatcher, stock info/cover refresh prologues (the timed open is the idle view\'s: idle_tests)')
     expect('bigcover.c' in pod.SOURCES and INIT not in range(pod.PLAYING_INIT - 12, pod.PLAYING_INIT + 12), 'in the payload sources, a hook of its own')
     expect(PSYMS['m1plus_bigcover_init'] >= pod.BASE and 'cc_decode_fit' in PSYMS and 'cc_fit' in PSYMS, 'the hook and the fit are in the payload')
 
@@ -429,9 +431,9 @@ CFG_ON, CFG_OFF = ('write_int_config', 1, 'SYSSET', 'COVERMODE'), ('write_int_co
 class IM(Machine):
     """The dispatcher with the open functions mocked at the payload function boundary (their own tests are tape.py / vinyl.py / idlelyrics.py): what each returns is scripted.
     rows is what ly_has_rows answers (Now Playing's stock lyric rows), up what idlelyrics_up answers (the lyrics page is open)."""
-    def __init__(self, tape=0, vinyl=0, lyrics=0, rows=1, up=0, vu=0, signal=0):
+    def __init__(self, tape=0, vinyl=0, lyrics=0, rows=1, up=0, vu=0):
         super().__init__()
-        self.rets = {'tape_open_idle': tape, 'vinyl_open_idle': vinyl, 'idlelyrics_open_idle': lyrics, 'ly_has_rows': rows, 'idlelyrics_up': up, 'vupage_open_idle': vu, 'signalpath_open_idle': signal}
+        self.rets = {'tape_open_idle': tape, 'vinyl_open_idle': vinyl, 'idlelyrics_open_idle': lyrics, 'ly_has_rows': rows, 'idlelyrics_up': up, 'vupage_open_idle': vu}
         for n in self.rets: self.handlers[PSYMS[n]] = n
 
     def _hook(self, u, address, size, _):
@@ -463,20 +465,20 @@ def idle_tests(ctx):
     site = pod.IDLE_SITE
 
     # -- the site and the stock code round it
-    expect(site == 0x53d0ec and word(stock, site) == 0x0320f809 and word(built, site) >> 26 == 3 and (word(built, site) & 0x3ffffff) << 2 == PSYMS['bc_timed_open'],
-           'the build replaced stock\'s `jalr t9` (navigator_to) at 0x53d0ec by `jal bc_timed_open`')
+    expect(site == 0x53ecec and word(stock, site) == 0x0320f809 and word(built, site) >> 26 == 3 and (word(built, site) & 0x3ffffff) << 2 == PSYMS['bc_timed_open'],
+           'the build replaced stock\'s `jalr t9` (navigator_to) at 0x53ecec by `jal bc_timed_open`')
     expect(all(word(stock, a) == old and (a == site or word(built, a) == old) for a, old, _ in pod.IDLE_PINS), 'every pinned word is stock\'s in stock and in the build, except the one call')
-    expect([a for a, _, _ in pod.IDLE_PINS if a >> 20 == 0x5] == [0x53cf48, 0x53cf4c, 0x53cf50, 0x53d008, 0x53d00c, 0x53d010, 0x53d0bc, 0x53d0c4, 0x53d0c8, 0x53d0cc, 0x53d0d4, 0x53d0d8, 0x53d0dc,
-                                                                    0x53d0e0, 0x53d0e4, 0x53d0e8, site, 0x53d0f0, 0x53d0f4, 0x53d0f8, 0x53d0fc],
+    expect([a for a, _, _ in pod.IDLE_PINS if a >> 20 == 0x5] == [0x53eb48, 0x53eb4c, 0x53eb50, 0x53ec08, 0x53ec0c, 0x53ec10, 0x53ecbc, 0x53ecc4, 0x53ecc8, 0x53eccc, 0x53ecd4, 0x53ecd8, 0x53ecdc,
+                                                                    0x53ece0, 0x53ece4, 0x53ece8, site, 0x53ecf0, 0x53ecf4, 0x53ecf8, 0x53ecfc],
            'the pins: the callback\'s prologue, the Cover mode test, the playing_page test, the countdown, the GOT loads, the call, its delay slot, the restart and the $gp reload')
-    expect(word(built, 0x53d0f0) == 0x24849f50 and stock[pod.fileoff(stock, 0x749f50):][:14] == b'bigcover_page\0', 'the delay slot still loads "bigcover_page" into a0')
+    expect(word(built, 0x53ecf0) == 0x2484e43c and stock[pod.fileoff(stock, 0x74e43c):][:14] == b'bigcover_page\0', 'the delay slot still loads "bigcover_page" into a0')
     expect(MANIFEST['hook_idle'] == {'addr': site, 'target': PSYMS['bc_timed_open']}, 'the manifest records the hook')
-    expect([word(stock, a) for a in (0x4a0098, 0x4a00bc, 0x4a00c0)] == [0x8f92ae50, 0x38840001, 0x0320f809] and COVER_MODE == 0xa05aa5,
-           'stock\'s Cover mode row (0x4a0098) toggles the byte 0xa05aa5 with xori and saves it with write_int_config')
+    expect([word(stock, a) for a in (0x4a0af8, 0x4a0b1c, 0x4a0b20)] == [0x8f92ae4c, 0x38840001, 0x0320f809] and COVER_MODE == 0xa0a1c5,
+           'stock\'s Cover mode row (0x4a0af8) toggles the byte 0xa0a1c5 with xori and saves it with write_int_config')
     expect(PSYMS['bc_timed_open'] >= pod.BASE and 'idle_set' in PSYMS and 'idle_choice' in PSYMS, 'the dispatcher and the setting are in the payload')
 
     # -- the dispatcher: every destination
-    OPENS = ('tape_open_idle', 'vinyl_open_idle', 'idlelyrics_open_idle', 'vupage_open_idle', 'signalpath_open_idle')
+    OPENS = ('tape_open_idle', 'vinyl_open_idle', 'idlelyrics_open_idle', 'vupage_open_idle')
 
     def run(data=None, kill=False, tape=0, vinyl=0, name=NAME, lyrics=0, rows=1, up=0, vu=0):
         m = IM(tape, vinyl, lyrics, rows, up, vu)
@@ -484,10 +486,6 @@ def idle_tests(ctx):
         if kill: m.present.add(KILL)
         r = go(m, name)
         return m, r, [c[0] for c in m.calls if c[0] in OPENS], [c for c in m.calls if c[0] == 'navigator_to']
-    m, r, opened, nav = run(b'5\n')
-    expect(r == 0 and opened == ['signalpath_open_idle'] and nav == [], 'Signal Path opens as idle display')
-    m = IM(signal=-1); m.fs[IDLE] = b'5\n'
-    expect(go(m) == 0 and ('navigator_to', NAME) in m.calls, 'a failed Signal Path idle open falls back to stock')
     for data in (None, b'0\n', b'0'):
         m, r, opened, nav = run(data)
         expect(opened == [] and nav == [('navigator_to', NAME)], f'Album Cover ({data!r}): stock\'s navigator_to once, no other page')
@@ -500,7 +498,7 @@ def idle_tests(ctx):
     for data in (b'4\n', b'4'):
         m, r, opened, nav = run(data)
         expect(r == 0 and opened == ['vupage_open_idle'] and nav == [], f'VU Meter ({data!r}): vupage_open_idle once, no stock cover page')
-    for data in (b'', b'6\n', b'x', b'11', b'1\n\n', b' 1', b'-1', b'\x001', b'a', b'12\n'):
+    for data in (b'', b'5\n', b'x', b'11', b'1\n\n', b' 1', b'-1', b'\x001', b'a', b'12\n'):
         m, r, opened, nav = run(data)
         expect(opened == [] and nav == [('navigator_to', NAME)], f'an invalid setting ({data!r}) is Album Cover: stock\'s call once')
     for data in (b'3\n', b'3'):
@@ -574,10 +572,10 @@ def idle_setting_tests(ctx):
     expect(('Idle Display', P.ACT_IDLE, P.IDLE_PAGE_INDEX) in [(r.label, r.action, r.arg) for r in N.rows] and P.ACT_IDLE == 82 and P.ACT_IDLESET == 83 and P.ACT_IDLE in P.VALUE_ACTIONS and P.ACT_IDLESET in P.CHECK_ACTIONS,
            'Settings > Now Playing has the Idle Display value row (a new action id, a value row), the picker\'s rows are check rows')
     idle_i = next(i for i, x in enumerate(N.layout) if getattr(x, 'label', None) == 'Idle Display')
-    expect([type(x).__name__ for x in N.layout][idle_i - 1:idle_i + 2] == ['str', 'Row', 'Note'] and N.layout[idle_i + 1].text == 'Shown after 10 seconds on Now Playing.' and N.layout[0].text == 'Cassette Mode',
-           'the Idle Display row and its note are a card of their own, after the Cassette Mode and Vinyl Mode cards')
-    expect([(r.label, r.action, r.arg) for r in I.rows] == [('Off', P.ACT_IDLESET, 0), ('Album Cover', P.ACT_IDLESET, 1), ('Cassette', P.ACT_IDLESET, 2), ('Vinyl', P.ACT_IDLESET, 3), ('Lyrics', P.ACT_IDLESET, 4), ('VU Meter', P.ACT_IDLESET, 5), ('Signal Path', P.ACT_IDLESET, 6)]
-           and I.title == 'Idle Display' and I.key == 'm1plus_idleview' and P.IDLE_VALUES == ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter', 'Signal Path') and I.layout[-1].text == 'Shown after 10 seconds on Now Playing.'
+    expect([type(x).__name__ for x in N.layout][idle_i - 1:idle_i + 2] == ['Row', 'Row', 'Note'] and N.layout[idle_i + 1].text == 'Shown after 10 seconds on Now Playing.' and N.layout[0].label == 'Display Mode',
+           'the Idle Display row shares the first card with Display Mode, followed by its note')
+    expect([(r.label, r.action, r.arg) for r in I.rows] == [('Off', P.ACT_IDLESET, 0), ('Album Cover', P.ACT_IDLESET, 1), ('Cassette', P.ACT_IDLESET, 2), ('Vinyl', P.ACT_IDLESET, 3), ('Lyrics', P.ACT_IDLESET, 4), ('VU Meter', P.ACT_IDLESET, 5)]
+           and I.title == 'Idle Display' and I.key == 'm1plus_idleview' and P.IDLE_VALUES == ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter') and I.layout[-1].text == 'Shown after 10 seconds on Now Playing.'
            and P.PAGES[P.IDLE_PAGE_INDEX] is I, 'the picker: Off, Album Cover, Cassette, Vinyl, Lyrics, VU Meter, titled Idle Display, with the note')
     expect(IDLE.rsplit('/', 1)[1] in P.SETTING_FILES and 'nowplaying-idle' not in ' '.join(P.RETIRED_FILES), 'the file is a Settings Files row and not a retired one')
     ids = [v for k, v in vars(P).items() if k.startswith('ACT_')]
@@ -587,11 +585,11 @@ def idle_setting_tests(ctx):
 
     def open_picker(data=None, on=1, language=None):
         m = Machine()
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(7)] + [f'pod_check{i}' for i in range(7)])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(6)] + [f'pod_check{i}' for i in range(6)])}
         if data is not None: m.fs[IDLE] = data
         if language: m.set_language(language)
         bytes_on(m, on)
-        m.call(PSYMS['on_row'], a0=rows_n + 12 * 4, count=3000000)   # the Idle Display row (the page's last, after the Lyrics Text Size row)
+        m.call(PSYMS['on_row'], a0=rows_n + 12 * 1, count=3000000)   # the Idle Display row (second row, after Display Mode)
         return m
 
     def shown(m, i):
@@ -604,9 +602,6 @@ def idle_setting_tests(ctx):
 
     m = open_picker()
     expect(('window_open', I.key) in m.calls, 'the Idle Display row opens the picker')
-    m = open_picker(b'1\n', on=1); m.click('pod_row6')
-    expect(m.fs.get(IDLE) == b'5\n' and shown(m, 6) == 1 and m.call(PSYMS['idle_choice']) == 6, 'Signal Path can be selected and saved')
-    m = open_picker()
     expect(checks(m) == [0, 1, 0, 0, 0, 0] and IDLE not in m.fs and not any(c[0] == 'write_int_config' for c in m.calls), 'with the byte on and nothing saved the check is on Album Cover; reading writes nothing')
     expect([checks(open_picker(d)) for d in (b'1\n', b'2\n', b'3\n', b'4\n', b'0\n', b'9', b'', b'1\n\n')] == [[0, 0, 1, 0, 0, 0], [0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1], [0, 1, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0]],
            'a saved Cassette, Vinyl, Lyrics or VU Meter has the check; an invalid file is Album Cover')
@@ -684,11 +679,11 @@ def idle_setting_tests(ctx):
     expect(m.u.mem_read(COVER_MODE, 1)[0] == 0 and m.fs.get(IDLE) == b'2\n', 'a pick of the saved destination while off with a failed config save leaves the file alone')
 
     # the row: the label follows stock's byte live, both ways
-    val = 'pod_value4'
+    val = 'pod_value1'
 
     def open_row(data=None, on=1, language=None):
         m = Machine()
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(N.rows))] + ['pod_value0', 'pod_value1', 'pod_value2', 'pod_value3', val])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(N.rows))] + [val, 'pod_value2', 'pod_switch3', 'pod_switch4'])}
         if data is not None: m.fs[IDLE] = data
         if language: m.set_language(language)
         bytes_on(m, on)
@@ -718,9 +713,9 @@ def idle_setting_tests(ctx):
         expect(all(pod_i18n.TEXT[key].get(loc) for loc in pod_i18n.LOCALES), f'{key!r} has a text in every language')
     # the assets
     tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui/m1plus_npset.bin'), 'rb').read())
-    row, lab = tree.find('pod_row4'), tree.find('pod_value4')
+    row, lab = tree.find('pod_row1'), tree.find('pod_value1')
     expect(row is not None and lab is not None and (lab.get('tr_text') or lab.get('text')) == 'Album Cover' and row.find('pod_icon') is not None and tree.find('pod_note0_t').get('tr_text') == 'Shown after 10 seconds on Now Playing.',
-           'the page asset: the last row has a glyph and its value label (Album Cover until the payload sets it), then the note')
+           'the page asset: the Idle Display row has a glyph and its value label (Album Cover until the payload sets it), then the note')
     tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui/m1plus_idleview.bin'), 'rb').read())
     expect(all(tree.find(f'pod_check{i}').get('visible') == 'false' and tree.find(f'pod_check{i}').get('sensitive') == 'false' and tree.find(f'pod_row{i}').find('pod_icon') is None for i in range(6))
            and tree.find('pod_note0_t').get('tr_text') == 'Shown after 10 seconds on Now Playing.' and tree.find('label_title').get('tr_text') == 'Idle Display',
@@ -823,4 +818,166 @@ def asset_tests(ctx):
            'styles/default.bin: srlabel_msgwhite_style stays white for the stock dialogs that reference it')
 
 
-SECTIONS = [asset_tests, hook_tests, job_tests, life_tests, idle_tests, idle_setting_tests, server_tests, book_tests]
+def wake_tests(ctx):
+    """Screen-off/wake refresh and stale-cover prevention on bigcover_page."""
+    expect = ctx.expect
+
+    # -- 1. track changes while dark (> BC_TRY_MS) with parser already done: wake refreshes stock before paint and starts 320 px job
+    m = BC(tracks=(T1, T2)); m.open(); m.finish(); m.tick()
+    expect(len(m.paint()) == 1, 'track 1 shows its 320 px cover before sleep')
+    tid = 0x777
+    m.calls = []; m.call(PSYMS['bp_light_off'], a0=0, count=200000); m.screen(False)
+    expect(('timer_modify', tid, 1000) in m.calls, f'bp_light_off slows bigcover timer to 1000 ms ({m.calls})')
+    m.switch(1, parsed=True)
+    for _ in range(8): m.tick(1000)   # 8 s > BC_TRY_MS (6 s) while dark
+    expect(m.count('cc_build_open') == 1 and m.paint() == [], 'while dark: old cover dropped, no new job started, BC_TRY_MS not burned')
+    # wake while BACKLIGHT_STATUS is still 0 (stock sets it after toolSetBackLight)
+    m.calls = []; m.call(PSYMS['bp_light_on'], a0=1, count=2000000)
+    names = [c[0] for c in m.calls]
+    expect(('bigcover_show_info', WIN) in m.calls and ('bigcover_show_cover', WIN) in m.calls,
+           f'bp_light_on refreshes bigcover title/artist and cover synchronously ({m.calls})')
+    if 'bigcover_show_cover' in names and 'window_manager_paint' in names and 'toolSetBackLight' in names:
+        expect(names.index('bigcover_show_cover') < names.index('window_manager_paint') < names.index('toolSetBackLight'),
+               f'bigcover refresh runs before wake paint and backlight on ({names})')
+    expect(('timer_modify', tid, 250) in m.calls, f'bp_light_on restores 250 ms timer ({m.calls})')
+    expect(m.all('cc_build_add_aspect')[-1] == ('cc_build_add_aspect', T2, TMP, 320, 2) and m.held,
+           'bp_light_on starts the 320 px job immediately (did not give up while dark)')
+    m.screen(True); m.finish(320, 320, rgba(320, 320, lambda x, y: (40, 80, 120))); m.tick()
+    expect(len(m.paint()) == 1 and m.pixels(m.bmp())[0] == word_of((40, 80, 120)), 'track 2 320 px cover renders after wake')
+
+    # -- 2. slow/hi-res track still parsing at wake (no 168 px cache): masks stale cover until parser finishes, then refreshes stock immediately
+    m = BC(tracks=(T1, T2)); m.open(); m.finish(); m.tick()
+    m.call(PSYMS['bp_light_off'], a0=0, count=200000); m.screen(False)
+    m.switch(1, parsed=False); m.setword(COVER_SRC, 1)
+    m.calls = []; m.call(PSYMS['bp_light_on'], a0=1, count=2000000); m.screen(True)
+    expect(('bigcover_show_info', WIN) in m.calls and ('bigcover_show_cover', WIN) not in m.calls,
+           f'parser busy at wake: info refreshed, cover deferred until parser finishes ({m.calls})')
+    expect(m.paint() == [] and m.fills == [(BG, 0, 0, 320, 320)],
+           f'while parser is busy and no cache exists, stale img_playcover is masked with #141414 ({m.fills})')
+    m.setword(COVER_SRC, 2); m.parse(T2)
+    m.calls = []; m.tick()
+    expect(('bigcover_show_info', WIN) in m.calls and ('bigcover_show_cover', WIN) in m.calls,
+           f'when parser finishes, stock bigcover refreshes immediately without waiting for double 500 ms timers ({m.calls})')
+    expect(m.paint() == [] and m.fills == [], f'once stock cover is synced, mask is gone ({m.fills})')
+    expect(m.all('cc_build_add_aspect')[-1] == ('cc_build_add_aspect', T2, TMP, 320, 2) and m.held, '320 px job starts right away')
+
+    # -- 3. slow/hi-res track still parsing at wake WITH 168 px covercache hit: shows cached art on first lit frame, then upgrades to 264 px -> 320 px
+    m = BC(tracks=(T1, T2)); m.open(); m.finish(); m.tick()
+    k2 = m.call(PSYMS['cc_album_key'], a0=m.recs[1], count=200000) & 0xffffffff
+    cache_path = f'/mnt/mmc/.m1plus/covers/r{k2:08x}-168.jpg'
+    m.present.add(cache_path); m.fs[cache_path] = b'x' * 64
+    m.images['file://' + cache_path] = (168, 168, rgba(168, 168, lambda x, y: (12, 34, 56))); m.load_image = 0
+    m.call(PSYMS['bp_light_off'], a0=0, count=200000); m.screen(False)
+    m.switch(1, parsed=False); m.setword(COVER_SRC, 1)
+    m.calls = []; m.call(PSYMS['bp_light_on'], a0=1, count=4000000); m.screen(True)
+    bl = m.paint()
+    expect(len(bl) == 1 and m.fills == [] and set(m.pixels(m.bmp())) == {word_of((12, 34, 56))},
+           f'with 168 px cache present while parser is busy: cached cover renders immediately on wake ({bl}, {m.fills})')
+    m.setword(COVER_SRC, 2); m.parse(T2)
+    m.calls = []; m.tick()
+    expect(('bigcover_show_cover', WIN) in m.calls and m.paint() == [] and m.fills == [] and m.held,
+           'once parser finishes: stock 264 px cover refreshes, 168 px placeholder drops, 320 px job starts')
+    m.finish(320, 320, rgba(320, 320, lambda x, y: (90, 80, 70))); m.tick()
+    expect(len(m.paint()) == 1 and m.pixels(m.bmp())[0] == word_of((90, 80, 70)), '320 px cover replaces it')
+
+    # -- 3b. cached placeholder survives BC_TRY_MS timeout (> 6 s parsing) and a sleep/wake cycle until parser finishes
+    m = BC(tracks=(T1, T2)); m.open(); m.finish(); m.tick()
+    k2 = m.call(PSYMS['cc_album_key'], a0=m.recs[1], count=200000) & 0xffffffff
+    cache_path = f'/mnt/mmc/.m1plus/covers/r{k2:08x}-168.jpg'
+    m.present.add(cache_path); m.fs[cache_path] = b'x' * 64
+    m.images['file://' + cache_path] = (168, 168, rgba(168, 168, lambda x, y: (12, 34, 56))); m.load_image = 0
+    m.call(PSYMS['bp_light_off'], a0=0, count=200000); m.screen(False)
+    m.switch(1, parsed=False); m.setword(COVER_SRC, 1)
+    m.call(PSYMS['bp_light_on'], a0=1, count=4000000); m.screen(True)
+    for _ in range(30): m.tick(250)   # > 6 s BC_TRY_MS while parser is still busy
+    expect(len(m.paint()) == 1 and m.fills == [] and set(m.pixels(m.bmp())) == {word_of((12, 34, 56))},
+           '168 px cached placeholder stays visible past BC_TRY_MS timeout (never turns solid #141414)')
+    m.call(PSYMS['bp_light_off'], a0=0, count=200000); m.screen(False)
+    m.call(PSYMS['bp_light_on'], a0=1, count=4000000); m.screen(True)
+    expect(len(m.paint()) == 1 and m.fills == [], 'placeholder remains visible across another sleep/wake while still parsing')
+    m.setword(COVER_SRC, 2); m.parse(T2)
+    m.calls = []; m.tick()
+    expect(('bigcover_show_cover', WIN) in m.calls and m.paint() == [] and m.fills == [],
+           'when slow parser finally finishes after BC_TRY_MS, stock cover still refreshes and placeholder clears')
+
+    # -- 3c. cue tracks sharing an audio path: wake still refreshes title/artist unconditionally
+    m = BC(tracks=(T1, T1)); m.open(); m.finish(); m.tick()
+    m.call(PSYMS['bp_light_off'], a0=0, count=200000); m.screen(False)
+    m.switch(1, parsed=True)   # same path -> same key / synced_key, different cue track metadata
+    m.calls = []; m.call(PSYMS['bp_light_on'], a0=1, count=2000000); m.screen(True)
+    expect(('bigcover_show_info', WIN) in m.calls,
+           f'cue track sharing audio path: wake still calls bigcover_show_info ({m.calls})')
+
+    # -- 4. after destroy, bp_light_off / bp_light_on touch nothing of bigcover
+    m.destroy()
+    m.calls = []; m.call(PSYMS['bp_light_off'], a0=0, count=200000)
+    expect(m.calls == [('toolSetBackLight', 0)], f'after destroy bp_light_off touches only backlight ({m.calls})')
+    m.calls = []; m.call(PSYMS['bp_light_on'], a0=1, count=200000)
+    expect('bigcover_show_info' not in [c[0] for c in m.calls] and 'bigcover_show_cover' not in [c[0] for c in m.calls],
+           f'after destroy bp_light_on does not touch bigcover ({m.calls})')
+
+
+def awake_tests(ctx):
+    """Settings > Now Playing > Keep Screen On (ACT_NPAWAKE, /mnt/data/m1plus/nowplaying-awake): off by default; on resets stock's screen-off timer at most every 2 s while playing with a lit screen in a display mode."""
+    import pod_pages
+    expect = ctx.expect
+    AWAKE = '/mnt/data/m1plus/nowplaying-awake'
+    N = pod_pages.DISPMODE_PAGE
+    expect(('Keep Screen On', pod_pages.ACT_NPAWAKE) in [(r.label, r.action) for r in N.rows]
+           and pod_pages.ACT_NPAWAKE in pod_pages.SWITCH_ACTIONS
+           and 'nowplaying-awake' in pod_pages.SETTING_FILES,
+           'Settings > Now Playing > Display Mode has the Keep Screen On switch, saved in nowplaying-awake and listed on Settings Files')
+    m = Machine()
+    expect(m.call(PSYMS['idle_awake_setting']) == 0, 'missing file: Keep Screen On defaults to off')
+    m.fs[AWAKE] = b'x\n'
+    expect(m.call(PSYMS['idle_awake_setting']) == 0, 'invalid file: off')
+    expect(m.call(PSYMS['idle_awake_toggle']) == 1 and m.fs.get(AWAKE) == b'1\n' and m.call(PSYMS['idle_awake_setting']) == 1,
+           'first toggle turns it on and writes 1\\n')
+    expect(m.call(PSYMS['idle_awake_toggle']) == 0 and m.fs.get(AWAKE) == b'0\n' and m.call(PSYMS['idle_awake_setting']) == 0,
+           'second toggle turns it off and writes 0\\n')
+
+    # idle_keep_awake: off, dark, paused, stopped, lit+playing, and 2 s throttle
+    def awake_calls(mach):
+        return [c for c in mach.calls if c[0] == 'reset_poweroptions_timer']
+
+    m = Machine(); m.screen(True); m.play_status = 2; m.clock = 5000
+    m.call(PSYMS['idle_keep_awake'])
+    expect(awake_calls(m) == [], 'setting off: screen-off countdown is not reset')
+    expect(m.call(PSYMS['idle_awake_toggle']) == 1, 'toggle on clears throttle arm')
+    m.call(PSYMS['idle_keep_awake'])
+    expect(awake_calls(m) == [('reset_poweroptions_timer', 0, 0, 1)], 'setting on, lit, playing: resets only the screen countdown')
+    m.clock += 1500
+    m.call(PSYMS['idle_keep_awake'])
+    expect(awake_calls(m) == [], 'within 2 s: throttled, no second reset')
+    m.clock += 500
+    m.call(PSYMS['idle_keep_awake'])
+    expect(awake_calls(m) == [('reset_poweroptions_timer', 0, 0, 1)], 'after 2 s: resets again')
+    m.clock += 3000; m.play_status = 3
+    m.call(PSYMS['idle_keep_awake'])
+    expect(awake_calls(m) == [], 'paused: screen-off countdown is not reset')
+    m.clock += 3000; m.play_status = 1
+    m.call(PSYMS['idle_keep_awake'])
+    expect(awake_calls(m) == [], 'stopped: screen-off countdown is not reset')
+    m.clock += 3000; m.play_status = 2; m.screen(False)
+    m.call(PSYMS['idle_keep_awake'])
+    expect(awake_calls(m) == [], 'dark screen: never resets the screen countdown')
+
+    # bc_tick calls idle_keep_awake only while the page is in the foreground
+    b = BC(tracks=(), src=0); b.screen(True); b.play_status = 2; b.fs[AWAKE] = b'1\n'; b.clock = 10000
+    b.open()
+    b.calls = []
+    b.tick()
+    expect(awake_calls(b) == [('reset_poweroptions_timer', 0, 0, 1)], 'bc_tick invokes idle_keep_awake while playing with a lit screen in the foreground')
+    bg_fn, bg_ctx = b.bound[(b.window, O['EVT_WINDOW_TO_BG'])]
+    fg_fn, fg_ctx = b.bound[(b.window, O['EVT_WINDOW_TO_FG'])]
+    b.call(bg_fn, a0=bg_ctx, a1=0)
+    b.clock += 3000; b.calls = []
+    b.tick()
+    expect(awake_calls(b) == [], 'covered by another page (background): bc_tick does not reset the screen countdown')
+    b.call(fg_fn, a0=fg_ctx, a1=0)
+    b.clock += 3000; b.calls = []
+    b.tick()
+    expect(awake_calls(b) == [('reset_poweroptions_timer', 0, 0, 1)], 'back in the foreground: bc_tick resets the screen countdown again')
+
+
+SECTIONS = [asset_tests, hook_tests, job_tests, life_tests, wake_tests, idle_tests, idle_setting_tests, awake_tests, server_tests, book_tests]

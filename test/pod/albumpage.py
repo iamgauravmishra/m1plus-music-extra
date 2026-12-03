@@ -383,11 +383,11 @@ def header_tests(ctx):
     blits, texts, fills = paint(m)
     expect(not [b for b in blits if b[2][2] == O['AH_ART']], 'scrolled past it the cover is not drawn')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
-    # a cover that is not there: the placeholder disc (rounded like a cover) while the worker makes the file
+    # a cover that is not there: the placeholder (rounded like a cover) while the worker makes the file
     m = album_machine(cover=None); open_album(m)
     blits, texts, fills = paint(m)
     cov = [b for b in blits if b[2][2] == O['AH_ART']]
-    expect(len(cov) == 1 and cov[0][2] == (80, 50, 160, 160) and SG.pixel(m, cov[0][0], 0, 0) >> 24 == 0 and SG.pixel(m, cov[0][0], 80, 80) >> 24 == 255, 'no cache file: the placeholder disc, 160 px with the same corners')
+    expect(len(cov) == 1 and cov[0][2] == (80, 50, 160, 160) and SG.pixel(m, cov[0][0], 0, 0) >> 24 == 0 and SG.pixel(m, cov[0][0], 80, 80) >> 24 == 255, 'no cache file: the placeholder, 160 px with the same corners')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
@@ -423,7 +423,7 @@ def cover_tests(ctx):
     m.setword(PSYMS['cb'] + 4 * 5, 1); fired(m, 'ab_on_cover')
     blits, texts, fills = paint(m)
     cov = [b for b in blits if b[2][2] == O['AH_ART']]
-    expect(cov and SG.pixel(m, cov[0][0], 80, 80) >> 24 == 255 and not m.win_colors() and not m.bar_styles(), 'an album with no art (the worker\'s empty marker): the placeholder disc, the page stays black, the bar untouched')
+    expect(cov and SG.pixel(m, cov[0][0], 80, 80) >> 24 == 255 and not m.win_colors() and not m.bar_styles(), 'an album with no art (the worker\'s empty marker): the placeholder, the page stays black, the bar untouched')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = album_machine(cover='marker'); calls = open_album(m)[1]
     expect('pthread_create' not in [c[0] for c in calls] and not m.win_colors() and not [c for c in calls if c[0] == 'widget_load_image' and c[1].endswith('.jpg')], 'the marker from Cover Flow\'s cache: no worker, no decode, black')
@@ -646,8 +646,8 @@ def play_tests(ctx):
         m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = opened(); m.mode = 0
     calls = click(m, 'btn_shuffle')
-    expect(('mclSetPlayMode', 2) in calls and m.mode == 2 and 0 <= m.played[1] < 8 and m.played[0] == m.songs and [c for c in calls if c[0] == 'loadSongList'][0][3] == LIB,
-           'Shuffle: the stock Shuffle mode, a random track of the album as the queue')
+    expect(m.fs.get('/mnt/data/m1plus/playback-shuffle') == b'1\n' and m.mode == 0 and 0 <= m.played[1] < 8 and m.played[0] == m.songs and [c for c in calls if c[0] == 'loadSongList'][0][3] == LIB,
+           'Shuffle: the shuffle flag over List play, a random track of the album as the queue')
     picks = set()
     for k in range(12):
         m.seed = 100 + 7 * k; click(m, 'btn_shuffle'); picks.add(m.played[1])
@@ -661,6 +661,37 @@ def play_tests(ctx):
     m.present.discard('/mnt/mmc/m/2.flac')
     calls = tap(m, 150, row_y(2) + 20)
     expect(m.played is None and m.mode == 2 and any(c[0] == 'toast' and c[1] == 'Storage unavailable' for c in calls), 'a missing tapped track: "Storage unavailable", nothing starts, mode untouched')
+    # stale rows, the card in: a Play starts at the first present row, a Shuffle tries other tracks, a tapped missing row is still refused
+    m = opened(); m.mode = 2; m.present.add('/tmp/mmc_add')
+    m.present.discard('/mnt/mmc/m/0.flac'); m.present.discard('/mnt/mmc/m/1.flac'); m.played = None
+    calls = click(m, 'btn_play')
+    expect(m.played is not None and m.played[1] == 2 and m.mode == 0 and not any(c[0] == 'toast' for c in calls), 'Play with the first rows missing (card in): starts at the first present row, in order')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = opened(); m.mode = 0; m.present.add('/tmp/mmc_add')
+    for i in range(8):
+        if i != 5: m.present.discard(f'/mnt/mmc/m/{i}.flac')
+    for k in range(10):
+        m.seed = 31 + 5 * k; m.played = None; m.mode = 0
+        calls = click(m, 'btn_shuffle')
+        expect(m.played is not None and m.played[1] == 5 and m.fs.get('/mnt/data/m1plus/playback-shuffle') == b'1\n' and m.mode == 0, f'Shuffle with one present track (card in): a missing draw tries other tracks until it lands on it ({m.played and m.played[1]}, seed {m.seed})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = opened(); m.mode = 2; m.present.add('/tmp/mmc_add')
+    for i in range(8): m.present.discard(f'/mnt/mmc/m/{i}.flac')
+    m.played = None
+    for how in ('btn_play', 'btn_shuffle'):
+        calls = click(m, how)
+        expect(m.played is None and m.mode == 2 and [c[1] for c in calls if c[0] == 'toast'] == ['File not found'], f'{how} with every file missing (card in): "File not found", nothing starts, mode untouched')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = opened(); m.mode = 2; m.present.add('/tmp/mmc_add'); m.present.discard('/mnt/mmc/m/2.flac'); m.played = None
+    calls = tap(m, 150, row_y(2) + 20)
+    expect(m.played is None and m.mode == 2 and [c[1] for c in calls if c[0] == 'toast'] == ['File not found'], 'a missing tapped row is refused even with other tracks present')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = opened(); m.mode = 0
+    for i in range(8):
+        if i != 5: m.present.discard(f'/mnt/mmc/m/{i}.flac')
+    m.played = None; m.seed = 77
+    calls = click(m, 'btn_shuffle')
+    expect(m.played is None and m.mode == 0 and sum(1 for c in calls if c[0] == 'access' and c[1].startswith('/mnt/mmc/m/')) == 1, 'a Shuffle with the card out refuses at once: one file checked, no walk')
     # the album's class and record: another page changed the browsing record: it is put back before the query and before loadSongList
     m = opened()
     ci_before = bytes(m.u.mem_read(CI, O['CLASSINFO_SIZE']))
@@ -1517,4 +1548,76 @@ def title_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests]   # tools/check.py runs each as its own task
+def fav_star_tests(ctx):
+    """The favourite's star on the album page (patch/favset.c, docs/modules/favset.md): a favourite track's title is cut FS_STAR_ROOM earlier and the grey star follows its drawn title (FS_STAR_GAP px after,
+    its centre FS_STAR_DY px from the title box's middle); the other rows are as before; one query for the whole set; a source's row uses ls_row_t.fav, next to its marks."""
+    import mod_icons
+    expect = ctx.expect
+    FS, GAP, ROOM, DOWN, RGB = (O[k] for k in ('FS_STAR', 'FS_STAR_GAP', 'FS_STAR_ROOM', 'FS_STAR_DY', 'FS_STAR_RGB'))
+    cov = mod_icons.songs_images()['sg_star'].getchannel('A').tobytes()
+    star_image = (FS, FS, b''.join(struct.pack('<4B', c, c, c, 255) for c in cov))
+    width = lambda text: sum(16 if ord(c) >= 0x2e80 or c == '…' else 8 for c in text)
+    cut = lambda text, room: text if width(text) <= room else next(text[:k] + '…' for k in range(len(text), -1, -1) if width(text[:k] + '…') <= room)   # (the drawn title: the longest prefix whose width with the ellipsis fits)
+    nq = lambda m: len(m.__dict__.get('fav_queries', []))
+    TITLES = ['Short', 'Fav', 'F' + 'x' * 50, 'P' + 'x' * 50]
+    def rows(frame):
+        blits, texts, fills = frame
+        found = [b for b in blits if tuple(b[2][2:]) == (FS, FS) and tuple(b[1]) == (0, 0, FS, FS)]
+        out = {}
+        for (t, rc), st in texts:
+            if st != 'label_row_title' or rc[0] < 30: continue
+            mine = [b for b in found if rc[1] <= b[2][1] < rc[1] + rc[3]]
+            out[(rc[1] - O['AB_TEXT_Y']) // ROW] = (rc, t, mine[0] if mine else None)
+        return out, found
+    m = opened(titles=TITLES, n=4)
+    m.images['sg_star'] = star_image
+    m.fav_rows = [(f'{i}.flac', f'/mnt/mmc/m/{i}.flac', TITLES[i]) for i in (1, 2)] + [('ep.mp3', '/mnt/mmc/Podcasts/ep.mp3', 'ep')]
+    scroll_to(m, HDR)
+    got, found = rows(paint(m))
+    expect(len(got) == 4, f'four title rows are in view ({sorted(got)})')
+    ks = sorted(got)
+    base = got[ks[0]][0][2]
+    expect(nq(m) == 1 and len(found) == 2 and [got[k][2] is not None for k in ks] == [False, True, True, False], f'one query reads the favourites; the stars are on the two favourite rows only ({nq(m)} queries, {len(found)} stars)')
+    expect(got[ks[0]][0][2] == base == got[ks[3]][0][2] and got[ks[3]][1] == cut(TITLES[3], base), f'a row that is not a favourite is as before: the title box {base} px, the long title cut for it ({got[ks[3]][1]!r}), no star')
+    for k, i in ((ks[1], 1), (ks[2], 2)):
+        rc, text, blit = got[k]
+        top = rc[1] + O['AB_TEXT_H'] // 2 - FS // 2 + DOWN
+        x = rc[0] + width(text) + GAP
+        expect(rc[2] == base - ROOM and text == cut(TITLES[i], base - ROOM) and tuple(blit[2]) == (x, top, FS, FS),
+               f'row {i}: the title box is {ROOM} px narrower ({rc[2]} vs {base}), the title cut for it, the star {GAP} px after the drawn title, its centre {DOWN} px under the box\'s middle: {blit[2]} (want {(x, top, FS, FS)})')
+    expect(width(got[ks[2]][1]) == width(got[ks[3]][1]) - ROOM and got[ks[2]][1].endswith('…'), 'the cut favourite title is 16 px shorter than the cut plain one, its star after the ellipsis')
+    data, w, h = m.bitmaps[found[0][0]]
+    px = struct.unpack(f'<{w * h}I', m.u.mem_read(data, w * h * 4))
+    expect((w, h) == (FS, FS) and all(p >> 24 == c and p & 0xffffff == RGB for p, c in zip(px, cov)), 'the star is a bitmap whose alpha is the image\'s coverage and whose colour is #8E8E93')
+    paint(m); paint(m)
+    expect(nq(m) == 1, 'painting again runs no query')
+    m.fav_rows.append(('0.flac', '/mnt/mmc/m/0.flac', 'Short'))   # stock's own star (Now Playing) added one while this page was away: the foreground event makes the next paint read the set again
+    paint(m)
+    expect(nq(m) == 1, 'nothing changes by itself')
+    m.call(PSYMS['ab_on_fg'], a0=0, a1=0, count=900000000)
+    got, found = rows(paint(m))
+    expect(nq(m) == 2 and len(found) == 3 and got[ks[0]][2] is not None and got[ks[0]][0][2] == base - ROOM, f'back in front the page reads the set again and shows the new favourite ({nq(m)} queries, {len(found)} stars)')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m.fav_rows.append(('3.flac', '/mnt/mmc/m/3.flac', TITLES[3]))   # Now Playing's star while no album page is open: the set outlives the page, so opening one reads it again
+    assert open_album(m)[0] == 0
+    scroll_to(m, HDR)
+    got, found = rows(paint(m))
+    expect(nq(m) == 3 and len(found) == 4 and got[ks[3]][2] is not None, f'a page opened again reads the set again and shows the new favourite ({nq(m)} queries, {len(found)} stars)')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # a source: ls_row_t.fav says it; the set is never read; the marks keep the right end, the star the title's
+    m = fake_machine().fake_src(n=4, with_playing=True)
+    m.images['sg_star'] = star_image
+    t = m.fake_tracks
+    m.row_of = {t[1]: (0, 0, 0, 1, 0), t[2]: (0, 0, 1, 1, 0), t[3]: (0, 0, 1, 0, 0)}   # (dl, pct, dsd, fav, offline): a favourite; a favourite with the DSD tag; the DSD tag alone
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    scroll_to(m, HDR)
+    got, found = rows(paint(m))
+    ks = sorted(got)
+    dsd = O['PA_DSD_W'] + 6
+    expect(nq(m) == 0 and [got[k][2] is not None for k in ks] == [False, True, True, False]
+           and [got[k][0][2] - got[ks[0]][0][2] for k in ks] == [0, -ROOM, -ROOM - dsd, -dsd],
+           f'a source\'s rows: the star from ls_row_t.fav, the room less the star ({ROOM}) and the DSD tag ({dsd}) where each is there: {[got[k][0][2] for k in ks]}; the set is never read')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task

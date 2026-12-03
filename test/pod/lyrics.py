@@ -1,4 +1,4 @@
-"""The lyrics page (patch/lyrics.c): the stock rows read as they are, our label pool laid out from them (the current line anchored at 0.35 of the view,
+"""The lyrics page (patch/lyrics.c): the stock rows read as they are, our label pool laid out from them (the current line anchored at LY_ANCHOR,
 opacity by distance, wrapped lines, the eased scroll), every fall back to the stock list, and the built assets (np_lyrics, the label styles)."""
 import os, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
@@ -61,6 +61,7 @@ class LyMachine(nowplaying.NowMachine):
     the resolved style: the label default style (none resolved) measures 3/5 of the width (18 px against 30)."""
 
     no_dtimer = False
+    open_ret = 0
 
     def __init__(self, lines=(), measure=None):
         super().__init__()
@@ -106,6 +107,8 @@ class LyMachine(nowplaying.NowMachine):
             ret = self.lyric_n
         elif name == 'timer_add' and self.no_dtimer and a0 == PSYMS['ly_dframe']:
             self.calls.append(('timer_add', a0, u.reg_read(UC_MIPS_REG_A2))); ret = 0   # the dots' timer refused, the others not
+        elif name == 'idlelyrics_open_idle':   # opt-in stub (fullscreen_tests): the idle page's own tests run the real function
+            self.calls.append((name,)); ret = self.open_ret
         elif name == 'seek_time':
             self.seeks.append(a0); ret = 1
             if self.seek_moves: self.play = a0
@@ -218,7 +221,7 @@ def rows_of(text, measure): return len(break_rows(text, measure))
 
 
 def stock_rows(t, measure, content=FIT):
-    """The rows stock's label wrap draws for the text t (explicit newlines, then the helper at 0x62dbb0): a character whose row so far + itself + 1 px is over the content
+    """The rows stock's label wrap draws for the text t (explicit newlines, then the helper at 0x631db0): a character whose row so far + itself + 1 px is over the content
     width wraps (back to the row's last space, else at the character) unless it is the text's last character, which stays on the row."""
     rows, cur, n = [], '', len(t)
     for j, ch in enumerate(t):
@@ -379,10 +382,11 @@ def asset_tests(ctx):
     ui = awtk_ui.parse(open(os.path.join(raw, 'ui', 'playing_page.bin'), 'rb').read())
     f = ui.find
     box, lrc, page = f('np_lyrics'), f('view_lrc'), f('view_lyrics')
-    expect(box.type == 'scroll_view' and (box.x, box.y, box.w, box.h) == (lrc.x, lrc.y, lrc.w, lrc.h) == (28, 44, W, VIEW_H) and box in page.children
-           and page.children.index(box) == page.children.index(lrc) + 1, f'np_lyrics: a scroll_view (it clips its children) on the stock list\'s rectangle (28, 44, {W}, {VIEW_H}), right after view_lrc')
+    expect(box.type == 'scroll_view' and (box.x, box.y, box.w, box.h) == (28, mn.LYR_Y, W, VIEW_H) and (lrc.x, *mn.STOCK_LRC) == (lrc.x, lrc.y, lrc.w, lrc.h) == (28, 44, W, 292)
+           and box.y + box.h == lrc.y + lrc.h and box in page.children
+           and page.children.index(box) == page.children.index(lrc) + 1, f'np_lyrics: a scroll_view (it clips its children) at (28, {mn.LYR_Y}, {W}, {VIEW_H}), from just under the grabber to the stock list\'s bottom, right after view_lrc (which keeps (28, 44, {W}, 292))')
     expect(box.get('sensitive') != 'false' and not box.children and box.get('xslidable') != 'true' and box.get('yslidable') != 'true', 'np_lyrics is sensitive (it takes the touches, the payload listens) and empty, and no axis slides: the scroll_view never scrolls itself (the payload makes its labels)')
-    expect(W == mn.W - 2 * mn.M and VIEW_H == mn.LYR_H and ANCHOR == round(0.35 * VIEW_H), f'the payload constants are the asset\'s: {W} px wide, {VIEW_H} high, the anchor {ANCHOR} = 0.35 of the view')
+    expect(W == mn.W - 2 * mn.M and VIEW_H == mn.LYR_H and mn.LYR_Y + ANCHOR == 146, f'the payload constants are the asset\'s: {W} px wide, {VIEW_H} high, the anchor {ANCHOR}: the current line\'s top at window y 146')
     expect(all(f(n) is not None for n in ('view_lrc', 'scroll_lrc', 'label_lyricmsg')), 'every stock widget the app looks up by name is still there')
     expect(lrc.get('visible') != 'false' and f('scroll_lrc') is not None, 'view_lrc is not hidden by the asset (without the payload the stock list shows)')
     th = awtk_style.parse(open(os.path.join(raw, 'styles', 'playing_page.bin'), 'rb').read())
@@ -422,7 +426,7 @@ def asset_tests(ctx):
     fits = lambda px: ANCHOR + 3 * (px + mn.LYR_SPACER) + GAP + (px + mn.LYR_SPACER) <= VIEW_H - 8   # 8 px to spare under the next line
     expect(ANCHOR + 3 * LINE_H + GAP + LINE_H <= VIEW_H - 8 and AROOM == 8, f'a three-row current line ({ANCHOR}..{ANCHOR + 3 * LINE_H}) and the next line\'s row end at {ANCHOR + 3 * LINE_H + GAP + LINE_H} <= {VIEW_H - 8}')
     # a taller current line is anchored higher: four and five rows still show the next line's row, the tallest (MAXR rows) is whole in the view from the lowest anchor
-    expect([anchor(r) for r in (1, 2, 3, 4, 5, 6)] == [102, 102, 102, 102, 68, 34] and MAXR == 6 and AMIN == 20, f'the anchors by rows: {[anchor(r) for r in range(1, MAXR + 1)]}')
+    expect([anchor(r) for r in (1, 2, 3, 4, 5, 6)] == [118, 118, 118, 118, 84, 50] and MAXR == 6 and AMIN == 20, f'the anchors by rows: {[anchor(r) for r in range(1, MAXR + 1)]}')
     expect(all(anchor(r) + r * LINE_H + GAP + LINE_H <= VIEW_H - AROOM for r in (4, 5)) and AMIN + MAXR * LINE_H <= VIEW_H - AROOM and edge(AMIN, MAXR) == 255,
            f'four and five rows keep the next line\'s row {AROOM} px inside the view; {MAXR} rows from {AMIN} end at {AMIN + MAXR * LINE_H} <= {VIEW_H - AROOM}, not faded by the top edge')
     expect(fits(O['LY_FONT']), f'{O["LY_FONT"]} px (with the {mn.LYR_SPACER} px spacer) is a size whose three-row line and next row keep 8 px in the view')
@@ -437,9 +441,10 @@ def asset_tests(ctx):
     col = lambda s: tuple(int(s[k:k + 2], 16) for k in (1, 3, 5))
     white = col(mn.LYR_WHITE)
     worst = {k: 99 for k in range(5)}
+    TOP_FADED = 16
     for c in grid:
         t = mn.tone(*c)
-        for y in range(mn.LYR_Y, mn.LYR_Y + mn.LYR_H, 4):
+        for y in range(mn.LYR_Y + TOP_FADED, mn.LYR_Y + mn.LYR_H, 4):   # (TOP_FADED: the box's top rows, where every line is in the top fade, LY_FADE)
             keep, sk = 255 - mn.tint_alpha(y), 255 - mn.lscrim_alpha(y - mn.LSCRIM[1])
             bg = tuple(v * keep // 255 * sk // 255 for v in t)
             for k in worst:
@@ -476,9 +481,9 @@ def asset_tests(ctx):
     # a view shows at most ceil(VIEW_H / pitch) + 1 lines of the smallest pitch; the pool holds them with the one above and one below
     expect(POOL // 2 - 1 >= SNAP + -(-ANCHOR // PITCH) and POOL // 2 >= SNAP + -(-(VIEW_H - ANCHOR) // PITCH), f'the window of {POOL} lines round the anchor holds every line a move of {SNAP} lines can still show on the old screen, above and below ({PITCH} px the smallest pitch)')
     expect(all(word(stock, a) == w for a, w, _ in pod.LYRICS_PINS) and all(word(built, a) == w for a, w, _ in pod.LYRICS_PINS), 'the stock words patch/lyrics.c relies on are pinned and untouched (get_playtime, the rows\' "lrc_time", the timer)')
-    expect(pod.FUNCTIONS['get_playtime'][2] == 0x4e02e4, 'get_playtime is the stock position call the lyric timer compares "lrc_time" with')
+    expect(pod.FUNCTIONS['get_playtime'][2] == 0x4e0b50, 'get_playtime is the stock position call the lyric timer compares "lrc_time" with')
     expect(not any(a for a in (MANIFEST.get('hook_lyrics'),)), 'no new hook: the manifest has none for the lyrics')
-    expect(set(k for k in MANIFEST if k.startswith('hook')) == {'hook', 'hook_init', 'hook_playing', 'hook_bigcover', 'hook_lockscreen', 'hook_check_cpumem', 'hook_playmore', 'hook_pulldown', 'hook_pulldown_open', 'hook_pulldown_dialog', 'hook_tsdown', 'hook_usbpoll', 'hook_usbtake', 'hook_format_lamp', 'hook_id3', 'hook_query', 'hook_sorted_query', 'hook_scan', 'hook_battery', 'hook_light_on', 'hook_light_off', 'hook_lineout', 'hook_synclink', 'hook_wifihub', 'hook_bthub', 'hook_volume', 'hook_lrc_open', 'hook_memtype', 'hook_idle', 'hook_tidalkb', 'hook_playrecord', 'hook_eq_row', 'hook_next_album', 'hook_lock_row', 'hook_keys', 'hook_style_color', 'hook_style_gradient', 'hook_image_add', 'hook_setmode', 'hook_loadplaylist', 'hook_file_created', 'hook_loadclass', 'hook_loadclass_assign', 'hook_clear_queue', 'hook_display_mode', 'hook_timezone', 'hook_start_player', 'hook_autochange', 'hook_notice', 'hook_save_stop', 'hook_save_start', 'hook_backtoplayer', 'hook_libupdate', 'hook_libupdate_commit', 'hook_libupdate_commit_spec', 'hook_libupdate_batch'}, 'the hook set is the one the project documents')
+    expect(set(k for k in MANIFEST if k.startswith('hook')) == {'hook', 'hook_init', 'hook_playing', 'hook_bigcover', 'hook_lockscreen', 'hook_check_cpumem', 'hook_playmore', 'hook_pulldown', 'hook_pulldown_open', 'hook_pulldown_dialog', 'hook_tsdown', 'hook_usbpoll', 'hook_usbtake', 'hook_format_lamp', 'hook_id3', 'hook_query', 'hook_sorted_query', 'hook_scan', 'hook_battery', 'hook_light_on', 'hook_light_off', 'hook_lineout', 'hook_synclink', 'hook_wifihub', 'hook_bthub', 'hook_volume', 'hook_volume_key', 'hook_lrc_open', 'hook_memtype', 'hook_idle', 'hook_tidalkb', 'hook_playrecord', 'hook_eq_row', 'hook_next_album', 'hook_lock_row', 'hook_keys', 'hook_tp_power', 'hook_ts_dispatch', 'hook_style_color', 'hook_style_gradient', 'hook_image_add', 'hook_setmode', 'hook_loadplaylist', 'hook_file_created', 'hook_devicevolume', 'hook_loadclass', 'hook_loadclass_assign', 'hook_clear_queue', 'hook_display_mode', 'hook_timezone', 'hook_start_player', 'hook_autochange', 'hook_notice', 'hook_save_stop', 'hook_save_start', 'hook_backtoplayer', 'hook_libupdate', 'hook_libupdate_commit', 'hook_libupdate_commit_spec', 'hook_libupdate_batch'}, 'the hook set is the one the project documents')
 
 
 def start_tests(ctx):
@@ -495,7 +500,7 @@ def start_tests(ctx):
     expect(m.timers == [(PSYMS['np_tick'], 500)], 'no timer of its own at the start (the page timer is the only one)')
     s = m.shown()
     expect(s == expect_layout(SONG, 0, 0, m.measure_fn), f'at 0:00 line zero is current at the anchor, the rest follow ({s})')
-    expect(s['Line zero'][0] == ANCHOR == 102 and s['Line zero'][1] == 255 and s['Line zero'][2] == BOLD, 'the current line: top at 0.35 of the view, opacity 1.0, the bold face')
+    expect(s['Line zero'][0] == ANCHOR == 118 and s['Line zero'][1] == 255 and s['Line zero'][2] == BOLD, 'the current line: top at the anchor, opacity 1.0, the bold face')
     expect([s[f'Line {n}'][1] for n in ('one', 'two', 'three')] == [fade(OPACITY[k], ANCHOR + k * PITCH, 1) for k in (1, 2, 3)] and [s[f'Line {n}'][0] for n in ('one', 'two')] == [ANCHOR + PITCH, ANCHOR + 2 * PITCH]
            and s['Line one'][1] == 115 and 0 < s['Line three'][1] < s['Line two'][1] < s['Line one'][1],
            f'then 0.45, 0.32, 0.24 times the edge factor with one pitch (LINE_H + GAP) a single line ({[s[f"Line {n}"][1] for n in ("one", "two", "three")]}): the line near the bottom edge fades out')
@@ -829,8 +834,8 @@ def touch_tests(ctx):
     count = lambda m: struct.unpack('<i', bytes(m.u.mem_read(IDLE_N, 4)))[0]
     def ran_down(m, n=1): m.setword(IDLE_N, n)
     pins = {a: w for a, w, _ in pod.IDLE_PINS}
-    expect(IDLE_N == 0x97ccd0 and O['NP_IDLE_TICKS'] == 20 and pins.get(0x53d0d4) == 0x8e22ccd0 and pins.get(0x53d0f4) == 0x24020014,
-           'the countdown word and its start, 20 ticks (IDLE_PINS, checked against stock by bigcover/idle_tests: lw v0, 0x97ccd0 @0x53d0d4, addiu v0, zero, 0x14 @0x53d0f4)')
+    expect(IDLE_N == 0x981350 and O['NP_IDLE_TICKS'] == 20 and pins.get(0x53ecd4) == 0x8e221350 and pins.get(0x53ecf4) == 0x24020014,
+           'the countdown word and its start, 20 ticks (IDLE_PINS, checked against stock by bigcover/idle_tests: lw v0, 0x981350 @0x53ecd4, addiu v0, zero, 0x14 @0x53ecf4)')
     m = LyMachine(SONG); m.init(); m.at(5); m.frame(10000)
     ran_down(m, 7); m.at(5)
     expect(count(m) == 7, 'no touch: the tick leaves the countdown to stock')
@@ -1182,7 +1187,7 @@ def size_tests(ctx):
     expect(all(mn.LYR_GAPS[sf] == gap and mn.LYR_SIZES[sf] == (px, lh - px) for px, lh, gap, sf in SIZES.values()), 'the preview and style tables (LYR_SIZES, LYR_GAPS) are the payload\'s sizes')
     expect(ok and SIZES[2][:3] == (O['LY_FONT'], O['LY_LINE_H'], O['LY_GAP']) and all(1.1 <= lh / px <= 1.15 for px, lh, *_ in SIZES.values()),
            'Small 22 / 25, Medium 26 / 29, Large 30 / 34 px (font / row pitch), left aligned, white; the bold style names lyrics.ttf (the Small one names no font, like the CJK style), the other the default font; Large is the original style')
-    # stock's label paint draws a row of a wrapped label only while y + the font is at most the content area's bottom (0x62eb4c), from the top margin on: the last row of an n-row label
+    # stock's label paint draws a row of a wrapped label only while y + the font is at most the content area's bottom (0x632d4c), from the top margin on: the last row of an n-row label
     # (n x the pitch high) is drawn when margin_top + margin_bottom <= spacer (device report: at Medium and Small, spacer 3 under the default 2 + 2, every wrapped line lost its last row)
     def drawn(st, px, lh, rows):
         mt, mb = (st.get(k) if st.get(k) is not None else st.get('margin') if st.get('margin') is not None else 2 for k in ('margin_top', 'margin_bottom'))
@@ -1192,8 +1197,8 @@ def size_tests(ctx):
     lost = [(n + sf, st, r) for px, lh, gap, sf in SIZES.values() for n in (BOLD, CJKF) for st in mn.BTN_STATES for r in range(2, MAXR + 1) if drawn(ls[(n + sf, st)], px, lh, r) != r]
     expect(not lost and all(ls[(n, st)].get('margin_top') is None and ls[(n, st)].get('margin_bottom') is None for n in (BOLD, CJKF) for st in mn.BTN_STATES),
            f'at every size stock paints all 2..{MAXR} rows of a wrapped label inside its height (margin_top + margin_bottom <= spacer: Medium and Small set 1 + 1); Large sets none ({lost[:3]})')
-    # the text's left edge and width in each of stock's two label paths: a wrapped label's content area defaults `margin` to 2 (0x672978), a one-row label's widget_draw_icon_text to 0
-    # (0x6723d0). Device report: with no side margins one-row lines started 2 px left of wrapped ones.
+    # the text's left edge and width in each of stock's two label paths: a wrapped label's content area defaults `margin` to 2 (0x676b78), a one-row label's widget_draw_icon_text to 0
+    # (0x6765d0). Device report: with no side margins one-row lines started 2 px left of wrapped ones.
     def side(st, dflt):
         m = st.get('margin') if st.get('margin') is not None else dflt
         l, r = (st.get(k) if st.get(k) is not None else m for k in ('margin_left', 'margin_right'))
@@ -1268,8 +1273,8 @@ def size_setting_tests(ctx):
     N, L = P.NPSET_PAGE, P.LYRSIZE_PAGE
     rows_n = PSYMS[f'pod_rows_{P.NPSET_PAGE_INDEX}']
     labels = [(r.label, r.action, r.arg) for r in N.rows]
-    expect(labels.index(('Lyrics Text Size', P.ACT_LYRSIZE, P.LYRSIZE_PAGE_INDEX)) == labels.index(('Base', P.ACT_VTHEME, P.VTHEME_PAGE_INDEX)) + 1 == labels.index(('Idle Display', P.ACT_IDLE, P.IDLE_PAGE_INDEX)) - 1 and P.ACT_LYRSIZE in P.VALUE_ACTIONS
-           and P.ACT_LYRSIZESET in P.CHECK_ACTIONS and P.VALUE_INIT[P.ACT_LYRSIZE] == 'Large', 'Settings > Now Playing: the Lyrics Text Size value row is its own card between Vinyl Mode and Idle Display; the picker\'s rows are check rows')
+    expect(labels.index(('Lyrics Text Size', P.ACT_LYRSIZE, P.LYRSIZE_PAGE_INDEX)) == labels.index(('Idle Display', P.ACT_IDLE, P.IDLE_PAGE_INDEX)) + 1 == labels.index(('Cover Shrink', P.ACT_NPSHRINK, 0)) - 1 and P.ACT_LYRSIZE in P.VALUE_ACTIONS
+           and P.ACT_LYRSIZESET in P.CHECK_ACTIONS and P.VALUE_INIT[P.ACT_LYRSIZE] == 'Large', 'Settings > Now Playing: the Lyrics Text Size value row sits between Idle Display and Cover Shrink; the picker\'s rows are check rows')
     expect([(r.label, r.action, r.arg) for r in L.rows] == [('Small', P.ACT_LYRSIZESET, 0), ('Medium', P.ACT_LYRSIZESET, 1), ('Large', P.ACT_LYRSIZESET, 2)] and L.title == 'Lyrics Text Size'
            and L.key == 'm1plus_lyrsize' and P.LYRSIZE_VALUES == ('Small', 'Medium', 'Large') and P.PAGES[P.LYRSIZE_PAGE_INDEX] is L, 'the picker: Small, Medium, Large, titled Lyrics Text Size')
     expect(LYRSIZE.rsplit('/', 1)[1] in P.SETTING_FILES and LYRSIZE.rsplit('/', 1)[1] == 'nowplaying-lyrics-size' and LYRSIZE.rsplit('/', 1)[1] not in ' '.join(P.RETIRED_FILES), 'the file is a Settings Files row')
@@ -1280,7 +1285,7 @@ def size_setting_tests(ctx):
         m = Machine()
         m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(3)] + [f'pod_check{i}' for i in range(3)])}
         if data is not None: m.fs[LYRSIZE] = data
-        m.call(PSYMS['on_row'], a0=rows_n + 12 * 3, count=3000000)   # the Lyrics Text Size row (the fourth)
+        m.call(PSYMS['on_row'], a0=rows_n + 12 * 2, count=3000000)   # the Lyrics Text Size row (the third)
         return m
 
     def checks(m):
@@ -1705,8 +1710,8 @@ def retarget_tests(ctx):
     expect(m.call(PSYMS['ly_retarget'], a0=w2, a1=b2, a2=VH2, count=2000000) == 0xffffffff and m.call(PSYMS['ly_target']) == 0, 'no engine to take: refused, nothing made')
 
 
-SV_SLIDE_VT = 0x97a518   # g_slide_view_vtable
-SV_DRAGGED, SV_PRESSED, SV_XOFF, SV_ACTIVE = 0xc8, 0xc9, 0xb8, 0xc0   # slide_view: dragged, pressed (u8), xoffset, active page (slide_view_on_event @0x618940)
+SV_SLIDE_VT = 0x97eba8   # g_slide_view_vtable
+SV_DRAGGED, SV_PRESSED, SV_XOFF, SV_ACTIVE = 0xc8, 0xc9, 0xb8, 0xc0   # slide_view: dragged, pressed (u8), xoffset, active page (slide_view_on_event @0x61cb40)
 
 
 class SlideMachine(StockEventMachine):
@@ -1767,6 +1772,34 @@ def standdown_tests(ctx):
     box = m.alloc(0x80); m.call(PSYMS['ly_retarget'], a0=WIN + 0x100, a1=box, a2=300, count=3000000)
     m.call(PSYMS['ly_tick'], count=3000000)
     expect(m.props.get((m.box, 'visible')) is None and m.props.get((box, 'visible')) is None, 'while the idle page has the engine the stand-down is not applied')
+
+
+def fullscreen_tests(ctx):
+    """np_lyrics_full, the lyrics page's full-screen button: shown while Now Playing has the engine, the track has lyric rows and the page does not stand down; a tap opens the idle lyrics page."""
+    expect = ctx.expect
+    m = LyMachine([]); m.handlers[PSYMS['idlelyrics_open_idle']] = 'idlelyrics_open_idle'
+    full = m.widget('np_lyrics_full'); m.init(); m.tick()
+    vis = lambda: (m.props.get((full, 'visible')), m.props.get((full, 'sensitive')))
+    expect(m.bound.get((full, O['EVT_CLICK']), (0,))[0] == PSYMS['ly_on_full'], 'the button gets the click listener')
+    expect(vis() == (None, None), 'no lyric rows: the button is left as the asset has it (hidden, insensitive)')
+    m.set_lines(SONG); m.tick(); m.tick()
+    expect(vis() == (1, 1), f'the track has lyric rows: the button is visible and sensitive ({vis()})')
+    m.calls = []; m.tick()
+    expect(not any(c[0] in ('widget_set_visible', 'widget_set_sensitive') and c[1] == full for c in m.calls), 'an unchanged tick does not touch it')
+    m.click('np_lyrics_full')
+    expect([c for c in m.calls if c[0] == 'idlelyrics_open_idle'] == [('idlelyrics_open_idle',)], 'a tap opens the idle lyrics page')
+    m.open_ret = 0xffffffff; m.calls = []; m.click('np_lyrics_full')
+    expect([c[0] for c in m.calls].count('idlelyrics_open_idle') == 1 and not any(c[0] == 'window_open' for c in m.calls), 'a refusal (-1) does nothing more')
+    m.call(PSYMS['ly_standdown'], a0=1); m.tick()
+    expect(vis() == (0, 0), 'standing down for episode notes hides it and makes it insensitive')
+    m.call(PSYMS['ly_standdown'], a0=0); m.tick(); m.tick()
+    expect(vis() == (1, 1), 'and it comes back with the page')
+    m.set_lines([]); m.tick()
+    expect(vis() == (0, 0), 'the lyrics gone: hidden and insensitive')
+    m.set_lines(SONG); m.tick(); m.tick()
+    box = m.alloc(0x80); m.call(PSYMS['ly_retarget'], a0=WIN + 0x100, a1=box, a2=300, count=3000000)
+    m.call(PSYMS['ly_tick'], count=3000000)
+    expect(vis() == (0, 0), 'while the idle page has the engine Now Playing never shows it')
 
 
 def slide_view_tests(ctx):
@@ -1844,8 +1877,8 @@ def plain_copy(data):
 def plain_tests(ctx):
     expect = ctx.expect
     pins = {a: w for a, w, _ in pod.LRCOPEN_PINS}
-    expect(pins.get(pod.LRCOPEN_SITE) == 0x0320f809 and pod.LRCOPEN_SITE == 0x5d3bdc,
-           'the hook replaces the stock .lrc reader\'s `jalr fopen` (0x5d3bdc, pinned in LRCOPEN_PINS with the parse steps the copy relies on)')
+    expect(pins.get(pod.LRCOPEN_SITE) == 0x0320f809 and pod.LRCOPEN_SITE == 0x5d3adc,
+           'the hook replaces the stock .lrc reader\'s `jalr fopen` (0x5d3adc, pinned in LRCOPEN_PINS with the parse steps the copy relies on)')
     # a plain file: a timed copy, opened, unlinked; the reader gets the copy
     song = '七色の黄昏降りて来て\n風はなんだか涼しげ\n\nDown townへ くりだそう\n'.encode()
     m = PlainMachine(); m.init()
@@ -1928,4 +1961,4 @@ def plain_tests(ctx):
     expect(m.shown()['Online'][0] == ANCHOR and is_cur(m.shown(), 'Online'), f'online lyrics of the same shape after it are synced: the deque is not the copy\'s ({m.shown()["Online"][0]})')
 
 
-SECTIONS = [plain_tests, reload_tests, asset_tests, size_tests, retarget_tests, size_setting_tests, start_tests, follow_tests, dots_tests, face_tests, touch_tests, wrap_tests, tall_tests, overflow_tests, cost_tests, font_tests, slide_view_tests, standdown_tests]
+SECTIONS = [plain_tests, reload_tests, asset_tests, size_tests, retarget_tests, size_setting_tests, start_tests, follow_tests, dots_tests, face_tests, touch_tests, wrap_tests, tall_tests, overflow_tests, cost_tests, font_tests, slide_view_tests, standdown_tests, fullscreen_tests]

@@ -20,12 +20,15 @@ Window 320 x 450 (numbers in `patch/search.h`).
 - **Field** (x 12, y 8, 250 x 36, radius 18, `#1C1C1E`): the keyboard's own field widgets (`kb_*`)
   with the page's text x and room, so the keyboard code measures, cuts and moves the caret as on its
   own page. Placeholder `Search`. A tap on the field shows the keyboard.
-- **X** (`btn_return`, x 270): a flat 36 px disc in the field's grey with a white x. Back, as the
+- **X** (`btn_return`, x 270): a flat 36 px disc in the field's grey with a white x, drawn about the disc's own centre (`clear_disc`, as the field's clear button). Back, as the
   hardware Back key.
-- **Chips** (y 52, 34 high): each as wide as its text plus 14 px a side, 6 px apart, measured at
-  open. Five English chips are wider than the screen, so the row scrolls sideways (drag of 6 px; a
-  tap selects). Selected chip: light grey pill with dark text. No accent colour.
-- **List** (y 90 down, under a `#2C2C2E` line): a stock `list_view` with one content view that
+- **Chips** (row y 48, 30 high; pills 26 high, 6 px under the field and 6 px over the line): each as
+  wide as its text plus 12 px a side, 6 px apart, measured at open. Five English chips are wider
+  than the screen, so the row scrolls sideways (drag of 6 px; a tap selects). Every chip is a
+  pill: `#1C1C1E` (the field's grey, `SE_CHIP_RGB`) with white text, painted by `m1_capsule` in
+  the row's paint; the selected one light grey (`se_chip_hl`, a view) with dark text. No accent
+  colour. The Find Cover & Lyrics page's chips are the same ([onlineart](onlineart.md)).
+- **List** (y 84 down, under a `#2C2C2E` line): a stock `list_view` with one content view that
   paints the rows itself. With the keyboard up the content is padded by the pad's height.
 - **Rows** (60 px, no headers): 44 px thumbnail at x 12 (round for an artist, 4 px corners
   otherwise), title 21 px white and grey line 18 px `#AAAAAA` from x 68, chevron at x 288 on
@@ -38,7 +41,7 @@ Window 320 x 450 (numbers in `patch/search.h`).
 
 - Album and song: the cache file of artist + album (`cc_album_key`); a song without one takes the
   library album's (`cc_cover_key`). Artist: the first of their albums that has a cover. Playlist
-  or no file: the placeholder disc.
+  or no file: the placeholder.
 - Texts are made on first paint. The cover key is resolved by the loader, never in a paint.
 - One cover is decoded per timer tick, never while a query waits and never while the list moves
   (`grid_moving`). A paint that finds a tile without its picture restarts the ended timer.
@@ -111,7 +114,7 @@ starts with the first term, 2 otherwise.
 query that starts with the previous one can only match what matched before, so only those are
 tested. Any other query (a deleted letter, a different word) scans the library.
 
-**Pinyin initials.** The private build omits the Pinyin dictionary, so this optional matching is unavailable and ordinary text matching remains. When a dictionary is present, for records with a character in U+4E00..U+9FFF a second key is built where each
+**Pinyin initials.** For records with a character in U+4E00..U+9FFF a second key is built where each
 such character is the set of its readings' initials. The better quality of the two keys is kept.
 It is built only when the first key found nothing or only quality 2, so a Latin title that is the
 query ranks above 周杰伦, and a library without Chinese costs nothing extra.
@@ -131,6 +134,8 @@ query ranks above 周杰伦, and a library without Chinese costs nothing extra.
 
 ## Rows by chip
 
+A favourite song's row has a grey star after its title ([favset](favset.md)).
+
 - **Top Results** (30 rows): best quality first, then types in the order artists, albums,
   playlists, songs, each in library order.
 - **A type chip** (Artists 100, Albums 100, Songs 200, Playlists 100): that type's matches, best
@@ -139,10 +144,10 @@ query ranks above 周杰伦, and a library without Chinese costs nothing extra.
 
 | Row | Tap |
 |---|---|
-| artist | `albums_open_artist(copy, row, CLASS_ARTISTS)`, as the Artists page's tap |
+| artist | `albums_reopen_artist(copy, row, CLASS_ARTISTS)`: the Artists page's tap, and with an Albums page in the stack (the global Search from a Songs page above an artist's page) that one closes and the tapped artist's opens after its destroy ([albums](albums.md)) |
 | album | `cc_open_album(NULL, 0, stock row)`, our album page |
 | playlist | `songs_open_playlist(id, name)`; opened from a Songs page, `sg_stack` sets that page aside |
-| song | the library in stock order as the queue (`loadSongList`, class `0xf001`), Now Playing at the song; a missing file toasts `Storage unavailable` |
+| song | the tapped song alone as the queue (`se_play`): its record copied into a temporary deque and played by `so_play_own` at index 0 (class `0xf001`, no `loadSongList`, mode kept), the same under every chip; a missing file toasts `Storage unavailable`. A restart resumes the track in library order |
 
 A tap is a press and lift within `SC_DRAG_PX` on the same row. Back returns to Search.
 

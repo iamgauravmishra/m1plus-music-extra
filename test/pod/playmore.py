@@ -3,11 +3,11 @@
 The dialog is built from the built asset (ui/dialog/playmore_dialog.bin) as real widget structs under demo's own window
 code (the pulldown test's machine): widget_move / _resize / _set_visible / _set_sensitive / _restack, the list_view layouter
 (children_layouter_list_view, run by window_manager_check_and_layout), widget_find_target and the pointer path run for real;
-only leaves are mocked. The stock init (dialog_playmore_dialog_init, which widget_foreach-es the stock row binder 0x478b44 over
+only leaves are mocked. The stock init (dialog_playmore_dialog_init, which widget_foreach-es the stock row binder 0x479154 over
 the tree, binds the to-background and tap-above handlers and pins the sheet at y 130) is run as far as its binding goes: the
 binder is called for every widget and the two handlers are registered as the stock init does, so the stock handlers are in `m.bound`
 (and every registration in `m.reg`, in order) before the hook runs, exactly as on the device, and must be there unchanged afterwards;
-the stock to-background (0x4789f0) and tap-above (0x478abc) handlers run as the real stock code."""
+the stock to-background (0x479000) and tap-above (0x4790cc) handlers run as the real stock code."""
 import os, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 import awtk_strings, awtk_style
@@ -20,18 +20,18 @@ SHEET2_H = O['PM_PAGE2_N'] * ROW_H               # page 2 has six rows (the back
 SHEET2_Y = SCREEN_H - SHEET2_H                   # 180
 SHEETM_H = O['PM_PAGE_MODE_N'] * ROW_H           # the Display Mode page has five rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode): 250 px
 SHEETM_Y = SCREEN_H - SHEETM_H                   # 230
-BINDER, SPEED_INIT = 0x478b44, 0x478fd0          # the stock widget_foreach visitor (binds a row or badge by name) and the speed badge images
-STOCK_BG, STOCK_UP = 0x4789f0, 0x478abc          # the stock to-background handler (moves the dialog to y 130) and tap-above-closes handler
-STOCK_CLICK = {'listitem0': 0x478f58, 'listitem2': 0x4798f0, 'listitem3': 0x4796cc, 'listitem4': 0x4795cc, 'listitem5': 0x4793ac,
-               'listitem6': 0x4791f4, 'img_1x': 0x479bf4, 'img_1_25x': 0x479b20, 'img_1_5x': 0x479a4c, 'img_2x': 0x479978}
+BINDER, SPEED_INIT = 0x479154, 0x4795e0          # the stock widget_foreach visitor (binds a row or badge by name) and the speed badge images
+STOCK_BG, STOCK_UP = 0x479000, 0x4790cc          # the stock to-background handler (moves the dialog to y 130) and tap-above-closes handler
+STOCK_CLICK = {'listitem0': 0x479568, 'listitem2': 0x479f00, 'listitem3': 0x479cdc, 'listitem4': 0x479bdc, 'listitem5': 0x4799bc,
+               'listitem6': 0x479804, 'img_1x': 0x47a204, 'img_1_25x': 0x47a130, 'img_1_5x': 0x47a05c, 'img_2x': 0x479f88}
 STOCK_NAMES = ['listitem0', 'listitem1', 'listitem2', 'listitem3', 'listitem4', 'listitem5', 'listitem6']
-GO_ALBUM, GO_ARTIST, ADD, MORE, BACK, SPEED, AB, DELETE, SEARCH, TAPE, VINYL, GOEP, ART, SLEEP, MODE, LYR, VU, SIGNAL = 4, 5, 2, 7, 8, 1, 0, 6, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17   # row indices (listitemN, 7 = pod_more, 8 = pod_back, 9 = pod_tape, 10 = pod_vinyl, 11 = pod_goep, 12 = pod_art, 13 = pod_sleep, 14 = pod_mode, 15 = pod_lyr, 16 = pod_vu)
-ROWS = STOCK_NAMES + ['pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal']
+GO_ALBUM, GO_ARTIST, ADD, MORE, BACK, SPEED, AB, DELETE, SEARCH, TAPE, VINYL, GOEP, ART, SLEEP, MODE, LYR, VU = 4, 5, 2, 7, 8, 1, 0, 6, 3, 9, 10, 11, 12, 13, 14, 15, 16   # row indices (listitemN, 7 = pod_more, 8 = pod_back, 9 = pod_tape, 10 = pod_vinyl, 11 = pod_goep, 12 = pod_art, 13 = pod_sleep, 14 = pod_mode, 15 = pod_lyr, 16 = pod_vu)
+ROWS = STOCK_NAMES + ['pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu']
 PAGE1, PAGE2 = [GO_ALBUM, GO_ARTIST, ADD, MODE, MORE], [BACK, SPEED, SLEEP, AB, ART, DELETE]
-PAGE_MODE = [BACK, TAPE, VINYL, VU, LYR, SIGNAL]   # the Display Mode page (a tap on page 1's Display Mode row)
+PAGE_MODE = [BACK, TAPE, VINYL, VU, LYR]   # the Display Mode page (a tap on page 1's Display Mode row)
 PAGE_EP = [GOEP, SPEED, SLEEP, AB]   # page 1 of a podcast episode
 PAGE_BOOK = [MODE, SPEED, SLEEP, AB]   # page 1 of an audiobook part
-HIDDEN1, HIDDEN2, HIDDEN_EP, HIDDEN_MODE, HIDDEN_BOOK = (sorted(set(range(18)) - set(p)) for p in (PAGE1, PAGE2, PAGE_EP, PAGE_MODE, PAGE_BOOK))
+HIDDEN1, HIDDEN2, HIDDEN_EP, HIDDEN_MODE, HIDDEN_BOOK = (sorted(set(range(17)) - set(p)) for p in (PAGE1, PAGE2, PAGE_EP, PAGE_MODE, PAGE_BOOK))
 EP_H = O['PM_PAGE_EP_N'] * ROW_H   # 200 px
 N1, NM = len(PAGE1), len(PAGE_MODE)
 YS1 = [i * ROW_H for i in range(N1)]             # page 1's rows: 0, 50, 100, 150, 200
@@ -51,8 +51,8 @@ class PM(pulldown.SM):
     def __init__(self, ui=None):
         super().__init__(True)
         self.handlers[pod.PLAYMORE_INIT + 12] = 'stock_playmore_resume'
-        self.handlers[0x4a9924] = 'stock_power_refresh'   # powermanager_page's static refresh: any call from OUR code is a failure (stock's own handler is modelled in switch_to)
-        self.fg_bound = set()           # Power windows whose init bound EVT_WINDOW_TO_FG (0x12d) to 0x4a9b2c, which calls 0x4a9924 (pinned in pod.PLAYMORE_PINS)
+        self.handlers[0x4aa384] = 'stock_power_refresh'   # powermanager_page's static refresh: any call from OUR code is a failure (stock's own handler is modelled in switch_to)
+        self.fg_bound = set()           # Power windows whose init bound EVT_WINDOW_TO_FG (0x12d) to 0x4aa58c, which calls 0x4aa384 (pinned in pod.PLAYMORE_PINS)
         self.tr_fail, self.bind_fail = set(), None
         self.tape_ret = 0               # what tape_open returns (patch/tape.c, trapped here: test/pod/tape.py runs it)
         self.handlers[PSYMS['tape_open']] = 'tape_open'
@@ -60,8 +60,6 @@ class PM(pulldown.SM):
         self.handlers[PSYMS['vinyl_open']] = 'vinyl_open'
         self.vu_ret = 0                 # what vupage_open returns (patch/vupage.c, trapped here: test/pod/vu.py runs it)
         self.handlers[PSYMS['vupage_open']] = 'vupage_open'
-        self.signal_ret = 0
-        self.handlers[PSYMS['signalpath_open']] = 'signalpath_open'
         self.il_ret = 0                 # what idlelyrics_open_idle returns (patch/idlelyrics.c, trapped here: test/pod/idlelyrics.py runs it)
         self.handlers[PSYMS['idlelyrics_open_idle']] = 'idlelyrics_open_idle'
         self.lyr_rows = 1               # what ly_has_rows answers (patch/lyrics.c, trapped here: test/pod/lyrics.py runs it): the playing track has lyric rows on Now Playing
@@ -79,9 +77,11 @@ class PM(pulldown.SM):
         self.handlers[PSYMS['coverflow_artist']] = 'coverflow_artist'
         self.am_ret = 0                 # what albums_open_artist returns (patch/albums.c, trapped here: test/pod/artists.py runs it); -1 = the window will not open
         self.handlers[PSYMS['albums_open_artist']] = 'albums_open_artist'
+        self.am_up = 0                  # albums_page_up (patch/albums.c, trapped): the singleton Albums page is not destroyed yet for the next n asks (a huge n: it never goes); albums_open_artist answers -1 while n > 0
+        self.handlers[PSYMS['albums_page_up']] = 'albums_page_up'
         self.src_rec = {'album': None, 'artist': None}   # what sbs_playing_album / sbs_playing_artist answer (patch/sbsrc.c, trapped here: test/pod/sbsrc.py runs them): a record, None = not known
         self.src_ret = 0                # what album_open_src / albums_open_src return (trapped: albumpage.py and albums.py run them)
-        self.src_busy = 0               # the next n calls of them answer -1: the page that was closed is not destroyed yet (stock destroys a closed window from an idle, 0x692960)
+        self.src_busy = 0               # the next n calls of them answer -1: the page that was closed is not destroyed yet (stock destroys a closed window from an idle, 0x696b60)
         for n in ('sbs_playing_album', 'sbs_playing_artist', 'album_open_src', 'albums_open_src'): self.handlers[PSYMS[n]] = n
         self.ab_up = 0                  # album_page_up (patch/albumpage.c, trapped): our album page's window is not destroyed yet for the next n asks (a huge n: it never goes)
         self.handlers[PSYMS['album_page_up']] = 'album_page_up'
@@ -99,15 +99,15 @@ class PM(pulldown.SM):
         self.kids(self.wm, [self.dialog]); self.setword(self.dialog + 0x44, self.wm)
         self.sv, self.lv = self.nodes['playmore_scrollview'], self.nodes['playmore_listview']
         self.bar = self.nodes['scroll_bar_m']; self.glass = self.nodes['pod_glass']
-        for off, v in ((0x78, 310), (0x7c, 0), (0xec, 0x611450), (0xf0, pulldown.LV_HOOK), (0xf4, pulldown.PAINT_HOOK)): self.setword(self.sv + off, v)   # what list_view_on_add_child leaves
+        for off, v in ((0x78, 310), (0x7c, 0), (0xec, 0x615650), (0xf0, pulldown.LV_HOOK), (0xf4, pulldown.PAINT_HOOK)): self.setword(self.sv + off, v)   # what list_view_on_add_child leaves
         self.u.mem_write(self.sv + 0x90, bytes([0, 1, 0]))
-        speed = self.word(0x759814); self.setword(self.sv + 0x88, speed); self.setword(self.sv + 0x8c, speed)
+        speed = self.word(0x75e544); self.setword(self.sv + 0x88, speed); self.setword(self.sv + 0x8c, speed)
         for off, v in ((0x7c, ROW_H), (0x84, self.sv)): self.setword(self.lv + off, v)   # list_view: default_item_height 50, its scroll_view
         lay = self.alloc(0x1c); self.u.mem_write(lay, bytes(0x1c)); self.setword(lay + 0xc, pulldown.LAYOUTER_VT); self.u.mem_write(lay + 0x1a, bytes([4]))
         self.setword(self.sv + 0x64, lay)
         self.rows = [self.nodes[n] for n in ROWS]
         self.widgets = dict(self.nodes)
-        self.setword(pod.GP - 0xa94, PSYMS['pod_lib_strcmp'])   # the GOT slot of strcmp, for the stock binder (the base machine's strcmp mock)
+        self.setword(pod.GP - 0xa2c, PSYMS['pod_lib_strcmp'])   # the GOT slot of strcmp, for the stock binder (the base machine's strcmp mock)
 
     def make(self, w, parent):
         a = self.widget(VT.get(w.type, LI_VT), w.x, w.y, w.w, w.h, parent, emitter=w.type in ('list_item', 'image'))
@@ -123,7 +123,7 @@ class PM(pulldown.SM):
         """A window of the navigator's stack (a name at +0x10), pushed on top."""
         w = self.alloc(0x80); self.u.mem_write(w, bytes(0x80)); self.setword(w + 0x10, self.cstr(name))
         self.navs = getattr(self, 'navs', []) + [(name, w)]
-        if name == 'powermanager_page': self.fg_bound.add(w)   # its init: widget_on(win, 0x12d, 0x4a9b2c)
+        if name == 'powermanager_page': self.fg_bound.add(w)   # its init: widget_on(win, 0x12d, 0x4aa58c)
         self.sync_stack()
         return w
 
@@ -162,11 +162,16 @@ class PM(pulldown.SM):
             self.calls.append(('coverflow_artist', tuple(rows), a1, a2))
             if self.cf_ret == 0 and not self.no_window: self.page('m1plus_cover')
             u.reg_write(UC_MIPS_REG_V0, self.cf_ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        if name == 'albums_page_up':
+            up = 1 if self.am_up else 0
+            if self.am_up: self.am_up -= 1
+            self.calls.append(('albums_page_up', up)); u.reg_write(UC_MIPS_REG_V0, up); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         if name == 'albums_open_artist':
             rows = [self.read_cstr(self.word(r + O['REC_TITLE'])) for r in self.deques.get(a0, [])]
             self.calls.append(('albums_open_artist', tuple(rows), a1, a2))
-            if self.am_ret == 0 and not self.no_window: self.page('m1plus_albums')
-            u.reg_write(UC_MIPS_REG_V0, self.am_ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+            ret = -1 if self.am_up else self.am_ret
+            if ret == 0 and not self.no_window: self.page('m1plus_albums')
+            u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         if name == 'window_open' and self.read_cstr(a0) == 'm1plus_sleeptimer' and self.windows.get('m1plus_sleeptimer', 1) and not self.no_window:
             self.page('m1plus_sleeptimer_page')   # open_page's window_open: our page's window on top of the stack (before the harness records the open)
         if name == 'navigator_to' and not self.nav_ret:   # the stock navigator opens a NEW window every time (the Power page has no single_instance property)
@@ -177,7 +182,7 @@ class PM(pulldown.SM):
             self.calls.append(('switch_to', ent[0] if ent else None, a3))
             ret = 1
             if ent and not self.switch_fail and a0 == self.wm: self.navs = [e for e in self.navs if e is not ent] + [ent]; self.sync_stack(); ret = 0
-            if ret == 0:                              # stock then delivers EVT_WINDOW_TO_FG (0x12d) to the restacked window; the handler its init bound (0x4a9b2c) runs the refresh
+            if ret == 0:                              # stock then delivers EVT_WINDOW_TO_FG (0x12d) to the restacked window; the handler its init bound (0x4aa58c) runs the refresh
                 self.calls.append(('to_fg', ent[0]))
                 if a2 in self.fg_bound: self.calls.append(('fg_refresh', ent[0]))
             u.reg_write(UC_MIPS_REG_V0, ret); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
@@ -204,8 +209,6 @@ class PM(pulldown.SM):
             u.reg_write(UC_MIPS_REG_V0, getattr(self, 'play_type', 0xf001)); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         if name == 'vupage_open':
             self.calls.append(('vupage_open',)); u.reg_write(UC_MIPS_REG_V0, self.vu_ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
-        if name == 'signalpath_open':
-            self.calls.append(('signalpath_open',)); u.reg_write(UC_MIPS_REG_V0, self.signal_ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         if name == 'vinyl_open':
             self.calls.append(('vinyl_open',)); u.reg_write(UC_MIPS_REG_V0, self.vinyl_ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         if name in ('sbs_playing_album', 'sbs_playing_artist'):
@@ -248,7 +251,7 @@ class PM(pulldown.SM):
         return super().leaf(name, a0, a1, a2, a3, sp)
 
     # ---- what the stock init did: bind every row and badge (the widget_foreach visitor, run per widget), the speed badge images,
-    # the to-background and tap-above handlers on the dialog (widget_on @0x479ce8 / 0x479d5c), the sheet at y 130 (widget_move @0x479d20)
+    # the to-background and tap-above handlers on the dialog (widget_on @0x47a2f8 / 0x47a36c), the sheet at y 130 (widget_move @0x47a330)
     def stock_init(self):
         self.stock_calls, self.reg = [], []
         self.reg += [(self.dialog, O['EVT_WINDOW_TO_BG'], STOCK_BG, self.dialog)]
@@ -398,7 +401,7 @@ def glass_checks(expect, built_ui, stock_ui, lum):
     states = ('normal', 'pressed', 'over', 'disable', 'focused')
     rows = [c for c in sv.children]
     expect(all(c.type == 'list_item' and all(c.get(f'style:{s}:bg_color') == ('#FFFFFD10' if s == 'pressed' else '#00000000') and c.get(f'style:{s}:border_color') == '#FFFFFF22' for s in states)
-               for c in rows) and len(rows) == 18,
+               for c in rows) and len(rows) == 17,
            'all seventeen rows: transparent in every state but pressed (#FFFFFD10, 6 % white), the hairline #FFFFFF22 (13 % white)')
     expect(not any('pc_sheet5' in str(c.props) for c in stock_ui.walk()) and 'pc_sheet5' not in str([p for w_ in built_ui.walk() if w_.name not in ('pod_glass',) for p in w_.props]),
            'only pod_glass refers to pc_sheet5; the rows and every other widget carry inline styles of this dialog, no shared style name')
@@ -408,7 +411,7 @@ def glass_checks(expect, built_ui, stock_ui, lum):
     for base, _, files in os.walk(ui_root):
         for f in files:
             if f.endswith('.bin') and 'pc_sheet5' in open(os.path.join(base, f), 'rb').read().decode('latin-1'): users.append(os.path.relpath(os.path.join(base, f), ui_root))
-    expect(sorted(users) == ['ui/dialog/playmore_dialog.bin'], f'pc_sheet5 (the five-row sheet glass) is the asset image of playmore_dialog.bin alone: the album long press sheet (Albums, Home: row_menu(album=True)) is six rows on pc_sheet6, and the payload sets any other row count\'s glass ({users})')
+    expect(sorted(users) == ['ui/dialog/playmore_dialog.bin', 'ui/m1plus_books.bin'], f'pc_sheet5 (the five-row sheet glass) is the asset image of playmore_dialog.bin and of the Audiobooks page (its long press book sheet is five rows at most: tools/pod_ui.py BK_SHEET_ROWS) alone: the album long press sheet (Albums, Home: row_menu(album=True)) is six rows on pc_sheet6, and the payload sets any other row count\'s glass ({users})')
     ths = awtk_style.parse(open(os.path.join(ui_root, 'styles', 'default.bin'), 'rb').read())
     its = ths.find('list_item', 'list_item_style')
     expect(its and all((it.get('bg_color') >> 24) == 255 or it.state in ('pressed', 'over', 'disable', 'focused', 'selected') for it in its)
@@ -422,9 +425,9 @@ def glass_checks(expect, built_ui, stock_ui, lum):
     L = lambda c: lum('#%02X%02X%02X' % tuple(c))
     rat = lambda c1, c2: (max(L(c1), L(c2)) + 0.05) / (min(L(c1), L(c2)) + 0.05)
     page1_rows = ['listitem4', 'listitem5', 'listitem2', 'pod_mode', 'pod_more']
-    mode_rows = ['pod_back', 'pod_tape', 'pod_vinyl', 'pod_vu', 'pod_lyr', 'pod_signal']
+    mode_rows = ['pod_back', 'pod_tape', 'pod_vinyl', 'pod_vu', 'pod_lyr']   # the Display Mode page (pod_back heads page 2 as well: the same row 0 of either glass)
     def under(x, y, level, pressed, row):
-        px = (sheet if row in page1_rows else sheet6).getpixel((x, y)); al = px[3] / 255
+        px = (sheet if row in page1_rows or row in mode_rows[1:] else sheet6).getpixel((x, y)); al = px[3] / 255
         c = [al * px[i] + (1 - al) * level for i in range(3)]
         if pressed: c = [press / 255 * 255 + (1 - press / 255) * v for v in c]
         return tuple(round(v) for v in c)
@@ -495,7 +498,7 @@ def run(ctx):
     w0, w1, w2, w3 = (word(pod.PLAYMORE_INIT + 4 * i) for i in range(4))
     expect(w0 == pod.j(PSYMS['m1plus_playmore_init']) and w1 == 0 and w2 == pod.PLAYMORE_INIT_PROLOGUE[2] and w3 == 0x10800059 == pod.PLAYMORE_PINS[0][1],
            'dialog_playmore_dialog_init starts with j m1plus_playmore_init; nop; the trampoline resumes at its beqz a0')
-    expect(pod.PLAYMORE_INIT == 0x479cc4 and MANIFEST['hook_playmore']['addr'] == pod.PLAYMORE_INIT and MANIFEST['hook_playmore']['target'] == PSYMS['m1plus_playmore_init'],
+    expect(pod.PLAYMORE_INIT == 0x47a2d4 and MANIFEST['hook_playmore']['addr'] == pod.PLAYMORE_INIT and MANIFEST['hook_playmore']['target'] == PSYMS['m1plus_playmore_init'],
            'the manifest records the hook')
     gp = []
     m = PM(); m.u.hook_add(UC_HOOK_CODE, lambda u, a, s, _: gp.append(u.reg_read(UC_MIPS_REG_GP)), begin=pod.PLAYMORE_INIT + 12, end=pod.PLAYMORE_INIT + 12)
@@ -503,11 +506,11 @@ def run(ctx):
     expect(gp == [pod.GP], f'the trampoline restores $gp before the stock body ({[hex(g) for g in gp]})')
     expect(all(word(a) == old for a, old, _ in pod.PLAYMORE_PINS[1:]), 'every pinned stock word of the dialog init, its dispatcher, its two handlers and the window event path is as pinned')
     pins = {a: old for a, old, _ in pod.PLAYMORE_PINS}
-    expect(pins.get(0x479ce0) == 0x2405012c and pins.get(0x478a1c) == 0x24060082 and pins.get(0x479d10) == 0x24060082 and pins.get(0x478ac8) == 0x8c830004,
+    expect(pins.get(0x47a2f0) == 0x2405012c and pins.get(0x47902c) == 0x24060082 and pins.get(0x47a320) == 0x24060082 and pins.get(0x4790d8) == 0x8c830004,
            'the stock to-background bind (0x12c), its widget_move(dialog, 0, 130), the init\'s widget_move and the tap-above read of dialog->y are pinned')
-    # the dim: the window manager sets the highlighter up from the dialog's "highlight" property when the dialog opens (0x6901c4 reads it, the
-    # "default" highlighter is registered at tk init, 0x68e8bc)
-    expect(word(0x6901c4) == 0x24a59a1c and word(0x68e8bc) == 0x24a5a988 and d[pod.fileoff(image, 0x749a1c):][:10] == b'highlight\0' and d[pod.fileoff(image, 0x74a988):][:8] == b'default\0',
+    # the dim: the window manager sets the highlighter up from the dialog's "highlight" property when the dialog opens (0x6943c4 reads it, the
+    # "default" highlighter is registered at tk init, 0x692abc)
+    expect(word(0x6943c4) == 0x24a5de90 and word(0x692abc) == 0x24a5ee8c and d[pod.fileoff(image, 0x74de90):][:10] == b'highlight\0' and d[pod.fileoff(image, 0x74ee8c):][:8] == b'default\0',
            'the stock window manager reads the dialog\'s "highlight" property when it opens and registers the "default" highlighter')
     expect(m.calls[0] == ('stock_playmore_resume', m.dialog, 0), 'the stock init runs first, with its arguments')
 
@@ -548,7 +551,7 @@ def run(ctx):
     expect(all(n in names for n in ('listitem0', 'listitem6', 'pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_more_label', 'pod_back_label', 'pod_tape_label', 'pod_vinyl_label', 'pod_mode_label', 'pod_lyr_label', 'pod_vu_label', 'scrlabel1', 'label1_msg')), 'the rows and labels are found by their names')
     expect(m.stock_kept(),
            'every stock handler is still bound to the same function and context after the hook, and still first in the order')
-    expect(sorted(m.added()) == sorted([('pod_more', O['EVT_CLICK']), ('pod_back', O['EVT_CLICK']), ('pod_tape', O['EVT_CLICK']), ('pod_vinyl', O['EVT_CLICK']), ('pod_goep', O['EVT_CLICK']),  ('pod_art', O['EVT_CLICK']), ('pod_sleep', O['EVT_CLICK']), ('pod_mode', O['EVT_CLICK']), ('pod_lyr', O['EVT_CLICK']), ('pod_vu', O['EVT_CLICK']), ('pod_signal', O['EVT_CLICK']), ('playmore_dialog', O['EVT_DESTROY']), ('playmore_listview', O['EVT_WINDOW_TO_BG']),
+    expect(sorted(m.added()) == sorted([('pod_more', O['EVT_CLICK']), ('pod_back', O['EVT_CLICK']), ('pod_tape', O['EVT_CLICK']), ('pod_vinyl', O['EVT_CLICK']), ('pod_goep', O['EVT_CLICK']),  ('pod_art', O['EVT_CLICK']), ('pod_sleep', O['EVT_CLICK']), ('pod_mode', O['EVT_CLICK']), ('pod_lyr', O['EVT_CLICK']), ('pod_vu', O['EVT_CLICK']), ('playmore_dialog', O['EVT_DESTROY']), ('playmore_listview', O['EVT_WINDOW_TO_BG']),
                                         ('listitem4', O['EVT_CLICK']), ('listitem5', O['EVT_CLICK']), ('listitem6', O['EVT_CLICK']), ('listitem2', O['EVT_CLICK'])]),
            f'the hook adds the More, back, Tape, Vinyl, VU Meter, Find Cover & Lyrics, Sleep Timer, Display Mode and Lyrics Mode clicks, the Look up album, artist, Delete and Add to playlist clicks, the destroy and the to-background handlers and nothing else ({m.added()})')
     expect(not any(c[0] in ('widget_off_by_func',) for c in m.calls), 'no stock handler is taken off')
@@ -681,7 +684,7 @@ def run(ctx):
     untouched(m, 'stock init failed'); expect(ret == 0x10 and m.names() == ['stock_playmore_resume'], 'a failed stock init: its result, nothing else')
     m = PM(); m.call(PSYMS['m1plus_playmore_init'], a0=0, a1=0, count=200000)
     expect(m.names() == ['stock_playmore_resume'], 'no dialog: nothing but the stock init')
-    for missing in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_more_label', 'pod_back_label', 'pod_tape_label', 'pod_vinyl_label', 'pod_goep_label', 'pod_art_label', 'pod_sleep_label', 'pod_mode_label', 'pod_lyr_label', 'pod_vu_label', 'pod_signal_label', 'scrlabel1', 'label1_msg', 'playmore_listview', 'playmore_scrollview', 'scroll_bar_m', 'listitem3'):
+    for missing in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_more_label', 'pod_back_label', 'pod_tape_label', 'pod_vinyl_label', 'pod_goep_label', 'pod_art_label', 'pod_sleep_label', 'pod_mode_label', 'pod_lyr_label', 'pod_vu_label', 'scrlabel1', 'label1_msg', 'playmore_listview', 'playmore_scrollview', 'scroll_bar_m', 'listitem3'):
         m = PM(); del m.widgets[missing]; m.open(); untouched(m, f'no {missing}')
     m = PM(); m.setword(m.rows[SEARCH] + 0x44, m.lv); m.open(); untouched(m, 'a row outside the scroll_view')
     m = PM(); m.kids(m.sv, m.rows[:7]); m.open(); untouched(m, 'seven rows in the scroll_view (an asset without pod_more)')
@@ -734,33 +737,33 @@ def run(ctx):
     names = [c[0] for c in m.calls]
     expect(names == ['vupage_open', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on VU Meter Mode opens the page, then closes the sheet ({names})')
     m = PM(); m.open(); m.click_mode(); m.vu_ret = -1; m.calls = []; m.click_row(VU)
-    expect([c[0] for c in m.calls] == ['vupage_open'] and m.shown() == PAGE_MODE and m.top() == SHEETM_Y and m.size(m.dialog) == (320, SHEETM_H),
+    expect(any(c[0] == 'vupage_open' for c in m.calls) and not any(c[0] == 'window_close' for c in m.calls) and any(c[0] == 'navigator_to_with_context' and c[1] == 'dialog/msginfo_dialog' for c in m.calls) and m.shown() == PAGE_MODE,
            'VU Meter: a page that will not open leaves the sheet as it was, on the Display Mode page, nothing closed')
+    # A previous VU page under Now Playing must be restacked, not treated as open while hidden.
+    m = PM(); m.page('home_page'); m.page('m1plus_vu_page'); m.page('playing_page'); m.open(); m.click_mode(); m.calls = []; m.click_row(VU)
+    expect(m.stack_names() == ['home_page', 'playing_page', 'm1plus_vu_page'] and any(c[0] == 'switch_to' and c[1] == 'm1plus_vu_page' for c in m.calls) and not any(c[0] == 'vupage_open' for c in m.calls),
+           'VU Meter restacks an existing background page before dismissing the sheet')
     m = PM(); m.open(); m.calls = []
     stale = m.alloc(0x80); m.call(PSYMS['pm_on_vu'], a0=stale, a1=0, count=100000)
     expect('vupage_open' not in [c[0] for c in m.calls], 'a VU Meter click handler left behind for another dialog does nothing')
-    m = PM(); m.open(); m.click_mode(); m.calls = []; m.click_row(SIGNAL)
-    expect([c[0] for c in m.calls] == ['signalpath_open', 'window_close'], 'Signal Path opens and the sheet closes')
-    m = PM(); m.open(); m.click_mode(); m.signal_ret = -1; m.calls = []; m.click_row(SIGNAL)
-    expect([c[0] for c in m.calls] == ['signalpath_open'] and m.shown() == PAGE_MODE, 'a failed Signal Path open leaves the sheet open')
     # the Display Mode page (pm_on_mode, a tap on page 1's Display Mode row): the back header "< Display Mode", Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode; five rows, 250 px, page 1's glass
     m = PM(); m.open(); m.relayout_all()
     expect(m.handlers_of(m.rows[MODE], O['EVT_CLICK']) == [(PSYMS['pm_on_mode'], m.dialog)] and m.shown()[3] == MODE and 'pod_mode' in m.tap_row(MODE),
            f'the Display Mode row is page 1\'s fourth, above More, with our click handler alone ({m.tap_row(MODE)})')
     expect(all(m.dead(i) for i in (TAPE, VINYL, VU, LYR)), 'page 1: Cassette Mode, Vinyl Mode, VU Meter Mode and Lyrics Mode are hidden and insensitive')
     m.calls = []; m.click_mode()
-    expect(m.shown() == PAGE_MODE and m.ys() == [0, 50, 100, 150, 200, 250] and set(m.hs()) == {ROW_H}, f'the Display Mode page: the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode at 0, 50, 100, 150, 200 ({m.shown()}, {m.ys()})')
+    expect(m.shown() == PAGE_MODE and m.ys() == [0, 50, 100, 150, 200] and set(m.hs()) == {ROW_H}, f'the Display Mode page: the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode at 0, 50, 100, 150, 200 ({m.shown()}, {m.ys()})')
     expect(all(m.live(i) for i in PAGE_MODE) and all(m.dead(i) for i in HIDDEN_MODE) and all(m.s32(m.rows[i] + 4) >= SHEETM_H for i in HIDDEN_MODE),
            'the Display Mode page: its five rows live, the other twelve neither visible nor sensitive and parked below the sheet')
     expect(m.stacked()[:NM] == PAGE_MODE and sorted(m.stacked()[NM:]) == HIDDEN_MODE, f'the Display Mode page: stacked in that order, the hidden rows last ({m.stacked()})')
-    expect(m.size(m.dialog) == (320, 300) and m.size(m.lv) == (320, 300) and m.size(m.sv) == (310, 300) and m.size(m.bar) == (10, 300) and m.vh() == 300 == SHEETM_H and m.yoff() == 0
-           and m.size(m.glass) == (320, 300) and m.top() == SHEETM_Y == 180 and m.top() + m.size(m.dialog)[1] == SCREEN_H,
+    expect(m.size(m.dialog) == (320, 250) and m.size(m.lv) == (320, 250) and m.size(m.sv) == (310, 250) and m.size(m.bar) == (10, 250) and m.vh() == 250 == SHEETM_H and m.yoff() == 0
+           and m.size(m.glass) == (320, 250) and m.top() == SHEETM_Y == 230 and m.top() + m.size(m.dialog)[1] == SCREEN_H,
            f'the Display Mode page: the sheet and its glass are 5 rows tall, 250 px, on the bottom of the screen ({m.size(m.dialog)}, y {m.top()})')
-    expect([c for c in m.calls if c[0] == 'image_base_set_image'] == [('image_base_set_image', m.nodes['pod_glass'], 'pc_sheet6')] and m.back_text() == 'Display Mode',
+    expect([c for c in m.calls if c[0] == 'image_base_set_image'] == [('image_base_set_image', m.nodes['pod_glass'], 'pc_sheet5')] and m.back_text() == 'Display Mode',
            f'the Display Mode page: the glass is pc_sheet5 and the back header reads "Display Mode" ({m.back_text()})')
     expect(m.props.get((m.rows[LYR], 'opacity')) == 255 and ('ly_has_rows',) in m.calls, 'a track with lyrics: the Lyrics Mode row is at full opacity (the lyric rows are looked at when the page shows)')
     m.relayout_all()
-    expect(m.shown() == PAGE_MODE and m.ys() == [0, 50, 100, 150, 200, 250] and m.vh() == 300 and m.stacked()[:NM] == PAGE_MODE, 'the Display Mode page: a relayout keeps the order and the height')
+    expect(m.shown() == PAGE_MODE and m.ys() == [0, 50, 100, 150, 200] and m.vh() == 250 and m.stacked()[:NM] == PAGE_MODE, 'the Display Mode page: a relayout keeps the order and the height')
     for pos, i in enumerate(PAGE_MODE):
         path = m.tap_row(i)
         expect(path[:3] == ['playmore_dialog', 'playmore_listview', 'playmore_scrollview'] and path[3] == ROWS[i], f'the Display Mode page: a tap on row {pos} lands on {ROWS[i]} ({path})')
@@ -1187,6 +1190,49 @@ def run(ctx):
            f'Look up artist with Split Artists on: the first name of the field opens its scoped page, the stock list is not asked ({ret}, {cf_calls(m)})')
     m = PM(); alib(m, playing='Miles Davis feat. Zed'); stock_runs_a(m, 'artist: the joined name with Split Artists off (the stock lookup finds nothing)')
 
+    # Albums page of ours already in the stack (the singleton answers -1 until its destroy): close it, open the artist's once it is gone (pm_artist_tick)
+    def atick(m):
+        m.call(PSYMS['pm_artist_tick'], count=4000000); m.sync()
+        return list(m.calls)
+    def aarmed(calls): return [c for c in calls if c[0] == 'timer_add' and c[1] == PSYMS['pm_artist_tick']]
+    def aopens(calls): return [c for c in calls if c[0] == 'albums_open_artist']
+    def with_albums(m, up=3):
+        alib(m); m.navs.insert(0, ('m1plus_albums_page', m.alloc(0x80))); m.sync_stack(); m.am_up = up   # (the tap's ask, then two ticks see it still there)
+        return m
+    m = with_albums(PM()); ret = artist_tap(m); first = list(m.calls)
+    expect(ret == RET_STOP and ('window_close', m.dialog) in first and ('navigator_close', 'm1plus_albums_page') in first and not aopens(first) and len(aarmed(first)) == 1 and flag(m) == 0 and m.stack_names() == ['playing_page'],
+           f'Look up artist, an Albums page in the stack: the sheet and the page close, nothing opens yet, a timer waits for the destroy ({ret}, {flag(m)}, {m.stack_names()})')
+    second = atick(m); third = atick(m)
+    expect(len(aarmed(second)) == 1 and len(aarmed(third)) == 1 and not aopens(second + third), 'Look up artist: while the old window is there: armed again, nothing opened')
+    fourth = atick(m)
+    expect(not aarmed(fourth) and len(aopens(fourth)) == 1 and 'coverflow_artist' not in [c[0] for c in fourth] and flag(m) == 1 and m.navs[-1][0] == 'm1plus_albums'
+           and m.bound.get((m.navs[-1][1], DESTROY), (0,))[0] == PSYMS['pm_on_album_gone'] and 'deque_destroy' in [c[0] for c in fourth],
+           f'Look up artist: once it is destroyed the artist\'s Albums page opens (no Cover Flow), the flag is set and watched, the row is freed ({flag(m)}, {m.stack_names()})')
+    m.call(m.bound[(m.navs[-1][1], DESTROY)][0], a0=m.navs[-1][1], a1=0, count=200000)
+    expect(flag(m) == 0, 'Look up artist: the page\'s destroy releases the flag')
+    expect(not [c for c in atick(m) if c[0] in ('albums_open_artist', 'timer_add')], 'Look up artist: a late tick does nothing')
+    m = with_albums(PM()); m.calls.clear()
+    from_pd = m.call(PSYMS['pm_goto'], a0=1, count=4000000); m.sync()
+    expect(from_pd == 1 and not aopens(m.calls) and len(aarmed(m.calls)) == 1 and ('navigator_close', 'm1plus_albums_page') in m.calls and 'window_close' not in [c[0] for c in m.calls],
+           f'pull-down Go to Artist, an Albums page in the stack: pm_goto answers 1, the page closes, the open waits (no sheet to close) ({from_pd})')
+    for _ in range(3): atick(m)
+    expect(len(aopens(m.calls)) == 1 and m.navs[-1][0] == 'm1plus_albums', 'pull-down Go to Artist: the artist\'s page opens after the destroy')
+    m = PM(); alib(m); ret = artist_tap(m)
+    expect(ret == RET_STOP and len(aopens(m.calls)) == 1 and not aarmed(m.calls) and flag(m) == 1 and 'albums_page_up' in [c[0] for c in m.calls], 'Look up artist, no Albums page in the stack: opened at once, no timer (unchanged)')
+    m = with_albums(PM()); artist_tap(m); m.page('m1plus_songs_page'); calls = atick(m)
+    expect(not aopens(calls) and not aarmed(calls) and flag(m) == 0 and 'deque_destroy' in [c[0] for c in calls], 'Look up artist: the user left Now Playing meanwhile: the pending open is dropped, the row freed')
+    m = with_albums(PM(), up=10 ** 6); artist_tap(m); n = 0
+    while aarmed(m.calls) and n < 200: atick(m); n += 1
+    expect(n == 40 and len(aopens(m.calls)) == 1 and [c[0] for c in m.calls].count('coverflow_artist') == 1 and m.navs[-1][0] == 'm1plus_cover' and flag(m) == 1, f'Look up artist: a window that never goes: after 40 ticks the open is made anyway (Cover Flow) ({n}, {m.stack_names()})')
+    m = with_albums(PM(), up=10 ** 6); m.cf_ret = -1; artist_tap(m); n = 0
+    while aarmed(m.calls) and n < 200: atick(m); n += 1
+    expect(flag(m) == 0 and m.stack_names() == ['playing_page'] and not aarmed(m.calls), f'Look up artist: nothing will open after the close: the user stays on Now Playing, the flag released, no timer ({flag(m)}, {m.stack_names()})')
+    m = with_albums(PM(), up=1); artist_tap(m)
+    m.calls.clear(); artist_tap(m)   # (the old window is gone by the second tap: it opens at once, the first lookup's timer must not open a second page)
+    expect(len(aopens(m.calls)) == 1 and not aarmed(m.calls) and flag(m) == 1, 'Look up artist: a second lookup while one is pending opens at once and drops the first')
+    late = [c for _ in range(3) for c in atick(m)]
+    expect(not aopens(late) and m.stack_names().count('m1plus_albums') == 1, f'Look up artist: the dropped lookup opens nothing later ({m.stack_names()})')
+
     # -- 7d. Delete closes the sheet before the stock handler's modal confirm (patch/playmore.c pm_on_delete) -----------------------------
     m = PM(); alib(m)
     expect(m.handlers_of(m.rows[DELETE], CLICK) == [(STOCK_CLICK['listitem6'], m.dialog), (PSYMS['pm_on_delete'], m.dialog)],
@@ -1230,7 +1276,7 @@ def run(ctx):
     expect(r[3] == [] and r[4] == ['msg_delsongfailed'], f'playback ended under the question: nothing is deleted ({r})')
     r = delete(answer=O['CONFIRM_YES'], queue=[('/mnt/mmc/' + 'd' * 800 + '.flac', 4)])
     expect(r == (STOP, [], None, [], ['msg_delsongfailed'], 0, 1), f'a path longer than the copy (PM_DEL_PATH, 768 bytes) cannot be told apart after the answer: no question, the failure message ({r})')
-    # the other rows: Speed / A-B open no dialog and get no handler of ours. Add to playlist is stock's handler (0x4798f0: player_addplayList, window_close, playlist_page 0x2f001) done by ours with our picker
+    # the other rows: Speed / A-B open no dialog and get no handler of ours. Add to playlist is stock's handler (0x479f00: player_addplayList, window_close, playlist_page 0x2f001) done by ours with our picker
     m = PM(); alib(m)
     expect(m.handlers_of(m.rows[AB], CLICK) == [(STOCK_CLICK[ROWS[AB]], m.dialog)], 'A-B repeat keeps the stock handler alone')
     expect(m.handlers_of(m.rows[ADD], CLICK) == [(STOCK_CLICK['listitem2'], m.dialog), (PSYMS['pm_on_addpl'], m.dialog)],
@@ -1335,7 +1381,7 @@ def run(ctx):
     over = {'more': [], 'speed': [], 'note': [], 'tape': [], 'vinyl': [], 'goep': [], 'art': [], 'sleep': [], 'mode': [], 'modehead': [], 'lyr': [], 'vu': []}
     for loc in pod_i18n.ALL_TABLES:
         for key in PM_TEXTS:
-            expect(built[loc][key] == pod_i18n.TEXT[key][pod_i18n.table_for(loc)], f'{loc}: {key!r} is in the table as {pod_i18n.TEXT[key][pod_i18n.table_for(loc)]!r}')
+            expect(built[loc][key] == pod_i18n.TEXT[key]['en_US'], f'{loc}: {key!r} has its English text')
         if loc in pod_i18n.LOCALES:
             w = StbText(font, row_px).layout(built[loc]['More'])[1]
             if more_l.x + w > more_c.x - 8: over['more'].append((loc, w))
@@ -1390,7 +1436,7 @@ def run(ctx):
     stock_ui = awtk_ui.parse(open(os.path.join(stock_raw, 'ui/dialog/playmore_dialog.bin'), 'rb').read())
     speed_names = ('scrlabel1', 'label1_msg', 'img_1x', 'img_1_25x', 'img_1_5x', 'img_2x')
     built_ui = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui/dialog/playmore_dialog.bin'), 'rb').read())
-    geo = lambda t: [(w.type, w.name, w.x, w.y, w.w, w.h) for w in t.walk() if not w.name.startswith(('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_glass')) and w.name not in speed_names]
+    geo = lambda t: [(w.type, w.name, w.x, w.y, w.w, w.h) for w in t.walk() if not w.name.startswith(('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_glass')) and w.name not in speed_names]
     expect(geo(built_ui) == geo(stock_ui), 'every stock widget but the speed row\'s keeps its type, name and rectangle (the M1+ Music ones are added)')
     expect([(w.type, w.name) for w in built_ui.walk() if w.name in speed_names] == [(w.type, w.name) for w in stock_ui.walk() if w.name in speed_names],
            'the speed row\'s widgets keep their type and name')

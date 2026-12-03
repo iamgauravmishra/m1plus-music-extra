@@ -18,16 +18,17 @@ settings-file table and the stock pages we open; a page with its own doc is a po
 | | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md) |
 | | Home Screen | Recent Albums, Daily Mix, Main Menu / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
 | | Library | [Update Library](libupdate.md), Rebuild rows, Split Artists, Split Genres, List Navigation, Folders, Cover Flow, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
-| | Now Playing | Cassette Theme, Lyrics Text Size, Idle Display, Track Position, Shrink on Pause | [tape](tape.md), [bigcover](bigcover.md) |
+| | Now Playing | Display Mode (Keep Screen On, Cassette Theme, Vinyl Record / Base), Idle Display, Lyrics Text Size, Cover Shrink, Center Info | [tape](tape.md), [bigcover](bigcover.md) |
 | **Playback** | EQ | our Equalizer page | [peq](peq.md) |
 | | Playback Settings | our hub `m1plus_playset` (modes) with sub-pages `m1plus_psvolume` (Volume & Sound) and `m1plus_psoutput` (Output) | [playset](playset.md), [crossfade](crossfade.md), [nextalbum](nextalbum.md) |
-| (card) | General | About, Software Update; Date & Time, Language | [General](#general) |
+| (card) | General | About, Software Update; Date & Time, Keyboards, Language | [General](#general) |
 | | Display | our page | [display](display.md) |
 | | Buttons & Power | our page | [keyspower](keyspower.md) |
 | | Appearance | Background, Accent, Control Center, Control Labels | [accent](accent.md), [pulldown](pulldown.md) |
 | | Battery | Battery Percentage, Charge Limit, Battery History | [battery](battery.md), [charging](charging.md) |
 | General | Software Update | our page `m1plus_update` (link row, glyph `download`) | [update](update.md) |
 | | Date & Time | Set Automatically, Time Zone (43 zones), Date and Time, 24-Hour Time | [datetime](datetime.md) |
+| | Keyboards | three switch rows | [Keyboards](#keyboards) |
 | | Language | value row (the language's own name), our picker | [language](language.md) |
 | | About | our page | [About](#about) |
 | (last card) | All System Settings | stock's list (its Theme row is removed), the fallback to every stock page, incl. Firmware Update, Regulatory, Format Storage and Reset | [theme](theme.md) |
@@ -131,11 +132,15 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 - **Library > Scrobbling** and its ListenBrainz and Last.fm pages: [scrobble](scrobble.md#settings).
   The account pages are read-only; the accounts live in `scrobble.ini` on the card, not in the settings
   folder.
-- **Now Playing.** Under the Cassette Mode header, **Theme** (Normal / Chrome / Metal / Auto, picker with
-  the note "Applies the next time Cassette Mode opens"; [tape](tape.md)). Then **Lyrics Text Size**
-  (Small / Medium / Large; [lyrics](lyrics.md)) and last **Idle Display** (Off, Album Cover, Cassette,
-  Vinyl or Lyrics; note "Shown after 10 seconds on Now Playing."; [bigcover](bigcover.md)). The last
-  card is the **Track Position** switch (note "Shows the queue position, such as 5/10, between the times."; [nowplaying](nowplaying.md)), then the **Shrink on Pause** switch (on by default; note "The cover shrinks while paused and grows back when playing.").
+- **Now Playing.** In order: **Display Mode**, its own subpage (`m1plus_dispmode`) with **Keep Screen On**,
+  then under the Cassette Mode header **Theme** (Normal / Chrome / Metal / Auto, picker with the note
+  "Applies the next time Cassette Mode opens"; [tape](tape.md)) and under the Vinyl Mode header **Record**
+  and **Base**; **Idle Display** (Off, Album Cover, Cassette, Vinyl, Lyrics or VU Meter; note "Shown after
+  10 seconds on Now Playing."; [bigcover](bigcover.md)); **Lyrics Text Size** (Small / Medium / Large;
+  [lyrics](lyrics.md)); the **Cover Shrink** switch (on by default; note "Shrinks the cover while
+  paused."); and last **Center Info** (Off / Track Position / Audio Quality, picker with the note "For
+  example 5/10, or FLAC 24/96."; row note "Shown between the elapsed and remaining times.";
+  [nowplaying](nowplaying.md)).
 - **Display, Buttons & Power, Sleep Timer, Language, Equalizer.** Own docs: [display](display.md),
   [keyspower](keyspower.md), [sleeptimer](sleeptimer.md), [language](language.md), [peq](peq.md). Each reads
   stock's state when it opens and each time it is back in front; nothing of ours is saved. The Sleep Timer
@@ -159,6 +164,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | File | Setting | Values / default |
 |---|---|---|
 | `albums-sort` | Albums order | one character: `0` Title, `1` Artist, `2` Recently Added, `3` Year, or `a` .. `d` for the same order reversed; missing/other Artist, not reversed ([albums](albums.md#album-order-and-initial-selection)) |
+| `albums-cols` | Albums grid size | `3` or `4` covers a row; missing/other 2 ([albums](albums.md)) |
 | `albums-view` | Albums view | `0` list; missing/other grid |
 | `appearance-accent` | Accent | one digit, the index 0 Neutral (default) .. 6 Champagne; missing/other Neutral ([accent](accent.md)) |
 | `appearance-background` | Background | `0` Black (default), `1` Tinted; missing/other Black ([accent](accent.md)) |
@@ -169,6 +175,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `battery-charge-limit` | Charge Limit | `0` 80 %, `1` 85 %, `2` 90 %, `3` 95 %; missing/other 100 %, no limit (the default) ([charging](charging.md)) |
 | `battery-history` | Battery History | `1` on; missing/other off (the default); the data file `battery-history.bin` (820 bytes) is deleted when it goes off ([batthist](batthist.md)) |
 | `battery-percentage` | Battery Percentage | `1` on; missing/other off (the default) ([battery](battery.md)) |
+| `bluetooth-sync-volume` | Bluetooth > Sync Volume | `0` off; missing/other on (the default) ([btsync](btsync.md)) |
 | `cassette-theme` | Cassette Theme | `0` Normal, `1` Chrome, `2` Metal, `3` Auto (by the track's quality); missing/other Auto (the default) ([tape](tape.md)) |
 | `covers-rebuild` | Rebuild Covers request | exists while requested; written as `1\n`; removed when Home's cover build completes ([homecover](homecover.md#rebuild-covers)) |
 | `coverflow-landscape` | Cover Flow Landscape | `1` landscape; missing/other portrait ([coverflow](coverflow.md)) |
@@ -179,7 +186,10 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `home-daily-mix` | Daily Mix | `0` off; missing/other on ([dailymix](dailymix.md)) |
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
 | `buttons-swap` | Swap Prev / Next | `1` on; missing/other off (the default) ([keyspower](keyspower.md) "Swap Prev / Next") |
+| `buttons-seek` | Hold to Seek | `0` off; missing/other on (the default) ([keyspower](keyspower.md) "Hold to Seek") |
+| `double-tap-wake` | Tap to Wake (Double Tap) | `1` software double-tap while screen is off; missing/other off (stock `DOUBLEWAKE` controls Single Tap) ([keyspower](keyspower.md)) |
 | `volume-tap` | Tap for Volume | `0` off; missing/other on ([volume](volume.md) "Entry") |
+| `listening-history` | Listening Stats | `0` off; missing/other on (read with `scrobbling` by the first poll) ([Listening Stats](listens.md)) |
 | `home-recent-albums` | Recent Albums | `0` off; missing/other on |
 | `keyboard-pinyin` | Chinese (Pinyin) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
 | `keyboard-french` | French (AZERTY) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
@@ -189,8 +199,10 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `library-artist-split` | Split Artists | `0` or missing: off (the default); `1`: on with the default separators (`;` `/` `&` `feat.`); `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
 | `lockscreen-layout` | Lock Screen > Player Style | `1` Mini Player; missing/other Large Cover (the default); applies the next time the lock screen opens ([lockscreen](lockscreen.md)) |
 | `nowplaying-idle` | Idle Display | `1` Cassette, `2` Vinyl, `3` Lyrics; missing/other Album Cover (Off is stock's Cover mode byte) ([bigcover](bigcover.md) "Idle view") |
-| `nowplaying-position` | Track Position | `1` on; missing/other off (the default) ([nowplaying](nowplaying.md) "Track position") |
-| `nowplaying-shrink` | Shrink on Pause | `0` off (the cover stays full size); missing/other on (the default) ([nowplaying](nowplaying.md) "Paused cover") |
+| `nowplaying-position` | Center Info | `1` Track Position, `2` Audio Quality; missing/other Off (the default) ([nowplaying](nowplaying.md) "Center info") |
+| `nowplaying-shrink` | Cover Shrink | `0` off (the cover stays full size); missing/other on (the default) ([nowplaying](nowplaying.md) "Paused cover") |
+| `nowplaying-awake` | Keep Screen On | `1` on (keeps the screen on while playing in a display mode); missing/other off (the default) ([bigcover](bigcover.md#keep-screen-on)) |
+| `nowplaying-tip` | (none: Now Playing's close tip) | one digit: missing/`0` the tip is still to come, anything else shown ([nowplaying](nowplaying.md) "Close tip") |
 | `nowplaying-lyrics-size` | Lyrics Text Size | `0` Small (22 px), `1` Medium (26), `2` Large (30); missing/other Large (the default) ([lyrics](lyrics.md) "Text size") |
 | `playback-eq` | Equalizer curve | the `M1PEQ03` record ([peq](peq.md)); missing/invalid: 10-Band EQ, Flat, Auto. The switch is stock's `[PLAYSET] EQFLAG`. Per output ([peq](peq.md#per-output-eq-patchpeqoutc)): `playback-eq-headphones`, `-lineout`, `-usb` (the same record) and `playback-eq-output` (the owner and each output's switch) |
 | `playback-mono` | Playback Settings > Mono Audio | `1` on; missing/other off ([stereo](stereo.md)) |
@@ -328,7 +340,7 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 ## General
 
 Settings > General (`m1plus_general`) is two cards of our pages: **About** and **Software Update** (a
-chevron row with the `download` glyph); **Date & Time**, **Language**. **All System
+chevron row with the `download` glyph); **Date & Time**, **Keyboards**, **Language**. **All System
 Settings** (stock's whole list, the fallback to every stock page) is on the Settings root, in the last
 card above Developer. Firmware Update, Regulatory, Format Storage and Reset are reachable only through it:
 they are rarely used, and Software Update gets the top-level spot next to About.
@@ -370,8 +382,14 @@ the build tag. Stock's page stays under All System Settings.
 
 ## Keyboards
 
-The custom [keyboard](keyboard.md) is English QWERTY, with long-press accents. Previous French and
-Chinese keyboard preferences are ignored, and General settings has no keyboard-selection page.
+Settings > General > Keyboards lists the keyboards the on-screen keyboard offers ([keyboard](keyboard.md))
+as three switch rows, as on iOS: **English** (`ACT_KB_EN`, `keyboard-english`, on by default),
+**French (AZERTY)** (`ACT_KB_FR`, `keyboard-french`) and **Chinese (Pinyin)** (`ACT_KB_ZH`,
+`keyboard-pinyin`), both off by default. Each is saved atomically and read each time the keyboard
+opens. Any of them can be turned off except the last one on: that row is dimmed to 60 % and takes no
+tap (`kb_only_on`, refreshed after every toggle; `kb_toggle` refuses it too). With two or more on the
+keyboard has a language key (and with Chinese a pinyin layer); turning one off also forgets it as the
+saved layer (`keyboard-last`).
 
 ## Settings Files
 

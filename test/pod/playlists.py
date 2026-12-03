@@ -26,7 +26,7 @@ REC_DISC = O['REC_DISC']
 UI = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_playlists.bin') if WORK else None
 NAV_STATUS, CLASSINFO = pod.DATA['NAVIGATION_STATUS'][0], pod.DATA['CLASSINFO'][0]
 PL_FILE = '/mnt/data/m1plus/playlists-view'
-GREY_DISC = 0xff404040     # the stock placeholder disc of these tests (p_default, flat)
+GREY_DISC = 0xff404040     # the placeholder of these tests (p_default, flat)
 
 
 def colour(i):
@@ -296,7 +296,7 @@ def marks_of(blits):
 
 def select_tests(expect, lists):
     """Delete Playlists is select mode on this page (the Songs page's manner): the navbar's x, "N Selected", Select All, a mark on every cell or row, a bar with the Delete
-    pill; Delete runs the stock handler's sequence (@0x53dbcc) on the stock selection vector: the message when nothing is marked, the stock confirm dialog (Yes 0xa),
+    pill; Delete runs the stock handler's sequence (@0x53f7cc) on the stock selection vector: the message when nothing is marked, the stock confirm dialog (Yes 0xa),
     batch_delete_file(0xf00b, *pdeq_playlist, the vector, 0, 0), the success message; the page reads again. Where the page cannot do it the stock page opens."""
     names = ('btn_return', 'btn_plactions', 'btn_more', 'btn_backtoplayer')
     # the asset: the select widgets start hidden and insensitive, the bar is the Songs page's (black, a hairline, the flat pill), the popup stays last
@@ -765,7 +765,7 @@ def stock_tests(ctx):
            'the grid shows; the status line, the scrim and the card are hidden and insensitive')
     h = m.word(m.widgets['view_grid'] + 0xc)
     expect(h == R0 + 3 * PITCH and m.props.get((m.sv, 'virtual_h')) == h, f'6 playlists are 3 rows: the content is {h} px and the scroll_view is told')
-    expect(not [c for c in m.calls if c[0] == 'widget_load_image' and c[1] not in ('p_default', 'unselect', 'selected')], 'no cover is decoded in the open (only the placeholder disc)')
+    expect(not [c for c in m.calls if c[0] == 'widget_load_image' and c[1] not in ('p_default', 'unselect', 'selected')], 'no cover is decoded in the open (only the placeholder)')
 
     # 4. The loader: one playlist read or one cover source decoded a tick; the mosaics (cells 4 and 5 are in the third row: scrolled to)
     blits, texts, styles = settle(m)
@@ -790,7 +790,7 @@ def stock_tests(ctx):
         if w is None:
             holder = holder or b
             expect(near(q[0], GREY_DISC) and len(set(q)) == 1 and b == holder,
-                   f'{name}: {len(songs)} songs, no album with a cover: the one placeholder disc ({[hex(x) for x in q]})')
+                   f'{name}: {len(songs)} songs, no album with a cover: the one placeholder ({[hex(x) for x in q]})')
         else:
             expect(all(near(a, b2) for a, b2 in zip(q, w)), f'{name}: {len(distinct)} album(s) fill the quadrants {[f"{x:#010x}" for x in w]} (got {[f"{x:#010x}" for x in q]})')
     texts_by = {}
@@ -1009,7 +1009,7 @@ def stock_tests(ctx):
     m.click('vs_item8')
     expect([c for c in m.calls if c[0] == 'stock_playlist_export'] == [('stock_playlist_export', 0)] and m.word(NAV_STATUS) == 0
            and ('loadLocalClassList', O['CLASS_PLAYLISTS']) in m.calls, 'Export: the stock handler runs with the list in normal mode, then the page reads again')
-    # Import: the stock handler's sequence run by the page (@0x53dedc): the confirm, importPlayList on Yes, the stock message by its result, then the page reads again
+    # Import: the stock handler's sequence run by the page (@0x53fadc): the confirm, importPlayList on Yes, the stock message by its result, then the page reads again
     for yes, ret, msg in ((True, 1, 'msg_importsuccess'), (True, -2, 'msg_nottf'), (True, -6, 'msg_notplaylist'), (False, 1, None)):
         mi = PM(lists); open_page(mi); settle(mi)
         mi.confirm_yes, mi.import_ret, mi.calls = yes, ret, []

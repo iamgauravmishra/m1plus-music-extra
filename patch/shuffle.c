@@ -17,8 +17,8 @@
  * its first song (the tapped or resumed one) first. Stock plays that queue in order in mode 0 or 3.
  * Two pinned hooks make it hold for every way stock changes the mode or loads a queue: mclSetPlayMode
  * (sh_set_mode: a request for 2 means "flag on, stock mode 0", any other request flag off, except for
- * the Queue page's Repeat and the first call at boot) and mclLoadPlayList (sh_load_playlist); the
- * display sites of stock that read the mode through mclGetPlayMode call sh_display_mode (2 while the
+ * the Queue page's Repeat, the first call at boot and a re-applied Repeat one) and mclLoadPlayList (sh_load_playlist); the
+ * display sites of stock that read the mode through mclGetPlayMode call sh_display_mode (Repeat one while stock is in it, else 2 while the
  * flag is on) instead (tools/pod.py MODE_SITES, docs/modules/shuffle.md).
  *
  * Everything else here runs from a tap on a row of the M1+ Music menu (patch/m1plus.c on_row) or a
@@ -27,9 +27,9 @@
  *
  * The stock path is the Songs page's: loadLocalClassList(0xf001) (getAllMusic into
  * *pdeq_showlist), loadSongList(queue, name, cue, 0xf001) (the queue, as the page's row handler
- * builds it @0x5258a0, and the memory-playback record), navigator_to_with_context("playing_page",
+ * builds it @0x527450, and the memory-playback record), navigator_to_with_context("playing_page",
  * {queue, index, 0xf001, 2}) (start_player: mclLoadPlayList + mclStartPlayer), and the play mode
- * as the Play settings page sets it (@0x49fc78).
+ * as the Play settings page sets it (@0x4a06d8).
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -64,7 +64,7 @@ static const char *str(void *r, int field) {
     return s ? s : "";
 }
 
-/* The stock one-line message box, as the Songs page shows "file not found" (@0x5259dc). */
+/* The stock one-line message box, as the Songs page shows "file not found" (@0x52758c). */
 static void toast_ms(const char *text, int ms) {
     struct {
         int kind, ms;
@@ -142,8 +142,12 @@ static void flag_only(int on) {
     sh_leave();
 }
 
-/* The mode the player is shown to be in (the call sites of tools/pod.py MODE_SITES): 2 while the flag is on. */
-int sh_display_mode(void) { return flag() ? MODE_SHUFFLE : mclGetPlayMode(); }
+/* The mode the player is shown to be in (the call sites of tools/pod.py MODE_SITES): Repeat one whenever stock's mode is 1 (the song loops, flag or not), else 2
+ * while the flag is on. */
+int sh_display_mode(void) {
+    int mode = mclGetPlayMode();
+    return mode == MODE_REPEAT_ONE ? mode : flag() ? MODE_SHUFFLE : mode;
+}
 int pod_play_mode(void) { return sh_display_mode(); }
 int pod_shuffle_on(void) { return flag() != 0; }
 int pod_shuffle_kind(void) { return flag(); }
@@ -185,62 +189,33 @@ static int apply_perm(void *q, unsigned lo, unsigned m, const unsigned *p) {
 static int album_shuffle(void *q, unsigned n, unsigned lo, void *head, unsigned *orig);
 static void row_swap(void *q, unsigned i, unsigned j);
 
-/* A queue just loaded (n songs): the song at pos first, the rest shuffled (kind songs) or its album's rest in album order, then the other albums in random order
- * (kind albums). The permutation is the original order. 0 on a failed allocation. */
-static int shuffle_load(void *q, unsigned n, unsigned pos, int kind) {
+/* A queue (n songs) reordered: the song at pos first and the play position set to 0, the rest shuffled (kind songs) or its album's rest in album order, then
+ * the other albums in random order (kind albums). A pos outside the queue (negative or >= n) shuffles the whole queue and leaves the play position alone.
+ * The permutation is the original order. 0 on a failed allocation (nothing is touched then). */
+static int shuffle_load(void *q, unsigned n, int pos, int kind) {
     unsigned *p = calloc(n, sizeof *p), i;
+    int has = pos >= 0 && (unsigned)pos < n; /* a playing song to put first */
+    unsigned lo = has;
     if (!p) return 0;
     for (i = 0; i < n; ++i) p[i] = i;
-    p[0] = pos, p[pos] = 0;
+    if (has) p[0] = (unsigned)pos, p[pos] = 0;
     if (kind == SHUFFLE_KIND_ALBUMS) {
-        if (pos) row_swap(q, 0, pos);
-        if (!album_shuffle(q, n, 1, deque_at(q, 0), p)) {
-            if (pos) row_swap(q, 0, pos);
+        if (has && pos) row_swap(q, 0, (unsigned)pos);
+        if (!album_shuffle(q, n, lo, has ? deque_at(q, 0) : (void *)0, p)) {
+            if (has && pos) row_swap(q, 0, (unsigned)pos);
             free(p);
             return 0;
         }
-        drop_order();
-        sh.orig = p, sh.n = n;
-        mclSetPlayPos(0);
-        return 1;
-    }
-    permute(p + 1, n - 1);
-    if (!apply_perm(q, 0, n, p)) {
-        free(p);
-        return 0;
+    } else {
+        permute(p + lo, n - lo);
+        if (!apply_perm(q, 0, n, p)) {
+            free(p);
+            return 0;
+        }
     }
     drop_order();
     sh.orig = p, sh.n = n;
-    mclSetPlayPos(0);
-    return 1;
-}
-
-/* The playing queue (n songs): the songs after the playing one shuffled in place, orig keeping where each came from. 0 on a failed allocation. */
-static int shuffle_tail(void *q, unsigned n, int pos, int kind) {
-    unsigned lo = pos >= 0 && (unsigned)pos < n ? (unsigned)pos + 1 : 0, m = n - lo, i;
-    unsigned *orig;
-    if (m < 2) return 1;
-    orig = calloc(
-        n,
-        sizeof *orig); /* the one allocation (and apply_perm's bitmap): orig is the identity, its tail the permutation */
-    if (!orig) return 0;
-    for (i = 0; i < n; ++i) orig[i] = i;
-    if (kind == SHUFFLE_KIND_ALBUMS) {
-        if (!album_shuffle(q, n, lo, lo ? deque_at(q, lo - 1) : (void *)0, orig)) {
-            free(orig);
-            return 0;
-        }
-        drop_order();
-        sh.orig = orig, sh.n = n;
-        return 1;
-    }
-    permute(orig + lo, m);
-    if (!apply_perm(q, lo, m, orig + lo)) {
-        free(orig);
-        return 0;
-    }
-    drop_order();
-    sh.orig = orig, sh.n = n;
+    if (has) mclSetPlayPos(0);
     return 1;
 }
 
@@ -281,11 +256,11 @@ static void restore_order(void *q, unsigned n, int pos) {
 }
 
 /* The one gapless cancel (the shuffle reorders and the insert below). A change of which song comes next makes a gapless preload of the old next one stale. It is
- * closed with stock's Gapless setter: mclSetGaplessMode(0) @0x5d28ac stores the setting byte 0xa0ab89, and with the preload state 0xa0abd0 at 1 sends
+ * closed with stock's Gapless setter: mclSetGaplessMode(0) @0x5d5270 stores the setting byte 0xa0f2fc, and with the preload state 0xa0f340 at 1 sends
  * {mcl-closegapless} and stores -1 in the state; mclSetGaplessMode(old) puts the byte back. The other way to reach the same close, mclSetPlayMode(1) twice
- * (@0x5d27b8..0x5d2804), stores the mode word 0xa0abe0 = 1 (Repeat one) for a few instructions, and a track that ends in that window repeats once (mclNextSong
+ * (@0x5d517c..0x5d51c8), stores the mode word 0xa0f350 = 1 (Repeat one) for a few instructions, and a track that ends in that window repeats once (mclNextSong
  * reads the mode raw). In the setter's window the byte is 0 and the state is 1 or -1, and every reader of the byte goes the way the closed state goes anyway:
- * mclNextSong @0x5d583c (byte 0: the queue path), mclAutoChange @0x5d632c (byte 0: no preload), the set-gapless send @0x5d0dd0 (only on the tick's preload,
+ * mclNextSong @0x5d7e7c (byte 0: the queue path), mclAutoChange @0x5d8a8c (byte 0: no preload), the set-gapless send @0x5d29c0 (only on the tick's preload,
  * the same thread as the UI). No stock mode word is touched and the setter reaches only `send`, no hooked address, so it is safe under the payload lock.
  * After the cancel stock does not preload again in the same song (the tick calls the preload only while the state is 0): the join into the new next song is
  * not gapless, accepted. */
@@ -297,7 +272,8 @@ static void cancel_preload(void) {
     mclSetGaplessMode(old);
 }
 
-/* The flag to a kind (0 off), with the reorder: 1 done, 0 more songs than SHUFFLE_MAX (the flag stays off), -1 out of memory (the same). Off always succeeds.
+/* The flag to a kind (0 off), with the reorder (shuffle_load: the playing song to slot 0, the others shuffled behind it): 1 done, 0 more songs than SHUFFLE_MAX
+ * (the flag stays off), -1 out of memory (the same). Off always succeeds.
  * From one kind to the other the original order is restored first and the queue shuffled again; a refusal then leaves the queue restored and the flag off. */
 static int flag_set(int on) {
     void *q;
@@ -310,7 +286,7 @@ static int flag_set(int on) {
         if (sh.on && q) restore_order(q, n, mclGetPlayPos());
         if (n > SHUFFLE_MAX)
             r = 0;
-        else if (n > 1 && !shuffle_tail(q, n, mclGetPlayPos(), on))
+        else if (n > 1 && !shuffle_load(q, n, mclGetPlayPos(), on))
             r = -1;
         if (r <= 0 && sh.on) flag_save(0);
     } else if (q && sh.orig)
@@ -334,7 +310,7 @@ static void row_swap(void *q, unsigned i, unsigned j) {
     memcpy(b, tmp, REC_SIZE);
 }
 
-/* Stock's DLNA renderer (UPnP) service runs (dlna_service_running 0x507bec: dmr_serverflag == 1). Its callbacks on the UPnP threads (dmrActionPLGetPlayInfo, dmrActionPLReadTrack,
+/* Stock's DLNA renderer (UPnP) service runs (dlna_service_running 0x5082bc: dmr_serverflag == 1). Its callbacks on the UPnP threads (dmrActionPLGetPlayInfo, dmrActionPLReadTrack,
  * dmrActionGetPositionInfo) read the queue without a lock, so Clear and the queue insert (Play Next / Play After: it grows the deque and moves rows) are off while it runs
  * (docs/modules/shuffle.md "Locking"). */
 static int dlna_running(void) { return *(volatile int *)DMR_SERVERFLAG == 1; }
@@ -421,8 +397,12 @@ int sh_set_mode(int mode) {
         return stock_setmode_trampoline(mode);
     }
     was = flag();
-    if (mode == MODE_SHUFFLE && was && !first) return 1;
-    want = mode == MODE_SHUFFLE ? (was ? was : SHUFFLE_KIND_SONGS) : (sh.keep || first) ? was : 0;
+    if (mode == MODE_SHUFFLE && was && !first && mclGetPlayMode() != MODE_REPEAT_ONE)
+        return 1; /* shown already; from a shown Repeat one it is List play under the flag */
+    want = mode == MODE_SHUFFLE ? (was ? was : SHUFFLE_KIND_SONGS)
+           : (sh.keep || first || (mode == MODE_REPEAT_ONE && was && mclGetPlayMode() == MODE_REPEAT_ONE))
+               ? was /* the last: config_mplayer re-applying the shown Repeat one */
+               : 0;
     r = stock_setmode_trampoline(mode == MODE_SHUFFLE ? MODE_ORDER : mode);
     if (want != was) { /* a failed shuffle leaves the flag off: the request becomes List play */
         if (sh.fresh)
@@ -457,10 +437,10 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     return r;
 }
 
-/* The call site in dmr_serverstart (tools/pod.py CLEAR_SITE, `jalr deque_clear` @0x5089e4, its delay slot loads a0 = the play queue): stock clears the playing
+/* The call site in dmr_serverstart (tools/pod.py CLEAR_SITE, `jalr deque_clear` @0x5090b4, its delay slot loads a0 = the play queue): stock clears the playing
  * queue directly, not through mclLoadPlayList, and the clear frees the deque's blocks. Same lock as the loader, so a reorder on another thread is never copying
  * records of freed blocks; the saved order describes a queue that is gone, so it is dropped. deque_clear's element free callback is the stSongInfo destructor
- * @0x5dabfc (free, memset), which reaches no hook of ours, so the lock is never taken twice. The kill switch keeps the lock too: switched on mid-reorder, the
+ * @0x5dd550 (free, memset), which reaches no hook of ours, so the lock is never taken twice. The kill switch keeps the lock too: switched on mid-reorder, the
  * clear still waits for it. */
 void sh_clear_queue(void *deque) {
     sh_enter();
@@ -469,14 +449,14 @@ void sh_clear_queue(void *deque) {
     sh_leave();
 }
 
-/* The mode changed: tell the remotes and the config as the stock mode button does after its change (@0x53b648..0x53b6a0). */
+/* The mode changed: tell the remotes and the config as the stock mode button does after its change (@0x53d248..0x53d2a0). */
 static void announce(int config) {
     notifyPlayMode();
     dmrSendPlayMode(sh_display_mode());
     write_int_config(config, "PLAYSET", "PLAYMODE");
 }
 
-/* The stock play mode, changed the way the Play settings page changes it (@0x49fc78): the player,
+/* The stock play mode, changed the way the Play settings page changes it (@0x4a06d8): the player,
  * the SyncLink and DLNA remotes, and [PLAYSET] PLAYMODE in /mnt/data/config.ini. Nothing is
  * written when the mode is already the one shown. Asking for Shuffle also means List play under it. */
 static void set_mode_now(int mode) {
@@ -494,7 +474,12 @@ static void set_mode_now(int mode) {
 
 /* fresh: a queue load follows, so the flag changes without reordering (or restoring) the queue that is about to be replaced; sh_load_playlist shuffles the
  * new one. Not fresh: the current queue is reordered now. */
+static void shuffle_button(void);
 static void set_mode(int mode, int fresh) {
+    if (mode == MODE_SHUFFLE && fresh) {
+        shuffle_button();
+        return;
+    }
     sh.fresh = (unsigned char)fresh;
     set_mode_now(mode);
     sh.fresh = 0;
@@ -524,6 +509,20 @@ void pod_set_repeat(int mode) {
     mclSetPlayMode(mode);
     sh.keep = 0;
     announce(mode);
+}
+
+/* A Shuffle button that starts a queue (a queue load follows): the flag on with the songs kind, Repeat all stays, Repeat one becomes List play, as a Play
+ * button's mirror. The queue about to be replaced is not touched. */
+static void shuffle_button(void) {
+    int was = flag(), mode = mclGetPlayMode();
+    if (was != SHUFFLE_KIND_SONGS) flag_only(SHUFFLE_KIND_SONGS);
+    if (mode == MODE_REPEAT_ONE) {
+        sh.keep = 1;
+        mclSetPlayMode(MODE_ORDER);
+        sh.keep = 0;
+        announce(MODE_ORDER);
+    } else if (was != SHUFFLE_KIND_SONGS)
+        announce(mode);
 }
 
 /* A mode that plays a queue in order: Shuffle goes off, List play or Repeat all are kept, Repeat one becomes List play. */
@@ -612,7 +611,7 @@ static int group_cmp(const entry *a, const entry *b) {
 }
 
 /* Pass 2: the groups in their random order; an album as the stock album page orders it (disc,
- * then track: getMusicByAlbum's sort @0x4e9020), then by path, so an untagged album keeps its
+ * then track: getMusicByAlbum's sort @0x4e9660), then by path, so an untagged album keeps its
  * file-name order (q2-pod album_before); a folder by path; a CUE image's tracks by start. */
 static int play_cmp(const entry *a, const entry *b) {
     void *ra = a->rec, *rb = b->rec;
@@ -740,7 +739,7 @@ static int group_order(void *queue, unsigned n, int folders) {
 int shuffle_play(int kind) {
     void *list, *queue, *pick, *first;
     unsigned n, at = 0, idx = 0;
-    int found;
+    int found, gone;
     if (kind < SHUFFLE_SONGS || kind > SHUFFLE_FOLDERS) return -1;
     /* the library, exactly as the Songs page loads it */
     list = loadLocalClassList(CLASS_ALL_SONGS) > 0 ? *(void **)PDEQ_SHOWLIST : (void *)0;
@@ -792,7 +791,13 @@ int shuffle_play(int kind) {
         return -1;
     }
     first = n ? deque_at(queue, idx) : (void *)0;
-    if (!first || access(str(first, REC_PATH), F_OK)) {
+    gone = !first || access(str(first, REC_PATH), F_OK);
+    if (first && gone &&
+        so_card()) { /* a stale row: Shuffle Songs draws again, the albums and folders start at the next song that is there (patch/songops.c so_next_present) */
+        unsigned t = so_next_present(queue, n, idx, kind == SHUFFLE_SONGS);
+        if (t < n) idx = t, first = deque_at(queue, idx), gone = 0;
+    }
+    if (gone) {
         deque_destroy(queue);
         if (n)
             toast(so_missing());
@@ -807,7 +812,7 @@ int shuffle_play(int kind) {
         set_mode(MODE_SHUFFLE, 1); /* the queue about to load replaces the current one: no reorder of it */
     else
         set_in_order(1);
-    *(int *)G_CLASS_TYPE = CLASS_ALL_SONGS; /* as allmusic_page_init leaves it (@0x5289e8) */
+    *(int *)G_CLASS_TYPE = CLASS_ALL_SONGS; /* as allmusic_page_init leaves it (@0x52a5f0) */
     pod_start_player(queue, (int)idx, CLASS_ALL_SONGS);
     deque_destroy(queue);
     return 0;
@@ -844,7 +849,7 @@ void (*cstl_pop_back(void))(void *) {
 int pod_clear_ready(void) { return !dlna_running() && cstl_pop_back() != (void (*)(void *))0; }
 
 /* Clear on the Queue page: every track after the play position is removed, the playing track and the history stay (docs/modules/queue.md). The deque is shortened in place: libcstl's
- * deque_pop_back runs the stSongInfo destructor @0x5dabfc (free, memset) on the last record and frees a block it empties; it allocates and copies nothing, and the records 0..pos are never
+ * deque_pop_back runs the stSongInfo destructor @0x5dd550 (free, memset) on the last record and frees a block it empties; it allocates and copies nothing, and the records 0..pos are never
  * moved, rewritten or freed (so a stock reader of the playing track or of the history never sees a change). The payload lock is held for the whole removal, which re-reads the position
  * and the size first (what the lock excludes: our reorders, queue loads and clear, docs/modules/shuffle.md Locking). 1 cleared; 0 nothing after the play position; -1 refused (
  * libcstl is not the pinned one, or the DLNA service runs). The saved shuffle order describes a queue that is gone (the flag itself stays). A preload that is open already opened the old next file: it is closed with

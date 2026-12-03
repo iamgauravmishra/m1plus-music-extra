@@ -6,9 +6,10 @@
 static int dark __attribute__((section(".scratch")));
 
 /* Colours are AWTK's low 24 bits: r | g << 8 | b << 16. */
-/* The black iPod appearance carries through the display too, including its
- * in-Pod Cover Flow background. */
-#define SCREEN_COLORS 0xffffffu, 0x000000u, 0x666666u, 0x666666u
+/* Dark appearance extends to the screen and the in-Pod Cover Flow. */
+#define SCREEN_COLORS \
+    0xffffffu, 0x000000u, 0x666666u, \
+        0x3c3c3cu /* np_text: the artist, album and queue place, a dark grey under the black title (the user's nano photo) */
 #define SCREEN_REST \
     0xf5f3f2u, 0xddddddu, {0xfdfdfdu, 0xe7e7e7u, 0xd8d8d8u, 0xabababu}, 0x6a6a6au, 0x646363u, \
         {0x5b5853u, 0x797471u, 0xa6a4a0u}, 0x000000u

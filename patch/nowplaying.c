@@ -3,13 +3,13 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * One hook, playing_page_init (0x53d1e4): the page's init, run when Now Playing is built, never at boot or in the
+ * One hook, playing_page_init (0x53ede4): the page's init, run when Now Playing is built, never at boot or in the
  * main loop. It runs the stock function to completion and then
  * starts a page-scoped 500 ms timer (np_tick) and registers EVT_DESTROY on the window, which removes the timer. It also binds a click handler on the queue
  * button (np_on_queue: our Queue page, patch/queuepage.c; the stock drawer opens when it answers RET_OK).
  * The timer does three things and nothing else:
  *   - the tint: demo writes the track's cover to /tmp/coverpic.jpg or /tmp/externpic.jpg (parseplaycover_thd,
- *     source type word 0x97cad8: 2 and 3/5; 1 while it works); when the file changes (a hash of its bytes) the
+ *     source type word 0x981164: 2 and 3/5; 1 while it works); when the file changes (a hash of its bytes) the
  *     picture is decoded by the stock loader, box-averaged to one colour (patch/covercache.c) and np_tone turns that
  *     into a dark, a little desaturated tone that is set as the window's bg_color (widget_set_style); a static
  *     gradient image over it (ui/playing_page.bin, np_tint.png) fades it to black towards the bottom. No cover, or a
@@ -41,7 +41,7 @@
 #define NP_SB_WAIT \
     10 /* ticks (5 s) a server track with no cover file yet keeps the previous track's cover on the art before stock's picture shows */
 
-/* The queue button (btn_queue, stock handler 0x53b14c: navigator_to("dialog/playqueue_dialog")) opens our Queue page instead. Bound after the stock init, so it runs before the stock
+/* The queue button (btn_queue, stock handler 0x53cd4c: navigator_to("dialog/playqueue_dialog")) opens our Queue page instead. Bound after the stock init, so it runs before the stock
  * handler: RET_STOP keeps the drawer from opening once our page is up, RET_OK lets it open (a stream, a window that will not open). docs/modules/queue.md. */
 static int np_on_queue(void *ctx, void *e) {
     (void)ctx;
@@ -111,6 +111,8 @@ static struct {
     void *title, *artist; /* stock scrlabel_title / scrlabel_artist: marquee timers stopped while the screen is dark */
     int dark; /* 1 while stock's 500 ms timer and marquees are paused for screen-off */
     unsigned timer; /* the repeating np_tick timer */
+    void *tip, *tiptext, *tiplocal; /* np_tip (the close tip's scrim), its label and view_local, its parent */
+    int tipw; /* 1 while the close tip is still to be shown by the tick */
     unsigned interval; /* interval last accepted by timer_modify */
     unsigned key; /* what the colour was last made from: 0 nothing yet, NP_KEY_NEUTRAL, or a file's hash */
     unsigned sig; /* np_cover_sig at the last full hash: while it is unchanged the file is not hashed again */
@@ -118,11 +120,19 @@ static struct {
     int shown; /* the seconds np_remaining shows, -1 none */
     int eshown; /* the seconds np_elapsed shows, -1 none */
     int own; /* 1: our times are the visible labels, 0: stock's are */
-    void *idx; /* label_index, the track position between the times (hidden in the asset) */
-    int idxon; /* the Track Position setting as read when the page started or came back */
+    unsigned gap0; /* time_now_ms (| 1) when the length went away while ours showed, 0 none (np_time) */
+    void *idx; /* label_index, Center Info between the times (hidden in the asset) */
+    int idxon; /* the Center Info setting (0 Off, 1 Track Position, 2 Audio Quality) as read when the page started or came back */
     int shrinkon; /* the Shrink on Pause setting, read alike */
-    int idxpos; /* what idx shows: the position (0-based), 0 while hidden */
-    unsigned idxn; /* and the queue size, 0 hidden */
+    void *qc; /* label_qcodec (NULL: the asset has none, idx shows the whole text) */
+    char idxt[32]; /* what idx shows ("" hidden) */
+    char idxc[32]; /* what qc shows ("" hidden) */
+    int qcvis; /* qc is visible */
+    int geo[4]; /* idx's x and width, qc's x and width as placed (the asset's: NP_IDX_X, NP_IDX_W) */
+    unsigned idxh; /* hash of label_info last parsed by np_qtext, 0 none yet */
+    int idxgold; /* idx's text is gold (a Hi-Res or DSD track), else the asset's grey */
+    int idxvis; /* idx is visible */
+    unsigned idxcol_shown; /* idx's inline text_color (0: the asset's) */
     int fg; /* 1 from the page's start and EVT_WINDOW_TO_FOREGROUND, 0 after EVT_WINDOW_TO_BACKGROUND */
     int barok; /* 1: both window events are registered, so the status bar may be tinted (else it never is) */
     int bar; /* 1: the status bar's bg_color is ours (np_bar_color) and must go back to black */
@@ -177,8 +187,11 @@ static struct {
     int bsz, bfrom; /* its bar_size now, and where the ease started */
     unsigned bt0, btimer; /* the ease's start (time_now_ms), its frame timer (0 none) */
     void *dots; /* slide_indicator, the page dots in the middle of the times row (np_dots_*) */
-    int dop, dfrom; /* the dots' opacity now (label_index has 255 - dop), and where a page change's fade started */
-    unsigned dt0, dtimer; /* that page change's time (time_now_ms), its frame timer (0 none) */
+    int dop, dfrom; /* transition progress 0 (Center Info) .. 255 (dots), and where the current transition started */
+    int ddop, diop; /* opacities last applied to dots and label_index (-1 unset) */
+    int svd, svx, svy; /* slide_view pointer tracking: horizontal drag brings the dots in early */
+    unsigned dt0, dtimer; /* the transition's start (time_now_ms), its frame timer (0 none) */
+    unsigned ift0, iftimer; /* Audio Quality track-change fade-in start and frame timer (0 none) */
 } np __attribute__((section(".scratch")));
 
 /* A dark, a little desaturated tone of the cover's average colour (r, g, b bytes), as a color_t word
@@ -286,6 +299,28 @@ static int np_art_live(void) {
 /* Settings > Now Playing > Shrink on Pause (NPSHRINK_FILE): on by default; "0" keeps the cover full size. */
 int np_shrink_setting(void) { return set_read(NPSHRINK_FILE, '1') != '0'; }
 int np_shrink_toggle(void) { return home_set_digit(NPSHRINK_FILE, !np_shrink_setting(), 1); }
+
+/* The close tip (docs/modules/nowplaying.md "Close tip"). NPTIP_FILE holds one digit, read in np_start: missing, invalid or 0 = the tip is still to be shown (np.tipw), any other digit = nothing. np_tip_poll,
+ * run by the tick, shows it on the first tick that finds the page lit, in front and on the art page, and writes 1 at that moment; a page that never gets there leaves the file alone. Any widget or listener
+ * that is missing or refused (or a file that cannot be written) leaves the page stock. */
+/* A tap on the tip hides it. */
+static int np_on_tip(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    m1_scrim(np.tip, 0);
+    return RET_OK;
+}
+
+static void np_tip_poll(void) {
+    if (!np.tipw || !np_art_live() || (np.tiplocal && !widget_get_visible(np.tiplocal)))
+        return; /* try again on the next tick (a hidden view_local: stock shows view_dlna instead, and the tip inside could not be tapped) */
+    np.tipw = 0;
+    if (home_set_digit(NPTIP_FILE, 1, 1) < 0) return;
+    label_set_line_wrap(np.tiptext, 1);
+    widget_set_prop_bool(np.tiptext, "word_wrap", 1);
+    widget_set_text_utf8(np.tiptext, TR("Tap the bar to go back"));
+    m1_scrim(np.tip, 1);
+}
 
 /* The cover's size follows the player, with Shrink on Pause on: small while paused or stopped (Wi-Fi Transfer stops the player under the page), full otherwise; with it off, always full. A new target
  * springs from the size the cover has (a change mid-spring turns it round), or is set at once when `animate` is 0 or no frame timer is had. */
@@ -627,14 +662,25 @@ static int np_scrub_pos(int pos, int len) {
     return max == (unsigned)len ? (int)v : (int)(v / max * len + v % max * len / max);
 }
 
+/* A track change leaves the player without a length for a tick or so: ours stay up (holding their text) for NP_GAP_MS
+ * rather than flash stock's "00:00" between two "0:00"s; a source with no length (a stream, nothing) gets stock's after it. */
+#define NP_GAP_MS 2000
+
 static void np_time(void) {
     int pos = 0, len = 0;
     char text[16];
     if (!np.rem || !np.tot) return;
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0) {
+        if (np.own) {
+            unsigned now = time_now_ms() | 1;
+            if (!np.gap0) np.gap0 = now;
+            if (now - np.gap0 < NP_GAP_MS) return;
+        }
+        np.gap0 = 0;
         np_label(0);
         return;
     }
+    np.gap0 = 0;
     if (np.scrub && np.slider) pos = np_scrub_pos(pos, len);
     if (pos < 0) pos = 0;
     if (pos > len) pos = len;
@@ -651,30 +697,194 @@ static void np_time(void) {
     np_label(1);
 }
 
-/* Settings > Now Playing > Track Position (NPPOS_FILE): "5/10" in the middle of the times row. Stock writes label_index ("%d/%d", the position + 1 and the queue size) only on a
- * track change; ours writes the same text on every tick, so a queue edit shows at once. Shown only with the setting on and a queue of two or more with the position inside it. */
-int np_pos_setting(void) { return set_read(NPPOS_FILE, 0) == '1'; }
-int np_pos_toggle(void) { return home_set_digit(NPPOS_FILE, !np_pos_setting(), 1); }
+/* Settings > Now Playing > Center Info (NPPOS_FILE): what label_index shows in the middle of the times row, text only, centred as the asset places it.
+ *   - Track Position: "5/10", followed on every tick (stock writes the label only on a track change; ours follows a queue edit at once). Shown with a queue of two or more
+ *     and the position inside it.
+ *   - Audio Quality: the info page's quality, from the same stock line (np_qtext), two-tone: the codec ("FLAC", label_qcodec, the asset's dim QDIM) and the numbers
+ *     ("16/44.1", "320 kbps", "2.8 MHz", label_index) NP_QGAP apart, the pair centred as a whole (np_idx_place, only when a text changes). The numbers are soft gold
+ *     (NP_TGOLD) for a Hi-Res or DSD track, else NP_TLIT; a format alone is the codec in that colour. Without label_qcodec one label shows "FLAC 16/44.1" (gold or the
+ *     asset's grey). Hidden with nothing playing.
+ * Stock writes "%d/%d" into the same label on a track change, so the label's text is compared with ours on every tick and written again when it differs. */
+int np_pos_setting(void) {
+    int c = set_read(NPPOS_FILE, 0);
+    return c == '1' ? 1 : c == '2' ? 2 : 0;
+}
+int np_pos_set(int v) { return home_set_digit(NPPOS_FILE, v, 2); }
 
-static void np_index(void) {
-    int pos = mclGetPlayPos();
-    void *q = *(void **)PLAY_QUEUE;
-    unsigned n = q ? deque_size(q) : 0;
-    char text[24];
-    if (!np.idx) return;
-    if (!np.idxon || n < 2 || pos < 0 || (unsigned)pos >= n)
-        pos = 0, n = 0; /* hidden (as after the page start memset) */
-    if (pos == np.idxpos && n == np.idxn) return;
-    if (n) {
-        snprintf(text, sizeof text, "%u/%u", (unsigned)pos + 1, n);
-        widget_set_text_utf8(np.idx, text);
-    }
-    widget_set_visible(np.idx, n != 0, 0);
-    np.idxpos = pos;
-    np.idxn = n;
+static int np_starts(const char *s, const char *w);
+static int np_qparse(const char *s, char out[4][32]);
+
+/* The number of a np_qparse field ("44.1 kHz" -> "44.1", "96.0 kHz" -> "96"), into out. */
+static const char *np_qnum(const char *f, char out[32]) {
+    unsigned n = 0;
+    while (f[n] && f[n] != ' ' && n < 31) out[n] = f[n], ++n;
+    if (n >= 2 && out[n - 2] == '.' && out[n - 1] == '0') n -= 2;
+    out[n] = 0;
+    return out;
 }
 
-/* The info page (page 3). Stock writes its lines when the track changes (show_player_face 0x53bab4 -> the fill 0x539c40, only
+/* A decimal number in s as tenths ("44.1" -> 441, "96" -> 960, "2822.4" -> 28224). */
+static unsigned np_qtenths(const char *s) {
+    unsigned k = 0, frac = 0, dot = 0;
+    for (; *s; ++s)
+        if (*s == '.')
+            dot = 1;
+        else if (*s >= '0' && *s <= '9') {
+            if (!dot)
+                k = k * 10 + (unsigned)(*s - '0');
+            else if (!frac)
+                frac = (unsigned)(*s - '0') + 1;
+        }
+    return k * 10 + (frac ? frac - 1 : 0);
+}
+
+/* Audio Quality's text into np.idxt, from stock's quality line (label_info), the same line the info page's Format, Sample Rate, Bit Depth and Bitrate rows show
+ * (np_quality): "FLAC 16/44.1" (a lossless format with a bit depth: tape_lossless), "MP3 320 kbps" (else with a bitrate), "DSD256 11.3 MHz" (1 bit: the rate in MHz),
+ * else the format and the rate, or the format alone. np.idxgold: the same HI-RES / DSD rule as the info page's badge (DSD, or lossless with rate > 48 kHz or >= 24 bit
+ * from 44.1 kHz), derived from the same parsed line so text and colour never disagree. Cached by label_info's hash (np.idxh). Nothing playing: "". A line that cannot
+ * be read keeps the text as it is (no blank while stock rewrites it on a track change). */
+static void np_qtext(void *t) {
+    char s[NP_INFO_BUF], q[4][32], r[32], d[32], n[32] = "";
+    unsigned h, rk, bits;
+    int need, dsd, lossless;
+    if (!t || !np.info[0]) {
+        np.idxt[0] = np.idxc[0] = 0;
+        np.idxh = 0;
+        return;
+    }
+    need = m1_text_utf8(np.info[0], s, sizeof s);
+    if (need <= 0 || (unsigned)need >= sizeof s) return;
+    h = np_hash(s);
+    if (h == np.idxh && np.idxt[0]) return;
+    if (!np_qparse(s, q) || !q[0][0]) return;
+    np_qnum(q[1], r), np_qnum(q[2], d);
+    rk = np_qtenths(r);
+    bits = np_qtenths(d) / 10;
+    dsd = bits == 1 || np_starts(q[0], "DSD") || !strcmp(q[0], "DSF") || !strcmp(q[0], "DFF");
+    lossless = dsd || tape_lossless(q[0]);
+    if (bits == 1 && rk) { /* DSD: "2822.4" kHz -> "2.8 MHz" */
+        unsigned k = rk + 500; /* tenths of a kHz, rounded to a tenth of a MHz */
+        snprintf(n, sizeof n, "%u.%u MHz", k / 10000, k / 1000 % 10);
+    } else if (d[0] && r[0] && lossless)
+        snprintf(n, sizeof n, "%s/%s", d, r);
+    else if (q[3][0])
+        snprintf(n, sizeof n, "%s", q[3]);
+    else if (r[0])
+        snprintf(n, sizeof n, "%s", q[1]);
+    if (!n[0])
+        snprintf(np.idxt, sizeof np.idxt, "%s", q[0]), np.idxc[0] = 0; /* the format alone */
+    else if (np.qc)
+        snprintf(np.idxt, sizeof np.idxt, "%s", n), snprintf(np.idxc, sizeof np.idxc, "%s", q[0]);
+    else
+        snprintf(np.idxt, sizeof np.idxt, "%s %s", q[0], n), np.idxc[0] = 0;
+    np.idxgold = dsd || (lossless && (rk > 480 || (bits >= 24 && rk >= 441)));
+    np.idxh = h;
+}
+
+/* 1 when w's text is s (ASCII). */
+static int np_wsame(void *w, const char *s) {
+    const unsigned *t = widget_get_text(w);
+    if (!t) return !*s;
+    while (*s && *t == (unsigned char)*s) ++s, ++t;
+    return !*s && !*t;
+}
+
+static int np_dots_ease(int u);
+
+static void np_idx_op(int op) {
+    if (op == np.diop) return;
+    np.diop = op;
+    if (np.idx) widget_set_opacity(np.idx, op), widget_invalidate_force(np.idx, (void *)0);
+    if (np.qc) widget_set_opacity(np.qc, op), widget_invalidate_force(np.qc, (void *)0);
+}
+
+static int np_idx_fade_frame(const void *timer) {
+    int el;
+    (void)timer;
+    if (!np.win || !np.iftimer) return RET_OK;
+    if (np.dtimer || !np.idxvis) {
+        np.iftimer = 0;
+        return RET_OK;
+    }
+    el = (int)(time_now_ms() - np.ift0);
+    np_idx_op(el >= NP_IDX_FADE_MS ? 255 : np_dots_ease(el * 128 / NP_IDX_FADE_MS));
+    if (el < NP_IDX_FADE_MS) return RET_REPEAT;
+    np.iftimer = 0;
+    return RET_OK;
+}
+
+/* Smoothly ease Center Info in from 0 to 255 after a track-change quality update (already placed and erased). */
+static void np_idx_fade_start(void) {
+    if (np.dtimer || (np.dots && np.dop)) return;
+    np.ift0 = time_now_ms();
+    if (!np.iftimer) np.iftimer = timer_add(np_idx_fade_frame, (void *)0, NP_FRAME_MS);
+    if (np.iftimer) np_idx_op(0);
+}
+
+/* Where Center Info's text goes: one label centred in the box, or with Audio Quality's codec the pair (codec, NP_QGAP, numbers) centred as a whole.
+ * Invalidates both old and new rectangles so shrinking or shifting the pair leaves no ghost pixels behind. */
+static void np_idx_place(void) {
+    int g[4] = {NP_IDX_X, NP_IDX_W, NP_IDX_X, NP_IDX_W};
+    if (np.qcvis) {
+        int wc = m1_text_wn(np.qc, 0, np.idxc, (unsigned)strlen(np.idxc)),
+            wn = m1_text_wn(np.idx, 0, np.idxt, (unsigned)strlen(np.idxt));
+        g[2] = NP_IDX_X + (NP_IDX_W - (wc + NP_QGAP + wn)) / 2, g[3] = wc;
+        g[0] = g[2] + wc + NP_QGAP, g[1] = wn;
+    }
+    if (g[0] != np.geo[0] || g[1] != np.geo[1]) {
+        widget_invalidate_force(np.idx, (void *)0);
+        widget_move(np.idx, g[0], NP_IDX_Y);
+        widget_resize(np.idx, g[1], NP_IDX_H);
+        widget_invalidate_force(np.idx, (void *)0);
+    }
+    if (np.qc && (g[2] != np.geo[2] || g[3] != np.geo[3])) {
+        widget_invalidate_force(np.qc, (void *)0);
+        widget_move(np.qc, g[2], NP_IDX_Y);
+        widget_resize(np.qc, g[3], NP_IDX_H);
+        widget_invalidate_force(np.qc, (void *)0);
+    }
+    memcpy(np.geo, g, sizeof g);
+}
+
+static void np_index(void) {
+    unsigned col = 0;
+    int on, cv, chg = 0, was_vis = np.idxvis;
+    if (!np.idx) return;
+    if (np.idxon == 1) {
+        int pos = mclGetPlayPos();
+        void *q = *(void **)PLAY_QUEUE;
+        unsigned n = q ? deque_size(q) : 0;
+        if (n >= 2 && pos >= 0 && (unsigned)pos < n)
+            snprintf(np.idxt, sizeof np.idxt, "%u/%u", (unsigned)pos + 1, n);
+        else
+            np.idxt[0] = 0;
+        np.idxc[0] = 0;
+    } else if (np.idxon == 2) {
+        np_qtext(cc_playing());
+        col = np.idxgold ? NP_TGOLD : np.qc ? NP_TLIT : 0;
+    } else
+        np.idxt[0] = np.idxc[0] = 0;
+    on = np.idxt[0] != 0;
+    cv = on && np.idxc[0];
+    if (on && col != np.idxcol_shown) {
+        unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
+        memset(v, 0, sizeof v);
+        value_set_uint32(v, col ? col : NP_TGREY);
+        widget_set_style(np.idx, "normal:text_color", v);
+        np.idxcol_shown = col;
+    }
+    if (on && !np_wsame(np.idx, np.idxt)) widget_set_text_utf8(np.idx, np.idxt), chg = 1;
+    if (np.qc && cv && !np_wsame(np.qc, np.idxc)) widget_set_text_utf8(np.qc, np.idxc), chg = 1;
+    if (cv != np.qcvis) {
+        if (np.qc) widget_set_visible(np.qc, cv, 0);
+        np.qcvis = cv, chg = 1;
+    }
+    if (chg && on) np_idx_place();
+    if (on != np.idxvis) widget_set_visible(np.idx, on, 0), np.idxvis = on;
+    if (was_vis && on && np.idxon == 2 && chg) np_idx_fade_start();
+}
+
+/* The info page (page 3). Stock writes its lines when the track changes (show_player_face 0x53d6b4 -> the fill 0x53b840, only
  * while its "changed" flags are set; the page timer calls it every tick but it fills only then): "%s:%s" for album, genre, year,
  * location, "%s:%.2fMB" for the size, "%s|%.1fkHz|%dbit|%dkbps" (the quality line, label_info), the label and the "Unknown" of a
  * missing value in the app's language (getFormatString: player_unknown, player_location ...). Those six labels are the data
@@ -972,8 +1182,9 @@ static unsigned np_header(int force) {
     const char *title, *path;
     char tb[200], ab[200], cb[200];
     unsigned key = t ? mb_track_key(t) : 0;
-    int badge = t ? tape_badge(t) : 0;
+    int badge;
     if (!np.ihead) return key;
+    badge = t ? tape_badge(t) : 0;
     if (key == np.ikey && badge == np.ibadge && !force) {
         if (t && np.ia.settle > 0 && mb_art_settle(&np.ia, np.win, t)) np_art_inval();
         return key;
@@ -1230,7 +1441,7 @@ static void np_scroll_to(np_scr_t *s, int off) {
 }
 
 /* DOWN, MOVE, UP and ABORT of np_i_scroll and np_n_scroll (listeners, as the lyrics page's). A vertical drag of NPI_TAP_PX or more scrolls the content with the finger; a sideways one is the slide view's page swipe, and a tap
- * does nothing. Once the drag is vertical every MOVE of it answers RET_STOP, so the slide view gets an ABORT in its place (widget_on_pointer_move @0x6716f8) and turns no page however far the finger drifts sideways. */
+ * does nothing. Once the drag is vertical every MOVE of it answers RET_STOP, so the slide view gets an ABORT in its place (widget_on_pointer_move @0x6758f8) and turns no page however far the finger drifts sideways. */
 static int np_on_info_touch(void *ctx, void *e) {
     int type, x, y;
     np_scr_t *s = np_scr_of(ctx);
@@ -1285,14 +1496,24 @@ static int np_on_info_fade(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The page dots share the middle of the times row with the track position (label_index, np_index). With the middle free the dots show; while
- * the position shows there, the dots take its place for NP_DOTS_MS after a page change and hand it back: each fades over NP_DOTS_FADE_MS,
- * the other at 255 - the dots' opacity. */
-static void np_dots_set(int op) {
-    if (op == np.dop || !np.dots) return; /* (a page without the dots leaves the position alone) */
-    np.dop = op;
-    widget_set_opacity(np.dots, op), widget_invalidate_force(np.dots, (void *)0);
-    if (np.idx) widget_set_opacity(np.idx, 255 - op), widget_invalidate_force(np.idx, (void *)0);
+/* Smoothstep 0..128 -> 0..255 (3t^2 - 2t^3, zero slope at both ends). */
+static int np_dots_ease(int u) {
+    if (u <= 0) return 0;
+    if (u >= 128) return 255;
+    return (u * u * (384 - 2 * u) * 255 + (1 << 20)) >> 21;
+}
+
+/* The page dots share the middle of the times row with Center Info (label_index, label_qcodec, np_index). With the middle free the dots show;
+ * while Center Info shows there, a page swipe or change transitions progress p (0 = Center Info, 255 = dots) sequentially over NP_DOTS_FADE_MS:
+ * 0..128 eases Center Info out to 0 while the dots stay 0; 128..255 eases the dots in to 255 while Center Info stays 0 (never overlapping). */
+static void np_dots_set(int p) {
+    int dop, iop;
+    if (p == np.dop || !np.dots) return; /* (a page without the dots leaves Center Info alone) */
+    np.dop = p;
+    dop = p > 128 ? np_dots_ease((p - 128) * 128 / 127) : 0;
+    iop = p < 128 ? np_dots_ease(128 - p) : 0;
+    if (dop != np.ddop) np.ddop = dop, widget_set_opacity(np.dots, dop), widget_invalidate_force(np.dots, (void *)0);
+    np_idx_op(iop);
 }
 
 /* The dots' opacity el ms after a page change, from np.dfrom: in over NP_DOTS_FADE_MS, held, out over NP_DOTS_FADE_MS from NP_DOTS_MS. */
@@ -1303,25 +1524,29 @@ static int np_dots_at(int el) {
     return 0;
 }
 
+/* 1 while Center Info shows something in the middle ("5/10" or the quality): the dots give way to it. */
+static int np_mid_on(void) { return np.idxvis; }
+
 static int np_dots_frame(const void *timer) {
     int el;
     (void)timer;
     if (!np.win || !np.dtimer) return RET_OK;
     el = (int)(time_now_ms() - np.dt0);
-    np_dots_set(np.idxn ? np_dots_at(el) : 255); /* the position went away meanwhile: the dots stay */
-    if (np.idxn && el < NP_DOTS_MS + NP_DOTS_FADE_MS) return RET_REPEAT;
+    np_dots_set(np_mid_on() ? np_dots_at(el) : 255); /* Center Info went away meanwhile: the dots stay */
+    if (np_mid_on() && el < NP_DOTS_MS + NP_DOTS_FADE_MS) return RET_REPEAT;
     np.dtimer = 0; /* RET_OK ends this timer */
     return RET_OK;
 }
 
-/* Each tick, after np_index: the dots with the middle free, the position without a page change's fade running. */
+/* Each tick, after np_index: the dots with the middle free, Center Info without a page change's fade running. */
 static void np_dots_sync(void) {
-    if (!np.dtimer) np_dots_set(np.idxn ? 0 : 255);
+    if (!np.dtimer) np_dots_set(np_mid_on() ? 0 : 255);
 }
 
-/* The slide view's page changed: the dots come in over the position (a second change restarts the hold from where the fade is). */
+/* The slide view's page changed: the dots come in over Center Info (a second change restarts the hold from where the fade is). */
 static void np_dots_flash(void) {
-    if (!np.dots || !np.idxn) return;
+    if (!np.dots || !np_mid_on()) return;
+    m1_timer_stop(&np.iftimer);
     np.dfrom = np.dop;
     np.dt0 = time_now_ms();
     if (!np.dtimer) np.dtimer = timer_add(np_dots_frame, (void *)0, NP_FRAME_MS);
@@ -1337,6 +1562,28 @@ static void np_page_reset(void) {
 static int np_on_page(void *ctx, void *e) {
     (void)e;
     if (np.win && ctx == np.sv) np_page_reset(), np_dots_flash();
+    return RET_OK;
+}
+
+/* Horizontal drag on slide_view: bring the dots in as soon as a page swipe begins, rather than waiting for the slide to land. */
+static int np_on_sv_touch(void *ctx, void *e) {
+    int type, x, y;
+    (void)ctx;
+    if (!e || !np.win) return RET_OK;
+    type = *(int *)e;
+    x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y);
+    if (type == EVT_POINTER_DOWN_BEFORE) {
+        np.svd = 1, np.svx = x, np.svy = y;
+    } else if (type == EVT_POINTER_MOVE_BEFORE && np.svd) {
+        if (m1_abs(x - np.svx) >= NPI_TAP_PX && m1_abs(x - np.svx) > m1_abs(y - np.svy)) {
+            np.svd = 0;
+            np_dots_flash();
+        } else if (m1_abs(y - np.svy) >= NPI_TAP_PX) {
+            np.svd = 0; /* vertical scroll (info / notes / lyrics): not a page swipe */
+        }
+    } else if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) {
+        np.svd = 0;
+    }
     return RET_OK;
 }
 
@@ -1565,7 +1812,7 @@ static void np_mode_sync(void) {
 }
 
 /* The next speed: the show's or the book's, saved (pc_speed_set) and put in the player (pc_speed_apply). The decoder takes a speed only when it starts, so a player that plays or is paused is restarted at
- * its place as stock's Multiple Speed handlers do (0x4799c8: save_stop_player, then save_start_player(1) when it was paused, else (0)). 0 when nothing spoken plays or the speed could not be saved (the toast is shown). */
+ * its place as stock's Multiple Speed handlers do (0x479fd8: save_stop_player, then save_start_player(1) when it was paused, else (0)). 0 when nothing spoken plays or the speed could not be saved (the toast is shown). */
 int np_speed_step(void) {
     void *rec = cc_playing();
     const char *path;
@@ -1671,7 +1918,7 @@ static void np_work(void) {
     np_work_lit();
 }
 
-/* Pause stock's 500 ms playing_page timer (0x53cf48 -> show_player_face) and title/artist hscroll_label 16 ms
+/* Pause stock's 500 ms playing_page timer (0x53eb48 -> show_player_face) and title/artist hscroll_label 16 ms
  * marquees strictly while the screen is off, and resume synchronously before the panel lights up on wake
  * (patch/battery.c). Resuming on wake regardless of np.fg preserves stock's lit behaviour (including its stream
  * disconnect check while another page is in front) and avoids any TO_BG/TO_FG edge case stranding the timer. */
@@ -1724,6 +1971,7 @@ static int np_tick(const void *timer) {
     /* another page on top: nothing of this one is seen, np_on_foreground catches up. A dialog (the pull-down) also clears np.fg
      * but leaves the page the top normal window and partly visible, so the work goes on under it. */
     if (!np_bar_sync() && np.barok && !np.fg) return RET_REPEAT;
+    np_tip_poll();
     np_work();
     return RET_REPEAT;
 }
@@ -1739,6 +1987,7 @@ static void np_stop(void) {
     m1_timer_stop(&np.pchk);
     m1_timer_stop(&np.btimer);
     m1_timer_stop(&np.dtimer);
+    m1_timer_stop(&np.iftimer);
     if (np.sbmp) bitmap_destroy(np.sbmp);
     mb_art_free(&np.ia);
     memset(&np, 0, sizeof np);
@@ -1820,6 +2069,7 @@ static int np_on_background(void *ctx, void *e) {
     if (!np.win || ctx != np.win) return RET_OK;
     np_scrub_look(0, 0); /* a touch the new window took: the progress bar is thin again, at once */
     if (np.barok) np.fg = 0;
+    np.tipw = 0; /* not shown on this open: the page was left first */
     np_bar_black();
     return RET_OK;
 }
@@ -1831,7 +2081,8 @@ static int np_on_foreground(void *ctx, void *e) {
     np_info_scroll(0); /* and starts at the top */
     np_notes_scroll(0);
     ly_refresh(); /* a lyrics text size changed in Settings is laid out now */
-    np.idxon = np_pos_setting(); /* so is the Track Position switch */
+    int pos = np_pos_setting();
+    if (pos != np.idxon) np.idxon = pos, np.idxt[0] = 0, np.idxh = 0; /* so is Center Info */
     np.shrinkon = np_shrink_setting(); /* and Shrink on Pause (np_work puts the cover at its size: fg is still 0) */
     np_work(); /* the page is current when it reappears (fg still 0: a new colour tints the bar once, below) */
     /* the mode button's picture follows the play mode: stock sets it only in its own click handler, so a mode set on the Queue page (or elsewhere) is shown now */
@@ -1854,6 +2105,7 @@ static void np_scroll_listen(void *sc) {
 static void np_start(void *win) {
     void *art;
     unsigned n;
+    int c;
     if (np.win) np_stop(); /* an earlier page that never said it was gone */
     np.win = win;
     np.rem = widget_lookup(win, "np_remaining", 1);
@@ -1883,10 +2135,14 @@ static void np_start(void *win) {
     }
     if (!np.el || !np.pt) np.el = np.pt = (void *)0; /* only the pair is swapped */
     np.shown = np.eshown = -1;
-    np.idx = widget_lookup(win, "label_index", 1);
+    np.idx = widget_lookup(win, "np_center", 1);
+    if (!np.idx) np.idx = widget_lookup(win, "label_index", 1);
+    np.qc = widget_lookup(win, "label_qcodec", 1);
+    np.geo[0] = np.geo[2] = NP_IDX_X, np.geo[1] = np.geo[3] = NP_IDX_W; /* the asset's boxes */
     np.idxon = np_pos_setting();
     np.dots = widget_lookup(win, "slide_indicator", 1);
-    np.dop = 255; /* the asset's: the dots and the (hidden) position both opaque */
+    np.dop = np.ddop = 255; /* the asset's: the dots opaque, label_index opacity set on first sync */
+    np.diop = -1;
     np.shrinkon = np_shrink_setting();
     for (n = 0; n < NP_INFO_N; ++n) np.info[n] = widget_lookup(win, np_info_names[n], 1);
     for (n = 0; n < NI_N; ++n) np.iw[n] = widget_lookup(win, np_iw_names[n], 1);
@@ -1920,10 +2176,21 @@ static void np_start(void *win) {
         m1_bind(win, "btn_play", np_on_play, (void *)0); /* before stock's handler: np_play_check sees its change */
     }
     m1_bind(win, "btn_queue", np_on_queue, (void *)0);
+    np.tip = widget_lookup(win, "np_tip", 1);
+    np.tiptext = widget_lookup(win, "np_tip_text", 1);
+    np.tiplocal = widget_lookup(win, "view_local", 1);
+    c = set_read(NPTIP_FILE, '0');
+    if ((c < '0' || c > '9' || c == '0') && np.tip && np.tiptext && widget_on(np.tip, EVT_CLICK, np_on_tip, (void *)0))
+        np.tipw = 1;
     np.sv = widget_lookup(win, "slide_view",
                           1); /* its page: the cover springs only while the art page shows; the info page's reset */
-    if (np.sv)
+    if (np.sv) {
         widget_on(np.sv, EVT_VALUE_CHANGED, np_on_page, np.sv); /* the scroll resets and the dots (np_dots_flash) */
+        widget_on(np.sv, EVT_POINTER_DOWN_BEFORE, np_on_sv_touch, (void *)0);
+        widget_on(np.sv, EVT_POINTER_MOVE_BEFORE, np_on_sv_touch, (void *)0);
+        widget_on(np.sv, EVT_POINTER_UP_BEFORE, np_on_sv_touch, (void *)0);
+        widget_on(np.sv, EVT_POINTER_ABORT, np_on_sv_touch, (void *)0);
+    }
     ly_start(win);
     np.si.w = np.iw[NI_SCROLL];
     if (np.irow && np.ihead) np_scroll_listen(np.si.w); /* the content's touch and fades */

@@ -42,6 +42,14 @@ Online search is never shown. Hidden rows are `visible=false` and `sensitive=fal
   first and the sheet closes after, so every failure leaves the sheet and stock's handler
   (including Cover Flow already open). On success `songerinfoflag` is set and released by the
   page's destroy, as for Look up album.
+  The Albums page is a singleton (`albums_page_up()`, [albums](albums.md); its own deferral for other callers is `m1_reopen`, which does not carry the flag, so this timer stays): with one in the stack
+  (the list the track was played from) the lookup closes it and the artist's page opens from
+  `pm_artist_tick` once its destroy has run, like Look up album (same `pm_pend`, `PM_PEND_MS`,
+  `PM_PEND_TRIES`; another window on top or a second lookup drops it; after the tries the open is made
+  anyway, Cover Flow if it still will not). Once the old page is closed the stock handler can no longer
+  take over: a failed open leaves Now Playing. Back from the artist's page goes to Now Playing. The
+  Control Center's Go to Artist (`pm_goto(1)`) does the same. Cover Flow already in the stack is not
+  handled: both refuse and the stock handler runs.
 - **Subsonic tracks** (`pm_lookup_src`, `sba_rec_track`): both rows open the source's pages
   (`album_open_src`, `albums_open_src`, [subsonic](subsonic.md)); the card's library is never
   asked. Unknown to the cache: toast "Not found", sheet stays. A page of ours just closed still holds
@@ -146,7 +154,7 @@ hairline. The dialog gets `highlight`. New row glyphs: `pod_ic_tape`, `pod_ic_vi
   kind is read at every layout (`pm_kind_now`), and `pm_on_delete` asks again at the tap
   (`pm_spoken_now`): when the queue reached an episode or part under music's open More page, the
   tap lays out that track's page and deletes nothing.
-- **Add to playlist opens our picker.** `pm_on_addpl` redoes stock's handler (`0x4798f0`) and stops
+- **Add to playlist opens our picker.** `pm_on_addpl` redoes stock's handler (`0x479f00`) and stops
   it. Stock's `player_addplayList` runs first (it fills the tags a folder-played row lacks; -5
   with no track or a stopped player leaves stock's handler to say its message). Then the sheet
   closes and `picker_open_rec(0xf001, the playing row)` opens the [picker](picker.md) the track

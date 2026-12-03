@@ -1,6 +1,6 @@
 # Architecture
 
-The build copies the official V2.1 rootfs, compiles a fixed-address MIPS payload into
+The build copies the official V2.3 rootfs, compiles a fixed-address MIPS payload into
 `/release/bin/demo`, applies pinned code and asset edits and repacks the kernel and rootfs as
 `update.bin`. Input mismatches and an oversized rootfs fail the build.
 
@@ -22,7 +22,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Home and boot guard](modules/home-guard.md) | Startup marker, grid entry, window stack, fallback |
 | [Boot assets](modules/boot.md) | Boot logo, quotes, settings slides |
 | [Library loading](modules/libload.md) | List hand-over and memory peaks |
-| [Updater version compare](modules/version.md) | Why official V2.1 installs over the mod |
+| [Updater version compare](modules/version.md) | Why official V2.3 installs over the mod |
 | [Software Update](modules/update.md) | Wi-Fi update from GitHub releases |
 | [UI rules](modules/ui-rules.md) | Rules every UI step follows |
 | [Navbars](modules/navbar.md) | One reference for every page navbar |
@@ -34,7 +34,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Icons](modules/icons.md) | Lucide icon set and generated assets |
 | [Languages](modules/i18n.md) | Translation tables, keys, width checks |
 | [List gestures](modules/gestures.md) | Drag cancellation, stopping coasting lists |
-| [Keyboard](modules/keyboard.md) | English QWERTY page and long-press accents |
+| [Keyboard](modules/keyboard.md) | Own QWERTY page, Pinyin layer |
 | [Tidal keyboard](modules/tidalkb.md) | Keyboard in stock Tidal search |
 
 ### Library and browsing
@@ -48,6 +48,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Album page](modules/album-page.md) | Own album page and playback actions |
 | [Artists](modules/artists.md) | Artists, Album Artists, Genres, Composers, split |
 | [Songs](modules/songs.md) | A-Z sections, rail, sort, selection |
+| [Favourite star](modules/favset.md) | Favourites set, the star after a favourite's title |
 | [Recently Added](modules/recent-albums.md) | Newest songs and albums |
 | [Recently Played](modules/recent.md) | History file, covers, shelf |
 | [Daily Mix](modules/dailymix.md) | Selection job, stored mix, page |
@@ -81,7 +82,6 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Cassette Mode](modules/tape.md) | Landscape rendering, themes, timer |
 | [Vinyl Mode](modules/vinyl.md) | Portrait turntable page |
 | [VU Meter](modules/vu.md) | Display Mode meters, level tap |
-| [Signal Path](modules/signalpath.md) | Read-only playback status and animated path |
 | [Parametric EQ](modules/peq.md) | Engine, presets, Equalizer page |
 | [Mono and Crossfeed](modules/stereo.md) | Stereo stage and hciplayer flag |
 | [Crossfade](modules/crossfade.md) | Dual-decoder overlap in hciplayer, preload bridge, kept output with sample-rate conversion |
@@ -89,6 +89,8 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Playback settings](modules/playset.md) | Grouped Playback Settings page |
 | [Volume page](modules/volume.md) | Status bar tap's own Volume page |
 | [Scrobbling](modules/scrobble.md) | Card log, ListenBrainz and Last.fm upload |
+| [Listening Stats](modules/listens.md) | Local songs' listens and seconds heard, monthly files on the card |
+| [Queue History](modules/qhist.md) | Play log of local songs on the card, loader and Clear for the Queue page |
 | [Card script runner](modules/cardrun.md) | Card script runner, Card Script page |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |
 | [iPod Cover Flow](modules/ipod-coverflow.md) | Embedded carousel |
@@ -106,7 +108,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Wi-Fi Transfer](modules/wifi-transfer.md) | Web server, api.cgi, thttpd limits |
 | [Update Library](modules/libupdate.md) | Own page, scan time record, scan-finish hook |
 | [Bluetooth](modules/bluetooth.md) | Own page, codec picker, devices |
-| [USB DAC](modules/uac2.md) | XRUN recovery in `soc_aic.ko` (`start_threshold` prefill) |
+| [Bluetooth Sync Volume](modules/btsync.md) | Headset's own volume for keys, slider, DLNA; hook 47 |
 
 ### Settings and system
 

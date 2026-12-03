@@ -83,6 +83,10 @@ int idle_choice(
     void); /* Idle Display: 0 Off (stock's Cover mode byte off), 1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter; read live */
 int idle_set(
     int choice); /* choose it, saved (the byte through stock's save, the destination atomically); the choice or -1 */
+void bc_on_dark(void); /* screen off (patch/battery.c bp_light_off): slow bigcover timer while dark */
+void bc_on_wake(void); /* screen on (patch/battery.c bp_light_on): refresh bigcover synchronously before paint */
+void idle_keep_awake(
+    void); /* reset stock's screen-off countdown while Keep Screen On is enabled, the screen is lit and music is playing */
 
 /* patch/tape.c */
 int tape_open(void);
@@ -93,6 +97,7 @@ int tape_theme_set(int theme); /* choose it, saved atomically; the theme or -1 *
 int tape_badge(
     void *
         rec); /* the sticker the playing record's quality earns (the cassette's rule, one mclGetInfo): 0 none, 1 HI-RES, 2 DSD; Now Playing's info page shows it too */
+int tape_lossless(const char *fmt); /* 1 for a lossless format name ("FLAC", "WAV", "DSF"...: the cassette's list) */
 
 /* patch/vinyl.c */
 int vinyl_open(void);
@@ -104,17 +109,11 @@ int vinyl_theme_set(int theme); /* choose it, saved atomically; the theme or -1 
 
 /* patch/vupage.c (docs/modules/vu.md) */
 int vupage_open(void); /* the VU Meter page: 0 once it is up (or already open), -1 when it could not open */
-int signalpath_open(void);
-int signalpath_open_idle(void);
 int vupage_open_idle(void); /* the same for Now Playing's idle timer (a tap on the page closes it) */
-void vupage_boot(void); /* demo starts: a level-tap mark left by an earlier run is removed */
 void vupage_on_dark(void);
 void vupage_on_wake(void);
-void signalpath_on_dark(void);
-void signalpath_on_wake(void);
-int vu_lamp_open(void);
-void vu_lamp_tick(void);
 void vu_lamp_close(void);
+void vupage_boot(void); /* demo starts: a level-tap mark left by an earlier run is removed */
 void rd_icy_boot(void); /* demo starts: a radio ICY metadata mark left by an earlier run is removed */
 
 /* patch/libload.c (docs/modules/libload.md) */
@@ -253,11 +252,15 @@ void volpage_opened(void *win); /* the Volume page's window is up: stock's volum
 void volpage_go(
     int k); /* the Volume page's second card: row k (0 Max Volume, 1 Equalizer, 2 Volume & Sound) opens its page without a second window */
 int vol_tap_open(const char *name, int ctx); /* payload hook 33: the status bar tap's open of the volume dialog */
+int vol_key_open(void *event, int ctx); /* payload hook 46: a volume key's open of the volume dialog (the Key HUD) */
 void *ly_lrc_open(const char *path, const char *mode); /* payload hook 43: the stock local .lrc reader's fopen */
 int pc_mem_type(
     void); /* payload hook 42: save_memoryplay_info's mclGetPlayType; spoken audio is saved as type 1 (folder) */
 int vol_tap_on(void); /* Tap for Volume, ours (VOLTAP_FILE): 0 off, anything else on (the default) */
 int vol_tap_toggle(void); /* flip it; the new state, or -1 when it could not be saved */
+
+/* patch/btsync.c */
+int btsync_devicevolume(int vol); /* payload hook 47: set_devicevolume's prologue */
 
 /* patch/lineout.c */
 int lo_link_show(
@@ -283,16 +286,26 @@ void disp_refresh(void *win);
 /* patch/keyspower.c */
 int kp_lock(void); /* Button Lock, 0 off, else stock's mode 1 .. 3 */
 int kp_lock_set(int v);
-int kp_tap(void); /* Tap to Wake, stock's byte */
-int kp_tap_toggle(void);
+int kp_tap(
+    void); /* Tap to Wake: 0 Off, 1 Single Tap (stock DOUBLEWAKE), 2 Double Tap (TAPWAKE_FILE, screen-off only) */
+int kp_tap_set(int v);
+int kp_tp_power(
+    int on); /* payload hook 44: disable_fb (0x4e7620) and enable_fb (0x4e7254) tp_power calls; keeps the touch panel active while dark in Double Tap mode */
+int kp_ts_dispatch(
+    void *ctx, void *req,
+    const char *
+        tag); /* payload hook 45: tslib_run (0x63b84c) input_dispatch_to_main_loop call; swallows dark touches and wakes on a double tap */
 int kp_standby(void); /* Auto-Standby, stock's byte */
 int kp_standby_toggle(void);
 int kp_car(void); /* Car Mode, stock's byte */
 int kp_car_toggle(void);
-int kp_shutdown(void); /* Auto-Shutdown, stock's word 0 .. 4 */
+int kp_shutdown(void); /* Auto-Shutdown, stock's word 0 .. 7 */
 int kp_shutdown_set(int v);
 int kp_swap(void); /* Swap Prev / Next, ours (SWAPKEYS_FILE): 1 on, 0 off (the default) */
 int kp_swap_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+int kp_seek_on(void); /* Hold to Seek, ours (SEEKKEYS_FILE): 1 on (the default), 0 off */
+int kp_seek_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek handlers on window_manager once */
 int kp_key_map(
     int key,
     int value); /* the pod_keys_site stub: an event1 key code after stock's table and the event's value; previous and next swapped while kp_swap, chosen at key down */

@@ -313,7 +313,7 @@ def popular_tests(ctx):
     loads = [u for u in m.loads if u.startswith(f'file://{DL}/p')]
     bl, _, _, _ = PCP.paint(m, top(m))
     after = [b[0] for b in bl if tuple(b[2][2:]) == (O['LIST_ART'], O['LIST_ART'])]
-    expect(len(loads) == len(want) and len(set(before)) == 1 and before[0] not in after, f'every row starts with the placeholder disc, the pictures come off the paint path ({len(loads)} decoded)')
+    expect(len(loads) == len(want) and len(set(before)) == 1 and before[0] not in after, f'every row starts with the placeholder, the pictures come off the paint path ({len(loads)} decoded)')
     expect(not any(c[0] == 'widget_load_image' for c in m.calls), 'painting decodes nothing')
     # Back and in again: the held list needs no request; the offset is the level's own
     m.setword(m.sv + PCP.SC_YOFF, 90)
@@ -1131,7 +1131,7 @@ def sheet_tests(ctx):
     shown, rws, mv, glass = sheet(m)
     expect(shown and rws == ['speed', 'pause', 'delete'] and [mv[r] for r in rws] == [[(0, 0)], [(0, O['PM_ROW_H'])], [(0, 2 * O['PM_ROW_H'])]] and glass == 'pc_sheet3',
            f'while the book downloads: Playback Speed, Pause Download, Delete Book, on the three-row glass ({rws}, {mv}, {glass})')
-    expect([r[2] for r in pod_ui.BK_SHEET_ROWS] == ['Playback Speed', 'Pause Download', 'Resume Download', 'Delete Book'] and pod_ui.BK_SHEET_ROWS[3][4] and not any(r[4] for r in pod_ui.BK_SHEET_ROWS[:3]), 'the labels, Delete Book red as Unsubscribe is')
+    expect([r[2] for r in pod_ui.BK_SHEET_ROWS[:4]] == ['Playback Speed', 'Pause Download', 'Resume Download', 'Delete Book'] and pod_ui.BK_SHEET_ROWS[3][4] and not any(r[4] for r in pod_ui.BK_SHEET_ROWS[:3]), 'the labels, Delete Book red as Unsubscribe is')
     BKP.click(m, 'bk_sh_scrim')
     expect(flags(m, 'bk_sh_card') == (0, 0) and flags(m, 'bk_sh_scrim') == (0, 0), 'a tap outside closes the sheet')
     BKP.click(m, 'btn_more'); m.calls = []

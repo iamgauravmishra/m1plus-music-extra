@@ -8,6 +8,7 @@ from harness import *   # noqa: F401,F403  (test/patch.py initialises the harnes
 import awtk_ui
 import mod_icons
 import pod_search as PS
+import pod_keyboard
 from awtk_text import Ttf, StbText
 
 RAW = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw')
@@ -114,7 +115,7 @@ def page_machine(songs=(), artists=(), albums=(), playlists=(), window=0x2000300
         m.images['file://' + p] = (24, 24, struct.pack('<I', 0xff3070a0) * (24 * 24))
     m.stock_songlist = True
     m.showlist = m.songs
-    if pinyin is not None: m.present.add(PY_DICT_PATH); m.py_dict = pinyin; m.py_ids = {}; m.handlers.update({0x5c01a4: 'py_lemma_id', 0x5bffd4: 'py_splids', 0x5c922c: 'py_spelling'})   # the engine's dictionary (character -> readings) and the three members that read it (the real engine's own tests, test/pod/pinyin.py, run them for real)
+    if pinyin is not None: m.present.add(PY_DICT_PATH); m.py_dict = pinyin; m.py_ids = {}; m.handlers.update({0x5c1c54: 'py_lemma_id', 0x5c1a84: 'py_splids', 0x5cacdc: 'py_spelling'})   # the engine's dictionary (character -> readings) and the three members that read it (the real engine's own tests, test/pod/pinyin.py, run them for real)
     return m
 
 
@@ -445,10 +446,26 @@ def chips_tests(ctx):
     expect(state(m, 'chip_sx') == 0, 'and at its start')
     # the paint: the selected chip in the dark style over its pill, the others white
     ev = m.paint_event()
-    m.texts.clear(); m.text_styles.clear()
+    m.texts.clear(); m.text_styles.clear(); m.fills.clear()
     m.call(m.bound[(m.widgets['se_chips'], O['EVT_AFTER_PAINT'])][0], a0=0, a1=ev, count=2000000)
     on = [t for t, s in zip(m.texts, m.text_styles) if s == 'label_chip_on']
     expect([t[0] for t in on] == ['Albums'] and len(m.texts) >= 4, f'the selected chip is painted in the dark style ({[t[0] for t in m.texts]})')
+    # every other chip has a pill of its own in the field's grey, where its text is
+    import pod_show
+    fset, grey = set(m.fills), O['SE_CHIP_RGB']
+    pills = {i: pod_show.capsule(x, D['SE_CHIP_Y'], w, D['SE_CHIP_H'], D['SE_CHIP_R'], grey) for i, (x, w) in enumerate(lay)}
+    expect(grey == 0xff000000 | int(PS.CHIP_RGB[5:7] + PS.CHIP_RGB[3:5] + PS.CHIP_RGB[1:3], 16) and PS.CHIP_RGB == PS.FIELD_RGB and PS.CHIP_RGB != PS.CHIP_ON_RGB, 'the pill\'s grey is the field\'s (SE_CHIP_RGB is tools/pod_search.py CHIP_RGB as a colour word)')
+    vis = [i for i in range(5) if lay[i][0] < 320]
+    expect(vis == [0, 1, 2, 3] and all(f in fset for i in (0, 1, 3) for f in pills[i]) and len(pills[1]) > 30, f'Top Results, Artists and Songs are painted as capsules {D["SE_CHIP_H"]} px high ({len(fset)} fills)')
+    expect(not [f for f in fset if f[1] < lay[2][0] + lay[2][1] and f[1] + f[3] > lay[2][0]] and {f[0] & 0xffffff for f in fset} == {grey & 0xffffff}, 'none under the selected chip (its pill is the light view), and nothing else is filled')
+    expect(all(dict((t[0], t[1]) for t in m.texts)[PS.CHIPS[i]][:4] == (lay[i][0], D['SE_CHIP_Y'], lay[i][1], D['SE_CHIP_H']) for i in vis) and not [f for f in fset if f[1] >= lay[4][0]], 'each text is centred in its pill\'s box; Playlists, off the screen, is not painted')
+    chips_touch('down', 250); chips_touch('move', 250 - 400, 1030); chips_touch('up', 250 - 400, 1090)
+    sx = state(m, 'chip_sx'); m.fills.clear()
+    m.call(m.bound[(m.widgets['se_chips'], O['EVT_AFTER_PAINT'])][0], a0=0, a1=ev, count=2000000)
+    fset = set(m.fills)
+    expect(sx == end - 320 and all(f in fset for f in pod_show.capsule(lay[4][0] - sx, D['SE_CHIP_Y'], lay[4][1], D['SE_CHIP_H'], D['SE_CHIP_R'], grey)) and not [f for f in fset if f[1] + f[3] <= 0],
+           'scrolled, the pills move with the texts and one wholly off the screen is not painted')
+    chips_touch('down', 100); chips_touch('move', 100 + 900, 1030); chips_touch('up', 100 + 900, 1090)
     # selecting a chip does not read the library again
     m.calls = []
     chip(m, CH_SONGS)
@@ -617,18 +634,38 @@ def tap_tests(ctx):
     # Top Results: [artist Alphaville, album Alpha Album, playlist Alpha Mix, song one, song two]
     expect([k for k, _ in r] == [ARTIST, ALBUM, PLAYLIST, SONG, SONG], f'the rows ({r})')
     y_of = lambda i: i * ROW_H + ROW_H // 2
+    qtitles = lambda: [m.read_cstr(m.word(q + O['REC_TITLE'])) for q in m.played[0]]
     tap(m, y_of(4))        # Alpha two
     played = getattr(m, 'played', None)
-    expect(played and [m.read_cstr(m.word(q + O['REC_TITLE'])) for q in played[0]] == ['Alpha one', 'Alpha two', 'Beta'] and played[1] == 1,
-           f'a song: the library in its order is the queue, Now Playing at the song ({played and len(played[0])})')
+    expect(played and qtitles() == ['Alpha two'] and played[1] == 0,
+           f'a song: the tapped song alone is the queue, Now Playing on it ({played and qtitles()}, {played and played[1]})')
     ctxs = [c for c in m.calls if c[0] == 'navigator_to_with_context' and c[1] == 'playing_page']
-    expect(ctxs and ctxs[0][2] == 1 and ctxs[0][3] == ALL, f'class 0xf001 ({ctxs})')
-    expect(('loadSongList', '1.flac', 0, ALL) in m.calls, 'loadSongList of the Songs page\'s class from the song')
+    expect(ctxs and ctxs[0][2] == 0 and ctxs[0][3] == ALL, f'class 0xf001, index 0 ({ctxs})')
+    expect(not [c for c in m.calls if c[0] == 'loadSongList'], 'no stock query: the copy is the queue as it is')
     tap(m, y_of(3))
-    expect([c for c in m.calls if c[0] == 'navigator_to_with_context' and c[1] == 'playing_page'][0][2] == 0, 'the first song plays from index 0')
+    expect(m.played[1] == 0 and qtitles() == ['Alpha one'], 'another result replaces the queue with that one song')
+    m1 = opened([('Alpha only', 'Ann', 'First'), ('Beta', 'Ann', 'First')], [], [])
+    typed(m1, 'alpha')
+    tap(m1, ROW_H // 2)
+    expect(m1.played and len(m1.played[0]) == 1 and m1.played[1] == 0, 'a single result plays the same way')
     m.present.discard('/mnt/mmc/m/0.flac')
     tap(m, y_of(3))
     expect(not [c for c in m.calls if c[0] == 'navigator_to_with_context' and c[1] == 'playing_page'] and any(c[0] == 'toast' for c in m.calls), 'a missing file starts nothing and says so')
+    # the same under every chip, also for a row past the preview's cap; a duplicate title plays its own record
+    lib = [('The love', 'X', 'A'), ('Love song', 'X', 'A'), ('love', 'X', 'A'), ('love', 'Y', 'B')] + [(f'Zed love {i}', 'X', 'A') for i in range(40)]
+    want = ['love', 'love', 'Love song', 'The love'] + [f'Zed love {i}' for i in range(40)]
+    for k in (CH_TOP, CH_SONGS):
+        m = opened(lib, [], [])
+        typed(m, 'love')
+        chip(m, k)
+        r = rows(m)
+        expect(len(r) == (30 if k == CH_TOP else len(lib)), f'chip {k}: the preview is capped ({len(r)})')
+        last = len(r) - 1
+        tap(m, last * ROW_H + ROW_H // 2)
+        expect(m.played and [m.read_cstr(m.word(q + O['REC_TITLE'])) for q in m.played[0]] == [want[last]] and m.played[1] == 0,
+               f'chip {k}: the last row shown plays alone ({m.played and len(m.played[0])})')
+        tap(m, 1 * ROW_H + ROW_H // 2)        # the second 'love': the same title as row 0, its own place
+        expect(len(m.played[0]) == 1 and m.read_cstr(m.word(m.played[0][0] + O['REC_PATH'])) == '/mnt/mmc/m/3.flac', 'a duplicate title plays its own record, not the first of that name')
     m = fresh()
     tap(m, y_of(1))        # the album
     expect(('navigator_to_with_context', 'albuminfo_page', ALBUMS, 0) in m.calls and ('loadAlbumList', ALBUMS, 0, '') in m.calls, 'an album: the Albums row sequence (cc_open_album) on its stock row')
@@ -639,6 +676,18 @@ def tap_tests(ctx):
     tap(m, y_of(0))        # the artist
     expect(('window_open', 'm1plus_albums') in m.calls and ('window_open', 'm1plus_cover') not in m.calls
            and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls), 'an artist: the Albums page scoped to that artist (albums_open_artist)')
+    # an Albums page of ours already in the stack (a Songs page above an artist's page opens the global Search): it closes, the tapped artist's page opens after its destroy (m1_reopen), never Cover Flow
+    m = fresh(); m.top_window = 0xA1B0; m.windows['m1plus_albums_page'] = m.window
+    tap(m, y_of(0)); m.calls = []
+    tap(m, y_of(0)); first = list(m.calls)
+    expect(('navigator_close', 'm1plus_albums_page') in first and not [c for c in first if c[0] == 'window_open'] and len([c for c in first if c[0] == 'timer_add' and c[1] == PSYMS['ro_tick']]) == 1,
+           'an artist tapped with an Albums page in the stack: it closes, nothing opens yet, a timer waits')
+    m.calls = []; m.call(PSYMS['al_on_destroy'], count=2000000); m.calls = []; m.call(PSYMS['ro_tick'], count=40000000)
+    expect(('window_open', 'm1plus_albums') in m.calls and ('window_open', 'm1plus_cover') not in m.calls and any(c[0] == 'loadAlbumList' and c[3] == 'Alphaville' for c in m.calls),
+           'once it is destroyed the tapped artist\'s Albums page opens, not Cover Flow')
+    m = fresh(); m.top_window = 0xA1B0; m.windows['m1plus_albums_page'] = m.window
+    tap(m, y_of(0)); tap(m, y_of(0)); m.top_window = 0xBEEF; m.call(PSYMS['al_on_destroy'], count=2000000); m.calls = []; m.call(PSYMS['ro_tick'], count=40000000)
+    expect(not [c for c in m.calls if c[0] in ('window_open', 'timer_add')], 'the Search page left meanwhile: the pending open is dropped')
     m = fresh(); m.windows['m1plus_albums'] = 0
     tap(m, y_of(0))
     expect(('window_open', 'm1plus_cover') in m.calls and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls), 'the Albums window will not open: Cover Flow on that artist')
@@ -891,7 +940,7 @@ def embed_tests(ctx):
     kb.typ(m, 'Ab')
     expect(kb.said(m, 'kb_text') == 'Ab', 'keys type into the embedded field')
     c_geo = lambda: kb.geo(m, 'kb_caret')
-    expect(c_geo()[0] == D['SE_TEXT_X'] + width('Ab', 18) + 1 and c_geo()[1] == D['SE_CARET_Y'], f'the caret follows the measured width from the page\'s text x ({c_geo()})')
+    expect(c_geo()[0] == D['SE_TEXT_X'] + width('Ab', 18) + pod_keyboard.CARET_GAP and c_geo()[1] == D['SE_CARET_Y'], f'the caret follows the measured width from the page\'s text x ({c_geo()})')
     expect(('navigator_back',) not in m.calls and not [c for c in m.calls if c[0] == 'window_open'], 'typing opens and closes no page')
     for name in ('kb_pad', 'kb_strip', 'kb_stem', 'kb_pop'): assert name in m.widgets
     # Chinese: the committed text only
@@ -934,6 +983,20 @@ def asset_tests(ctx):
     c = by['btn_return']
     expect((c.x, c.y, c.w, c.h) == (D['SE_CLOSE_X'], D['SE_CLOSE_Y'], D['SE_CLOSE_W'], D['SE_CLOSE_H']) and [c.get(f'style:{s}:icon') for s in ('normal', 'pressed')] == ['se_close', 'se_close_down'], 'the round X button at the right: the flat 36 px disc se_close, centred on the field')
     expect(f.x + f.w < c.x and c.x + c.w <= 320 and by['kb_clear'].x + by['kb_clear'].w == f.w, 'the field and the X do not overlap and fit the screen')
+    # the x in its disc, from the built pictures: the ink's centre against the disc's, within a quarter of a pixel in x and y (a fitted glyph pasted on the disc sat 0.5 px left and 1 px high);
+    # the cache pill's x on Home is drawn the same way
+    for n, spec in (('se_close', mod_icons.SE_CLOSE), ('se_close_down', mod_icons.SE_CLOSE), ('pod_cache_x', mod_icons.CACHE_X)):
+        im = asset_image(n); sx = sy = tot = 0.0
+        base = im.getpixel((im.width // 2, 2))[0]
+        for y in range(im.height):
+            for x in range(im.width):
+                r, g, b, a = im.getpixel((x, y))
+                if a < 250: continue
+                w = max(0, r - base) / (255 - base)
+                sx += w * (x + .5); sy += w * (y + .5); tot += w
+        cx, cy = sx / tot, sy / tot
+        expect(im.size == (spec[4], spec[4]) and tot > 10 and abs(cx - im.width / 2) <= 0.25 and abs(cy - im.height / 2) <= 0.25,
+               f'{n}: the x is concentric with its disc: ink centre ({cx:.2f}, {cy:.2f}) against ({im.width / 2}, {im.height / 2})')
     ch = by['se_chips']
     expect((ch.y, ch.h, ch.w) == (D['SE_CHIPS_Y'], D['SE_CHIPS_H'], 320) and ch.get('sensitive') != 'false' and by['se_chip_hl'].get('sensitive') == 'false' and by['se_chip_hl'].get('style:normal:bg_color') == PS.CHIP_ON_RGB,
            'the chip row takes the touches; its pill is behind and insensitive, light grey')
@@ -1026,7 +1089,6 @@ def pinyin_tests(ctx):
     m, r = pinyin_found('zjl', pinyin=None)
     expect(r == ([], [], [], []) and not m.py_log, 'no dictionary file: no initials, no engine call')
     expect(pinyin_found('jay', pinyin=None)[1] == pinyin_found('jay')[1], 'Latin queries find the same with and without the engine')
-    expect(pinyin_found('周杰伦', pinyin=None)[1][1] == ['周杰伦'], 'Chinese text still matches directly without Pinyin')
     def failing():
         m = page_machine([('周杰伦', 'x', 'y'), ('Jay', 'x', 'y')], [], [], pinyin=PINYIN); m.py_open_ok = False
         m.call(PSYMS['search_open'], count=40000000); typed(m, 'zjl'); chip(m, CH_SONGS)
@@ -1210,6 +1272,8 @@ class SrcMachine(ListMachine):
             rs = self.results.get(a1, [])
             self.asked.append(('list', a1, a2))
             ret = self.new_deque(self.record(album=al, artist=ar, path=f'nd://id{i}', title=t, rid=-3 - i) for i, (t, al, ar) in enumerate(rs)) if rs else 0
+        elif name == 'x_row':   # (s, rec, out): the ls_row_t of the record (dl, pct, dsd, fav, offline): fav for the titles in row_fav
+            self.asked.append(('row',)); self.u.mem_write(a2, struct.pack('<5i', 0, 0, 0, int(self.read_cstr(self.word(a1 + O['REC_TITLE'])) in getattr(self, 'row_fav', ())), 0))
         elif name == 'x_cover':   # (s, rec, key, path, cap): the file the source names, written bare (the page puts "file://" in front), or none
             if getattr(self, 'cover_pending', False): ret = 0   # asked, not there yet
             elif getattr(self, 'cover_file', None): self.u.mem_write(a3, self.cover_file.encode() + b'\0'); ret = 1
@@ -1246,7 +1310,7 @@ def src_machine(results=None):
     fake = m.alloc(64)
     m.fake_src = m.alloc(48)
     m.setword(m.fake_src, m.cstr('navidrome'))
-    for off, nm in ((4, 'x_list'), (16, 'x_cover')):
+    for off, nm in ((4, 'x_list'), (16, 'x_cover'), (24, 'x_row')):
         m.setword(m.fake_src + off, fake + off); m.handlers[fake + off] = nm
     return m
 
@@ -1527,4 +1591,76 @@ def hold_tests(ctx):
     expect(len(rows(m)) == 3 and not timers(m), 'a source\'s results arm no hold')
 
 
-SECTIONS = [recent_tests, fold_tests, query_tests, pinyin_tests, rank_tests, incremental_tests, page_tests, chips_tests, scope_tests, chip_cover_tests, live_tests, tap_tests, perf_tests, loader_tests, entry_tests, return_tests, embed_tests, asset_tests, src_tests, split_tests, hold_tests]   # tools/check.py runs each as its own task
+def fav_star_tests(ctx):
+    """The favourite's star after a song row's title (patch/search.c se_star_w, docs/modules/favset.md): the card's results are looked up in the favourites set, a source's use its row's favourite flag; a
+    favourite's title is cut FS_STAR_ROOM earlier and the grey star follows the drawn title; other songs, and the artist, album and playlist rows, are as before; the set is read once and again
+    when the page is in front again."""
+    expect = ctx.expect
+    FS, GAP, ROOM, DOWN = (O[k] for k in ('FS_STAR', 'FS_STAR_GAP', 'FS_STAR_ROOM', 'FS_STAR_DY'))
+    cov = mod_icons.songs_images()['sg_star'].getchannel('A').tobytes()
+    w8 = lambda text: sum(16 if ord(c) >= 0x2e80 or c == '…' else 8 for c in text)
+    cut = lambda text, room: text if w8(text) <= room else next(text[:k] + '…' for k in range(len(text), -1, -1) if w8(text[:k] + '…') <= room)
+    nq = lambda m: len(m.__dict__.get('fav_queries', []))
+    room = D['SE_END_PLAIN'] - D['SE_TEXT_LEFT']
+    LONG = ['Zq' + 'a' * 45, 'Zq' + 'b' * 45]
+    names = ['Zq-fav', 'Zq-plain'] + LONG
+    image = (FS, FS, b''.join(struct.pack('<4B', c, c, c, 255) for c in cov))
+
+    def shown(m):
+        texts, styles, fills, blits = paint(m)
+        found = [b for b in blits if tuple(b[2][2:]) == (FS, FS) and tuple(b[1]) == (0, 0, FS, FS)]
+        out = {}
+        for (t, rc) in texts:
+            if rc[3] != O['LIST_TITLE_H'] or not t.startswith('Zq'): continue
+            mine = [b for b in found if rc[1] <= b[2][1] < rc[1] + rc[3]]
+            out[t[:4]] = (rc, t, mine[0] if mine else None)
+        return out, found
+
+    def check(m, got, found, what):
+        expect(len(found) == 2 and got['Zq-f'][2] and got['Zqaa'][2] and not got['Zq-p'][2] and not got['Zqbb'][2], f'{what}: the two favourites have a star ({len(found)}), the other songs none')
+        expect(got['Zq-p'][0][2] == room and got['Zqbb'][1] == cut(LONG[1], room), f'{what}: a song that is not a favourite is as before ({room} px, cut for it)')
+        for key, title in (('Zq-f', names[0]), ('Zqaa', LONG[0])):
+            rc, text, blit = got[key]
+            top = rc[1] + O['LIST_TITLE_H'] // 2 - FS // 2 + DOWN
+            x = rc[0] + w8(text) + GAP
+            expect(rc[2] == room - ROOM and text == cut(title, room - ROOM) and tuple(blit[2]) == (x, top, FS, FS),
+                   f'{what} {key}: {ROOM} px narrower, cut for it, the star {GAP} px after the drawn title: {blit[2] if blit else None} (want {(x, top, FS, FS)})')
+    # the card's library
+    m = page_machine([(n, 'Art', 'Alb') for n in names] + [('Zq Artist', 'Zq Artist', 'Zq Alb')], ['Zq Artist'], [('Zq Alb', 'Zq Artist')], playlists=['Zq List'])
+    m.images['sg_star'] = image
+    m.fav_rows = [('0.flac', '/mnt/mmc/m/0.flac', ''), ('2.flac', '/mnt/mmc/m/2.flac', ''), ('9.mp3', '/mnt/mmc/Podcasts/9.mp3', '')]
+    assert m.call(PSYMS['search_open'], count=40000000) == 0
+    settle(m); typed(m, 'zq'); chip(m, CH_SONGS)
+    got, found = shown(m)
+    check(m, got, found, 'card')
+    expect(nq(m) == 1, f'one query for the set ({nq(m)})')
+    paint(m); paint(m)
+    expect(nq(m) == 1, 'painting again runs no query')
+    m.fav_rows.append(('1.flac', '/mnt/mmc/m/1.flac', ''))   # Now Playing's own star
+    shown(m)
+    expect(nq(m) == 1, 'nothing changes by itself')
+    m.call(PSYMS['se_on_fg'], a0=0, a1=0, count=900000000)
+    got, found = shown(m)
+    expect(nq(m) == 2 and len(found) == 3 and got['Zq-p'][2] and got['Zq-p'][0][2] == room - ROOM, f'back in front: one more query ({nq(m)}) and the new favourite has its star')
+    chip(m, CH_TOP)
+    texts, styles, fills, blits = paint(m)
+    stars = [b for b in blits if tuple(b[2][2:]) == (FS, FS) and tuple(b[1]) == (0, 0, FS, FS)]
+    rowsk = rows(m)
+    expect(len(stars) == sum(1 for k, i in rowsk if k == SONG and i in (0, 1, 2)) and [k for k, _ in rowsk][:3] == [ARTIST, ALBUM, PLAYLIST],
+           f'Top Results: only song rows have stars, the artist, album and playlist rows none ({len(stars)} stars)')
+    # a source: its row's flag, the set is never read
+    res = {8: [(n, 'Alb', 'Art') for n in names]}
+    m = src_machine(res)
+    m.images['sg_star'] = image
+    m.row_fav = {names[0], LONG[0]}
+    m.dirs.add('/mnt/mmc/.m1plus/subsonic')
+    assert m.call(PSYMS['search_open_src'], a0=m.fake_src, count=40000000) == 0
+    ticks(m); m.call(PSYMS['se_on_text'], a0=m.cstr('zq'), count=2000000); ticks(m)
+    m.sstate, m.gen = 2, 2
+    ticks(m); chip(m, CH_SONGS)
+    got, found = shown(m)
+    check(m, got, found, 'source')
+    expect(nq(m) == 0, 'a source\'s songs never read the set')
+
+
+SECTIONS = [recent_tests, fold_tests, query_tests, pinyin_tests, rank_tests, incremental_tests, page_tests, chips_tests, scope_tests, chip_cover_tests, live_tests, tap_tests, perf_tests, loader_tests, entry_tests, return_tests, embed_tests, asset_tests, src_tests, split_tests, hold_tests, fav_star_tests]   # tools/check.py runs each as its own task

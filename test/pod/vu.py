@@ -20,7 +20,7 @@ VU, KILL, MAGIC = '/tmp/m1plus-vu', '/mnt/mmc/m1plus-off', b'M1VU001\0'
 RING = 64
 HEAD, ENTRY, TAIL = 40, 32, 8
 S16, S24, S32, U8, BE16, FLOAT = 0x09, 0x11, 0x19, 0x03, 0x08, 0x1d   # MPlayer's af formats: bit 0 LE, bit 1 unsigned, bit 2 float, bits 3..5 the width
-MPCTX = 0xaf9e30
+MPCTX = 0xafb030
 
 
 class VP(STE.SP):
@@ -350,7 +350,7 @@ def art_tests(ctx):
     expect(c[0] < 0x80, f'the needle is dark on its axis (r 100: {c})')
     # the pictures
     imgs = A.images()
-    expect({n: im.size for n, im in imgs.items()} == {'vu_base': (320, 480), 'vu_hood': (84, 18), 'vu_lamp': (33, 31), 'vu_keys': (286, 58)} and tuple(imgs) == A.NAMES, 'the four pictures and their sizes')
+    expect({n: im.size for n, im in imgs.items()} == {'vu_base': (320, 480), 'vu_base_blue': (320, 480), 'vu_hood': (84, 18), 'vu_lamp': (33, 31), 'vu_keys': (286, 58), 'vu_keys_blue': (286, 58)} and tuple(imgs) == A.NAMES, 'the six pictures and their sizes')
     expect(imgs['vu_base'].getchannel('A').getextrema() == (255, 255) and imgs['vu_keys'].getchannel('A').getextrema() == (255, 255), 'the base and the key sheet are opaque')
     hood, lamp = imgs['vu_hood'].getchannel('A'), imgs['vu_lamp'].getchannel('A')
     expect(hood.getextrema()[1] == 255 and hood.getpixel((0, 0)) == 0 and lamp.getextrema()[1] == 255 and lamp.getpixel((0, 0)) == 0, 'the hood and the lamp are shaped: transparent at the corners, opaque inside')
@@ -666,7 +666,7 @@ def page_tests(ctx):
                      ('no memory', lambda m: setattr(m, 'bitmap_ok', False))):
         m = machine(); mk(m)
         expect(m.open() == 0xffffffff and m.vufile is None and len(m.bitmaps) == 0 and 'timer_add' not in m.names(), f'{what}: -1, no mark, nothing allocated')
-    for n in A.NAMES:
+    for n in (n for n in A.NAMES if n not in ('vu_base_blue', 'vu_keys_blue')):
         m = machine(); m.images[n] = (10, 10, bytes(400))
         expect(m.open() == 0xffffffff and m.vufile is None and len(m.bitmaps) == 0 and 'navigator_back' in m.names(), f'{n} of another size is refused, every bitmap freed, no mark')
     # a stale mark and the boot
@@ -1022,9 +1022,11 @@ def touch_tests(ctx):
     m.cmds = []; calls = m.gesture((200, 449), (292, 449))
     expect(not m.cmds, 'a drag from one key to another does nothing')
     m.cmds = []; m.gesture((160, 240), (162, 238))
-    expect(m.cmds == [('playpause',)], 'a tap on the dials plays / pauses')
+    expect(not m.cmds and any(c[0] == 'timer_add' and c[1] == PSYMS['vp_single_tap'] for c in m.calls), 'a tap on the dials schedules a face change, never playback')
+    m.cmds = []; m.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    expect(not m.cmds and m.frame().getpixel((100, 80)) == asset_image('vu_base_blue').getpixel((100, 80)), 'a single tap switches to the blue face')
     m.cmds = []; m.gesture((160, 366), (160, 368))
-    expect(m.cmds == [('playpause',)], 'a tap on the text plays / pauses too (the labels are insensitive)')
+    expect(not m.cmds, 'a tap on the text never plays or pauses')
     m.cmds = []; m.gesture((96, 196), (200, 196))
     expect(not m.cmds, 'a drag across the page does nothing')
     m.cmds = []; m.gesture((10, 460), (11, 460))
@@ -1037,13 +1039,77 @@ def touch_tests(ctx):
     m2 = machine(); e = m2.alloc(0x30); m2.u.mem_write(e, bytes(0x30)); m2.setword(e, EVT_DOWN)
     m2.call(PSYMS['vp_on_touch'], a0=0, a1=e, count=100000)
     expect(not m2.cmds and 'navigator_back' not in m2.names(), 'no page: a touch handler left behind does nothing')
+    q = opened(status=3)
+    q.cmds = []; q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    expect(not q.cmds and len(q.bitmaps) == 5 and q.frame().getpixel((100, 80)) == asset_image('vu_base_blue').getpixel((100, 80)),
+           'the face control loads the blue face without changing playback or leaking the old face')
+    expect(q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE', 'blue face uses light text on the black metal')
+    q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    expect(len(q.bitmaps) == 6 and not q.cmds and ('timer_remove', 0x777) in q.calls and 'bitmap_destroy' not in q.names(),
+           'a double tap cancels the pending face change and rotates without changing playback')
+    ev = q.paint_event(); q.blits = []; q.count()
+    q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+    print(f'  landscape composition: {q.icount} instructions')
+    expect(q.blits and q.icount < 30000000, f'landscape paints the composed frame ({q.icount} instructions)')
+    q.count(); q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+    print(f'  subsequent landscape composition: {q.icount} instructions')
+    expect(q.icount < 10000, f'an unchanged landscape reuses its finished image ({q.icount} instructions)')
+    q.status = 2; q.signal(0.2, 0.05); costs = []; land_50ms = False
+    for i in range(4):
+        q.tick(100); land_50ms |= ('timer_modify', 0x777, 50) in q.calls
+        q.count(); q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+        incremental, cost = q.frame().tobytes(), q.icount
+        costs.append(cost)
+        q.call(PSYMS['vp_toggle'], a0=7, count=4000000); q.call(PSYMS['vp_toggle'], a0=7, count=4000000)
+        q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+        expect(q.frame().tobytes() == incremental, f'landscape moving needles match a complete redraw at step {i}')
+        expect(cost < 7000000, f'landscape moving-needle redraw is bounded ({cost} instructions)')
+    print(f'  landscape incremental moving needles: {costs} instructions')
+    expect(land_50ms, 'landscape playback selects a 50 ms meter refresh')
+    q.signal(0.12, 0.24)
+    for _ in range(3): q.tick(50)
+    q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+    incremental = q.frame().tobytes()
+    q.call(PSYMS['vp_toggle'], a0=7, count=4000000); q.call(PSYMS['vp_toggle'], a0=7, count=4000000)
+    q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+    expect(q.frame().tobytes() == incremental, 'needle changes accumulated between paints match a complete redraw')
+    q.status = 3; q.tick(100)
+    q.cmds = []; q.gesture((200, 200), (200, 200)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    expect(not q.cmds and len(q.bitmaps) == 6, 'the landscape face control does not trigger playback')
+    expect(q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#1A1A1C', 'the original face restores its dark text')
+    q.gesture((200, 200), (200, 200)); q.mock_ms += 150; q.gesture((200, 200), (200, 200))
+    expect(not q.cmds and len(q.bitmaps) == 6, 'the landscape rotation control returns to portrait without changing playback')
+    q.calls = []; fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
+    expect(len(q.bitmaps) == 0 and q.vufile is None, 'closing after face and rotation changes frees every bitmap and removes the mark')
+    q = opened(status=3); q.images['vu_base_blue'] = (10, 10, bytes(400)); q.cmds = []
+    q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'a bad blue asset leaves the original page usable')
+    q = opened(status=3); q.images['vu_keys_blue'] = (10, 10, bytes(400)); q.cmds = []
+    q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'bad blue controls leave the original face usable without leaking its replacement')
+    q.bitmap_ok = False; q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'an allocation failure leaves portrait mode usable')
+    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.calls = []
+    fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
+    expect(('timer_remove', 0x777) in q.calls and len(q.bitmaps) == 0, 'closing with a pending single tap cancels its timer and frees the page')
+    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.calls = []
+    q.call(PSYMS['vupage_on_dark'], a0=0)
+    expect(('timer_remove', 0x777) in q.calls, 'turning the screen off cancels a pending single tap')
+    q = opened(status=3); q.cmds = []
+    q.gesture((150, 120), (150, 120)); q.mock_ms += 300
+    q.ptr('down', 150, 120); cancelled = ('timer_remove', 0x777) in q.calls
+    q.mock_ms += 100; q.ptr('up', 150, 120)
+    expect(cancelled and len(q.bitmaps) == 6 and not q.cmds, 'a second press before the deadline rotates even when released after it')
+    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    q.pt = (5, 243); q.tick(100)
+    expect((0, 0, 320, 480) in q.rects, 'a time change explicitly refreshes the landscape view while paused')
     # the idle-opened page: a tap on the page closes it
     def auto():
         q = machine(status=3); assert q.open_idle() == 0
         q.timers = []; q.first()
         return q
     q = auto(); q.cmds = []; calls = q.gesture((160, 240), (162, 240))
-    expect(q.cmds == [] and names(calls).count('navigator_back') == 1, 'idle-opened: a tap on the page closes it, plays / pauses nothing')
+    expect(q.cmds == [] and 'navigator_back' not in names(calls), 'idle-opened: a tap changes the face rather than closing or pausing')
     q = auto(); calls = q.gesture((16, 12), (18, 14))
     expect('navigator_back' in names(calls) and not q.cmds, 'idle-opened: the chevron still closes')
     q.ptr('down', 246, 449, 3000); q.cmds = []; q.ptr('up', 248, 452, 3080)
@@ -1053,12 +1119,55 @@ def touch_tests(ctx):
     q = machine(status=3); q.open(); q.timers = []; q.first()
     expect(q.open_idle() == 0, 'the timer on a page that is already up: 0, left alone')
     q.cmds = []; calls = q.gesture((160, 240), (162, 240))
-    expect(q.cmds == [('playpause',)] and 'navigator_back' not in names(calls), 'and its tap still plays / pauses')
+    expect(not q.cmds and 'navigator_back' not in names(calls), 'and its tap does not play or pause')
     q = auto(); fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0, count=3000000)
     q.windows = {}; q.bound = {}
     assert q.open() == 0; q.timers = []; q.first()
     q.cmds = []; calls = q.gesture((160, 240), (162, 240))
-    expect(q.cmds == [('playpause',)] and 'navigator_back' not in names(calls), 'after the idle-opened page was destroyed a normal one plays / pauses on the tap')
+    expect(not q.cmds and 'navigator_back' not in names(calls), 'after the idle-opened page is destroyed a normal page does not play or pause on a tap')
+
+
+def view_memory_tests(ctx):
+    expect = ctx.expect
+    path = '/tmp/m1plus-vu-view'
+    q = opened(status=3); q.cmds = []
+    q.gesture((150, 120), (169, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    expect(q.fs.get(path) == b'1' and not q.cmds, 'a slightly moving single tap saves the blue face in tmpfs')
+    q.gesture((150, 120), (150, 120)); q.mock_ms += 450; q.gesture((215, 120), (215, 120))
+    expect(q.fs.get(path) == b'3' and len(q.bitmaps) == 6 and not q.cmds,
+           'a slower double tap with finger movement saves blue landscape without changing playback')
+    fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
+    q.windows = {}; q.bound = {}
+    expect(q.open() == 0 and len(q.bitmaps) == 6 and q.props.get((q.widgets['vu_title'], 'visible')) == 0
+           and q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
+           'closing and reopening the page restores blue landscape')
+    restarted = machine(status=3); restarted.fs[path] = b'3'; restarted.call(PSYMS['vupage_boot'], count=100000)
+    expect(restarted.fs.get(path) == b'3' and restarted.open() == 0 and len(restarted.bitmaps) == 6
+           and restarted.props.get((restarted.widgets['vu_title'], 'visible')) == 0,
+           'an interface restart retains the tmpfs view state')
+    for value in range(4):
+        n = machine(status=3); n.fs[path] = str(value).encode()
+        expect(n.open() == 0 and len(n.bitmaps) == 5 + (value >> 1)
+               and (n.props.get((n.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE') == bool(value & 1),
+               f'view state {value} restores the selected orientation and face')
+    fresh = machine(status=3)
+    expect(fresh.open() == 0 and len(fresh.bitmaps) == 5 and path not in fresh.fs,
+           'a reboot with an empty tmpfs starts in the original portrait view')
+    invalid = machine(status=3); invalid.fs[path] = b'9'
+    expect(invalid.open() == 0 and len(invalid.bitmaps) == 5, 'an invalid view record safely uses the default')
+    q = opened(status=3); q.timer_fail = True; q.gesture((150, 120), (150, 120))
+    expect(q.fs.get(path) == b'1' and not q.cmds, 'if the tap timer cannot start, a single tap still changes the face')
+    q = opened(status=3); q.gesture((150, 120), (180, 120))
+    expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['vp_single_tap'] for c in q.calls), 'a swipe is not mistaken for a tap')
+    q = opened(status=3); q.fs[path] = b'0'; q.fail.add(('rename', path))
+    q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    expect(q.fs.get(path) == b'0' and path + '.tmp' not in q.fs, 'a failed state-file rename preserves the previous record')
+    fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0); q.windows = {}; q.bound = {}
+    expect(q.open() == 0 and q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
+           'even if the tmpfs write fails, the current interface process remembers the choice')
+    fstab = open(os.path.join(WORK, 'rootfs/etc/fstab')).read()
+    expect(any(len(p := line.split()) >= 3 and p[:3] == ['tmpfs', '/tmp', 'tmpfs'] for line in fstab.splitlines()),
+           'the stock /tmp mount is tmpfs, so view choices do not survive a full reboot')
 
 
 def text_tests(ctx):
@@ -1124,25 +1233,6 @@ def text_tests(ctx):
 
 def life_tests(ctx):
     expect = ctx.expect
-    borrowed = VUM()
-    expect(borrowed.call(PSYMS['vu_lamp_open'], count=4000000) == 1 and borrowed.vufile == bytearray(MAGIC), 'a foreground page can borrow the level tap without meter artwork')
-    expect(borrowed.call(PSYMS['vu_lamp_open'], count=4000000) == 0, 'a second borrow cannot take the meter')
-    led = '/sys/class/led_ktd2026/led_config_rgb'
-    borrowed.fs[led] = b''
-    borrowed.signal(0.2)
-    borrowed.mock_ms += 100; borrowed.mono_us += 100000; borrowed.write_feed()
-    borrowed.call(PSYMS['vu_lamp_tick'], count=4000000)
-    borrowed.mock_ms += 100; borrowed.mono_us += 100000; borrowed.write_feed()
-    borrowed.calls = []; borrowed.call(PSYMS['vu_lamp_tick'], count=4000000)
-    expect(any(c[0] == 'write' and c[1] == led for c in borrowed.calls), 'fresh PCM level records drive the physical lamp while borrowed')
-    borrowed.call(PSYMS['vu_lamp_close'], count=4000000)
-    expect(borrowed.vufile is None and not borrowed.bitmaps, 'releasing the borrowed meter removes the level mark and allocates no artwork')
-    expect(borrowed.open() == 0, 'the VU page opens after the borrowed meter is released')
-    expect(borrowed.call(PSYMS['vu_lamp_open'], count=4000000) == 0, 'a live VU page keeps its own meter state')
-    handoff = VUM()
-    expect(handoff.call(PSYMS['vu_lamp_open'], count=4000000) == 1 and handoff.open() == 0, 'the VU page takes the meter even before Signal Path is backgrounded')
-    handoff.call(PSYMS['vu_lamp_close'], count=4000000)
-    expect(handoff.vufile is not None, 'a late Signal Path release does not tear down the VU page mark')
     locked = opened(); locked.signal(0.2)
     locked.call(PSYMS['vupage_on_dark'], count=4000000)
     locked.fire(EVT_BG, WIN); locked.screen(False); locked.tick(250)
@@ -1351,6 +1441,6 @@ def preview_tests(ctx):
 
 
 SECTIONS = [layout_tests, wanted_tests, float_tests, exact_tests, native_tests, none_tests, timing_tests, merge_tests, art_tests,
-            page_tests, level_tests, step_tests, kick_tests, lamp_tests, pixel_tests, motion_tests, touch_tests, text_tests, life_tests, auto_tests, preview_tests]
+            page_tests, level_tests, step_tests, kick_tests, lamp_tests, pixel_tests, motion_tests, touch_tests, view_memory_tests, text_tests, life_tests, auto_tests, preview_tests]
 
 

@@ -7,8 +7,8 @@ Stock rebuilt with fwtool leaves ~12 KB headroom. This step frees room without c
            /release/bin/demo, as q2-pod does for the Q2. .pdr has address 0, no SHF_ALLOC flag and
            lies outside every program header, so the loader never maps it; it is there for
            debuggers (gdb). File size, headers and every other byte stay identical.
-  remove   delete unused tools and old libraries, plus the optional Pinyin dictionary in this
-           English-input build. Keyboard and search fall back when the dictionary is absent.
+  remove   delete files nothing on the rootfs references (debug tools, orphaned old library
+           versions whose soname symlinks point at the newer copy). Evidence: docs/firmware.md.
   theme1   delete the whole stock `release/assets/theme1` tree (2.3 MB). Stock System > Theme is
            gone and demo reads a stored THEME=1 as 0 (tools/themeoff.py, docs/modules/theme.md);
            the tree is unreachable only together with that clamp.
@@ -25,10 +25,9 @@ ET_EXEC, ET_DYN, EM_MIPS = 2, 3, 8
 SHT_PROGBITS, SHT_REL, SHT_RELA, SHT_NOBITS, SHF_ALLOC = 1, 9, 4, 8, 0x2
 
 DEMO = 'release/bin/demo'
-DEMO_SHA = '29e23119bc2a0f153f3ea0ba942a39754d1aab0879c1040fae2269df8bd9b3f1'
+DEMO_SHA = 'e6d2f957a9b7c9812aae8c9e81c477de9907954a995f7a545d9740f639974bd1'
 
-# path -> stock sha256. The Pinyin dictionary is intentionally omitted in this English-input build;
-# the keyboard and search handle its absence. The other files are unreferenced.
+# path -> stock sha256. Unreferenced by name, symlink or DT_NEEDED anywhere on the rootfs.
 REMOVE = {
     'release/assets/default/raw/data/gpinyin.dat': '973da70b1464a3e4c350283d5866b762f926d30b58d6f39ca1248bb27574d460',
     'usr/bin/strace':                     '3eaf7d7ed2ad7116f3a393865deab98525e622d6c9aa26e9e818417c32765d71',
@@ -86,7 +85,7 @@ def zero_pdr(rootfs):
     """Zero .pdr in demo (pinned by SHA-256 first); returns the number of bytes."""
     p = os.path.join(rootfs, DEMO)
     d = bytearray(open(p, 'rb').read())
-    assert sha256(d) == DEMO_SHA, f'{DEMO} is not the stock V2.1 binary'
+    assert sha256(d) == DEMO_SHA, f'{DEMO} is not the stock V2.3 binary'
     r = find_pdr(d)
     assert r, f'{DEMO} has no .pdr to zero'
     off, size = r

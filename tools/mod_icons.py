@@ -14,7 +14,8 @@ file mode):
   status bar           play/pause, volume 0-4, Wi-Fi 0-4 (unlit bands grey), Bluetooth, digital out, the codec
                        tags (SBC, AAC, aptX, aptX HD, LDAC as bold text) and our camera, sync, moon and LO pill:
                        one 12 px filled set drawn by tools/status_art.py, each at its stock canvas size
-  list placeholders    6 folder/playlist/artist/genre/composer/album discs, albumcover s/m/info tiles
+  list placeholders    6 folder/playlist/artist/genre/composer/album discs
+  no-cover placeholder albumcover s/m/info, p_default, defaultcover, scover_default: one gradient tile with a note
   round 2 (docs/modules/icons.md "Audit"): navbar actions, chevrons, selection marks, dialog actions as plain white
                        glyphs at the stock size (pressed #777777); Folders file/SD/USB rows, Playlists page
                        and CD-ripper discs; equaliser preset art recoloured white; speed badges, the Play all
@@ -97,9 +98,15 @@ WIFI_LEVELS = [None, 'wifi-zero', 'wifi-low', 'wifi-high', 'wifi']     # index =
 LISTS = [('icon_folder', 'folder', 'folder'), ('icon_playlist', 'playlist', 'list-music'),
          ('icon_artist', 'artist', 'mic-vocal'), ('icon_genre', 'genre', 'guitar'),
          ('icon_composer', 'composer', 'feather'), ('icon_cdalbum', 'album', 'disc-3')]
-COVERS = ['albumcover_s', 'albumcover_m', 'albumcover_info']   # the "no cover" placeholder, 60/90/100 px
-COVER_GLYPH, COVER_FRAC = 'disc-3', 0.52      # the glyph's px as a fraction of the tile
-ARTIST_ART, ARTIST_ART_PX = ('pod_ic_ar_art', 'mic-vocal'), 96   # the artist photo placeholder's glyph (patch/artistphoto.c ap_placeholder): the no-cover tile's #8C8C8C stroke 2 glyph on transparent; the payload draws it at 0.52 of the circle on #333333
+# The "no cover" placeholder (docs/modules/icons.md "No-cover placeholder"): one picture at every size, a dark top-to-bottom gradient with our filled note
+# (assets/icons/custom/music-note.svg) centred by its ink. p_default (254) is the one the payload decodes (patch/grid.h GRID_PLACEHOLDER, Cover Flow, the bars);
+# defaultcover (66) and scover_default (90) are stock's (the lock screen's fallback); albumcover_* the stock list rows (60/90/100).
+COVERS = ['albumcover_s', 'albumcover_m', 'albumcover_info', 'p_default', 'defaultcover', 'scover_default']
+NOCOVER_GLYPH, NOCOVER_FRAC = '+music-note:filled', 0.40     # the glyph's 24-grid canvas as a fraction of the tile
+NOCOVER_TOP, NOCOVER_BOT, NOCOVER_INK = (0x3A, 0x3A, 0x3C), (0x26, 0x26, 0x28), (0x6C, 0x6C, 0x70)
+FOLDER_COVER = 'p_folder'   # the no-cover tile of a pinned folder (patch/pins.c): p_default's gradient with Lucide's folder in the note's place (NOCOVER_*), 254 px like p_default
+COVER_FRAC = 0.52      # the artist photo placeholder's glyph as a fraction of its circle (ARTIST_ART)
+ARTIST_ART, ARTIST_ART_PX = ('pod_ic_ar_art', 'mic-vocal'), 96   # the artist photo placeholder's glyph (patch/artistphoto.c ap_placeholder): a #8C8C8C stroke 2 glyph on transparent; the payload draws it at COVER_FRAC of the circle on #333333
 # The album page (patch/albumpage.c): the cover tint (ah_tint: a window sized black gradient, patch/offsets.inc AH_TINT_*; the cover's corners are
 # cut by the payload, no masks); Shuffle's 40 px disc
 # with its glyph (pressed one lighter) and the Play pill's play glyph (dark, 16 px, no padding); the pill itself is an image too (180 x 40,
@@ -145,8 +152,8 @@ CARD_GLYPHS = {'Wi-Fi': 'wifi', 'Bluetooth': 'bluetooth', 'Home Screen': 'house'
                'Control Center': 'layout-grid', 'Control Labels': 'a-large-small', 'Lock Screen': 'lock', 'Wallpaper': 'image', 'Enable': 'lock', 'Show Time': 'clock', 'Player Style': 'square-play', 'Custom Wallpaper': 'info',
                'Keyboards': '+keyboard', 'About': 'info', 'All System Settings': 'settings', 'Developer': 'code', 'Main Menu': 'list-checks', 'Extras': 'ellipsis',
                'Recent Albums': 'history', 'Daily Mix': 'shuffle', 'Regenerate Daily Mix': 'refresh-cw', 'Update Library': 'refresh-cw',
-               'Landscape': 'rotate-cw-square', 'Volume Buttons': 'volume-2', 'Start At': 'list-start', 'Slider': 'move-horizontal', 'Rebuild Covers': 'image-up', 'Rebuild Artist Photos': 'mic-vocal', 'Idle Display': 'timer', 'Lyrics Text Size': 'a-large-small', 'Track Position': 'list-music', 'Shrink on Pause': 'fullscreen','Swap Prev / Next': 'skip-forward', 'Tap for Volume': 'volume-2', 'Theme': '+cassette-tape', 'Record': '+turntable', 'Base': 'palette', 'Boot to M1+ Music': 'power', 'Open Shanling Home': '@shanling', 'Equalizer': 'sliders-vertical',
-               'Screenshot': 'camera', 'Clear Cover Cache': 'trash', 'Clear Track Durations': 'trash', 'Delete Unsupported Files': 'trash', 'Reset All Settings': 'rotate-ccw', 'Cache': 'hard-drive','Settings Files': 'file-cog', 'Card Script': 'memory-stick', 'Download from AutoEq': 'download', 'Podcast Discover': 'compass', 'Podcasts': 'podcast', 'Scrobbling': 'list-music', 'ListenBrainz': '+musicbrainz:filled', 'Upload Scrobbles': 'upload', 'Last.fm': '+lastdotfm:filled', 'Auto Upload': 'clock', 'English': 'languages', 'French (AZERTY)': 'languages', 'Chinese (Pinyin)': 'languages', 'Battery Percentage': 'battery-charging', 'Battery': 'battery-full', 'Charge Limit': 'battery-medium', 'Battery History': 'history',
+               'Landscape': 'rotate-cw-square', 'Volume Buttons': 'volume-2', 'Start At': 'list-start', 'Slider': 'move-horizontal', 'Rebuild Covers': 'image-up', 'Rebuild Artist Photos': 'mic-vocal', 'Display Mode': 'smartphone', 'Idle Display': 'timer', 'Lyrics Text Size': 'a-large-small', 'Center Info': 'info', 'Cover Shrink': 'fullscreen', 'Keep Screen On': 'sun', 'Swap Prev / Next': 'skip-forward', 'Hold to Seek': 'move-horizontal', 'Tap for Volume': 'volume-2', 'Theme': '+cassette-tape', 'Record': '+turntable', 'Base': 'palette', 'Boot to M1+ Music': 'power', 'Open Shanling Home': '@shanling', 'Equalizer': 'sliders-vertical',
+               'Screenshot': 'camera', 'Clear Cover Cache': 'trash', 'Clear Track Durations': 'trash', 'Delete Unsupported Files': 'trash', 'Reset All Settings': 'rotate-ccw', 'Cache': 'hard-drive','Settings Files': 'file-cog', 'Card Script': 'memory-stick', 'Download from AutoEq': 'download', 'Podcast Discover': 'compass', 'Podcasts': 'podcast', 'Scrobbling': 'list-music', 'ListenBrainz': '+musicbrainz:filled', 'Upload Scrobbles': 'upload', 'Last.fm': '+lastdotfm:filled', 'Auto Upload': 'clock', 'English': 'languages', 'French (AZERTY)': 'languages', 'Chinese (Pinyin)': 'languages', 'Battery Percentage': 'battery-charging', 'Battery': 'battery-full', 'Charge Limit': 'battery-medium', 'Battery History': 'history', 'Listening Stats': 'history',
                'Split Artists': 'mic-vocal', 'Split Genres': 'guitar', 'Index Rail': 'list', 'Section Headers': 'list-start', 'Continue Playing': 'skip-forward', 'Screen Rotation': 'rotate-ccw-square', 'Car Mode': 'car'}
 CARD_GLYPHS.update({'Network Services': 'network', 'AirPlay': 'airplay', 'DLNA': '+dlna:filled', 'Wi-Fi Transfer': 'folder-sync'})   # Settings > Network Services (docs/modules/wifi-transfer.md)
 CARD_GLYPHS['Language'] = 'languages'   # Settings > General > Language (the glyph of the Keyboards page's rows too)
@@ -170,7 +177,7 @@ CARD_TALL = 60   # the Presets page's rows (tools/pod_settings.py LIB_ROW_H): th
 CARD_TALL_IMAGES = [f'pod_cdl_{p}{d}' for p in CARD_PIECES for d in ('', '_down')]
 # The Accent picker's swatches (docs/modules/accent.md): a round disc of accent i (tools/palette.py ACCENTS' order; Neutral is today's #EEEEEC fill) where a row's glyph goes, SWATCH_PX in the glyph's canvas.
 SWATCH_PX = 20
-SWATCHES = [f'pod_sw{i}' for i in range(7)]
+SWATCHES = [f'pod_sw{i}' for i in range(14)]
 CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + SWATCHES + ['pod_sl_thumb', 'pod_xf_dots']
 # Find Cover & Lyrics' empty and failed states (docs/modules/onlineart.md): a muted grey glyph, ES_PX px, stroke 2, over the state's title (tools/pod_ui.py oa_es_icon; patch/onlineart.c names them)
 ES_ICONS = {'pod_es_timer': 'timer', 'pod_es_music': 'music', 'pod_es_image': 'image', 'pod_es_wifi': 'wifi-off', 'pod_es_calendar': 'calendar', 'pod_es_lock': 'lock', 'pod_es_plug': 'plug',
@@ -213,14 +220,17 @@ BT_VOL_PX, BT_VOL_GLYPH, BT_VOL_FILL, BT_VOL_DOWN = (38, 34), 16, (0x3A, 0x3A, 0
 # of the Mono Audio glyph (pod_ci_volume, 24 px canvas) that is shown over the fill: the white one is shown over the track.
 VOLBAR_W, VOLBAR_H, VOLBAR_TRACK = 276, 52, (0x3A, 0x3A, 0x3C)
 VOLBAR_IMAGES = ['pod_vol_track', 'pod_vol_fill', 'pod_vol_ink']
+# The volume keys' HUD (patch/volume.c vh_paint, docs/modules/volume.md "Key HUD"): the same capsule VOLHUD_W x VOLHUD_H (track and fill; the glyphs are the page's, the number is a label).
+VOLHUD_W, VOLHUD_H = 304, 42
+VOLHUD_IMAGES = ['pod_volhud_track', 'pod_volhud_fill']
 
 
-def vol_capsule(rgb, ss=8):
-    """VOLBAR_W x VOLBAR_H: a capsule of rgb filling the canvas, antialiased (8 x 8 samples per pixel), transparent outside."""
+def vol_capsule(rgb, w=VOLBAR_W, h=VOLBAR_H, ss=8):
+    """A w x h capsule of rgb filling the canvas (the Volume page's bar by default), antialiased (8 x 8 samples per pixel), transparent outside."""
     from PIL import Image, ImageDraw
-    big = Image.new('L', (VOLBAR_W * ss, VOLBAR_H * ss), 0)
-    ImageDraw.Draw(big).rounded_rectangle((0, 0, VOLBAR_W * ss - 1, VOLBAR_H * ss - 1), VOLBAR_H * ss // 2, fill=255)
-    im = Image.new('RGBA', (VOLBAR_W, VOLBAR_H), tuple(rgb) + (0,)); im.putalpha(big.resize((VOLBAR_W, VOLBAR_H), Image.LANCZOS)); return im
+    big = Image.new('L', (w * ss, h * ss), 0)
+    ImageDraw.Draw(big).rounded_rectangle((0, 0, w * ss - 1, h * ss - 1), h * ss // 2, fill=255)
+    im = Image.new('RGBA', (w, h), tuple(rgb) + (0,)); im.putalpha(big.resize((w, h), Image.LANCZOS)); return im
 
 
 def vol_ink():
@@ -257,7 +267,7 @@ def cover_ring(ss=8):
 
 
 BT_VOL_IMAGES = ['pod_ic_btvol_dn','pod_ic_btvol_dn_down', 'pod_ic_btvol_up', 'pod_ic_btvol_up_down']
-DAILY = DAILY + CARD_IMAGES + WIFI_IMAGES + BT_VOL_IMAGES + VOLBAR_IMAGES + COVER_IMAGES + ['drop_grabber', 'drop_dot_on', 'drop_dot_off', 'drop_sleep', 'drop_sleepopen', 'drop_settings', 'drop_equalizer', 'drop_power', 'drop_airplay', 'drop_airplayopen', 'drop_dlna', 'drop_dlnaopen', 'drop_transfer', 'drop_shot', 'pod_ic_tape', 'pod_ic_vinyl', 'pod_ic_vu', 'pod_ic_art', 'pod_ic_mode', 'pod_ic_lyrics'] + sorted(ES_ICONS) + sorted(HERO_ICONS)   # (pod_ic_sleep is not here: the Sleep Timer row is also a row of the Control Center page, so apply_pod_rows adds it; pod_ic_tape, pod_ic_vinyl, pod_ic_vu: Now Playing's More sheet's Cassette Mode, Vinyl Mode and VU Meter Mode rows, tools/mod_lists.py: no row page uses them)
+DAILY = DAILY + CARD_IMAGES + WIFI_IMAGES + BT_VOL_IMAGES + VOLBAR_IMAGES + VOLHUD_IMAGES + COVER_IMAGES + ['drop_grabber', 'drop_dot_on', 'drop_dot_off', 'drop_sleep', 'drop_sleepopen', 'drop_settings', 'drop_equalizer', 'drop_power', 'drop_airplay', 'drop_airplayopen', 'drop_dlna', 'drop_dlnaopen', 'drop_transfer', 'drop_shot', 'pod_ic_tape', 'pod_ic_vinyl', 'pod_ic_vu', 'pod_ic_art', 'pod_ic_mode', 'pod_ic_lyrics'] + sorted(ES_ICONS) + sorted(HERO_ICONS)   # (pod_ic_sleep is not here: the Sleep Timer row is also a row of the Control Center page, so apply_pod_rows adds it; pod_ic_tape, pod_ic_vinyl, pod_ic_vu: Now Playing's More sheet's Cassette Mode, Vinyl Mode and VU Meter Mode rows, tools/mod_lists.py: no row page uses them)
 # M1+ Music menu and Shuffle page rows: label -> (added image, glyph). A bare white glyph (BARE_PX canvas) left of the title.
 # '@shanling' = the brand mark cut out of a stock image (shanling_mark below), not a glyph.
 POD_ROWS = {'Now Playing': ('pod_ic_nowplaying', 'audio-lines'), 'Cover Flow': ('pod_ic_coverflow', '+coverflow'),   # audio-lines: the wave of the navbar's Now Playing button
@@ -437,7 +447,8 @@ NP = {'np_play': ('pil:play', 44, 0, 'fg', 'np_play_down'), 'np_pause': ('pil:pa
       'np_cycle1': ('repeat-1', 30, 18, 'mid', None), 'np_order': ('repeat-off', 30, 18, 'off', None),
       'np_fav': ('star:filled', 44, 18, 'fg', None, 32), 'np_unfav': ('star', 44, 18, 'fg', 'np_unfav_down', 32),
       'np_save': ('bookmark:filled', 44, 18, 'fg', None, 32), 'np_unsave': ('bookmark', 44, 18, 'fg', 'np_unsave_down', 32),   # an episode's favourite button (docs/modules/podcasts.md "Saved")
-      'np_more': ('ellipsis', 44, 18, 'fg', 'np_more_down', 32), 'np_playqueue': ('list-music', 30, 17, 'mid', 'np_playqueue_down')}
+      'np_more': ('ellipsis', 44, 18, 'fg', 'np_more_down', 32), 'np_playqueue': ('list-music', 30, 17, 'mid', 'np_playqueue_down'),
+      'np_lyrfull': ('maximize-2', 44, 14, 'fg', 'np_lyrfull_down', 32)}   # the lyrics page's full-screen button (patch/lyrics.c): More's look; 14 px so its weight matches the dots
 # np_playqueue 17: list-music is wide and short, so an 18 px box scales it to 22 px against the mode glyphs' 18 (20 % larger); 17 renders it at 19 px, the shuffle / repeat ink
 NP_FG, NP_DIM = (0xEE, 0xEE, 0xEC), (0x8C,) * 3        # q2-pod's off-white and its muted pressed grey
 NP_MID, NP_OFF = (0xC8,) * 3, (0x6E,) * 3               # the mode and queue glyphs (brighter than the secondary grey #AAAAAA); repeat-off, dimmer
@@ -456,7 +467,7 @@ def is_badge(g): return g.startswith('badge:')
 def used_glyphs():
     """(Lucide names, Tabler names) of every glyph the tables use; custom ones excluded."""
     gl = [e[2] for e in HOME + SETTINGS + LISTS] + list(PULLDOWN.values()) + \
-        [g for g in WIFI_LEVELS if g] + [COVER_GLYPH, POD_HOME_GLYPH, SYNC_DM_GLYPH] + list(NAV_VIEW.values()) + list(ND_ICONS.values()) + [g for _, g in PL_MENU_ICONS] + [g for _, g in RM_MENU_ICONS] + [RM_FAV_ON[1], RM_REMOVE[1]] + [g for _, g in RM_PIN_ICONS] + [RM_DOTS[1]] + list(ES_ICONS.values()) + list(HERO_ICONS.values()) + [v[1] for v in POD_ROWS.values() if v[1] != SHANLING] + list(FOLDER_ROWS.values()) + list(RADIO_ROWS.values()) + [RADIO_ART[1]] + [g for g in CARD_GLYPHS.values() if g != SHANLING] + \
+        [g for g in WIFI_LEVELS if g] + [POD_HOME_GLYPH, SYNC_DM_GLYPH] + list(NAV_VIEW.values()) + list(ND_ICONS.values()) + [g for _, g in PL_MENU_ICONS] + [g for _, g in RM_MENU_ICONS] + [RM_FAV_ON[1], RM_REMOVE[1]] + [g for _, g in RM_PIN_ICONS] + [RM_DOTS[1]] + list(ES_ICONS.values()) + list(HERO_ICONS.values()) + [v[1] for v in POD_ROWS.values() if v[1] != SHANLING] + list(FOLDER_ROWS.values()) + list(RADIO_ROWS.values()) + [RADIO_ART[1]] + [g for g in CARD_GLYPHS.values() if g != SHANLING] + \
         [g for _, g, _ in GLYPHS] + [v[0] for v in SONGS_IMAGES.values()] + [v[0] for v in KEYBOARD_IMAGES.values()] + [KB_CLEAR[1], DP_ADD_GLYPH] + list(PC_GLYPHS) + [g for _, g in DISCS] + [v[0] for v in NP.values() if not v[0].startswith('pil:')] + ['lock:filled'] + R3_GLYPHS
     names = {gname(g) for g in gl if g and not is_custom(g) and not is_badge(g)}
     return sorted(n for n in names if not n.startswith('T:')), sorted(n[2:] for n in names if n.startswith('T:'))
@@ -561,6 +572,15 @@ def glyph(g, px, ctx, rgb=WHITE):
     elif ctx == 'bare': im = render(n, px, 'outline', BARE_SW * 24 / px)
     else: im = render(n, px, 'outline', 2)
     return tint(im, rgb) if rgb != WHITE else im
+
+def nocover(w, gl=None):
+    """The no-cover tile, w x w opaque: NOCOVER_TOP to NOCOVER_BOT down the rows, the note (or glyph `gl`) in NOCOVER_INK, its ink centred."""
+    from PIL import Image
+    t = Image.linear_gradient('L').resize((w, w), Image.BILINEAR)
+    t = Image.merge('RGB', [t.point(lambda v, a=a, b=b: round(a + (b - a) * v / 255)) for a, b in zip(NOCOVER_TOP, NOCOVER_BOT)]).convert('RGBA')
+    g = ink_crop(glyph(gl or NOCOVER_GLYPH, round(w * NOCOVER_FRAC), 'cover', NOCOVER_INK))
+    t.alpha_composite(g, ((w - g.width) // 2, (w - g.height) // 2))
+    return t
 
 def ink_crop(im):
     bb = im.getchannel('A').getbbox(); return im.crop(bb) if bb else im
@@ -865,14 +885,11 @@ def generate_all(sizes):
         f[n] = fit(lambda p, g=PULLDOWN[n]: glyph(g, p, 'small'), 20, 20, 20)
     # status bar (stock and ours: one 12 px filled set, tools/status_art.py)
     f.update(status_art.images())
-    # "no cover" tiles: the stock tile colour, a muted glyph at COVER_FRAC of the tile
     for n in COVERS:
-        w = sizes[n][0]; bg = sizes[n + ':bg']
-        t = Image.new('RGBA', (w, w), bg + (255,))
-        g = glyph(COVER_GLYPH, round(w * COVER_FRAC), 'cover', (0x8C,) * 3)       # stroke 2
-        t.alpha_composite(g, ((w - g.width) // 2, (w - g.height) // 2))
+        t = nocover(sizes[n][0])
         f[n] = t if sizes[n + ':mode'] == 'RGBA' else t.convert('RGB')
     f[ARTIST_ART[0]] = glyph(ARTIST_ART[1], ARTIST_ART_PX, 'cover', (0x8C,) * 3)
+    f[FOLDER_COVER] = nocover(sizes['p_default'][0], 'folder').convert('RGB' if sizes['p_default:mode'] != 'RGBA' else 'RGBA')
     for n, g in POD_ROWS.values(): f[n] = bare_icon(g, POD_ICON)
     for n, g in FOLDER_ROWS.items(): f[n] = bare_icon(g, POD_ICON)
     for n, g in RADIO_ROWS.items(): f[n] = bare_icon(g, POD_ICON)
@@ -886,6 +903,7 @@ def generate_all(sizes):
     f[SLIDER_THUMB[0]] = slider_thumb()
     f[XF_DOTS[0]] = xf_dots()
     f['pod_vol_track'], f['pod_vol_fill'], f['pod_vol_ink'] = vol_capsule(VOLBAR_TRACK), vol_capsule(WHITE), vol_ink()
+    f['pod_volhud_track'], f['pod_volhud_fill'] = vol_capsule(VOLBAR_TRACK, VOLHUD_W, VOLHUD_H), vol_capsule(WHITE, VOLHUD_W, VOLHUD_H)
     f['pod_covring'] = cover_ring()
     for n, a in DROP_DOTS[:2]:
         d = disc(DROP_DOTS[2], (255, 255, 255)); d.putalpha(d.getchannel('A').point(lambda v: v * a // 255)); f[n] = d
@@ -973,7 +991,7 @@ SONGS_IMAGES = {'sg_play': ('play:filled', WHITE, 14, 16), 'sg_shuffle': ('shuff
                 'sg_padd': ('circle-plus', WHITE, 24, 24), 'sg_pdone': ('circle-check', WHITE, 24, 24),   # the Add Songs page's marks (patch/songs.c sg_make_bmp): white on transparent; the payload makes bitmaps whose alpha is the coverage, white (add) and #8E8E93 (in the playlist)
                 'sg_pencil': ('pencil', (0x8E, 0x8E, 0x93), 16, 16),   # a stock playlist's Edit mode: the grey pencil after the header's name (patch/songs.c sg_pencil)
                 'pod_ic_vsrename': ('pencil', WHITE, None, 20),   # a playlist's "..." card (patch/songs.c): Edit
-                'pod_ic_vsorder': ('arrow-down-wide-narrow', WHITE, None, 20), 'pod_ic_vslink': ('link', WHITE, None, 20), 'pod_ic_vsimport': ('import', WHITE, None, 20), 'pod_ic_vstrash': ('trash', (0xFF, 0x6B, 0x6B), None, 20),   # the Radio stations' "..." card (patch/radiopage.c): Sort by Name, Add by URL, Import from Card, Clear History (red)
+                'pod_ic_vslink': ('link', WHITE, None, 20), 'pod_ic_vsimport': ('import', WHITE, None, 20), 'pod_ic_vstrash': ('trash', (0xFF, 0x6B, 0x6B), None, 20),   # the Radio stations' "..." card (patch/radiopage.c): Add by URL, Import from Card, Clear History (red)
                 'pod_ic_vsphoto': ('user-round-search', WHITE, None, 20),   # an artist's page "..." card (patch/albums.c): Find Artist Photo
                 'pod_ic_vslocate': ('locate-fixed', WHITE, None, 20),   # Cover Flow's "..." card (patch/coverflow.c): Playing Album
                 'nd_st_ok': ('circle-check', WIFI_GREY, 14, 14), 'nd_st_off': ('unplug', WIFI_GREY, 14, 14)}   # the Subsonic root's status line: connected, and not connected / offline (14 px, the spinner's size, the line's grey)   # the "..." cards' row glyphs (bare, as the Playlists menu's rows); ink None: drawn on the icon set's own 24 grid at VS_GRID_PX, not fitted to the box, so a round or square shape keeps the set's optical balance and the rows' glyphs look one size
@@ -986,7 +1004,10 @@ SG_HANDLE = ('sg_handle', 20)
 SG_ADD = ('sg_addnote', 'sg_addbadge')
 # Edit mode's cover badge (patch/songs.c sg_pencil): a SG_CBADGE px disc (#2C2C2E, the Home cache pill's stop disc) with a white 14 px pencil, on the header cover's lower right corner.
 SG_CBADGE = ('sg_cbadge', 28, (0x2C, 0x2C, 0x2E))
-ALBUM += sorted(SONGS_IMAGES) + [SG_HANDLE[0]] + list(SG_ADD) + [SG_CBADGE[0]]
+# A favourite song's star (patch/favset.c, docs/modules/favset.md): Lucide star filled solid, white on transparent, the ink fitted to a SG_STAR px square (1.25 px stroke); the payload makes it a bitmap whose alpha is the coverage and whose
+# colour is FS_STAR_RGB (#8E8E93), as the handle: always grey, so the name has no accent prefix (tools/palette.py ACCENT_GLYPH).
+SG_STAR = ('sg_star', 10, 1.25)
+ALBUM += sorted(SONGS_IMAGES) + [SG_HANDLE[0]] + list(SG_ADD) + [SG_CBADGE[0], SG_STAR[0]]
 
 # The keyboard page's glyphs (patch/keyboard.c, docs/modules/keyboard.md): shift (outline, white) and shift on (filled, dark on the light key), delete, the field's magnifier (grey) and its clear
 # disc (a dark x on a grey disc), exact canvases; the custom SVGs are Lucide's arrow-big-up and delete. White and grey only.
@@ -1006,13 +1027,13 @@ def keyboard_images():
     n, g, rgb, ink, d, fill = KB_CLEAR
     f[n] = clear_disc(ink, d, fill, rgb)
     n, g, rgb, ink, d, fill, down = SE_CLOSE
-    f[n], f[n + '_down'] = (on_disc(glyph_fit(g, ink, ink, rgb, 0), d, c) for c in (fill, down))
+    f[n], f[n + '_down'] = (clear_disc(ink, d, c, rgb) for c in (fill, down))
     n, g, rgb, ink, d, fill, down = CACHE_X
-    f[n], f[n + '_down'] = (on_disc(glyph_fit(g, ink, ink, rgb, 0, 1.5), d, c) for c in (fill, down))
+    f[n], f[n + '_down'] = (clear_disc(ink, d, c, rgb, 1.5) for c in (fill, down))
     return f
 
 def clear_disc(ink, d, fill, rgb, stroke=2.0, ss=16):
-    """The field's clear button: a d px disc with an x of ink px (round ends, stroke px) drawn at ss x about the disc's own centre and reduced with a box filter, so the cross is centred in x and
+    """The field's clear button, the Search page's X and the cache pill's: a d px disc with an x of ink px (round ends, stroke px) drawn at ss x about the disc's own centre and reduced with a box filter, so the cross is centred in x and
     y to a fraction of a pixel (glyph_fit's crop of an odd canvas put its ink 0.85 px left of the centre; test/pod/keyboard.py measures it)."""
     from PIL import Image, ImageDraw
     big = Image.new('L', (d * ss, d * ss), 0)
@@ -1034,6 +1055,7 @@ def songs_images():
         c.alpha_composite(gi, ((canvas - gi.width) // 2, (canvas - gi.height) // 2)); f[n] = c
     q = f['wt_qr']; f['wt_qr'] = Image.new('RGBA', (q.width, q.height + 2 * WT_QR_DROP), (0, 0, 0, 0)); f['wt_qr'].alpha_composite(q)   # clear rows under the glyph: the pill's label drops by its margins, the glyph stays
     f[SG_HANDLE[0]] = handle_image()
+    f[SG_STAR[0]] = glyph_fit('star:filled', SG_STAR[1], SG_STAR[1], WHITE, 0, SG_STAR[2])
     f[SG_CBADGE[0]] = on_disc(glyph_fit('pencil', 14, 14, WHITE, 0, 1.5), SG_CBADGE[1], SG_CBADGE[2])
     f.update(zip(SG_ADD, add_tile_images()))
     return f
@@ -1090,7 +1112,7 @@ PC_SHEET_ICONS = (('pc_ic_import', 'file-input', WHITE), ('pc_ic_speed', 'circle
                   ('pod_ic_export', 'file-output', WHITE), ('pod_ic_save', 'bookmark', WHITE), ('pod_ic_order', 'arrow-down-wide-narrow', WHITE), ('pod_ic_filter', 'list-filter', WHITE), ('pod_ic_pause', 'pause', WHITE), ('pod_ic_play', 'play', WHITE), ('pod_ic_cancel', 'x', WHITE),
                   ('pod_ic_rd_add', 'plus', WHITE), ('pod_ic_rd_remove', 'minus', WHITE), ('pod_ic_rd_import', 'import', WHITE), ('pod_ic_rd_link', 'link', WHITE))   # the Radio sheets: Add to / Remove from Stations and Station Info (Now Playing), Import from Card (Stations; the red pod_ic_trash_red is the destructive rows' trash: Delete Book, Delete Played Episodes, Clear Recently Played)   # (pod_ic_ names: the images the stock pages' digest test ignores, test/pod/navbars.py NEW_IMAGES; a new pc_ image would change test/navbars-stock.sha256 in every branch)
 PC_SHEET_PX = BARE_PX   # the sheets' glyphs: the size of the track rows' menu's and of Now Playing's More sheet's own rows (24 px)
-PC_SHEETS = (('pc_sheet1', 50), ('pc_sheet2', 100), ('pc_sheet3', 150), ('pc_sheet4', 200), ('pc_sheet5', 250), ('pc_sheet6', 300), ('pc_sheet7', 350))   # the sheets' glass for 1..7 rows (one family for every bottom sheet: the Podcasts and Radio sheets, the track rows' menu's pc_sheet5, Now Playing's More sheet's pc_sheet6)
+PC_SHEETS = (('pc_sheet1', 50), ('pc_sheet2', 100), ('pc_sheet3', 150), ('pc_sheet4', 200), ('pc_sheet5', 250), ('pc_sheet6', 300), ('pc_sheet7', 350), ('pc_sheet8', 400))   # the sheets' glass for 1..8 rows (one family for every bottom sheet: the Podcasts and Radio sheets, the track rows' menu's pc_sheet5, Now Playing's More sheet's pc_sheet6)
 PC_GLYPHS = ('arrow-down', 'download', 'chevron-right', 'file-input', 'podcast', 'compass', 'file-output', 'plus', 'minus', 'import', 'list-filter')                                 # the Lucide glyph the set adds to the sources (the download symbol of the pill, the badge and the sheet)
 PODCASTS = [PC_ATLAS, PC_DL_TILE, PC_LIB_TILE, PC_SAVE_TILE, PC_SRCH_TILE] + [n for n, _, _ in PC_SHEET_ICONS] + [n for n, _ in PC_SHEETS]
 ALBUM += PODCASTS
@@ -1971,7 +1993,7 @@ def replaced_names():
 
 def pod_row_names(): return sorted({n for n, _ in POD_ROWS.values()})
 def nav_names(): return sorted(set(NAV_VIEW) | {n + '_down' for n in NAV_VIEW})
-def pod_names(): return sorted(set(pod_row_names()) | set(FOLDER_ROWS) | set(ND_ICONS) | set(RADIO_ROWS) | {RADIO_ART[0], ARTIST_ART[0]} | set(POD_HOME) | set(nav_names()) | set(ALBUM) | set(DAILY) | {SHOT_BAR, LO_BAR, SYNC_BAR, SLEEP_BAR, CHG_BAR, CHG_BAR_S, SYNC_DM} | {n for n, _ in PL_MENU_ICONS} | {n for n, _ in RM_MENU_ICONS} | {RM_FAV_ON[0], RM_DOTS[0], RM_REMOVE[0]} | {n for n, _ in RM_PIN_ICONS} | {n for n, _ in RM_DL_ICONS})
+def pod_names(): return sorted(set(pod_row_names()) | set(FOLDER_ROWS) | set(ND_ICONS) | set(RADIO_ROWS) | {RADIO_ART[0], ARTIST_ART[0], FOLDER_COVER} | set(POD_HOME) | set(nav_names()) | set(ALBUM) | set(DAILY) | {SHOT_BAR, LO_BAR, SYNC_BAR, SLEEP_BAR, CHG_BAR, CHG_BAR_S, SYNC_DM} | {n for n, _ in PL_MENU_ICONS} | {n for n, _ in RM_MENU_ICONS} | {RM_FAV_ON[0], RM_DOTS[0], RM_REMOVE[0]} | {n for n, _ in RM_PIN_ICONS} | {n for n, _ in RM_DL_ICONS})
 def np_names(): return sorted(set(NP) | {v[4] for v in NP.values() if v[4]})
 
 def added_rels(stock_rootfs=None, *args):
@@ -1996,8 +2018,7 @@ def cmd_generate():
     d = find_stock_img(); sizes = {}
     for n in replaced_names():
         im = read_png(os.path.join(d, n + '.png')); sizes[n] = im.size
-        if n in COVERS:
-            sizes[n + ':mode'] = im.mode; sizes[n + ':bg'] = im.convert('RGB').getpixel((2, 2))
+        if n in COVERS: sizes[n + ':mode'] = im.mode
     files = generate_all(sizes)
     assert sorted(files) == sorted(replaced_names() + pod_names()), set(files) ^ set(replaced_names() + pod_names())
     nps = np_images(); assert sorted(nps) == np_names(), set(nps) ^ set(np_names())
@@ -2151,7 +2172,7 @@ def add_album_icons(out):
     """The album page's images (ALBUM): the tint, Shuffle's disc and glyph, the pill and the play glyph; patch/albumpage.c
     and tools/pod_ui.py build_album_page refer to them by name."""
     d = os.path.join(out, IMG)
-    for n in ALBUM + DAILY + list(FOLDER_ROWS) + list(RADIO_ROWS) + list(ND_ICONS) + [RADIO_ART[0], ARTIST_ART[0]]:   # (the Folders page's three row glyphs, the Radio page's too, the artist photo placeholder's)
+    for n in ALBUM + DAILY + list(FOLDER_ROWS) + list(RADIO_ROWS) + list(ND_ICONS) + [RADIO_ART[0], ARTIST_ART[0], FOLDER_COVER]:   # (the Folders page's three row glyphs, the Radio page's too, the artist photo placeholder's)
         q = os.path.join(d, n + '.png'); assert not os.path.exists(q), f'{n}.png already in the tree'
         shutil.copyfile(os.path.join(PNG, n + '.png'), q); os.chmod(q, IMG_MODE); os.utime(q, (IMG_MTIME, IMG_MTIME))
 

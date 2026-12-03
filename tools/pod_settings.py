@@ -78,7 +78,7 @@ TOP, END = 'top', 'end'      # the spacers the page starts and ends with (CM and
 
 
 def row_h(row):
-    """A row's height: ROW_H, or LIB_ROW_H for a two-line library/theme row."""
+    """A row's height: ROW_H, or LIB_ROW_H for a Presets page row."""
     return LIB_ROW_H if row.action in (pod_pages.ACT_PEQ_LIB, pod_pages.ACT_RGBTHEME) else ROW_H
 
 

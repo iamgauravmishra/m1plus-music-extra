@@ -2,7 +2,7 @@
 
 **Sources:** `patch/playlists.c`, `patch/plmeta.c` (the playlists' times), `patch/grid.c` (`grid_mosaic`, `grid_list_paint`),
 `tools/pod_ui.py` (`build_playlists_page`), `tools/pod_pages.py` (`PLAYLISTS`, `ACT_PLAYLISTS`),
-`PLAYLIST_PINS` in `tools/pod_pins.py`.
+`PLAYLIST_PINS` in `tools/pod_pins.py`, `tools/plorder.py` (the song order).
 The menu opens `ui/m1plus_playlists.bin` through `ACT_PLAYLISTS`. No hook. A failed open falls back
 through `pod_home_open(14)` to stock `playlist_page`. The same page is the Add to Playlist picker
 ([picker](picker.md)): list mode, a New Playlist row and a Favorites row pinned first, then the
@@ -25,7 +25,7 @@ playlists in the saved order; no list-plus button, "..." or Now Playing; a tap a
   pressed row `#333333`. The painter is `grid_list_paint`, shared with Albums.
 - **The tile** is a 2 x 2 mosaic of the playlist's albums (a local playlist with a stored cover, [plcover](plcover.md), draws that instead: `pl_art`; its scan still runs for the counts): four fill the quadrants (A B / C D),
   three repeat the first (A B / C A), two (A B / B A), one is that cover full size, none (empty
-  playlist, or no album has a cache file) is the placeholder disc.
+  playlist, or no album has a cache file) is the placeholder.
 - Empty: the large title stays with a centred "No playlists" under it; the card is still there.
 
 The view is saved in `/mnt/data/m1plus/playlists-view` (`1` grid, `0` list, else the grid), apart
@@ -156,13 +156,21 @@ no longer has are forgotten (`pl_forget_deleted`); `msg_delplaylistsuccess`; the
   is in two columns: `createPlayListItem` copies it into the record's `+8` and `+0x10`, which
   `toolsInsertDbTable` writes as `filename` and `name` (`REC_NAME`, `REC_TITLE` when read back). A row
   with `id > 100` is a song linked by `cd_num` = the playlist id (`getMusicByPlayList`, no ORDER BY:
-  insertion order). Rows have the 18 columns of a library song, `REC_ALBUM` and `REC_ARTIST` as when
+  insertion order, ascending row id). Rows have the 18 columns of a library song, `REC_ALBUM` and `REC_ARTIST` as when
   added.
 - That album/artist pair gives the Cover Flow key only when the track's artist is the one SQLite
   picked for the album (`getAllAlbum` groups by album), so a compilation track can miss. The page
   then takes the key of the library album of that name (`cc_nocase` over `cc_albums()`).
 - `loadLocalClassList(0xf00b)` lists the playlists into `*pdeq_playlist`; with `classinfo[1]` = a
   playlist id, `loadLocalClassList(0xff13)` lists its songs into `*pdeq_showlist`.
+- **Song order.** Stock V2.3 loads a playlist's songs (class `0xff13` and the Memory Playback resume
+  in `memeory_startplayer`) through `get_sorted_playlist_music` `0x4ee3ec`: `ORDER BY id DESC` (newest
+  first), and by name when the stock sort setting (`playlist_sort_by_alphabet`) is on. Reorder,
+  Remove, Clean Up and every page here assume insertion order, so `tools/plorder.py` loads
+  `getMusicByPlayList` `0x4ee474` (the same arguments and result, no ORDER BY, sort flag 0) at both
+  call sites (`0x4eee10`, `0x4e3b80`) with two pinned word edits, no hook; the pins prove the
+  arguments (a0 = the id, the same callback and database) and fail the build on a mismatch. The
+  stock sort dialog's choice is still saved but no longer affects the order.
 - **Opening a playlist.** Stock (`playlist_page_init`, mode 0) copies the name into
   `nagvation_title`, sets `classinfo[1]` = `REC_DISC`, and calls `navigator_to_with_context(
   "allmusic_page", 0xff13)`. `pl_open` does the same three steps when our Songs page will not open.
@@ -190,7 +198,7 @@ Export is the stock row handler (static, `PLAYLIST_PINS`), **called as it is**: 
 message box. It reads `navigation_status` (1 = multi-select) to pick all or selected playlists, so the
 page stores 0 there first.
 
-Import runs the stock handler's sequence (@0x53dedc) in the page (`pl_import`), because the stamps
+Import runs the stock handler's sequence (@0x53fadc) in the page (`pl_import`), because the stamps
 need to know that Yes was answered: `pl_ask(msg_importplaylist)`, then `importPlayList` (pinned
 prologue), then `msg_nottf` (-2), `msg_notplaylist` (-6) or `msg_importsuccess`. `importPlayList`
 takes each regular `.m3u8` / `.m3u` file of that folder, in readdir order, as the playlist named after
@@ -243,7 +251,8 @@ so it does not depend on `g_class_type`. The selection vector is the Songs page'
     playlist header also calls). The page holds only four keys per playlist (`info_t`).
 - **Tiles and loader.** The Albums ring (`GRID_TILES` 12 tiles of 144 x 144) plus one 72 x 72
   quadrant buffer. `grid_mosaic` decodes one source per call, box-reduced to 72 px, and rounds the
-  corners at the last one. The 16 ms timer (`pl_on_load`) does one step a tick for the cell
+  corners at the last one. A source that does not decode leaves its quadrants grey; when none
+  decodes, the tile is the placeholder. The 16 ms timer (`pl_on_load`) does one step a tick for the cell
   nearest the middle, nothing while the list moves (`pl_moving`). Paint never decodes or queries.
   - **It stops when the window goes behind another** (`EVT_WINDOW_TO_BG`) and restarts with the
     to-foreground read, because a scan sets `classinfo[1]` and replaces `*pdeq_showlist`, which the
@@ -347,9 +356,9 @@ songs with `select * from playlist where id > 100 and cd_num=%d` and no ORDER BY
 drag's two indexes change. Their ids (`REC_ID`, taken from the list, strictly ascending and over 100)
 stay in the table; the moved row takes the id of the slot it lands in and the rows between shift by one.
 `toolsUpdateDbTable` runs `sqlite3_exec` on the shared handle, and when a statement fails it closes
-the handle (`sqlite3_close`, which rolls back whatever is open on it) and clears it (`0xa0ac74`).
+the handle (`sqlite3_close`, which rolls back whatever is open on it) and clears it (`0xa0f3e4`).
 Stock's scan insert keeps its own transaction open there between its `BEGIN` and the `COMMIT` every
-100 rows, counting the rows in `DB_TX` (`0xa0b080`; it sends `BEGIN` only while the word is 0).
+100 rows, counting the rows in `DB_TX` (`0xa0f7f0`; it sends `BEGIN` only while the word is 0).
 While `DB_TX` is above 0 nothing is sent, so a move does not ride in the scan's transaction. That
 check is only a preference: the worker can `BEGIN` right after it is read. What makes the write safe
 is one `toolsUpdateDbTable` call for the whole move: `SAVEPOINT so_reorder;`, per row `update

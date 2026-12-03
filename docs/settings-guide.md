@@ -48,6 +48,12 @@ Open **Settings → Bluetooth** to turn it on and choose **Audio Codec**: LDAC H
 Connection, aptX HD, aptX, AAC, SBC HQ or SBC. Changing the codec while connected asks before
 reconnecting the device.
 
+**Sync Volume** (on by default) makes the volume keys, the volume bar and DLNA set the headset's own
+volume, as a phone does; the player's own volume stays at full. The number shows the headset's level,
+and a change made on the headset shows there too. When a headset connects, its own remembered level is
+used (**Max Volume** limits what the keys set, not the level it starts at). Turn it off to scale the
+volume in the player instead. Headsets that do not report their volume always use the player's.
+
 - **My Devices** lists paired devices; tap one to connect or disconnect. A check marks the connection.
 - **Other Devices** lists nearby devices; tap one to pair and connect, or use **Search Again**.
 - A paired device's info icon opens Connect or Disconnect, **Headset Volume** while connected,
@@ -84,6 +90,7 @@ Settings tile opens its hub and is dimmed on the hub and its Volume & Sound and 
 | Index Rail / Section Headers | Show the rail and section letters on supported lists; both are on by default. Albums in Year order use a decades rail in the list. |
 | Folder Album Cover | Show available covers in Folders; on by default. |
 | Cover Flow / Volume Buttons / Start At / Slider | Choose landscape orientation, use the volume buttons to browse albums, choose where Cover Flow opens (the playing album, the last position or the first album), or turn off the row of ticks under the covers. |
+| Listening Stats | Keep a record on the card of the songs you play, for listening stats; on by default. See [Listening stats](features-guide.md#listening-stats). |
 | Podcasts | Choose discovery, directory and region. Directory and region are unavailable when discovery is off. |
 | Scrobbling | Configure listening history uploads; see [Scrobbling](features-guide.md#scrobbling). |
 
@@ -97,12 +104,11 @@ stops the work until the next restart. **Rebuild Covers** asks first and rebuild
 
 | Setting | Choices |
 |---|---|
-| Cassette Theme | Normal, Chrome, Metal or Auto (default). Auto chooses by audio quality; a change applies when Cassette Mode next opens. Hi-res and DSD get a gold sticker in every theme. |
-| Vinyl Record / Base | Choose the record and base colours. |
-| Lyrics Text Size | Small, Medium or Large (default); an open Now Playing updates when you return to it. |
+| Display Mode | Opens **Keep Screen On** (keeps the screen awake while playing in a display mode), **Cassette Mode → Theme** (Normal, Chrome, Metal or Auto; hi-res and DSD get a gold sticker in every theme), and **Vinyl Mode → Record / Base**. |
 | Idle Display | Off, Album Cover, Cassette, Vinyl, Lyrics or VU Meter after 10 seconds. Off is the same switch as Playback Settings → Cover mode. |
-| Track Position | Off (default) or On. On shows the queue position, such as 5/10, between the elapsed and remaining times; it is hidden when the queue holds one track. An open Now Playing updates when you return to it. |
-| Shrink on Pause | On (default) or Off. On, the cover shrinks while paused and springs back when the music resumes; off, it stays full size. |
+| Lyrics Text Size | Small, Medium or Large (default); an open Now Playing updates when you return to it. |
+| Cover Shrink | On (default) or Off. On, the cover shrinks while paused and springs back when the music resumes; off, it stays full size. |
+| Center Info | What shows between the elapsed and remaining times: Off (default), Track Position (the queue position, such as 5/10; hidden when the queue holds one track) or Audio Quality (the format and sample rate as the info page shows them, such as FLAC 16/44.1 or MP3 320 kbps; Hi-Res and DSD tracks show it in gold, such as FLAC 24/96 or DSD64 2.8 MHz). An open Now Playing updates when you return to it. |
 
 ### Playback
 
@@ -137,9 +143,16 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   row beside it; see [Software update](#software-update).
 - **Date & Time**: Set Automatically syncs over Wi-Fi. Time Zone can always be changed; Date and
   Time can be set while automatic time is off. **24-Hour Time** changes the clock display.
-- The on-screen keyboard uses English QWERTY. Hold a key such as e, a, c, u, i, o, y or n for
-  half a second to choose an accent. Tidal Search uses this keyboard too; tapping the search bar
-  brings it back. French AZERTY and Chinese Pinyin input are unavailable in this build.
+- **Keyboards**: English, French (AZERTY) and Chinese (Pinyin); English is on by default, and any of
+  them can be turned off as long as one stays on (so French alone gives an AZERTY-only keyboard).
+  French (AZERTY) is an AZERTY letter layout. On the English
+  and French letters, hold a key such as e, a, c, u, i, o, y or n for half a second to get its accents:
+  slide to one and lift to type it. Chinese
+  (Pinyin) adds candidates above the keys: swipe sideways, or press space to select the first. With
+  more than one on, a language key next to 123 cycles English, French and Chinese, and the
+  keyboard opens on the one used last, also after a restart. Passwords use English, or French when
+  English is off. Tidal Search uses this keyboard too;
+  Search hides it and a tap on the search bar brings it back.
 - **Language** lists the 13 languages in their own writing. A choice switches the player and returns
   to Home.
 
@@ -165,11 +178,13 @@ customizes the pull-down tiles, and **Control Labels** toggles the text under th
 ### Buttons & Power
 
 **Button Lock** applies while the screen is off, and is the same setting as the Control Center
-key-lock tile. **Tap to Wake** uses one or two taps depending on the touch panel. **Swap Prev /
+key-lock tile. **Tap to Wake** lets you choose **Off**, **Single Tap** (stock hardware wake) or
+**Double Tap** (software double-tap while the screen is off, not in deep standby). **Swap Prev /
 Next** makes the upper track button skip forward and the lower one go back; Bluetooth controls are
-unchanged. **Tap for Volume** turns off the status bar tap that opens Volume, if you keep hitting it by
-mistake; the volume keys still work. Auto-Standby and
-Auto-Shutdown cannot both be on. **Car Mode** resumes the last track at start, disables those
+unchanged. **Hold to Seek** lets you fast-forward or rewind by holding the previous or next button
+while music plays, including on the Lock Screen, Idle Display and with the screen off (respecting Button Lock); it is on by default. It does not apply to Internet Radio, DLNA, Bluetooth receiver mode or Wi-Fi Transfer. **Tap for Volume** turns off the status bar tap that opens Volume, if you keep hitting it by
+mistake; the volume keys still work. **Auto-Shutdown** turns the player off after 1, 3, 5, 10, 20,
+30 or 60 minutes without playback or input. Auto-Standby and Auto-Shutdown cannot both be on. **Car Mode** resumes the last track at start, disables those
 automatic power options and ignores USB connections.
 
 ### Battery

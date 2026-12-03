@@ -16,16 +16,32 @@ shadow, a PEAK lamp per meter, a small black hood per dial, and the Vinyl page's
 chevron, status line, text lines and round keys (its 'white' key theme). The dials carry no mirror arc, no
 percent scale, no dust and no screws. **0 VU is an automatic reference level** that follows the programme (below), starting at -12 dBFS rms.
 
+A single tap changes between the original cream face and a blue face on black metal; a double tap changes orientation.
+The last face and orientation are stored in `/tmp/m1plus-vu-view`, a volatile tmpfs file, and are
+restored after reopening the page or restarting the interface. A full reboot clears the choice.
+Both faces share the same meter levels and needle law. Landscape uses a separate bitmap allocated on
+demand and its meter updates at up to 20 frames per second. The landscape background is cached; only
+the changed portions of the meters and controls are recomposed, and text is repainted when it changes.
+Leaving the page frees that bitmap. Neither
+appearance reads or changes the audio stream. The back and playback buttons keep their own actions.
+
+## VU Light
+
+Settings > Display > LED Light > **VU Light** enables the wheel lamp while the VU page is in front;
+**VU Light Style** selects Classic Zones, Ocean Pulse, Accent Pulse, Percussive, Peak Flash,
+Vinyl Lounge, Afterglow, Spotlight, Firefly, Analog Redline, Glacier Trail, Soft Chase, Snap & Melt,
+Double Echo, Peak Hold, Shimmer, Slow Swell, Heartbeat Accent or Gate. Classic Zones remains the default.
+Styles use the louder channel's read-only, smoothed meter level and do not identify instruments or
+prove clipping. The previous lamp mode returns when the page closes. If VU Light is enabled when the
+screen is locked on this page, the lamp can continue responding without painting the screen. While
+charging with no level, stock charging red returns after the quiet interval. DSD and unsupported
+formats have no level reading. The choice is saved in `led-vu-style`; invalid settings use Classic.
+
 ## The level tap
 
 - In `play()` of `patch/peq_player.c`, after the stages, so the meters show what is sent to the output
   (after EQ, Mono, Crossfeed; before the DAC's volume, which is hardware). It is read-only: it never
   changes a sample, and playback with everything off stays bit-exact.
-- While the VU page owns the lamp, a failed lamp write is retried on the next level update even
-  if the level has not changed. A quiet signal falls back to the charging-red indication.
-- LED Light's **VU Light** switch controls whether the page owns the lamp, on by default. When off,
-  the selected stock or Dynamic lamp mode remains in control. The saved setting also preserves the
-  previous two-field brightness and reminders options when upgrading.
 - It also measures in `pass_native` (EQ, Mono and Crossfeed all off), where blocks arrive in the track's
   native integer format and are passed through untouched.
 - Per block and channel: peak (max |x|) and the sum of squares, normalised to full scale 1.0. Mono tracks:
@@ -40,9 +56,9 @@ percent scale, no dust and no screws. **0 VU is an automatic reference level** t
 - **Timing:** each entry carries `due_us`, the CLOCK_MONOTONIC time its first frame is audible: the time
   the block was filtered plus the audio output's delay then. The delay is read from hciplayer's own
   output: `mpctx->audio_out` (`mpctx + 8`) `->get_delay` (+0x1c), a `float ()` returning seconds queued,
-  the same call stock's `playing_audio_pts` (`0x4300f4`) makes. It is called only while watched, from the
+  the same call stock's `playing_audio_pts` (`0x430494`) makes. It is called only while watched, from the
   playback thread that normally calls it. No hciplayer word is edited; seven words are pinned (`PINS`,
-  `0x42686c`..`0x43018c`); `fseek` and `fwrite` join the `LIBC` table through slots hciplayer already
+  `0x4268ac`..`0x43052c`); `fseek` and `fwrite` join the `LIBC` table through slots hciplayer already
   imports. Not included: bytes the decoder holds ahead of the output (under one block); the filter chain
   after ours.
 - **Stopped or paused:** nothing is written, so `seq` and `now_us` stand still. The page parks at once
@@ -118,12 +134,10 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
 - **Entries.** `vupage_open()` and `vupage_open_idle()` (`patch/entries.h`) return 0 once the page is up
   (or already open) and -1 when it could not open. The Display Mode row calls the first (the page first,
   then the sheet closes, as Vinyl); the Idle Display dispatcher calls the second.
-- **The mark.** `vp_watch` keeps `VU_FILE` (holding `VU_MAGIC`, `vp_mark`) while the page is in front and lit,
-  or while VU Light is enabled and the screen is dark. With VU Light off, a dark tick removes the mark and
-  the first lit tick recreates it. When the screen goes dark with this view in front, VU Light can
-  keep the lamp running even if the lock screen covers the view; no meter is drawn then. Other
-  background events and waking while covered release the mark; destroy also unlinks it.
-  A mark that cannot be created is tried again by the next
+- **The mark.** `vp_watch` keeps `VU_FILE` (holding `VU_MAGIC`, `vp_mark`) in step with "in front and lit", acting only on a change: open, `vp_first`, each `vp_tick` and the
+  window's foreground event call it; a dark tick or the background event `unlink`s it (a window such as the lock screen
+  can cover the page as the screen goes dark, and no tick runs behind it), the first lit tick creates it
+  again before `vp_update`; destroy `unlink`s it. A mark that cannot be created is tried again by the next
   call. A new mark holds only the magic, which reads as no
   signal, so the needles settle towards rest until the player writes a record.
   `vupage_boot` unlinks a stale one and is called from `home_boot` (the existing Home init hook).

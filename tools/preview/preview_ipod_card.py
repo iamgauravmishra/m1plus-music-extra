@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""The Pod's Cover Flow album card at 1:1 device pixels: the settled card (before: the 6 px side shadow and the darker edge;
-now: neither) and the 3D flip turning the card's own picture, text included. The frames come from the host build of
+"""The Pod's Cover Flow album card at 1:1 device pixels: the settled card and the 3D flip turning the card's own picture, text included. The frames come from the host build of
 patch/coverflow.c (test/coverflow.py); the card's face is painted as patch/ipod.c ip_paint_card_body paints it, in the
 tree's font.
 
@@ -38,7 +37,7 @@ def stops(colors, at, y, h):
     return tuple(a[j] + (b[j] - a[j]) * k // (n - 1 if n > 1 else 1) for j in range(3))
 
 
-def face(s, edge):
+def face(s, edge, album='Kind of Blue', artist='Miles Davis', tracks=TRACKS):
     """The card alone (CW x CH), as ip_paint_card_body: header, edge, white rows, the selection on row 1."""
     im = Image.new('RGBA', (CW, CH), (255, 255, 255, 255)); d = ImageDraw.Draw(im)
     ly, lh = HDR + 1, CH - HDR - 1
@@ -48,10 +47,10 @@ def face(s, edge):
     d.line((1, 1, CW - 2, 1), fill=awtk(0xe8bb74))
     for i in range(2, HDR): d.line((1, i, CW - 2, i), fill=stops(hdr_c, (0, 45, 100), i - 2, HDR - 2))
     d.line((1, HDR, CW - 2, HDR), fill=awtk(0xbc9252))
-    s.text(im, 10, 4 + 21 / 2, 'Kind of Blue', 18, (255, 255, 255))
-    s.text(im, 10, 24 + 17 / 2, 'Miles Davis', 16, (255, 255, 255))
+    s.text(im, 10, 4 + 21 / 2, album, 18, (255, 255, 255))
+    s.text(im, 10, 24 + 17 / 2, artist, 16, (255, 255, 255))
     sel_c = [awtk(v) for v in (0xe3ab3e, 0xe0a037, 0xdc972c, 0xd68c21, 0xd38415)]
-    for i, t in enumerate(TRACKS[:ROWS]):
+    for i, t in enumerate(tracks[:ROWS]):
         y = ly + i * lh // ROWS; h = ly + (i + 1) * lh // ROWS - y
         if i == 1:
             for r in range(h):
@@ -74,15 +73,6 @@ def flip_frame(lib, texs, u, face_img):
     return im
 
 
-def old_shadow(frame):
-    """The settled card's former 6 px shadow either side (the removed coverflow_flip u == 256 pass)."""
-    px = frame.load(); x0, x1 = 160 - CW // 2, 160 + CW // 2
-    for y in range(max(0, CY - FY), min(FH, CY - FY + CH)):
-        for i, k in enumerate((196, 212, 226, 238, 246, 252)):
-            for x in (x0 - 1 - i, x1 + i):
-                if 0 <= x < 320: r, g, b, a = px[x, y]; px[x, y] = (r * k >> 8, g * k >> 8, b * k >> 8, 255)
-
-
 def screen(s, th, frame, card=None):
     im = Image.new('RGBA', (W, SH), th.bg + (255,)); im.alpha_composite(frame, (0, FY))
     if card is not None: im.alpha_composite(card, (CX, CY))
@@ -98,10 +88,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         lib = host.build(tmp)
         texs = [host.texture(rgb) for _, rgb in P.ALBUMS[:host.RING]]
-        new, old = face(s, 0xd4cec8), face(s, 0xbeb4a8)
+        new = face(s, 0xd4cec8)
         rest = flip_frame(lib, texs, 256, new)
-        before = rest.copy(); old_shadow(before)
-        shots = [('Before: shadow + darker edge', screen(s, th, before, old)), ('Now: settled card', screen(s, th, rest, new))]
+        shots = [('Settled card', screen(s, th, rest, new))]
         shots += [(f'Flip u={u}', screen(s, th, flip_frame(lib, texs, u, new))) for u in (150, 190, 230)]
     pad, lab = 12, 22
     sheet = Image.new('RGB', (pad + len(shots) * (W + pad), SH + lab + 2 * pad), (0x2A,) * 3); d = ImageDraw.Draw(sheet)

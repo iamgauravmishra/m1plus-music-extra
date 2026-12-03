@@ -5,7 +5,7 @@ from harness import *   # noqa: F401,F403  (test/patch.py initialises the harnes
 
 # ======================= Shuffle (patch/shuffle.c) =======================
 def song(m, path, album='', track=0, disc=0, cue=0, kind=8):
-    """A songtable row as getAllMusic's callback leaves it (@0x4e9058)."""
+    """A songtable row as getAllMusic's callback leaves it (@0x4e9698)."""
     name = path.rsplit('/', 1)[1]
     r = m.record(album=album, path=path, title=name, name=name)
     m.setword(r + O['REC_TRACK'], track); m.setword(r + O['REC_DISC'], disc)
@@ -129,15 +129,15 @@ def shuffle_tests(ctx):
                                  'notifyPlayMode', 'dmrSendPlayMode', 'write_int_config',
                                  'navigator_to_with_context', 'deque_destroy')]
     seq = [c for i, c in enumerate(seq) if c != 'access' or 'access' not in seq[:i]]   # (the hook's kill switch checks add accesses: the first one is the song's)
-    expect(seq == ['loadLocalClassList', '_create_deque', 'loadSongList', 'access', 'mclSetPlayMode', 'notifyPlayMode',
+    expect(seq == ['loadLocalClassList', '_create_deque', 'loadSongList', 'access', 'notifyPlayMode',
                    'dmrSendPlayMode', 'write_int_config', 'navigator_to_with_context', 'deque_destroy'],
            f'Shuffle Songs runs the stock sequence in order ({seq})')
     expect(('loadLocalClassList', O['CLASS_ALL_SONGS']) in m.calls, "the library is the Songs page's query (0xf001)")
     ls = [c for c in m.calls if c[0] == 'loadSongList']
     expect(ls and ls[0][3] == O['CLASS_ALL_SONGS'], f'loadSongList with the Songs class ({ls})')
-    expect(('mclSetPlayMode', O['MODE_SHUFFLE']) in m.calls and ('dmrSendPlayMode', O['MODE_SHUFFLE']) in m.calls
-           and ('write_int_config', O['MODE_SHUFFLE'], 'PLAYSET', 'PLAYMODE') in m.calls and m.mode == O['MODE_ORDER'] and flag_on(m),
-           'the request for Shuffle is asked as Play settings asks it (saved as [PLAYSET] PLAYMODE=2) and the hook turns it into the flag on with stock in List play')
+    expect(not [c for c in m.calls if c[0] == 'mclSetPlayMode'] and ('dmrSendPlayMode', O['MODE_SHUFFLE']) in m.calls
+           and ('write_int_config', O['MODE_ORDER'], 'PLAYSET', 'PLAYMODE') in m.calls and m.mode == O['MODE_ORDER'] and flag_on(m),
+           'the Shuffle button turns the flag on over List play (stock mode kept: no mode request, the config and the remotes told)')
     nav = [c for c in m.calls if c[0] == 'navigator_to_with_context']
     q, idx = m.played
     expect(len(nav) == 1 and nav[0][1] == 'playing_page' and nav[0][3] == O['CLASS_ALL_SONGS']
@@ -178,8 +178,8 @@ def shuffle_tests(ctx):
            'Shuffle Songs with Shuffle on plays without touching the setting')
     m = shuffle_machine(lib, mode=O['MODE_REPEAT_ALL'], flag=True)
     m.call(play, a0=pod_pages.SHUFFLE_SONGS, count=COUNT)
-    expect(m.mode == O['MODE_ORDER'] and flag_on(m) and ('write_int_config', O['MODE_SHUFFLE'], 'PLAYSET', 'PLAYMODE') in m.calls and m.played,
-           'Shuffle Songs with Shuffle on and Repeat all: the flag stays, stock goes to List play')
+    expect(m.mode == O['MODE_REPEAT_ALL'] and flag_on(m) and m.played and not [c for c in m.calls if c[0] == 'mclSetPlayMode'],
+           'Shuffle Songs with Shuffle on and Repeat all: the flag stays, Repeat all stays')
 
     # 30. Shuffle Albums: every album once, as one run, in a random order; each album in the stock
     #     album page's order (disc, then track), untagged ones by file name; album names grouped as
@@ -259,6 +259,22 @@ def shuffle_tests(ctx):
         v = m.call(play, a0=kind, count=COUNT)
         expect(v == 0xffffffff and [c[1] for c in m.calls if c[0] == 'toast'] == ['File not found'] and not m.played,
                f'Shuffle {K[kind]} with the card in and the first file gone says "File not found" (patch/songops.c so_missing)')
+
+    # 33b. Stale rows with the card in: only the last file is on the card; every kind starts at it (Shuffle Songs draws again, the albums and folders take the next present song); a tried
+    #      walk is bounded: more than SO_SKIP_MAX stale rows in front are not walked past (refused)
+    for kind in K:
+        for clock in (1, 2, 3, 4, 5, 6):
+            m = shuffle_machine(lib, present=False, clock=clock * 2654435); m.present.add('/tmp/mmc_add')
+            last = m.read_cstr(m.word(m.showlist[-1] + O['REC_PATH'])); m.present.add(last)
+            v = m.call(play, a0=kind, count=COUNT)
+            q, idx = m.played if m.played else ([], -1)
+            expect(v == 0 and m.played and field(m, q[idx], O['REC_PATH']) == last and not any(c[0] == 'toast' for c in m.calls),
+                   f'Shuffle {K[kind]} with only one file on the card (card in) starts at it (clock {clock})')
+    many = [(f'/mnt/mmc/s/{i:02d}.flac',) for i in range(30)]
+    m = shuffle_machine(many, present=False); m.present.add('/tmp/mmc_add'); m.present.add('/mnt/mmc/s/29.flac')
+    v = m.call(play, a0=pod_pages.SHUFFLE_FOLDERS, count=COUNT)
+    expect(v == 0xffffffff and not m.played and [c[1] for c in m.calls if c[0] == 'toast'] == ['File not found'] and 'mclSetPlayMode' not in m.names(),
+           'the tries are bounded (20): a present file 29 rows on is not reached, "File not found", no mode change')
 
     # 34. No memory for the album index: a message, the queue freed, nothing played.
     m = shuffle_machine(albums); m.calloc_fail = True
@@ -352,7 +368,7 @@ def apple_tests(ctx):
     SH, OR, RO, RA = O['MODE_SHUFFLE'], O['MODE_ORDER'], O['MODE_REPEAT_ONE'], O['MODE_REPEAT_ALL']
     GAPLESS, GSET = pod.DATA['MCL_PRELOAD'][0], pod.DATA['MCL_GAPLESS'][0]   # the preload state word, the Gapless setting byte
 
-    # 40. Shuffle on (a request for 2): our flag on, stock List play; the songs after the playing one are permuted in place, the rest stays; every string keeps one owner.
+    # 40. Shuffle on (a request for 2): our flag on, stock List play; the playing song moves to slot 0 (the play position) and all the others are permuted behind it; every string keeps one owner.
     for clock in (1, 90, 4099):
         m = apple_machine()
         m.clock = clock
@@ -360,8 +376,8 @@ def apple_tests(ctx):
         hook(m, SH)
         after = order(m)
         expect(flag_on(m) and m.mode == OR and ('stock_setmode', OR) in m.calls and m.fs.get(FLAG_FILE) == b'1\n', f'clock {clock}: a request for Shuffle is "flag on" and stock List play')
-        expect(after[:4] == before[:4] and sorted(after[4:]) == sorted(before[4:]) and m.play_pos == 3,
-               f'clock {clock}: the playing song (and the ones before it) stay at their slots, the eight after it are a permutation ({after[4:]})')
+        expect(after[0] == before[3] and sorted(after[1:]) == sorted(before[:3] + before[4:]) and m.play_pos == 0 and ('mclSetPlayPos', 0) in m.calls,
+               f'clock {clock}: the playing song is first and the play position, the eleven others (the ones before it too) are a permutation ({after[1:]})')
         expect(strings(m) == owned and len(set(strings(m))) == len(owned), f'clock {clock}: every record still owns its own strings (no copy, none lost)')
         if clock == 90: moved = after != before
     expect(moved, 'the shuffle moved songs')
@@ -369,6 +385,19 @@ def apple_tests(ctx):
     for clock in range(1, 30):
         m = apple_machine(); m.clock = clock * 7919; hook(m, SH); ranks.add(tuple(order(m)))
     expect(len(ranks) >= 25, f'different draws give different orders ({len(ranks)} of 29)')
+
+    # 40b. Cycles of on, next, off, on: Up Next never shrinks, nothing is lost, off restores the original order around the playing song.
+    m = apple_machine(n=12, pos=3); before, owned = order(m), strings(m)
+    for cycle in range(8):
+        playing = order(m)[m.play_pos]
+        hook(m, SH)
+        got = order(m)
+        expect(got[0] == playing and m.play_pos == 0 and len(got) - 1 - m.play_pos == 11 and sorted(got) == sorted(before) and strings(m) == owned and len(set(strings(m))) == len(owned),
+               f'cycle {cycle}: on: the playing song first, Up Next is 11, a permutation, one owner per string')
+        m.play_pos = 1; playing = order(m)[1]
+        hook(m, OR)
+        back = order(m)
+        expect(back == before and back[m.play_pos] == playing, f'cycle {cycle}: off: the original order, the playing song at its own place ({m.play_pos})')
 
     # 41. Shuffle off: the original order is back, the same song keeps playing and the songs that followed it originally come next.
     m = apple_machine(); before = order(m); owned = strings(m); hook(m, SH)
@@ -424,8 +453,8 @@ def apple_tests(ctx):
     # bounded memory: the shuffle holds one array of 4 bytes a song (and frees its temporaries)
     m = apple_machine(); hook(m, SH)
     allocs = [c[1] for c in m.calls if c[0] == 'calloc']
-    expect(allocs == [4 * 12, 2] and len([c for c in m.calls if c[0] == 'free' and c[1]]) == 1, f'the in-place shuffle allocates one array of 4 bytes a song (the identity, its tail permuted in place, then kept as the original order) and a bitmap, and frees the bitmap ({allocs})')
-    m = apple_machine(); before = order(m); m.calloc_fail_size = 2; hook(m, SH)
+    expect(allocs == [4 * 12, 3] and len([c for c in m.calls if c[0] == 'free' and c[1]]) == 1, f'the in-place shuffle allocates one array of 4 bytes a song (the identity, permuted behind the playing song, then kept as the original order) and a bitmap, and frees the bitmap ({allocs})')
+    m = apple_machine(); before = order(m); m.calloc_fail_size = 3; hook(m, SH)
     expect(not flag_on(m) and order(m) == before and len([c for c in m.calls if c[0] == 'free' and c[1]]) == 1 and not [c for c in m.calls if c[0] == 'mclSetPlayPos'],
            'no memory for the bitmap: the array is freed, the queue untouched, the flag stays off')
 
@@ -453,7 +482,7 @@ def apple_tests(ctx):
     m = apple_machine(flag=True); m.present.add('/mnt/mmc/m1plus-off'); hook(m, SH)
     expect(m.mode == SH and ('stock_setmode', SH) in m.calls and not [c for c in m.calls if c[0] in ('calloc', 'mclSetPlayPos', 'write')], 'kill switch: stock\'s own mode 2, no flag, no reorder, nothing written')
     # the display: what the stock sites show and send (2 while the flag is on)
-    for flag, raw, want in ((True, OR, SH), (True, RA, SH), (False, RA, RA), (False, OR, OR), (False, RO, RO)):
+    for flag, raw, want in ((True, OR, SH), (True, RA, SH), (True, RO, RO), (False, RA, RA), (False, OR, OR), (False, RO, RO)):
         m = apple_machine(mode=raw, flag=flag)
         expect(m.call(PSYMS['sh_display_mode'], count=100000) == want, f'display mode with the flag {"on" if flag else "off"} and stock mode {raw}: {want}')
     # the gapless preload of the old next song is closed after a reorder (and only then)
@@ -466,7 +495,7 @@ def apple_tests(ctx):
     m = apple_machine(); hook(m, SH)
     expect('closegapless' not in m.names(), 'no preload open: nothing to close')
 
-    # 45. Now Playing's own button: stock's picture function (0x539888) and click handler (0x53b5fc) run under emulation with the display sites patched as built.
+    # 45. Now Playing's own button: stock's picture function (0x53b488) and click handler (0x53d1fc) run under emulation with the display sites patched as built.
     STYLES = {OR: 'btn_imgorder_style', RO: 'btn_imgcycle1_style', SH: 'btn_imgrandom_style', RA: 'btn_imgcycle_style'}
 
     def np_machine(mode, flag):
@@ -476,21 +505,24 @@ def apple_tests(ctx):
         return m
 
     def style(m):
-        m.call(0x539888, a0=m.win, count=900000000)
+        m.call(0x53b488, a0=m.win, count=900000000)
         return next(c[2] for c in m.calls if c[0] == 'widget_use_style')
-    for mode, flag, want in ((OR, False, OR), (RO, False, RO), (RA, False, RA), (OR, True, SH), (RA, True, SH), (RO, True, SH)):
+    for mode, flag, want in ((OR, False, OR), (RO, False, RO), (RA, False, RA), (OR, True, SH), (RA, True, SH), (RO, True, RO)):
         m = np_machine(mode, flag)
         expect(style(m) == STYLES[want], f'the Now Playing button with stock mode {mode} and Shuffle {"on" if flag else "off"} shows {STYLES[want]}')
     m = np_machine(OR, False)
     seen = []
     for _ in range(5):
-        m.call(0x53b5fc, a0=m.win, count=900000000)
+        m.call(0x53d1fc, a0=m.win, count=900000000)
         seen.append((next(c[2] for c in m.calls if c[0] == 'widget_use_style'), flag_on(m), m.mode))
     expect(seen == [(STYLES[RO], False, RO), (STYLES[SH], True, OR), (STYLES[RA], False, RA), (STYLES[OR], False, OR), (STYLES[RO], False, RO)],
            f'the stock 4-step cycle: Repeat one, Shuffle (flag on, stock 0), Repeat all (flag off), List play ({seen})')
     m = np_machine(RA, True)
-    m.call(0x53b5fc, a0=m.win, count=900000000)
+    m.call(0x53d1fc, a0=m.win, count=900000000)
     expect(not flag_on(m) and m.mode == RA and next(c[2] for c in m.calls if c[0] == 'widget_use_style') == STYLES[RA], 'Shuffle plus Repeat all (set from the Queue page): the button shows Shuffle; its next step is Repeat all with Shuffle off')
+    m = np_machine(RO, True)
+    m.call(0x53d1fc, a0=m.win, count=900000000)
+    expect(flag_on(m) and m.mode == OR and next(c[2] for c in m.calls if c[0] == 'widget_use_style') == STYLES[SH], 'Shuffle plus Repeat one: the button shows Repeat one; its next step is Shuffle (flag on, List play)')
 
     # 46. The hooks and display sites in the build: pinned words, the jal to sh_display_mode, the prologue jumps.
     stock_demo = stock_demo_bytes()
@@ -501,8 +533,8 @@ def apple_tests(ctx):
     cs = pod.CLEAR_SITE
     expect(all(w(stock_demo, a) == old and (a in sites or a == cs or w(built, a) == old) for a, old, _ in pod.SHUFFLE_PINS), 'every pinned word is stock\'s in the stock demo and unchanged in the build (but the sites)')
     expect(w(stock_demo, cs) == 0x0320f809 and w(stock_demo, cs + 4) == 0x8c440000 and w(built, cs) == pod.jal(PSYMS['sh_clear_queue'], cs) and w(built, cs + 4) == 0x8c440000 and w(built, cs - 4) == w(stock_demo, cs - 4)
-           and MANIFEST['hook_clear_queue'] == {'addr': cs, 'target': PSYMS['sh_clear_queue']}, 'dmr_serverstart @0x5089e4: `jalr deque_clear` became `jal sh_clear_queue`, the delay slot `lw a0, (v0)` is stock\'s')
-    expect(w(built, 0x5d3628) == w(stock_demo, 0x5d3628) and w(built, 0x5d363c) == w(stock_demo, 0x5d363c), 'mclGetPlayMode itself is not hooked (change_music and the mcl core read the raw mode)')
+           and MANIFEST['hook_clear_queue'] == {'addr': cs, 'target': PSYMS['sh_clear_queue']}, 'dmr_serverstart @0x5090b4: `jalr deque_clear` became `jal sh_clear_queue`, the delay slot `lw a0, (v0)` is stock\'s')
+    expect(w(built, 0x5d5fec) == w(stock_demo, 0x5d5fec) and w(built, 0x5d6000) == w(stock_demo, 0x5d6000), 'mclGetPlayMode itself is not hooked (change_music and the mcl core read the raw mode)')
     for nm, at, tr in (('sh_set_mode', pod.SETMODE, 'stock_setmode_trampoline'), ('sh_load_playlist', pod.LOADPL, 'stock_loadplaylist_trampoline')):
         expect(w(built, at) == pod.j(PSYMS[nm]) and w(built, at + 4) == 0 and w(built, at + 8) == w(stock_demo, at + 8) == pod.SETMODE_PROLOGUE[2], f'{nm}: the prologue is `j {nm}; nop`')
         gp = struct.unpack_from('<4I', open(os.path.join(BUILD, 'patch.bin'), 'rb').read(), PSYMS[tr] - pod.BASE)
@@ -545,6 +577,29 @@ def apple_tests(ctx):
     expect(not flag_on(m) and len(order(m)) == 3 and order(m)[1] == '/mnt/mmc/q/01.flac', 'Play over an oversized shuffled queue is not blocked and loads in order')
     m = apple_machine(mode=RO, flag=True); m.call(PSYMS['pod_set_in_order_for_queue'], count=900000000)
     expect(not flag_on(m) and m.mode == OR, 'Play for a queue also turns Repeat one into List play')
+
+    # 49. A Shuffle button that starts a queue mirrors Play: the flag on, Repeat all kept, Repeat one becomes List play, List play stays.
+    for start, want in ((OR, OR), (RA, RA), (RO, OR)):
+        m = apple_machine(mode=start); m.call(PSYMS['pod_set_mode_for_queue'], a0=SH, count=900000000)
+        expect(flag_on(m) and m.mode == want and m.fs.get(FLAG_FILE) == b'1\n', f'Shuffle button from stock mode {start}: flag on, stock mode {want} (got {m.mode})')
+        if start != want:
+            expect(('write_int_config', want, 'PLAYSET', 'PLAYMODE') in m.calls and ('notifyPlayMode',) in m.calls, f'Shuffle button from {start}: the config and the remotes are told')
+    # the single-choice pickers keep "Shuffle over List play"
+    m = apple_machine(mode=RA); m.call(PSYMS['pod_set_mode'], a0=SH, count=900000000)
+    expect(flag_on(m) and m.mode == OR, 'a picker request for Shuffle from Repeat all: flag on over List play')
+    # 50. Repeat one is shown when in effect, with the flag on too, and the cycles do not stick.
+    m = apple_machine(mode=RO, flag=True)
+    expect(m.call(PSYMS['sh_display_mode'], count=100000) == RO, 'flag on with stock Repeat one shows Repeat one')
+    expect(m.call(PSYMS['pod_play_mode'], count=100000) == RO, 'the Pod reads Repeat one too')
+    m.calls = []; hook(m, RO)
+    expect(flag_on(m) and m.mode == RO, 're-applying the shown Repeat one (config_mplayer) leaves the flag')
+    m = apple_machine(mode=RO, flag=True); hook(m, SH)
+    expect(flag_on(m) and m.mode == OR and ('stock_setmode', OR) in m.calls, 'Now Playing\'s Shuffle from a shown Repeat one: flag stays on, List play')
+    for req in (OR, RA):
+        m = apple_machine(mode=RO, flag=True); m.call(PSYMS['pod_set_mode'], a0=req, count=900000000)
+        expect(not flag_on(m) and m.mode == req, f'picker request for {req} from the shown Repeat one: flag off, that mode')
+    m = apple_machine(mode=RO, flag=True); m.call(PSYMS['pod_set_mode'], a0=SH, count=900000000)
+    expect(flag_on(m) and m.mode == OR, 'picker request for Shuffle from the shown Repeat one: flag on over List play')
     # the paths that load no queue still reorder
     m = apple_machine(); before = order(m); m.call(PSYMS['pod_set_mode'], a0=SH, count=900000000)
     expect(flag_on(m) and order(m) != before and sorted(order(m)) == sorted(before), 'pod_set_mode (no queue load follows) shuffles the current queue')
@@ -706,13 +761,13 @@ def apple_tests(ctx):
     ui = spawn(m, 'ui', 'pod_clear_upnext', STACK - 0x4000); go(m, ui)
     expect(m.blocked == 'ui' and not ui['done'] and not pops_of(m) and queue_of(m) == mid and len(mid) == 12, 'clear B: Clear waits at the lock while the reorder is mid-permutation: no pop, the deque untouched')
     m.yield_at = 0; go(m, dl); done = queue_of(m)[:]
-    expect(dl['done'] and m.owner is None and done[:4] == before[:4] and sorted(done) == sorted(before) and not pops_of(m), 'clear B: the reorder finishes whole (a permutation; records 0..pos where they were) and releases the lock')
-    tail_s = sorted(m.word(r + O[f]) for r in done[4:] for f in STR_FIELDS)
+    expect(dl['done'] and m.owner is None and order(m)[0] == '/mnt/mmc/q/03.flac' and m.play_pos == 0 and sorted(done) == sorted(before) and not pops_of(m), 'clear B: the reorder finishes whole (a permutation; the playing song first) and releases the lock')
+    tail_s = sorted(m.word(r + O[f]) for r in done[1:] for f in STR_FIELDS)
     go(m, ui)
-    expect(ui['done'] and m.owner is None and queue_of(m) == done[:4] and [c[2] for c in pops_of(m)] == done[:3:-1] and sorted(c[1] for c in m.calls if c[0] == 'free' and c[1] in tail_s) == tail_s,
-           'clear B: Clear then removes the 8 records that are the tail of the permuted queue, each string freed once')
+    expect(ui['done'] and m.owner is None and queue_of(m) == done[:1] and [c[2] for c in pops_of(m)] == done[:0:-1] and sorted(c[1] for c in m.calls if c[0] == 'free' and c[1] in tail_s) == tail_s,
+           'clear B: Clear then removes the 11 records that are the tail of the permuted queue, each string freed once')
     hook(m, OR)
-    expect(not flag_on(m) and queue_of(m) == done[:4] and ('mclSetPlayPos',) not in m.calls, 'clear B: Shuffle off afterwards finds no saved order (dropped by Clear) and leaves the queue as it is')
+    expect(not flag_on(m) and queue_of(m) == done[:1] and ('mclSetPlayPos',) not in m.calls, 'clear B: Shuffle off afterwards finds no saved order (dropped by Clear) and leaves the queue as it is')
     # (c) a queue load waits for a Clear paused mid-removal, then replaces the queue; nothing of the load runs inside the removal
     m = clear_machine(); sched(m); recs_new = fresh(m); h = m.new_deque(recs_new)
     ui = spawn(m, 'ui', 'pod_clear_upnext', STACK - 0x4000); m.yield_thread, m.pop_stop = 'ui', m.pops + 5
@@ -804,13 +859,13 @@ def kind_tests(ctx):
         runs = [x for i, x in enumerate(a) if not i or a[i - 1] != x]
         return len(runs) == len(set(runs)) and all(t[i - 1] < t[i] for i in range(1, len(a)) if a[i - 1] == a[i])
 
-    # 46. Albums on: the songs after the playing one, grouped; the playing song's album continues first; every string keeps one owner.
+    # 46. Albums on: the playing song first, all the others grouped; the playing song's album continues first; every string keeps one owner.
     for clock in (1, 90, 4099, 77777):
         m = mixed_machine(); m.clock = clock; before, owned = order(m), strings(m); a0 = alb(m)[3]
         expect(setk(m, 2) == 1 and kind(m) == 2 and m.fs.get(FLAG_FILE) == b'2\n', f'clock {clock}: albums on, the kind is saved as 2')
         got = order(m)
-        expect(got[:4] == before[:4] and sorted(got[4:]) == sorted(before[4:]) and m.play_pos == 3, f'clock {clock}: the playing song and the ones before it stay')
-        expect(grouped(m, 4) and alb(m)[4:6] == [a0] * 2 and trk(m)[4:6] == [3, 4], f'clock {clock}: the tail is one run per album in track order, the current album first ({alb(m)[4:]}, {trk(m)[4:]})')
+        expect(got[0] == before[3] and sorted(got) == sorted(before) and m.play_pos == 0, f'clock {clock}: the playing song is first and the play position')
+        expect(grouped(m, 1) and alb(m)[:4] == [a0] * 4 and trk(m)[:4] == [2, 1, 3, 4], f'clock {clock}: its album continues in album order, then one run per album ({alb(m)}, {trk(m)})')
         expect(strings(m) == owned and len(set(strings(m))) == len(owned), f'clock {clock}: every record keeps its strings')
     seen = set()
     for clock in range(1, 40):
@@ -830,7 +885,7 @@ def kind_tests(ctx):
     setk(m, 2)
     expect(kind(m) == 2 and m.fs.get(FLAG_FILE) == b'2\n' and grouped(m, m.play_pos + 1) and sorted(order(m)) == sorted(before), 'songs -> albums: regrouped')
     setk(m, 1)
-    expect(kind(m) == 1 and sorted(order(m)[4:]) == sorted(before[4:]), 'albums -> songs')
+    expect(kind(m) == 1 and order(m)[0] == before[3] and m.play_pos == 0 and sorted(order(m)) == sorted(before), 'albums -> songs')
     setk(m, 0)
     expect(order(m) == before and strings(m) == owned, 'off after the switches: the very first order is back')
     m = mixed_machine(); setk(m, 2); expect(m.call(PSYMS['pod_set_shuffle'], a0=1, count=900000000) == 1 and kind(m) == 1, 'pod_set_shuffle(1) means songs')
@@ -860,6 +915,8 @@ def kind_tests(ctx):
     expect(kind(m) == 2, 'a request for mode 2 while albums is on leaves the kind')
     m = mixed_machine(); hook(m, O['MODE_SHUFFLE'])
     expect(kind(m) == 1, 'a request for mode 2 turns songs on')
+    m = mixed_machine(flag=b'2\n'); m.call(PSYMS['pod_set_mode_for_queue'], a0=O['MODE_SHUFFLE'], count=900000000)
+    expect(kind(m) == 1 and m.fs.get(FLAG_FILE) == b'1\n', 'a Shuffle button that starts a queue sets songs while albums is on')
     m = mixed_machine(); m.calloc_fail = True; setk(m, 2); toasted = ('toast', 'Not enough memory', O['MSGINFO_KIND'], O['MSGINFO_MS']) in m.calls
     expect(kind(m) == 0 and toasted, 'no memory: albums refused')
 

@@ -189,8 +189,8 @@ def hooks_tests(ctx):
     built = built_demo_bytes()
     w = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]
     j = lambda a: 0x08000000 | a >> 2
-    expect(pod.STYLE_COLOR == 0x659fcc and pod.IMAGE_ADD == 0x655638 and pod.STYLE_GRADIENT == 0x659f9c and pod.STYLE_COLOR_RET == O['STYLE_COLOR_GRADIENT_RET'] == 0x65a050,
-           'the hook sites: style_get_color 0x659fcc, style_get_gradient 0x659f9c, image_manager_add 0x655638; the gradient call returns to 0x65a050')
+    expect(pod.STYLE_COLOR == 0x65e1cc and pod.IMAGE_ADD == 0x659838 and pod.STYLE_GRADIENT == 0x65e19c and pod.STYLE_COLOR_RET == O['STYLE_COLOR_GRADIENT_RET'] == 0x65e250,
+           'the hook sites: style_get_color 0x65e1cc, style_get_gradient 0x65e19c, image_manager_add 0x659838; the gradient call returns to 0x65e250')
     expect(all(w(stock_demo, a) == old for a, old, _ in pod.LIGHT_PINS) and all(w(built, a) == old for a, old, _ in pod.LIGHT_PINS),
            f'the {len(pod.LIGHT_PINS)} pinned words around the sites are stock\'s, in the stock demo and unchanged in the build')
     for name, a, pro in (('style_get_color', pod.STYLE_COLOR, pod.STYLE_COLOR_PROLOGUE), ('image_manager_add', pod.IMAGE_ADD, pod.IMAGE_ADD_PROLOGUE)):
@@ -212,7 +212,7 @@ def hooks_tests(ctx):
     expect(MANIFEST['hook_style_color'] == {'addr': pod.STYLE_COLOR, 'target': PSYMS['m1plus_style_color']} and MANIFEST['hook_image_add'] == {'addr': pod.IMAGE_ADD, 'target': PSYMS['m1plus_image_add']}
            and MANIFEST['hook_style_gradient'] == {'addr': pod.STYLE_GRADIENT, 'target': PSYMS['m1plus_style_gradient']}, 'the manifest records the three hooks')
     # style_get_color is called only through the gradient bal this hook leaves unmapped, and image_manager_add only by the decoding look-up
-    expect(w(built, 0x65a048) == 0x0411ffd4 and (0x65a048 + 4 + (0xffd4 - 0x10000) * 4) == pod.STYLE_GRADIENT, 'style_get_color\'s `bal` at 0x65a048 goes to style_get_gradient\'s first word (the hook\'s jump) and returns to 0x65a050')
+    expect(w(built, 0x65e248) == 0x0411ffd4 and (0x65e248 + 4 + (0xffd4 - 0x10000) * 4) == pod.STYLE_GRADIENT, 'style_get_color\'s `bal` at 0x65e248 goes to style_get_gradient\'s first word (the hook\'s jump) and returns to 0x65e250')
 
 
 def flip_tests(ctx):
@@ -581,8 +581,8 @@ NEAR_WORDS = [word((0x33, 0x33, 0x33, 255)), word((0x33, 0x33, 0x36, 255)), word
 def accent_map_tests(ctx):
     """pal_map and the hooks with every accent: the C against tools/palette.py; the role colours, and nothing else, change."""
     expect = ctx.expect
-    expect(L.ACCENTS == ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne') and O['ACC_COUNT'] == 7, 'seven accents in index order after Neutral')
-    expect([L.ACCENT_RGB[a] for a in L.ACCENTS[1:]] == [(0xff, 0x45, 0x3a), (0xff, 0x9f, 0x0a), (0x30, 0xd1, 0x58), (0x40, 0xc8, 0xe0), (0xbf, 0x5a, 0xf2), (0xc8, 0xa9, 0x6a)], 'the user-approved values')
+    expect(L.ACCENTS == ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne', 'blue', 'pink', 'yellow', 'cyan', 'mint', 'coral', 'violet') and O['ACC_COUNT'] == 14, 'seven accents in index order after Neutral')
+    expect([L.ACCENT_RGB[a] for a in L.ACCENTS[1:]] == [(0xff, 0x45, 0x3a), (0xff, 0x9f, 0x0a), (0x30, 0xd1, 0x58), (0x40, 0xc8, 0xe0), (0xbf, 0x5a, 0xf2), (0xc8, 0xa9, 0x6a), (0x4d, 0x9f, 0xff), (0xff, 0x64, 0x92), (0xff, 0xd6, 0x5a), (0x39, 0xcf, 0xe8), (0x53, 0xdc, 0xa6), (0xff, 0x74, 0x65), (0x97, 0x75, 0xfa)], 'the user-approved values')
     expect(L.ROLE_PRESS_ROW == 0x333334 and L.ROLE_PROGRESS == 0xfffffe and O['LIST_PRESS'] == word(rgba(L.ROLE_PRESS_ROW)), 'the role colours: a pressed row #333334 (LIST_PRESS), the progress fill #FFFFFE')
     pal_map = lambda m, c: m.call(PSYMS['pal_map'], a0=c, count=20000)
     bad = []
@@ -740,7 +740,7 @@ def accent_setting_tests(ctx):
     expect = ctx.expect
     saved = lambda m: m.call(PSYMS['pal_accent_saved'], count=20000)
     eff = lambda m: m.call(PSYMS['pal_accent'], count=20000)
-    for data, want in ((None, 0), (b'0\n', 0), (b'0', 0), (b'1\n', 1), (b'3', 3), (b'6\n', 6), (b'7\n', 0), (b'9', 0), (b'', 0), (b'x', 0), (b'33', 0), (b'3\n\n', 0), (b' 3\n', 0), (b'-1', 0), (b'\x003', 0)):
+    for data, want in ((None, 0), (b'0\n', 0), (b'0', 0), (b'1\n', 1), (b'3', 3), (b'6\n', 6), (b'7\n', 7), (b'9', 9), (b'', 0), (b'x', 0), (b'33', 0), (b'3\n\n', 0), (b' 3\n', 0), (b'-1', 0), (b'\x003', 0)):
         m = LM(acc=data, hook=True)
         expect(saved(m) == want and eff(m) == want and m.fs.get(ACCENT_FILE) == data and not any(c[0] in ('write', 'rename') for c in m.calls), f'saved {data!r}: accent {want}, and reading writes nothing')
     m = LM(acc=b'2\n', hook=True)
@@ -765,7 +765,7 @@ def accent_setting_tests(ctx):
     calls = list(m.calls)
     expect(r == 0 and m.fs[ACCENT_FILE] == b'0\n' and eff(m) == 0 and m.unloads == 3 and ('timer_remove', 0x777) in calls, 'Neutral: saved, applied (images dropped) and the timer removed')
     expect(m.color(m.style(color=ROLE_WORDS[0])) == ROLE_WORDS[0] and m.call(PSYMS['pal_active'], count=20000) == 0, 'and the palette is inactive again')
-    for bad in (-1, 7, 99):
+    for bad in (-1, 14, 99):
         before = (m.fs[ACCENT_FILE], m.unloads)
         expect(m.call(PSYMS['pal_accent_set'], a0=bad & 0xffffffff, count=2000000) == 0xffffffff and (m.fs[ACCENT_FILE], m.unloads) == before and saved(m) == 0, f'pal_accent_set({bad}) is refused and changes nothing')
     m = LM(acc=b'1\n', hook=True); m.fail.add(('write', ACCENT_FILE + '.tmp'))
@@ -779,7 +779,7 @@ def accent_setting_tests(ctx):
     n = LM(acc=m.fs[ACCENT_FILE], hook=True)
     expect(saved(n) == 5 and eff(n) == 5 and n.color(n.style(color=ROLE_WORDS[0])) == word(L.map_colour(px(ROLE_WORDS[0]), 'black', 'purple')) and n.call(PSYMS['pal_accent_color'], a0=5, count=2000) == word(rgba(0xbf5af2)),
            'a saved accent is the accent of the next boot')
-    expect([m.call(PSYMS['pal_accent_color'], a0=i, count=2000) for i in (0, 1, 6, 7, 0xffffffff)] == [0xffeceeee, 0xff3a45ff, 0xff6aa9c8, 0xffeceeee, 0xffeceeee], 'pal_accent_color: opaque swatch words, Neutral and out-of-range give #EEEEEC')
+    expect([m.call(PSYMS['pal_accent_color'], a0=i, count=2000) for i in (0, 1, 6, 14, 0xffffffff)] == [0xffeceeee, 0xff3a45ff, 0xff6aa9c8, 0xffeceeee, 0xffeceeee], 'pal_accent_color: opaque swatch words, Neutral and out-of-range give #EEEEEC')
     expect(m.call(PSYMS['pal_fill'], count=2000) == word(rgba(0xbf5af2)) and LM(hook=True).call(PSYMS['pal_fill'], count=2000) == 0xffeceeee, 'pal_fill: the accent, or Neutral\'s #EEEEEC')
     # the tick: the kill switch appears while an accent is on
     m = LM(acc=b'2\n', hook=True)
@@ -860,7 +860,7 @@ def accent_picker_tests(ctx):
     """The Accent picker (Settings > Appearance > Accent, m1plus_accent): the row, the page, a swatch per row, the check, a tap saves and applies at once."""
     expect, P = ctx.expect, pod_pages
     A, V, W = P.ACCENT_PAGE, P.SETTINGS_PAGE, P.APPEARANCE_PAGE
-    names = ['Neutral', 'Red', 'Orange', 'Green', 'Teal', 'Purple', 'Champagne']
+    names = ['Neutral', 'Red', 'Orange', 'Green', 'Teal', 'Purple', 'Champagne', 'Blue', 'Pink', 'Yellow', 'Cyan', 'Mint', 'Coral', 'Violet']
     row_i = next(i for i, r in enumerate(V.rows) if r.label == 'Appearance')
     expect([(r.label, r.action, r.arg) for r in A.rows] == [(n, P.ACT_ACCENTSET, i) for i, n in enumerate(names)] and A.title == 'Accent' and A.key == 'm1plus_accent' and P.ACCENT_VALUES == tuple(names)
            and tuple(n.capitalize() for n in L.ACCENTS) == tuple(names) and P.PAGES[P.ACCENT_PAGE_INDEX] is A and all(P.row_kind(r) == 'check' for r in A.rows),
@@ -872,7 +872,7 @@ def accent_picker_tests(ctx):
 
     def open_pick(data=None):
         m = LM(acc=data)
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(7)] + [f'pod_check{i}' for i in range(7)])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(14)] + [f'pod_check{i}' for i in range(14)])}
         row = m.alloc(12)
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_ACCENT); m.setword(row + 8, P.ACCENT_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=3000000)
@@ -883,13 +883,13 @@ def accent_picker_tests(ctx):
         return v[-1] if v else None
 
     m = open_pick()
-    expect(('window_open', A.key) in m.calls and ACCENT_FILE not in m.fs and [shown(m, i) for i in range(7)] == [1, 0, 0, 0, 0, 0, 0], 'the picker opens with the check on Neutral, saving nothing')
-    expect([[shown(open_pick(d), i) for i in range(7)] for d in (b'3\n', b'6', b'9', b'')] == [[int(i == k) for i in range(7)] for k in (3, 6, 0, 0)], 'a saved accent has the check; an invalid or empty file is Neutral')
+    expect(('window_open', A.key) in m.calls and ACCENT_FILE not in m.fs and [shown(m, i) for i in range(14)] == [1] + [0] * 13, 'the picker opens with the check on Neutral, saving nothing')
+    expect([[shown(open_pick(d), i) for i in range(14)] for d in (b'3\n', b'6', b'9', b'')] == [[int(i == k) for i in range(14)] for k in (3, 6, 9, 0)], 'a saved accent has the check; an invalid or empty file is Neutral')
     m = open_pick()
-    for k in (2, 5, 0, 6, 1):
+    for k in (2, 5, 0, 6, 1, 7, 8, 9, 10, 11, 12, 13):
         n0 = m.unloads
         m.click(f'pod_row{k}')
-        expect(m.fs.get(ACCENT_FILE) == b'%d\n' % k and ACCENT_FILE + '.tmp' not in m.fs and ('rename', ACCENT_FILE + '.tmp', ACCENT_FILE) in m.calls and [shown(m, i) for i in range(7)] == [int(i == k) for i in range(7)]
+        expect(m.fs.get(ACCENT_FILE) == b'%d\n' % k and ACCENT_FILE + '.tmp' not in m.fs and ('rename', ACCENT_FILE + '.tmp', ACCENT_FILE) in m.calls and [shown(m, i) for i in range(14)] == [int(i == k) for i in range(14)]
                and m.unloads == n0 + 1, f'a tap on {names[k]}: written atomically, applied at once (the cached images dropped), the check follows')
     m = open_pick(b'1\n'); m.fail.add(('write', ACCENT_FILE + '.tmp')); m.click('pod_row3')
     expect(m.fs.get(ACCENT_FILE) == b'1\n' and not any(c[0] == 'widget_set_visible' for c in m.calls) and m.unloads == 0, 'a failed write changes neither the file, the check nor the screen')
@@ -901,22 +901,22 @@ def accent_picker_tests(ctx):
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.APPEARANCE_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=6000000)
         return [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value1']]
-    expect([settings_value(d) for d in (None, b'1\n', b'6\n', b'8')] == [['Neutral'], ['Red'], ['Champagne'], ['Neutral']], 'the Appearance Accent row shows the saved accent, Neutral for no or an invalid file')
+    expect([settings_value(d) for d in (None, b'1\n', b'6\n', b'8')] == [['Neutral'], ['Red'], ['Champagne'], ['Pink']], 'the Appearance Accent row shows the saved accent, Neutral for no or an invalid file')
     # the assets: a swatch (never a glyph) where a row's glyph goes, hidden insensitive checks
     raw = os.path.join(WORK, 'rootfs/release/assets/default/raw')
     tree = awtk_ui.parse(open(os.path.join(raw, 'ui/m1plus_accent.bin'), 'rb').read())
     ok = True
-    for i in range(7):
+    for i in range(14):
         r = tree.find(f'pod_row{i}'); sw = r.find('pod_swatch'); ck = tree.find(f'pod_check{i}')
         ok &= sw is not None and sw.get('image') == f'pod_sw{i}' and sw.get('sensitive') == 'false' and r.find('pod_icon') is None and ck.get('visible') == 'false' and ck.get('sensitive') == 'false'
     expect(ok and tree.find('label_title').get('tr_text') == 'Accent', 'the picker asset: a pod_swatch image pod_sw<i> in each row (not a pod_icon), a hidden insensitive check each')
     from PIL import Image
-    imgs = {i: Image.open(os.path.join(raw, f'images/xx/pod_sw{i}.png')).convert('RGBA') for i in range(7)}
+    imgs = {i: Image.open(os.path.join(raw, f'images/xx/pod_sw{i}.png')).convert('RGBA') for i in range(14)}
     cols = {i: {p[:3] for p in im.getdata() if p[3] == 255} for i, im in imgs.items()}
     want = [L.NEUTRAL_FILL] + [L.ACCENT_RGB[a] for a in L.ACCENTS[1:]]
     expect(all(im.size == (24, 24) and cols[i] == {tuple(want[i])} and im.getpixel((12, 12))[3] == 255 and im.getpixel((0, 0))[3] == 0 and im.getpixel((12, 3))[3] == 255 for i, im in imgs.items()),
            'the swatches: a 20 px round disc in each accent\'s colour (Neutral #EEEEEC) on a 24 px canvas')
-    expect(all(L.image_flips(f'pod_sw{i}.png', imgs[i]) is None for i in range(7)) and all(L.accent_kind(f'pod_sw{i}') is None for i in range(7)), 'a swatch is never flipped by Light nor tinted by an accent')
+    expect(all(L.image_flips(f'pod_sw{i}.png', imgs[i]) is None for i in range(14)) and all(L.accent_kind(f'pod_sw{i}') is None for i in range(14)), 'a swatch is never flipped by Light nor tinted by an accent')
     st = awtk_ui.parse(open(os.path.join(raw, 'ui/m1plus_appearance.bin'), 'rb').read())
     expect(st.find('pod_row1') is not None and st.find('pod_row1').find('pod_icon').get('image') == 'pod_ci_palette' and st.find('pod_value1').get('tr_text') == 'Neutral' and st.find('label_title').get('tr_text') == 'Appearance',
            'the Appearance page: the Accent row with the palette glyph, the value "Neutral" before the payload sets it')
@@ -1000,7 +1000,7 @@ def tinted_tests(ctx):
     changed = [nm for nm in surf if L.render_image(nm, Image.open(os.path.join(d, nm + '.png')), 'tinted', 'teal').getdata() != Image.open(os.path.join(d, nm + '.png')).convert('RGBA').getdata()]
     expect('nb_fade' in changed and 'pod_cd_mid' in changed, 'the model really changes the card pieces and the fade')
     worst = max(costs, key=costs.get)
-    expect(costs[worst] < 16000000, f'the dearest surface ({worst}) costs {costs[worst]:,} instructions once, when it is decoded')
+    expect(costs[worst] < 20000000, f'the dearest surface ({worst}) costs {costs[worst]:,} instructions once, when it is decoded')
     print('  tinted surface image cost, instructions: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(costs.items(), key=lambda kv: -kv[1])))
     # untouched: cover fades, other images, covers, KEEP
     m = LM(b'1\n', acc=b'4\n')

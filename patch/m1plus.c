@@ -5,7 +5,7 @@
  * jumps, a $gp-restoring trampoline, stock functions reached through absolute-address macros, and
  * libc only through demo's own GOT slots -- follows q2-pod's design (https://github.com/DiamondBond/q2-pod).
  *
- * Exactly one stock function is hooked: the Home screen's icon click dispatcher (0x533b80, unnamed,
+ * Exactly one stock function is hooked: the Home screen's icon click dispatcher (0x535780, unnamed,
  * registered per icon during home_page_init). It runs only when the user taps a Home icon -- never
  * on the boot path, in the main loop or during paint. Any tap that is not the M1+ Music icon (id 99, added to
  * the grid by patch/home.c; Tidal is a normal icon again), or
@@ -58,10 +58,12 @@ enum {
     VK_IDLE,
     VK_LYRSIZE,
     VK_CFSTART,
+    VK_NPPOS, /* Settings > Now Playing > Center Info */
     VK_NA,
     VK_LIGHT,
     VK_LED,
     VK_KEYLOCK,
+    VK_TAPWAKE,
     VK_SHUTDOWN,
     VK_LB, /* the Scrobbling page's ListenBrainz row */
     VK_LF, /* ... and its Last.fm row */
@@ -79,6 +81,7 @@ enum {
     VK_PCDIR,
     VK_ASPLIT, /* the Library page's Split Artists row: On or Off */
     VK_GSPLIT, /* ... and its Split Genres row */
+    VK_VUSTYLE,
     VK_RGBTHEME, /* the LED Light page's Theme row: the Dynamic lamp's theme's name */
     VK_XFEED, /* the Playback Settings Crossfeed row: Off, Low, Medium or High */
     VK_XFADE, /* the Playback Settings Crossfade row: Off, or N s */
@@ -330,11 +333,14 @@ static const struct pick_def {
     {ACT_IDLE, VK_IDLE, ACT_IDLESET, idle_choice, idle_set},
     {ACT_LYRSIZE, VK_LYRSIZE, ACT_LYRSIZESET, ly_size, ly_size_set},
     {ACT_CFSTART, VK_CFSTART, ACT_CFSTARTSET, coverflow_start, coverflow_start_set},
+    {ACT_NPPOS, VK_NPPOS, ACT_NPPOSSET, np_pos_setting, np_pos_set},
     {ACT_NEXTALBUM, VK_NA, ACT_NASET, na_setting, na_set},
     {ACT_LIGHT, VK_LIGHT, ACT_LIGHTSET, disp_light, disp_light_set},
     {ACT_LED, VK_LED, ACT_LEDSET, tl_led, tl_led_set},
     {ACT_KEYLOCK, VK_KEYLOCK, ACT_KEYLOCKSET, kp_lock, kp_lock_set},
+    {ACT_TAPWAKE, VK_TAPWAKE, ACT_TAPWAKESET, kp_tap, kp_tap_set},
     {ACT_SHUTDOWN, VK_SHUTDOWN, ACT_SHUTDOWNSET, kp_shutdown, kp_shutdown_set},
+    {ACT_VUSTYLE, VK_VUSTYLE, ACT_VUSTYLESET, tl_vu_style, tl_vu_style_set},
     {ACT_RGBROW, VK_RGBTHEME, ACT_RGBTHEME, tl_theme,
      tl_theme_set}, /* the LED Light page's Theme row, and its picker's rows */
     {ACT_LB, VK_LB, 0, (int (*)(void))0, (int (*)(int))0},
@@ -543,6 +549,12 @@ static void *regen_row __attribute__((section(".scratch"))), *regen_note __attri
 #define KB_EN_DIM \
     153 /* 60 %: a dimmed row that takes no tap (first: Settings > General > Keyboards, the only keyboard on) */
 
+static int kb_only_on(
+    int action) { /* Settings > General > Keyboards: the row's keyboard is the only one on (patch/keyboard.c kb_toggle) */
+    int en = kb_en_setting(), fr = kb_fr_setting(), zh = kb_zh_setting();
+    return (action == ACT_KB_EN ? en : action == ACT_KB_FR ? fr : zh) && en + fr + zh == 1;
+}
+
 /* Settings > Library > Podcasts: the Directory and Podcast Region rows are dimmed and take no tap while Podcast Discover is off (there is then no search to ask and no Discover to show). */
 static void *pcdir_row __attribute__((section(".scratch"))), *pcreg_row __attribute__((section(".scratch")));
 static void pcdir_show(void) {
@@ -582,9 +594,18 @@ GS_SEP_FN(1)
 GS_SEP_FN(2)
 GS_SEP_FN(3)
 GS_SEP_FN(7)
-static int rgb_volume_toggle(void) { return tl_volume_brightness_set(!tl_volume_brightness()); }
-static int rgb_reminders_toggle(void) { return tl_reminders_set(!tl_reminders()); }
-static int rgb_vu_toggle(void) { return tl_vu_enabled_set(!tl_vu_enabled()); }
+static int rgb_volume_toggle(void) {
+    int next = !tl_volume_brightness();
+    return tl_volume_brightness_set(next) < 0 ? -1 : next;
+}
+static int rgb_reminders_toggle(void) {
+    int next = !tl_reminders();
+    return tl_reminders_set(next) < 0 ? -1 : next;
+}
+static int rgb_vu_toggle(void) {
+    int next = !tl_vu_enabled();
+    return tl_vu_enabled_set(next) < 0 ? -1 : next;
+}
 
 static const struct pod_switch {
     int action;
@@ -594,11 +615,14 @@ static const struct pod_switch {
     {ACT_LANDSCAPE, coverflow_landscape, coverflow_landscape_toggle},
     {ACT_SHELF, recent_setting, recent_toggle},
     {ACT_DAILY, dailymix_setting, dailymix_toggle},
+    {ACT_KB_EN, kb_en_setting, kb_en_toggle},
+    {ACT_KB_FR, kb_fr_setting, kb_fr_toggle},
+    {ACT_KB_ZH, kb_zh_setting, kb_zh_toggle},
     {ACT_PCSEARCH, pcsearch_setting, pcsearch_toggle},
     {ACT_BATTPCT, battpct_setting, battpct_toggle},
     {ACT_BATTHIST, bh_setting, bh_toggle},
-    {ACT_NPPOS, np_pos_setting, np_pos_toggle},
     {ACT_NPSHRINK, np_shrink_setting, np_shrink_toggle},
+    {ACT_NPAWAKE, idle_awake_setting, idle_awake_toggle},
     {ACT_AZRAIL, azrail_setting, azrail_toggle},
     {ACT_AZHEAD, azhead_setting, azhead_toggle},
     {ACT_LOCKON, lk_enabled, lk_enabled_toggle},
@@ -609,8 +633,8 @@ static const struct pod_switch {
     {ACT_RGBVOLUME, tl_volume_brightness, rgb_volume_toggle},
     {ACT_RGBREMINDERS, tl_reminders, rgb_reminders_toggle},
     {ACT_RGBVU, tl_vu_enabled, rgb_vu_toggle},
-    {ACT_TAPWAKE, kp_tap, kp_tap_toggle},
     {ACT_SWAPKEYS, kp_swap, kp_swap_toggle},
+    {ACT_SEEKKEYS, kp_seek_on, kp_seek_toggle},
     {ACT_VOLTAP, vol_tap_on, vol_tap_toggle},
     {ACT_PDLABELS, pd_labels_setting, pd_labels_toggle},
     {ACT_STANDBY, kp_standby, kp_standby_toggle},
@@ -621,6 +645,7 @@ static const struct pod_switch {
     {ACT_LUAUTO, lu_auto, lu_auto_toggle}, /* Update Library (patch/libupdate.c) */
 
     {ACT_SCROBBLE, scrobble_setting, scrobble_toggle},
+    {ACT_LISTENS, listens_setting, listens_toggle},
     {ACT_ASPLIT, as_setting, as_toggle},
     {ACT_GSPLIT, gs_setting, gs_toggle},
     {ACT_ASSEP0, sw_as0, sw_as0_t},
@@ -675,8 +700,6 @@ static int on_switch(void *ctx, void *e) {
     if (!s || !s->sw) return RET_OK;
     on = s->sw->toggle();
     if (on >= 0) switch_show(s->img, on);
-    if (s->sw->action == ACT_RGBVOLUME || s->sw->action == ACT_RGBREMINDERS || s->sw->action == ACT_RGBVU)
-        pod_page_refresh(POD_LED_PAGE);
     if (s->sw->action == ACT_DAILY) regen_show();
     if (s->sw->action == ACT_PCSEARCH) pcdir_show();
     if (s->sw->action == ACT_BATTHIST)
@@ -686,6 +709,8 @@ static int on_switch(void *ctx, void *e) {
     if (s->sw->action == ACT_GSPLIT) pod_page_refresh(POD_GSPLIT_PAGE);
     if (s->sw->action == ACT_XFADESET)
         pod_page_refresh(POD_PSXFADE_PAGE); /* the duration card shows and hides with the switch */
+    if (on >= 0 && (s->sw->action == ACT_KB_EN || s->sw->action == ACT_KB_FR || s->sw->action == ACT_KB_ZH))
+        pod_page_refresh(POD_KEYBOARDS_PAGE); /* the only keyboard left on is dimmed */
     if (s->sw->action == ACT_STANDBY) pod_page_refresh(POD_KEYSPOWER_PAGE); /* turning it on turned Auto-Shutdown off */
     if (s->sw->action == ACT_BOOTMEM) pod_page_refresh(POD_PSBOOTVOL_PAGE); /* the slider's cards follow the switch */
     if (s->sw->action == ACT_DTAUTO || s->sw->action == ACT_DT24)
@@ -707,14 +732,17 @@ static void bind_switch(void *win, unsigned i, const struct pod_row *row) {
 
 /* The values (tr keys of the stock tables where the value is stock's own, so they follow Settings > General > Language): Wi-Fi and Bluetooth On / Off (the flags the status bar reads), the EQ (Off, or the preset's name from stock's own lookup), the album order and the
  * cassette theme (ours). */
-static const char *const idle_key[7] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter", "Signal Path"};
+static const char *const idle_key[6] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter"};
 static const char *const lyrsize_key[3] = {"Small", "Medium", "Large"};
 static const char *const cfstart_key[3] = {"Playing Album", "Last Position", "First Album"};
+static const char *const nppos_key[3] = {"Off", "Track Position",
+                                         "Audio Quality"}; /* tools/pod_pages.py NPPOS_VALUES */
 static const char *const tape_theme_key[4] = {"Normal", "Chrome", "Metal", "Auto"};
 static const char *const record_key[VN_RECS] = {"Black", "Cover"};
 static const char *const vtheme_key[VN_THEMES] = {"Graphite", "Snow"};
 static const char *const accent_key[PAL_ACCENTS] = {
-    "Neutral", "Red", "Orange", "Green", "Teal", "Purple", "Champagne"}; /* tools/pod_pages.py ACCENT_VALUES */
+    "Neutral", "Red",  "Orange", "Green", "Teal", "Purple", "Champagne",
+    "Blue",    "Pink", "Yellow", "Cyan",  "Mint", "Coral",  "Violet"}; /* tools/pod_pages.py ACCENT_VALUES */
 
 static void value_text(void *label, int kind) {
     char buf[64]; /* a preset name: PEQ_NAME */
@@ -735,6 +763,8 @@ static void value_text(void *label, int kind) {
         key = lyrsize_key[ly_size()];
     else if (kind == VK_CFSTART)
         key = cfstart_key[coverflow_start()];
+    else if (kind == VK_NPPOS)
+        key = nppos_key[np_pos_setting()];
     else if (kind == VK_RECORD)
         key = record_key[vinyl_record()];
     else if (kind == VK_VTHEME)
@@ -766,15 +796,26 @@ static void value_text(void *label, int kind) {
     } else if (kind == VK_LED) {
         static const char *const led[] = {"Off", "Red", "Green", "Blue", "Follow Accent", "Dynamic"};
         key = led[tl_led()];
+    } else if (kind == VK_VUSTYLE) {
+        static const char *const styles[] = {"Classic Zones", "Ocean Pulse",      "Accent Pulse",  "Percussive",
+                                             "Peak Flash",    "Vinyl Lounge",     "Afterglow",     "Spotlight",
+                                             "Firefly",       "Analog Redline",   "Glacier Trail", "Soft Chase",
+                                             "Snap & Melt",   "Double Echo",      "Peak Hold",     "Shimmer",
+                                             "Slow Swell",    "Heartbeat Accent", "Gate"};
+        key = styles[tl_vu_style()];
     } else if (kind == VK_RGBTHEME) {
-        static const char *const theme[] = {"Reference",  "Gentle Breathe", "Heartbeat", "Lighthouse", "Candle",
-                                            "Ocean Wave", "Forest",         "Nebula",    "Focus",      "Ember Fade"};
+        static const char *const theme[] = {"Reference",  "Gentle Breathe", "Heartbeat",  "Lighthouse", "Candle",
+                                            "Ocean Wave", "Forest",         "Nebula",     "Focus",      "Ember Fade",
+                                            "Tube Glow",  "Sawtooth",       "Polyrhythm", "Glitch",     "Pendulum"};
         key = theme[tl_theme()];
     } else if (kind == VK_KEYLOCK) {
         static const char *const lock[] = {"Off", "Volume", "Buttons", "Both"};
         key = lock[kp_lock()];
-    } else if (kind == VK_SHUTDOWN) { /* Off, or stock's own plain texts (the same in every language) */
-        static const char *const off[] = {"Off", "1min", "3min", "5min", "10min"};
+    } else if (kind == VK_TAPWAKE) {
+        static const char *const tap[] = {"Off", "Single", "Double"};
+        key = tap[kp_tap()];
+    } else if (kind == VK_SHUTDOWN) { /* Off, or plain texts as stock writes its four (the same in every language) */
+        static const char *const off[] = {"Off", "1min", "3min", "5min", "10min", "20min", "30min", "60min"};
         int v = kp_shutdown();
         if (v) {
             widget_set_text_utf8(label, off[v]);
@@ -853,7 +894,7 @@ static void value_fit(void *win, unsigned i, void *val, int right, int max, int 
     if (lab) widget_resize(lab, right - vw - POD_VALUE_GAP - label_x, widget_get_prop_int(lab, "h", 0));
 }
 
-/* The About page's values (docs/modules/settings.md "About"), read the way the stock About page's widget walk does (the callback of systemset_about_page_init, @0x4a1240..0x4a170c): the model and
+/* The About page's values (docs/modules/settings.md "About"), read the way the stock About page's widget walk does (the callback of systemset_about_page_init, @0x4a1ca0..0x4a216c): the model and
  * the firmware version are demo's own literals (so the firmware row follows stock), the serial number and the Wi-Fi MAC are the strings product_sncode and wifi_mac, the IP address is
  * networkGetIPAddr while networkGetConnectStatus says connected, and the card's capacity and free space come from getDiskMemoryInfo("/mnt/mmc") once /tmp/mmc_add says a card is in
  * (an empty one reads as stock's 0). Gigabytes with two decimals as stock's "%.2fG", made with integers (no float printf). An empty value reads "-". */
@@ -988,6 +1029,13 @@ static void page_refresh(void *win, const struct pod_page *page) {
             ACT_COVNAME) { /* the Cover page: Albums stores nothing, so Name on Cover is dimmed and inert for it */
             void *item = widget_lookup(win, row->name, 1);
             int on = plcpage_style() != 0;
+            if (item) widget_set_opacity(item, on ? 255 : KB_EN_DIM), widget_set_sensitive(item, on);
+        }
+        if (row->action == ACT_KB_EN || row->action == ACT_KB_FR ||
+            row->action ==
+                ACT_KB_ZH) { /* Keyboards: the only one on cannot be turned off: its row is dimmed and takes no tap */
+            void *item = widget_lookup(win, row->name, 1);
+            int on = !kb_only_on(row->action);
             if (item) widget_set_opacity(item, on ? 255 : KB_EN_DIM), widget_set_sensitive(item, on);
         }
         if (row->action == ACT_DTDATE || row->action == ACT_DTTIME) {

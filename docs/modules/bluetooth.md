@@ -10,9 +10,12 @@ Settings > Bluetooth is our own page on stock's own state and calls, as [Wi-Fi](
 - **The page** (`btpage.c`): Bluetooth switch, Audio Codec picker, My / Other Devices.
 - **The device page**: Connect / Disconnect, Headset Volume, Forget.
 
-The radio itself is stock's (`libbtctl`, `bluetoothd`, `bluealsa`); we add no backend and change one
-capability bit ([AAC at 48 kHz](#aac-at-48-khz)). One hook
+The radio itself is stock's (`libbtctl`, `bluetoothd`, `bluealsa`); we add no backend and change no
+capability ([AAC at 48 kHz](#aac-at-48-khz)). One hook
 (32) sends the All System Settings hub's Bluetooth row to our page ([payload](payload.md)).
+Sync Volume, the headset's own volume for the volume keys, is an approved Bluetooth feature: [btsync](btsync.md).
+A manual track change drops what ALSA and bluealsa still hold of the old track, so it does not play on
+after the skip: [crossfade](crossfade.md) "Kept output and conversion".
 
 ## Stock behaviour relied on
 
@@ -103,6 +106,7 @@ only lays out and calls the control layer. It touches no Bluetooth word.
 |---|---|---|
 | Bluetooth switch | always | the switch; alone when off |
 | Audio Codec | on | value = `btcoding`'s name, chevron; tap = init guard, then the picker |
+| Sync Volume | on | switch (default on), `btsync_toggle()`; ends the first card ([btsync](btsync.md)) |
 | note | on, name known | grey "This player is shown as “<name>”" |
 | My Devices | a paired device | check when connected, spinner while connecting, name, info glyph |
 | Other Devices | on | header spinner while scanning or starting; unpaired rows (tap = pair and connect) |
@@ -166,17 +170,39 @@ reads the device from the show list by it every time.
 
 ## AAC at 48 kHz
 
-`tools/mod_bluealsa.py` (the build step after `mod_player`) clears the 44.1 kHz bit of bluealsa's AAC
-source capability (`c0 01 84 84 e2 00` at file offset `0x317b7`; octet 1 `01` → `00`), pinned by the stock
-SHA-256.
+Stock bluealsa's AAC source capability is `c0 00 84 84 e2 00` at file offset `0x317b7`: octet 1 (44.1 kHz)
+is already clear. `tools/mod_bluealsa.py` (the build step after `mod_player`) pins that byte as stock, along
+with the stock SHA-256, and fails on a mismatch.
 
-- The player feeds bluealsa 48 kHz. A link the player opens picks 48 kHz AAC. A headset or speaker that
-  opens the stream itself (AirPods out of the case, a speaker reopening it after idling through a long
-  pause) picked 44.1 kHz, and bluealsa dropped about 8% of the AAC frames: a rhythmic stutter and audio
-  that sounds fast, until Bluetooth reconnected. With the bit clear only 48 kHz is offered, which every
-  AAC sink supports.
-- The same stock binary and fix as q2-pod's (`docs/internals.md` "Bluetooth AAC").
-- A capability bit, not a hook: the kill switch does not restore it. SBC and the other codecs are unchanged.
+- The player feeds bluealsa 48 kHz. Only 48 kHz is offered, so a link a headset or speaker opens itself
+  (AirPods out of the case, a speaker reopening it after idling) cannot pick 44.1 kHz, which bluealsa
+  would resample by dropping about 8% of the AAC frames.
+- Stock's SBC source capability offers 48 kHz only (file offset `0x31507` is `0x1f`); the other codecs are unchanged.
+
+## Keep-alive and silence fill
+
+`tools/mod_bluealsa.py` also keeps the A2DP stream running through a manual track skip. A skip closes
+hciplayer's PCM; stock bluealsa (started without `--keep-alive`) then released and restarted the transport,
+and while no PCM arrives it sends no packets, so the sink starved.
+
+- **Launcher.** `/usr/bin/bluealsa2` (pinned by SHA-256, stock content one line) gains `--keep-alive=5` right
+  after `bluealsa`; mode and mtime are kept.
+- **Silence fill.** `patch/btstream.c`, linked at `0x450000` and appended to the bluealsa ELF (the unused final
+  program header becomes its RWX `PT_LOAD`; state in `.data`, no `.bss`, no libc; not part of demo's or
+  hciplayer's payload), replaces three `jal` words inside stock's `io_poll_and_read_pcm` (`0x4145b0`, shared by
+  every A2DP encoder thread): the poll call `0x41464c` (stock's PLT stub `0x430780`) becomes `bs_poll`, the
+  `io_pcm_read` call `0x414734` (`0x41412c`) `bs_read`, and the `io_pcm_flush` call `0x41478c` (`0x414098`, the
+  DROP signal's case) `bs_flush`. Every patched word, the delay slots, the signal jump table, the `pcm` fd and
+  sample-format reads and poll's GOT slot are pinned.
+- **Behaviour.** Real PCM sets a budget of 192000 interleaved samples (2 s of 48 kHz stereo). A DROP, or a
+  Drain's 100 ms wait expiring, arms the fill while budget is left. Armed, a blocking poll becomes a
+  non-blocking one; when nothing is pending (no signal, no PCM) `bs_read` returns zero samples of the pcm's
+  sample size (up to the budget) instead of waiting. A pending signal, real PCM or an error takes stock's
+  paths, and real PCM ends the fill and refills the budget. When the budget is spent, or with none, the three
+  wrappers pass straight through and poll blocks as stock.
+- **Limits.** One state serves all encoder threads (one stream plays at a time). Up to 2 s of silence follows
+  a DROP or a Drain. A launcher argument and call-site hooks, not the player's: the kill switch does not
+  restore them.
 
 ## Limits
 

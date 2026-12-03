@@ -19,8 +19,10 @@ calls `ly_start`, the 500 ms `np_work` tick calls `ly_tick`, `np_stop` calls `ly
   announced by `ly_reload`: the mark waits until stock clears `force_refreshflag` (its rebuild
   ran), then the next tick reads the rows as new lyrics. The mark survives `ly_release` and
   `ly_retarget`; `ly_stop` and `ly_start` drop it.
-- `np_lyrics` is a sensitive, non-slidable, clipping `scroll_view` at (28, 44, 264, 292) in
-  `view_lyrics`. `ly_start` creates 20 reusable labels and a measurement label, hides `view_lrc`
+- `np_lyrics` is a sensitive, non-slidable, clipping `scroll_view` at (28, 28, 264, 308) in
+  `view_lyrics`, from just under the grabber pill to the stock list's bottom (stock's `view_lrc` keeps
+  (28, 44, 264, 292), clear of the grabber's touch area). The lyrics scrim starts 14 rows above the page
+  so the box lies in its full-strength middle. `ly_start` creates 20 reusable labels and a measurement label, hides `view_lrc`
   (`visible=false`, `sensitive=false`) and installs the coverage gamma on the `lyrics` font
   ([fonts](fonts.md)). Stock's no-lyrics message stays stock's. Missing widgets or a failed label leave stock's list in
   place.
@@ -31,17 +33,21 @@ calls `ly_start`, the 500 ms `np_work` tick calls `ly_tick`, `np_stop` calls `ly
   U+FEFF) because stock keeps everything after the time stamp's `]`, so LRCLIB's `[00:12.34] text`
   indented the first row. Blanks inside and at the end stay.
 
+## Full screen button
+
+`np_lyrics_full` is a child of `view_lyrics` right after `np_lyrics` (`np_n_scroll` stays last), in the 44 x 44 box where the cover page's "..." sits, drawn as that button: a 14 px Lucide `maximize-2` glyph on the same 32 px translucent disc (`np_lyrfull`, `np_lyrfull_down`). In the asset it is hidden and insensitive. `ly_start` looks it up and binds `EVT_CLICK` (`ly_on_full`: `idlelyrics_open_idle()`, [idlelyrics](idlelyrics.md); -1 does nothing). `ly_tick` shows it (visible and sensitive) only while Now Playing has the engine, the track has lyric rows (`ly_has_rows()`) and the page is not standing down for notes, and sets it only on a change. Otherwise it is hidden and insensitive.
+
 ## Layout and appearance
 
-- The current line's top is anchored at 102 px (0.35 of the 292 px view). A label has up to six
+- The current line's top is anchored at 118 px of the 308 px view (window y 146). A label has up to six
   wrapped rows (`LY_LINES_MAX`), `LYH` px per row and a `LYG` px gap (see "Text size").
 - A line of more than four rows is anchored higher (`ly_anchor`): its top sits where the next
   line's first row still ends 8 px (`LY_ANCHOR_ROOM`) above the view's bottom, not above 20 px
-  (`LY_ANCHOR_MIN`). At Large that is 102 px up to four rows, 68 for five and 34 for six.
+  (`LY_ANCHOR_MIN`). At Large that is 118 px up to four rows, 84 for five and 50 for six.
   Why: LRC files with several sentences under one time stamp lost everything after row three.
 - `ly.man` counts from the anchored line's own anchor; `ly_move` adds the two anchors' difference
-  to a move and `ly_rebase` picks the line nearest the 102 px anchor, so nothing jumps.
-- Lines up to `LY_OFF_MAX` (1168 px, 4 x the view, also the cap of a spring's offset) outside the
+  to a move and `ly_rebase` picks the line nearest the 118 px anchor, so nothing jumps.
+- Lines up to `LY_OFF_MAX` (1232 px, 4 x the view, also the cap of a spring's offset) outside the
   view stay laid out. The longest move that does not snap is 929 px, and a line on screen must stay
   laid out until its spring has taken it out.
 - With the intro dots a six-row first line starts one pitch (`LYH + LYG`) lower and its last row
@@ -94,7 +100,7 @@ Settings > Now Playing > **Lyrics Text Size** (picker `m1plus_lyrsize`: Small / 
   probe measures in the size it draws in. `LYH` is the font plus `spacer`, which AWTK's label paint
   uses, so layout and paint agree.
 - **Follows the size:** pitch, gap, intro pad, dot centring, `ly_anchor`, edge-fade row centres,
-  the tap map and label heights. Fixed: the 102 px anchor, the 6-row cap, `LY_ANCHOR_MIN/ROOM`,
+  the tap map and label heights. Fixed: the 118 px anchor, the 6-row cap, `LY_ANCHOR_MIN/ROOM`,
   `LY_OFF_MAX`, the pool of 20 labels and the 259 / 260 px row widths.
 - **When read.** `ly_start` reads the file. `ly_refresh` (from `np_on_foreground`) takes a changed
   size when Now Playing is in front again: it resets every label's style, height and place and drops
@@ -133,9 +139,9 @@ state is large and the lines, clock and timers would each need an owner.
   about them, so the next tick lays out from the stock rows. It is idempotent and also runs at the
   top of `ly_refresh`, so Now Playing never ticks an engine bound to a closing page. `ly_stop` clears
   the parked widgets too.
-- **Follows the view's height** (`ly.vh`): the anchor (`ly.anc`: 102 on Now Playing, 130 on the page),
+- **Follows the view's height** (`ly.vh`): the anchor (`ly.anc`: 118 on Now Playing, 130 on the page),
   `ly_anchor`'s limit, `ly_edge`'s bottom, the laid-out windows, `ly_rebase` and the offset bound
-  (4 x the height: 1168, and 1488 on the page). Fixed: the pool of 20 labels and the row widths.
+  (4 x the height: 1232, and 1488 on the page). Fixed: the pool of 20 labels and the row widths.
 - **Source rows.** The page reads Now Playing's `scroll_lrc` while another window covers it. Now
   Playing's own `np_tick` does no work then (`np.fg`), so the page timer calls `ly_tick` itself.
   See [idlelyrics](idlelyrics.md) for the page.
@@ -153,9 +159,9 @@ integer arithmetic without blur.
   are insensitive. A vertical move over 10 px starts browsing, and after 3 s without touches the
   lines return. The highlight keeps following playback.
 - **Direction lock.** Once a drag is vertical, each of its MOVEs returns `RET_STOP`. Stock's
-  `widget_on_pointer_move` (`0x6716f8`) then sends the slide view an ABORT in place of the move, so
+  `widget_on_pointer_move` (`0x6758f8`) then sends the slide view an ABORT in place of the move, so
   a finger that drifts sideways turns no page. The slide view starts a page drag only at 11 px
-  sideways (`0x618d38`), later than the 10 px that decides the direction here. Same rule on the
+  sideways (`0x61cf38`), later than the 10 px that decides the direction here. Same rule on the
   information page ([nowplaying](nowplaying.md)).
 - A tap seeks with stock `seek_time(seconds)`. It is ignored while stopped or within the first
   200 ms of an animation, and a 1 s hold lets the player catch up. The stock seek can block the UI thread for up to 2 s.
@@ -178,8 +184,8 @@ reported second. Pauses freeze it and seeks reset it. Dots move with the lines d
 
 ## Unsynced lyrics
 
-Stock's `.lrc` reader (`0x5d3670`, tail-called by `mclLoadExLyric`) keeps only lines with a time
-tag: a line without `[` is skipped (`0x5d3eec`). Plain lyrics (LRCLIB's `plainLyrics`, which
+Stock's `.lrc` reader (`0x5d3598`, tail-called by `mclLoadExLyric`) keeps only lines with a time
+tag: a line without `[` is skipped (`0x5d3dec`). Plain lyrics (LRCLIB's `plainLyrics`, which
 [Cover & Lyrics](onlineart.md) saves as given, or a text file of the user's) gave no rows.
 
 - **The reader's `fopen`** (hook 43, `ly_lrc_open`): a file of at most 64 KB with no time tag
@@ -188,7 +194,7 @@ tag: a line without `[` is skipped (`0x5d3eec`). Plain lyrics (LRCLIB's `plainLy
   frees it). Each line gets `[mm:ss.00]` with its index in whole seconds, the unit of `lrc_time`,
   so the keys are distinct and the reader's sort keeps the order. The BOM and blank lines at the
   ends go, and a run of blank lines becomes one blank row (the reader stores `" "`, `ly_lead`
-  strips it). The reader takes the text after a line's last `]` (`0x5d3ef8`), so `[` and `]`
+  strips it). The reader takes the text after a line's last `]` (`0x5d3df8`), so `[` and `]`
   become `(` and `)`. A line is cut at 1000 bytes on a character, at most 5999 lines (99:59).
   Encodings are stock's: it converts UTF-16 and GB18030 files before this `fopen`. Any failure,
   a file with a tag, or the kill switch `/mnt/mmc/m1plus-off` (checked before the file is read):

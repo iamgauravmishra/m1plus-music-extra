@@ -23,7 +23,12 @@
 #define TL_NEBULA 7
 #define TL_FOCUS 8
 #define TL_EMBER 9
-#define TL_THEMES 10
+#define TL_TUBE 10
+#define TL_SAWTOOTH 11
+#define TL_POLYRHYTHM 12
+#define TL_GLITCH 13
+#define TL_PENDULUM 14
+#define TL_THEMES 15
 
 /* LED Light page order. Green and Blue map to stock Atmospheric Lamp modes. */
 #define TL_LED_OFF 0
@@ -40,6 +45,8 @@
 #define TL_FADE_MS 500 /* a pause: down to a fifth in this time ... */
 #define TL_PAUSE_MS 2500 /* ... and the lamp is let go this long after the pause */
 #define TL_GONE 4 /* polls without a track before a playing lamp is let go (the gap between two tracks) */
+#define TL_VU_STYLE_FILE "/mnt/data/m1plus/led-vu-style"
+#define TL_VU_STYLES 19
 #define TL_VU_CHARGE_FALLBACK_MS 800 /* quiet VU time before stock-style charging red appears */
 
 int tl_play_status(void); /* the hook */
@@ -51,6 +58,8 @@ int tl_volume_brightness(void); /* the optional volume-to-intensity mapping */
 int tl_volume_brightness_set(int enabled);
 int tl_reminders(void); /* high-volume and low-battery alerts */
 int tl_reminders_set(int enabled);
+int tl_vu_style(void);
+int tl_vu_style_set(int style);
 int tl_vu_enabled(void);
 int tl_vu_enabled_set(int enabled);
 /* The VU page alone may temporarily own the lamp; it never changes the selected LED mode. */

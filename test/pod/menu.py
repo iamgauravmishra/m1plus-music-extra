@@ -317,16 +317,16 @@ def arrange_tests(ctx):
         got = [c for c in m.calls if c[0] == 'widget_restack']
         expect(got == [('widget_restack', m.widgets[f'pod_row{r}'], k) for k, r in enumerate(want)],
                f'saved {data!r}: the rows are restacked in page order (Extras after the shown items), the hidden ones last ({[g[2] for g in got]} for rows {want})')
-    hook = 0x60c164
-    for what, vt, hk, cleared in (('a list_view scroll_view', 0x97a298, hook, True), ('another widget', 0x97a018, hook, False),
-                                  ('another hook', 0x97a298, 0x60c0fc, False), ('a plain scroll_view', 0x97a298, 0, False)):
+    hook = 0x610364
+    for what, vt, hk, cleared in (('a list_view scroll_view', 0x97e928, hook, True), ('another widget', 0x97e6a8, hook, False),
+                                  ('another hook', 0x97e928, 0x6102fc, False), ('a plain scroll_view', 0x97e928, 0, False)):
         m = page_machine(MENU_ROWS)
         sv = m.widgets['pod_scrollview']; m.setword(sv + 0x70, vt); m.setword(sv + 0xf4, hk)
         m.call(PSYMS['m1plus_home_click'], a0=m.icon(str(pod_pages.HOME_ENTRY)), count=3000000)
         expect(m.word(sv + 0xf4) == (0 if cleared else hk), f'{what}: the paint-children hook word is ' + ('cleared' if cleared else 'left alone'))
         expect(m.word(sv + 0x70) == vt, f'{what}: the vtable word is left alone')
     m = page_machine(MENU_ROWS)   # the Extras page
-    sv = m.widgets['pod_scrollview']; m.setword(sv + 0x70, 0x97a298); m.setword(sv + 0xf4, hook)
+    sv = m.widgets['pod_scrollview']; m.setword(sv + 0x70, 0x97e928); m.setword(sv + 0xf4, hook)
     m.call(PSYMS['menu_arrange'], a0=m.window, a1=1, count=3000000)
     expect(m.word(sv + 0xf4) == 0, 'the Extras page: the plain painter')
     got = [c for c in m.calls if c[0] == 'widget_restack']
@@ -902,6 +902,77 @@ def header_asset_tests(ctx, tree, what):
     expect(sv.children[-5:] == hdrs and len([c for c in sv.children if c.name.startswith('pod_row')]) == len(sv.children) - 5, f'{what}: the headers follow the rows')
 
 
+def keyboards_tests(ctx, on_row, rows_s):
+    """Settings > General > Keyboards (m1plus_keyboards): English (on by default, keyboard-english), French (AZERTY) and Chinese (Pinyin) (off by default, keyboard-french and keyboard-pinyin)
+    switches in /mnt/data/m1plus; the only keyboard on is dimmed and takes no tap."""
+    expect, P = ctx.expect, pod_pages
+    K = P.KEYBOARDS_PAGE
+    FILE = '/mnt/data/m1plus/keyboard-pinyin'
+    EN = '/mnt/data/m1plus/keyboard-english'
+    kb_i = next(i for i, r in enumerate(P.GENERAL_PAGE.rows) if r.action == P.ACT_PAGE and r.arg == P.KEYBOARDS_PAGE_INDEX)
+    rows_s = PSYMS[f'pod_rows_{P.GENERAL_PAGE_INDEX}']
+    expect([(r.label, r.action) for r in K.rows] == [('English', P.ACT_KB_EN), ('French (AZERTY)', P.ACT_KB_FR), ('Chinese (Pinyin)', P.ACT_KB_ZH)] and K.title == 'Keyboards' and K.key == 'm1plus_keyboards'
+           and P.ACT_KB_EN in P.SWITCH_ACTIONS and P.ACT_KB_FR in P.SWITCH_ACTIONS and P.ACT_KB_ZH in P.SWITCH_ACTIONS and P.PAGES[P.KEYBOARDS_PAGE_INDEX] is K and P.GENERAL_PAGE.rows[kb_i].label == 'Keyboards',
+           'Settings has a Keyboards row (after Cassette Mode); its page has three switch rows: English, French (AZERTY) and Chinese (Pinyin)')
+    tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui/m1plus_keyboards.bin'), 'rb').read())
+    expect(all(tree.find(f'pod_row{i}') is not None and tree.find(f'pod_switch{i}') is not None for i in range(3)) and not [w for w in tree.walk() if w.name.startswith('pod_value')],
+           'the asset has the three rows, each with a switch image, no value label')
+
+    def open_kb(saved=None, fr=None):
+        m = Machine()
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(
+            ['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(P.SETTINGS_PAGE.rows))] + ['pod_switch0', 'pod_switch1', 'pod_switch2'])}
+        if saved is not None: m.fs[FILE] = saved
+        if fr is not None: m.fs['/mnt/data/m1plus/keyboard-french'] = fr
+        m.call(on_row, a0=rows_s + 12 * kb_i, count=3000000)
+        return m
+
+    def images(m, i): return [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets[f'pod_switch{i}']]
+
+    m = open_kb()
+    expect(('window_open', K.key) in m.calls and images(m, 0) == ['sset_on'] and images(m, 1) == ['sset_off'] and images(m, 2) == ['sset_off'], 'the row opens the page: English shows on, French (AZERTY) and Chinese (Pinyin) off with nothing saved')
+    def dim(m, i):
+        w = m.widgets[f'pod_row{i}']
+        return [c[2] for c in m.calls if c[0] == 'widget_set_sensitive' and c[1] == w][-1:] == [0] and [c[2] for c in m.calls if c[0] == 'widget_set_opacity' and c[1] == w][-1:] == [153]
+
+    expect(dim(m, 0) and not dim(m, 1) and not dim(m, 2) and all((m.widgets[f'pod_row{i}'], O['EVT_CLICK']) in m.bound for i in range(3)),
+           'English alone is dimmed and takes no tap (insensitive); the French and Chinese rows are live; all three are bound')
+    expect(FILE not in m.fs and EN not in m.fs, 'opening saves nothing')
+    m = open_kb(fr=b'1\n')
+    expect(images(m, 0) == ['sset_on'] and not dim(m, 0) and not dim(m, 1), 'French on too: neither is dimmed')
+    m.click('pod_row0')
+    expect(m.fs.get(EN) == b'0\n' and ('rename', EN + '.tmp', EN) in m.calls and images(m, 0)[-1] == 'sset_off' and dim(m, 1) and not dim(m, 0) and m.call(PSYMS['kb_en_setting']) == 0,
+           'a tap turns English off (keyboard-english "0", atomically); French is now the only one on: dimmed')
+    m.click('pod_row0')
+    expect(m.fs.get(EN) == b'1\n' and images(m, 0)[-1] == 'sset_on' and not dim(m, 1), 'and on again: French is live again')
+    for data, on in ((b'1\n', 1), (b'1', 1), (b'0\n', 0), (b'', 0), (b'x', 0), (b'11', 0), (b'1x', 0), (b'\n1', 0)):
+        got = images(open_kb(data), 2)
+        expect(got == [('sset_on' if on else 'sset_off')], f'saved {data!r}: the Chinese switch opens {"on" if on else "off"} (exactly "1" or "1\\n" is on, anything else off)')
+    m = open_kb()
+    m.click('pod_row2')
+    expect(m.fs.get(FILE) == b'1\n' and FILE + '.tmp' not in m.fs and ('rename', FILE + '.tmp', FILE) in m.calls and ('fsync', '/mnt/data/m1plus') in m.calls and images(m, 2)[-1] == 'sset_on',
+           'a tap turns Chinese (Pinyin) on: written atomically, the switch on')
+    expect(m.call(PSYMS['kb_zh_setting']) == 1, 'kb_zh_setting reads it')
+    m.click('pod_row2')
+    expect(m.fs.get(FILE) == b'0\n' and images(m, 2)[-1] == 'sset_off' and m.call(PSYMS['kb_zh_setting']) == 0, 'and off again')
+    m = open_kb(b'1\n'); m.fail.add(('write', FILE + '.tmp'))
+    m.click('pod_row2')
+    expect(m.fs.get(FILE) == b'1\n' and FILE + '.tmp' not in m.fs and images(m, 2) == [] and m.call(PSYMS['kb_zh_setting']) == 1, 'a failed write changes neither the file nor the switch')
+    expect(m.call(PSYMS['kb_zh_setting']) == 1 and Machine().call(PSYMS['kb_zh_setting']) == 0, 'no file: off')
+    FR = '/mnt/data/m1plus/keyboard-french'
+    for data, on in ((b'1\n', 1), (b'1', 1), (b'0\n', 0), (b'', 0), (b'x', 0), (b'11', 0)):
+        m = open_kb(fr=data)
+        expect(images(m, 1) == [('sset_on' if on else 'sset_off')], f'saved {data!r}: the French switch opens {"on" if on else "off"}')
+    m = open_kb()
+    m.click('pod_row1')
+    expect(m.fs.get(FR) == b'1\n' and FR + '.tmp' not in m.fs and ('rename', FR + '.tmp', FR) in m.calls and images(m, 1)[-1] == 'sset_on' and m.call(PSYMS['kb_fr_setting']) == 1 and FILE not in m.fs,
+           'a tap turns French (AZERTY) on: written atomically into keyboard-french, the switch on, Chinese untouched')
+    m.click('pod_row1')
+    expect(m.fs.get(FR) == b'0\n' and images(m, 1)[-1] == 'sset_off' and m.call(PSYMS['kb_fr_setting']) == 0, 'and off again')
+    for loc in pod_i18n.LOCALES:
+        expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Keyboards', 'English', 'French (AZERTY)', 'Chinese (Pinyin)')), f'the four strings have a text in {loc}')
+
+
 def open_podcasts(m, on_row, count=3000000):
     """Open the Podcasts settings page (m1plus_podcastsettings) as the Library row of that name does: on_row with a page row."""
     row = m.alloc(12)
@@ -1197,9 +1268,9 @@ def library_tests(ctx, on_row):
     vk_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_VOLKEYS)
     vsw, VK = f'pod_switch{vk_i}', '/mnt/data/m1plus/coverflow-volume-keys'
     sw = f'pod_switch{land_i}'
-    expect([(r.label, r.action) for r in C.rows] == [('Update Library', P.ACT_PAGE), ('Rebuild Covers', P.ACT_REBUILD), ('Rebuild Artist Photos', P.ACT_AREBUILD), ('Split Artists', P.ACT_ASPAGE), ('Split Genres', P.ACT_GSPAGE), ('Index Rail', P.ACT_AZRAIL), ('Section Headers', P.ACT_AZHEAD), ('Folder Album Cover', P.ACT_FOLDERCOVER), ('Landscape', P.ACT_LANDSCAPE), ('Start At', P.ACT_CFSTART), ('Slider', P.ACT_CFBAR), ('Volume Buttons', P.ACT_VOLKEYS), ('Podcasts', P.ACT_PAGE), ('Scrobbling', P.ACT_SCROBPAGE)]
+    expect([(r.label, r.action) for r in C.rows] == [('Update Library', P.ACT_PAGE), ('Rebuild Covers', P.ACT_REBUILD), ('Rebuild Artist Photos', P.ACT_AREBUILD), ('Split Artists', P.ACT_ASPAGE), ('Split Genres', P.ACT_GSPAGE), ('Index Rail', P.ACT_AZRAIL), ('Section Headers', P.ACT_AZHEAD), ('Folder Album Cover', P.ACT_FOLDERCOVER), ('Landscape', P.ACT_LANDSCAPE), ('Start At', P.ACT_CFSTART), ('Slider', P.ACT_CFBAR), ('Volume Buttons', P.ACT_VOLKEYS), ('Listening Stats', P.ACT_LISTENS), ('Podcasts', P.ACT_PAGE), ('Scrobbling', P.ACT_SCROBPAGE)]
            and C.title == 'Library' and C.rows[0].arg == P.LIBUPDATE_PAGE_INDEX and P.row_kind(C.rows[0]) == 'link',
-           'the Library page: one card of Update Library (our page, a chevron), Rebuild Covers, Rebuild Artist Photos, then the List Navigation switches (Index Rail, Section Headers), Folder Album Cover (a switch) under Folders, Landscape and Volume Buttons (switches, the second with its note) under Cover Flow, and the last card of two rows: Podcasts (a plain page link, no value) and Scrobbling (a value, On or Off)')
+           'the Library page: one card of Update Library (our page, a chevron), Rebuild Covers, Rebuild Artist Photos, then the List Navigation switches (Index Rail, Section Headers), Folder Album Cover (a switch) under Folders, Landscape and Volume Buttons (switches, the second with its note) under Cover Flow, the Listening Stats switch with its note, and the last card of two rows: Podcasts (a plain page link, no value) and Scrobbling (a value, On or Off)')
 
     def open_lib(land=None, language=None, vk=None):
         m = Machine()
@@ -1258,8 +1329,8 @@ def library_tests(ctx, on_row):
            'the note, a plain label, has its line wrap on and breaks at spaces (word_wrap), not mid-word')
     # generic: the page table carries a bit per wrapping note (Note.lines > 1), never one for a one-line note, and open_page wraps exactly those
     notes = [x for x in C.layout if isinstance(x, P.Note)]
-    expect(C.wrap_notes() == sum(1 << n for n, x in enumerate(notes) if x.lines > 1) and C.wrap_notes() == 0b10
-           and P.PEQ_PAGE.wrap_notes() == 0b10 and P.PEQP_PAGE.wrap_notes() == 1 and P.TENPREAMP_PAGE.wrap_notes() == 1, 'every Note with lines > 1 is a wrap bit of its page: Library note 1 (the Cover Flow note, after the List Navigation note), the Equalizer hint, the skipped-lines note, the Preamp note')
+    expect(C.wrap_notes() == sum(1 << n for n, x in enumerate(notes) if x.lines > 1) and C.wrap_notes() == 0b110
+           and P.PEQ_PAGE.wrap_notes() == 0b10 and P.PEQP_PAGE.wrap_notes() == 1 and P.TENPREAMP_PAGE.wrap_notes() == 1, 'every Note with lines > 1 is a wrap bit of its page: Library notes 1 and 2 (the Cover Flow and Listening Stats notes, after the List Navigation note), the Equalizer hint, the skipped-lines note, the Preamp note')
     expect([c[1] for c in m.calls if c[0] == 'label_set_line_wrap'] == [m.widgets['pod_note1_t']], 'only the wrapping note is wrapped when the Library page opens')
     expect(('image_base_set_image', m.widgets[vsw], 'sset_off') in m.calls, 'Volume Buttons is off with nothing saved')
     for data, img in ((b'1\n', 'sset_on'), (b'1', 'sset_on'), (b'x', 'sset_off'), (b'', 'sset_off'), (b'0\n', 'sset_off')):

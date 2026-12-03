@@ -13,7 +13,7 @@
  *             which the page snapshots and puts back before every query and play (another page's query overwrites it). Anything the page cannot show (the
  *             "All albums" card, a window that will not open) returns -1 and the caller opens the stock albuminfo_page.
  *   cover     the Cover Flow cache file of the album (/mnt/mmc/.m1plus/covers/<key>-168.jpg, the key of the album row), box-reduced to 160 px with its corners cut in the alpha;
- *             a file that is not there is made by the cache worker (one job, polled), an empty "no art" marker leaves the placeholder disc and a black page.
+ *             a file that is not there is made by the cache worker (one job, polled), an empty "no art" marker leaves the placeholder and a black page.
  *   tint      the tone cache (m1_tone_get) or the cover file's average colour; none for a page without a cover.
  *   rows      the stock row's number (position + 1) and title (the stock is_playing: a playing track's number is the wave marker), AB_ROW_H (56) px, from the stock list while painting.
  *   play      Play / Shuffle / a track: patch/songops.c, and Now Playing opens the way the stock album page's rows do (pod_open_player: with songerinfoflag set the
@@ -43,6 +43,7 @@
 #include "entries.h"
 #include "pins.h"
 #include "selmode.h"
+#include "favset.h"
 
 #define ROW AB_ROW_H
 
@@ -151,7 +152,7 @@ static int ab_playing(void *rec) {
  */
 static int ab_hdr(void) { return AH_HDR_H + ab.tsh; }
 
-/* The discs, read from the list once it is read: stock sorts an album's tracks by disc, then track (getMusicByAlbum's comparator @0x4e9020), a source lists them in the server's order.
+/* The discs, read from the list once it is read: stock sorts an album's tracks by disc, then track (getMusicByAlbum's comparator @0x4e9660), a source lists them in the server's order.
  * Headings only when there are two or more runs of one REC_DISC, every one above 0 (an untagged track has none to go under) and none twice (a list in another order), at most
  * AB_DISC_MAX; else one list numbered through. */
 static void ab_discs(void) {
@@ -238,7 +239,7 @@ static int ab_tx(int i) { return AB_NUM_X + ab_shift() + ab_numw(i) + AB_NUM_GAP
 static int ab_more(void) { return !ab.select && rowmenu_on(&ab.rm); }
 static int ab_text_end(void) { return ab_more() ? rowmenu_text_end(RM_MORE_RIGHT, 0) : AB_TEXT_END; }
 
-/* The text of a track as the stock row shows it (@0x524b50): the file name for a CUE track, else the title, else the file name. */
+/* The text of a track as the stock row shows it (@0x526700): the file name for a CUE track, else the title, else the file name. */
 static const char *ab_text(void *rec) {
     const char *t;
     if (I(rec, REC_CUE_START) > 0 || I(rec, REC_CUE_END) > 0) return cc_str(rec, REC_NAME);
@@ -357,14 +358,20 @@ static void ab_paint(void *canvas) {
                     ab_number(canvas, r, y);
             } else if (pass <= 2) {
                 grid_tile_t *t;
+                int fw;
                 if (d != (pass == 2)) continue;
                 t = ab_tile(r);
                 g = g ? g + LS_MK_GAP : 0;
-                if (t->xw != g) { /* the room the marks take changed: the title is cut again from the record */
-                    t->xw = g;
+                fw = ab.src ? xr[r - r0].fav != 0 : fs_has_rec(deque_at(ab.list, (unsigned)r));
+                fw = fw ? FS_STAR_ROOM : 0;
+                if (t->xw != g ||
+                    t->favw !=
+                        fw) { /* the room the marks or the star take changed: the title is cut again from the record */
+                    t->xw = g, t->favw = fw;
                     grid_set(t, ab_text(deque_at(ab.list, (unsigned)r)), "", 0), t->fit = 0;
                 }
-                grid_text(canvas, t, 0, ab_tx(r), y + AB_TEXT_Y, ab_text_end() - ab_tx(r) - g, AB_TEXT_H, 0);
+                grid_text(canvas, t, 0, ab_tx(r), y + AB_TEXT_Y, ab_text_end() - ab_tx(r) - g - fw, AB_TEXT_H, 0);
+                if (fw) fs_star_after(canvas, ab.win, t, ab_tx(r), y + AB_TEXT_Y, AB_TEXT_H, AH_WIN_H);
             }
         }
     }
@@ -464,7 +471,7 @@ static void ab_tint_cover(const char *file) {
 }
 
 /* ---------------------------------------------------------------------------
- * The cover: from the cache file, else from the cache worker (one job for this album), else the placeholder disc
+ * The cover: from the cache file, else from the cache worker (one job for this album), else the placeholder
  */
 static void ab_build_end(void) {
     m1_timer_stop(&ab.build_timer);
@@ -496,7 +503,7 @@ static int ab_on_cover(const void *unused);
 static void ab_cp_arm(void);
 static void ab_durations(void);
 
-/* The header cover's spinner while a source's cover is asked for and polled (the shared poll, patch/libsrc.c ls_cover_poll): the 28 px frames (wf_spinL0..7) on the placeholder disc, turned and
+/* The header cover's spinner while a source's cover is asked for and polled (the shared poll, patch/libsrc.c ls_cover_poll): the 28 px frames (wf_spinL0..7) on the placeholder, turned and
  * redrawn by the poll's tick; it goes when the cover arrives, the source has none, or the poll gives up. */
 static void ab_loading(grid_tile_t *t, int on) {
     t->load = on;
@@ -1127,6 +1134,7 @@ static int ab_on_back(void *ctx, void *e) {
 static int ab_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
+    fs_dirty(); /* (stock's Now Playing star, or another page, may have changed the favourites while this page was away) */
     if (!ab.view || !ab.g.tiles) return RET_OK;
     ab.fg = 1;
     ab_bar_apply();
@@ -1195,6 +1203,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     } else
         loadAlbumdetailList((int)cls, row);
     memset(&ab, 0, sizeof ab);
+    fs_dirty(); /* (Now Playing's own star changes the favourites without calling us) */
     ab.cover_key = key;
     memcpy(ab.pname, pname, sizeof pname), memcpy(ab.ppath, ppath, sizeof ppath);
     if (src) {

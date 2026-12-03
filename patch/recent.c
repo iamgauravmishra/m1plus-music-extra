@@ -26,7 +26,7 @@
  * album and the Settings > Home Screen switch (SHELF_FILE) is on, sizes the shelf (ceil(albums / 2) rows of covers) and shows it (menu_shelf in patch/menu.c: visible and sensitive together, virtual_h grows). Any widget missing, any registration
  * or the timer failing: nothing is shown or moved, the menu is as it was. The menu's first paint decodes nothing.
  *   cells    the Albums grid's (patch/grid.c, the GRID_* geometry): cell i shows entry i, GRID_COVER px covers with GRID_R px rounded corners in
- *            the bitmap's own alpha (the Albums page's are square), the album and artist cut with an ellipsis once, a shared placeholder disc.
+ *            the bitmap's own alpha (the Albums page's are square), the album and artist cut with an ellipsis once, a shared placeholder.
  *   decode   ONE cover per RC_TICK_MS tick on the page's timer, only once the shelf is in view or within one row of the viewport's bottom
  *            (rc_near: the shelf is at the foot of the list; the list's EVT_SCROLL and the to-foreground re-check it); paint never decodes.
  *   refresh  EVT_WINDOW_TO_FG reads the file and the switch again and redoes only the tiles whose album changed (a tile that moved to another
@@ -213,7 +213,7 @@ static void rc_copy(char *out, unsigned size, const char *s) {
     out[n] = 0;
 }
 
-/* The album's identity: FNV-1a of its title with ASCII letters folded to lower case, never 0. The stock album list (getAllAlbum @0x4ea3c4:
+/* The album's identity: FNV-1a of its title with ASCII letters folded to lower case, never 0. The stock album list (getAllAlbum @0x4eaa04:
  * "select id,album,songer,fileurl from %s group by album COLLATE NOCASE") groups albums by title alone, NOCASE, whatever the artists of
  * the tracks are, so this is the same album exactly when the stock list has one row for both: a compilation's every track is one album. */
 static unsigned rc_id(const char *album) {
@@ -328,7 +328,7 @@ static void rc_tiles(void) {
         if (!(used >> j & 1)) grid_free_art(&old[j]); /* the bitmaps of the tiles that were not kept */
 }
 
-/* The cover of tile i (patch/grid.c: the album's cache file box-reduced to the cell's size, else the placeholder disc). */
+/* The cover of tile i (patch/grid.c: the album's cache file box-reduced to the cell's size, else the placeholder). */
 static void rc_make(unsigned i) {
     grid_art(&rc.g, &rc.g.tiles[i]);
     if (rc.g.tiles[i].art == 2 && !rc.g.placeholder)
@@ -460,7 +460,7 @@ static grid_tile_t *rc_tile_of(void *ctx, int a) {
 }
 
 /* The shelf's own EVT_AFTER_PAINT, in the shelf's coordinates, after the stock paint drew the header. The scroll view clips its children
- * to its own rectangle (scroll_view_on_paint_children sets the canvas clip, canvas_set_clip_rect @0x610ec4), so a cover or a line that
+ * to its own rectangle (scroll_view_on_paint_children sets the canvas clip, canvas_set_clip_rect @0x6150c4), so a cover or a line that
  * lies below the list's bottom edge, or behind the mini bar's pill (a later sibling, painted over it), is cut exactly as a row is. */
 static int rc_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;

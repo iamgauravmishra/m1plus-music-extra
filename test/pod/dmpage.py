@@ -38,9 +38,9 @@ TAP = O['SC_DRAG_PX']
 PAGE_WIDGETS = ('dp_listview', 'dp_scrollview', 'view_dm', 'btn_dp_shuffle', 'btn_dp_play', 'img_dp_glyph', 'btn_dp_add', 'btn_return', 'label_dp_title', 'label_dp_sub', 'label_dp_upd',
                 'label_dp_desc', 'label_dp_play', 'label_dp_row', 'label_dp_artist', 'label_title')
 ASSET = os.path.join('rootfs', 'release', 'assets', 'default', 'raw', 'ui', 'm1plus_dailymix.bin')
-VT = {'window': LI_VT, 'list_view': LV_VT, 'scroll_view': SV_VT, 'scroll_bar_m': 0x97a1f8, 'button': BTN_VT, 'image': IMG_VT}
+VT = {'window': LI_VT, 'list_view': LV_VT, 'scroll_view': SV_VT, 'scroll_bar_m': 0x97e888, 'button': BTN_VT, 'image': IMG_VT}
 GREY, ACCENT = 'label_dp_artist', 'label_dp_upd'
-SYSBAR_VT, SYSBAR_BOTTOM_VT = 0x97bd60, 0x97bcc0   # g_system_bar_vtable, g_system_bar_bottom_vtable (.dynsym): the status bar's and the navbar's types
+SYSBAR_VT, SYSBAR_BOTTOM_VT = 0x9803f0, 0x980350   # g_system_bar_vtable, g_system_bar_bottom_vtable (.dynsym): the status bar's and the navbar's types
 
 
 def u32(v): return v & 0xffffffff
@@ -56,8 +56,8 @@ class PG(dm_t.DM):
         self.styled, self.measured, self.starts = [], [], []
         for n in ('widget_set_style', 'value_set_uint32', 'widget_measure_text'): self.handlers[pod.FUNCTIONS[n][2]] = n
         self.u.mem_map(SCRATCH + 0x900000, 0x100000)
-        self.handlers[0x742c90] = 'strcmp'      # the libc stubs the stock scroll bar code calls (the Albums test's)
-        self.handlers[0x742850] = '__divdi3'
+        self.handlers[0x746f20] = 'strcmp'      # the libc stubs the stock scroll bar code calls (the Albums test's)
+        self.handlers[0x746ac0] = '__divdi3'
         self.page = {}
         tree = tree or awtk_ui.parse(open(os.path.join(WORK, ASSET), 'rb').read())
         self.build_page(tree)
@@ -81,8 +81,8 @@ class PG(dm_t.DM):
         self.psv, self.pview, self.plv = sv, view, lv
         self.setword(self.pwin + 8, 320); self.setword(self.pwin + 0xc, 450)
         self.setword(sv + 0x70, SV_VT)
-        for off, v in ((0x78, self.s32(sv + 8)), (0x7c, VIEW_H), (0xec, 0x611450), (0xf0, pulldown.LV_HOOK), (0xf4, pulldown.PAINT_HOOK)): self.setword(sv + off, v)
-        speed = self.word(0x759814); self.setword(sv + 0x88, speed); self.setword(sv + 0x8c, speed)
+        for off, v in ((0x78, self.s32(sv + 8)), (0x7c, VIEW_H), (0xec, 0x615650), (0xf0, pulldown.LV_HOOK), (0xf4, pulldown.PAINT_HOOK)): self.setword(sv + off, v)
+        speed = self.word(0x75e544); self.setword(sv + 0x88, speed); self.setword(sv + 0x8c, speed)
         for off, v in ((0x7c, 64), (0x84, sv)): self.setword(lv + off, v)
         lay = self.alloc(0x1c); self.u.mem_write(lay, bytes(0x1c)); self.setword(lay + 0xc, pulldown.LAYOUTER_VT); self.u.mem_write(lay + 0x1a, bytes([4]))
         self.setword(sv + 0x64, lay)
@@ -417,7 +417,7 @@ def open_tests(ctx):
     ld = [c[1] for c in calls if c[0] == 'loadLocalClassList']
     dq = [c for c in calls if c[0] == 'toolsQueryDbTable']
     expect(0xf001 not in ld and ld.count(0xf00b) == 1 and not {dm_t.CLS_FAV, 0xff13} & set(ld), f'the page does not read the library (loadLocalClassList 0xf001), only the album list for the cover keys and the playlist list once (is the mix saved?), no favourites, no playlist\'s songs ({[hex(x) for x in ld]})')
-    expect(len(dq) == 1 and dq[0][1] == '/mnt/data/database.db' and dq[0][2].startswith("select * from songtable where fileurl in ('") and dq[0][3] == 0x4e9058 and dq[0][4] == 0
+    expect(len(dq) == 1 and dq[0][1] == '/mnt/data/database.db' and dq[0][2].startswith("select * from songtable where fileurl in ('") and dq[0][3] == 0x4e9698 and dq[0][4] == 0
            and all("'" + p + "'" in dq[0][2] for p in [s['path'] for s in m.songs[:12]]), f'the mix\'s 12 rows come from one stock query of just their paths ({dq})')
     expect(not written(m, [calls]), 'opening the page writes, renames and deletes nothing')
     expect(not [c for c in calls if c[0] == 'widget_load_image' and 'star' in c[1]], 'no star image is loaded')
@@ -517,7 +517,7 @@ def loader_tests(ctx):
     uniq = uniq_songs()
     m = opened(25)
     placeholder =[b for b, v in m.bitmaps.items() if (v[1], v[2]) == (52, 52)]
-    expect(len(placeholder) == 1, 'the ring\'s placeholder disc, 52 px, is made at open')
+    expect(len(placeholder) == 1, 'the ring\'s placeholder, 52 px, is made at open')
     ph = placeholder[0]
     blits, texts, styles, fills = m.paint(SCR)
     rows_b = covers_of(blits)
@@ -570,7 +570,7 @@ def loader_tests(ctx):
     expect(got == ['file://' + art_file(key_of(m.songs[i]['artist'], m.songs[i]['album'])) for i in (0, 2)], f'an album with no cache file is not decoded, its row waits with the placeholder ({got})')
     blits, *_ = m.paint(300)
     ph = [b for b, v in m.bitmaps.items() if (v[1], v[2]) == (52, 52)][0]
-    expect(len(covers_of(blits)) >= 3, 'rows without a cover still draw their placeholder disc')
+    expect(len(covers_of(blits)) >= 3, 'rows without a cover still draw their placeholder')
     # scroll events refused: the loader keeps polling for as long as the page is up
     m = opened(12, mk=None)
     m2 = PG(); m2.world(uniq, 12); m2.boot(); m2.widget_on_fail = frozenset({EVT_SCROLL}); m2.card_tap()
@@ -606,6 +606,17 @@ def touch_tests(ctx):
     md = PG(); md.world(songs_dup, 12); md.boot(); md.bitmap_ok = False; md.card_tap(); md.pscroll(SCR)
     x, y = md.row_xy(5); md.ptap(x, y)
     expect(md.played and md.played[1] == 5, f'songs that share a file name: the row that was tapped plays, not the first copy ({md.played and md.played[1]})')
+    # two tracks of one CUE image in the mix (one path, two CUE starts): each row starts its own track
+    img = list(uniq)
+    img[2] = dict(img[1], title='Second track', cue=600)
+    starts = []
+    for row in (1, 2):
+        mc = PG(); mc.world(img, 12); mc.boot(); mc.bitmap_ok = False; mc.card_tap(); mc.pscroll(SCR)
+        x, y = mc.row_xy(row); mc.ptap(x, y)
+        q = mc.played
+        starts.append(mc.word(q[0][q[1]] + O['REC_CUE_START']) if q else None)
+        expect(q and len({mc.word(r + O['REC_CUE_START']) for r in q[0] if mc.read_cstr(mc.word(r + O['REC_PATH'])) == img[1]['path']}) == 2, f'the queue holds both tracks of the image (row {row})')
+    expect(None not in starts and starts[0] != starts[1], f'two mix songs that share a path (CUE tracks): each row starts its own track ({starts})')
     # pressed row: the fill while the finger is down, gone after
     m = opened(12, bmp=False); m.pscroll(SCR)
     x, y = m.row_xy(3)
@@ -647,8 +658,8 @@ def touch_tests(ctx):
     t.fire_page('btn_dp_shuffle', EVT_CLICK)
     rng = (12345 ^ (t.clock * 2654435761 & 0xffffffff)) | 1
     rng ^= rng << 13 & 0xffffffff; rng ^= rng >> 17; rng ^= rng << 5 & 0xffffffff
-    expect(t.played and played_paths(t) == playlist and t.played[1] == rng % 12 and ('mclSetPlayMode', O['MODE_SHUFFLE']) in t.calls and t.mode == O['MODE_SHUFFLE'],
-           f'Shuffle sets the stock Shuffle mode and starts from a random song of the playlist (index {t.played and t.played[1]}, expected {rng % 12}); the queue is the whole mix')
+    expect(t.played and played_paths(t) == playlist and t.played[1] == rng % 12 and t.fs.get('/mnt/data/m1plus/playback-shuffle') == b'1\n' and t.mode == O['MODE_ORDER'],
+           f'Shuffle turns the shuffle flag on over List play and starts from a random song of the playlist (index {t.played and t.played[1]}, expected {rng % 12}); the queue is the whole mix')
     # failures and the mix against the library
     t = opened(12, bmp=False); t.present.discard(t.songs[0]['path']); t.fire_page('btn_dp_play', EVT_CLICK)
     expect(t.played and played_paths(t) == playlist[1:] and t.played[1] == 0, 'the first song is not on the card: it is left out of the queue, Play starts at the next')

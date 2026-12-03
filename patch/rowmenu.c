@@ -18,6 +18,7 @@
 #include "rowmenu.h"
 #include "songops.h"
 #include "pins.h"
+#include "favset.h"
 
 int rowmenu_zone_x(int right) { return right - RM_MORE_W; }
 
@@ -57,25 +58,29 @@ void rowmenu_hold_move(const m1_tap_t *t, void *e) {
 
 /* A glyph of the "..."'s size as a bitmap: the image is white on transparent (cc_decode flattens it over black, so the red channel is the coverage), the bitmap's alpha is that
  * coverage and its colour rgb. The "..." is rm_dots in RM_DOTS_RGB. */
-void *rowmenu_make_glyph(void *win, const char *image, unsigned rgb) {
+void *rowmenu_make_bmp(void *win, const char *image, unsigned size, unsigned rgb) {
     unsigned *px, i;
-    void *b = bitmap_create_ex(RM_DOTS_PX, RM_DOTS_PX, RM_DOTS_PX * 4, BITMAP_RGBA8888);
+    void *b = bitmap_create_ex(size, size, size * 4, BITMAP_RGBA8888);
     int ok;
     if (!b) return b;
     px = (unsigned *)bitmap_lock_buffer_for_write(b);
-    if (!px || bitmap_get_line_length(b) != RM_DOTS_PX * 4) {
+    if (!px || bitmap_get_line_length(b) != size * 4) {
         if (px) bitmap_unlock_buffer(b);
         bitmap_destroy(b);
         return (void *)0;
     }
-    ok = cc_decode(win, image, 1, RM_DOTS_PX, 1, px);
-    for (i = 0; ok && i < RM_DOTS_PX * RM_DOTS_PX; ++i) px[i] = (px[i] & 0xff) << 24 | rgb;
+    ok = cc_decode(win, image, 1, size, 1, px);
+    for (i = 0; ok && i < size * size; ++i) px[i] = (px[i] & 0xff) << 24 | rgb;
     bitmap_unlock_buffer(b);
     if (!ok) {
         bitmap_destroy(b);
         return (void *)0;
     }
     return b;
+}
+
+void *rowmenu_make_glyph(void *win, const char *image, unsigned rgb) {
+    return rowmenu_make_bmp(win, image, RM_DOTS_PX, rgb);
 }
 
 void rowmenu_close(rowmenu_t *rm) {
@@ -116,7 +121,7 @@ static int rm_on_scrim(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* Favorite / Undo Favorite: stock's own star calls (manage_myfav 0x4ef884: checkFavExist, then deleteMusicFromFav or addMyFav, on the record; Now Playing's star and the Playlists page's Favorites
+/* Favorite / Undo Favorite: stock's own star calls (manage_myfav 0x4eff4c: checkFavExist, then deleteMusicFromFav or addMyFav, on the record; Now Playing's star and the Playlists page's Favorites
  * list read the same myfav table) on the row's copy. The answer is read again: a call that changed nothing is "Adding Failed". */
 static void rm_favorite(rowmenu_t *rm) {
     void *rows = rm->rows, *rec = rows ? deque_at(rows, 0) : (void *)0;
@@ -142,6 +147,7 @@ static void rm_favorite(rowmenu_t *rm) {
     else
         addMyFav(rec);
     now = checkFavExist(rec) != 0;
+    fs_dirty(); /* (the page's row shows or loses its star when the sheet is gone) */
     rowmenu_close(rm);
     pod_toast(TR(now == was ? "msg_addfailed" : now ? "Added to Favorites" : "Removed from Favorites"));
 }
@@ -502,7 +508,7 @@ static void rm_third(rowmenu_t *rm, const ls_row_t *x) {
 }
 
 /* The track sheet's rows in three groups: Pin Song / Unpin Song (a song of the card: no source, a path the pins can hold), Add to Playlist (a source's Download row), Favorite, Get Info | Play Next,
- * Play After | Remove from Playlist (a page that has it, rowmenu_set_remove, for a playlist song record: REC_ID over PL_MAX). The glass is as many rows high as are shown. */
+ * Play After (left out when the page sets no_next) | Remove from Playlist (a page that has it, rowmenu_set_remove, for a playlist song record: REC_ID over PL_MAX). The glass is as many rows high as are shown. */
 static void rm_track_rows(rowmenu_t *rm, void *rec) {
     const char *path = cc_str(rec, REC_PATH);
     signed char seq[2 * RM_ROWS];
@@ -516,8 +522,8 @@ static void rm_track_rows(rowmenu_t *rm, void *rec) {
         seq[len++] = RM_PIN_ROW;
     }
     rm->rm_row = !rm->src && rm->remove && rm->item[RM_REMOVE_ROW] && I(rec, REC_ID) > PL_MAX;
-    seq[len++] = 2, seq[len++] = 3, seq[len++] = 4, seq[len++] = RM_BREAK;
-    seq[len++] = 0, seq[len++] = 1;
+    seq[len++] = 2, seq[len++] = 3, seq[len++] = 4;
+    if (!rm->no_next) seq[len++] = RM_BREAK, seq[len++] = 0, seq[len++] = 1;
     if (rm->rm_row) seq[len++] = RM_BREAK, seq[len++] = RM_REMOVE_ROW;
     rm_layout(rm, seq, len);
 }

@@ -4,8 +4,8 @@
 worker), `patch/icy.h` / `patch/icy.c` (read-only hciplayer ICY metadata tap), `patch/radiopage.c`
 (stations page), `patch/radionp.c` (Now Playing), `patch/radioinfo.c` (Station Info);
 `build_radio_page`, `build_radionp_page`, `build_radioinfo_page` in `tools/pod_ui.py`; hooks
-`START_PLAYER`, `SAVE_STOP`, `SAVE_START`, `AUTOCHANGE_SITE`, `NOTICE_SITES` in `tools/pod.py`;
-`ICY_CALLS` in `tools/mod_player.py`; pins `RADIO_PINS` in `tools/pod_pins.py`.
+`START_PLAYER`, `SAVE_STOP`, `SAVE_START` in `tools/pod.py`;
+`ICY_CALLS` in `tools/mod_player.py`; pins `RADIO_PINS`, `AUTOCHANGE_SITE`, `NOTICE_SITES` in `tools/pod_pins.py`.
 
 Internet radio: My Stations (one saved list, with Import from Card), Recently Played and the
 [radio-browser.info](https://api.radio-browser.info) directory (top stations, countries, genres,
@@ -58,20 +58,30 @@ One window with the Folders page's structure (glass navbar, large title, rows in
   cap, as the Artists page) and no toggle; it opens the shared floating view-sort card
   ([albums](albums.md) "View sort card", `rp_card`), right edge and width as there.
 - **My Stations** lists `favourites.m3u` in file order; new stations are appended. Add to and
-  Remove from My Stations are on Now Playing. The level's "..." card has, top to bottom, **Select**
-  (with a station and the mode's widgets), **Sort by Name** (with two or more; a one-shot action, not
-  a ticked sort), **Add by URL** and **Import from Card** (slots 6..9), a hairline, then **Grid** and
+  Remove from My Stations are on Now Playing. The level's "..." card has, top to bottom, **Edit**
+  (pencil glyph `pod_ic_vsrename`; with a station and the mode's widgets), **Add by URL** and
+  **Import from Card** (slots 6..8), a hairline, then **Grid** and
   **List** (tick on the current one; only with rows in view). A long
   press on a station (`rowmenu_hold_start`, list or grid) opens a one-row sheet, **Remove from My
   Stations** (toast "Removed from My Stations").
-- **Select** is the shared select mode ([select mode](selmode.md)): Back becomes the x, Select All,
-  a mark per row (list) or cover (grid), one Delete pill (`rd_bar`, `rd_del`). Delete asks "Remove N
-  stations from My Stations?" and then `rd_fav_remove` takes out, per marked row, the file row of
-  the same name, address and info and the same occurrence of them (an unmarked twin stays). A failed write
-  toasts "Could not save My Stations" and the mode stays. A file replaced whose folder sync failed
-  (`m1_card_write` 1) counts as written. A list read again (Now Playing's sheet changed the file) ends the mode.
-- **Sort by Name** rewrites the file in `cc_name_cmp` order (stable, info kept). A file already in
-  order is not written.
+- **Edit** is the shared select mode ([select mode](selmode.md)) in the manner of a playlist's Edit
+  ([songs](songs.md) "Reorder"): the check (`ah_nav_done`, Done) instead of the x on Back, Select All, a mark
+  per row, one Delete pill (`rd_bar`, `rd_del`), and a reorder handle (`sg_handle`, centred at x 286, touch
+  zone x 262..310, texts end at 262) on every row. Edit is always the list: with the grid shown, Edit shows
+  the list and Done returns to the grid; the view file is not written (`rp.egrid`, `rp_view_as`). Grid cells
+  get no marks.
+- **Reorder.** A press on a handle lifts the row at once (the shared lift, [select mode](selmode.md)
+  "Reorder"; `m1_lift_*` in patch/radiopage.c). The row floats at the finger on `SG_FLOAT_BG`, the others close
+  up around its slot, the list scrolls near the top or the bar. The drop writes `favourites.m3u` at once
+  (`rd_fav_move`, patch/radio.c): it checks the file still equals the shown list, rewrites it in the new order
+  keeping each station's info, then moves the rows in memory. The marks follow the row (`m1_sel_move`); the
+  logos stay on their rows. A failed write toasts "Could not save My Stations" and the row is back.
+- **Delete** asks "Remove N stations from My Stations?" and then `rd_fav_remove` takes out, per marked row,
+  the file row of the same name, address and info and the same occurrence of them (an unmarked twin stays). A
+  failed write toasts "Could not save My Stations" and the mode stays. A file replaced whose folder sync failed
+  (`m1_card_write` 1) counts as written. While stations remain, Edit stays on with nothing marked
+  (`rp_edit_reload`); removing the last one ends the mode (the hint). A list read again from outside (Now
+  Playing's sheet changed the file) ends the mode.
 - **Add by URL** is the Sign In page's card ([subsonic](subsonic.md)): two 48 px rows, Stream URL and
   Station Name, under a navbar with Now Playing as the lone disc. The page's one `kb_field` has no fill
   and its text at x 0; the search capsule's fill and magnifier are `rd_capsule` under it, and
@@ -92,7 +102,7 @@ One window with the Folders page's structure (glass navbar, large title, rows in
   files are never modified, so importing again adds nothing. Toasts say "Added N stations" / "Added 1 station", or why not ("No new stations", "No playlists in the Radio folder", "Stations is full", "Could not
   save Stations").
 - **Recently Played**'s "..." card has **Grid**, **List** (with rows in view), a hairline and
-  **Clear History** last, in red (slot 9 retexted, `VS_TAIL`; toast "Cleared Recently
+  **Clear History** last, in red (slot 9, its label red in the asset, `VS_TAIL`; toast "Cleared Recently
   Played", or "Could not clear Recently Played" and the list stays); it keeps the root's Now
   Playing row if a station is running, else clearing the history clears "last played".
 
@@ -162,8 +172,8 @@ Playing, the mini bar and the lock screen ([ICY metadata](#icy-metadata)).
 
 Stock hciplayer already requests `Icy-MetaData: 1` on both HTTP (`stream/http.c`) and HTTPS
 (`libavformat/http.c`). A read-only tap in `patch/icy.c` (`tools/mod_player.py`, `ICY_CALLS`)
-hooks two pinned calls — MPlayer's `mp_msg("\nICY Info: %s\n", ...)` (`0x4be4d0`) and FFmpeg's
-`av_opt_set(..., "icy_metadata_packet", ...)` (`0x5020cc`) — copies the raw packet into
+hooks two pinned calls — MPlayer's `mp_msg("\nICY Info: %s\n", ...)` (`0x4bfb80`) and FFmpeg's
+`av_opt_set(..., "icy_metadata_packet", ...)` (`0x50379c`) — copies the raw packet into
 `/tmp/m1plus-icy` (`icy_record`, `patch/icy.h`), and always forwards to the stock function unchanged:
 
 - **Only while radio plays:** `rd_begin` writes a fresh mark (`ICY_MAGIC`, `seq = 0`, monotonic
@@ -260,7 +270,8 @@ retry or a new tap wrote the next one while the first was up, and the nested dia
 `rd_notice` removes the marker and reports it absent under the same condition as hook 36; the radio
 shows its own error words. A marker left while stock's timer skipped it (no valid play position) is
 removed when a local track takes over (hook 16, not with the kill switch), so it never reads as that track's error. Both hooks
-run stock with either kill switch file present (`home_off`).
+run stock with either kill switch file present (`home_off`). Outside the radio, hooks 36 and 37 also take a local
+queue song's `/tmp/notfile` ([queue](queue.md) "A missing file while playing").
 
 ## Now Playing entries
 

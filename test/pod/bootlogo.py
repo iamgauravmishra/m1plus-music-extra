@@ -40,8 +40,7 @@ def run(ctx):
     def boot(data=None, card=None, rotate=False, mounted=True, ffail=False, wait=300, ffdir=None):
         """One boot: data = {name: bytes} in /mnt/data/m1plus, card = bytes of boot-logo.jpg (None: no file).
         ffdir = the host ffmpeg's folder, used in place of the stub. Returns (status, output, shown, files in m1plus as {name: text}, ffmpeg calls)."""
-        # Keep fixture paths outside /tmp: the script substitution below rewrites
-        # literal /tmp/ paths, including any already-expanded fixture path.
+        # Keep fixture paths outside /tmp, which the script rewrites below.
         with tempfile.TemporaryDirectory(dir=os.path.dirname(WORK)) as t:
             dirs = {n: os.path.join(t, n) for n in ('bin', 'data', 'mmc', 'tmp', 'dev')}
             for d in dirs.values(): os.mkdir(d)

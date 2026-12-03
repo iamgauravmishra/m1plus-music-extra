@@ -307,7 +307,6 @@ def songs(ctx):
     m = machine()
     big_songs(m, 50000)
     h, rs, asked = listing(m, LS_SONGS)
-    expect(any(c[0] == 'toast' and c[1] == 'Showing the first 10,000 songs' for c in m.calls), 'a library larger than the cap reports that the Songs view is limited')
     callocs = [c[1] for c in m.calls if c[0] == 'calloc']
     cost = m.heap_cost.get(h, 0)
     expect(len(rs) == SONGS_MAX and rs[0]['title'] == 'Track number 0 of the album' and rs[-1]['title'] == f'Track number {SONGS_MAX - 1} of the album', f'50,000 cached: the first {SONGS_MAX} rows ({len(rs)})')
@@ -427,7 +426,7 @@ def play(ctx):
     r, q = playit(m, h, 0, 1, mode=2)
     expect(r == 0 and m.mode == 0, f'Play starts in order ({m.mode})')
     r, q = playit(m, h, 0, 2)
-    expect(m.mode == 2, f'Shuffle sets stock\'s shuffle mode ({m.mode})')
+    expect(m.mode == 0 and m.fs.get('/mnt/data/m1plus/playback-shuffle') == b'1\n', f'Shuffle turns the flag on over List play ({m.mode})')
     r, q = playit(m, h, 2, 0, mode=2)
     expect(r == 0 and m.mode == 2, f'LS_PLAY_KEEP keeps the mode ({m.mode})')
     r, q = playit(m, h, 2, 3, mode=2)
@@ -1162,9 +1161,9 @@ def playrecord(ctx):
     built = built_demo_bytes()
     w = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]
     site = pod.PLAYREC_SITE
-    expect(site == 0x4ce930 and w(stock_demo, site) == 0x0320f809 and w(built, site) >> 26 == 3 and (w(built, site) & 0x3ffffff) << 2 == PSYMS['sbs_play_record'],
+    expect(site == 0x4cec38 and w(stock_demo, site) == 0x0320f809 and w(built, site) >> 26 == 3 and (w(built, site) & 0x3ffffff) << 2 == PSYMS['sbs_play_record'],
            'the build replaced stock\'s `jalr t9` (add_playrecord) in on_wm_idle_status by `jal sbs_play_record`')
-    expect(all(w(stock_demo, a) == old and (a == site or w(built, a) == old) for a, old, _ in pod.PLAYREC_PINS) and pod.FUNCTIONS['add_playrecord'][2] == 0x4efb08,
+    expect(all(w(stock_demo, a) == old and (a == site or w(built, a) == old) for a, old, _ in pod.PLAYREC_PINS) and pod.FUNCTIONS['add_playrecord'][2] == 0x4f01d0,
            'every pinned word is stock\'s in the stock demo and unchanged in the build, but the site (the delay slot is a nop, the result is not read)')
     expect(MANIFEST['hook_playrecord'] == {'addr': site, 'target': PSYMS['sbs_play_record']}, 'the manifest records the hook')
 

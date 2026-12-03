@@ -39,6 +39,7 @@ ROW_H, MB_PAD = 52, O['MB_PAD']
 
 
 SCROBBLE_SET = '/mnt/data/m1plus/scrobbling'   # patch/home.h SCROBBLE_FILE
+HISTORY_SET = '/mnt/data/m1plus/listening-history'   # patch/home.h LISTENS_FILE
 
 
 def quiet(m): return [c for c in m.calls if c[0] != 'get_playtimeandlength'] == []   # no call but the scrobble poll asking the player (patch/scrobble.c, through recent_note)
@@ -75,7 +76,7 @@ class ST(pulldown.SM):
         super().__init__(True)
         self.at_end = end            # start() scrolls the list to its end (the shelf is at the bottom) so the tiles are in view
         CUR[0] = self
-        self.u.mem_write(0x97a330, struct.pack('<I', PSYMS['m1plus_scroll_event'] if hook else 0))   # the list gesture hook, as built (patch/scroll.c)
+        self.u.mem_write(0x97e9c0, struct.pack('<I', PSYMS['m1plus_scroll_event'] if hook else 0))   # the list gesture hook, as built (patch/scroll.c)
         self.build(pad=True)
         self.zv = self.alloc(0x80); self.u.mem_write(self.zv, bytes(0x80))   # a view: no vtable entries (the stock defaults)
         sv = self.sv
@@ -451,7 +452,7 @@ def file_and_layout_tests(ctx):
     expect(r == 0 and RECENT not in m.fs, 'a streamed server track is never recorded (its path holds the credentials)')
     m = plain_machine(); m.card_mounted = False
     r = m.call(PSYMS['recent_note'], a0=m.record(album='A', artist='B', path='/p', title='t', name='n'), count=3000000)
-    card_io = [c for c in m.calls if c[0] in ('open', 'write', 'rename', 'mkdir', 'fsync', 'unlink') and SCROBBLE_SET not in c[1:2]]   # the scrobble poll's one read of its flash setting is not the card
+    card_io = [c for c in m.calls if c[0] in ('open', 'write', 'rename', 'mkdir', 'fsync', 'unlink') and not {SCROBBLE_SET, HISTORY_SET} & set(c[1:2])]   # the scrobble poll's one read of its two flash settings is not the card
     expect(r == 0 and not card_io and not m.fs and CARD not in m.dirs, f'no card: nothing is recorded, opened or written ({card_io})')
     m = plain_machine(); m.fs['/mnt/data/m1plus/recently-played'] = pod_recent.dump(e3)
     m.call(PSYMS['recent_note'], a0=m.record(album='Dummy', artist='Portishead', path='/p', title='t', name='n'), count=3000000)
@@ -536,7 +537,7 @@ def file_and_layout_tests(ctx):
         return m, struct.unpack_from('<I', p, 4 * (w // 2 * w + w // 2))[0]
     def no_file(m): m.present.discard(art_file(album_key(*ALBUMS[0][:2]))); m.files.pop(art_file(album_key(*ALBUMS[0][:2])), None)
     m, c = one_tile(no_file)
-    expect(minibar.rgb_of(c) == (90, 90, 90) and 'p_default' in m.loads and not [u_ for u_ in m.loads if u_.startswith('file://')], 'no cache file: the stock placeholder disc')
+    expect(minibar.rgb_of(c) == (90, 90, 90) and 'p_default' in m.loads and not [u_ for u_ in m.loads if u_.startswith('file://')], 'no cache file: the placeholder')
     def marker(m): m.files[art_file(album_key(*ALBUMS[0][:2]))] = 0
     m, c = one_tile(marker)
     expect(minibar.rgb_of(c) == (90, 90, 90) and not [u_ for u_ in m.loads if u_.startswith('file://')], 'the empty "no art" marker: the placeholder, the file is not opened as a picture')
@@ -735,7 +736,7 @@ def grid_and_tap_tests(ctx):
     # ------------------------------------------------------------------ the 2 x 3 grid: 1 to 6 albums
     COLORS = ((200, 40, 40), (40, 200, 90), (40, 90, 220), (200, 200, 40), (90, 40, 200), (40, 200, 200))
     for na in (1, 2, 3, 4, 5, 6):
-        real = na in (1, 6)     # decoded covers for one and six albums; the shared placeholder disc between (the geometry is the same, the decodes are not)
+        real = na in (1, 6)     # decoded covers for one and six albums; the shared placeholder between (the geometry is the same, the decodes are not)
         m = ST(ents(na), start=False)
         if real:
             for i in range(na): m.cover(*ALBUMS[i][:2], rgb=COLORS[i])
@@ -1287,7 +1288,7 @@ def refresh_and_fallback_tests(ctx):
     expect(not [c for c in a if c[0] == 'loadLocalClassList'], 'nor does the first one-shot')
     # the tracks' own keys have no cache file: the placeholder; the tick order and the files
     m.decode_all()
-    expect(len(m.bitmaps) == 1 and not [u_ for u_ in m.loads if u_.startswith('file://')], 'unresolved albums have no cover under the tracks\' keys: the placeholder disc (one bitmap, shared), no list load for them yet')
+    expect(len(m.bitmaps) == 1 and not [u_ for u_ in m.loads if u_.startswith('file://')], 'unresolved albums have no cover under the tracks\' keys: the placeholder (one bitmap, shared), no list load for them yet')
     m.clock = 1000 + O['RC_RESOLVE_MS'] - 1; m.calls = []; m.fire(EVT_FG)
     expect(loads(m) == 0 and not [c for c in m.calls if c[0] == 'loadLocalClassList'], 'to-foreground before RC_RESOLVE_MS after the menu opened (the boot window): no album list')
     m.clock = 1000 + O['RC_RESOLVE_MS']; m.calls = []; m.fire(EVT_FG)

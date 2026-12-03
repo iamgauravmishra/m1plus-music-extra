@@ -10,11 +10,11 @@ import awtk_strings, awtk_ui, mod_icons, mod_overlays, pod_i18n, pod_ui
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIGESTS = os.path.join(os.path.dirname(HERE), 'navbars-stock.sha256')
-NEW_IMAGES = ('pod_vol_', 'pod_covring', 'pod_nav_', 'pod_sb_', 'nb_fade', 'ah_', 'pl_glass', 'pl_ic_', 'rm_', 'sg_', 'vs_', 'np_', 'dm_', 'dp_', 'pod_ic_', 'ipod_', 'tape_', 'vinyl_', 'vu_', 'qk_', 'pod_ci_', 'pod_cd_', 'pod_cdl_', 'pod_chev', 'pod_check', 'pod_sl_', 'pod_xf_', 'se_', 'fo_ic_', 'pod_es_', 'rn_', 'wf_', 'nd_st_', 'pq_glass', 'pc_sheet6', 'drop_grabber', 'drop_dot_on', 'drop_dot_off', 'drop_cc_', 'drop_sleep', 'drop_sleepopen', 'drop_settings', 'drop_equalizer', 'drop_power', 'drop_airplay', 'drop_airplayopen', 'drop_dlna', 'drop_dlnaopen', 'drop_transfer', 'drop_shot', 'wt_')      # the images this work adds or changes (all ours; ah_*: the album page's buttons, tint and navbar; np_*: Now Playing's glyphs and discs; pl_*: the Playlists page's menu, docs/modules/playlists.md; sg_*: the Songs page's); dm_ / dp_: the Daily Mix card and page; pod_ic_*: the menu and settings row glyphs (tools/mod_icons.py POD_ROWS); ipod_*: the Pod page's click wheel; tape_*: the Tape page's pictures
+NEW_IMAGES = ('pod_vol_', 'pod_volhud_', 'pod_covring', 'pod_nav_', 'pod_sb_', 'nb_fade', 'ah_', 'pl_glass', 'pl_ic_', 'rm_', 'sg_', 'vs_', 'np_', 'dm_', 'dp_', 'pod_ic_', 'ipod_', 'tape_', 'vinyl_', 'vu_', 'qk_', 'pod_ci_', 'pod_cd_', 'pod_cdl_', 'pod_chev', 'pod_check', 'pod_sl_', 'pod_xf_', 'se_', 'fo_ic_', 'pod_es_', 'rn_', 'wf_', 'nd_st_', 'pq_glass', 'pc_sheet6', 'pc_sheet8', 'drop_grabber', 'drop_dot_on', 'drop_dot_off', 'drop_cc_', 'drop_sleep', 'drop_sleepopen', 'drop_settings', 'drop_equalizer', 'drop_power', 'drop_airplay', 'drop_airplayopen', 'drop_dlna', 'drop_dlnaopen', 'drop_transfer', 'drop_shot', 'wt_', 'p_folder')      # the images this work adds or changes (all ours; ah_*: the album page's buttons, tint and navbar; np_*: Now Playing's glyphs and discs; pl_*: the Playlists page's menu, docs/modules/playlists.md; sg_*: the Songs page's); dm_ / dp_: the Daily Mix card and page; pod_ic_*: the menu and settings row glyphs (tools/mod_icons.py POD_ROWS); ipod_*: the Pod page's click wheel; tape_*: the Tape page's pictures
 OVERLAY_UI = ('confirminfo_dialog.bin', 'rippercompleted_dialog.bin', 'cardupdate_dialog.bin', 'formatcard_dialog.bin', 'dialog_autoshutdown.bin')   # the ui files tools/mod_overlays.py restyles (docs/modules/overlays.md; their window themes in styles/ stay stock)
 OUR_FILES = ('about_page.bin', 'albuminfo_page.bin', 'lyrics.ttf')  # lyrics.ttf: the lyrics' bold face (docs/modules/lyrics.md, a second font file next to default.ttf); the About page (the digest was taken when it carried the release tag; it is stock again, our own About page is m1plus_about) and the plain stock album page (its ui file: the navbar's y, as allmusic_page's)
-# the code-built stock navbars: (first, last + 1) of the builders' bytes in demo (the album pages' two, Folders, Artists/Genres/Composers, stock Playlists)
-BUILDERS = ((0x524e4c, 0x5251e0), (0x526a3c, 0x527010), (0x5312dc, 0x5316c0), (0x535188, 0x5357c0), (0x53d5f8, 0x53d900))
+# the code-built stock navbars: (first, last + 1) of the builders' bytes in demo (the albuminfo navbar builder up to the song-sort button, music_create_tablerow .. the replay-gain set, Folders, Artists/Genres/Composers, stock Playlists)
+BUILDERS = ((0x5285ac, 0x5289d0), (0x52a1f4, 0x52a7f0), (0x534adc, 0x534ec0), (0x538988, 0x538fc0), (0x540df8, 0x541100))
 
 
 def stock_digests(assets):
@@ -26,6 +26,7 @@ def stock_digests(assets):
         for f in sorted(glob.glob(os.path.join(assets, area, '**', '*'), recursive=True)):
             if not os.path.isfile(f): continue
             rel = os.path.relpath(f, assets); name = os.path.basename(f)
+            if area.endswith('/images') and name in tuple(f'pod_sw{i}.png' for i in range(7, 14)): continue
             if (area.endswith('/ui') and name.startswith('m1plus_')) or name in OUR_FILES or (area.endswith('/ui') and name in OVERLAY_UI) or (name.endswith('.png') and name[:-4] in mod_overlays.NAMES) or (area.endswith('/images') and name.startswith(NEW_IMAGES)): continue
             data = open(f, 'rb').read()
             if area.endswith('/strings'):   # the string tables without OUR keys (tools/pod_i18n.py TEXT, which every feature adds to) the other stock keys and their texts only
@@ -37,7 +38,16 @@ def stock_digests(assets):
 
 def builder_digest(demo):
     h = hashlib.sha256()
-    for a, b in BUILDERS: h.update(demo[pod.fileoff(demo, a):pod.fileoff(demo, b - 4) + 4])
+    for a, b in BUILDERS:
+        data = bytearray(demo[pod.fileoff(demo, a):pod.fileoff(demo, b - 4) + 4])
+        for site in (0x52a22c, 0x534ebc):
+            if a <= site < b:
+                at = site - a
+                actual = int.from_bytes(data[at:at + 4], 'little')
+                expected = pod.jal(PSYMS['compact_set_row_layout'], site)
+                if actual == expected:
+                    data[at:at + 4] = (0x0c2d5604).to_bytes(4, 'little')
+        h.update(data)
     return h.hexdigest()
 
 

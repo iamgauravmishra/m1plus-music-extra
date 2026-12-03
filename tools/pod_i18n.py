@@ -2,7 +2,7 @@
 """The translations of every text M1+ Music adds (docs/modules/i18n.md).
 
 The stock app translates through AWTK: a widget's `tr_text` is a key into strings/<lang>_<COUNTRY>.bin
-(locale_info_tr 0x658db4, a binary search by strcmp; a key the table lacks comes back unchanged).
+(locale_info_tr 0x65cfb4, a binary search by strcmp; a key the table lacks comes back unchanged).
 M1+ Music's texts use two kinds of key:
 
   * STOCK    a key the stock tables already carry with a good translation in every language (checked by
@@ -11,7 +11,7 @@ M1+ Music's texts use two kinds of key:
              also the text of en_US. tools/mod_strings.py adds these to all 16 tables.
 
 Brand names stay as they are (M1+ Music, Tidal, Shanling inside a longer text). Locales: the language menu
-reaches 13 tables (switch_language 0x4cca40: zh_CN is the default, then zh_HK en_US ja_JP ko_KR fr_FR ge_DE
+reaches 13 tables (switch_language 0x4ccce0: zh_CN is the default, then zh_HK en_US ja_JP ko_KR fr_FR ge_DE
 sp_ES it_IT th_TH po_PL ru_RU uk_UK); de_DE, es_ES and pl_PL are 11-entry stubs of the CD ripper strings
 that nothing loads: they get our keys as their twin's text (ge_DE, sp_ES, po_PL = German, Spanish, Polish).
 The terms follow the stock tables where they are sound (library = 曲库 / Datenbank / librería ...,
@@ -35,19 +35,19 @@ STOCK = {
     'msg_newplaylists': 'Enter a playlist name',   # the New playlist keyboard's placeholder (the stock keyboard dialog's own hint, patch/playlists.c)
     'msg_playlistfull': 'Playlist Is Full',        # the message boxes of a New playlist that cannot be made (the stock create handler's)
     'msg_playlistexist': 'Playlist Already Exists',
-    'msg_addplaylistsuccess': 'Added To Playlist',   # the Daily Mix page's Add disc and the stock playlist picker (@0x53d51c) after a successful add
-    'msg_addfavsuccess': 'Added To Fav',   # the picker's Favourites row after a successful add (stock Add button's Favourites path, @0x52822c)
+    'msg_addplaylistsuccess': 'Added To Playlist',   # the Daily Mix page's Add disc and the stock playlist picker (@0x53f11c) after a successful add
+    'msg_addfavsuccess': 'Added To Fav',   # the picker's Favourites row after a successful add (stock Add button's Favourites path, @0x529e34)
     'msg_delsong': 'Delete Song?',             # its confirm dialog and the stock message boxes it shows
     'msg_delsongfailed': 'Failed To Delete Song',
     'msg_delsongsuccess': 'Song Deleted',
     'msg_addfailed': 'Adding Failed',
-    'msg_delplaylist': 'Delete Playlist?',     # the Playlists page's select mode: the stock delete handler's confirm dialog and message boxes (@0x53dbcc)
+    'msg_delplaylist': 'Delete Playlist?',     # the Playlists page's select mode: the stock delete handler's confirm dialog and message boxes (@0x53f7cc)
     'msg_delplaylistfailed': 'Failed To Delete Playlist',
     'msg_delplaylistsuccess': 'Playlist Deleted',
-    'msg_importplaylist': 'Import Playlist?',  # the Playlists page's Import (patch/playlists.c pl_import): the stock import handler's confirm dialog and message boxes (@0x53dedc)
+    'msg_importplaylist': 'Import Playlist?',  # the Playlists page's Import (patch/playlists.c pl_import): the stock import handler's confirm dialog and message boxes (@0x53fadc)
     'msg_importsuccess': 'Successfully imported',
     'msg_notplaylist': 'Playlist Not Found',
-    'msg_delfile': 'Delete File?',             # the Folders page's select mode: the stock folder handler's confirm dialog and message boxes (@0x5324d0), and the stock messages of a level that cannot be entered
+    'msg_delfile': 'Delete File?',             # the Folders page's select mode: the stock folder handler's confirm dialog and message boxes (@0x5340d0), and the stock messages of a level that cannot be entered
     'msg_delfilefailed': 'Failed To Delete File',
     'msg_delfilesuccess': 'File Deleted',
     'msg_notsupportdel': "Can't be removed",
@@ -212,6 +212,11 @@ TEXT = dict([
        'Vinilo', 'Vinile', 'แผ่นเสียง', 'Winyl', 'Винил', 'Вініл'),
     _t('Shown after 10 seconds on Now Playing.', '在正在播放界面停留10秒后显示。', '在正在播放畫面停留10秒後顯示。', '再生画面で10秒後に表示されます。', '지금 재생 화면에서 10초 후 표시됩니다.', "Affichée après 10 s sur Lecture en cours.", 'Nach 10 Sekunden auf „Jetzt läuft“.',
        'Se muestra tras 10 s en Reproduciendo.', 'Mostrata dopo 10 secondi in Riproduzione.', 'แสดงหลัง 10 วินาทีในหน้ากำลังเล่น', 'Pokazywane po 10 s na ekranie odtwarzania.', 'Через 10 с на экране «Сейчас играет».', 'Через 10 секунд на екрані «Зараз грає».'),
+    # Settings > Library > Listening Stats (patch/listens.c, docs/modules/listens.md); machine translations, unreviewed
+    _t('Listening Stats', '听歌统计', '聽歌統計', '再生統計', '감상 통계', 'Stats d\'écoute', 'Hörstatistik',
+       'Estadísticas', 'Statistiche di ascolto', 'สถิติการฟัง', 'Statystyki słuchania', 'Статистика', 'Статистика'),
+    _t('Keeps the songs you play on the card, for listening stats', '在存储卡上记录你播放的歌曲，用于听歌统计', '在記憶卡上記錄你播放的歌曲，用於聽歌統計', '再生した曲をカードに記録し、再生統計に使います', '재생한 곡을 카드에 기록해 감상 통계에 사용합니다', 'Garde sur la carte les morceaux écoutés, pour les statistiques', 'Speichert gespielte Titel auf der Karte für Hörstatistiken',
+       'Guarda en la tarjeta las canciones que escuchas, para estadísticas', 'Salva sulla scheda i brani ascoltati, per le statistiche', 'เก็บเพลงที่คุณเล่นไว้ในการ์ด สำหรับสถิติการฟัง', 'Zapisuje odtwarzane utwory na karcie do statystyk słuchania', 'Сохраняет прослушанные песни на карте для статистики', 'Зберігає прослухані пісні на картці для статистики'),
     # Settings > Buttons & Power > Tap for Volume (patch/volume.c, docs/modules/volume.md); machine translations, unreviewed
     _t('Tap for Volume', '点按调音量', '點按調音量', 'タップで音量', '탭하여 볼륨', 'Toucher: volume', 'Tippen: Lautstärke',
        'Tocar: volumen', 'Tocca: volume', 'แตะเพื่อเสียง', 'Dotyk: głośność', 'Касание: звук', 'Дотик: гучність'),
@@ -222,22 +227,42 @@ TEXT = dict([
        'Invertir Ant./Sig.', 'Inverti Prec./Succ.', 'สลับก่อนหน้า/ถัดไป', 'Zamień Poprz./Nast.', 'Поменять кнопки', 'Поміняти кнопки'),
     _t('Next moves to the upper button', '下一曲改为上方按键', '下一首改為上方按鍵', '「次へ」が上のボタンになります', '다음 곡이 위쪽 버튼이 됩니다', 'Suivant passe au bouton du haut', 'Weiter liegt auf der oberen Taste',
        'Siguiente pasa al botón superior', 'Successivo passa al tasto superiore', 'ปุ่มถัดไปย้ายไปเป็นปุ่มบน', 'Następny na górnym przycisku', 'Вперёд — на верхней кнопке', 'Вперед — на верхній кнопці'),
-    # Settings > Now Playing > Track Position (patch/nowplaying.c, docs/modules/nowplaying.md); machine translations, unreviewed
+    # Settings > Buttons & Power > Hold to Seek (patch/keyspower.c, docs/modules/keyspower.md); machine translations, unreviewed
+    _t('Hold to Seek', '长按快进/快退', '長按快轉/倒轉', '長押しでシーク', '길게 눌러 탐색', 'Maintenir: avancer', 'Halten: Spulen',
+       'Mantener: avanzar', 'Tieni: cerca', 'กดค้างเพื่อเลื่อน', 'Przytrzym.: przewiń', 'Перемотка удерж.', 'Утрим.: перемотка'),
+    _t('Hold prev/next to seek anywhere, including screen off', '在任意界面或息屏时，长按上一曲/下一曲可快进快退', '在任意畫面或熄屏時，長按上一首/下一首可快轉倒轉', '画面消灯時を含め、どの画面でも長押しでシークできます', '화면이 꺼진 상태를 포함해 어디서나 길게 눌러 탐색합니다', 'Maintenir préc./suiv. cherche partout, même écran éteint', 'Vor/Zurück halten spult überall, auch bei dunklem Display',
+       'Mantén ant./sig. para buscar en cualquier pantalla o apagada', 'Tieni prec./succ. per cercare ovunque, anche a schermo spento', 'กดค้างก่อนหน้า/ถัดไปเพื่อเลื่อนได้ทุกหน้า รวมถึงตอนปิดจอ', 'Przytrzymaj poprz./nast., by przewijać wszędzie i przy zgaszonym', 'Удерживайте кнопки для перемотки везде, даже при погашенном экране', 'Утримуйте кнопки для перемотки скрізь, навіть із вимкненим екраном'),
+    # Settings > Now Playing > Center Info > Track Position (patch/nowplaying.c, docs/modules/nowplaying.md); machine translations, unreviewed
     _t('Track Position', '曲目位置', '曲目位置', 'トラック位置', '트랙 위치', 'Position du titre', 'Titelposition',
        'Posición de pista', 'Posizione brano', 'ลำดับเพลง', 'Pozycja utworu', 'Номер трека', 'Номер треку'),
-    _t('Shows the queue position, such as 5/10, between the times.', '在时间之间显示队列位置，例如 5/10。', '在時間之間顯示佇列位置，例如 5/10。',
-       '時間の間にキューの位置（例：5/10）を表示します。', '시간 사이에 대기열 위치(예: 5/10)를 표시합니다.',
-       'Affiche la position dans la file, par exemple 5/10, entre les temps.', 'Zeigt die Position in der Warteschlange, z. B. 5/10, zwischen den Zeiten.',
-       'Muestra la posición en la cola, como 5/10, entre los tiempos.', 'Mostra la posizione in coda, ad esempio 5/10, tra i tempi.',
-       'แสดงลำดับในคิว เช่น 5/10 ระหว่างเวลา', 'Pokazuje pozycję w kolejce, np. 5/10, między czasami.', 'Показывает место в очереди, например 5/10, между временем.', 'Показує місце в черзі, наприклад 5/10, між часом.'),
-    # Settings > Now Playing > Shrink on Pause (patch/nowplaying.c, docs/modules/nowplaying.md "Paused cover"); machine translations, unreviewed
-    _t('Shrink on Pause', '暂停时缩小', '暫停時縮小', '一時停止で縮小', '일시정지 시 축소', 'Réduire en pause', 'Bei Pause kleiner',
-       'Reducir en pausa', 'Riduci in pausa', 'ย่อเมื่อหยุดชั่วคราว', 'Pauza: zmniejsz', 'Сжимать на паузе', 'Стискати на паузі'),
-    _t('The cover shrinks while paused and grows back when playing.', '暂停时封面缩小，播放时恢复。', '暫停時封面縮小，播放時恢復。',
-       '一時停止中はジャケットが小さくなり、再生で元に戻ります。', '일시정지 중에는 커버가 작아지고 재생하면 다시 커집니다.',
-       'La pochette rétrécit en pause et reprend sa taille à la lecture.', 'Das Cover wird bei Pause kleiner und beim Abspielen wieder groß.',
-       'La portada se reduce en pausa y vuelve a crecer al reproducir.', 'La copertina si riduce in pausa e torna grande in riproduzione.',
-       'ปกจะเล็กลงเมื่อหยุดชั่วคราว และกลับขนาดเดิมเมื่อเล่น', 'Okładka zmniejsza się w pauzie i wraca przy odtwarzaniu.', 'Обложка уменьшается на паузе и возвращается при воспроизведении.', 'Обкладинка зменшується на паузі й повертається під час відтворення.'),
+    # Settings > Now Playing > Center Info: the row, its picker's third value, and the notes (machine translations, unreviewed)
+    _t('Center Info', '中间信息', '中間資訊', '中央の情報', '가운데 정보', 'Info centrale', 'Mittlere Info',
+       'Info central', 'Info centrale', 'ข้อมูลตรงกลาง', 'Info w środku', 'Инфо по центру', 'Інфо по центру'),
+    _t('Audio Quality', '音质', '音質', '音質', '음질', 'Qualité audio', 'Audioqualität',
+       'Calidad de audio', 'Qualità audio', 'คุณภาพเสียง', 'Jakość dźwięku', 'Качество звука', 'Якість звуку'),
+    _t('Shown between the elapsed and remaining times.', '显示在已播放和剩余时间之间。', '顯示在已播放和剩餘時間之間。',
+       '経過時間と残り時間の間に表示されます。', '경과 시간과 남은 시간 사이에 표시됩니다.',
+       'Affiché entre le temps écoulé et le temps restant.', 'Wird zwischen verstrichener und verbleibender Zeit angezeigt.',
+       'Se muestra entre el tiempo transcurrido y el restante.', 'Mostrato tra il tempo trascorso e quello rimanente.',
+       'แสดงระหว่างเวลาที่เล่นไปแล้วและเวลาที่เหลือ', 'Wyświetlane między czasem odtworzonym a pozostałym.', 'Показывается между прошедшим и оставшимся временем.', 'Показується між минулим і залишковим часом.'),
+    _t('For example 5/10, or FLAC 24/96.', '例如 5/10 或 FLAC 24/96。', '例如 5/10 或 FLAC 24/96。', '例：5/10、FLAC 24/96', '예: 5/10, FLAC 24/96', 'Par exemple 5/10 ou FLAC 24/96.',
+       'Zum Beispiel 5/10 oder FLAC 24/96.', 'Por ejemplo, 5/10 o FLAC 24/96.', 'Ad esempio 5/10 o FLAC 24/96.', 'เช่น 5/10 หรือ FLAC 24/96', 'Na przykład 5/10 lub FLAC 24/96.', 'Например, 5/10 или FLAC 24/96.', 'Наприклад, 5/10 або FLAC 24/96.'),
+    # Settings > Now Playing > Cover Shrink (patch/nowplaying.c, docs/modules/nowplaying.md "Paused cover"); machine translations, unreviewed
+    _t('Cover Shrink', '封面缩放', '封面縮放', 'ジャケット縮小', '커버 축소', 'Réduire pochette', 'Cover verkleinern',
+       'Reducir portada', 'Riduci copertina', 'ย่อปกอัลบั้ม', 'Zmniejsz okładkę', 'Сжатие обложки', 'Стискання обкл.'),
+    _t('Shrinks the cover while paused.', '暂停时缩小封面。', '暫停時縮小封面。',
+       '一時停止中はジャケットを縮小。', '일시정지 시 커버를 축소합니다.',
+       'Réduit la pochette en pause.', 'Verkleinert das Cover bei Pause.',
+       'Reduce la portada en pausa.', 'Riduce la copertina in pausa.',
+       'ย่อปกเมื่อหยุดชั่วคราว', 'Zmniejsza okładkę w pauzie.', 'Уменьшает обложку на паузе.', 'Зменшує обкладинку на паузі.'),
+    # Settings > Now Playing > Keep Screen On (patch/bigcover.c, docs/modules/bigcover.md); machine translations, unreviewed
+    _t('Keep Screen On', '保持屏幕常亮', '保持螢幕常亮', '画面を常時点灯', '화면 켜짐 유지', 'Écran allumé', 'Bildschirm an',
+       'Pantalla encendida', 'Schermo attivo', 'เปิดหน้าจอค้างไว้', 'Ekran włączony', 'Экран включён', 'Не вимикати екран'),
+    _t('Keeps the screen on while playing in a display mode.', '在显示模式下播放时保持屏幕常亮。', '在顯示模式下播放時保持螢幕常亮。',
+       'ディスプレイモードで再生中、画面を点灯し続けます。', '디스플레이 모드에서 재생하는 동안 화면을 켠 상태로 유지합니다.',
+       "Garde l'écran allumé pendant la lecture en mode affichage.", 'Lässt den Bildschirm bei Wiedergabe im Anzeigemodus aktiv.',
+       'Mantiene la pantalla encendida al reproducir en un modo de pantalla.', 'Mantiene lo schermo acceso durante la riproduzione in modalità schermo.',
+       'เปิดหน้าจอค้างไว้ขณะเล่นในโหมดแสดงผล', 'Utrzymuje włączony ekran podczas odtwarzania w trybie wyświetlania.', 'Не выключает экран при воспроизведении в режиме экрана.', 'Не вимикає екран під час відтворення в режимі дисплея.'),
     # Settings > Now Playing > Lyrics Text Size (patch/lyrics.c, docs/modules/lyrics.md "Text size"); machine translations, unreviewed
     _t('Lyrics Text Size', '歌词字号', '歌詞字級', '歌詞の文字サイズ', '가사 글자 크기', 'Taille du texte', 'Songtext-Größe',
        'Tamaño texto', 'Dimensione testo', 'ขนาดเนื้อเพลง', 'Rozmiar tekstu', 'Текст песен', 'Текст пісень'),
@@ -277,6 +302,9 @@ TEXT = dict([
     # The three LDAC choices are ours: stock's Thai LDAC HQ reads "SyncLink" and its Spanish, Polish, Russian and Ukrainian ones do not fit a row. The five others are stock's own keys (STOCK).
     _t('Audio Codec', '音频编码', '音訊編碼', 'コーデック', '오디오 코덱', 'Codec audio', 'Codec',
        'Códec', 'Codec', 'โคเดกเสียง', 'Kodek audio', 'Кодек', 'Кодек'),   # (short where the longest value, LDAC Connection, would leave the label no room beside it: the value row has 254 px for both)
+    # Settings > Bluetooth > Sync Volume (patch/btsync.c, docs/modules/btsync.md); machine translations, unreviewed
+    _t('Sync Volume', '同步音量', '同步音量', '音量を同期', '볼륨 동기화', 'Synchro volume', 'Lautstärke sync.',
+       'Sincronizar volumen', 'Sincronizza volume', 'ซิงค์ระดับเสียง', 'Synchron. głośności', 'Синхр. громкости', 'Синхр. гучності'),
     _t('LDAC HQ', 'LDAC 音质优先', 'LDAC 音質優先', 'LDAC 音質優先', 'LDAC HQ', 'LDAC HQ', 'LDAC HQ',
        'LDAC HQ', 'LDAC HQ', 'LDAC HQ', 'LDAC HQ', 'LDAC HQ', 'LDAC HQ'),
     _t('LDAC Standard', 'LDAC 标准', 'LDAC 標準', 'LDAC 標準', 'LDAC 표준', 'LDAC Standard', 'LDAC Standard',
@@ -572,6 +600,14 @@ TEXT = dict([
        'Fijar artista', 'Fissa artista', 'ปักหมุดศิลปิน', 'Przypnij wykonawcę', 'Закрепить исполнителя', 'Закріпити виконавця'),
     _t('Unpin Artist', '取消固定歌手', '取消釘選歌手', 'アーティストの固定を解除', '아티스트 고정 해제', "Désépingler l'artiste", 'Interpret lösen',
        'Dejar de fijar artista', 'Rimuovi artista', 'เลิกปักหมุดศิลปิน', 'Odepnij wykonawcę', 'Открепить исполнителя', 'Відкріпити виконавця'),
+    _t('Pin Folder', '固定文件夹', '釘選資料夾', 'フォルダを固定', '폴더 고정', 'Épingler le dossier', 'Ordner anheften',
+       'Fijar carpeta', 'Fissa cartella', 'ปักหมุดโฟลเดอร์', 'Przypnij folder', 'Закрепить папку', 'Закріпити папку'),
+    _t('Unpin Folder', '取消固定文件夹', '取消釘選資料夾', 'フォルダの固定を解除', '폴더 고정 해제', 'Désépingler le dossier', 'Ordner lösen',
+       'Dejar de fijar carpeta', 'Rimuovi cartella', 'เลิกปักหมุดโฟลเดอร์', 'Odepnij folder', 'Открепить папку', 'Відкріпити папку'),
+    _t('Pin Show', '固定播客', '釘選播客', 'ポッドキャストを固定', '팟캐스트 고정', 'Épingler le podcast', 'Podcast anheften',
+       'Fijar podcast', 'Fissa podcast', 'ปักหมุดพอดแคสต์', 'Przypnij podcast', 'Закрепить подкаст', 'Закріпити подкаст'),
+    _t('Unpin Show', '取消固定播客', '取消釘選播客', 'ポッドキャストの固定を解除', '팟캐스트 고정 해제', 'Désépingler le podcast', 'Podcast lösen',
+       'Dejar de fijar podcast', 'Rimuovi podcast', 'เลิกปักหมุดพอดแคสต์', 'Odepnij podcast', 'Открепить подкаст', 'Відкріпити подкаст'),
     _t('Unpin an item first', '请先取消固定一项', '請先取消釘選一個項目', '先に項目の固定を解除してください', '먼저 항목 고정을 해제하세요', "Désépinglez d'abord un élément", 'Zuerst ein Element lösen',
        'Quita primero un elemento', "Rimuovi prima un elemento", 'เลิกปักหมุดรายการก่อน', 'Najpierw odepnij element', 'Сначала открепите элемент', 'Спочатку відкріпіть елемент'),
     # The pins file could not be read (the card errors, or the list is one this version does not understand): a pin or unpin refuses and leaves the file as it is (patch/pins.c pn_load).
@@ -809,12 +845,23 @@ TEXT = dict([
        'Respiración suave', 'Respiro lieve', 'หายใจแผ่วเบา', 'Łagodny oddech', 'Мягкое дыхание', 'М’яке дихання'),
     _t('Candle', '烛光', '燭光', 'キャンドル', '촛불', 'Bougie', 'Kerze',
        'Vela', 'Candela', 'เทียน', 'Świeca', 'Свеча', 'Свічка'),
+    _t('Wave', '波浪', '波浪', '波', '파도', 'Vague', 'Welle',
+       'Ola', 'Onda', 'คลื่น', 'Fala', 'Волна', 'Хвиля'),
     _t('The light is off while the screen is off', '屏幕熄灭时灯也熄灭', '螢幕熄滅時燈也熄滅', '画面が消えると消灯します', '화면이 꺼지면 조명도 꺼집니다',
        "La lumière s'éteint avec l'écran", 'Licht aus, solange der Bildschirm aus ist', 'La luz se apaga con la pantalla', 'La luce si spegne con lo schermo',
        'ไฟดับเมื่อหน้าจอดับ', 'Światło gaśnie razem z ekranem', 'Свет гаснет вместе с экраном', 'Світло гасне разом з екраном'),
     _t('Red to blue to green as the sample rate rises', '随采样率升高：红到蓝再到绿', '隨取樣率升高：紅到藍再到綠', 'サンプルレートが上がると赤から青、緑へ', '샘플레이트가 높을수록 빨강, 파랑, 초록',
        'Du rouge au bleu au vert selon la fréquence', 'Rot, Blau, Grün mit steigender Abtastrate', 'Rojo, azul, verde al subir la frecuencia', 'Rosso, blu, verde al salire della frequenza',
        'สีแดง น้ำเงิน เขียว ตามอัตราสุ่มที่สูงขึ้น', 'Czerwony, niebieski, zielony wraz z próbkowaniem', 'Красный, синий, зелёный с ростом частоты', 'Червоний, синій, зелений зі зростанням частоти'),
+    _t('Rose to lavender to lime as the sample rate rises', '随采样率升高：玫红到淡紫再到青柠', '隨取樣率升高：玫紅到淡紫再到青檸', 'サンプルレートが上がるとローズ、ラベンダー、ライムへ', '샘플레이트가 높을수록 장미, 라벤더, 라임',
+       'De rose à lavande à citron vert selon la fréquence', 'Rosé, Lavendel, Limette mit steigender Abtastrate', 'Rosa, lavanda, lima al subir la frecuencia', 'Rosa, lavanda, lime al salire della frequenza',
+       'สีกุหลาบ ลาเวนเดอร์ เขียวมะนาว ตามอัตราสุ่มที่สูงขึ้น', 'Róż, lawenda, limonka wraz z próbkowaniem', 'Розовый, лавандовый, лайм с ростом частоты', 'Рожевий, лавандовий, лайм зі зростанням частоти'),
+    _t('Warm amber, the same for every file', '暖琥珀色，所有文件相同', '暖琥珀色，所有檔案相同', '温かなアンバー、全ファイル共通', '따뜻한 호박색, 모든 파일 동일',
+       'Ambre chaud, identique pour tous les fichiers', 'Warmes Bernstein, für jede Datei gleich', 'Ámbar cálido, igual en todos los archivos', 'Ambra calda, uguale per ogni file',
+       'สีอำพันอบอุ่น เหมือนกันทุกไฟล์', 'Ciepły bursztyn, taki sam dla każdego pliku', 'Тёплый янтарь, одинаков для всех файлов', 'Теплий бурштин, однаково для всіх файлів'),
+    _t('All colors in turn, the same for every file', '所有颜色轮流，所有文件相同', '所有顏色輪流，所有檔案相同', '全色が順番に、全ファイル共通', '모든 색이 차례로, 모든 파일 동일',
+       'Toutes les couleurs à tour de rôle, pour tous', 'Alle Farben nacheinander, für jede Datei gleich', 'Todos los colores en orden, igual para todos', 'Tutti i colori a turno, uguale per ogni file',
+       'ทุกสีสลับกัน เหมือนกันทุกไฟล์', 'Wszystkie kolory po kolei, dla każdego pliku', 'Все цвета по очереди, для всех файлов', 'Усі кольори по черзі, для всіх файлів'),
     _t('Heartbeat', '心跳', '心跳', '鼓動', '심장 박동', 'Battement', 'Herzschlag',
        'Latido', 'Battito', 'จังหวะหัวใจ', 'Bicie serca', 'Пульс', 'Пульс'),
     _t('Lighthouse', '灯塔', '燈塔', '灯台', '등대', 'Phare', 'Leuchtturm',
@@ -834,7 +881,21 @@ TEXT = dict([
     _t('Buttons & Power', '按键与电源', '按鍵與電源', 'ボタンと電源', '버튼 및 전원', 'Touches et énergie', 'Tasten & Energie',
        'Botones y energía', 'Tasti e energia', 'ปุ่มและพลังงาน', 'Przyciski i zasilanie', 'Кнопки и питание', 'Кнопки й живлення'),
     _t('Tap to Wake', '点按唤醒', '點按喚醒', 'タップで復帰', '탭하여 깨우기', 'Réveil tactile', 'Antippen weckt',
-       'Tocar para activar', 'Tocca per riattivare', 'แตะเพื่อปลุก', 'Dotyk wybudza', 'Касание будит', 'Дотик будить'),
+       'Tocar activa', 'Tocca e attiva', 'แตะเพื่อปลุก', 'Dotyk wybudza', 'Касание будит', 'Дотик будить'),
+    _t('Single', '单击', '單擊', '1回', '1회', 'Simple', 'Einfach',
+       '1 toque', 'Singolo', '1 ครั้ง', '1×', '1 раз', '1 раз'),
+    _t('Double', '双击', '雙擊', '2回', '2회', 'Double', 'Doppelt',
+       '2 toques', 'Doppio', '2 ครั้ง', '2×', '2 раза', '2 рази'),
+    _t('Single Tap', '单击', '單擊', 'シングルタップ', '한 번 탭', 'Appui simple', 'Einfach tippen',
+       'Un toque', 'Tocco singolo', 'แตะครั้งเดียว', 'Jedno dotknięcie', 'Одно касание', 'Один дотик'),
+    _t('Double Tap', '双击', '雙擊', 'ダブルタップ', '두 번 탭', 'Double appui', 'Doppelt tippen',
+       'Doble toque', 'Doppio tocco', 'แตะสองครั้ง', 'Podwójne dotknięcie', 'Двойное касание', 'Подвійний дотик'),
+    _t('Double Tap works while the screen is off, not in standby.', '双击唤醒仅在息屏时有效，待机时无效。', '雙擊喚醒僅在息屏時有效，待機時無效。',
+       'ダブルタップは画面オフ中のみ有効で、スタンバイ中は無効です。', '두 번 탭은 화면이 꺼졌을 때만 작동하며 대기 모드에서는 작동하지 않습니다.',
+       'Le double appui fonctionne écran éteint, pas en veille.', 'Doppelt tippen wirkt bei dunklem Bildschirm, nicht im Standby.',
+       'El doble toque funciona con pantalla apagada, no en espera.', 'Il doppio tocco funziona a schermo spento, non in standby.',
+       'แตะสองครั้งใช้ได้เมื่อปิดหน้าจอ ไม่ใช่โหมดสแตนด์บาย', 'Podwójne dotknięcie działa przy wygaszonym ekranie, nie w uśpieniu.',
+       'Двойное касание работает при выкл. экране, но не в ожидании.', 'Подвійний дотик працює за вимкненого екрана, але не в очікуванні.'),
     _t('Auto-Standby', '自动待机', '自動待機', '自動スタンバイ', '자동 대기', 'Veille auto', 'Auto-Standby',
        'Espera auto', 'Standby auto', 'สแตนด์บายอัตโนมัติ', 'Auto-gotowość', 'Автоожидание', 'Автоочікування'),
     _t('Auto-Shutdown', '自动关机', '自動關機', '自動電源オフ', '자동 종료', 'Arrêt auto', 'Auto-Abschaltung',
@@ -1182,6 +1243,7 @@ TEXT = dict([
     _t('Queue', '播放队列', '播放佇列', '再生キュー', '재생 대기열', "File d'attente", 'Warteschlange', 'Cola', 'Coda', 'คิว', 'Kolejka', 'Очередь', 'Черга'),
     _t('No upcoming songs', '没有待播歌曲', '沒有待播歌曲', '次の曲はありません', '다음 곡 없음', 'Aucun titre à suivre', 'Keine weiteren Titel', 'No hay más canciones', 'Nessun brano in coda', 'ไม่มีเพลงถัดไป', 'Brak kolejnych utworów', 'Нет следующих песен', 'Немає наступних пісень'),
     _t('Clear', '清除', '清除', '消去', '지우기', 'Effacer', 'Leeren', 'Borrar', 'Svuota', 'ล้าง', 'Wyczyść', 'Очистить', 'Очистити'),
+    _t('History', '历史记录', '歷史記錄', '履歴', '기록', 'Historique', 'Verlauf', 'Historial', 'Cronologia', 'ประวัติ', 'Historia', 'История', 'Історія'),   # the Queue page's History heading (patch/queuepage.c)
     # The Downloads level and the select mode of the Show level (patch/podcasts.c; "N Selected", "Select All" and "Delete" are the Songs page's keys)
     _t('No downloads', '没有下载', '沒有下載', 'ダウンロードはありません', '다운로드 없음', 'Aucun téléchargement', 'Keine Downloads', 'Sin descargas', 'Nessun download', 'ไม่มีการดาวน์โหลด', 'Brak pobrań', 'Нет загрузок', 'Немає завантажень'),
     _t('Delete the selected episodes?', '删除所选节目？', '刪除所選節目？', '選択したエピソードを削除しますか？', '선택한 에피소드를 삭제할까요?', 'Supprimer les épisodes sélectionnés ?', 'Ausgewählte Folgen löschen?',
@@ -1246,6 +1308,10 @@ TEXT = dict([
        '¿Cancelar la suscripción a este podcast?', "Annullare l'iscrizione a questo podcast?", 'เลิกติดตามพอดแคสต์นี้หรือไม่?', 'Anulować subskrypcję tego podcastu?', 'Отписаться от этого подкаста?', 'Скасувати підписку на цей подкаст?'),
     _t('Download', '下载', '下載', 'ダウンロード', '다운로드', 'Télécharger', 'Laden', 'Descargar', 'Scarica', 'ดาวน์โหลด', 'Pobierz', 'Загрузить', 'Завантажити'),
     _t('Remove Download', '移除下载', '移除下載', 'ダウンロードを削除', '다운로드 제거', 'Supprimer le téléchargement', 'Download entfernen', 'Quitar descarga', 'Rimuovi download', 'ลบการดาวน์โหลด', 'Usuń pobrany plik', 'Удалить загрузку', 'Видалити завантаження'),
+    # the episode-file sheet's row that opens the show's page (patch/podcasts.c pg_file_act, docs/modules/podcasts.md "Pages and controls"); Play is the Songs strings'
+    _t('Go to Show', '前往节目', '前往節目', '番組へ移動', '프로그램으로 이동', "Aller à l'émission", 'Zur Sendung', 'Ir al programa', 'Vai al programma', 'ไปที่รายการ', 'Przejdź do programu', 'К шоу', 'До шоу'),
+    # a show tile's sheet's first row (patch/podcasts.c pg_tile_open, docs/modules/podcasts.md "Pages and controls")
+    _t('Play Latest', '播放最新一集', '播放最新一集', '最新を再生', '최신 에피소드 재생', 'Lire le dernier', 'Neueste abspielen', 'Reproducir el último', "Riproduci l'ultimo", 'เล่นตอนล่าสุด', 'Odtwórz najnowszy', 'Воспроизвести последний', 'Відтворити останній'),
     # a Navidrome track's "..." sheet and the DSD confirm (patch/rowmenu.c, patch/sbsrc.c ls_dsd_confirm; docs/modules/subsonic.md "Row sheet"): the confirm's text is the title, a line break, then the body (%s the track, %s its size in MB)
     _t('Cancel Download', '取消下载', '取消下載', 'ダウンロードを中止', '다운로드 취소', 'Annuler le téléchargement', 'Download abbrechen', 'Cancelar descarga', 'Annulla download', 'ยกเลิกการดาวน์โหลด', 'Anuluj pobieranie', 'Отменить загрузку', 'Скасувати завантаження'),
     _t('Download to Play?', '下载后播放？', '下載後播放？', 'ダウンロードして再生？', '다운로드 후 재생할까요?', 'Télécharger pour lire ?', 'Zum Abspielen laden?', '¿Descargar para reproducir?', 'Scaricare per riprodurre?', 'ดาวน์โหลดเพื่อเล่นหรือไม่?', 'Pobrać, aby odtworzyć?', 'Загрузить и слушать?', 'Завантажити і слухати?'),
@@ -1258,6 +1324,8 @@ TEXT = dict([
     _t('Resume', '继续', '繼續', '再開', '재개', 'Reprendre', 'Fortsetzen', 'Reanudar', 'Riprendi', 'ดำเนินการต่อ', 'Wznów', 'Возобновить', 'Відновити'),
     # the episode page (patch/pcdetail.c, docs/modules/podcasts.md "Pages and controls"): the hint of an episode with no description
     _t('No description', '没有简介', '沒有簡介', '説明はありません', '설명 없음', 'Aucune description', 'Keine Beschreibung', 'Sin descripción', 'Nessuna descrizione', 'ไม่มีคำอธิบาย', 'Brak opisu', 'Нет описания', 'Немає опису'),
+    # Now Playing's close tip, shown once over the page (patch/nowplaying.c np_tip_poll, docs/modules/nowplaying.md "Close tip"): up to two lines of 256 px at 18 px (test/pod/i18n.py); machine translations, unreviewed
+    _t('Tap the bar to go back', '轻点顶部横条即可返回', '輕點頂部橫條即可返回', '上部のバーをタップして戻る', '위쪽 막대를 탭하면 돌아갑니다', 'Touchez la barre pour revenir', 'Leiste antippen, um zurückzukehren', 'Toca la barra para volver', 'Tocca la barra per tornare indietro', 'แตะแถบด้านบนเพื่อย้อนกลับ', 'Dotknij paska, aby wrócić', 'Нажмите на полоску, чтобы вернуться', 'Торкніться смужки, щоб повернутися'),
     _t('%dm', '%d分钟', '%d分鐘', '%d分', '%d분', '%d min', '%d Min.', '%d min', '%d min', '%d นาที', '%d min', '%d мин', '%d хв'),   # the pill's length: short, no "left"
     _t('%dh', '%d小时', '%d小時', '%d時間', '%d시간', '%d h', '%d Std.', '%d h', '%d h', '%d ชม.', '%d godz.', '%d ч', '%d год'),   # a whole book's length from an hour (the books' totals only)
     _t('%dh %dm', '%d小时%d分钟', '%d小時%d分鐘', '%d時間%d分', '%d시간 %d분', '%d h %d min', '%d Std. %d Min.', '%d h %d min', '%d h %d min', '%d ชม. %d นาที', '%d godz. %d min', '%d ч %d мин', '%d год %d хв'),
@@ -1328,6 +1396,10 @@ TEXT = dict([
        'Удалить эту книгу и её файлы?', 'Видалити цю книгу та її файли?'),
     _t('This book is playing', '这本书正在播放', '這本書正在播放', 'この本は再生中です', '이 책을 재생 중입니다', 'Ce livre est en cours de lecture', 'Dieses Buch läuft gerade', 'Este libro se está reproduciendo',
        'Questo libro è in riproduzione', 'กำลังเล่นหนังสือเล่มนี้อยู่', 'Ta książka jest odtwarzana', 'Эта книга воспроизводится', 'Ця книга відтворюється'),
+    _t('Play from Beginning', '从头播放', '從頭播放', '最初から再生', '처음부터 재생', 'Lire depuis le début', 'Von Anfang abspielen', 'Reproducir desde el principio', "Riproduci dall'inizio",
+       'เล่นจากจุดเริ่มต้น', 'Odtwórz od początku', 'Воспроизвести сначала', 'Відтворити спочатку'),
+    _t('Mark as Finished', '标为已听完', '標為已聽完', '聴き終わりにする', '완료로 표시', 'Marquer comme terminé', 'Als abgeschlossen markieren', 'Marcar como terminado', 'Segna come terminato',
+       'ทำเครื่องหมายว่าจบแล้ว', 'Oznacz jako ukończone', 'Отметить как завершённое', 'Позначити як завершене'),
     _t('%d of %d parts downloaded', '已下载 %d / %d 个部分', '已下載 %d / %d 個部分', '%d / %d パート取得済み', '파트 %d / %d개 다운로드됨', '%d sur %d parties chargées',
        '%d von %d Teilen geladen', '%d de %d partes guardadas', '%d di %d parti scaricate', 'โหลดแล้ว %d จาก %d ส่วน', 'Pobrano %d z %d części', 'Скачано %d из %d частей',
        'Отримано %d з %d частин'),
@@ -1380,6 +1452,9 @@ TEXT = dict([
        'Más recientes primero', 'Più recenti prima', 'ใหม่สุดก่อน', 'Najnowsze najpierw', 'Сначала новые', 'Спочатку нові'),
     _t('Oldest First', '最旧优先', '最舊優先', '古い順', '오래된 순', "Plus ancien d'abord", 'Älteste zuerst',
        'Más antiguos primero', 'Meno recenti prima', 'เก่าสุดก่อน', 'Najstarsze najpierw', 'Сначала старые', 'Спочатку старі'),
+    # the Albums "..." card's Grid row, under its label while the grid is shown (patch/viewsort.c vs_menu): 2, 3 or 4 covers a row
+    _t('%d Columns', '%d 列', '%d 列', '%d列', '%d열', '%d colonnes', '%d Spalten',
+       '%d columnas', '%d colonne', '%d คอลัมน์', '%d kolumny', '%d столбца', '%d стовпці'),
     # Screenshot (the Extras row; the toasts of patch/shot.c: the countdown is 5 s or 10 s, chosen on the confirm dialog's buttons)
     _t('Screenshot', '截图', '截圖', 'スクリーンショット', '스크린샷', "Capture d'écran", 'Screenshot',
        'Captura de pantalla', 'Screenshot', 'ภาพหน้าจอ', 'Zrzut ekranu', 'Скриншот', 'Знімок екрана'),
@@ -1402,6 +1477,15 @@ TEXT = dict([
        'Restablecer', 'Ripristina', 'รีเซ็ต', 'Resetuj', 'Сброс', 'Скидання'),
     _t('Screenshot failed','截图失败', '截圖失敗', 'スクリーンショット失敗', '스크린샷 실패', 'Échec de la capture', 'Screenshot fehlgeschlagen',
        'Error en la captura', 'Screenshot non riuscito', 'ถ่ายภาพหน้าจอไม่สำเร็จ', 'Zrzut nieudany', 'Не удалось снять экран', 'Не вдалося зробити знімок'),
+    # Settings > General > Keyboards (iOS style: English always on, Chinese (Pinyin) a switch; patch/keyboard.c)
+    _t('Keyboards', '键盘', '鍵盤', 'キーボード', '키보드', 'Claviers', 'Tastaturen',
+       'Teclados', 'Tastiere', 'แป้นพิมพ์', 'Klawiatury', 'Клавиатуры', 'Клавіатури'),
+    _t('English', '英语', '英語', '英語', '영어', 'Anglais', 'Englisch',
+       'Inglés', 'Inglese', 'อังกฤษ', 'Angielski', 'Английский', 'Англійська'),
+    _t('French (AZERTY)', '法语 (AZERTY)', '法語 (AZERTY)', 'フランス語(AZERTY)', '프랑스어(AZERTY)', 'Français (AZERTY)', 'Franz. (AZERTY)',
+       'Francés (AZERTY)', 'Francese (AZERTY)', 'ฝรั่งเศส (AZERTY)', 'Francuski (AZERTY)', 'Франц. (AZERTY)', 'Франц. (AZERTY)'),
+    _t('Chinese (Pinyin)', '中文拼音', '中文拼音', '中国語（ピンイン）', '중국어(병음)', 'Chinois (pinyin)', 'Chinesisch (Pinyin)',
+       'Chino (pinyin)', 'Cinese (pinyin)', 'จีน (พินอิน)', 'Chiński (pinyin)', 'Пиньинь (кит.)', 'Китайська (піньїнь)'),
     # The on-screen keyboard (patch/keyboard.c; the Developer row, the page's title and the keys' labels)
     _t('Keyboard', '键盘', '鍵盤', 'キーボード', '키보드', 'Clavier', 'Tastatur',
        'Teclado', 'Tastiera', 'แป้นพิมพ์', 'Klawiatura', 'Клавиатура', 'Клавіатура'),
@@ -1688,12 +1772,12 @@ TEXT = dict([
        'Ninguno', 'Nessuno', 'ไม่เลือกเลย', 'Odznacz', 'Снять все', 'Зняти все'),
     _t('Add to Playlist', '加入歌单', '加入歌單', 'リストに追加', '목록에 추가', 'Ajouter', 'Hinzufügen',
        'Añadir', 'Aggiungi', 'เพิ่ม', 'Dodaj', 'Добавить', 'Додати'),   # (the stock key's texts are longer than a 145 px pill holds beside its glyph: German 30 characters, Japanese 144 px)
-    # the Add to Playlist picker (patch/playlists.c, patch/picker.c): a tap on a row that holds every song being added, and an add where some were there already
+    # the Add to Playlist picker (patch/playlists.c, patch/picker.c): discard confirm on Back with pending changes, multi-playlist save toast, and an add where some were there already
     # (two or more songs: a plural-form-free text in pl, ru, uk)
-    _t('Already in Playlist', '已在歌单中', '已在歌單中', 'すでにプレイリストにあります', '이미 플레이리스트에 있음', 'Déjà dans la playlist', 'Schon in der Playlist',
-       'Ya está en la lista', 'Già nella playlist', 'มีในเพลย์ลิสต์แล้ว', 'Już na playliście', 'Уже в плейлисте', 'Вже в плейлисті'),
-    _t('Already in Favorites', '已在收藏中', '已在收藏中', 'すでにお気に入りにあります', '이미 즐겨찾기에 있음', 'Déjà dans les favoris', 'Schon in den Favoriten',
-       'Ya está en Favoritos', 'Già nei preferiti', 'มีในรายการโปรดแล้ว', 'Już w ulubionych', 'Уже в избранном', 'Вже в обраному'),
+    _t('Discard changes?', '放弃更改？', '放棄變更？', '変更を破棄しますか？', '변경 사항을 취소할까요?', 'Annuler les modifications ?', 'Änderungen verwerfen?',
+       '¿Descartar cambios?', 'Annullare le modifiche?', 'ยกเลิกการเปลี่ยนแปลง?', 'Odrzucić zmiany?', 'Отменить изменения?', 'Скасувати зміни?'),
+    _t('Playlists updated', '歌单已更新', '歌單已更新', 'プレイリストを更新しました', '재생목록 업데이트됨', 'Playlists mises à jour', 'Playlists aktualisiert',
+       'Listas actualizadas', 'Playlist aggiornate', 'อัปเดตเพลย์ลิสต์แล้ว', 'Zaktualizowano playlisty', 'Плейлисты обновлены', 'Плейлисти оновлено'),
     _t('Added %d of %d songs', '已添加 %d 首（共 %d 首）', '已加入 %d 首（共 %d 首）', '%d/%d曲を追加しました', '%d/%d곡 추가됨', '%d titres sur %d ajoutés', '%d von %d Titeln hinzugefügt',
        '%d de %d canciones añadidas', '%d brani su %d aggiunti', 'เพิ่มแล้ว %d จาก %d เพลง', 'Dodano utwory: %d z %d', 'Добавлено песен: %d из %d', 'Додано пісень: %d з %d'),
     _t('Delete', '删除', '刪除', '削除', '삭제', 'Supprimer', 'Löschen',
@@ -1778,8 +1862,6 @@ TEXT = dict([
        'Quitado de Mis emisoras', 'Rimosso da Le mie stazioni', 'ลบออกจากสถานีของฉันแล้ว', 'Usunięto z Moich stacji', 'Удалено из Моих станций', 'Видалено з Моїх станцій'),
     _t('Could not save My Stations', '无法保存我的电台', '無法儲存我的電台', 'マイ局を保存できません', '내 방송국을 저장할 수 없음', "Impossible d'enregistrer Mes stations", 'Meine Sender nicht gespeichert',
        'No se guardaron Mis emisoras', 'Le mie stazioni non salvate', 'บันทึกสถานีของฉันไม่ได้', 'Nie zapisano Moich stacji', 'Не удалось сохранить Мои станции', 'Не вдалося зберегти Мої станції'),
-    _t('Sort by Name', '按名称排序', '按名稱排序', '名前順に並べ替え', '이름순 정렬', 'Trier par nom', 'Nach Name sortieren',
-       'Ordenar por nombre', 'Ordina per nome', 'เรียงตามชื่อ', 'Sortuj według nazwy', 'Сортировать по имени', 'Сортувати за назвою'),
     _t('Add by URL', '通过网址添加', '透過網址加入', 'URLで追加', 'URL로 추가', 'Ajouter par URL', 'Per URL hinzufügen',
        'Añadir por URL', 'Aggiungi da URL', 'เพิ่มด้วย URL', 'Dodaj przez URL', 'Добавить по URL', 'Додати за URL'),
     _t('Station Name', '电台名称', '電台名稱', '局名', '방송국 이름', 'Nom de la station', 'Sendername',
@@ -2066,18 +2148,7 @@ def lock_date(loc):
 
 
 TEXT['Subsonic'] = {loc: 'Subsonic' for loc in LOCALES}   # the product name, the same in every language (the menu row and the pages' title)
-TEXT.update([_t('Signal Path', '信号', '訊號', '信号', '신호', 'Signal', 'Signalweg', 'Señal', 'Segnale', 'สัญญาณ', 'Sygnał', 'Сигнал', 'Сигнал')])
-for _signal_label in ('SOURCE', 'FORMAT', 'SETTINGS', 'OUTPUT'):
-    TEXT[_signal_label] = {loc: _signal_label for loc in LOCALES}
-TEXT['Showing the first 10,000 songs'] = {loc: 'Showing the first 10,000 songs' for loc in LOCALES}
 TEXT['LibriVox'] = {loc: 'LibriVox' for loc in LOCALES}   # the service's name, the same in every language (the Audiobooks Library's row, the level's title, the keyboard's title)
-for _dynamic_label in ('Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light',
-                       'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep',
-                       'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light',
-                       'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet',
-                       'Full brightness at volume 75 and above.', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.',
-                       'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'):
-    TEXT[_dynamic_label] = {loc: _dynamic_label for loc in LOCALES}
 TEXT.update([
     _t(', %d', '，%d年', '，%d年', ', %d年', ', %d년', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d', ', %d'),
     _t('Just now', '刚刚', '剛剛', 'たった今', '방금', 'À l’instant', 'Gerade eben', 'Ahora mismo', 'Adesso', 'เมื่อสักครู่', 'Przed chwilą', 'Только что', 'Щойно'),
@@ -2382,6 +2453,21 @@ TEXT.update([
        'Wznawia ostatni utwór po uruchomieniu. Auto-gotowość, auto-wyłączanie i połączenia USB są pomijane.', 'Продолжает последний трек при запуске. Автоожидание, автовыключение и USB-подключения игнорируются.',
        'Відновлює останній трек під час запуску. Автоочікування, автовимкнення та USB-підключення ігноруються.'),
 ])
+
+TEXT['Showing the first 10,000 songs'] = {loc: 'Showing the first 10,000 songs' for loc in LOCALES}
+for _label in ('Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', 'Unable to open VU Meter', 'VU Light Style', 'Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Cyan', 'Mint', 'Coral', 'Violet', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', 'Steady deep amber after a slow warm-up', 'Violet ramp and sudden blackout', 'Overlapping purple and pink waves', 'Neon glow with brief white flashes', 'Red to white in shortening bounces', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Pink', 'Yellow', 'Follow Accent',
+               'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness at volume 75 and above.',
+               'Yellow above volume 75; amber at battery 20, 10 and 5 percent.',
+               'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.',
+               'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse',
+               'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file',
+               'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light',
+               'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber',
+               'White-hot to ember red, then violet'):
+    TEXT[_label] = {loc: _label for loc in LOCALES}
+for _unused in ('All colors in turn, the same for every file', 'Rose to lavender to lime as the sample rate rises',
+                'Warm amber, the same for every file', 'Wave'):
+    TEXT.pop(_unused, None)
 
 KEYS = sorted(TEXT)
 

@@ -8,6 +8,7 @@ INIT = pod.PLAYING_INIT                   # playing_page_init
 COVER_SRC = pod.DATA['COVER_SRC'][0]
 WIN = 0x24000000
 EVT_DESTROY, EVT_AFTER_PAINT = O['EVT_DESTROY'], O['EVT_AFTER_PAINT']
+INFO_TEXT_Y = 44                          # the info page's first text row (its header, about I_TITLE_Y); the lyrics box starts higher (mn.LYR_Y)
 
 
 class NowMachine(Machine):
@@ -85,7 +86,7 @@ class NowMachine(Machine):
         ret = None
         if name == 'mclGetInfo':
             i = self.info
-            if i: self.u.mem_write(a0, struct.pack('<iiii32si', 900000, i['rate'], 0, 0, i['fmt'].encode(), i['bits']))
+            if i: self.u.mem_write(a0, struct.pack('<iiii32si', i.get('br', 900000), i['rate'], 0, 0, i['fmt'].encode(), i['bits']))
             self.calls.append(('mclGetInfo',)); ret = 1 if i else 0
         elif name == 'canvas_draw_text_in_rect':   # (self.texts is the widgets' texts here)
             chars = struct.unpack(f'<{a2}I', self.u.mem_read(a1, 4 * a2)) if a2 else ()
@@ -95,7 +96,7 @@ class NowMachine(Machine):
             u.reg_write(UC_MIPS_REG_F0, struct.unpack('<I', struct.pack('<f', w))[0]); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         elif name == 'stock_playing_resume':
             self.calls.append(('stock_playing_init', a0, a1)); ret = self.stock_ret
-        elif name == 'np_mode_button':   # stock 0x539888, the mode button's picture
+        elif name == 'np_mode_button':   # stock 0x53b488, the mode button's picture
             self.calls.append(('np_mode_button', a0)); ret = 0
         elif name == 'widget_set_style':
             v = self.word(a2 + 8); self.calls.append(('widget_set_style', a0, self.read_cstr(a1), v))
@@ -212,15 +213,15 @@ def run(ctx):
 
     # ------------------------------------------------------------------ the hook is installed as pinned
     hook = MANIFEST['hook_playing']
-    expect(hook['addr'] == INIT == 0x53d1e4 and hook['target'] == PSYMS['m1plus_playing_init'], 'the manifest records the Now Playing hook and its target')
-    expect(pod.PLAYING_INIT_PROLOGUE == (0x3c1c004c, 0x279c6cec, 0x0399e021) and tuple(word(stock, INIT + 4 * i) for i in range(3)) == pod.PLAYING_INIT_PROLOGUE,
+    expect(hook['addr'] == INIT == 0x53ede4 and hook['target'] == PSYMS['m1plus_playing_init'], 'the manifest records the Now Playing hook and its target')
+    expect(pod.PLAYING_INIT_PROLOGUE == (0x3c1c004d, 0x279c976c, 0x0399e021) and tuple(word(stock, INIT + 4 * i) for i in range(3)) == pod.PLAYING_INIT_PROLOGUE,
            'stock has the three PIC prologue words the hook pins (playing_page_init)')
     expect((word(built, INIT), word(built, INIT + 4), word(built, INIT + 8)) == (pod.j(PSYMS['m1plus_playing_init']), 0, pod.PLAYING_INIT_PROLOGUE[2]),
            'the built demo has `j m1plus_playing_init; nop` over the first two prologue words')
-    expect(0x4c0000 + 0x6cec + INIT == pod.GP, 'the prologue computes $gp = 0xa03ed0')
+    expect(0x4d0000 - 0x6894 + INIT == pod.GP, 'the prologue computes $gp = 0xa08550')
     gp = struct.unpack_from('<4I', open(os.path.join(BUILD, 'patch.bin'), 'rb').read(), PSYMS['stock_playing_init_trampoline'] - pod.BASE)
     expect(gp == (0x3c1c0000 | pod.GP >> 16, 0x379c0000 | pod.GP & 0xffff, pod.j(INIT + 12), 0), 'the trampoline restores $gp and resumes at the 4th instruction')
-    expect((COVER_SRC, O['COVER_SRC_BUSY'], O['COVER_SRC_EMBEDDED'], O['COVER_SRC_FOLDER'], O['COVER_SRC_CACHE'], O['RET_REPEAT']) == (0x97cad8, 1, 2, 3, 5, 8),
+    expect((COVER_SRC, O['COVER_SRC_BUSY'], O['COVER_SRC_EMBEDDED'], O['COVER_SRC_FOLDER'], O['COVER_SRC_CACHE'], O['RET_REPEAT']) == (0x981164, 1, 2, 3, 5, 8),
            'the cover source type word and its values, the repeat answer')
 
     # ------------------------------------------------------------------ A-B markers (five pinned immediates)
@@ -326,10 +327,19 @@ def run(ctx):
     m.tick(); expect(not m.set_texts(), 'an unchanged time is not set again')
     m.pt = (31, 200, 1); m.tick(); expect(m.set_texts() == [(m.widgets['np_remaining'], '-2:49')], 'the next second is')
     m.pt = (500, 200, 1); m.tick(); expect(m.set_texts() == [(m.widgets['np_remaining'], '-0:00')], 'a position past the length reads -0:00')
-    m.pt = (0, 0, 1); m.tick(); expect(m.visible('np_remaining') == 0 and m.visible('label_playlen') == 1, 'a length of 0: stock\'s total shows again')
+    # a track change: no length for a moment; ours hold (no flash of stock's "00:00") for NP_GAP_MS, then stock's
+    m.pt = (0, 0, 1); m.calls = []; m.tick()
+    expect(m.visible('np_remaining') == 1 and m.visible('label_playlen') == 0 and not m.set_texts(), 'a length of 0 at first: ours stay up, unwritten')
+    m.clock += 1990; m.tick(); expect(m.visible('np_remaining') == 1, 'still within 2 s: ours stay')
+    m.pt = (0, 240, 1); m.calls = []; m.tick()
+    expect(m.set_texts() == [(m.widgets['np_remaining'], '-4:00')] and m.visible('label_playlen') == 0, f'the next track\'s length: ours go on ({m.set_texts()})')
+    m.pt = (0, 0, 1); m.tick(); m.clock += 1900; m.tick(); expect(m.visible('np_remaining') == 1, 'a fresh gap starts its own 2 s')
+    m.clock += 100; m.tick(); expect(m.visible('np_remaining') == 0 and m.visible('label_playlen') == 1, 'a length of 0 for 2 s: stock\'s total shows again')
+    m.tick(); expect(m.visible('label_playlen') == 1, 'and stays')
     m.pt = (10, 100, 1); m.tick(); expect(m.visible('np_remaining') == 1 and m.visible('label_playlen') == 0, 'and the remaining time comes back')
-    m.pt = (10, 100, -1); m.tick(); expect(m.visible('np_remaining') == 0 and m.visible('label_playlen') == 1, 'a failed query: stock\'s total')
-    m.pt = (10, 100, 1); m.tick(); m.pt = (11, -5, 1); m.tick()
+    m.pt = (10, 100, -1); m.tick(); expect(m.visible('np_remaining') == 1, 'a failed query is held alike')
+    m.clock += 2000; m.tick(); expect(m.visible('np_remaining') == 0 and m.visible('label_playlen') == 1, 'a failed query for 2 s: stock\'s total')
+    m.pt = (10, 100, 1); m.tick(); m.pt = (11, -5, 1); m.tick(); m.clock += 2000; m.tick()
     expect(m.visible('label_playlen') == 1, 'a negative length: stock\'s total')
     m.pt = (10, 100, 1)
     expect(m.props.get((m.widgets['label_playlen'], 'sensitive')) is None, 'sensitivity is the asset\'s (both labels insensitive), only visibility is toggled')
@@ -349,7 +359,8 @@ def run(ctx):
     for pos, want in ((87, '1:27'), (600, '10:00'), (3723, '1:02:03')):
         m.pt = (pos, 7200, 1); m.calls = []; m.tick(); expect(eset(m) == [want], f'{pos} s reads {want} ({eset(m)})')
     m.pt = (9000, 7200, 1); m.calls = []; m.tick(); expect(eset(m) == ['2:00:00'], 'a position past the length reads the length')
-    m.pt = (10, 100, -1); m.tick(); expect(m.visible('np_elapsed') == 0 and m.visible('label_playtime') == 1, 'a failed query: stock\'s elapsed')
+    m.pt = (10, 100, -1); m.calls = []; m.tick(); expect(m.visible('np_elapsed') == 1 and not eset(m), 'a failed query at first: ours held')
+    m.clock += 2000; m.tick(); expect(m.visible('np_elapsed') == 0 and m.visible('label_playtime') == 1, 'a failed query for 2 s: stock\'s elapsed')
     m.pt = (10, 100, 1); m.tick(); expect(m.visible('np_elapsed') == 1 and m.visible('label_playtime') == 0, 'and ours comes back')
     m, h = elapsed(both=False)
     expect(m.props.get((h, 'visible')) is None and m.visible('np_remaining') == 1, 'a page without np_elapsed: stock\'s elapsed untouched, the remaining time still ours')
@@ -394,11 +405,13 @@ def run(ctx):
     m.call(PSYMS['np_on_foreground'], a0=WIN, a1=0, count=6000000)
     expect(m.visible('label_index') == 0, 'back in front with the setting off: hidden')
     m.fs[NPPOS] = b'1\n'; m.call(PSYMS['np_on_foreground'], a0=WIN, a1=0, count=6000000)
-    expect(m.visible('label_index') == 1 and ixset(m)[-1] == '5/10', 'and on again when it is switched on')
+    expect(m.visible('label_index') == 1 and m.texts[m.widgets['label_index']] == '5/10', 'and on again when it is switched on')
 
-    # the page dots share the middle of the times row with the track position: with the middle free they show; while "5/10" shows there they are clear, and a page
-    # change brings them in over it for NP_DOTS_MS (each fade NP_DOTS_FADE_MS, label_index at 255 - the dots' opacity), then hands the middle back
+    # the page dots share the middle of the times row with Center Info: with the middle free they show; while Center Info shows there they are clear, and a
+    # horizontal swipe or page change transitions sequentially with smoothstep over NP_DOTS_FADE_MS (never overlapping), holds until NP_DOTS_MS, then transitions back
     DMS, DFADE, FR = O['NP_DOTS_MS'], O['NP_DOTS_FADE_MS'], O['NP_FRAME_MS']
+    def dease(u): return 0 if u <= 0 else 255 if u >= 128 else ((u * u * (384 - 2 * u) * 255 + (1 << 20)) >> 21)
+    def dops(p): return (dease((p - 128) * 128 // 127) if p > 128 else 0, dease(128 - p) if p < 128 else 0)
     def dpage(on, n=10, dots=True):
         m = NowMachine(); m.page(); m.src(0); m.pt = (30, 200, 1); m.widget('label_index'); sv = m.widget('slide_view')
         if dots: m.widget('slide_indicator')
@@ -407,12 +420,21 @@ def run(ctx):
     def dop(m, name): return [c[2] for c in m.calls if c[0] == 'widget_set_opacity' and c[1] == m.widgets.get(name)]
     def dswipe(m, sv, t):
         m.clock = t; fn, ctx = m.bound[(sv, O['EVT_VALUE_CHANGED'])]; return m.call(fn, a0=ctx, a1=m.alloc(0x30), count=2000000)
+    def ddrag(m, sv, t, x0, y0, x1, y1):
+        m.clock = t; out = []
+        for et, x, y in ((O['EVT_POINTER_DOWN_BEFORE'], x0, y0), (O['EVT_POINTER_MOVE_BEFORE'], x1, y1), (O['EVT_POINTER_UP_BEFORE'], x1, y1)):
+            fn, ctx = m.bound[(sv, et)]; ev = m.alloc(0x30)
+            m.u.mem_write(ev, struct.pack('<I', et)); m.u.mem_write(ev + O['PE_X'], struct.pack('<ii', x, y))
+            m.call(fn, a0=ctx, a1=ev, count=2000000); out += m.calls
+        return out
     def dframes(m, t0, until):
-        rs, ops = [], []
+        rs, ops, both = [], [], []
         for t in range(t0 + FR, until + 1, FR):
-            m.calls = []; m.clock = t; rs.append(m.call(PSYMS['np_dots_frame'], count=400000)); ops += dop(m, 'slide_indicator')
+            m.calls = []; m.clock = t; rs.append(m.call(PSYMS['np_dots_frame'], count=400000))
+            do, io = dop(m, 'slide_indicator'), dop(m, 'label_index')
+            ops += do; both.append((do, io))
             if rs[-1] != O['RET_REPEAT']: break
-        return rs, ops
+        return rs, ops, both
     m, sv = dpage(None); m.tick()
     expect(not dop(m, 'slide_indicator') and not dop(m, 'label_index'), 'Track Position off: the dots keep the asset\'s full opacity, nothing set')
     dswipe(m, sv, 1000)
@@ -420,23 +442,30 @@ def run(ctx):
     m, sv = dpage(b'1\n')
     expect(dop(m, 'slide_indicator') == [0] and dop(m, 'label_index') == [255], f'"5/10" in the middle: the dots clear, the position opaque ({dop(m, "slide_indicator")}, {dop(m, "label_index")})')
     m.calls = []; m.tick(); expect(not dop(m, 'slide_indicator'), 'a tick sets nothing again')
+    dc = ddrag(m, sv, 900, 160, 200, 160, 170)
+    expect(not [c for c in dc if c[0] == 'timer_add' and c[1] == PSYMS['np_dots_frame']], 'a vertical scroll on slide_view does not flash the dots')
+    dc = ddrag(m, sv, 950, 160, 200, 140, 202)
+    expect(('timer_add', PSYMS['np_dots_frame'], FR) in dc, f'a horizontal drag on slide_view starts the dots transition before the slide finishes ({dc})')
+    m, sv = dpage(b'1\n')
     m.calls = []; dswipe(m, sv, 1000)
     expect(('timer_add', PSYMS['np_dots_frame'], FR) in m.calls and not dop(m, 'slide_indicator'), f'a page change starts a frame timer every {FR} ms')
-    rs, ops = dframes(m, 1000, 1000 + DMS + DFADE + 4 * FR)
-    want = [255 * min(el, DFADE) // DFADE if el < DMS else max(0, 255 - 255 * (el - DMS) // DFADE) for el in range(FR, DMS + DFADE + FR, FR)]
-    want = [o for i, o in enumerate(want) if o != ([0] + want)[i]]
-    expect(ops == want and ops[-1] == 0 and 255 in ops and rs[-1] == O['RET_OK'] and all(r == O['RET_REPEAT'] for r in rs[:-1]),
-           f'the dots fade in over {DFADE} ms, stay until {DMS} ms, fade out over {DFADE} ms, each opacity set once, then the timer ends ({ops}, {rs})')
+    rs, ops, both = dframes(m, 1000, 1000 + DMS + DFADE + 4 * FR)
+    prog = [255 * min(el, DFADE) // DFADE if el < DMS else max(0, 255 - 255 * (el - DMS) // DFADE) for el in range(FR, DMS + DFADE + FR, FR)]
+    want_d = [dops(p)[0] for p in prog]
+    want_d = [o for i, o in enumerate(want_d) if o != ([0] + want_d)[i]]
+    expect(ops == want_d and ops[-1] == 0 and 255 in ops and rs[-1] == O['RET_OK'] and all(r == O['RET_REPEAT'] for r in rs[:-1])
+           and all(not (do and io) for do, io in both),
+           f'sequential smoothstep over {DFADE} ms, stay until {DMS} ms, back over {DFADE} ms, never both changing on the same frame ({ops}, {rs})')
     m.calls = []; dswipe(m, sv, 5000); dframes(m, 5000, 5000 + DFADE + FR)
     m.calls = []; m.clock = 5000 + DFADE + 2 * FR; m.call(PSYMS['np_dots_frame'], count=400000); ix = dop(m, 'label_index')
     expect(not dop(m, 'slide_indicator') and not ix, 'a frame in the hold sets nothing')
     m.calls = []; m.tick(); expect(not dop(m, 'slide_indicator'), 'nor does a tick while the dots are in')
-    rs, ops = dframes(m, 5000 + DFADE + 2 * FR, 5000 + DMS + DFADE // 2); mid = ops[-1] if ops else None
-    m.calls = []; dswipe(m, sv, m.clock); rs, ops = dframes(m, m.clock, m.clock + DFADE + FR)
+    rs, ops, _ = dframes(m, 5000 + DFADE + 2 * FR, 5000 + DMS + DFADE // 4); mid = ops[-1] if ops else None
+    m.calls = []; dswipe(m, sv, m.clock); rs, ops, _ = dframes(m, m.clock, m.clock + DFADE + FR)
     expect(mid and 0 < mid < 255 and ops and ops[0] > mid and ops[-1] == 255 and ops == sorted(ops),
            f'a second page change while they fade out brings them back in from where they are ({mid}: {ops})')
     m.play([m.record(rid=1)], 0); m.calls = []; m.tick()
-    rs, ops = dframes(m, m.clock, m.clock + DMS + 4 * FR)
+    rs, ops, _ = dframes(m, m.clock, m.clock + DMS + 4 * FR)
     expect(not ops and rs[-1] == O['RET_OK'] and m.visible('label_index') == 0, f'the position goes away while the dots are in: they stay, the timer ends ({ops})')
     m.calls = []; m.tick(); expect(not dop(m, 'slide_indicator'), 'and the tick keeps them')
     m.play([m.record(title=f't{i}', rid=i + 1) for i in range(10)], 4); m.calls = []; m.tick()
@@ -445,22 +474,110 @@ def run(ctx):
     expect(not dop(m, 'slide_indicator'), 'no frame timer: the position keeps the middle')
     m, sv = dpage(b'1\n', dots=False)
     expect(not dop(m, 'label_index'), 'a page without the dots: the position is left alone')
-    N = pod_pages.NPSET_PAGE
-    expect(('Track Position', pod_pages.ACT_NPPOS) in [(r.label, r.action) for r in N.rows] and pod_pages.ACT_NPPOS in pod_pages.SWITCH_ACTIONS and pod_pages.row_kind(next(r for r in N.rows if r.action == pod_pages.ACT_NPPOS)) == 'switch' and 'nowplaying-position' in pod_pages.SETTING_FILES and NPPOS.rsplit('/', 1)[1] == 'nowplaying-position',
-           'Settings > Now Playing has the Track Position switch, saved in nowplaying-position and listed on Settings Files')
+    N, C = pod_pages.NPSET_PAGE, pod_pages.NPPOS_PAGE
+    expect(('Center Info', pod_pages.ACT_NPPOS, pod_pages.NPPOS_PAGE_INDEX) in [(r.label, r.action, r.arg) for r in N.rows] and pod_pages.ACT_NPPOS in pod_pages.VALUE_ACTIONS and pod_pages.VALUE_INIT[pod_pages.ACT_NPPOS] == 'Off'
+           and [(r.label, r.action, r.arg) for r in C.rows] == [(v, pod_pages.ACT_NPPOSSET, k) for k, v in enumerate(pod_pages.NPPOS_VALUES)] and pod_pages.NPPOS_VALUES == ('Off', 'Track Position', 'Audio Quality')
+           and pod_pages.ACT_NPPOSSET in pod_pages.CHECK_ACTIONS and 'nowplaying-position' in pod_pages.SETTING_FILES and NPPOS.rsplit('/', 1)[1] == 'nowplaying-position',
+           'Settings > Now Playing has the Center Info value row; its picker: Off, Track Position, Audio Quality; saved in nowplaying-position and listed on Settings Files')
     m = NowMachine(); m.page()
-    expect(m.call(PSYMS['np_pos_setting']) == 0 and m.call(PSYMS['np_pos_toggle'], count=4000000) == 1 and m.fs[NPPOS] == b'1\n' and m.call(PSYMS['np_pos_setting']) == 1
-           and m.call(PSYMS['np_pos_toggle'], count=4000000) == 0 and m.fs[NPPOS] == b'0\n', 'the switch: off by default; a toggle saves 1 atomically, then 0')
+    got = [m.call(PSYMS['np_pos_setting'])]
+    for v in (2, 1, 0):
+        r = m.call(PSYMS['np_pos_set'], a0=v, count=4000000); got += [(r, m.fs[NPPOS], m.call(PSYMS['np_pos_setting']))]
+    m.fs[NPPOS] = b'9\n'; got.append(m.call(PSYMS['np_pos_setting']))
+    expect(got == [0, (2, b'2\n', 2), (1, b'1\n', 1), (0, b'0\n', 0), 0], f'the choice: Off by default; a set saves its digit atomically; another digit reads as Off ({got})')
+
+    # Audio Quality (file "2"): the info page's quality, from the same stock line (label_info), text only, centred where the asset puts it; gold by the same HI-RES / DSD rule on that line
+    from awtk_text import Ttf, StbText
+    ttf = Ttf(os.path.join(raw, 'fonts', 'default.ttf'))
+    ms = lambda t, px: StbText(ttf, px).layout(t)[1] if t else 0
+    NowMachine.measure_px = staticmethod(ms)
+    def tq(line, info, path='/m/a.flac', own=True, qc=True):
+        m = NowMachine(); m.page(); m.src(0); m.pt = (30, 200, 1); m.px[m.widget('label_index')] = mn.TIMES_PX
+        if qc: m.px[m.widget('label_qcodec')] = mn.TIMES_PX
+        if line is not None: m.info_page({'label_info': line}, own)
+        m.fs[NPPOS] = b'2\n'; m.info = info
+        m.play([m.record(title='a', rid=1, path=path)], 0); m.init(); return m
+    ink = lambda m: [c[3] for c in m.calls if c[0] == 'widget_set_style' and c[1] == m.widgets['label_index'] and c[2] == 'normal:text_color']
+    CD, HR, DSD = dict(rate=44100, bits=16, fmt='FLAC'), dict(rate=96000, bits=24, fmt='FLAC'), dict(rate=2822400, bits=1, fmt='DSD')
+    idx_w = mn.W - 2 * (mn.M + mn.TIMES_W)
+    qxset = lambda m: [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['label_qcodec']]
+    moved = lambda m, n: [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[n]]
+    sized = lambda m, n: [c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets[n]]
+    GAP = O['NP_QGAP']
+    expect(GAP == ms('  ', mn.TIMES_PX) == mn.Q_GAP and (O['NP_IDX_X'], O['NP_IDX_W'], O['NP_IDX_Y'], O['NP_IDX_H']) == (mn.M + mn.TIMES_W, idx_w, mn.TIMES_Y, mn.TIMES_H),
+           f'the gap is the width of two spaces at 14 px ({ms("  ", mn.TIMES_PX)}), the box is label_index\'s')
+    for line, info, path, codec, nums, gold in (('FLAC|44.1kHz|16bit|950kbps', CD, '/m/a.flac', 'FLAC', '16/44.1', 0), ('WAV|48.0kHz|16bit|1536kbps', dict(rate=48000, bits=16, fmt='WAV'), '/m/a.wav', 'WAV', '16/48', 0),
+                                         ('MP3|48kHz|16bit|320kbps', HR, '/m/a.mp3', 'MP3', '320 kbps', 0),
+                                         ('AAC|44.1kHz|16bit|256kbps', dict(rate=44100, bits=16, fmt='AAC', br=256000), '/m/a.m4a', 'AAC', '256 kbps', 0),
+                                         ('FLAC|96.0kHz|24bit|3000kbps', CD, '/m/a.flac', 'FLAC', '24/96', 1), ('FLAC|44.1kHz|24bit|1500kbps', dict(rate=44100, bits=24, fmt='FLAC'), '/m/a.flac', 'FLAC', '24/44.1', 1),
+                                         ('DSD64|2822.4kHz|1bit|5645kbps', DSD, '/m/a.dsf', 'DSD64', '2.8 MHz', 1), ('DSD256|11289.6kHz|1bit|22579kbps', dict(rate=11289600, bits=1, fmt='DSD'), '/m/a.dff', 'DSD256', '11.3 MHz', 1),
+                                         ('FLAC|44.1kHz|0bit|950kbps', CD, '/m/a.flac', 'FLAC', '950 kbps', 0), ('FLAC', CD, '/m/a.flac', 'FLAC', '', 0)):
+        m = tq(line, info, path); lit = O['NP_TGOLD'] if gold else O['NP_TLIT']
+        wc, wn = ms(codec, mn.TIMES_PX), ms(nums, mn.TIMES_PX)
+        if nums:
+            (xc, wcs), (xn, wns) = (moved(m, 'label_qcodec')[-1][0], sized(m, 'label_qcodec')[-1][0]), (moved(m, 'label_index')[-1][0], sized(m, 'label_index')[-1][0])
+            expect(qxset(m) == [codec] and ixset(m) == [nums] and m.visible('label_qcodec') == 1 and m.visible('label_index') == 1 and ink(m) == [lit],
+                   f'{line!r}: codec {codec!r} dim, numbers {nums!r} {"soft gold" if gold else "light"} ({qxset(m)}, {ixset(m)}, {ink(m)})')
+            expect((wcs, wns) == (wc, wn) and xc + wc + GAP == xn and abs(xc + (wc + GAP + wn) / 2 - 160) <= 1 and wc + GAP + wn <= idx_w and xc >= O['NP_IDX_X'],
+                   f'{line!r}: the pair is centred, codec to numbers {GAP} px, within the box ({xc}+{wc}, {xn}+{wn})')
+        else:
+            expect(ixset(m) == [codec] and not qxset(m) and m.visible('label_qcodec') in (None, 0) and m.visible('label_index') == 1 and ink(m) == [lit] and not moved(m, 'label_index') and not moved(m, 'label_qcodec'),
+                   f'{line!r}: the codec alone in the lit colour, label_qcodec hidden, nothing moved ({ixset(m)}, {ink(m)})')
+        qs = [c[3] for c in m.calls if c[0] == 'widget_set_style' and c[1] == m.widgets['label_qcodec']]
+        expect(qs == [], f'no text_color is set inline on label_qcodec ({qs})')
+    m = tq('FLAC|44.1kHz|16bit|950kbps', CD, qc=False)
+    expect(ixset(m) == ['FLAC 16/44.1'] and ink(m) == [] and not moved(m, 'label_index') and 'label_qcodec' not in m.widgets, 'an asset without label_qcodec: the old single label, grey')
+    m = tq('FLAC|96kHz|24bit|3000kbps', HR, qc=False); expect(ixset(m) == ['FLAC 24/96'] and ink(m) == [O['NP_TGOLD']], 'and gold for a Hi-Res track')
+    expect(O['NP_TGOLD'] == 0xff000000 | int(mn.QGOLD[5:7] + mn.QGOLD[3:5] + mn.QGOLD[1:3], 16) and O['NP_TLIT'] == 0xff000000 | int(mn.QLIT[5:7] + mn.QLIT[3:5] + mn.QLIT[1:3], 16)
+           and O['NP_TGREY'] == 0xff000000 | int(mn.GREY[5:7] + mn.GREY[3:5] + mn.GREY[1:3], 16) and mn.GOLD == '#E3C16F',
+           'the numbers\' soft gold and light, the asset\'s grey (0xAABBGGRR); the info page badge keeps #E3C16F')
+    m = tq(None, CD)
+    expect(not ixset(m) and m.visible('label_index') is None, 'no quality line: nothing shown')
+    m = tq('', CD); expect(not ixset(m) and m.visible('label_index') is None, 'an empty quality line: nothing shown')
+    m = tq('FLAC|96kHz|24bit|3000kbps', HR, own=False); m.calls = []; m.tick(); m.tick()
+    expect(not ixset(m) and not qxset(m) and not ink(m) and not [c for c in m.calls if c[0] == 'widget_set_style' and c[1] == m.widgets['label_qcodec']] and not moved(m, 'label_index') and not moved(m, 'label_qcodec') and not sized(m, 'label_index') and not sized(m, 'label_qcodec')
+           and not [c for c in m.calls if c[0] in ('widget_set_visible', 'widget_set_style') and c[1] in (m.widgets['label_index'], m.widgets['label_qcodec'])] and not [c for c in m.calls if c[0] == 'mclGetInfo'],
+           'an unchanged line: nothing is written or moved and mclGetInfo is not called by Center Info')
+    m.texts[m.widgets['label_info']] = ''; m.calls = []; m.tick()
+    expect(not ixset(m) and m.visible('label_index') == 1, 'a line stock has not written yet (a track change): the last text stays')
+    m.info = dict(rate=44100, bits=16, fmt='MP3', br=320000); m.texts[m.widgets['label_info']] = 'MP3|44.1kHz|16bit|320kbps'; m.calls = []; m.tick()
+    expect(qxset(m) == ['MP3'] and ixset(m) == ['320 kbps'] and ink(m) == [O['NP_TLIT']] and moved(m, 'label_index') and moved(m, 'label_qcodec'), 'the next track\'s line: its texts, the pair placed again, back to light')
+    inv_before = lambda m, n: any(m.calls[i][0] == 'widget_invalidate_force' and m.calls[i][1] == m.widgets[n] and i < next(j for j, c in enumerate(m.calls) if c[0] == 'widget_move' and c[1] == m.widgets[n]) for i in range(len(m.calls)))
+    expect(inv_before(m, 'label_index') and inv_before(m, 'label_qcodec'), 'old rectangles are invalidated before moving/resizing (no ghost pixels)')
+    expect(('timer_add', PSYMS['np_idx_fade_frame'], FR) in m.calls and dop(m, 'label_index')[:1] == [0] and dop(m, 'label_qcodec')[:1] == [0], 'a track-change quality update eases in from 0')
+    m.clock = O['NP_IDX_FADE_MS'] + FR; m.calls = []; r = m.call(PSYMS['np_idx_fade_frame'], count=400000)
+    expect(r == O['RET_OK'] and dop(m, 'label_index') == [255] and dop(m, 'label_qcodec') == [255], 'and lands at 255 and stops the timer')
+    # with np_center present (the built asset), stock's label_index stays permanently hidden and untouched
+    m = NowMachine(); m.page(); m.src(0); m.pt = (30, 200, 1); m.widget('label_index')
+    m.px[m.widget('np_center')] = mn.TIMES_PX; m.px[m.widget('label_qcodec')] = mn.TIMES_PX
+    m.info_page({'label_info': 'FLAC|96kHz|24bit|3000kbps'}, True); m.fs[NPPOS] = b'2\n'; m.info = HR
+    m.play([m.record(title='a', rid=1, path='/m/a.flac')], 0); m.init()
+    expect(m.visible('label_index') is None and m.visible('np_center') == 1 and m.texts.get(m.widgets['np_center']) == '24/96',
+           'np_center owns Center Info so stock writing "%d/%d" into label_index never flashes')
+    m = tq('MP3|44.1kHz|16bit|320kbps', dict(rate=44100, bits=16, fmt='MP3', br=320000), own=False)
+    m.texts[m.widgets['label_index']] = '1/1'; m.calls = []; m.tick()
+    expect(ixset(m) == ['320 kbps'] and not moved(m, 'label_index'), 'fallback without np_center: ours is written again on the next tick, the pair stays')
+    m.calls = []; m.tick(); expect(not ixset(m), 'and only then')
+    m = NowMachine(); m.page(); m.src(0); m.pt = (30, 200, 1); m.widget('label_index'); m.widget('slide_indicator'); sv = m.widget('slide_view'); m.info_page({'label_info': 'FLAC|96kHz|24bit|3000kbps'}, True)
+    m.widget('label_qcodec'); m.fs[NPPOS] = b'2\n'; m.info = HR; m.play([m.record(title='a', rid=1)], 0); m.init()
+    expect(ixset(m)[-1:] == ['24/96'] and dop(m, 'slide_indicator') == [0] and dop(m, 'label_index') == [255] and dop(m, 'label_qcodec') == [255],
+           f'the quality in the middle: the dots clear, the text opaque ({dop(m, "slide_indicator")}, {dop(m, "label_index")}, {dop(m, "label_qcodec")})')
+    m.calls = []; dswipe(m, sv, 1000)
+    expect(('timer_add', PSYMS['np_dots_frame'], FR) in m.calls, 'and a page change brings the dots in over it')
+    m.call(PSYMS['np_dots_set'], a0=77) if 'np_dots_set' in PSYMS else None
+    if 'np_dots_set' in PSYMS: expect(dop(m, 'label_index')[-1] == dop(m, 'label_qcodec')[-1] == dops(77)[1], 'the dots\' opacity is applied to both labels')
+    m = tq('FLAC|96kHz|24bit|3000kbps', HR); m.play([], 0); m.calls = []; m.tick()
+    expect(m.visible('label_index') == 0 and m.visible('label_qcodec') == 0, 'nothing playing: both hidden')
+    m = tq('FLAC|96kHz|24bit|3000kbps', HR); m.fs[NPPOS] = b'1\n'; m.play([m.record(rid=i + 1) for i in range(3)], 1)
+    m.call(PSYMS['np_on_foreground'], a0=WIN, a1=0, count=6000000)
+    expect(ixset(m)[-1] == '2/3' and ink(m)[-1] == O['NP_TGREY'] and m.visible('label_qcodec') == 0 and moved(m, 'label_index')[-1] == (O['NP_IDX_X'], O['NP_IDX_Y']) and sized(m, 'label_index')[-1][0] == O['NP_IDX_W'],
+           'switched to Track Position: 2/3 in grey alone in the box, the codec hidden')
     m = NowMachine(); m.page(); m.src(0); m.pt = (30, 200, 1); m.fs[NPPOS] = b'1\n'
     m.play([m.record(rid=1), m.record(rid=2)], 0); m.init()
     expect('label_index' not in m.widgets and m.visible('np_remaining') == 1, 'a page without label_index: nothing is written, the rest works')
 
     # ------------------------------------------------------------------ the info page (np_header, np_quality, np_row)
-    from awtk_text import Ttf, StbText
     import pod_i18n
-    ttf = Ttf(os.path.join(raw, 'fonts', 'default.ttf'))
-    ms = lambda t, px: StbText(ttf, px).layout(t)[1] if t else 0
-    NowMachine.measure_px = staticmethod(ms)
     stock_en = {'label_info': 'FLAC|44.1kHz|16bit|950kbps', 'label_album': 'Album:Kid A', 'label_genre': 'Genres:Rock',
                 'label_year': 'Era:1999', 'label_size': 'File Size:35.92MB', 'label_location': 'Location:SD:/Music/Kid A'}
     T = lambda m, n: m.texts[m.widgets[n]].encode('latin-1').decode('utf-8')
@@ -1028,6 +1145,7 @@ def run(ctx):
         for y in range(mn.LYR_Y, mn.LYR_Y + mn.LYR_H, 4):
             keep, sk = 255 - mn.tint_alpha(y), {'l': 255 - mn.lscrim_alpha(y - mn.LSCRIM[1]), 'i': 255 - mn.scrim_alpha(y - mn.SCRIM[1])}
             for k, (fg, _, which) in secondary.items():
+                if which == 'i' and y < INFO_TEXT_Y or which == 'l' and y < mn.STOCK_LRC[0]: continue   # the info text and the stock list start lower than our lyrics box
                 bg = tuple(v * keep // 255 * sk[which] // 255 for v in t)
                 sworst[k] = min(sworst[k], contrast(fg, bg))
     expect(all(sworst[k] >= need for k, (_, need, _w) in secondary.items()),
@@ -1393,8 +1511,8 @@ def run(ctx):
     m.call(PSYMS['np_on_foreground'], a0=WIN, a1=0, count=6000000)
     expect(geo(m, 'img_playcover') == (mn.ART_X, mn.ART_Y, A, A) and not any(c[0] == 'timer_add' and c[1] == PSYMS['np_art_frame'] for c in m.calls), 'switched off: back in front it is full size at once')
     N = pod_pages.NPSET_PAGE
-    expect(('Shrink on Pause', pod_pages.ACT_NPSHRINK) in [(r.label, r.action) for r in N.rows] and pod_pages.ACT_NPSHRINK in pod_pages.SWITCH_ACTIONS and 'nowplaying-shrink' in pod_pages.SETTING_FILES,
-           'Settings > Now Playing has the Shrink on Pause switch, saved in nowplaying-shrink and listed on Settings Files')
+    expect(('Cover Shrink', pod_pages.ACT_NPSHRINK) in [(r.label, r.action) for r in N.rows] and pod_pages.ACT_NPSHRINK in pod_pages.SWITCH_ACTIONS and 'nowplaying-shrink' in pod_pages.SETTING_FILES,
+           'Settings > Now Playing has the Cover Shrink switch, saved in nowplaying-shrink and listed on Settings Files')
     m = NowMachine(); m.page()
     expect(m.call(PSYMS['np_shrink_setting']) == 1 and m.call(PSYMS['np_shrink_toggle'], count=4000000) == 0 and m.fs[NPSHRINK] == b'0\n' and m.call(PSYMS['np_shrink_setting']) == 0
            and m.call(PSYMS['np_shrink_toggle'], count=4000000) == 1 and m.fs[NPSHRINK] == b'1\n', 'the switch: on by default; a toggle saves 0 atomically, then 1')
@@ -1531,12 +1649,67 @@ def run(ctx):
     expect(not m.fills, 'no event, no canvas: nothing')
     expect(all(mn.fade_color((255, 255, 255), y) >> 8 & 255 > 0 for y in (0, 251)) and mn.fade_color((192, 192, 192), 0) != mn.fade_color((192, 192, 192), 251), 'the model: the colour follows the scrim and the gradient row by row')
 
+    # ------------------------------------------------------------------ the close tip: shown once
+    NPTIP = '/mnt/data/m1plus/nowplaying-tip'
+    def tip_page(v=None, lit=True, page=0, tipw=True, local=None):
+        m = NowMachine(); m.page(); m.src(0); m.screen(lit)
+        if tipw: m.widget('np_tip'), m.widget('np_tip_text')
+        if local is not None: m.props[(m.widget('view_local'), 'visible')] = local
+        sv = m.widget('slide_view'); m.props[(sv, 'value')] = page
+        if v is not None: m.fs[NPTIP] = v
+        m.init(); m.calls = []; return m
+    shows = lambda m: [c for c in m.calls if c[0] == 'widget_set_visible' and c[1] == m.widgets.get('np_tip', -1)]
+    writes = lambda m: [c for c in m.calls if c[0] == 'rename' and c[2] == NPTIP]
+
+    m = tip_page()
+    expect(m.timers == [(PSYMS['np_tick'], O['NP_TICK_MS'])] and not shows(m) and not writes(m) and m.bound[(m.widgets['np_tip'], O['EVT_CLICK'])][0] == PSYMS['np_on_tip']
+           , 'opening starts nothing but the one 500 ms tick, and writes nothing: the tip listens')
+    m.tick()
+    expect(shows(m) == [('widget_set_visible', m.widgets['np_tip'], 1)] and ('widget_set_sensitive', m.widgets['np_tip'], 1) in m.calls and m.fs[NPTIP] == b'1\n' and len(writes(m)) == 1
+           and ('widget_set_text_utf8', m.widgets['np_tip_text'], 'Tap the bar to go back') in m.calls and ('label_set_line_wrap', m.widgets['np_tip_text'], 1) in m.calls,
+           'no file: the first tick shows the tip (shown and sensitive), sets its wrapped text and writes 1, once')
+    m.calls = []; m.tick(); m.tick()
+    expect(not shows(m) and not writes(m), 'later ticks show and write nothing more')
+    m.calls = []; m.click('np_tip')
+    expect(shows(m) == [('widget_set_visible', m.widgets['np_tip'], 0)] and ('widget_set_sensitive', m.widgets['np_tip'], 0) in m.calls and not writes(m), 'a tap on the tip hides it (and writes nothing)')
+    for v in (b'x\n', b'0', b'\n', b'', b'10\n', b'-\n'):
+        m = tip_page(v); m.tick(); expect(len(shows(m)) == 1 and m.fs[NPTIP] == b'1\n', f'a missing or invalid file ({v!r}) is the first open')
+    # the tip waits for a lit page in front on the art page; a page that never gets there leaves the file alone
+    m = tip_page(lit=False); m.tick(); m.tick()
+    expect(not shows(m) and NPTIP not in m.fs, 'screen off: no tip, nothing written')
+    m.screen(True); m.tick()
+    expect(len(shows(m)) == 1 and m.fs[NPTIP] == b'1\n', 'lit later: shown and counted then')
+    m = tip_page(local=0); m.tick(); m.tick()
+    expect(not shows(m) and NPTIP not in m.fs, 'view_local hidden (stock shows view_dlna): no tip, nothing written')
+    m.props[(m.widgets['view_local'], 'visible')] = 1; m.tick()
+    expect(len(shows(m)) == 1 and m.fs[NPTIP] == b'1\n', 'view_local back: shown then')
+    m = tip_page(page=2); m.tick(); m.tick()
+    expect(not shows(m) and NPTIP not in m.fs, 'another slide page: no tip')
+    m.props[(m.widgets['slide_view'], 'value')] = 0; m.tick()
+    expect(len(shows(m)) == 1 and m.fs[NPTIP] == b'1\n', 'back on the art page: shown then')
+    m = tip_page(); m.fire(O['EVT_WINDOW_TO_BG']); m.tick(); m.call(PSYMS['np_on_foreground'], a0=WIN, a1=0, count=6000000); m.tick(); m.tick()
+    expect(not shows(m) and NPTIP not in m.fs, 'covered before it showed (another page, a dialog): given up for this open, the count not burnt')
+    m = tip_page(); m.call(PSYMS['np_on_destroy'], a0=WIN, a1=0); m.calls = []; m.call(PSYMS['np_tick'], count=200000)
+    expect(not shows(m) and NPTIP not in m.fs, 'destroyed first: nothing')
+    for v in (b'1\n', b'3\n', b'9\n'):
+        m = tip_page(v); m.tick(); m.tick()
+        expect(not shows(m) and not writes(m) and m.fs[NPTIP] == v, f'{v!r}: nothing shown, nothing written')
+    # a refused write, a missing widget or a refused listener: no tip
+    m = tip_page(); m.fail.add(('rename', NPTIP)); m.tick(); m.tick()
+    expect(not shows(m) and NPTIP not in m.fs, 'a file that cannot be written: no tip (it would come back on every open)')
+    m = tip_page(tipw=False); m.tick(); expect(not shows(m) and NPTIP not in m.fs, 'no np_tip in the asset: stock')
+    m = NowMachine(); m.page(); m.src(0); m.widget('np_tip'); m.widget('np_tip_text'); m.on_fail = {O['EVT_CLICK']}; m.init(); m.tick()
+    expect(not shows(m) and NPTIP not in m.fs, 'a tip that cannot be dismissed (its click listener refused) is never shown')
+    m = tip_page(); m.tick(); m.calls = []; m.call(PSYMS['np_on_destroy'], a0=WIN, a1=0)
+    expect(sum(c[0] == 'timer_remove' for c in m.calls) == 1 and not shows(m), 'destroyed with the tip up: the page timer goes and nothing else is touched (the bar scrim forgets the window itself)')
+
     # ------------------------------------------------------------------ the built assets
     ui = awtk_ui.parse(open(os.path.join(raw, 'ui', 'playing_page.bin'), 'rb').read())
     f = ui.find
     rect = lambda n: (f(n).x, f(n).y, f(n).w, f(n).h)
     expect(rect('img_playcover') == (28, 28, 264, 264) and mn.ART == mod_lockscreen.COVER_SIZE == 264, 'the cover is 264 px at 28, 28: the size demo writes, so it is drawn 1:1')
     lines = [rect(n) for n in ('label_info', 'label_album', 'label_genre', 'label_year', 'label_size', 'label_location')]
+    expect(f('label_qcodec').get('style:normal:text_color') == mn.QDIM, 'the codec label is QDIM in the asset')
     expect(all(r[0] >= 0 and r[0] + r[2] <= 320 for r in lines) and lines[0][:3] == (16, 120 - 36 - 2, 288) and [r[1] + 36 + 2 for r in lines[2:]] == [112 + 33 * k + 8 for k in (4, 5, 6, 7)]
            and f('label_info').get('style:normal:text_color') == mn.TITLE_RGB and f('label_album').get('style:normal:text_color') == mn.GREY,
            f'the info page: stock\'s six labels stay where their rows are (the data source, and what shows without the payload) ({lines})')
@@ -1567,6 +1740,38 @@ def run(ctx):
     expect(imm == [264] * 4 and all(word(stock, a) in (0x240700fe, 0x240600fe) for a in mod_lockscreen.COVER_IMM), 'demo writes the cover file at 264 px (the four pinned words)')
     expect(rect('btn_return') == (100, 0, 120, 44) and f('btn_return').get('style') == 'img_btn_style' and f('btn_return').get('style:normal:bg_image') == 'np_grabber',
            'Back is the grabber: 120x44, the pill in its image')
+    # the close tip: hidden and insensitive, window sized, under btn_return which is the parent's last child; the baked image and the label
+    tipw, tipt, tipi = f('np_tip'), f('np_tip_text'), f('img_np_tip')
+    kids = [c for w in ui.walk() for c in [w.children] if tipw in w.children][0]
+    expect(tipw.type == 'button' and tipw.get('enable') == 'true' and all(tipw.get(f'style:{s}:bg_color') == '#00000000' and tipw.get(f'style:{s}:border_width') == '0' for s in ('normal', 'pressed', 'over', 'focused', 'disable', 'selected')),
+           'np_tip is a clear borderless button: a view never turns a tap into EVT_CLICK, so the tip could not be dismissed')
+    expect(rect('np_tip') == (0, 0, 320, 450) and tipw.get('visible') == 'false' and tipw.get('sensitive') == 'false' and kids[-2:] == [tipw, f('btn_return')] and kids is f('view_local').children,
+           'np_tip: window sized, hidden and insensitive, in view_local just under btn_return, the last child (the grabber takes the tap above the tip)')
+    expect(tipw.children == [tipi, tipt] and rect('img_np_tip') == (0, 0, 320, 450) and tipi.get('image') == 'np_tip' and tipi.get('draw_type') == 'default' and tipi.get('sensitive') == 'false' and tipt.get('sensitive') == 'false',
+           'np_tip holds its image and its label, both insensitive (a tap lands on np_tip)')
+    cx, cy, cw, ch = mn.TIP_CARD
+    expect(rect('np_tip_text') == mn.TIP_TEXT == (32, 38, 256, 72) and cx <= mn.TIP_TEXT[0] and mn.TIP_TEXT[0] + mn.TIP_TEXT[2] <= cx + cw and (cy, ch) == mn.TIP_TEXT[1::2] and tipt.type == 'label'
+           and all(tipt.get(f'style:{s}:font_size') == '18' and tipt.get(f'style:{s}:text_color') == '#000000' and tipt.get(f'style:{s}:text_align_h') == 'center' and tipt.get(f'style:{s}:text_align_v') == 'middle'
+                   and tipt.get(f'style:{s}:bg_color') == mn.TIP_CARD_RGB for s in ('normal', 'disable', 'focused')) and ch >= mn.TIP_LINES * (mn.TIP_TEXT_PX + 2) + 2 * 12,
+           'the label is the card\'s text box: 18 px black, centred both ways, room for two lines')
+    from PIL import Image as _I
+    tim = _I.open(os.path.join(raw, 'images', 'xx', 'np_tip.png')).convert('RGBA'); tp = tim.load(); hx, hy, hw, hh = mn.TIP_HOLE
+    dim = (0, 0, 0, 0x82)
+    expect(tim.size == (320, 450) and mn.TIP_DIM == 0x82 and tp[hx + hw // 2, hy + hh // 2] == (0, 0, 0, 0) and tp[hx + 12, hy + hh // 2][3] == 0 and tp[hx + hw - 13, hy + hh // 2][3] == 0
+           and tp[5, 200] == dim and tp[315, 440] == dim and tp[hx - 2, hy + 14] == dim and tp[hx + hw + 1, hy + 14] == dim and tp[hx + 36, hy + hh] == dim,
+           'np_tip.png: black alpha 0x82 everywhere but the capsule round the grabber, which is clear')
+    ring, edge = tp[hx + 36, hy], tp[hx, hy + 14]
+    expect(ring[:3] == (255, 255, 255) and 90 <= ring[3] <= 125 and edge[:3] == (255, 255, 255) and edge[3] >= 95 and tp[hx + 36, hy + 3][3] == 0,
+           f'a thin white ring (alpha about 110) on the capsule\'s edge, clear inside ({ring}, {edge})')
+    card = (0xf2, 0xf2, 0xf2, 255)
+    mx = cx + cw // 2
+    expect(tp[cx + 20, cy + 10] == card and tp[cx + cw - 20, cy + ch - 10] == card and tp[mx, cy + ch // 2] == card and tp[cx, cy] == dim and tp[cx + cw - 1, cy + ch - 1] == dim
+           and tp[cx - 1, cy + 30] == dim and tp[cx + cw, cy + 30] == dim and tp[mx, cy + ch] == dim,
+           'the card is opaque #F2F2F2 from 16 to 304 and 38 to 110 with rounded corners, the dim all round it')
+    expect(tp[mx, mn.TIP_TAIL_Y + 4] == card and tp[mx - 9, mn.TIP_TAIL_Y + 6] == dim and tp[mx + 9, mn.TIP_TAIL_Y + 6] == dim and tp[mx, mn.TIP_TAIL_Y - 1] == dim and tp[mx - 5, cy - 1] == card,
+           'the tail points up at the capsule from the card\'s top (base 16 px, apex y 30)')
+    expect(all(hx <= px <= hx + hw - 1 for px in (142, 177)) and hy <= 11 and 16 < hy + hh and mn.TIP_TAIL_Y > hy + hh and mn.TIP_TAIL_Y < cy,
+           'the capsule holds the grabber pill (142..178, 11..16); the tail starts under it')
     expect(rect('slide_indicator') == (145, 384, 30, 4) and f('slide_indicator').get('size') == '4', 'micro dots: 4 px, in the middle of the times row')
     expect(rect('scrlabel_title') == (28, 305, 182, 24) and rect('scrlabel_artist') == (28, 329, 182, 22), 'title and artist in the 28 px text column left of the buttons')
     expect(mn.TITLE_PX == 20 and mn.META_PX == 18 and mn.TITLE_H >= mn.TITLE_PX + 4 and mn.ARTIST_H >= mn.META_PX + 4
@@ -1656,9 +1861,9 @@ def run(ctx):
     expect(al[0] == 0 and al[-1] == 0 and max(al) == 128 and 0.45 <= max(al) / 255 <= 0.55 and al == al[::-1]
            and all(a == 128 for a in al[mn.SCRIM_EDGE:SH - mn.SCRIM_EDGE]) and all(x <= y for x, y in zip(al[:mn.SCRIM_EDGE], al[1:mn.SCRIM_EDGE + 1]))
            and al[mn.SCRIM_EDGE // 2] in range(60, 68), 'the scrim is 50 % black in the middle, ramps softly to 0 at the top and the bottom edge, symmetric')
-    expect(sc.height == SH and mn.SCRIM[1] <= mn.LYR_Y - mn.SCRIM_EDGE and mn.LYR_Y + mn.LYR_H <= mn.SCRIM[1] + SH - mn.SCRIM_EDGE
-           and all(r[1] >= mn.LYR_Y - 4 for r in lines[:1]) and os.path.getsize(os.path.join(xx, 'np_scrim.png')) < 4000,
-           f'the whole text area (y {mn.LYR_Y} .. {mn.LYR_Y + mn.LYR_H}) lies in the full-strength middle of the scrim (y {mn.SCRIM[1]} .. {mn.SCRIM[1] + SH}); the file is small')
+    expect(sc.height == SH and mn.SCRIM[1] <= INFO_TEXT_Y - mn.SCRIM_EDGE and mn.I_BOTTOM <= mn.SCRIM[1] + SH - mn.SCRIM_EDGE
+           and all(r[1] >= INFO_TEXT_Y - 4 for r in lines[:1]) and os.path.getsize(os.path.join(xx, 'np_scrim.png')) < 4000,
+           f'the whole info text area (y {INFO_TEXT_Y} .. {mn.I_BOTTOM}) lies in the full-strength middle of the scrim (y {mn.SCRIM[1]} .. {mn.SCRIM[1] + SH}); the file is small')
     for pg, nm, box, img in (('view_lyrics', 'img_np_scrim_lyrics', mn.LSCRIM, 'np_scrim_lyrics'), ('view_info', 'img_np_scrim_info', mn.SCRIM, 'np_scrim')):
         s = f(nm)
         expect(f(pg).children[0] is s and rect(nm) == box and s.get('sensitive') == 'false' and s.get('image') == img,
@@ -1666,6 +1871,10 @@ def run(ctx):
     expect(all(w.name not in ('img_np_scrim_lyrics', 'img_np_scrim_info') or [p for p in ui.walk() if w in p.children][0].name in ('view_lyrics', 'view_info') for w in ui.walk() if w.name),
            'the scrim is on the lyrics and info pages only: the art page keeps the full tint')
     expect(not os.path.exists(os.path.join(xx, 'np_artmask.png')) and 'img_np_artmask' not in [w.name for w in ui.walk()], 'there is no static corner mask: the payload paints the corners (square without it)')
+    lyr_kids = [c.name for c in f('view_lyrics').children]
+    expect(rect('np_lyrics_full') == (mn.MORE_X, mn.BTN_Y, mn.BTN, mn.BTN) and f('np_lyrics_full').get('visible') == 'false' and f('np_lyrics_full').get('sensitive') == 'false'
+           and lyr_kids.index('np_lyrics_full') == lyr_kids.index('np_lyrics') + 1 and lyr_kids[-1] == 'np_n_scroll' and asset_image('np_lyrfull').size == asset_image('np_lyrfull_down').size == (44, 44),
+           f'np_lyrics_full: More\'s box on the lyrics page, hidden and insensitive in the asset, right after np_lyrics (np_n_scroll stays last), 44x44 images ({lyr_kids})')
     sizes = {n: asset_image(n).size for n in ('np_grabber', 'np_play', 'np_pause', 'np_next', 'np_prev', 'np_fav', 'np_unfav', 'np_more', 'np_random', 'np_playqueue')}
     expect(sizes['np_grabber'] == (120, 44) and sizes['np_fav'] == sizes['np_unfav'] == sizes['np_more'] == (44, 44) and sizes['np_play'] == sizes['np_pause'] == (44, 44) and sizes['np_next'] == sizes['np_prev'] == (44, 44),
            f'glyph canvases: grabber 120x44, disc glyphs 44x44, transport 44x44 ({sizes})')

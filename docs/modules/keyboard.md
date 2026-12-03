@@ -6,8 +6,8 @@
 
 Our own on-screen keyboard, built from stock AWTK widgets. It replaces stock's T9 popup
 (`ui/user_keyboard.bin`, laid out 640 px wide in a 320 px popup) wherever we use it, and types
-English QWERTY only in this build. French AZERTY and Chinese Pinyin input are unavailable. No hook, no new import, no
-thread; one timer only while the delete key or an accent key is held.
+English, French (AZERTY) and Chinese, as chosen in Settings > General > Keyboards. No hook, no new import, no
+thread; one timer only while the delete key, an accent key or space is held.
 
 ## Layout
 
@@ -35,9 +35,61 @@ pad at the bottom of the 450 px window, `#1C1C1E`. White and grey only, no accen
   under a transparent `kb_field` of the same box, which holds a grey placeholder, the
   text (18 px white), a 2x22 caret (not blinking) and a clear button (shown only with text). It
   must stay sensitive: stock's hit test skips an insensitive parent. The caret sits at the measured
-  text width (`widget_measure_text`; 9 px a character if it cannot be measured). A text wider than
-  228 px shows its end after an ellipsis; the whole text is kept and returned. At most 63 bytes;
-  delete removes a whole UTF-8 character.
+  width of the text before it ("The caret" below) (`widget_measure_text`; 9 px a character if it cannot be measured).
+  At most 63 bytes; the whole text is kept and returned.
+
+## The caret
+
+Letters, space, candidates and delete act at the caret (`kb.pos`, a byte offset at a character's
+start); delete removes the whole UTF-8 character before it. A new text (opened, set, cleared)
+puts the caret at its end.
+
+- **Space held** `KB_ACC_MS` (500 ms) makes the pad a trackpad until the finger lifts. The caret
+  floats: `KB_CARET_W` wide, `KB_FLOAT_UP` (3) px higher and lower, a px for every px of the
+  finger's way (x only, `kb.fx`), over the text, wherever the finger goes (space grabs its touch;
+  a gap touch resolved to space grabs it at the pad, as for an accent key). `kb.pos` is the
+  character boundary nearest it, and the lift puts the caret down there. The way is counted from
+  where the finger is when the hold is long enough. Where the text ends the caret stops, so
+  turning back answers at once; where text is cut, `KB_TRK_STEP` (8) px past the last character
+  that shows bring one more in (`kb_track_move`). The char keys are blank meanwhile
+  (`kb_keys_text`). The lift types no space (`nclick`, as the accent strip). A quick tap is a
+  space as before. With a pinyin pending, space takes the first candidate and arms no hold.
+- **A trackpad move measures no text and sets none.** `kb_trk_table` measures what shows once,
+  when the hold starts and when text comes in at an end: `kb.bx` holds the width left of every
+  character start, and a move only looks the nearest one up and moves the caret widget. Stock
+  hands a turn's events out for 20 ms, queues 20 and drops the rest
+  ([coverflow](coverflow.md) "Scrubber"), and `widget_measure_text` walks the glyph cache for
+  every character, so measuring per move (twice: the key's touch and the pad's bring the same
+  move) left the caret behind the finger.
+- **Stock's bottom zone.** Space lies across screen y 450, the top of stock's swipe-up-to-Home
+  zone: a press there gets no moves while `beforechild_pressdown_y` (`BEFORE_PRESS_Y`) is 450 or
+  more, and a release 50 px higher goes Home ([coverflow](coverflow.md) "Scrubber"). When the hold
+  is long enough `kb_track` clears that word, so the moves come and the lift is no Home swipe.
+  Until then the press is stock's: a swipe up from space still goes Home.
+- **Where the caret stands** (`kb_caret_draw`). The text never moves for the caret. In this AWTK
+  a glyph's bitmap starts at its pen (1 px before it for f, j, t) and may end at the next pen,
+  the width `widget_measure_text` gives, and 1 px of spacing follows every glyph. After the text
+  the caret is `KB_CARET_W` (2) px wide, `KB_CARET_GAP` (2) px right of the measured width.
+  Between two letters it is 1 px, in the spacing column before the next pen: a 2 px caret lies on
+  a stem either side. At the text's start it is 1 px, a px left of the text where the field has
+  that px (a field that starts at its text's x: on the first px).
+- **A tap in the field** while the pad is up puts the caret at the character boundary nearest the
+  finger (`kb_on_field`, on `kb_field`'s down and up; a host without `kb_field` has no tap). A tap
+  on the field of a hidden pad moves nothing: the page brings the pad back. Nothing while a pinyin
+  is pending.
+- **A text wider than the room** (228 px) shows the part around the caret, an ellipsis for what is
+  cut at either end. `kb.off` is the first character shown: characters leave at the left until the
+  caret is in the room and come back as soon as the rest fits, so typing at the end shows the
+  text's end after an ellipsis. Left of the caret at least one character shows after the ellipsis.
+- A caret move reports no change (`on_change` is `kb_refresh`'s) and takes the Chinese layer's
+  offered words away; a tap, or a trackpad move that brings text in, draws the field (`kb_field`). Predictions use the characters before the
+  caret.
+- A masked field counts and shows a dot a character; the caret steps over dots.
+- Background, hiding the pad, another field or the next key press end the trackpad (`kb_unpop`).
+
+No magnifier and no drag in the field: the search field is at the top of its window (nothing can
+be drawn above the finger) and a letter is about 9 px wide, so the finger works on the pad, where
+it covers nothing.
 
 ## The gap rule
 
@@ -55,20 +107,46 @@ area effectively fills the 3 px gaps, the 8 px gaps between rows and the pad mar
   key's rectangle is never resolved by the pad, and if the two models disagree at an edge pixel the
   key wins.
 
-## Keyboard selection
+## Keyboards setting and the language key
 
-The custom keyboard always starts in English, including after an upgrade with a saved French or
-Chinese selection. Its language key is hidden and its space key is 163 px wide. The General settings
-page has no keyboard selector. English accented-character long presses remain available.
+Three switch rows in Settings > General > Keyboards, in iOS order: English
+(`/mnt/data/m1plus/keyboard-english`, `0` = off, default on), French (AZERTY) (`keyboard-french`)
+and Chinese (Pinyin) (`keyboard-pinyin`) (`1` = on, default off) ([settings](settings.md)). Any of
+them can be turned off except the last one on (`kb_toggle` keeps it; its row is dimmed).
+
+- **One keyboard on:** that layer only, no language key, space 163 px. English alone is exactly the
+  keyboard above, the dictionary and engine never touched; French alone opens on AZERTY; Chinese
+  alone opens on the pinyin layer (no shift, so no capitals).
+- **More than one on:** row four is `123 / ABC` (74), the language key `kb_lang` (40), space (120),
+  Search. The key is on every page. A tap cycles the layers that are on in the order EN, FR, 中, EN
+  and shows the layer the next tap goes to (`FR`, `中`, `EN`; not translated). Tapping it on the 123
+  or #+= page also returns to the new layer's letters. If `gpinyin.dat` is missing the Chinese layer
+  is not offered; if the engine will not open when its turn comes, the layer leaves the cycle for
+  that keyboard and the tap goes on to the next one (the key goes away when one layer is left).
+- **English fallback:** with no layer left (only Chinese on, and no dictionary or an engine that will
+  not open) the keyboard is English.
+- The layer the language key last chose is saved in `keyboard-last` (one digit, `L_EN` 0, `L_ZH` 1,
+  `L_FR` 2; atomically, on each tap), so the next keyboard starts there, also after a restart.
+  Nothing saved: the first keyboard on. A saved layer that is off or will not open starts the first
+  one on and the file is removed; turning a keyboard off removes it too if it named that layer.
+- A `KB_PASSWORD` field has one letter layer: English, or French when English is off (English when
+  neither is on). It reads the saved layer but never removes it.
 
 ## Layers
 
-The internal layer interface remains for the search engine, but the keyboard selects only the
-English layer. French AZERTY letter tables and settings controls are omitted from this build.
+A layer is a `struct kb_layer` of functions (`enter`, `leave`, `compose`, `backspace`, `flush`,
+`pending`, `reset`, and the `tag` the key shows). English and French have none: letters type as they
+are, with the same shift and capitals rules. The page tables, field, pop-up,
+gap rule and delete repeat are shared, so another composer would plug in as a table entry.
+
+**French (AZERTY)** has its own letter pages (`azertyuiop` / `qsdfghjklm` / `wxcvbn`, uppercase
+likewise; 10 + 10 + 6 keys in the same 26 widgets, shift and delete on row three), the 123 and #+=
+pages unchanged. The letter tables are per layer (`KB_LETTERS` in `patch/keyboard.c`, `FR_ROWS` in
+`tools/pod_keyboard.py`); the char key geometry is re-placed when the letter layout changes (`kb.geo`).
 
 ### Long-press accents
 
-On the English letter pages (lower and upper case; not 123 / #+=),
+On the English and French letter pages (lower and upper case; not the Chinese layer, not 123 / #+=),
 holding a char key that has accents for 500 ms (`KB_ACC_MS`) replaces its balloon with a strip of
 variants above the key; a quick tap is unchanged.
 
@@ -85,15 +163,15 @@ variants above the key; a quick tap is unchanged.
   (`acc_pick`, clamped to the ends). Lifting types the highlighted variant (UTF-8, whole or not at
   all against the byte limit); abort, background or destroy types nothing. A shifted capital is used
   up like any letter.
-- **Event order:** stock's `widget_dispatch` (0x66cec8) runs the widget's own `on_event` before the
-  handlers bound with `widget_on`, and a button's `on_event` (0x6224ec) emits `EVT_CLICK` for a pointer
+- **Event order:** stock's `widget_dispatch` (0x6710c8) runs the widget's own `on_event` before the
+  handlers bound with `widget_on`, and a button's `on_event` (0x6266ec) emits `EVT_CLICK` for a pointer
   up, so a key's **click arrives before its `EVT_POINTER_UP` handler**. Showing the strip sets `nclick`,
   so the click types nothing in either order and only the lift commits (once, `acc_on` is cleared
   by it); `kb_press` clears the flag on the next touch. A quick tap never shows the strip and types
   once.
 - **Touch routing:** the key gets the timer through `kb_press`, so a touch the pad resolved by the gap
   rule gets it too. Moves and the lift are handled whichever of the key and the pad hears them
-  (idempotent). A key grabs its touch itself (a button's pointer down calls `widget_grab`, 0x6225ec), so
+  (idempotent). A key grabs its touch itself (a button's pointer down calls `widget_grab`, 0x6267ec), so
   its moves and lift come wherever the finger goes. The pad does not: a gap touch on a key with
   accents calls `widget_grab(win, pad)` (`kb.grab`), released by `kb_ungrab` on the gap's lift or abort,
   the background and destroy, so a drag above the pad still reaches it. The timer is `kb.timer` (shared with delete's repeat: one key is held at a time),
@@ -220,8 +298,9 @@ Stock's Google Pinyin engine (AOSP PinyinIME) gives the keyboard Chinese input f
 the dictionary stock already ships. Pins: `PINYIN_PINS` in `tools/pod_pins.py`; entry points
 `FUNCTIONS` in `tools/pod.py`; [addresses](addresses.md) "Pinyin engine".
 
-- **The dictionary** `/release/assets/default/raw/data/gpinyin.dat` is omitted from this build to save
-  space. Chinese input and Pinyin-initial search are unavailable; ordinary search and multilingual font rendering remain available.
+- **The dictionary** `/release/assets/default/raw/data/gpinyin.dat` is stock's and nothing names it,
+  so we open it in place (`im_open_decoder` takes any path, but both the system and the user path
+  are required: a NULL one fails). `tools/mod_space.py` must never list it in `REMOVE`.
 - **Engine lifetime:** the C entry points work over one global `MatrixSearch*`. We open it only while
   one of our keyboards is up on the Chinese layer and close it with the page (about 1 MB, opens in
   76 ms; searches take 0.1 to 2.5 ms).

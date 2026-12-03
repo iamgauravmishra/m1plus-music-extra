@@ -28,6 +28,7 @@
 #include "artsplit.h"
 #include "genresplit.h"
 #include "stereo.h"
+#include "btsync.h"
 #include "xfade.h"
 
 enum { K_CHAR, K_PRESENT, K_MENU, K_LINES, K_TEXT };
@@ -37,7 +38,7 @@ struct sf_file {
     char kind;
 };
 
-/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 63 setting files from SF_SETTING on. */
+/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 70 setting files from SF_SETTING on. */
 static const struct sf_file sf_files[] = {
     {START_FILE, K_CHAR},
     {MARKER, K_PRESENT},
@@ -45,6 +46,7 @@ static const struct sf_file sf_files[] = {
     {KILL_DATA, K_PRESENT},
     {SET_DIR, K_PRESENT},
     {ALBUMS_FILE, K_CHAR},
+    {ALBUMS_COLS_FILE, K_CHAR},
     {ALBUMS_SORT_FILE, K_CHAR},
     {ARTISTS_SORT_FILE, K_CHAR},
     {GENRES_SORT_FILE, K_CHAR},
@@ -66,8 +68,9 @@ static const struct sf_file sf_files[] = {
     {CFBAR_FILE, K_CHAR},
     {NPPOS_FILE, K_CHAR},
     {NPSHRINK_FILE, K_CHAR},
+    {NPAWAKE_FILE, K_CHAR},
     {IP_THEME_FILE, K_CHAR},
-    {ACCENT_FILE, K_CHAR},
+    {ACCENT_FILE, K_TEXT},
     {BG_FILE, K_CHAR},
     {LK_LAYOUT_FILE, K_CHAR},
     {AZRAIL_FILE, K_CHAR},
@@ -97,16 +100,22 @@ static const struct sf_file sf_files[] = {
     {AREBUILD_FILE, K_PRESENT},
     {WIFINET_FILE, K_PRESENT},
     {PCDIR_FILE, K_CHAR},
-    {TL_FILE, K_CHAR},
+    {TL_FILE, K_TEXT},
+    {TL_VU_STYLE_FILE, K_TEXT},
     {AS_FILE, K_CHAR},
     {STEREO_MONO_FILE, K_CHAR},
     {STEREO_XFEED_FILE, K_CHAR},
     {SWAPKEYS_FILE, K_CHAR},
     {VOLTAP_FILE, K_CHAR},
+    {LISTENS_FILE, K_CHAR},
     {GS_FILE, K_CHAR},
     {PDLABELS_FILE, K_CHAR},
     {XFADE_SET_FILE, K_CHAR},
     {XFADE_AUTO_FILE, K_CHAR},
+    {TAPWAKE_FILE, K_CHAR},
+    {SEEKKEYS_FILE, K_CHAR},
+    {BTSYNC_FILE, K_CHAR},
+    {NPTIP_FILE, K_CHAR},
 };
 #define SF_FILES (sizeof sf_files / sizeof sf_files[0])
 #define SF_SETTING 5 /* the first setting file's row: the rows before it (guard files, folder) are never deleted */
