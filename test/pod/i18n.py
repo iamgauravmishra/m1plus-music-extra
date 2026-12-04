@@ -7,6 +7,8 @@ from awtk_text import Ttf, StbText
 
 RAW = os.path.join('rootfs', 'release', 'assets', 'default', 'raw')
 SAME_AS_ENGLISH = {'Cover Flow', 'Playlists', 'Playlist', 'Genres', 'Gain', 'Extras', 'Albums', 'Artists', 'Local', 'Name', '%s, %s', 'Band %d', 'Cassette', 'Vinyl', 'Audio', 'Transitions', '1 s', '12 s'}   # translations that are the English word by design
+SAME_AS_ENGLISH.update(pod_i18n.SETTINGS_BACKUP_KEYS + pod_i18n.DAILY_EXCLUSION_KEYS)
+SAME_AS_ENGLISH.update(pod_i18n.LIBRARY_VIEW_KEYS + pod_i18n.QUEUE_AUDITION_KEYS)
 SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness at volume 75 and above.', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.', 'Showing the first 10,000 songs', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet'}
 SAME_AS_ENGLISH |= {'USB DAC', 'Max'}    # the Volume page's grey line: the product term USB DAC in every table, Max in French, German and Italian
 SAME_AS_ENGLISH |= {'m1plus-run.sh'}    # the file name, the View Script page's title

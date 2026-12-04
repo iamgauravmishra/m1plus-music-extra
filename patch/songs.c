@@ -63,6 +63,7 @@
 #include "i18n.h"
 #include "songops.h"
 #include "rowmenu.h"
+#include "picker.h"
 #include "libsrc.h"
 #include "sbsrc.h"
 #include "fnv.h"
@@ -270,7 +271,9 @@ static int sg_lib(void) {
     return sg.cls == CLASS_ALL_SONGS && !sg.src;
 } /* the library: the only list with the sort card, sections and the rail */
 /* A source's complete Songs list is sectioned by the title's first letter (az_sections copes with a source that is not in title order); a part of it that grows has no rail. */
-static int sg_ranked(void) { return sg.src && sg.which == LS_SONGS && !sg.scope_d && !sg.part; }
+static int sg_ranked(void) {
+    return sg.src && ((sg.which == LS_SONGS && !sg.scope_d && !sg.part) || sg.which == LS_LOCAL_FILTER);
+}
 static int sg_genre(void) {
     return sg.cls == CLASS_GENRE_SONGS;
 } /* a genre's songs: the stock navbar has no Search there */
@@ -1158,8 +1161,10 @@ static void sg_load(int keep) {
     sg.sort = sg_lib() ? *(int *)SORT_FLAG : 0; /* (a list has the order of its query: sort_flag is the library's) */
     if (sg.sort < 0 || sg.sort > 4) sg.sort = 0;
     if (sg.src) { /* gen and completeness are read before the list: a list read after "complete" is the whole one */
-        sg.sgen = sg.src->gen(sg.src);
-        sg.srows = ls_gen_rows(sg.src);
+        if (sg.src->gen) {
+            sg.sgen = sg.src->gen(sg.src);
+            sg.srows = ls_gen_rows(sg.src);
+        }
         if (sg_dl()) sg.dlsig = sg.src->dl_rows(sg.src, (int *)0);
         sg.part = !sg.scope_d && sg.src->complete &&
                   !sg.src->complete(sg.src,
@@ -1265,7 +1270,7 @@ static void sg_load(int keep) {
     if (sg.src) {
         if (old_list && old_list != sg.list) deque_destroy(old_list);
         if (list && list != sg.list) deque_destroy(list); /* (an empty list, or no memory for its index) */
-        if (!sg.gen_timer) sg.gen_timer = timer_add(sg_on_gen, (void *)0, LS_GEN_MS);
+        if (sg.src->gen && !sg.gen_timer) sg.gen_timer = timer_add(sg_on_gen, (void *)0, LS_GEN_MS);
     }
 }
 
@@ -1274,7 +1279,7 @@ static void sg_load(int keep) {
 static int sg_on_gen(const void *unused) {
     (void)unused;
     sg.gen_timer = 0;
-    if (!sg.src || !sg.view) return RET_OK;
+    if (!sg.src || !sg.src->gen || !sg.view) return RET_OK;
     if (sg.src->gen(sg.src) != sg.sgen && !sg.select && !sg.menu && !sg.down && !grid_moving(sg.sv) &&
         m1_is_top(sg.win)) {
         if (sg_rows_same()) { /* only a download's progress moved: the rows are the same, the visible ones are painted again (their state is read while painting) */
@@ -1692,7 +1697,12 @@ static int sg_in_zone(void *e) {
 /* Add to Playlist for one row (the menu's third row): the page's picker with a selection of that row alone. */
 static void sg_add_one(int row) {
     int r;
-    if (!sg.sel.bits || row < 0 || row >= (int)sg.count || sg.src) return;
+    if (row < 0 || row >= (int)sg.count) return;
+    if (sg.which == LS_LOCAL_FILTER) {
+        picker_open_rec(CLASS_ALL_SONGS, deque_at(sg.list, (unsigned)row));
+        return;
+    }
+    if (!sg.sel.bits || sg.src) return;
     sg.sel.bits[row >> 3] |= (unsigned char)(1 << (row & 7));
     r = so_add(sg_op_cls(), sg.count, sg.sel.bits, 1, sg_valid(), sg.title_save, &sg.picker);
     memset(sg.sel.bits, 0, (sg.count + 7) / 8); /* (the picker and the stock vector have their own copies) */
@@ -1718,7 +1728,8 @@ static void sg_open_menu(int a) {
     }
     if (sg.src && I(deque_at(sg.list, (unsigned)a), REC_TYPE) != 8)
         return; /* (a source's list may hold other rows: only a track has a sheet) */
-    rowmenu_open_src(&sg.rm, a, deque_at(sg.list, (unsigned)a), sg_add_one, sg.src);
+    rowmenu_open_src(&sg.rm, a, deque_at(sg.list, (unsigned)a), sg_add_one,
+                     sg.which == LS_LOCAL_FILTER ? (const lib_src_t *)0 : sg.src);
 }
 
 /* The press or release is on the Downloading header's Clear (patch/azlist.c az_act_hit). */
@@ -2266,13 +2277,13 @@ static int sg_on_fg(void *ctx, void *e) {
         sg_select(0);
         sg_load(1);
     } else if (sg.src) {
-        if (sg.src->gen(sg.src) != sg.sgen) {
+        if (sg.src->gen && sg.src->gen(sg.src) != sg.sgen) {
             if (sg_rows_same())
                 sg.sgen = sg.src->gen(sg.src), sg_redraw();
             else
                 sg_load(1);
         }
-        if (!sg.gen_timer) sg.gen_timer = timer_add(sg_on_gen, (void *)0, LS_GEN_MS);
+        if (sg.src->gen && !sg.gen_timer) sg.gen_timer = timer_add(sg_on_gen, (void *)0, LS_GEN_MS);
         sg_spinner(sg.wait && sg.spin);
     } else if (!sg.rv && (!sg_valid() || sg_changes())) /* (the album view reads no stock list: nothing is stale) */
         sg_load(1); /* (a list read again whose rows are the same keeps its tiles: sg_load) */
@@ -2366,8 +2377,14 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
                         void *scope) {
     int i, az_ok;
     void *scope_d = (void *)0;
-    if (scope && !(scope_d = so_row_deque(scope)))
-        return -1; /* (before the stack: a failure leaves the page below as it is) */
+    if (scope) {
+        scope_d = so_row_deque(scope);
+        if (!scope_d) return -1; /* (before the stack: a failure leaves the page below as it is) */
+        if (deque_size(scope_d) != 1) {
+            deque_destroy(scope_d);
+            return -1;
+        }
+    }
     /* a page is open already: a playlist's page, or a source's list of a row (an artist's All Songs reached through Search from the source's Songs page), goes over it (sg_stack); anything else does not open */
     if (sg.win && ((cls != CLASS_PLAYLIST_SONGS && !(src && scope) && !sg_pick_next) || sg_stack() == -1)) {
         if (scope_d) deque_destroy(scope_d);
@@ -2660,8 +2677,10 @@ int songs_open_src_in(const lib_src_t *src, int which, void *scope, const char *
         if (which == LS_SONGS) return songs_open();
         return which == LS_FAVORITES ? songs_open_list(HOME_FAV) : -1;
     }
-    if (which != LS_SONGS && which != LS_FAVORITES && which != LS_DOWNLOADED && which != LS_PLAYLISTS) return -1;
-    if (which == LS_PLAYLISTS && !scope) return -1;
+    if (which != LS_SONGS && which != LS_FAVORITES && which != LS_DOWNLOADED && which != LS_PLAYLISTS &&
+        which != LS_LOCAL_FILTER)
+        return -1;
+    if ((which == LS_PLAYLISTS || which == LS_LOCAL_FILTER) && !scope) return -1;
     return sg_open_page(CLASS_ALL_SONGS, 0, (const char *)0, title ? title : "", src, which, scope);
 }
 

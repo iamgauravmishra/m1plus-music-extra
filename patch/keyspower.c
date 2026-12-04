@@ -10,6 +10,9 @@
 #include "covercache.h"
 #include "radio.h"
 #include "entries.h"
+#include "common.h"
+#include "favset.h"
+#include "podcasts.h"
 
 #define KP_SHUTDOWN_MAX \
     7 /* the last duration (60 minutes): stock's own end at 4 (10 minutes), 5 .. 7 are tools/savepower.py's */
@@ -361,6 +364,8 @@ int kp_key_map(int key, int value) {
  * and swallow repeat EVT_KEY_DOWN and release EVT_KEY_UP so on_wm_keyup_fun never skips a track on release. */
 static int kp_seek_state __attribute__((section(".scratch")));
 static int kp_seek_bound __attribute__((section(".scratch")));
+static unsigned char kp_pocket_down __attribute__((section(".scratch")));
+static unsigned char kp_pocket_consumed __attribute__((section(".scratch")));
 static struct {
     unsigned char active, swallow_mask;
     unsigned key, tid;
@@ -380,6 +385,10 @@ int kp_seek_toggle(void) {
     if (v >= 0) kp_seek_state = v ? 2 : 1;
     return v;
 }
+
+int kp_pocket_on(void) { return set_read(POCKET_FAV_FILE, '0') == '1'; }
+
+int kp_pocket_toggle(void) { return home_set_digit(POCKET_FAV_FILE, !kp_pocket_on(), 1); }
 
 static int kp_seek_dir(unsigned key) {
     if (key != KEY_PREV && key != KEY_NEXT) return 0;
@@ -412,6 +421,22 @@ static int kp_seek_can(int *pos, int *len, void **track) {
     if (!t || get_playtimeandlength(pos, len) != 1 || *len <= 0) return 0;
     *track = t;
     return 1;
+}
+
+/* A second action on the Play key, only for a hold that begins with the screen dark. Reuse the music
+ * star's stock database calls and consume that release so it cannot pause the current track. */
+static int kp_pocket_hold(void) {
+    int pos = 0, len = 0;
+    void *track = (void *)0;
+    if (kp_pocket_consumed) return RET_STOP;
+    if (!kp_pocket_down || m1_screen_lit() || kp_seek_locked() || !kp_pocket_on() || home_off() ||
+        !kp_seek_can(&pos, &len, &track) || !m1_card_mounted())
+        return RET_OK;
+    const char *path = cc_str(track, REC_PATH);
+    if (strncasecmp(path, "/mnt/mmc/", 9) || pc_spoken_path(path)) return RET_OK;
+    kp_pocket_consumed = 1;
+    if (!checkFavExist(track) && addMyFav(track) == 1) fs_dirty();
+    return RET_STOP;
 }
 
 static int kp_seek_step(void) {
@@ -453,6 +478,10 @@ static int kp_seek_key_down(void *ctx, void *e) {
     (void)ctx;
     if (!e) return RET_OK;
     unsigned key = *(unsigned *)((char *)e + EV_KEY);
+    if (key == KEY_PLAY_PAUSE) {
+        if (kp_pocket_consumed) return RET_STOP;
+        kp_pocket_down = !m1_screen_lit();
+    }
     unsigned bit = kp_seek_bit(key);
     if ((kp_hs.active && key == kp_hs.key) || (bit && (kp_hs.swallow_mask & bit))) return RET_STOP;
     return RET_OK;
@@ -464,6 +493,7 @@ static int kp_seek_key_long(void *ctx, void *e) {
     (void)ctx;
     if (!e) return RET_OK;
     unsigned key = *(unsigned *)((char *)e + EV_KEY);
+    if (key == KEY_PLAY_PAUSE) return kp_pocket_hold();
     unsigned bit = kp_seek_bit(key);
     int dir = kp_seek_dir(key);
     if (!dir || !kp_seek_on() || home_off()) return RET_OK;
@@ -506,6 +536,12 @@ static int kp_seek_key_up(void *ctx, void *e) {
     (void)ctx;
     if (!e) return RET_OK;
     unsigned key = *(unsigned *)((char *)e + EV_KEY);
+    if (key == KEY_PLAY_PAUSE) {
+        kp_pocket_down = 0;
+        if (!kp_pocket_consumed) return RET_OK;
+        kp_pocket_consumed = 0;
+        return RET_STOP;
+    }
     unsigned bit = kp_seek_bit(key);
     if (!bit || !(kp_hs.swallow_mask & bit)) return RET_OK;
     kp_hs.swallow_mask &= (unsigned char)~bit;

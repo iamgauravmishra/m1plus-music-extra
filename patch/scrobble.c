@@ -449,6 +449,23 @@ static void sc_still(void) {
     sc_flush();
 }
 
+/* A queue audition temporarily borrows the stock player. Keep the original listen and leave the
+ * preview out of history; a confirmed restore supplies its new timing baseline. */
+static volatile int sc_preview __attribute__((section(".scratch")));
+int scrobble_preview_active(void) { return sc_preview; }
+
+void scrobble_preview_begin(void) {
+    sc_preview = 1;
+    sc_catch(time_now_ms());
+    sc_still();
+}
+
+void scrobble_preview_end(int position) {
+    if (!sc_preview) return;
+    if (position >= 0 && sc.key) sc.pos = position, sc.seen_ms = time_now_ms();
+    sc_preview = 0;
+}
+
 static void sc_forget(void) {
     sc_more();
     sc.key = 0;
@@ -513,7 +530,7 @@ static void sc_tags(const char *info, void *rec, const char *path) {
 
 void scrobble_started(const char *info, const char *path) {
     unsigned key, now;
-    if (!sc.set)
+    if (!sc.set || sc_preview)
         return; /* the settings are not read yet (the first poll reads them; no file is read here: this runs at boot) */
     key = sc_key(path, I(info, 0x400));
     if (key == sc.key) return;
@@ -533,6 +550,7 @@ void scrobble_note(void *t) {
         sa_tick(); /* the automatic upload: nothing but these two compares while no listen waits (the log of earlier boots is the status bar tick's to look at) */
     sc_unpark();
     sc_unpark_qh();
+    if (sc_preview) return;
     if (!t) { /* (for a moment between two tracks the player has none) */
         sc_still(); /* nothing is playing as far as this look can tell */
         return;

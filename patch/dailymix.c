@@ -51,6 +51,11 @@
 #define DM_A64_MIN 10
 #define DM_A64_START_MAX 52
 #define DM_A64_MAX 56
+#define DM_SKIP_FILE MIX_DIR "/exclusions"
+#define DM_SKIP_MAGIC 0x31534d44u /* "DMS1" */
+#define DM_SKIP_MAX 256
+#define DM_SKIP_DAYS 30
+#define DM_SKIP_FOREVER (~0u)
 
 /* tools/pod_dailymix.py --c-table (test/pod/dailymix.py compares it): sRGB to linear light, 16 bit */
 static const unsigned short dm_lin[256] = {
@@ -149,6 +154,93 @@ static unsigned dm_today(void) {
     return era * 146097 + doe - 719468;
 }
 
+typedef struct {
+    unsigned key[2], until;
+} dm_skip_t;
+
+typedef struct {
+    unsigned magic, n, sum;
+    dm_skip_t item[DM_SKIP_MAX + 1]; /* one extra record so a longer read fails validation */
+} dm_skips_t;
+
+static unsigned dm_fnv_bytes(const unsigned char *p, unsigned n);
+static int dm_path_ok(const char *p);
+static int dm_eq(const unsigned char *a, const char *b, unsigned n);
+
+static int dm_skip_cmp(const unsigned a[2], const unsigned b[2]) {
+    if (a[0] != b[0]) return a[0] < b[0] ? -1 : 1;
+    return a[1] == b[1] ? 0 : a[1] < b[1] ? -1 : 1;
+}
+
+/* 1 for a valid file, 0 for no file, -1 for card/format failure. Never silently replace a malformed file. */
+static int dm_skip_load(dm_skips_t *s, unsigned today) {
+    unsigned i, kept = 0;
+    int fd, n;
+    s->n = 0;
+    if (!m1_card_mounted()) return -1;
+    fd = open(DM_SKIP_FILE, O_RDONLY, 0);
+    if (fd < 0) return *__errno_location() == 2 ? 0 : -1;
+    n = read(fd, s, sizeof *s);
+    if (close(fd) || n < 12 || s->magic != DM_SKIP_MAGIC || s->n > DM_SKIP_MAX ||
+        n != (int)(12 + sizeof s->item[0] * s->n) ||
+        s->sum != dm_fnv_bytes((const unsigned char *)s->item, sizeof s->item[0] * s->n))
+        return -1;
+    for (i = 0; i < s->n; ++i)
+        if (!s->item[i].until || (i > 0 && dm_skip_cmp(s->item[i - 1].key, s->item[i].key) >= 0)) return -1;
+    for (i = 0; i < s->n; ++i)
+        if (today < s->item[i].until) s->item[kept++] = s->item[i];
+    s->n = kept;
+    return 1;
+}
+
+static dm_skips_t *dm_skip_active(unsigned today) {
+    dm_skips_t *s;
+    if (access(DM_SKIP_FILE, F_OK)) return (dm_skips_t *)0;
+    s = calloc(1, sizeof *s);
+    if (s && (dm_skip_load(s, today) < 1 || !s->n)) {
+        free(s);
+        s = (dm_skips_t *)0;
+    }
+    return s;
+}
+
+static unsigned dm_skip_find(const dm_skips_t *s, const unsigned key[2]) {
+    unsigned lo = 0, hi = s->n;
+    while (lo < hi) {
+        unsigned mid = lo + (hi - lo) / 2;
+        if (dm_skip_cmp(s->item[mid].key, key) < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+static int dm_skip_mode(const dm_skips_t *s, unsigned at, const unsigned key[2]) {
+    if (at == s->n || dm_skip_cmp(s->item[at].key, key)) return 0;
+    return s->item[at].until == DM_SKIP_FOREVER ? 2 : 1;
+}
+
+static int dm_skip_has(const dm_skips_t *s, void *rec) {
+    unsigned key[2];
+    if (!s) return 0;
+    so_song_key(rec, key);
+    return dm_skip_mode(s, dm_skip_find(s, key), key) != 0;
+}
+
+static int dm_skip_local(const char *path) {
+    return path && dm_path_ok(path) && strlen(path) > 9 && dm_eq((const unsigned char *)path, "/mnt/mmc/", 9) &&
+           !pc_spoken_path(path);
+}
+
+int dailymix_skip_state(const char *path, int start, int end) {
+    dm_skips_t s;
+    unsigned key[2];
+    if (!dm_skip_local(path) || dm_skip_load(&s, dm_today()) < 0) return -1;
+    so_song_key_parts(path, start, end, key);
+    return dm_skip_mode(&s, dm_skip_find(&s, key), key);
+}
+
 /* ---------------------------------------------------------------------------
  * The state. dm is the card on the Home window; the job is the mix being made (heap, only while it runs).
  */
@@ -195,6 +287,7 @@ typedef struct {
     void *lib_first, *lib_last;
     unsigned day, seed, aseed, regen;
     ht_t oft, fav, art;
+    dm_skips_t *skip;
     unsigned rec[DM_REC_MAX], nrec;
     cand_t *c;
     unsigned nc, nlib;
@@ -263,6 +356,64 @@ void dailymix_regen(void) {
     if (!dailymix_can_regen()) return;
     if (dm_regen_req < 255) ++dm_regen_req;
     pod_toast(TR("New mix when Home opens")); /* a short form of the page's note */
+}
+
+int dailymix_skip_ask(const char *path, int start, int end, int mode) {
+    dm_skips_t s;
+    unsigned today = dm_today(), key[2], at;
+    int before, result;
+    if (mode < 0 || mode > 2 || !dm_skip_local(path)) return 0;
+    if (mode == 1 && !today) {
+        pod_toast(TR("Set Date & Time first"));
+        return 0;
+    }
+    if (dm_skip_load(&s, today) < 0) {
+        pod_toast(TR("Cannot read Daily Mix exclusions"));
+        return 0;
+    }
+    so_song_key_parts(path, start, end, key);
+    at = dm_skip_find(&s, key);
+    before = dm_skip_mode(&s, at, key);
+    if (before == mode) return 0;
+    if (!pod_confirm(TR(mode == 1   ? "Hide this song from Daily Mix for 30 days?"
+                        : mode == 2 ? "Hide this song from Daily Mix until restored?"
+                                    : "Allow this song in Daily Mix again?")))
+        return 0;
+    today = dm_today();
+    if ((mode == 1 && !today) || dm_skip_load(&s, today) < 0) {
+        pod_toast(TR("Cannot read Daily Mix exclusions"));
+        return 0;
+    }
+    at = dm_skip_find(&s, key);
+    before = dm_skip_mode(&s, at, key);
+    if (before == mode) return 0;
+    if (!mode) {
+        --s.n;
+        memmove(s.item + at, s.item + at + 1, (s.n - at) * sizeof s.item[0]);
+    } else {
+        if (!before) {
+            if (s.n == DM_SKIP_MAX) {
+                pod_toast(TR("Daily Mix exclusion list is full"));
+                return 0;
+            }
+            memmove(s.item + at + 1, s.item + at, (s.n - at) * sizeof s.item[0]);
+            ++s.n;
+        }
+        s.item[at].key[0] = key[0], s.item[at].key[1] = key[1];
+        s.item[at].until = mode == 1 ? today + DM_SKIP_DAYS : DM_SKIP_FOREVER;
+    }
+    s.magic = DM_SKIP_MAGIC;
+    s.sum = dm_fnv_bytes((const unsigned char *)s.item, sizeof s.item[0] * s.n);
+    result = m1_card_write(MIX_DIR, DM_SKIP_FILE, &s, 12 + sizeof s.item[0] * s.n, (const void *)0, 0);
+    if (result < 0) {
+        pod_toast(TR("Could not save Daily Mix exclusions"));
+        return 0;
+    }
+    if (dm_regen_req == 0) dm_regen_req = 1;
+    pod_toast(TR(result > 0 ? "Saved. Safely eject before removing card."
+                 : mode > 0 ? "Song hidden from Daily Mix"
+                            : "Song allowed in Daily Mix"));
+    return 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -611,6 +762,7 @@ static void dm_job_free(job_t *j) {
     ht_free(&j->oft);
     ht_free(&j->fav);
     ht_free(&j->art);
+    free(j->skip);
     free(j->c);
     free(j->fld);
     free(j->px);
@@ -769,7 +921,7 @@ static int dm_ph_lib(job_t *j) {
         const char *path = cc_str(r, REC_PATH);
         cand_t *c;
         unsigned short *s;
-        if (I(r, REC_TYPE) != 8 || !*path || pc_spoken_path(path))
+        if (I(r, REC_TYPE) != 8 || !*path || pc_spoken_path(path) || dm_skip_has(j->skip, r))
             continue; /* (a podcast episode or a book part is no candidate for the mix) */
         c = &j->c[j->nc++];
         c->path = dm_path_hash(path);
@@ -1212,6 +1364,7 @@ static void dm_job_start(int art_only) {
         j->regen = j->manual ? (dm.have && dm.day == j->day ? (dm.regen < 255 ? dm.regen + 1 : 255) : 1) : 0;
         j->seed = dm_seed_for(j->day, j->regen);
         j->phase = PH_OFT;
+        j->skip = dm_skip_active(j->day);
     }
     dm.job = j;
     dm_busy(1);
@@ -1504,18 +1657,22 @@ static unsigned dm_paths(const char **out) {
  * np hashes, a hit verified with strcmp. A path that is in the mix several times (the tracks of one CUE image) takes the records that have it one by one, in the list's order. Returns how many were found. */
 static unsigned dm_mix_find(void *dq, const char *const *paths, unsigned np, unsigned *at) {
     unsigned h[MIX_SONGS], n = dq ? deque_size(dq) : 0, i, k, found = 0;
+    dm_skips_t *skip = dm_skip_active(dm_today());
     for (k = 0; k < np; ++k) at[k] = ~0u, h[k] = dm_path_hash(paths[k]);
     if (n > DM_LIB_MAX) n = DM_LIB_MAX;
     for (i = 0; i < n && found < np; ++i) {
-        const char *p = cc_str(deque_at(dq, i), REC_PATH);
+        void *rec = deque_at(dq, i);
+        const char *p = cc_str(rec, REC_PATH);
         unsigned x = dm_path_hash(p);
         for (k = 0; k < np; ++k)
             if (at[k] == ~0u && h[k] == x && !strcmp(paths[k], p)) {
+                if (dm_skip_has(skip, rec)) break;
                 at[k] = i,
                 ++found; /* (one record a path entry: the tracks of a CUE image share the path, so the next entry with it takes the next record) */
                 break;
             }
     }
+    free(skip);
     return found;
 }
 

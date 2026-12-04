@@ -10,6 +10,9 @@
 void scrobble_note(void *track);
 /* A track starts (the tag reader's hook, pc_id3_path, for a path that is not a podcast): info is stock's freshly parsed id3 struct. */
 void scrobble_started(const char *info, const char *path);
+void scrobble_preview_begin(void);
+void scrobble_preview_end(int position);
+int scrobble_preview_active(void);
 /* Settings > Library > Scrobbling: the switch's state (off unless SCROBBLE_FILE holds "1"), and a flip of it (the new state, -1 when it could not be saved). */
 int scrobble_setting(void);
 int scrobble_toggle(void);

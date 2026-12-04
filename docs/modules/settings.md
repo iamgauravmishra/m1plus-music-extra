@@ -187,6 +187,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
 | `buttons-swap` | Swap Prev / Next | `1` on; missing/other off (the default) ([keyspower](keyspower.md) "Swap Prev / Next") |
 | `buttons-seek` | Hold to Seek | `0` off; missing/other on (the default) ([keyspower](keyspower.md) "Hold to Seek") |
+| `buttons-pocket-favorite` | Pocket Favorite | `1` on; missing/other off ([keyspower](keyspower.md)) |
 | `double-tap-wake` | Tap to Wake (Double Tap) | `1` software double-tap while screen is off; missing/other off (stock `DOUBLEWAKE` controls Single Tap) ([keyspower](keyspower.md)) |
 | `volume-tap` | Tap for Volume | `0` off; missing/other on ([volume](volume.md) "Entry") |
 | `listening-history` | Listening Stats | `0` off; missing/other on (read with `scrobbling` by the first poll) ([Listening Stats](listens.md)) |
@@ -339,11 +340,18 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 
 ## General
 
-Settings > General (`m1plus_general`) is two cards of our pages: **About** and **Software Update** (a
-chevron row with the `download` glyph); **Date & Time**, **Keyboards**, **Language**. **All System
+Settings > General (`m1plus_general`) groups **About** and **Software Update**, **Date & Time** and
+**Language**, then **Back Up Settings** and **Restore Settings**. **All System
 Settings** (stock's whole list, the fallback to every stock page) is on the Settings root, in the last
 card above Developer. Firmware Update, Regulatory, Format Storage and Reset are reachable only through it:
 they are rarely used, and Software Update gets the top-level spot next to About.
+
+**Back Up Settings** replaces `.m1plus/settings-backup` on a mounted SD card after confirmation.
+The versioned, checksummed snapshot covers appearance, library views and visual preferences.
+**Restore Settings** validates every entry against a fixed allowlist and asks for confirmation before writing.
+An absent preference in the snapshot restores its default. The player asks for a restart so cached views
+also use the restored settings. Credentials, music data, audio controls, charging and power settings
+are outside the allowlist.
 
 - **USB Mode and SyncLink** are direct rows on other pages: USB Mode above USB Volume on
   Playback Settings, SyncLink the first row of Network Services'

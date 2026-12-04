@@ -65,6 +65,7 @@
     "/mnt/data/m1plus/buttons-swap" /* "1" = the previous and next buttons are swapped, anything else or missing off (the default); docs/modules/keyspower.md */
 #define SEEKKEYS_FILE \
     "/mnt/data/m1plus/buttons-seek" /* "0" = off (stock Now Playing only), anything else or missing on (the default): long-press prev/next seeks anywhere including screen off; docs/modules/keyspower.md */
+#define POCKET_FAV_FILE "/mnt/data/m1plus/buttons-pocket-favorite"
 #define TAPWAKE_FILE \
     "/mnt/data/m1plus/double-tap-wake" /* "1" = software Double Tap to Wake while screen is off (stock DOUBLEWAKE stays 0), anything else or missing off; docs/modules/keyspower.md */
 #define VOLTAP_FILE \
@@ -304,10 +305,25 @@ extern int pod_queue_insert(void *rows, int after);
 #define POD_EDIT_LIBCSTL (-3)
 extern int pod_queue_move(unsigned from, unsigned to);
 extern int pod_queue_remove(unsigned i);
+typedef struct {
+    void *queue, *playing, *removed;
+    unsigned *order;
+    unsigned generation, size, position, from, to;
+} pod_queue_edit_t;
+unsigned pod_queue_generation(void);
+int pod_queue_clear_undoable(pod_queue_edit_t *edit);
+int pod_queue_move_undoable(unsigned from, unsigned to, pod_queue_edit_t *edit);
+int pod_queue_remove_undoable(unsigned at, pod_queue_edit_t *edit);
+int pod_queue_can_undo(const pod_queue_edit_t *edit);
+int pod_queue_undo(pod_queue_edit_t *edit);
+void pod_queue_forget(pod_queue_edit_t *edit);
 extern void menu_arrange(void *win,
                          int extras); /* patch/menu.c: the rows as the saved list says (the scroll offset is clamped) */
 extern int dailymix_setting(void); /* the Settings > Home Screen switch: 1 on (the default) */
 extern int dailymix_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+/* Get Info actions. -1 inaccessible, 0 included, 1 hidden for 30 days, 2 hidden until restored. */
+int dailymix_skip_state(const char *path, int start, int end);
+int dailymix_skip_ask(const char *path, int start, int end, int mode);
 extern void dailymix_regen(
     void); /* Regenerate Daily Mix: today's mix is made again with a new seed, when the Home menu is in front */
 extern int dailymix_can_regen(

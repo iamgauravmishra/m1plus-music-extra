@@ -101,6 +101,12 @@ rose, teal, brown) starting at `seed % 4`.
 
 ## The mix
 
+From a local track's **Get Info**, choose **Skip for 30 Days** or **Hide from Daily Mix**.
+**Allow in Daily Mix** removes the exclusion. The SD card keeps up to 256 exclusions in
+`.m1plus/daily-mix/exclusions`, identified by path and CUE span. Daily Mix filters them from
+its candidate list and when it opens or plays an already-generated mix. The next visit to
+Home schedules a new mix. The same songs remain available in albums, playlists and Favorites.
+
 Inputs come through the Songs page's `loadLocalClassList`: the library (`0xf001`), Most Played
 (`0xf008`), Recently Played (`0xf007`, last 100) and Favourites (`0xf00a`). Songs match by path
 hash. Caps: `DM_LIB_MAX` 12,288 library songs, `DM_OFT_MAX` 8,192, `DM_FAV_MAX` 4,096.

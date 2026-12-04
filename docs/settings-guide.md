@@ -155,6 +155,8 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   Search hides it and a tap on the search bar brings it back.
 - **Language** lists the 13 languages in their own writing. A choice switches the player and returns
   to Home.
+- **Back Up Settings** saves appearance, library views and other visual preferences to the SD card.
+  **Restore Settings** loads those preferences from the card. Confirm the restore and restart the player.
 
 ### Display
 
@@ -186,6 +188,8 @@ while music plays, including on the Lock Screen, Idle Display and with the scree
 mistake; the volume keys still work. **Auto-Shutdown** turns the player off after 1, 3, 5, 10, 20,
 30 or 60 minutes without playback or input. Auto-Standby and Auto-Shutdown cannot both be on. **Car Mode** resumes the last track at start, disables those
 automatic power options and ignores USB connections.
+**Pocket Favorite** lets you hold Play with the screen off to favorite the local song that is
+playing. It is off by default and respects Button Lock.
 
 ### Battery
 

@@ -2202,8 +2202,33 @@ def run(ctx):
     mm, s = scrub_machine()
     ons = sorted(c[2:] for c in mm.calls if c[0] == 'widget_on' and c[1] == s)
     SC_V = O['EVT_VALUE_CHANGING']
-    expect(ons == sorted((ev, PSYMS['np_on_scrub'], 0) for ev in (SC_D, SC_U, SC_A, SC_V)), f'slider_play: DOWN_BEFORE, UP_BEFORE, ABORT and VALUE_CHANGING bound to np_on_scrub ({ons})')
+    expect(ons == sorted([(ev, PSYMS['np_on_scrub'], 0) for ev in (SC_D, SC_U, SC_A, SC_V)] + [(EVT_AFTER_PAINT, PSYMS['np_wave_paint'], s)]),
+           f'slider_play: stock scrubbing stays bound alongside the waveform painter ({ons})')
     expect(not scrub_did(mm, s), 'the page opens with the asset\'s bar: nothing set')
+    wave = MUSIC1.rsplit('/', 1)[0] + '/.m1wave/' + MUSIC1.rsplit('/', 1)[1]
+    mm = NowMachine(); mm.page(); mm.src(0); s = mm.widget('slider_play')
+    mm.setword(s + O['W_W'], mn.SLIDER[2]); mm.setword(s + O['W_H'], mn.SLIDER[3])
+    raw_wave = struct.pack('<4sI', b'M1W1', 200000) + bytes([255]) * 96
+    mm.fs[wave] = raw_wave
+    mm.play([mm.record(path=MUSIC1)], 0); mm.init(); mm.tick()
+    mm.props[(s, 'max')], mm.props[(s, 'value')] = 200, 100
+    mm.canvas = mm.alloc(0x100)
+    wave_event = mm.alloc(0x40); mm.setword(wave_event + O['EVENT_PAINT_CANVAS'], mm.canvas)
+    mm.fills.clear(); mm.call(PSYMS['np_wave_paint'], a0=s, a1=wave_event, count=200000)
+    expect(len(mm.fills) == 96 and len({item[0] for item in mm.fills}) == 2
+           and all(y + h < mn.SLIDER[3] // 2 for _, _, y, _, h in mm.fills) and 'open' not in mm.names(),
+           'waveform draws the cached envelope above the stock slider, with a distinct played color and no file I/O')
+    for why, data, path, cue in (
+        ('too long', raw_wave + b'x', MUSIC1, 0), ('truncated', raw_wave[:-1], MUSIC1, 0),
+        ('wrong duration', raw_wave[:4] + struct.pack('<I', 100000) + raw_wave[8:], MUSIC1, 0),
+        ('cue slice', raw_wave, MUSIC1, 1), ('remote track', raw_wave, 'http://server/a.flac', 0),
+    ):
+        mm.fs[wave] = data
+        r = mm.record(path=path); mm.setword(r + O['REC_CUE_START'], cue)
+        mm.play([r], 0); mm.tick(); mm.fills.clear()
+        mm.call(PSYMS['np_wave_paint'], a0=s, a1=wave_event, count=200000)
+        expect(not mm.fills, f'waveform clears on track change when the sidecar is {why}')
+    mm, s = scrub_machine()
     MS_, FR_ = O['NP_SCRUB_MS'], O['NP_FRAME_MS']
     def bar_ease(f, t, el):   # patch/nowplaying.c np_bar_ease: an ease-in-out cubic of the way, rounded half away from zero (C division)
         p = 1024 if el >= MS_ else max(el, 0) * 1024 // MS_; u = 2048 - 2 * p

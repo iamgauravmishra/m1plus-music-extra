@@ -29,7 +29,7 @@ XFADE_OFF = {'switches': {'pod_switch0': False, 'pod_switch1': True}}
 STATE = {
     'm1plus_settings': {'values': {'pod_value0': 'Off', 'pod_value1': 'Off', 'pod_value6': 'Rock'}},   # Wi-Fi, Bluetooth and EQ (the 10-Band EQ's curve name, or Off)
     'm1plus_appearance': {'values': {'pod_value0': 'Black', 'pod_value1': 'Neutral'}, 'switches': {'pod_switch3': True}},
-    'm1plus_general': {'values': {'pod_value4': 'English'}},   # Language
+    'm1plus_general': {'values': {'pod_value3': 'English'}},   # Language
     'm1plus_background': {'shown': {'pod_check1'}},
     'm1plus_accent': {'shown': {'pod_check0'}},
     'm1plus_battery': {'values': {'pod_value1': '80%', 'pod_value2': 'On'}, 'switches': {'pod_switch0': True}},

@@ -225,6 +225,7 @@
 #define KEY_VOL_UP 0xdc         /* on_wm_keyup_fun, the volume dialog handler 0x47ed90 */
 #define KEY_VOL_DOWN 0xdd
 #define KEY_POWER 0xd2 /* /dev/input/event1 table 0x760054: Linux KEY_POWER (0x74); also posted by stock's Tap to Wake (0x4d0340) */
+#define KEY_PLAY_PAUSE 0xd5 /* Linux KEY_PLAYPAUSE (0xa4), table word at 0x7602e4; on_wm_keyup_fun @0x4cdcc8 */
 #define KEY_PREV 0xd6 /* the key codes of /dev/input/event1's table 0x760054: Linux KEY_PREVIOUSSONG (0xa5) and KEY_NEXTSONG (0xa3) */
 #define KEY_NEXT 0xd7
 /* Double-Tap to Wake while screen is off (patch/keyspower.c kp_ts_dispatch) */
@@ -471,6 +472,7 @@
 #define QP_CLEAR_Y 186
 #define QP_CLEAR_W 100
 #define QP_CLEAR_H 40
+#define QP_EXTRA_X 105 /* Audition or Undo, on the same line as Clear */
 #define QP_EMPTY_Y 8
 #define QP_EMPTY_H 28
 #define QP_TOP 226

@@ -59,6 +59,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Library rows](modules/rows.md) | Stock row edits, layout, text sizing |
 | [Row menu](modules/rowmenu.md) | Track "..." sheet: Play Next, Favorite |
 | [Get Info](modules/songinfo.md) | Track details sheet |
+| [Saved Views and contributors](modules/libraryviews.md) | Named local filters and tag-based contributor browsing |
 | [Search](modules/search.md) | Library search, chips, live results |
 | [Menu](modules/menu.md) | Home and Extras layout, customization |
 | [Home pins](modules/pins.md) | Pinned albums, playlists, songs and artists on Home |

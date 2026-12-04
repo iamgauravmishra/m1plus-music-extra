@@ -31,6 +31,9 @@ void na_arm(void); /* Play / Shuffle / a track: the page's order becomes the sou
 void na_disarm(void); /* the play call is over: no load happened = the previous source stays */
 void na_drop_source(
     void); /* the Queue page ended the queue at the playing song (Clear, last Up Next row removed): the active source goes */
+struct na_src;
+struct na_src *na_take_queue_source(void);
+void na_finish_queue_source(struct na_src *saved, int restore);
 void na_on_load(void); /* mclLoadPlayList (hook 14): the armed load keeps the source, any other drops it */
 int na_next_key(
     unsigned cur_key,

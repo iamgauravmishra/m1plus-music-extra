@@ -232,6 +232,10 @@ TEXT = dict([
        'Mantener: avanzar', 'Tieni: cerca', 'กดค้างเพื่อเลื่อน', 'Przytrzym.: przewiń', 'Перемотка удерж.', 'Утрим.: перемотка'),
     _t('Hold prev/next to seek anywhere, including screen off', '在任意界面或息屏时，长按上一曲/下一曲可快进快退', '在任意畫面或熄屏時，長按上一首/下一首可快轉倒轉', '画面消灯時を含め、どの画面でも長押しでシークできます', '화면이 꺼진 상태를 포함해 어디서나 길게 눌러 탐색합니다', 'Maintenir préc./suiv. cherche partout, même écran éteint', 'Vor/Zurück halten spult überall, auch bei dunklem Display',
        'Mantén ant./sig. para buscar en cualquier pantalla o apagada', 'Tieni prec./succ. per cercare ovunque, anche a schermo spento', 'กดค้างก่อนหน้า/ถัดไปเพื่อเลื่อนได้ทุกหน้า รวมถึงตอนปิดจอ', 'Przytrzymaj poprz./nast., by przewijać wszędzie i przy zgaszonym', 'Удерживайте кнопки для перемотки везде, даже при погашенном экране', 'Утримуйте кнопки для перемотки скрізь, навіть із вимкненим екраном'),
+    _t('Pocket Favorite', '息屏收藏', '熄屏收藏', '消灯時にお気に入り', '화면 끄고 즐겨찾기', 'Favori en poche', 'Taschenfavorit',
+       'Favorito de bolsillo', 'Preferito in tasca', 'รายการโปรดในกระเป๋า', 'Ulubione w kieszeni', 'Избранное вслепую', 'Обране наосліп'),
+    _t('Hold Play to favorite a song with the screen off.', '息屏时长按播放键收藏歌曲。', '熄屏時長按播放鍵收藏歌曲。', '画面消灯時に再生ボタンを長押しで曲を登録します。', '화면이 꺼지면 재생 버튼을 길게 눌러 곡을 저장합니다.', 'Écran éteint, maintenez Lecture pour ajouter le titre.', 'Bei dunklem Display die Wiedergabetaste halten.',
+       'Con la pantalla apagada, mantén Reproducir para guardar.', 'A schermo spento, tieni premuto Riproduci per salvare.', 'กดปุ่มเล่นค้างขณะปิดจอเพื่อเพิ่มเพลงโปรด', 'Przy zgaszonym ekranie przytrzymaj Odtwórz.', 'При погашенном экране удерживайте кнопку воспроизведения.', 'При вимкненому екрані утримуйте кнопку відтворення.'),
     # Settings > Now Playing > Center Info > Track Position (patch/nowplaying.c, docs/modules/nowplaying.md); machine translations, unreviewed
     _t('Track Position', '曲目位置', '曲目位置', 'トラック位置', '트랙 위치', 'Position du titre', 'Titelposition',
        'Posición de pista', 'Posizione brano', 'ลำดับเพลง', 'Pozycja utworu', 'Номер трека', 'Номер треку'),
@@ -2433,6 +2437,24 @@ TEXT.update([
 ])
 DPAGE_KEYS = ('Updated today', 'Updated yesterday', 'Updated just now', 'Updated %s', 'Play', 'Songs you love and some to rediscover, made fresh every day.')   # the Daily Mix page's keys
 DAILY_KEYS =('Made for You', 'Daily Mix', 'Regenerate Daily Mix', '%s and more', '%s, %s')     # the card's keys (tools/pod_dailymix.py TEXT)
+SETTINGS_BACKUP_KEYS = (
+    'Back Up Settings', 'Restore Settings', 'Saves interface preferences to the SD card.',
+    'No settings backup on this card', 'Cannot read settings backup',
+    'Restore saved interface settings? Restart to apply.', 'Settings backup changed. Try again.',
+    'Cannot read current settings', 'Settings restored. Restart to apply.',
+    'Restore failed. Previous settings kept.', 'Restore incomplete. Try again.',
+    'Save interface settings to SD? This replaces an existing backup.',
+    'Could not save settings backup', 'Backup saved. Safely eject before removing card.',
+    'Settings backup saved to SD',
+)
+DAILY_EXCLUSION_KEYS = (
+    'Skip for 30 Days', 'Hide from Daily Mix', 'Allow in Daily Mix', 'Set Date & Time first',
+    'Cannot read Daily Mix exclusions', 'Hide this song from Daily Mix for 30 days?',
+    'Hide this song from Daily Mix until restored?', 'Allow this song in Daily Mix again?',
+    'Daily Mix exclusion list is full', 'Could not save Daily Mix exclusions',
+    'Saved. Safely eject before removing card.', 'Song hidden from Daily Mix', 'Song allowed in Daily Mix',
+)
+TEXT.update({key: _t(key, *([key] * len(_L)))[1] for key in (*SETTINGS_BACKUP_KEYS, *DAILY_EXCLUSION_KEYS)})
 
 # Keys a built asset or payload text does not use yet (test/pod/i18n.py exempts them from the orphan check). None: the 10-Band editor's strings are all used (phase 2).
 PENDING_KEYS = ()
@@ -2468,6 +2490,18 @@ for _label in ('Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redl
 for _unused in ('All colors in turn, the same for every file', 'Rose to lavender to lime as the sample rate rises',
                 'Warm amber, the same for every file', 'Wave'):
     TEXT.pop(_unused, None)
+
+LIBRARY_VIEW_KEYS = ('Saved Views', 'Edit Saved View', 'New Saved View', 'View Songs', 'Decade', 'Play History',
+               'Save View', 'Delete View', 'Any', 'FLAC', 'WAV', 'DSD', 'M4A', 'AIFF', 'MP3', 'Other',
+               'Outside Recent List', 'Enter a genre, or * for any', 'Enter a decade (e.g. 1990), or * for any',
+               'Name this view', 'Enter a decade such as 1990', 'Saved views changed. Reopen the page.',
+               'Delete this saved view?', 'A view already has this name', 'Delete a saved view to make room',
+               'Could not save views to SD card', 'Could not read saved views from SD card', 'Could not open song list',
+               'Lyricist', 'Producer', 'Performer', 'Engineer', 'Arranger', 'Conductor')
+QUEUE_AUDITION_KEYS = ('Undo', 'Audition', 'Play Full', 'End Preview', 'Preview a track', 'Preview', 'Resuming',
+                       'Previous position unavailable', 'Preview is available for SD card music', 'Cannot start preview')
+for _label in LIBRARY_VIEW_KEYS + QUEUE_AUDITION_KEYS:
+    TEXT.setdefault(_label, {loc: _label for loc in LOCALES})
 
 KEYS = sorted(TEXT)
 

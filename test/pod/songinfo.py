@@ -84,6 +84,7 @@ def parse(m):
         elif s == 'label_sub': head['label_sub'].append(t)
         elif s == 'label_key': key = t; pairs[key] = ''
         elif s == 'label_val': pairs[key] += t
+    pairs.pop('Daily Mix', None)  # actions after the metadata are tested separately
     return head, pairs
 
 
@@ -407,4 +408,12 @@ def remote_tests(ctx):
     expect(pairs['Format'] == 'FLAC' and 'Path' in pairs, 'a stock record still reads its file')
 
 
-SECTIONS = [asset_tests, field_tests, geometry_tests, lifecycle_tests, cover_tests, remote_tests]
+def mix_action_tests(ctx):
+    m = machine('/mnt/mmc/Album/01.flac', flac())
+    open_page(m)
+    labels = {text for off in range(0, 800, 100) for _, text, *_ in paint(m, off)}
+    ctx.expect({'Daily Mix', 'Skip for 30 Days  ›', 'Hide from Daily Mix  ›'} <= labels,
+               f'Get Info exposes both reversible Daily Mix choices for a local song ({sorted(labels)})')
+
+
+SECTIONS = [asset_tests, field_tests, geometry_tests, lifecycle_tests, cover_tests, remote_tests, mix_action_tests]

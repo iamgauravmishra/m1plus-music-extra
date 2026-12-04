@@ -959,4 +959,37 @@ def preview_tests(ctx):
     expect(page.size == (320, 450), 'Settings > Home Screen: the three rows in two cards, drawn from the built asset')
 
 
-SECTIONS = [geometry_tests, generator_tests, text_tests, asset_tests, setting_tests, file_tests, art_tests, job_tests, library_tests, clock_tests, cap_tests, failure_tests, card_tests, interrupt_tests, draw_tests, touch_tests, menu_tests, fallback_tests, preview_tests]
+def exclusion_tests(ctx):
+    """A confirmed SD preference filters current/new mixes without changing the library or Favorites."""
+    expect = ctx.expect
+    wd = world()
+    m = fresh(wd)
+    run_job(m)
+    original = mix_paths(m)
+    path = m.cstr(original[0])
+    excluded = MIX_DIR + '/exclusions'
+
+    def state(start=0, end=0):
+        return m.call(PSYMS['dailymix_skip_state'], a0=path, a1=start, a2=end)
+
+    def set_mode(mode, start=0, end=0):
+        return m.call(PSYMS['dailymix_skip_ask'], a0=path, a1=start, a2=end, a3=mode, count=2000000)
+
+    expect(state() == 0 and set_mode(2) == 0 and excluded not in m.fs, 'declining the dialog leaves the track in Daily Mix')
+    m.confirm_yes = True
+    expect(set_mode(1) == 1 and ('rename', excluded + '.tmp', excluded) in m.calls, 'the exclusion list is replaced atomically')
+    expect(state() == 1 and state(1, 2) == 0, 'a confirmed 30-day exclusion is specific to the file and CUE span')
+    m.call(PSYMS['dm_on_play'], count=2000000)
+    expect(m.played and len(m.played[0]) == len(original) - 1, 'an old mix excludes the song immediately when played')
+    m.fire(EVT_FG)
+    run_job(m)
+    expect(original[0] not in mix_paths(m), 'a new mix excludes the song when picking candidates')
+    m.wall += 30 * 86400
+    expect(state() == 0, 'the timed exclusion expires at 30 days')
+    expect(set_mode(2) == 1 and state() == 2 and set_mode(0) == 1 and state() == 0, 'permanent exclusion can be undone')
+    expect(not any(c[0] in ('addMyFav', 'deleteMusicFromFav') for c in m.calls), 'mix decisions leave Favorites untouched')
+    m.fs[excluded] = b'bad'
+    expect(state() == 0xffffffff and set_mode(2) == 0 and m.fs[excluded] == b'bad', 'a damaged exclusion file is preserved')
+
+
+SECTIONS = [geometry_tests, generator_tests, text_tests, asset_tests, setting_tests, file_tests, art_tests, job_tests, library_tests, clock_tests, cap_tests, failure_tests, card_tests, interrupt_tests, draw_tests, touch_tests, menu_tests, fallback_tests, preview_tests, exclusion_tests]

@@ -304,6 +304,8 @@ int kp_shutdown_set(int v);
 int kp_swap(void); /* Swap Prev / Next, ours (SWAPKEYS_FILE): 1 on, 0 off (the default) */
 int kp_swap_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 int kp_seek_on(void); /* Hold to Seek, ours (SEEKKEYS_FILE): 1 on (the default), 0 off */
+int kp_pocket_on(void); /* Hold Play to favorite local music while the screen is off. */
+int kp_pocket_toggle(void);
 int kp_seek_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek handlers on window_manager once */
 int kp_key_map(
@@ -410,6 +412,7 @@ int onlineart_open_artist(const char *name);
 int lang_get(void); /* the row of stock's language page that is loaded, 0 .. 12 */
 int lang_set(int v); /* stock's row handler: store, save, switch_language, the Home menu flags, back to Home */
 const char *lang_key(int v); /* the language's own name, stock's key lan_* */
+void settings_backup_ask(int restore); /* patch/settingsbackup.c: Settings > General */
 /* patch/datetime.c: Settings > General > Date & Time. Every state is stock's own. */
 int dt_auto(void); /* Set Automatically */
 int dt_auto_toggle(void);

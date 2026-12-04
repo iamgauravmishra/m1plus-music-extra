@@ -189,9 +189,8 @@ Get Info does not use the map ([songinfo](songinfo.md)).
 type is neither a stream nor folder playback and `pod_clear_ready()` holds (libcstl as pinned,
 no DLNA service running); otherwise hidden. `qp_clear_sync` re-reads this on every tick.
 
-- **Decision: no confirmation.** A tap calls `pod_clear_upnext`, then the page reloads: Up Next
-  shows "No upcoming songs". The playing track keeps playing; the play position and the tracks
-  before it stay.
+- A tap clears Up Next immediately and offers **Undo** when a snapshot was possible. The playing
+  track keeps playing; the play position and the tracks before it stay.
 - **Hidden in folder playback** (play type 1; its slot shows the position): stock rebuilds a folder queue at its end, so a
   cleared Up Next would come back on the next Next. Podcasts and Audiobooks play as class
   `0xf001` ([podcasts](podcasts.md) "Playback, resume and speed"), so Clear shows for them; an
@@ -209,7 +208,8 @@ no DLNA service running); otherwise hidden. `qp_clear_sync` re-reads this on eve
 - **Engine** (`pod_clear_upnext`): under the payload lock it re-reads position and size, closes an
   open gapless preload (`cancel_preload`), then calls libcstl's `deque_pop_back` until the size is
   `pos + 1`. Records `0..pos` are never moved or copied; nothing is allocated, so Clear cannot fail
-  for memory. Answers 1 cleared, 0 nothing after the position, -1 refused.
+  for memory. The Queue page's `pod_queue_clear_undoable` also tries to save its tail for Undo,
+  then uses the same engine. Answers 1 cleared, 0 nothing after the position, -1 refused.
 - **libcstl as pinned:** demo does not import `deque_pop_back`, so `cstl_pop_back` resolves it from
   demo's `deque_size` GOT slot and refuses unless the library's words match the pins
   (`LIBCSTL*` / `CSTL_*` in `tools/pod.py`; `check_libcstl` fails the build otherwise).
@@ -311,6 +311,24 @@ of the album in order to `upnext_add`. Continue with Next Album also uses `upnex
 - **Row identity:** the sheet remembers the row's path pointer (`qp.mid`). The action does nothing
   unless the queue is still the page's, the play position is unchanged and the record at `at` has
   that path pointer, so a stale sheet never edits another track.
+
+### Undo and Audition
+
+**Undo** appears for eight seconds after Clear, Remove, or a row move. The last edit can be undone
+while the same track and queue are current. A new queue edit, a change of shuffle order or track,
+DLNA starting, or leaving the page retires the undo. A move runs in reverse. For Clear and Remove,
+the engine can retain copies of up to 256 removed rows and the saved Shuffle order. Undo puts the
+rows back at their old indices and restores a saved Continue with Next Album source if still enabled.
+Larger clears and failed snapshots use the original edit. No data is saved to the card.
+
+**Audition** on the Queue line selects an upcoming SD music track for up to eight seconds of
+normal playback. **Play Full** starts the track from the beginning. **End Preview**, Back, or the
+limit returns to the previous track and position, including its paused state. Use Play After or
+Play Next from the library to bring other tracks into the queue first. Audition is unavailable for
+folder playback, stream sources, podcasts, audiobooks, DLNA and while an A–B point is marked.
+The page timer checks queue generation, track identity and output before sending stock transport
+commands. An outside track or output change wins. Preview time is omitted from listening history,
+the Recently Played shelf, and scrobbling. The queue and its playback order stay in place.
 
 ## A missing file while playing (`patch/songops.c`, hooks 36 and 37)
 

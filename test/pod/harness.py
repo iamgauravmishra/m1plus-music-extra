@@ -1253,10 +1253,16 @@ class Machine:
                 if 0x4e00 <= cp < 0x9fa6: o += bytes(self.u.mem_read(0x9e6990 + cp - 0x4e00, 1))
                 i += 3
             self.u.mem_write(a1, o + b'\0')
-        elif name == 'strcasecmp':
-            x, y = self.read_cstr(a0).lower(), self.read_cstr(a1).lower(); ret = (x > y) - (x < y)
+        elif name in ('strcasecmp', 'strncasecmp'):
+            x, y = self.read_cstr(a0).lower(), self.read_cstr(a1).lower()
+            if name == 'strncasecmp': x, y = x[:a2], y[:a2]
+            ret = (x > y) - (x < y)
         elif name == '_deque_push_back':
-            self.deques.setdefault(a0, []).append(a1); self.calls.append(('_deque_push_back', a0, a1))
+            rec = a1
+            if getattr(self, 'deep_enqueue', False):
+                rec = self.alloc(REC_SIZE)
+                self.u.mem_write(rec, bytes(self.u.mem_read(a1, REC_SIZE)))
+            self.deques.setdefault(a0, []).append(rec); self.calls.append(('_deque_push_back', a0, a1))
         elif name == 'strdup':
             s = self.read_cstr(a0); a = self.malloc(len(s) + 1)
             self.u.mem_write(a, s.encode('latin-1') + b'\0'); ret = a   # (read_cstr shows bytes as latin-1 characters)

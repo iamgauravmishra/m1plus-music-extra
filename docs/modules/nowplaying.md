@@ -88,6 +88,17 @@ and every other status keep 264 px.
   `scale_auto` draws the art at the new size. A server or book cover of ours is drawn into the same box.
 - Radio Now Playing, the Pod theme, Vinyl and the big cover page are unchanged.
 
+## Waveform seek
+
+`uv run python -I tools/waveforms.py /path/to/card` prepares an optional waveform for each local
+music file. FFmpeg runs on the computer and the 104-byte preview goes beside the track in a hidden
+`.m1wave` directory. The file name inside that directory is the original track file name. The
+format is `M1W1`, a little-endian duration in milliseconds, then 96 unsigned peak values. The
+window reads the matching file on track change and checks its exact size and duration. Paint draws
+the cached envelope above the slider, with the already-played portion tinted by the accent. The
+stock slider handles all taps and drags. CUE, spoken audio, streams and missing sidecars use the
+normal progress bar.
+
 ## Center info
 
 Settings > Now Playing > Center Info (`nowplaying-position`: `1` Track Position, `2` Audio Quality, anything else

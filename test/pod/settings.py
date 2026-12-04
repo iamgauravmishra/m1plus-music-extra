@@ -55,7 +55,7 @@ def layout_tests(ctx):
     """Every cards page under demo's own layouter, plus the asset against the model."""
     expect, P = ctx.expect, pod_pages
     pages = [p for p in P.PAGES if p.kind in ('cards', 'peq')]   # (the Equalizer page is a cards page its payload binds itself: its layout is the asset's, every row shown)
-    expect([p.key for p in pages] == ['m1plus_settings', 'm1plus_library', 'm1plus_homeset', 'm1plus_developer', 'm1plus_npset', 'm1plus_keyboards', 'm1plus_tapetheme', 'm1plus_about', 'm1plus_vinylrec', 'm1plus_vinyltheme', 'm1plus_cache', 'm1plus_files', 'm1plus_background', 'm1plus_accent', 'm1plus_appearance', 'm1plus_podcastregion', 'm1plus_peq', 'm1plus_battery', 'm1plus_chargelimit', 'm1plus_batthist', 'm1plus_idleview', 'm1plus_lockscreen', 'm1plus_lockstyle', 'm1plus_nextalbum', 'm1plus_display', 'm1plus_lighttime', 'm1plus_ledlight', 'm1plus_keyspower', 'm1plus_keylock', 'm1plus_shutdown', 'm1plus_listenbrainz', 'm1plus_lastfm', 'm1plus_scrobbling', 'm1plus_playset', 'm1plus_psmode', 'm1plus_psmem', 'm1plus_psgain', 'm1plus_psrg', 'm1plus_psfilter', 'm1plus_psdsd', 'm1plus_psusb', 'm1plus_psmaxvol', 'm1plus_psbootvol', 'm1plus_psbal', 'm1plus_lyrsize', 'm1plus_podcastsettings', 'm1plus_podcastdirectory', 'm1plus_rgbtheme', 'm1plus_artistsplit', 'm1plus_psxfeed', 'm1plus_language', 'm1plus_datetime', 'm1plus_timezone', 'm1plus_dtdate', 'm1plus_dttime', 'm1plus_dtyear', 'm1plus_dtmonth', 'm1plus_dtday', 'm1plus_dthour', 'm1plus_dtminute', 'm1plus_sleeptimer', 'm1plus_general', 'm1plus_netservice', 'm1plus_wifitransfer', 'm1plus_btcodec', 'm1plus_psvolume', 'm1plus_psoutput', 'm1plus_volume', 'm1plus_libupdate', 'm1plus_genresplit', 'm1plus_cardrun', 'm1plus_psxfade', 'm1plus_plcover', 'm1plus_cfstart', 'm1plus_tapwake', 'm1plus_dispmode', 'm1plus_npcentre', 'm1plus_vulightstyle'],
+    expect([p.key for p in pages] == ['m1plus_settings', 'm1plus_library', 'm1plus_homeset', 'm1plus_developer', 'm1plus_npset', 'm1plus_keyboards', 'm1plus_tapetheme', 'm1plus_about', 'm1plus_vinylrec', 'm1plus_vinyltheme', 'm1plus_cache', 'm1plus_files', 'm1plus_background', 'm1plus_accent', 'm1plus_appearance', 'm1plus_podcastregion', 'm1plus_peq', 'm1plus_battery', 'm1plus_chargelimit', 'm1plus_batthist', 'm1plus_idleview', 'm1plus_lockscreen', 'm1plus_lockstyle', 'm1plus_nextalbum', 'm1plus_display', 'm1plus_lighttime', 'm1plus_ledlight', 'm1plus_keyspower', 'm1plus_keylock', 'm1plus_shutdown', 'm1plus_listenbrainz', 'm1plus_lastfm', 'm1plus_scrobbling', 'm1plus_playset', 'm1plus_psmode', 'm1plus_psmem', 'm1plus_psgain', 'm1plus_psrg', 'm1plus_psfilter', 'm1plus_psdsd', 'm1plus_psusb', 'm1plus_psmaxvol', 'm1plus_psbootvol', 'm1plus_psbal', 'm1plus_lyrsize', 'm1plus_podcastsettings', 'm1plus_podcastdirectory', 'm1plus_rgbtheme', 'm1plus_artistsplit', 'm1plus_psxfeed', 'm1plus_language', 'm1plus_datetime', 'm1plus_timezone', 'm1plus_dtdate', 'm1plus_dttime', 'm1plus_dtyear', 'm1plus_dtmonth', 'm1plus_dtday', 'm1plus_dthour', 'm1plus_dtminute', 'm1plus_sleeptimer', 'm1plus_general', 'm1plus_netservice', 'm1plus_wifitransfer', 'm1plus_btcodec', 'm1plus_psvolume', 'm1plus_psoutput', 'm1plus_volume', 'm1plus_libupdate', 'm1plus_genresplit', 'm1plus_cardrun', 'm1plus_psxfade', 'm1plus_plcover', 'm1plus_cfstart', 'm1plus_tapwake', 'm1plus_dispmode', 'm1plus_npcentre', 'm1plus_vulightstyle', 'm1plus_savedviews'],
            'the one place that lists every cards page, in order: Settings, Library, Home Screen, Developer, Now Playing, Keyboards, the three pickers, About, Cache, Settings Files, the Background picker, the Accent picker, Appearance and the Podcast Region picker, Equalizer, Battery, the Charge Limit picker, the Idle Display picker, the Lock Screen page, the Player Style picker, the Continue Playing picker, the Display page and its Screen Timeout and LED Light pickers, the Buttons & Power page and its Button Lock and Auto-Shutdown pickers, the ListenBrainz, Last.fm and Scrobbling pages, and the Playback Settings page, its seven pickers and the three loudness pages, then the Lyrics Text Size picker, then the Podcasts page and the Podcast Directory picker, then the Theme picker and the Crossfeed picker, then the Language picker, then the Date & Time pages and their pickers, then the Sleep Timer page the General page, then the Network Services and Wi-Fi Transfer pages, then the Audio Codec picker, the two Playback Settings sub-pages, the Volume page, the Update Library page, Split Genres, the Card Script page last')
     expect(mod_icons.CARD_PIECE == {'ROW_W': ST.ROW_W, 'ROW_H': ST.ROW_H, 'CARD_X': ST.CM, 'CARD_W': ST.CARD_W, 'CARD_R': ST.CARD_R, 'FILL': (0x1C, 0x1C, 0x1E), 'LIT': (0x2C, 0x2C, 0x2E)}
            and ST.CARD_RGB == '#1C1C1E' and ST.PRESSED_RGB == '#2C2C2E', 'the pieces\' geometry in tools/mod_icons.py is the layout model\'s')
@@ -344,7 +344,7 @@ def stock_tests(ctx):
 
 
 def general_tests(ctx):
-    """Settings > General: one link row on Settings, two cards: About, Software Update; Date & Time, Language."""
+    """Settings > General: About and Software Update, Date & Time and Language, and backup actions."""
     expect, P = ctx.expect, pod_pages
     S, G = P.SETTINGS_PAGE, P.GENERAL_PAGE
     lay = [x.label if isinstance(x, P.Row) else x for x in S.layout]
@@ -352,17 +352,59 @@ def general_tests(ctx):
     expect(lay[gi - 1] is P.GAP and lay[gi + 1:gi + 5] == ['Display', 'Appearance', 'Buttons & Power', 'Battery'] and lay[gi + 5] is P.GAP and lay[-2:] == ['All System Settings', 'Developer'] and lay[-3] is P.GAP and not any(isinstance(x, P.Hdr) and x.text == 'System' for x in S.layout),
            'Settings: a card of General, Display, Appearance, Buttons & Power, Battery (no System header), then a card of All System Settings and Developer')
     r = S.rows[[x.label for x in S.rows].index('General')]
-    expect((r.action, r.arg, P.row_kind(r)) == (P.ACT_PAGE, P.GENERAL_PAGE_INDEX, 'link') and P.PAGES[P.GENERAL_PAGE_INDEX] is G and P.PAGE_ORDER.index('m1plus_general') == len(P.PAGE_ORDER) - 22
+    expect((r.action, r.arg, P.row_kind(r)) == (P.ACT_PAGE, P.GENERAL_PAGE_INDEX, 'link') and P.PAGES[113] is G
            and (G.key, G.title) == ('m1plus_general', 'General'), 'the General row is a link to m1plus_general, its place in the page order')
     expect([(x.label, x.action, x.arg) for x in G.rows] == [('About', P.ACT_PAGE, P.ABOUT_PAGE_INDEX), ('Software Update', P.ACT_UPDATE, 0), ('Date & Time', P.ACT_PAGE, P.DATETIME_PAGE_INDEX),
-                                                              ('Language', P.ACT_LANG, P.LANGUAGE_PAGE_INDEX)]
-           and [P.row_kind(x) for x in G.rows] == ['link', 'link', 'link', 'value'] and G.layout[2] is P.GAP and len(G.layout) == 5
+                                                              ('Language', P.ACT_LANG, P.LANGUAGE_PAGE_INDEX), ('Back Up Settings', P.ACT_SETTINGS_BACKUP, 0),
+                                                              ('Restore Settings', P.ACT_SETTINGS_BACKUP, 1)]
+           and [P.row_kind(x) for x in G.rows] == ['link', 'link', 'link', 'value', 'action', 'action'] and G.layout[2] is P.GAP and G.layout[5] is P.GAP
            and not any(x.label in ('USB Mode', 'SyncLink', 'Firmware Update', 'Regulatory', 'Format Storage', 'Reset', 'All System Settings') for x in G.rows),
-           'the General page: About, Software Update, a gap, Date & Time, Language (a value row); no stock-page rows, no All System Settings (it is on the Settings root)')
+           'the General page puts the backup and restore actions in a separate card; stock settings remain on the Settings root')
     m = settings_page_machine(G)
     expect(('window_open', G.key) in m.calls, 'the Settings row opens the General page')
     vals = [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value3']]
     expect(vals, 'the Language value is filled on the General page')
 
 
-SECTIONS = [layout_tests, stock_tests, about_tests, general_tests]
+def backup_tests(ctx):
+    """The real General rows back up validated preferences and restore only the allowlist."""
+    expect = ctx.expect
+    m = settings_page_machine(pod_pages.GENERAL_PAGE)
+    backup = '/mnt/mmc/.m1plus/settings-backup'
+    prefix = '/mnt/data/m1plus/'
+    background, accent, albums = [prefix + n for n in ('appearance-background', 'appearance-accent', 'albums-view')]
+    mono, password = prefix + 'playback-mono', '/mnt/mmc/.m1plus/subsonic.ini'
+    m.fs.update({background: b'1\n', accent: b'12\n', mono: b'1\n', password: b'private'})
+    m.click('pod_row4')
+    expect(backup not in m.fs and any(c[0] == 'confirm' for c in m.calls), 'declining backup writes nothing')
+    m.confirm_yes = True
+    m.click('pod_row4')
+    saved = m.fs.get(backup, b'')
+    expect(saved.startswith(b'M1SB1') and ('rename', backup + '.tmp', backup) in m.calls
+           and toasts(m) == ['Settings backup saved to SD'], 'backup commits atomically through the General row')
+    m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
+    m.fs[backup] = saved[:-1]
+    m.click('pod_row5')
+    expect(m.fs[background] == b'0\n' and toasts(m) == ['Cannot read settings backup'], 'truncated backup leaves settings alone')
+    m.fs[backup] = saved
+    m.on_confirm = lambda machine: machine.fs.update({backup: saved[:-1]})
+    m.click('pod_row5')
+    expect(m.fs[background] == b'0\n' and toasts(m) == ['Cannot read settings backup'], 'backup replaced during confirmation is revalidated')
+    m.on_confirm = None
+    m.fs[backup] = saved
+    m.fail.add(('write', accent + '.tmp'))
+    m.click('pod_row5')
+    expect(m.fs[background] == b'0\n' and m.fs[accent] == b'2\n'
+           and toasts(m) == ['Restore failed. Previous settings kept.'], 'a failed restore rolls back earlier successful replacements')
+    m.fail.clear()
+    m.click('pod_row5')
+    expect(m.fs[background] == b'1\n' and m.fs[accent] == b'12\n' and albums not in m.fs
+           and m.fs[mono] == b'0\n' and m.fs[password] == b'new password'
+           and toasts(m) == ['Settings restored. Restart to apply.'], 'restores values and defaults while preserving audio settings and credentials')
+    m.card_mounted = False
+    m.click('pod_row4')
+    expect(toasts(m) == ['Storage unavailable'] and not any(c[0] in ('write', 'rename') for c in m.calls),
+           'an unmounted SD card cannot receive a backup on internal flash')
+
+
+SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests]

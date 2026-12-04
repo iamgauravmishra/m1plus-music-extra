@@ -37,6 +37,8 @@
 #include "lyrics.h"
 #include "sbsrc.h" /* sba_now_cover, sba_rec_track, sba_rec_size, sba_url, sba_gen; lib_nd and ls_favorite for the star */
 #include "entries.h"
+#define NP_WAVE_BINS 96
+#define NP_WAVE_NONBLOCK 0x80 /* Linux MIPS O_NONBLOCK */
 #define NP_ONCE_MS 30 /* the one-shot decode after a track change seen by the cover's paint */
 #define NP_SB_WAIT \
     10 /* ticks (5 s) a server track with no cover file yet keeps the previous track's cover on the art before stock's picture shows */
@@ -183,6 +185,10 @@ static struct {
     unsigned pchk; /* the play button's status check timer (0 none) */
     int pst, pleft; /* the status when the button was tapped, checks left */
     void *slider; /* slider_play, the progress bar (np_on_scrub) */
+    void *wave_track;
+    unsigned wave_key;
+    int wave_len, wave_ready;
+    unsigned char wave[NP_WAVE_BINS];
     int scrub; /* 1 while a finger is on it: the bar goes to NP_BAR_SCRUB px thick, 0 to NP_BAR */
     int bsz, bfrom; /* its bar_size now, and where the ease started */
     unsigned bt0, btimer; /* the ease's start (time_now_ms), its frame timer (0 none) */
@@ -666,11 +672,78 @@ static int np_scrub_pos(int pos, int len) {
  * rather than flash stock's "00:00" between two "0:00"s; a source with no length (a stream, nothing) gets stock's after it. */
 #define NP_GAP_MS 2000
 
+/* Sidecars sit in the album's hidden .m1wave folder. No decoding or file I/O in paint. */
+static void np_wave_update(int len) {
+    void *track = len > 0 && np.slider ? cc_playing() : (void *)0;
+    const char *path = track ? cc_str(track, REC_PATH) : "";
+    unsigned key = 0;
+    if (track && !strncasecmp(path, "/mnt/mmc/", 9) && !pc_spoken_path(path) && !I(track, REC_CUE_START) &&
+        !I(track, REC_CUE_END))
+        key = m1_fnv(FNV_SEED, path) | 1u;
+    if (key == np.wave_key && (!key || (track == np.wave_track && len == np.wave_len))) return;
+    int visible = np.wave_ready;
+    np.wave_key = key;
+    np.wave_track = track;
+    np.wave_len = len;
+    np.wave_ready = 0;
+    if (key) {
+        const char *base = strrchr(path, '/') + 1;
+        static const char subdir[] = ".m1wave/";
+        char file[768];
+        unsigned dir_len = (unsigned)(base - path), name_len = strlen(base);
+        if (dir_len < sizeof file && name_len < sizeof file && dir_len + sizeof subdir + name_len <= sizeof file) {
+            memcpy(file, path, dir_len);
+            memcpy(file + dir_len, subdir, sizeof subdir - 1);
+            memcpy(file + dir_len + sizeof subdir - 1, base, name_len + 1);
+            unsigned char raw[8 + NP_WAVE_BINS + 1];
+            int fd = open(file, O_RDONLY | NP_WAVE_NONBLOCK, 0);
+            if (fd >= 0) {
+                int bytes = read(fd, raw, sizeof raw);
+                close(fd);
+                if (bytes == (int)sizeof raw - 1 && raw[0] == 'M' && raw[1] == '1' && raw[2] == 'W' && raw[3] == '1') {
+                    unsigned duration =
+                        raw[4] | (unsigned)raw[5] << 8 | (unsigned)raw[6] << 16 | (unsigned)raw[7] << 24;
+                    unsigned sec = duration / 1000;
+                    if (duration && sec <= (unsigned)len + 2 && (unsigned)len <= sec + 2) {
+                        memcpy(np.wave, raw + 8, sizeof np.wave);
+                        np.wave_ready = 1;
+                    }
+                }
+            }
+        }
+    }
+    if (visible || np.wave_ready) widget_invalidate_force(np.slider, (void *)0);
+}
+
+static int np_wave_paint(void *ctx, void *event) {
+    if (ctx != np.slider || !np.wave_ready || !event) return RET_OK;
+    void *canvas = *(void **)((char *)event + EVENT_PAINT_CANVAS);
+    if (!canvas) return RET_OK;
+    int w = I(ctx, W_W), mid = I(ctx, W_H) / 2;
+    int gap = (np.bsz + 1) / 2 + 1;
+    int room = mid - gap;
+    if (w <= 2 || room <= 0) return RET_OK;
+    unsigned maximum = widget_get_prop_int(ctx, "max", 0), value = widget_get_prop_int(ctx, "value", 0);
+    unsigned played = maximum && value <= maximum ? (unsigned)NP_WAVE_BINS * value / maximum : 0;
+    int accent = pal_accent();
+    for (int pass = 0; pass < 2; ++pass) {
+        unsigned color = pass && accent ? pal_accent_color(accent) : ui_ink(0xffeeeeeeu);
+        canvas_set_fill_color(canvas, (color & 0x00ffffffu) | (pass ? 0xa8000000u : 0x44000000u));
+        for (unsigned i = pass ? 0 : played; i < (pass ? played : NP_WAVE_BINS); ++i) {
+            int x = 1 + (int)i * (w - 2) / NP_WAVE_BINS;
+            int peak = np.wave[i] * room / 255;
+            if (peak) canvas_fill_rect(canvas, x, mid - gap - peak, 2, peak);
+        }
+    }
+    return RET_OK;
+}
+
 static void np_time(void) {
     int pos = 0, len = 0;
     char text[16];
     if (!np.rem || !np.tot) return;
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0) {
+        np_wave_update(0);
         if (np.own) {
             unsigned now = time_now_ms() | 1;
             if (!np.gap0) np.gap0 = now;
@@ -680,6 +753,7 @@ static void np_time(void) {
         np_label(0);
         return;
     }
+    np_wave_update(len);
     np.gap0 = 0;
     if (np.scrub && np.slider) pos = np_scrub_pos(pos, len);
     if (pos < 0) pos = 0;
@@ -2128,6 +2202,7 @@ static void np_start(void *win) {
     np.slider = widget_lookup(win, "slider_play", 1);
     np.bsz = NP_BAR; /* the asset's */
     if (np.slider) {
+        widget_on(np.slider, EVT_AFTER_PAINT, np_wave_paint, np.slider);
         widget_on(np.slider, EVT_POINTER_DOWN_BEFORE, np_on_scrub, (void *)0);
         widget_on(np.slider, EVT_POINTER_UP_BEFORE, np_on_scrub, (void *)0);
         widget_on(np.slider, EVT_POINTER_ABORT, np_on_scrub, (void *)0);

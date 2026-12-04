@@ -235,11 +235,12 @@ def settings_tests(ctx):
     expect(P.PAGES[P.KEYSPOWER_PAGE_INDEX] is K and P.PAGES[P.KEYLOCK_PAGE_INDEX] is L and P.PAGES[P.TAPWAKE_PAGE_INDEX] is T and P.PAGES[P.SHUTDOWN_PAGE_INDEX] is S
            and (K.key, K.title, L.key, L.title, T.key, T.title, S.key, S.title) == ('m1plus_keyspower', 'Buttons & Power', 'm1plus_keylock', 'Button Lock', 'm1plus_tapwake', 'Tap to Wake', 'm1plus_shutdown', 'Auto-Shutdown'), 'the four pages')
     expect([(r.label, r.action, r.arg) for r in K.rows] == [('Button Lock', P.ACT_KEYLOCK, P.KEYLOCK_PAGE_INDEX), ('Tap to Wake', P.ACT_TAPWAKE, P.TAPWAKE_PAGE_INDEX), ('Swap Prev / Next', P.ACT_SWAPKEYS, 0), ('Hold to Seek', P.ACT_SEEKKEYS, 0), ('Tap for Volume', P.ACT_VOLTAP, 0), ('Auto-Standby', P.ACT_STANDBY, 0),
-                                                           ('Auto-Shutdown', P.ACT_SHUTDOWN, P.SHUTDOWN_PAGE_INDEX), ('Car Mode', P.ACT_CARMODE, 0)] and [P.row_kind(r) for r in K.rows] == ['value', 'value', 'switch', 'switch', 'switch', 'switch', 'value', 'switch'], 'the page\'s rows and their kinds')
+                                                           ('Auto-Shutdown', P.ACT_SHUTDOWN, P.SHUTDOWN_PAGE_INDEX), ('Car Mode', P.ACT_CARMODE, 0), ('Pocket Favorite', P.ACT_POCKET_FAV, 0)] and [P.row_kind(r) for r in K.rows] == ['value', 'value', 'switch', 'switch', 'switch', 'switch', 'value', 'switch', 'switch'], 'the page\'s rows and their kinds')
     kl = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in K.layout]
     expect(kl == ['Button Lock', 'Only effective when the screen is off', 'Tap to Wake', P.GAP, 'Swap Prev / Next', 'Next moves to the upper button', P.GAP, 'Hold to Seek', 'Hold prev/next to seek anywhere, including screen off', P.GAP, 'Tap for Volume', 'Tapping the top of the screen opens the Volume page', P.GAP, 'Auto-Standby', 'Auto-Shutdown', 'Only one of Auto-Standby and Auto-Shutdown is on at a time', P.GAP,
-                 'Car Mode', 'Resumes the last track at start. Auto-Standby, Auto-Shutdown and USB connections are ignored.'],
-           f'seven cards: Button Lock with its note; Tap to Wake; Swap Prev / Next with its note; Hold to Seek with its note; Tap for Volume with its note; Auto-Standby + Auto-Shutdown with its note; Car Mode with its note ({kl})')
+                 'Car Mode', 'Resumes the last track at start. Auto-Standby, Auto-Shutdown and USB connections are ignored.', P.GAP,
+                 'Pocket Favorite', 'Hold Play to favorite a song with the screen off.'],
+           f'eight cards with their own switches and notes ({kl})')
     expect([(r.label, r.action, r.arg) for r in L.rows] == [('Off', P.ACT_KEYLOCKSET, 0), ('Lock Volume Only', P.ACT_KEYLOCKSET, 1), ('Lock Buttons Only', P.ACT_KEYLOCKSET, 2), ('Lock Volume & Buttons', P.ACT_KEYLOCKSET, 3)]
            and all(P.row_kind(r) == 'check' for r in L.rows) and [x.text for x in L.layout if isinstance(x, P.Note)] == ['Only effective when the screen is off'] and P.KEYLOCK_VALUES == ('Off', 'Volume', 'Buttons', 'Both'),
            'the Button Lock picker: Off and stock\'s three modes in stock\'s numbers, the note repeated')
@@ -364,9 +365,9 @@ def settings_tests(ctx):
     tt = awtk_ui.parse(open(os.path.join(raw, 'm1plus_tapwake.bin'), 'rb').read())
     st = awtk_ui.parse(open(os.path.join(raw, 'm1plus_shutdown.bin'), 'rb').read())
     se = awtk_ui.parse(open(os.path.join(raw, 'm1plus_settings.bin'), 'rb').read())
-    expect([kt.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(8)] == ['pod_ci_lock_keyhole', 'pod_ci_pointer', 'pod_ci_skip_forward', 'pod_ci_move_horizontal', 'pod_ci_volume_2', 'pod_ci_moon', 'pod_ci_power', 'pod_ci_car'] and kt.find('label_title').get('tr_text') == 'Buttons & Power'
-           and se.find(f'pod_row{ki}').find('pod_icon').get('image') == 'pod_ci_power', 'the page asset: the eight glyphs and the title; the Settings row\'s glyph')
-    expect([kt.find(f'pod_label{i}').get('tr_text') for i in range(8)] == ['Button Lock', 'Tap to Wake', 'Swap Prev / Next', 'Hold to Seek', 'Tap for Volume', 'Auto-Standby', 'Auto-Shutdown', 'Car Mode'], 'the row labels are our short keys')
+    expect([kt.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(9)] == ['pod_ci_lock_keyhole', 'pod_ci_pointer', 'pod_ci_skip_forward', 'pod_ci_move_horizontal', 'pod_ci_volume_2', 'pod_ci_moon', 'pod_ci_power', 'pod_ci_car', 'pod_ci_star'] and kt.find('label_title').get('tr_text') == 'Buttons & Power'
+           and se.find(f'pod_row{ki}').find('pod_icon').get('image') == 'pod_ci_power', 'the page asset: the nine glyphs and the title; the Settings row\'s glyph')
+    expect([kt.find(f'pod_label{i}').get('tr_text') for i in range(9)] == ['Button Lock', 'Tap to Wake', 'Swap Prev / Next', 'Hold to Seek', 'Tap for Volume', 'Auto-Standby', 'Auto-Shutdown', 'Car Mode', 'Pocket Favorite'], 'the row labels are our short keys')
     # Car Mode: the switch follows the byte and a tap is stock's click (the byte, the save, the start flag cleared)
     for car, img in ((0, 'sset_off'), (1, 'sset_on')):
         m = page(P.KEYSPOWER_PAGE_INDEX, 8, PK, tap=0)
@@ -897,6 +898,30 @@ def hold_seek_tests(ctx):
 
     expect(('Hold to Seek', P.ACT_SEEKKEYS) in [(r.label, r.action) for r in P.KEYSPOWER_PAGE.rows] and P.ACT_SEEKKEYS in P.SWITCH_ACTIONS and 'buttons-seek' in P.SETTING_FILES,
            'Buttons & Power has Hold to Seek, saved in buttons-seek and listed on Settings Files')
+
+    pocket_file = '/mnt/data/m1plus/buttons-pocket-favorite'
+    play = O['KEY_PLAY_PAUSE']
+    expect(w(stock_demo, 0x7602e4) == w(built, 0x7602e4) == play, 'Pocket Favorite uses the stock physical Play key mapping')
+    m, _ = setup(lit=0)
+    m.play([m.record()], 0)
+    expect(m.call(PSYMS['kp_pocket_on']) == 0 and m.call(PSYMS['kp_pocket_toggle']) == 1 and m.fs[pocket_file] == b'1\n',
+           'Pocket Favorite is opt-in and the toggle persists it')
+    expect(fire(m, DN, play) == RET_OK and fire(m, UP, play) == RET_OK and not m.fav_rows, 'a short press leaves stock Play/Pause in charge')
+    expect(fire(m, DN, play) == RET_OK and fire(m, LP, play) == RET_STOP and fire(m, UP, play) == RET_STOP and len(m.fav_rows) == 1,
+           'holding Play in the dark favorites a local song and prevents the release from pausing it')
+    expect(fire(m, DN, play) == RET_OK and fire(m, LP, play) == RET_STOP and fire(m, UP, play) == RET_STOP and len(m.fav_rows) == 1,
+           'another hold leaves an existing favorite intact')
+    for why, path, kwargs in (
+        ('locked', '/mnt/mmc/a.flac', {'lit': 0, 'lock': 1, 'lock_mode': 2}),
+        ('lit', '/mnt/mmc/a.flac', {'lit': 1}),
+        ('paused', '/mnt/mmc/a.flac', {'lit': 0, 'status': 3}),
+        ('stream', 'http://server.example/a.flac', {'lit': 0}),
+        ('audiobook', '/mnt/mmc/Audiobooks/Book/a.mp3', {'lit': 0}),
+    ):
+        m, _ = setup(fs={pocket_file: b'1\n'}, **kwargs)
+        m.play([m.record(path=path)], 0)
+        expect(fire(m, DN, play) == RET_OK and fire(m, LP, play) == RET_OK and fire(m, UP, play) == RET_OK and not m.fav_rows,
+               f'Pocket Favorite never writes a favorite when {why}')
 
 
 SECTIONS = [lock_tests, tap_tests, power_tests, settings_tests, car_tests, swap_tests, double_tap_tests, hold_seek_tests]

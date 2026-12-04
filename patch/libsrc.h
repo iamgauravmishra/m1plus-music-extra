@@ -27,7 +27,8 @@ enum {
     LS_SEARCH_ARTISTS,
     LS_SEARCH_ALBUMS,
     LS_SEARCH_SONGS,
-    LS_FOLDERS
+    LS_FOLDERS,
+    LS_LOCAL_FILTER /* saved views and credits, with a scope row containing the filter */
 }; /* the list a page asks for */
 enum {
     LS_PLAY_KEEP,

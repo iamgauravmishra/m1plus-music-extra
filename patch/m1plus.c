@@ -127,6 +127,7 @@ static const char HOME_NAMES[18][3] = {"0", "1",  "2",  "3",  "4",  "5",  "6",  
 #include "albums.h"
 #include "artists.h"
 #include "entries.h"
+#include "libraryviews.h"
 #include "coverflow.h"
 #include "lyrics.h"
 #include "peqlib.h"
@@ -458,6 +459,8 @@ static int on_row(void *ctx, void *e) {
         playlists_open();
     else if (row->action == ACT_SONGS)
         songs_open();
+    else if (row->action == ACT_SAVED_VIEWS)
+        libraryviews_open();
     else if (row->action == ACT_FOLDERS)
         folders_open(row->arg);
     else if (row->action == ACT_IPOD)
@@ -510,6 +513,8 @@ static int on_row(void *ctx, void *e) {
         unsupported_delete_ask(); /* Settings Files: a confirm, then every retired file is deleted */
     else if (row->action == ACT_RESETALL)
         reset_all_ask(); /* Developer > Tools: a confirm, then every settings file is deleted */
+    else if (row->action == ACT_SETTINGS_BACKUP)
+        settings_backup_ask(row->arg);
     else if (row->action == ACT_REGEN)
         dailymix_regen(); /* patch/dailymix.c: no page, a toast when asked; the card is made again when the Home menu is back in front */
     else if (row->action == ACT_STOCK) {
@@ -635,6 +640,7 @@ static const struct pod_switch {
     {ACT_RGBVU, tl_vu_enabled, rgb_vu_toggle},
     {ACT_SWAPKEYS, kp_swap, kp_swap_toggle},
     {ACT_SEEKKEYS, kp_seek_on, kp_seek_toggle},
+    {ACT_POCKET_FAV, kp_pocket_on, kp_pocket_toggle},
     {ACT_VOLTAP, vol_tap_on, vol_tap_toggle},
     {ACT_PDLABELS, pd_labels_setting, pd_labels_toggle},
     {ACT_STANDBY, kp_standby, kp_standby_toggle},

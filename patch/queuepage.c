@@ -53,14 +53,36 @@
 #include "upnext.h"
 #include "qhist.h"
 #include "nextalbum.h"
+#include "radio.h"
+#include "scrobble.h"
 
 #define ROW LIST_ROW_H
 #define QP_AHEAD 2 /* rows kept beyond the view in the scroll direction */
 #define QP_MORE_MS 16
+#define QP_UNDO_MS 8000u
+#define QP_PREVIEW_MS 8000u
+#define QP_PREVIEW_TICK_MS 125u
+#define QP_PREVIEW_WAIT_MS 3000u
+
+enum { PREVIEW_OFF, PREVIEW_PICK, PREVIEW_PLAY, PREVIEW_OPEN, PREVIEW_SEEK };
+
+typedef struct {
+    void *queue;
+    unsigned generation, timer, start, audible;
+    unsigned clip_path, prior_path;
+    int clip, prior, position, state, paused, back, output, lineout;
+} qp_preview_t;
 
 static struct {
     void *win, *view, *sv, *status;
     void *back, *btn_shuffle, *btn_repeat, *btn_clear;
+    void *btn_extra;
+    int extra_mode, clear_mode;
+    const char *head_text;
+    pod_queue_edit_t undo;
+    struct na_src *undo_source;
+    unsigned undo_at;
+    qp_preview_t preview;
     void *st_title, *st_sub; /* hidden labels whose styles are the rows' title and artist */
     void *htitle, *hartist, *empty,
         *head; /* the header's labels, and the line shown when nothing follows; the "Queue" line */
@@ -112,6 +134,8 @@ static struct {
 static int qp_on_stale(const void *unused);
 static int qp_on_load(const void *unused);
 static int qp_stream(void);
+static void qp_controls(void);
+static void qp_load(int keep);
 
 static int qp_off(void) { return grid_sv_off(qp.sv); }
 
@@ -527,19 +551,16 @@ static void qp_pills(void) {
     widget_invalidate_force(qp.btn_repeat, (void *)0);
 }
 
-static void qp_load(int keep);
 static void qp_hclear_end(void);
 
 /* Clear: shown only while songs follow, not in folder playback (play type 1: stock rebuilds the queue from the folder at its end, so a cleared Up Next came back on Next; upnext_add
  * refuses it too) and the engine can run (libcstl as pinned, no DLNA service). Read again on the page's tick, so it hides when the DLNA service starts or the play type changes under the
  * page. The rows' "..." follow it; a change moves the text end, so the texts are made again (a cut is made in the tile's own text) and an open sheet closes. */
 static void qp_clear_sync(void) {
-    int on = qp.n != 0 && !qp_stream() && mclGetPlayType() != 1 && pod_clear_ready(), edit = on && rowmenu_on(&qp.rm),
-        was = qp.edit_on;
-    if (on != qp.clear_on) {
-        qp.clear_on = on;
-        m1_show(qp.btn_clear, on);
-    }
+    int on = qp.n != 0 && !qp_stream() && mclGetPlayType() != 1 && pod_clear_ready(),
+        edit = on && !qp.preview.state && rowmenu_on(&qp.rm), was = qp.edit_on;
+    qp.clear_on = on;
+    qp_controls();
     if (edit == qp.edit_on) return;
     qp.edit_on = edit;
     if (was < 0) return; /* qp_load asks: it makes the tiles itself (a second placeholder here would leak the first) */
@@ -563,7 +584,7 @@ static void qp_mode_changed(void) {
 static int qp_on_shuffle(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (!qp.view) return RET_OK;
+    if (!qp.view || qp.preview.state) return RET_OK;
     pod_set_shuffle(!pod_shuffle_on());
     qp_mode_changed();
     return RET_OK;
@@ -573,10 +594,254 @@ static int qp_on_repeat(void *ctx, void *e) {
     int mode;
     (void)ctx;
     (void)e;
-    if (!qp.view) return RET_OK;
+    if (!qp.view || qp.preview.state) return RET_OK;
     mode = mclGetPlayMode();
     pod_set_repeat(mode == MODE_REPEAT_ALL ? MODE_REPEAT_ONE : mode == MODE_REPEAT_ONE ? MODE_ORDER : MODE_REPEAT_ALL);
     qp_mode_changed();
+    return RET_OK;
+}
+
+static void qp_forget_undo(void) {
+    pod_queue_forget(&qp.undo);
+    na_finish_queue_source(qp.undo_source, 0);
+    qp.undo_source = (struct na_src *)0;
+}
+
+static void qp_record_undo(int clear_source) {
+    if (clear_source) {
+        if (qp.undo.queue)
+            qp.undo_source = na_take_queue_source();
+        else
+            na_drop_source();
+    }
+    qp.undo_at = time_now_ms();
+}
+
+static int qp_local(void *record) {
+    static const char prefix[] = "/mnt/mmc/";
+    const char *path;
+    unsigned i = 0;
+    if (!record) return 0;
+    path = cc_str(record, REC_PATH);
+    while (prefix[i] && path[i] == prefix[i]) ++i;
+    return !prefix[i] && path[i] && !pc_spoken_path(path);
+}
+
+static int qp_preview_ready(void) {
+    int status = mclGetPlayStatus();
+    return qp.n && !qp_stream() && mclGetPlayType() != 1 && *(volatile int *)DMR_SERVERFLAG != 1 && !rd_running() &&
+           (status == MB_PLAYING || status == NP_PAUSED) && qp_local(cc_playing()) &&
+           (!*(volatile unsigned char *)G_AB_REPEAT || !*(volatile unsigned *)(G_AB_REPEAT + 12));
+}
+
+enum { EXTRA_HIDDEN, EXTRA_UNDO, EXTRA_AUDITION, EXTRA_FULL };
+enum { CLEAR_HIDDEN, CLEAR_QUEUE, CLEAR_CANCEL, CLEAR_END };
+
+static void qp_controls(void) {
+    int extra = EXTRA_HIDDEN, clear = qp.clear_on == 1 ? CLEAR_QUEUE : CLEAR_HIDDEN;
+    const char *head = "Queue";
+    if (qp.undo.queue && ((unsigned)time_now_ms() - qp.undo_at >= QP_UNDO_MS || !pod_queue_can_undo(&qp.undo)))
+        qp_forget_undo();
+    switch (qp.preview.state) {
+    case PREVIEW_PICK:
+        head = "Preview a track";
+        clear = CLEAR_CANCEL;
+        break;
+    case PREVIEW_PLAY:
+        head = "Preview";
+        extra = EXTRA_FULL;
+        clear = CLEAR_END;
+        break;
+    case PREVIEW_OPEN:
+    case PREVIEW_SEEK:
+        head = "Resuming";
+        clear = CLEAR_HIDDEN;
+        break;
+    default:
+        if (qp.undo.queue)
+            extra = EXTRA_UNDO;
+        else if (qp.btn_extra && qp_preview_ready())
+            extra = EXTRA_AUDITION;
+        break;
+    }
+    if (qp.btn_extra && qp.extra_mode != extra) {
+        qp.extra_mode = extra;
+        if (extra)
+            widget_set_tr_text(qp.btn_extra, extra == EXTRA_UNDO   ? "Undo"
+                                             : extra == EXTRA_FULL ? "Play Full"
+                                                                   : "Audition");
+        m1_show(qp.btn_extra, extra != EXTRA_HIDDEN);
+    }
+    if (qp.clear_mode != clear) {
+        qp.clear_mode = clear;
+        widget_set_tr_text(qp.btn_clear, clear == CLEAR_CANCEL ? "Cancel"
+                                         : clear == CLEAR_END  ? "End Preview"
+                                                               : "Clear");
+        m1_show(qp.btn_clear, clear != CLEAR_HIDDEN);
+    }
+    if (qp.head_text != head) {
+        qp.head_text = head;
+        widget_set_tr_text(qp.head, head);
+    }
+}
+
+static void qp_preview_finish(int position) {
+    qp.preview.state = PREVIEW_OFF;
+    scrobble_preview_end(position);
+    if (qp.g.tiles) qp_load(0);
+}
+
+/* Validate the queue and playing row every time a transport command is sent. If the user or
+ * another source has taken over, the preview loses ownership and issues no further commands. */
+static int qp_preview_same(int index, unsigned path) {
+    void *current;
+    return qp.preview.queue == *(void **)PLAY_QUEUE && qp.preview.generation == pod_queue_generation() &&
+           mclGetPlayPos() == index && (current = cc_playing()) && (unsigned)I(current, REC_PATH) == path &&
+           *(volatile int *)DMR_SERVERFLAG != 1 && !qp_stream() && !rd_running() &&
+           qp.preview.output == *(volatile int *)G_HEADSET_OUTPUT &&
+           qp.preview.lineout == *(volatile unsigned char *)LINEOUT_FLAG;
+}
+
+static void qp_preview_restore(void) {
+    void *record;
+    if (!qp_preview_same(qp.preview.clip, qp.preview.clip_path)) {
+        qp_preview_finish(-1);
+        return;
+    }
+    record = deque_at(qp.preview.queue, (unsigned)qp.preview.prior);
+    if (!record || (unsigned)I(record, REC_PATH) != qp.preview.prior_path || access(cc_str(record, REC_PATH), F_OK)) {
+        stop_player();
+        qp_preview_finish(-1);
+        return;
+    }
+    qp.preview.state = PREVIEW_OPEN;
+    start_playqueue(qp.preview.prior);
+    qp.preview.start = time_now_ms();
+    *(unsigned char *)FORCE_REFRESH = 1;
+    qp_load(0);
+}
+
+static int qp_preview_tick(const void *unused) {
+    unsigned now = time_now_ms();
+    int pos = 0, len = 0, status, ready;
+    (void)unused;
+    switch (qp.preview.state) {
+    case PREVIEW_PLAY:
+        if (!qp_preview_same(qp.preview.clip, qp.preview.clip_path)) {
+            qp_preview_finish(-1);
+            break;
+        }
+        status = mclGetPlayStatus();
+        ready = now - qp.preview.start >= 2 * QP_PREVIEW_TICK_MS && status == MB_PLAYING && mclGetHciplayerStatus() &&
+                get_playtimeandlength(&pos, &len) == 1 && len > 0 && pos >= 0;
+        if (ready && !qp.preview.audible) qp.preview.audible = now ? now : 1;
+        if (!m1_screen_lit() || status == NP_PAUSED ||
+            (!qp.preview.audible && now - qp.preview.start >= QP_PREVIEW_WAIT_MS) ||
+            (qp.preview.audible && (now - qp.preview.audible >= QP_PREVIEW_MS || !ready || len - pos <= 2)))
+            qp_preview_restore();
+        break;
+    case PREVIEW_OPEN:
+    case PREVIEW_SEEK:
+        if (!qp_preview_same(qp.preview.prior, qp.preview.prior_path)) {
+            qp_preview_finish(-1);
+            break;
+        }
+        if (now - qp.preview.start >= QP_PREVIEW_WAIT_MS) {
+            if (qp.preview.paused && mclGetPlayStatus() == MB_PLAYING) mclSetPause();
+            qp_preview_finish(-1);
+            pod_toast(TR("Previous position unavailable"));
+            break;
+        }
+        if (qp.preview.state == PREVIEW_OPEN && now - qp.preview.start >= 2 * QP_PREVIEW_TICK_MS &&
+            mclGetPlayStatus() == MB_PLAYING && mclGetHciplayerStatus() && get_playtimeandlength(&pos, &len) == 1 &&
+            len > 0) {
+            int target = qp.preview.position < len ? qp.preview.position : len - 1;
+            int cue = I(cc_playing(), REC_CUE_START);
+            if (cue < 0 || cue > 0x7fffffff - target || mclSetSeek(cue + target) < 0) {
+                if (qp.preview.paused) mclSetPause();
+                qp_preview_finish(-1);
+                pod_toast(TR("Previous position unavailable"));
+                break;
+            }
+            if (qp.preview.paused) mclSetPause();
+            qp.preview.position = target;
+            qp.preview.state = PREVIEW_SEEK;
+            qp.preview.start = now;
+        } else if (qp.preview.state == PREVIEW_SEEK && get_playtimeandlength(&pos, &len) == 1 &&
+                   m1_abs(pos - qp.preview.position) <= 1) {
+            qp_preview_finish(pos);
+        }
+        break;
+    }
+    if (qp.preview.state >= PREVIEW_PLAY) return RET_REPEAT;
+    qp.preview.timer = 0;
+    if (qp.preview.back) {
+        qp.preview.back = 0;
+        navigator_back();
+    }
+    return RET_OK;
+}
+
+static void qp_preview_start(int index) {
+    int pos = 0, len = 0;
+    void *prior, *clip;
+    if (!qp_valid() || !qp_preview_ready() || index <= qp.row || (unsigned)index >= qp.count) return;
+    prior = cc_playing();
+    clip = deque_at(qp.list, (unsigned)index);
+    if (!qp_local(clip)) {
+        pod_toast(TR("Preview is available for SD card music"));
+        return;
+    }
+    if (access(cc_str(prior, REC_PATH), F_OK) || access(cc_str(clip, REC_PATH), F_OK) ||
+        get_playtimeandlength(&pos, &len) != 1 || pos < 0 || pos >= len) {
+        pod_toast(TR("Cannot start preview"));
+        return;
+    }
+    qp.preview.timer = timer_add(qp_preview_tick, (void *)0, QP_PREVIEW_TICK_MS);
+    if (!qp.preview.timer) return;
+    qp.preview.queue = qp.list;
+    qp.preview.generation = pod_queue_generation();
+    qp.preview.prior = qp.row;
+    qp.preview.clip = index;
+    qp.preview.prior_path = (unsigned)I(prior, REC_PATH);
+    qp.preview.clip_path = (unsigned)I(clip, REC_PATH);
+    qp.preview.position = pos;
+    qp.preview.paused = mclGetPlayStatus() == NP_PAUSED;
+    qp.preview.output = *(volatile int *)G_HEADSET_OUTPUT;
+    qp.preview.lineout = *(volatile unsigned char *)LINEOUT_FLAG;
+    qp.preview.audible = 0;
+    qp.preview.state = PREVIEW_PLAY;
+    qp.preview.start = time_now_ms();
+    scrobble_preview_begin();
+    start_playqueue(index);
+    *(unsigned char *)FORCE_REFRESH = 1;
+    qp_load(0);
+}
+
+static int qp_on_extra(void *ctx, void *e) {
+    int restored, clip;
+    (void)ctx;
+    (void)e;
+    if (!qp.view || !qp_valid()) return RET_OK;
+    if (qp.preview.state == PREVIEW_PLAY) {
+        clip = qp.preview.clip;
+        if (qp_preview_same(clip, qp.preview.clip_path)) {
+            m1_timer_stop(&qp.preview.timer);
+            qp_preview_finish(-1);
+            start_playqueue(clip);
+            *(unsigned char *)FORCE_REFRESH = 1;
+            qp_load(0);
+        }
+    } else if (qp.extra_mode == EXTRA_UNDO) {
+        restored = (unsigned)time_now_ms() - qp.undo_at < QP_UNDO_MS && pod_queue_undo(&qp.undo);
+        na_finish_queue_source(qp.undo_source, restored);
+        qp.undo_source = (struct na_src *)0;
+        qp_forget_undo();
+        qp_load(1);
+    } else if (!qp.preview.state && qp_preview_ready()) {
+        qp.preview.state = PREVIEW_PICK;
+        qp_clear_sync();
+    }
     return RET_OK;
 }
 
@@ -585,9 +850,17 @@ static int qp_on_clear(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (!qp.view || !qp_valid()) return RET_OK;
+    if (qp.preview.state) {
+        if (qp.preview.state == PREVIEW_PLAY)
+            qp_preview_restore();
+        else if (qp.preview.state == PREVIEW_PICK)
+            qp_preview_finish(-1);
+        return RET_OK;
+    }
     qp_clear_sync(); /* (the button's own condition, read now: the play type may have changed since the tick) */
     if (qp.clear_on != 1) return RET_OK;
-    if (pod_clear_upnext() == 1) na_drop_source(); /* the queue now ends at the playing song: no next album */
+    qp_forget_undo();
+    if ((qp.btn_extra ? pod_queue_clear_undoable(&qp.undo) : pod_clear_upnext()) == 1) qp_record_undo(1);
     qp_load(0);
     return RET_OK;
 }
@@ -708,6 +981,7 @@ static void qp_place(void) {
     qp_put(qp.btn_repeat, QP_PILL_Y);
     qp_put(qp.head, QP_HEAD_Y);
     qp_put(qp.btn_clear, QP_CLEAR_Y);
+    if (qp.btn_extra) qp_put(qp.btn_extra, QP_CLEAR_Y);
     qp_put(qp.empty, QP_TOP + QP_EMPTY_Y);
 }
 
@@ -855,6 +1129,10 @@ static void qp_play_at(int at) {
         qp_load(1);
         return;
     }
+    if (qp.preview.state) {
+        if (qp.preview.state == PREVIEW_PICK && at >= 0) qp_preview_start(qp_idx(at));
+        return;
+    }
     if (qp.hs && at < 0) {
         qp_play_hist(qp_hent(at));
         return;
@@ -877,7 +1155,7 @@ static int qp_item_of(void *e) {
 /* The point is on History's Clear (the Queue line's Clear button's 100 x 40 px, centred on the heading). */
 static int qp_in_hclear(void *e) {
     int pt[2];
-    if (!qp.hs) return 0;
+    if (!qp.hs || qp.preview.state) return 0;
     grid_ev_local(qp.view, e, pt);
     return pt[0] >= QP_CLEAR_X && pt[0] < QP_CLEAR_X + QP_CLEAR_W && pt[1] >= QP_HCLEAR_Y &&
            pt[1] < QP_HCLEAR_Y + QP_CLEAR_H;
@@ -911,17 +1189,25 @@ static int qp_in_zone(void *e) {
  * (the queue changed underneath) only reads the queue again. */
 static void qp_on_menu(int row, int act) {
     int at = qp.base + row, r;
+    unsigned to;
     if (!qp.view || !qp_valid() || mclGetPlayPos() + 1 != qp.base || row < 0 || row >= (int)qp.n ||
         (unsigned)I(deque_at(qp.list, (unsigned)at), REC_PATH) != qp.mid) {
         qp_load(1);
         return;
     }
-    r = act == RMQ_NEXT    ? pod_queue_move((unsigned)at, (unsigned)qp.base)
-        : act == RMQ_AFTER ? pod_queue_move((unsigned)at, qp.count - 1)
-                           : pod_queue_remove((unsigned)at);
+    to = act == RMQ_NEXT ? (unsigned)qp.base : qp.count - 1;
+    if (act == RMQ_REMOVE || (unsigned)at != to) {
+        qp_forget_undo();
+        if (qp.btn_extra)
+            r = act == RMQ_REMOVE ? pod_queue_remove_undoable((unsigned)at, &qp.undo)
+                                  : pod_queue_move_undoable((unsigned)at, to, &qp.undo);
+        else
+            r = act == RMQ_REMOVE ? pod_queue_remove((unsigned)at) : pod_queue_move((unsigned)at, to);
+        if (r == POD_EDIT_OK) qp_record_undo(act == RMQ_REMOVE && qp.n == 1);
+    } else {
+        r = POD_EDIT_OK;
+    }
     if (r == POD_EDIT_DLNA) pod_toast(TR("Not available while DLNA is on"));
-    if (act == RMQ_REMOVE && r == POD_EDIT_OK && qp.n == 1)
-        na_drop_source(); /* the last Up Next row went: the page shows what Clear leaves */
     qp_load(1);
 }
 
@@ -1005,7 +1291,12 @@ static int qp_on_abort(void *ctx, void *e) {
 static int qp_on_back(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    navigator_back();
+    if (qp.preview.state >= PREVIEW_PLAY) {
+        qp.preview.back = 1;
+        if (qp.preview.state == PREVIEW_PLAY) qp_preview_restore();
+    } else {
+        navigator_back();
+    }
     return RET_OK;
 }
 
@@ -1026,6 +1317,9 @@ static int qp_on_fg(void *ctx, void *e) {
 static int qp_on_bg(void *ctx, void *e) {
     qp.fg = 0;
     rowmenu_close(&qp.rm);
+    if (qp.preview.state == PREVIEW_PLAY) qp_preview_restore();
+    if (qp.preview.state == PREVIEW_PICK) qp_preview_finish(-1);
+    qp_forget_undo();
     return qp_on_abort(ctx, e);
 }
 
@@ -1035,6 +1329,9 @@ static int qp_on_destroy(void *ctx, void *e) {
     m1_timer_stop(&qp.more_timer);
     m1_timer_stop(&qp.stale_timer);
     m1_timer_stop(&qp.tick_timer);
+    m1_timer_stop(&qp.preview.timer);
+    scrobble_preview_end(-1);
+    qp_forget_undo();
     grid_free(&qp.g);
     grid_free(&qp.hg);
     cc_cmap_free(qp.map);
@@ -1067,6 +1364,7 @@ int queue_open(void) {
     qp.btn_shuffle = m1_bind(qp.win, "btn_shuffle", qp_on_shuffle, (void *)0);
     qp.btn_repeat = m1_bind(qp.win, "btn_repeat", qp_on_repeat, (void *)0);
     qp.btn_clear = m1_bind(qp.win, "btn_qclear", qp_on_clear, (void *)0);
+    qp.btn_extra = m1_bind(qp.win, "btn_qextra", qp_on_extra, (void *)0);
     qp.view = widget_lookup(qp.win, "view_queue", 1);
     qp.sv = widget_lookup(qp.win, "queue_scrollview", 1);
     qp.status = widget_lookup(qp.win, "label_status", 1);
@@ -1082,6 +1380,7 @@ int queue_open(void) {
         return -2;
     }
     rowmenu_bind_queue(&qp.rm, qp.win); /* optional: no widgets means no "..." */
+    qp.clear_mode = -1;
     qp.fg = 1;
     fs_dirty(); /* (Now Playing's own star changes the favourites without calling us) */
     widget_on(qp.win, EVT_WINDOW_TO_FG, qp_on_fg, (void *)0);

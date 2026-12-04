@@ -1608,16 +1608,19 @@ def build_queue_page(page):
     for prop, v in (('text_color', INK_RGB), ('font_size', str(QP_HEAD_PX)), ('text_align_h', 'left'), ('text_align_v', 'middle')): styled(head, ('normal',), prop, v)
     empty = hidden(Widget('label', o['SG_HDR_X'], o['QP_TOP'] + o['QP_EMPTY_Y'], 310 - o['SG_HDR_X'], o['QP_EMPTY_H'], [('name', 'qp_empty'), pod_i18n.text_prop('No upcoming songs')]))   # shown by the payload when nothing follows
     for prop, v in (('text_color', QP_EMPTY_RGB), ('font_size', str(QP_EMPTY_PX)), ('text_align_h', 'left'), ('text_align_v', 'middle')): styled(empty, ('normal',), prop, v)
-    clear = hidden(Widget('button', o['QP_CLEAR_X'], o['QP_CLEAR_Y'], o['QP_CLEAR_W'], o['QP_CLEAR_H'], [('name', 'btn_qclear'), ('enable', 'true'), pod_i18n.text_prop('Clear')]))   # shown by the payload while songs follow
-    for st in STATES:   # a flat text button, right aligned to x 310
-        styled(clear, (st,), 'bg_color', '#00000000')
-        styled(clear, (st,), 'text_color', QP_CLEAR_DOWN_RGB if st == 'pressed' else QP_CLEAR_RGB)
-        styled(clear, (st,), 'font_size', str(QP_CLEAR_PX))
-        styled(clear, (st,), 'border_width', '0')
-        styled(clear, (st,), 'border_color', '#00000000')
-        styled(clear, (st,), 'text_align_h', 'right')
-        styled(clear, (st,), 'margin_right', '0')
-    kids += [head, empty, clear]
+    kids += [head, empty]
+    for name, x, w, text in (('btn_qextra', o['QP_EXTRA_X'], o['QP_CLEAR_X'] - o['QP_EXTRA_X'], 'Audition'),
+                             ('btn_qclear', o['QP_CLEAR_X'], o['QP_CLEAR_W'], 'Clear')):
+        action = hidden(Widget('button', x, o['QP_CLEAR_Y'], w, o['QP_CLEAR_H'], [('name', name), ('enable', 'true'), pod_i18n.text_prop(text)]))
+        for st in STATES:
+            styled(action, (st,), 'bg_color', '#00000000')
+            styled(action, (st,), 'text_color', QP_CLEAR_DOWN_RGB if st == 'pressed' else QP_CLEAR_RGB)
+            styled(action, (st,), 'font_size', str(QP_CLEAR_PX))
+            styled(action, (st,), 'border_width', '0')
+            styled(action, (st,), 'border_color', '#00000000')
+            styled(action, (st,), 'text_align_h', 'right')
+            styled(action, (st,), 'margin_right', '0')
+        kids.append(action)
     view.children = kids
     sv.children.append(view)
     root.children.append(lv)

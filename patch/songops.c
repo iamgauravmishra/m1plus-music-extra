@@ -366,11 +366,14 @@ void *so_row_deque(void *rec) {
 }
 
 #define SO_KEY_SEED 2166136261u
+void so_song_key_parts(const char *path, int start, int end, unsigned h[2]) {
+    unsigned cue = (unsigned)start * 0x9e3779b1u ^ (unsigned)end;
+    h[0] = m1_fnv(SO_KEY_SEED ^ cue, path);
+    h[1] = m1_fnv(h[0] ^ 0x9e3779b9u ^ cue, path);
+}
+
 void so_song_key(void *rec, unsigned h[2]) {
-    const char *p = cc_str(rec, REC_PATH);
-    unsigned cue = (unsigned)I(rec, REC_CUE_START) * 0x9e3779b1u ^ (unsigned)I(rec, REC_CUE_END);
-    h[0] = m1_fnv(SO_KEY_SEED ^ cue, p);
-    h[1] = m1_fnv(h[0] ^ 0x9e3779b9u ^ cue, p);
+    so_song_key_parts(cc_str(rec, REC_PATH), I(rec, REC_CUE_START), I(rec, REC_CUE_END), h);
 }
 
 /* Now Playing on the queue at idx with class cls: navigator_to_with_context("playing_page", {queue, idx, cls, PLAY_MODE}); start_player copies the queue. */

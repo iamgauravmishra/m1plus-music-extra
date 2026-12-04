@@ -168,6 +168,12 @@ KEYSPOWER_PAGE_INDEX)`, glyph `power`). Seven cards:
 | 6 | Auto-Shutdown | value row opening picker `m1plus_shutdown` | `ACT_SHUTDOWN` |
 | | "Only one of Auto-Standby and Auto-Shutdown is on at a time" | note, two lines | |
 | 7 | Car Mode | switch | `ACT_CARMODE` |
+| 8 | Pocket Favorite | switch, off by default | `ACT_POCKET_FAV` |
+
+With Pocket Favorite enabled, holding the physical Play button while the display is off adds the
+playing local music track to Favorites. Button Lock still applies. A short press still plays or
+pauses. A successful hold consumes its release and uses the same local database operation as the
+on-screen star. Podcasts, audiobooks and network playback use their existing controls.
 
 The pickers are check rows: Button Lock (Off, Lock Volume Only, Lock Buttons Only, Lock Volume &
 Buttons; `ACT_KEYLOCKSET`, arg 0 = Off, else stock's mode), Tap to Wake (Off, Single Tap, Double Tap;

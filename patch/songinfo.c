@@ -17,6 +17,7 @@
 #include "durations.h"
 #include "grid.h"
 #include "i18n.h"
+#include "libraryviews.h"
 #include "pcdetail.h"
 #include "songinfo.h"
 #include "sbsrc.h"
@@ -41,8 +42,10 @@
 #define GI_LINES 120 /* wrapped lines kept */
 #define GI_WRAP 40 /* lines one text may take */
 #define GI_HEAD_BYTES 2048 /* the file's first bytes read, and the bytes after an ID3v2 tag */
+#define GI_ACTIONS (CREDIT_LINK_MAX + 2)
 
 enum { K_HEAD, K_SUB, K_KEY, K_VAL };
+enum { GI_CREDIT, GI_MIX };
 
 typedef struct {
     int off; /* the line's first char in gi.lw */
@@ -57,6 +60,10 @@ typedef struct {
     int flac;
 } gi_head_t;
 
+typedef struct {
+    int y, end, kind, id;
+} gi_action_t;
+
 static struct {
     void *win, *sv, *view, *fade, *st[4]; /* st: the four text styles (title, artist and album, label, value) */
     unsigned *lw; /* the texts, wide, one NUL after each */
@@ -64,6 +71,12 @@ static struct {
     pd_t *d; /* only its advances' cache */
     grid_t g; /* the cover: one tile */
     int nln, nw, h, fade_on;
+    char local[GI_SRC];
+    credit_link_t credit[CREDIT_LINK_MAX];
+    unsigned credits, actions;
+    gi_action_t action[GI_ACTIONS];
+    int cue_start, cue_end, text_y, text_lines, text_width, down;
+    m1_tap_t tap;
 } gi __attribute__((section(".scratch")));
 
 #define GI_I(w, off) (*(int *)((char *)(w) + (off)))
@@ -313,6 +326,45 @@ static int gi_pair(const char *key, const char *val, int y) {
     return y + GI_PAIR_GAP;
 }
 
+static int gi_action(const char *key, const char *label, int kind, int id, int y) {
+    char text[160];
+    int top = y, bottom;
+    if (gi.actions == GI_ACTIONS) return y;
+    snprintf(text, sizeof text, "%s  ›", label);
+    if (key && *key) y = gi_put(key, K_KEY, y);
+    bottom = gi_put(text, K_VAL, y);
+    if (bottom == y) return y;
+    gi.action[gi.actions++] = (gi_action_t){top, bottom + GI_PAIR_GAP, kind, id};
+    return bottom + GI_PAIR_GAP;
+}
+
+static void gi_actions(void) {
+    unsigned i;
+    int y = gi.text_y, max_y, mix;
+    gi.nln = gi.text_lines;
+    gi.nw = gi.text_width;
+    gi.actions = 0;
+    gi.down = 0;
+    for (i = 0; i < gi.credits; ++i) {
+        const credit_link_t *link = gi.credit + i;
+        y = gi_action(credits_role(link->role), link->name, GI_CREDIT, (int)i, y);
+    }
+    if (gi.local[0]) {
+        mix = dailymix_skip_state(gi.local, gi.cue_start, gi.cue_end);
+        if (mix == 0) {
+            y = gi_action(TR("Daily Mix"), TR("Skip for 30 Days"), GI_MIX, 1, y);
+            y = gi_action((const char *)0, TR("Hide from Daily Mix"), GI_MIX, 2, y);
+        } else if (mix > 0)
+            y = gi_action(TR("Daily Mix"), TR("Allow in Daily Mix"), GI_MIX, 0, y);
+    }
+    gi.h = (y > GI_TOP + GI_COVER ? y - GI_PAIR_GAP : y) + GI_BOTTOM;
+    if (gi.h < GI_VIEW_H) gi.h = GI_VIEW_H;
+    widget_resize(gi.view, 320, gi.h);
+    widget_set_prop_int(gi.sv, "virtual_h", gi.h);
+    max_y = gi.h - GI_VIEW_H;
+    if (GI_I(gi.sv, SC_YOFF) > max_y) widget_set_prop_int(gi.sv, "yoffset", max_y);
+}
+
 typedef struct {
     char title[200], artist[200], album[200], path[GI_SRC];
     int cue_start, cue_end;
@@ -400,10 +452,56 @@ static void gi_build(const gi_rec_t *r) {
     y = gi_pair(TR("Duration"), dur, y);
     y = gi_pair(TR("Size"), size, y);
     y = gi_pair(TR("Path"), r->path, y);
-    gi.h = (y > GI_TOP + GI_COVER ? y - GI_PAIR_GAP : y) + GI_BOTTOM;
-    if (gi.h < GI_VIEW_H) gi.h = GI_VIEW_H;
-    widget_resize(gi.view, 320, gi.h);
-    widget_set_prop_int(gi.sv, "virtual_h", gi.h);
+    gi.text_y = y;
+    gi.text_lines = gi.nln;
+    gi.text_width = gi.nw;
+    if (!r->remote) {
+        snprintf(gi.local, sizeof gi.local, "%s", r->path);
+        gi.cue_start = r->cue_start;
+        gi.cue_end = r->cue_end;
+        gi.credits = credits_read(gi.local, gi.credit);
+    }
+    gi_actions();
+}
+
+static int gi_hit(void *e) {
+    int pt[2];
+    unsigned i;
+    if (!e || !gi.view || !gi.actions || !m1_is_top(gi.win)) return 0;
+    grid_ev_local(gi.view, e, pt);
+    if (pt[0] < GI_X || pt[0] >= GI_X + GI_W) return 0;
+    for (i = 0; i < gi.actions; ++i)
+        if (pt[1] >= gi.action[i].y && pt[1] < gi.action[i].end) return (int)i + 1;
+    return 0;
+}
+
+static int gi_on_down(void *ctx, void *e) {
+    if (ctx != gi.win) return RET_OK;
+    gi.down = gi_hit(e);
+    if (gi.down) m1_tap_at(&gi.tap, e);
+    return RET_OK;
+}
+
+static int gi_on_abort(void *ctx, void *e) {
+    (void)e;
+    if (ctx == gi.win) gi.down = 0;
+    return RET_OK;
+}
+
+static int gi_on_up(void *ctx, void *e) {
+    int down = gi.down;
+    gi_action_t action;
+    if (ctx != gi.win) return RET_OK;
+    gi.down = 0;
+    if (!down || gi_hit(e) != down || !m1_tap_near(&gi.tap, e)) return RET_OK;
+    action = gi.action[down - 1];
+    if (action.kind == GI_CREDIT) {
+        if (credits_open(gi.credit + action.id) < 0) pod_toast(TR("Could not open song list"));
+    } else if (dailymix_skip_ask(gi.local, gi.cue_start, gi.cue_end, action.id) && gi.win == ctx) {
+        gi_actions();
+        widget_invalidate_force(gi.win, (void *)0);
+    }
+    return RET_OK;
 }
 
 /* ---- paint */
@@ -528,6 +626,11 @@ int songinfo_open(void *rec) {
     gi_build(r);
     free(r);
     widget_on(gi.view, EVT_AFTER_PAINT, gi_on_paint, (void *)0);
+    if (gi.actions) {
+        widget_on(gi.view, EVT_POINTER_DOWN, gi_on_down, gi.win);
+        widget_on(gi.view, EVT_POINTER_UP, gi_on_up, gi.win);
+        widget_on(gi.view, EVT_POINTER_ABORT, gi_on_abort, gi.win);
+    }
     widget_invalidate_force(gi.win, (void *)0);
     return 0;
 }

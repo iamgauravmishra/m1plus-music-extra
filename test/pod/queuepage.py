@@ -36,7 +36,8 @@ class QM(SG.SongsMachine):
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        for n in ('mclGetPlayType', 'start_playqueue', 'mclSetGaplessMode', 'widget_measure_text'): self.handlers[pod.FUNCTIONS[n][2]] = n
+        for n in ('mclGetPlayType', 'start_playqueue', 'mclSetGaplessMode', 'widget_measure_text', 'mclGetHciplayerStatus', 'mclSetSeek', 'mclSetPause'):
+            self.handlers[pod.FUNCTIONS[n][2]] = n
         self.install_libcstl()
         self.sbtrack, self.sbcover = {}, {}   # server track REC_ID -> track id (sba_rec_track); REC_ID -> [sba_rec_cover's answer, the file's path] (patch/sbapi.c, tested in sbapi.py)
         for n in ('sba_rec_track', 'sba_rec_cover'): self.handlers[PSYMS[n]] = n
@@ -72,12 +73,18 @@ class QM(SG.SongsMachine):
             self.calls.append(('mclSetGaplessMode', a0)); self.u.mem_write(pod.DATA['MCL_GAPLESS'][0], bytes((a0 & 255,)))
             if a0 == 0 and self.word(pod.DATA['MCL_PRELOAD'][0]) == 1: self.setword(pod.DATA['MCL_PRELOAD'][0], -1); self.calls.append(('closegapless',))
             ret = 0
-        elif name == 'start_playqueue': self.calls.append(('start_playqueue', a0)); self.play_pos = a0; ret = 0
+        elif name == 'start_playqueue':
+            self.calls.append(('start_playqueue', a0)); self.play_pos = a0; ret = 1
+            if 'btn_qextra' in self.widgets:
+                self.play_status = 2
+        elif name == 'mclGetHciplayerStatus': ret = self.play_status == 2
+        elif name == 'mclSetSeek': self.calls.append(('mclSetSeek', a0)); ret = 1
+        elif name == 'mclSetPause': self.calls.append(('mclSetPause',)); self.play_status = 3; ret = 0
         else: return super()._hook(u, address, size, _)
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 
 
-def queue_machine(n=6, pos=1, titles=None, cover=True, cues=(), tracks=None, library=None, paths=None, menu=False):
+def queue_machine(n=6, pos=1, titles=None, cover=True, cues=(), tracks=None, library=None, paths=None, menu=False, extra=False):
     """The page's widgets as widget structs (window > list_view > scroll_view > view_queue, for demo's own widget_to_local) and the player on an n track queue at pos. Track i is
     Artist {i // 3} / Album {i // 3}; a cover file for the first two albums (cover: True, 'marker' for the empty "no art" file, False for none). tracks: [(artist, album)] instead.
     library: [(artist, album, has_cover)], the library's album records (what getAllAlbum's query returns) and their cache files, instead of the first two albums' files.
@@ -85,7 +92,8 @@ def queue_machine(n=6, pos=1, titles=None, cover=True, cues=(), tracks=None, lib
     paths: the tracks' file paths instead of /mnt/mmc/m/{i}.flac (a podcast episode is a file in a show folder under the Podcasts folder)."""
     m = QM()
     m.load_image = 0
-    for w in WIDGETS + (MENU_WIDGETS if menu else ()): Machine.widget(m, w)
+    for w in WIDGETS + (MENU_WIDGETS if menu else ()) + (('btn_qextra',) if extra else ()):
+        Machine.widget(m, w)
     m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
     m.images = {'p_default': (24, 24, bytes((0x40, 0x40, 0x40, 255)) * (24 * 24))}
     if menu: m.images['rm_dots'] = (RM.DOTS, RM.DOTS, RM.dots_pixels())
@@ -1903,4 +1911,100 @@ def history_tests(ctx):
     expect(len(held) == 3 and all(a in freed for a in held), f'every read of the log is one block, given back when the page reads again and when it closes ({len(held)} loads, freed: {[a in freed for a in held]})')
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, folder_tests, history_tests, fav_star_tests]   # tools/check.py runs each as its own task
+def undo_tests(ctx):
+    expect = ctx.expect
+
+    def paths(m):
+        return [m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.deques[m.word(PLAY_QUEUE)]]
+
+    m = opened(n=6, pos=2, extra=True)
+    m.deep_enqueue = True  # stock copies records, so the snapshot survives the clearing destructor
+    with_source(m)
+    na = sibling('nextalbum')
+    before = paths(m)
+    click(m, 'btn_qclear')
+    expect(text_of(m, 'btn_qextra') == 'Undo' and shown(m, 'btn_qextra') and paths(m) == before[:3],
+           'Clear removes only Up Next and offers Undo')
+    expect(not na.state(m)['active'], 'Clear temporarily removes the continuation source')
+    click(m, 'btn_qextra')
+    expect(paths(m) == before and m.play_pos == 2 and na.state(m)['active'],
+           'Undo restores the same queue order, playing position and continuation source')
+    destroy(m)
+
+    for action in (0, 1, 2):
+        m = opened(n=6, pos=1, menu=True, extra=True)
+        m.deep_enqueue = True
+        click(m, 'btn_shuffle'); before = paths(m)
+        tap(m, 290, row_y(1) + 10)
+        click(m, f'rm_item{action}')
+        expect(paths(m) != before and text_of(m, 'btn_qextra') == 'Undo', f'queue action {action} is undoable')
+        click(m, 'btn_qextra')
+        expect(paths(m) == before, f'queue action {action} is reversed in the shuffled order')
+        click(m, 'btn_shuffle')
+        expect(paths(m) == [f'/mnt/mmc/m/{i}.flac' for i in range(6)],
+               f'Shuffle off still restores the exact before-shuffle order after undoing action {action}')
+        destroy(m)
+
+    m = opened(n=6, pos=2, extra=True)
+    click(m, 'btn_qclear'); m.clock += 8000
+    click(m, 'btn_qextra')
+    expect(len(paths(m)) == 3 and not shown(m, 'btn_qextra'), 'an expired Undo leaves the queue unchanged')
+    destroy(m)
+
+    m = opened(n=6, pos=2, extra=True)
+    click(m, 'btn_qclear'); m.play_pos = 1; tick(m)
+    expect(text_of(m, 'btn_qextra') != 'Undo' or not shown(m, 'btn_qextra'),
+           'playback moving to another track invalidates the undo')
+    destroy(m)
+
+
+def audition_tests(ctx):
+    expect = ctx.expect
+
+    def ready(**kwargs):
+        m = queue_machine(n=5, pos=1, extra=True, **kwargs)
+        m.top_main, m.play_status, m.clock, m.pt = m.window, 3, 1000, (40, 200, 1)
+        open_queue(m)
+        return m
+
+    def begin(m):
+        click(m, 'btn_qextra')
+        tap(m, 150, row_y(0) + 20)
+
+    def preview_tick(m, elapsed):
+        m.clock += elapsed
+        return m.call(PSYMS['qp_preview_tick'], count=9000000)
+
+    m = ready(cues=(1,))
+    before = list(m.deques[m.word(PLAY_QUEUE)])
+    expect(text_of(m, 'btn_qextra') == 'Audition', 'a pausable local queue offers audition')
+    begin(m)
+    expect(m.play_pos == 2 and text_of(m, 'btn_qextra') == 'Play Full', 'audition starts the chosen upcoming track')
+    expect(m.call(PSYMS['scrobble_preview_active']) == 1, 'the excerpt has no listening history')
+    m.pt = (0, 200, 1)
+    preview_tick(m, 250); preview_tick(m, 8000)
+    expect(m.play_pos == 1 and list(m.deques[m.word(PLAY_QUEUE)]) == before,
+           'the end of the preview returns to the original track with the same queue')
+    preview_tick(m, 250)
+    expect(('mclSetSeek', 1040) in m.calls and m.play_status == 3, 'restoration seeks to the old CUE position and pauses')
+    m.pt = (40, 200, 1); preview_tick(m, 125)
+    expect(m.call(PSYMS['scrobble_preview_active']) == 0, 'the restoration ends the preview history guard')
+    destroy(m)
+
+    m = ready(); begin(m); m.calls.clear(); click(m, 'btn_qextra')
+    expect(m.play_pos == 2 and ('start_playqueue', 2) in m.calls and not m.call(PSYMS['scrobble_preview_active']),
+           'Play Full restarts the chosen track and ends the preview guard')
+    destroy(m)
+
+    m = ready(); begin(m); m.play_pos = 3; m.calls.clear(); preview_tick(m, 125)
+    expect(m.play_pos == 3 and not [c for c in m.calls if c[0] in ('mclSetSeek', 'start_playqueue', 'mclSetPause')],
+           'an outside track change ends the audition without overriding the new playback')
+    destroy(m)
+
+    m = ready(paths=('/mnt/mmc/a.flac', '/mnt/mmc/b.flac', 'http://server/music', '/mnt/mmc/c.flac', '/mnt/mmc/d.flac'))
+    m.calls.clear(); begin(m)
+    expect(m.play_pos == 1 and not [c for c in m.calls if c[0] == 'start_playqueue'], 'Audition refuses a stream row')
+    destroy(m)
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, folder_tests, history_tests, fav_star_tests, undo_tests, audition_tests]   # tools/check.py runs each as its own task

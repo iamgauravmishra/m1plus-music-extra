@@ -164,6 +164,19 @@ void na_drop_source(void) {
     if (!na.armed) release_active();
 }
 
+struct na_src *na_take_queue_source(void) {
+    struct na_src *saved = na.armed ? (struct na_src *)0 : na.active;
+    if (saved) na.active = (struct na_src *)0;
+    return saved;
+}
+
+void na_finish_queue_source(struct na_src *saved, int restore) {
+    if (saved && restore && enabled() && !na.armed && !na.active)
+        na.active = saved;
+    else
+        release(saved);
+}
+
 int na_next_key(unsigned cur_key, unsigned *out) {
     struct na_src *s = na.active;
     unsigned i;
