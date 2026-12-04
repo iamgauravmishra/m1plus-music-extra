@@ -224,12 +224,15 @@ static int cr_load(unsigned role, const char *name, cr_paths_t *p) {
     header = lv_split(&next, '\n');
     field = lv_split(&header, '\t');
     if (!lv_number(field, &actual) || actual != role || strcmp(header, name)) return 0;
-    p->path = calloc(CR_PATHS_MAX, sizeof *p->path);
+    unsigned count = 0;
+    for (const char *ch = next; *ch; ++ch)
+        if (*ch == '\n' && ++count > CR_PATHS_MAX) return 0;
+    if (!count) return 0;
+    p->path = calloc(count, sizeof *p->path);
     if (!p->path) return 0;
     while (*next) {
         char *line = lv_split(&next, '\n');
-        if (p->n == CR_PATHS_MAX || !lv_text_ok(line, CR_PATH_MAX) || !*line || (prev && strcmp(prev, line) >= 0))
-            return 0;
+        if (p->n == count || !lv_text_ok(line, CR_PATH_MAX) || !*line || (prev && strcmp(prev, line) >= 0)) return 0;
         p->path[p->n++] = prev = line;
     }
     return p->n != 0;

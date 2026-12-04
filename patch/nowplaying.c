@@ -186,7 +186,7 @@ static struct {
     int pst, pleft; /* the status when the button was tapped, checks left */
     void *slider; /* slider_play, the progress bar (np_on_scrub) */
     void *wave_track;
-    unsigned wave_key;
+    char wave_path[768];
     int wave_len, wave_ready;
     unsigned char wave[NP_WAVE_BINS];
     int scrub; /* 1 while a finger is on it: the bar goes to NP_BAR_SCRUB px thick, 0 to NP_BAR */
@@ -676,17 +676,16 @@ static int np_scrub_pos(int pos, int len) {
 static void np_wave_update(int len) {
     void *track = len > 0 && np.slider ? cc_playing() : (void *)0;
     const char *path = track ? cc_str(track, REC_PATH) : "";
-    unsigned key = 0;
-    if (track && !strncasecmp(path, "/mnt/mmc/", 9) && !pc_spoken_path(path) && !I(track, REC_CUE_START) &&
-        !I(track, REC_CUE_END))
-        key = m1_fnv(FNV_SEED, path) | 1u;
-    if (key == np.wave_key && (!key || (track == np.wave_track && len == np.wave_len))) return;
+    if (!track || strncasecmp(path, "/mnt/mmc/", 9) || I(track, REC_CUE_START) || I(track, REC_CUE_END)) path = "";
+    if (track == np.wave_track && len == np.wave_len && !strcmp(path, np.wave_path)) return;
     int visible = np.wave_ready;
-    np.wave_key = key;
     np.wave_track = track;
     np.wave_len = len;
     np.wave_ready = 0;
-    if (key) {
+    unsigned path_len = strlen(path);
+    np.wave_path[0] = 0;
+    if (path_len < sizeof np.wave_path) memcpy(np.wave_path, path, path_len + 1);
+    if (np.wave_path[0] && !pc_spoken_path(path)) {
         const char *base = strrchr(path, '/') + 1;
         static const char subdir[] = ".m1wave/";
         char file[768];
@@ -2009,6 +2008,7 @@ static void np_dark_set(int dark, int force_lit) {
     }
     if (!np.dark) return;
     np.dark = 0;
+    np.wave_len = -1; /* refresh the preview after wake */
     vis = np.fg || m1_is_top(np.win);
     if (vis) show_player_face(np.win, 0);
     player_timer_start(np.win);
@@ -2154,6 +2154,7 @@ static int np_on_foreground(void *ctx, void *e) {
     np.relay = NP_RELAY; /* the info page is laid out again (a language or font change meanwhile) */
     np_info_scroll(0); /* and starts at the top */
     np_notes_scroll(0);
+    np.wave_len = -1; /* the card or its previews may have changed while covered */
     ly_refresh(); /* a lyrics text size changed in Settings is laid out now */
     int pos = np_pos_setting();
     if (pos != np.idxon) np.idxon = pos, np.idxt[0] = 0, np.idxh = 0; /* so is Center Info */

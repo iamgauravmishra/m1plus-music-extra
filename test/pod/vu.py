@@ -1078,7 +1078,7 @@ def touch_tests(ctx):
     expect(not q.cmds and len(q.bitmaps) == 6, 'the landscape face control does not trigger playback')
     expect(q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#1A1A1C', 'the original face restores its dark text')
     q.gesture((200, 200), (200, 200)); q.mock_ms += 150; q.gesture((200, 200), (200, 200))
-    expect(not q.cmds and len(q.bitmaps) == 6, 'the landscape rotation control returns to portrait without changing playback')
+    expect(not q.cmds and len(q.bitmaps) == 5, 'returning to portrait frees the landscape bitmap without changing playback')
     q.calls = []; fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
     expect(len(q.bitmaps) == 0 and q.vufile is None, 'closing after face and rotation changes frees every bitmap and removes the mark')
     q = opened(status=3); q.images['vu_base_blue'] = (10, 10, bytes(400)); q.cmds = []
@@ -1101,8 +1101,10 @@ def touch_tests(ctx):
     q.mock_ms += 100; q.ptr('up', 150, 120)
     expect(cancelled and len(q.bitmaps) == 6 and not q.cmds, 'a second press before the deadline rotates even when released after it')
     q = opened(status=3); q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    ev = q.paint_event()
+    q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
     q.pt = (5, 243); q.tick(100)
-    expect((0, 0, 320, 480) in q.rects, 'a time change explicitly refreshes the landscape view while paused')
+    expect(q.rects == [(18, 16, 22, 145)], f'a paused time change invalidates only the rotated time label ({q.rects})')
     # the idle-opened page: a tap on the page closes it
     def auto():
         q = machine(status=3); assert q.open_idle() == 0

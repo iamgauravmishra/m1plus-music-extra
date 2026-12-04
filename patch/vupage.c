@@ -97,6 +97,7 @@ static struct {
     int playing, pos, len;
     char fmt[8];
     int vol, hh, mm;
+    long clock_second;
     int playkey; /* the play key shows 0 play, 1 pause; -1 not drawn */
     int pressed; /* the key drawn pressed, K_NONE */
     unsigned t_last;
@@ -260,7 +261,6 @@ static void vp_step(vp_meter *m, int ms) {
  * Composing: what changed is drawn again into the frame and its rectangle marked to invalidate
  */
 static void vp_dirty(int x0, int y0, int x1, int y1) {
-    if (vu.land) x0 = 0, y0 = 0, x1 = VN_W, y1 = VN_H;
     if (vu.dx1 <= vu.dx0)
         vu.dx0 = x0, vu.dy0 = y0, vu.dx1 = x1, vu.dy1 = y1;
     else {
@@ -269,6 +269,35 @@ static void vp_dirty(int x0, int y0, int x1, int y1) {
         if (x1 > vu.dx1) vu.dx1 = x1;
         if (y1 > vu.dy1) vu.dy1 = y1;
     }
+}
+
+/* The landscape bitmap is stored rotated in the physical portrait framebuffer. */
+static void vp_land_dirty(int x, int y, int w, int h) {
+    int left = VN_W - y - h;
+    vp_dirty(left, x, left + h, x + w);
+}
+
+enum { VP_TEXT_STATUS = 1, VP_TEXT_TITLE = 2, VP_TEXT_ARTIST = 4, VP_TEXT_TIMES = 8, VP_TEXT_ALL = 15 };
+
+static void vp_land_mark_text(int bits) {
+    vu.land_text_dirty |= bits;
+    if (bits & VP_TEXT_STATUS) vp_land_dirty(34, 0, 280, 24);
+    if (bits & VP_TEXT_TITLE) vp_land_dirty(16, 190, 448, 28);
+    if (bits & VP_TEXT_ARTIST) vp_land_dirty(16, 218, 448, 22);
+    if (bits & VP_TEXT_TIMES) vp_land_dirty(16, 280, 145, 22);
+}
+
+static void vp_land_meter_bounds(int meter, const int *dirty, int *r) {
+    int sy = meter ? 188 : 26;
+    /* Include both bilinear neighbours and round the destination outward. */
+    r[0] = (dirty[0] - 12 - 2) * 226 / 296 - 1;
+    r[1] = (dirty[1] - sy - 2) * 118 / 154 - 1;
+    r[2] = (dirty[2] - 12 + 2) * 226 / 296 + 2;
+    r[3] = (dirty[3] - sy + 2) * 118 / 154 + 2;
+    if (r[0] < 0) r[0] = 0;
+    if (r[1] < 0) r[1] = 0;
+    if (r[2] > 226) r[2] = 226;
+    if (r[3] > 118) r[3] = 118;
 }
 
 static void vp_flush(void) {
@@ -405,10 +434,15 @@ static void vp_union(int *d, const int *r) {
 
 /* Meter m, if its needle moved visibly (VP_SEE; one that has come to rest is drawn where it stopped), its lamp changed or force (the first look): the rectangle (the needle's old and new, the lamp's, with force the hood's) restored from vu_base,
  * then, as tools/vu_art.py compose, the lit lamp, the needle and the hood over what they touch; invalidated. The layers are locked. */
+static int vp_needle_moved(const vp_meter *vm) {
+    return !vm->drawn || __builtin_fabs(vm->x - vm->ad) >= VP_SEE || (!vm->v && vm->x != vm->ad);
+}
+
+static int vp_meter_changed(const vp_meter *vm) { return vp_needle_moved(vm) || vm->lvl != vm->lvl_drawn; }
+
 static void vp_meter_draw(int m, int force) {
     vp_meter *vm = &vu.m[m];
-    int moved = force || !vm->drawn || __builtin_fabs(vm->x - vm->ad) >= VP_SEE || (!vm->v && vm->x != vm->ad),
-        lamp = force || vm->lvl != vm->lvl_drawn;
+    int moved = force || vp_needle_moved(vm), lamp = force || vm->lvl != vm->lvl_drawn;
     int d[4] = {0, 0, 0, 0}, nr[4], lr[4], hr[4], c[4], y;
     double a = moved ? vm->x : vm->ad;
     if (!moved && !lamp) return;
@@ -430,9 +464,14 @@ static void vp_meter_draw(int m, int force) {
     vp_over(vl.hood, hr[0], hr[1], VU_HOOD_W, VU_HOOD_H, d, 255);
     vm->ad = a, vm->drawn = 1, vm->lvl_drawn = vm->lvl;
     memcpy(vm->r, nr, 16);
-    if (vu.land) vp_union(vu.land_meter_dirty[m], d);
-    vp_dirty(d[0], d[1], d[2], d[3]);
-    vp_flush();
+    if (vu.land) {
+        int r[4];
+        vp_union(vu.land_meter_dirty[m], d);
+        vp_land_meter_bounds(m, d, r);
+        if (r[2] > r[0] && r[3] > r[1]) vp_land_dirty((m ? 244 : 10) + r[0], 42 + r[1], r[2] - r[0], r[3] - r[1]);
+    } else
+        vp_dirty(d[0], d[1], d[2], d[3]);
+    if (!vu.land) vp_flush(); /* landscape queues one full-view repaint after both meters */
 }
 
 /* A key's cell of the band: the play key in its look (the glyph, pressed), previous and next pressed from vu_keys, at rest from the base (the Vinyl page's vn_key). */
@@ -455,8 +494,11 @@ static void vp_key(int k) {
         for (y = VN_BAND_Y0; y < VN_BAND_Y1; ++y)
             for (x = x0; x < x1; ++x)
                 f[y * VN_W + x] = cell < 0 ? base[y * VN_W + x] : keys[(y - VN_BAND_Y0) * VN_KEYS_W + cell + x - x0];
-        if (vu.land) vu.land_key_dirty = 1;
-        vp_dirty(x0, VN_BAND_Y0, x1, VN_BAND_Y1);
+        if (vu.land) {
+            vu.land_key_dirty = 1;
+            vp_land_dirty(167, 254, 146, 56);
+        } else
+            vp_dirty(x0, VN_BAND_Y0, x1, VN_BAND_Y1);
     }
     if (f) bitmap_unlock_buffer(vu.frame);
     if (base) bitmap_unlock_buffer(vu.base);
@@ -483,16 +525,7 @@ static void vp_land_copy(unsigned *out, const unsigned *in, int x, int y, int w,
     int x0 = 0, y0 = 0, x1 = w, y1 = h;
     if (w <= 0 || w > 226) return;
     if (dirty) {
-        /* Bilinear interpolation reads a neighbour: include two source pixels
-         * on each side and conservatively round the destination outward. */
-        x0 = (dirty[0] - sx - 2) * w / sw - 1;
-        y0 = (dirty[1] - sy - 2) * h / sh - 1;
-        x1 = (dirty[2] - sx + 2) * w / sw + 2;
-        y1 = (dirty[3] - sy + 2) * h / sh + 2;
-        if (x0 < 0) x0 = 0;
-        if (y0 < 0) y0 = 0;
-        if (x1 > w) x1 = w;
-        if (y1 > h) y1 = h;
+        x0 = dirty[0], y0 = dirty[1], x1 = dirty[2], y1 = dirty[3];
         if (x1 <= x0 || y1 <= y0) return;
     }
     for (i = x0; i < x1; ++i) {
@@ -566,7 +599,7 @@ static void vp_land_paint(void *canvas) {
             vp_land_clean(out, in, 0, 0, 480, 320);
             vp_land_copy(out, in, 0, 0, 32, 24, 0, 0, 32, 24, (const int *)0);
             vu.land_ready = 1;
-            vu.land_text_dirty = 1;
+            vu.land_text_dirty = VP_TEXT_ALL;
             vu.land_key_dirty = 1;
             vu.land_meter_dirty[0][0] = 12, vu.land_meter_dirty[0][1] = 26;
             vu.land_meter_dirty[0][2] = 308, vu.land_meter_dirty[0][3] = 180;
@@ -574,11 +607,15 @@ static void vp_land_paint(void *canvas) {
             vu.land_meter_dirty[1][2] = 308, vu.land_meter_dirty[1][3] = 342;
         }
         if (vu.land_meter_dirty[0][2] > vu.land_meter_dirty[0][0]) {
-            vp_land_copy(out, in, 10, 42, 226, 118, 12, 26, 296, 154, vu.land_meter_dirty[0]);
+            int r[4];
+            vp_land_meter_bounds(0, vu.land_meter_dirty[0], r);
+            vp_land_copy(out, in, 10, 42, 226, 118, 12, 26, 296, 154, r);
             memset(vu.land_meter_dirty[0], 0, sizeof vu.land_meter_dirty[0]);
         }
         if (vu.land_meter_dirty[1][2] > vu.land_meter_dirty[1][0]) {
-            vp_land_copy(out, in, 244, 42, 226, 118, 12, 188, 296, 154, vu.land_meter_dirty[1]);
+            int r[4];
+            vp_land_meter_bounds(1, vu.land_meter_dirty[1], r);
+            vp_land_copy(out, in, 244, 42, 226, 118, 12, 188, 296, 154, r);
             memset(vu.land_meter_dirty[1], 0, sizeof vu.land_meter_dirty[1]);
         }
         if (vu.land_key_dirty) {
@@ -589,13 +626,22 @@ static void vp_land_paint(void *canvas) {
             widget_prepare_text_style(vu.title, canvas);
             font = *(void **)((char *)canvas + CANVAS_FONT);
             if (font) {
-                vp_land_clean(out, in, 34, 0, 280, 24);
-                vp_land_clean(out, in, 16, 190, 448, 50);
-                vp_land_clean(out, in, 16, 280, 145, 22);
-                vp_land_text(out, font, vu.status, 34, 5, 280, 10);
-                vp_land_text(out, font, vu.title, 16, 190, 448, 22);
-                vp_land_text(out, font, vu.artist, 16, 218, 448, 14);
-                vp_land_text(out, font, vu.times, 16, 280, 145, 12);
+                if (vu.land_text_dirty & VP_TEXT_STATUS) {
+                    vp_land_clean(out, in, 34, 0, 280, 24);
+                    vp_land_text(out, font, vu.status, 34, 5, 280, 10);
+                }
+                if (vu.land_text_dirty & VP_TEXT_TITLE) {
+                    vp_land_clean(out, in, 16, 190, 448, 28);
+                    vp_land_text(out, font, vu.title, 16, 190, 448, 22);
+                }
+                if (vu.land_text_dirty & VP_TEXT_ARTIST) {
+                    vp_land_clean(out, in, 16, 218, 448, 22);
+                    vp_land_text(out, font, vu.artist, 16, 218, 448, 14);
+                }
+                if (vu.land_text_dirty & VP_TEXT_TIMES) {
+                    vp_land_clean(out, in, 16, 280, 145, 22);
+                    vp_land_text(out, font, vu.times, 16, 280, 145, 12);
+                }
                 vu.land_text_dirty = 0;
             }
         }
@@ -690,8 +736,13 @@ static void vp_update(int force) {
     double full;
     unsigned key = t ? vp_track_key(t) : 0, now = time_now_ms(), dt = now - vu.t_last;
     long secs = time((long *)0);
-    const int *tm = secs > 1577836800L ? localtime(&secs) : (const int *)0;
-    int hh = tm ? tm[2] : 0, mm = tm ? tm[1] : 0;
+    int hh = vu.hh, mm = vu.mm;
+    if (force || secs != vu.clock_second) {
+        const int *tm = secs > 1577836800L ? localtime(&secs) : (const int *)0;
+        vu.clock_second = secs;
+        hh = tm ? tm[2] : 0;
+        mm = tm ? tm[1] : 0;
+    }
     char line[96];
     if (force) vu.key = ~0u;
     if (!vu.t_last || dt > VN_DT_MAX)
@@ -710,7 +761,7 @@ static void vp_update(int force) {
         widget_set_text_utf8(vu.title, line);
         vp_copy(line, sizeof line, t ? cc_str(t, REC_ARTIST) : "");
         widget_set_text_utf8(vu.artist, line);
-        text_changed = 1;
+        text_changed |= VP_TEXT_TITLE | VP_TEXT_ARTIST;
         vp_format(vu.fmt, t ? cc_str(t, REC_PATH) : "");
         vu.pos = -1, status = 1;
     }
@@ -718,14 +769,14 @@ static void vp_update(int force) {
         vu.pos = pos, vu.len = len;
         snprintf(line, sizeof line, "%d:%02d  -%d:%02d", pos / 60, pos % 60, (len - pos) / 60, (len - pos) % 60);
         widget_set_text_utf8(vu.times, line);
-        text_changed = 1;
+        text_changed |= VP_TEXT_TIMES;
     }
     vol = vp_volume();
     if (status || vol != vu.vol || hh != vu.hh || mm != vu.mm) {
         vu.vol = vol, vu.hh = hh, vu.mm = mm;
         vp_status(line, sizeof line);
         widget_set_text_utf8(vu.status, line);
-        text_changed = 1;
+        text_changed |= VP_TEXT_STATUS;
     }
     vu.playing = playing;
     /* the levels: only a player that plays has any; a torn read (the player writing as it was read) keeps the last */
@@ -758,16 +809,19 @@ static void vp_update(int force) {
         vp_level(p0 > p1 ? p0 : p1, dt);
     }
     vp_lamp_show();
-    if (vp_lock()) {
-        vp_meter_draw(0, force);
-        vp_meter_draw(1, force);
+    if (force || vp_meter_changed(&vu.m[0]) || vp_meter_changed(&vu.m[1])) {
+        if (vp_lock()) {
+            vp_meter_draw(0, force);
+            vp_meter_draw(1, force);
+        }
+        vp_unlock();
     }
-    vp_unlock();
     if (force || playing != vu.playkey) {
         vu.playkey = playing;
         for (i = force ? K_PREV : K_PLAY; i <= (force ? K_NEXT : K_PLAY); ++i) vp_key(i);
     }
-    if (vu.land && text_changed) vu.land_text_dirty = 1, vp_dirty(0, 0, VN_W, VN_H);
+    if (vu.land && text_changed) vp_land_mark_text(text_changed);
+    if (vu.land && (force || !vu.land_ready)) vp_dirty(0, 0, VN_W, VN_H);
     vp_flush();
 }
 
@@ -957,9 +1011,15 @@ static void vp_toggle(int key) {
     if (key == K_ROTATE) {
         void *labels[4] = {vu.title, vu.artist, vu.times, vu.status};
         int i;
-        if (!vu.output) vu.output = bitmap_create_ex(VN_W, VN_H, VN_W * 4, BITMAP_RGBA8888);
-        if (!vu.output) return;
-        vu.land = !vu.land;
+        if (vu.land) {
+            vu.land = 0;
+            if (vu.output) bitmap_destroy(vu.output);
+            vu.output = (void *)0;
+        } else {
+            vu.output = bitmap_create_ex(VN_W, VN_H, VN_W * 4, BITMAP_RGBA8888);
+            if (!vu.output) return;
+            vu.land = 1;
+        }
         vu.land_ready = 0;
         for (i = 0; i < 4; ++i) widget_set_visible(labels[i], !vu.land, 0), widget_set_sensitive(labels[i], 0);
     } else {

@@ -102,7 +102,7 @@ is not full, dark otherwise. While a track plays the theme wins over stock's red
 | Theme | Colour | Movement |
 |---|---|---|
 | Reference | the rate's colour, palette 0 | none |
-| Gentle Breathe | the rate's colour, palette 1 | 4 s: brightness up and down between 15 % and full |
+| Gentle Breathe | the rate's colour, palette 1 | 4 s: eased brightness rise and fall between 15 % and full |
 | Heartbeat | the rate's colour, palette 2 | 1.6 s: a beat, a softer one (65 %), 0.9 s dark |
 | Lighthouse | the rate's colour, palette 0 | 6 s: a 2 s rise to 65 %, a 0.2 s flash to full, a 2.8 s fall, 1 s dark |
 | Candle | warm amber, the same for every file | brightness (55 .. 100 %) and warmth drift towards random targets |

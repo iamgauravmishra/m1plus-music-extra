@@ -370,10 +370,10 @@ static unsigned tl_frame(unsigned *scale) {
     unsigned t = tl.elapsed, phase;
     *scale = 100;
     switch (tl_setting() - 1) {
-    case TL_BREATHE: /* 4 s: up and down between 15 % and full */
+    case TL_BREATHE: /* 4 s: ease into and out of each end of the fade */
         phase = t % 4000u;
         if (phase > 2000u) phase = 4000u - phase;
-        *scale = 15u + phase * 85u / 2000u;
+        *scale = 15u + (tl_smooth(phase, 2000u) * 85u + 500u) / 1000u;
         break;
     case TL_HEARTBEAT: /* 1.6 s: a beat, a softer one, a rest */
         phase = t % 1600u;
@@ -668,8 +668,8 @@ int tl_play_status(void) {
     cue = (status == 2) | m1_screen_lit() << 1;
     if (tl.timer && tl.period == TL_IDLE_MS && (cue & ~tl.cue)) m1_timer_stop(&tl.timer);
     tl.cue = cue;
-    if ((tl_setting() || tl_custom() || tl.active) &&
-        !tl.timer) { /* (tl.active with the setting off: a release is still owed) */
+    if (!tl.timer &&
+        (tl_setting() || tl_custom() || tl.active)) { /* (tl.active with the setting off: a release is still owed) */
         tl.last = (unsigned)time_now_ms();
         tl.poll_at = tl.last - TL_POLL_MS; /* the first tick asks the player */
         tl.period = TL_POLL_MS;
