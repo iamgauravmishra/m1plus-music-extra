@@ -113,6 +113,7 @@ static struct {
     int dark_hold; /* the page was in front when the screen went dark */
     void *output; /* landscape presentation, allocated only on demand */
     int blue, land, land_ready, land_text_dirty, land_key_dirty, restoring;
+    int land_cached, land_retry;
     int land_meter_dirty[2][4]; /* source-frame rectangles, accumulated until painted */
     unsigned tap_timer, tap_at;
     int tap_x, tap_y, tap_second;
@@ -648,7 +649,10 @@ static void vp_land_paint(void *canvas) {
     }
     if (in) bitmap_unlock_buffer(vu.frame);
     if (out) bitmap_unlock_buffer(vu.output);
-    canvas_draw_image(canvas, out && in ? vu.output : vu.frame, rect, rect);
+    vu.land_retry = !out || !in;
+    if (!vu.land_retry) vu.land_cached = 1;
+    /* A clipped landscape paint must never draw pixels from the portrait buffer. */
+    if (vu.land_cached) canvas_draw_image(canvas, vu.output, rect, rect);
 }
 
 static int vp_on_paint(void *ctx, void *e) {
@@ -821,7 +825,7 @@ static void vp_update(int force) {
         for (i = force ? K_PREV : K_PLAY; i <= (force ? K_NEXT : K_PLAY); ++i) vp_key(i);
     }
     if (vu.land && text_changed) vp_land_mark_text(text_changed);
-    if (vu.land && (force || !vu.land_ready)) vp_dirty(0, 0, VN_W, VN_H);
+    if (vu.land && (force || !vu.land_ready || vu.land_retry)) vp_dirty(0, 0, VN_W, VN_H);
     vp_flush();
 }
 
@@ -1020,7 +1024,7 @@ static void vp_toggle(int key) {
             if (!vu.output) return;
             vu.land = 1;
         }
-        vu.land_ready = 0;
+        vu.land_ready = vu.land_cached = vu.land_retry = 0;
         for (i = 0; i < 4; ++i) widget_set_visible(labels[i], !vu.land, 0), widget_set_sensitive(labels[i], 0);
     } else {
         void *base = m1_asset_rgba(vu.win, vu.blue ? "vu_base" : "vu_base_blue", VN_W, VN_H, 0);

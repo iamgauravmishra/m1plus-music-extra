@@ -418,6 +418,7 @@ class VUM(Machine):
         self.mock_ms = 1000
         self.mono_us = 5000000000
         self.vufile, self.vh, self.feed, self.log = None, {}, None, []
+        self.fail_bitmap_lock = None
         self.mark_fail = False   # True: VU_FILE cannot be created (fopen "wb" answers NULL)
         self.pin = -14.0   # the reference every call of the page's look is made at (dBFS rms at 0 VU; None: the page's automatic level runs)
         self.view = self.widgets['vu_view']
@@ -453,7 +454,8 @@ class VUM(Machine):
         name = self.handlers.get(address, '')
         a0, a1, a2, a3 = (u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3))
         ret = None
-        if name == 'mclGetPlayStatus': ret = self.status
+        if name == self.fail_bitmap_lock: ret = 0
+        elif name == 'mclGetPlayStatus': ret = self.status
         elif name == 'reset_atmosphereled_rgb': self.calls.append(('reset_atmosphereled_rgb',)); ret = 0
         elif name == 'sba_rec_track': ret = self.cstr('')
         elif name == 'sba_rec_cover': ret = 0xffffffff
@@ -1105,6 +1107,18 @@ def touch_tests(ctx):
     q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
     q.pt = (5, 243); q.tick(100)
     expect(q.rects == [(18, 16, 22, 145)], f'a paused time change invalidates only the rotated time label ({q.rects})')
+    cached = q.blits[-1][0]
+    for lock in ('bitmap_lock_buffer_for_read', 'bitmap_lock_buffer_for_write'):
+        q.fail_bitmap_lock = lock
+        q.blits.clear()
+        q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+        expect(q.blits and q.blits[-1][0] == cached, f'a failed {lock} keeps the cached landscape frame')
+    q.fail_bitmap_lock = None
+    q.tick(100)
+    expect((0, 0, 320, 480) in q.rects, 'a failed landscape repaint is retried while paused')
+    q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
+    q.tick(100)
+    expect(not q.rects, 'a successful retry clears the invalidation while paused')
     # the idle-opened page: a tap on the page closes it
     def auto():
         q = machine(status=3); assert q.open_idle() == 0
