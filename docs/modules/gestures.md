@@ -68,7 +68,3 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
   plain tap on that button still clicks it.
 - The abort threshold is the stock 10 px. Scrolling on the first MOVE (the other half of the "not
   following" feeling) is a separate change.
-
-## Swipe up to Home
-
-The stock bottom-edge shortcut opens Home when a swipe starts within the bottom 16 screen pixels and ends at least 50 px above the start. Both the move gate and release gate use the same pinned threshold at 0x4cd898 and 0x4cd954 (HOME_SWIPE_PINS in tools/pod_pins.py). A press above that strip stays with its page, including scrollable lists. Cover Flow’s active scrubber clears the stored stock start position when it takes the gesture.

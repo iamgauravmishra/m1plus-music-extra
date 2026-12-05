@@ -168,7 +168,17 @@ hidden and takes no touch.
 - **Up** leaves the shelf on the album it shows and drops a move still waiting, then the gesture
   ends; an abort ends it the same way. A lifting finger's point slides a few px, and with many
   albums a few px are several of them, so the release's own x is not applied.
-- **Stock's bottom zone.** The Home shortcut is restricted to the bottom 16 screen pixels (y 464..479), so list scrolling and the Cover Flow scrubber around y 450 no longer fall into its gesture gate. The threshold is pinned at both `on_wm_before_tsmove_fun` (`0x4cd880`) and `on_wm_before_tsup_fun` (`0x4cd8fc`) in `HOME_SWIPE_PINS`; the 50 px upward travel remains unchanged. The scrubber still clears the stored start y when it captures a gesture, as an extra guard. The Home shortcut remains available from the narrow bottom edge, including the rotated equivalent in landscape.
+- **Stock's bottom zone.** The screen's bottom 30 px are stock's swipe-up-to-Home zone, and the
+  scrubber's lower half is in it: the window starts under the 30 px status bar, so view y 36 is
+  screen y 450, two px under the ticks. Stock's handlers on the window manager run before any
+  child: `on_wm_before_tsdown_fun` (`0x4cd8a8`) stores the press's y in
+  `beforechild_pressdown_y` (`0xa0a148`, `BEFORE_PRESS_Y`); while that is 450 or more
+  `on_wm_before_tsmove_fun` (`0x4cd880`) answers `RET_STOP` to every move, so no child sees one;
+  `on_wm_before_tsup_fun` (`0x4cd8fc`) goes Home for a release 50 px or more above such a press.
+  A press the scrubber takes clears the stored y (as stock does after going Home, @`0x4cd970`), so
+  its moves come and its release is no Home swipe. Without that, a press on or under the ticks gets
+  its jump and its release and no move between. A page with no scrubber shown takes no press, and
+  the Home swipe works there as in stock. In landscape the band's logical x from 370 is in that zone.
 - **Stock's pull-down.** The landscape band starts at screen y 80, so a press at its first row
   stores a `pressdown_y` (`PRESSDOWN_Y`, `0xa0a150`, kept by `on_wm_tsdown_fun`, which runs after
   the children) under 81, and `on_wm_tsmove_fun` (`0x4cda28`) opens the pull-down for such a press once the

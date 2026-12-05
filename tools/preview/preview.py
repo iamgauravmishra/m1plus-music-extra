@@ -43,7 +43,7 @@ def controls(s, work, bg=(0, 0, 0, 255), ink=lambda c: c, page=0, kind=0, sample
              'img_usbmode': ('drop_usbaudio', 'label_usbmode', 'usbmode_audio'), 'img_outputswitch': ('drop_po', 'label_outputway', 'sset_outputway'),
              'img_playset': ('drop_playset', 'label_playset', 'playset'), 'img_sysset': ('drop_sysset', 'label_sysset', 'sysset')}
     sw = root.find('view_switchs')
-    grab = root.find('pod_grabber')   # (the panel applies a 30 % black scrim; the discs sit on it)
+    grab = root.find('pod_grabber')   # (the panel itself is black at 92 %, drawn here as black; the discs sit on it)
     if page:   # page 2: the container's placeholder cards, and the Now Playing card (sample data: a track at 1:47 of 3:13, a favourite, playing)
         box = root.find('pod_cc2')
         kids = {c.name: c for c in box.children}

@@ -1451,18 +1451,6 @@ def patch_scroll(image, ps, payload_len, demo_path):
     return [hex(SCROLL_SLOT), '0x0', hex(target)]
 
 
-def patch_home_swipe(image):
-    """Restrict stock swipe-to-Home to the bottom 16 screen pixels at both gesture gates."""
-    check_pins(image, HOME_SWIPE_PINS)
-    edits = []
-    for address, original, _ in HOME_SWIPE_PINS:
-        off = fileoff(image, address)
-        updated = (original & 0xffff0000) | 464
-        struct.pack_into('<I', image, off, updated)
-        edits.append((address, original, updated))
-    return edits
-
-
 def patch_timezones(image, ps, payload_len):
     """Time zones (docs/modules/datetime.md): check every pinned word, then the select_timezone hook, the saved-index clamp, the row count and limit, and the picker's two call sites."""
     for name in ('tz_select', 'tz_row', 'tz_label'):
@@ -1504,7 +1492,6 @@ def patch_demo(raw, payload, ps, demo_path):
     patch_playmore(patched, ps, len(payload))
     patch_timezones(patched, ps, len(payload))
     patch_pulldown(patched, ps, len(payload))
-    patch_home_swipe(patched)
     check_pins(patched, RADIO_PINS)
     check_pins(patched, LANGUAGE_PINS)
     patch_radio(patched, ps, len(payload))

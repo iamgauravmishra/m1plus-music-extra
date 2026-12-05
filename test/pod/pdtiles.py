@@ -129,8 +129,8 @@ def hook_tests(ctx):
     expect(cards.find('pod_card') is None and not [c for c in v.children if c.name.startswith('pod_card')], 'no card under the tiles: the discs sit on the panel')
     expect(cards.children[-1] is grab and (grab.x, grab.y, grab.w, grab.h) == (142, 328, 36, 5) and grab.get('sensitive') == 'false' and grab.type == 'image' and grab.get('image') == 'drop_grabber' and grab.get('style:normal:bg_color') is None, 'the grabber is the dialog\'s last child, an image of the baked pill (drop_grabber, 36 x 5) at the bottom centre, insensitive')
     bl = cards.find('view_backlight')
-    expect((bl.x, bl.y, bl.w, bl.h) == (10, 265, 300, 52) and cards.get('style:normal:bg_color') == '#0000004C' and (cards.w, cards.h) == (320, 340) and 40 + max(g[LAB[t]][1] for t in range(NT)) + 2 + 16 + 2 + 16 <= bl.y - 17 and bl.y + bl.h + 8 <= grab.y,
-           'the panel applies a static 30 % black dim (#0000004C), 340 high; the brightness card is 300 x 52 at y 265 .. 317 with room above (the last row of a two-row caption ends 17 px or more over it: top margin 2, rows 16 + 2 + 16) and below (the grabber at 328)')
+    expect((bl.x, bl.y, bl.w, bl.h) == (10, 265, 300, 52) and cards.get('style:normal:bg_color') == '#000000EB' and (cards.w, cards.h) == (320, 340) and 40 + max(g[LAB[t]][1] for t in range(NT)) + 2 + 16 + 2 + 16 <= bl.y - 17 and bl.y + bl.h + 8 <= grab.y,
+           'the panel is black at 92 % (#000000EB), 340 high; the brightness card is 300 x 52 at y 265 .. 317 with room above (the last row of a two-row caption ends 17 px or more over it: top margin 2, rows 16 + 2 + 16) and below (the grabber at 328)')
     sl, lo, hi = bl.find('slider_backlight'), bl.find('image0'), bl.find('image1')
     expect(bl.children == [lo, hi, sl] and all(bl.get(f'style:{st}:bg_color') == '#1C1C1E' and bl.get(f'style:{st}:round_radius') == '26' and bl.get(f'style:{st}:bg_image') is None for st in ('normal', 'disable', 'focused'))
            and bl.get('style:normal:border_width') == '0', 'view_backlight is the brightness card: flat #1C1C1E, radius 26, no pill image')

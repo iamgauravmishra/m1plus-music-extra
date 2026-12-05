@@ -16,7 +16,7 @@ dropdown_dialog.bin) carries its own copy of the status bar (view_sysbar) and th
   pod_grabber    an image (drop_grabber: Now Playing's 36 x 5 pill, white at alpha 110, baked) at (142, 328) in the dialog, insensitive
   pod_cc2        page 2 (the pull-down has two pages, a left / right swipe swaps them whole): a view at (10, 44) 300 x 274 holding the cards pod_cc2_top (Now Playing), _left (four discs), _right1 (Equalizer),
                  _right2 (Sleep) (flat #1C1C1E, radius 26 / 22) with their widgets (CC2_LABELS, CC2_IMAGES, CC2_DISCS, CC2_TEXTS), and pod_cc2_dot0 / _dot1: 6 px page dots at (151 / 163, 319), images drop_dot_on / drop_dot_off; all hidden and insensitive, patch/pulldown.c shows them
-  the dialog     static 30 % black scrim (PANEL_ALPHA); the status bar copy stays opaque black
+  the dialog     background black at 92 % (PANEL_ALPHA; stock #141414); the status bar copy stays opaque black
 
 pgbar_battery shows no number there (show_text false, stock), the slider and the icons have no text.
 The caption boxes are 71 px wide (stock 57) around the new tile's centre (the tiles are 74 px apart, so
@@ -52,7 +52,7 @@ STATES = ('normal', 'disable', 'focused')
 CAPTION_PX = 16
 TILE = {18: CAPTION_PX, 16: CAPTION_PX}
 CAPTION_RGB, CAPTION_DIS_RGB = SUB_RGB, '#555555'     # secondary text; a disabled tile's caption
-PANEL_RGB, PANEL_ALPHA = '#000000', 0.30                # a static 30 % black scrim over the page; the cards and discs stay opaque
+PANEL_RGB, PANEL_ALPHA = '#000000', 0.92                # the dialog's background: black at this opacity (stock #141414); the cards and discs are opaque
 PANEL_BG = f'{PANEL_RGB}{round(255 * PANEL_ALPHA):02X}'
 CARD_X = 10                                             # the brightness card's x
 TILE_PX = 56                                            # the tile images: stock 50 x 50, grown round the same centres

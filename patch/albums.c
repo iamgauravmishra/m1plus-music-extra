@@ -185,7 +185,6 @@ static struct {
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): asks again and turns the cover spinners while a tile's cover is on its way */
     grid_t
         g; /* the tile ring (heap), the placeholder, the cell geometry (cols, pitch, ...), the mode's cover size (g.side): patch/grid.c; LAST (test/pod/albums.py reads the fields above by index) */
-    int title_alpha, big_alpha; /* cached cross-fade opacities; kept last so the tested layout above does not move */
 } al __attribute__((section(".scratch")));
 
 /* The room of the circle, when the artist page has none (no photo): everything under it is this much higher. */
@@ -248,26 +247,9 @@ static int al_coff(void) { return al_off() - al_top(); }
  * first row would be darkened by it. Visible and sensitive move together (never a touch target). No fade widget = nothing happens. The small title
  * is the navbar's once the large one has scrolled away (m1_title_gone, the rule every large-title page shares); without the scroll events it stays. */
 static void al_fade(void) {
-    int off = al_off(), edge = al.head ? AL_HEAD_COLLAPSE - al_gone() : SG_COLLAPSE, start = edge - 1, small = 0,
-        big = 255;
-    void *large = al.head ? al.name_lbl : al.big;
-    if (al.noscroll || (!al.count && al.head && !al.src))
-        small = 255, big = 0;
-    else if (off >= start + 24)
-        small = 255, big = 0;
-    else if (off > start)
-        small = (off - start) * 255 / 24, big = 255 - small;
-    m1_title_set(al.small, &al.title_on, small != 0);
-    if (al.small && al.title_alpha != small) {
-        al.title_alpha = small;
-        widget_set_opacity(al.small, small);
-        widget_invalidate_force(al.small, (void *)0);
-    }
-    if (large && al.big_alpha != big) {
-        al.big_alpha = big;
-        widget_set_opacity(large, big);
-        widget_invalidate_force(large, (void *)0);
-    }
+    m1_title_set(al.small, &al.title_on,
+                 al.noscroll || (!al.count && al.head && !al.src) ||
+                     m1_title_gone(al_off(), al.head ? AL_HEAD_COLLAPSE - al_gone() : 0));
     if (!al.fade) return;
     grid_fade(al.fade, al_off() > 0);
 }
@@ -1438,7 +1420,6 @@ static int al_on_gen(const void *unused) {
 static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *src) {
     if (al.win) return -1;
     memset(&al, 0, sizeof al);
-    al.title_alpha = al.big_alpha = -1;
     al.win = window_open("m1plus_albums");
     if (!al.win) return -1;
     al.list = list;
