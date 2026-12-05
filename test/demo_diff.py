@@ -160,6 +160,7 @@ def main():
     for q in QUERY: allow(va_to_off(s, q), 8, 'library query hook')
     for q in LIGHT: allow(va_to_off(s, q), 8, 'Light Mode hook')
     allow(va_to_off(s, SCROLL_SLOT[0]), SCROLL_SLOT[1], 'scroll vtable slot')
+    for va, *_ in pod.HOME_SWIPE_PINS: allow(va_to_off(s, va), 4, 'swipe-up Home edge threshold')
     markers = mn.marker_edits()
     for va in markers: allow(va_to_off(s, va), 4, 'markers')
     rows = rows_words()
@@ -187,6 +188,11 @@ def main():
         o = va_to_off(s, va); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
         good = mw == (sw & 0xffff0000) | COVER
         print(f'cover {va:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
+        ok = ok and good
+    for va, pinned, what in pod.HOME_SWIPE_PINS:
+        o = va_to_off(s, va); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
+        good = sw == pinned and mw == (pinned & 0xffff0000) | 464
+        print(f'{what} {va:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
         ok = ok and good
     h = HOOK[0]; o = va_to_off(s, h)
     print(f'hook {h:#x}: {s[o:o + 8].hex()} -> {m[o:o + 8].hex()}', 'changed' if s[o:o + 8] != m[o:o + 8] else 'unchanged')

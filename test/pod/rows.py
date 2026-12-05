@@ -233,6 +233,7 @@ def rows_tests(expect):
     allowed |= {pod.fileoff(built, pod.CHECK_CPUMEM), pod.fileoff(built, pod.CHECK_CPUMEM) + 4}           # check_cpumem hook (patch/power.c, hook 41)
     allowed |= {pod.fileoff(built, pod.PLAYMORE_INIT), pod.fileoff(built, pod.PLAYMORE_INIT) + 4}         # the More dialog init hook
     allowed |= {pod.fileoff(built, pod.PULLDOWN_INIT), pod.fileoff(built, pod.PULLDOWN_INIT) + 4}         # the pull-down init hook
+    allowed.update(pod.fileoff(built, a) for a, *_ in pod.HOME_SWIPE_PINS)                              # the bottom-edge Home gesture thresholds
     allowed |= {pod.fileoff(built, pod.TSDOWN), pod.fileoff(built, pod.TSDOWN) + 4}                       # the touch-down hook (patch/pulldown.c m1plus_tsdown)
     allowed |= {pod.fileoff(built, pod.START_PLAYER), pod.fileoff(built, pod.START_PLAYER) + 4}           # the mclStartPlayer hook (Internet Radio's hand-over)
     allowed |= {pod.fileoff(built, h) + k for h in (pod.SAVE_STOP, pod.SAVE_START) for k in (0, 4)}      # the output-change hooks (Internet Radio)

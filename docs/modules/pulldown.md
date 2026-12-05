@@ -14,9 +14,7 @@ dialog's init and one on touch down ([payload](payload.md)).
 
 - The status bar (`view_sysbar`) is laid out from the same table as the real bar
   ([theme](theme.md) "Status bar"), so the two are identical in 12 h and 24 h mode.
-- **Panel:** the dialog's background is black at 92 % opacity (`mod_pulldown.PANEL_ALPHA`, stock
-  `#141414`), so the page below shows faintly through its own dimming. The status bar copy keeps
-  the real bar's opaque black. Cards and discs are opaque.
+- **Panel:** the dialog lays a static 30 % black scrim over the exposed page (`mod_pulldown.PANEL_ALPHA`), with no blur, frame timer or extra bitmap. The status bar copy keeps the real bar's opaque black. Cards and discs are opaque.
 - **Brightness card:** stock's `view_backlight` (its black pill image `backlight_bg` and corner styles
   removed), a flat `#1C1C1E` card, radius 26, 300 x 52 at x 10 .. 310, y 265 .. 317 (stock 300 x 50 at
   266). It holds stock's own `image0`, `image1` and `slider_backlight` by name (range, value and

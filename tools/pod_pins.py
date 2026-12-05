@@ -8,6 +8,10 @@ patches anything (check_pins); a different stock build fails there. pod.py impor
 
 # The timed cover page (patch/bigcover.c, docs/modules/bigcover.md, payload hook 23): bigcover_page_init, built by the navigator's page-init dispatcher whenever the page opens (Now Playing's
 # 500 ms timer after ~10 s is the only opener). m1plus_bigcover_init runs the stock init, then gives the page a 320 px cover of its own.
+HOME_SWIPE_PINS = (
+    (0x4cd898, 0x284201c2, 'bottom-edge swipe gate in on_wm_before_tsmove_fun'),
+    (0x4cd954, 0x288201c2, 'bottom-edge Home release gate in on_wm_before_tsup_fun'),
+)
 VOLKEYS_PINS = (   # (address, stock word, what it proves): the hardware volume keys patch/coverflow.c on_volkey takes on its own page (docs/modules/coverflow.md "Volume buttons")
     (0x674b74, 0x2403010f, 'widget_on_keydown: ordinary KEY_DOWN is 0x10f'),
     (0x603cf8, 0x2405010f, 'short key injection: key_event_init uses KEY_DOWN 0x10f'),

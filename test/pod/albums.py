@@ -1901,8 +1901,7 @@ def nextalbum_tests(ctx):
 
 
 def title_tests(ctx):
-    """The large title (the Songs / Artists pattern, the shared collapse rule): the first thing in the content, the navbar's small title hidden until
-    the offset reaches SG_COLLAPSE, the nav fade while scrolled; the content moves down by the title block; the artist-scoped page's title is the name."""
+    """The large title: its navbar counterpart cross-fades across the shared collapse point; the content moves down by the title block, and artist pages use their name."""
     expect = ctx.expect
     TOP, COLLAPSE = O['SG_TITLE_H'], O['SG_COLLAPSE']
     tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_albums.bin'), 'rb').read())
@@ -1921,12 +1920,19 @@ def title_tests(ctx):
         expect(min(b[2][1] for b in blits) == want, f'{mode}: the first cover is {want} px down, under the title block ({min(b[2][1] for b in blits)})')
         expect(m.props.get((small, 'visible'), 0) == 0 and ('widget_set_visible', small, 1) not in m.calls and m.props.get((fade, 'visible'), 0) == 0,
                f'{mode}: at rest the small title and the fade are hidden')
-        scroll_to(m, COLLAPSE - 1)
-        expect(m.props.get((small, 'visible'), 0) == 0 and m.props.get((fade, 'visible')) == 1, f'{mode}: one px short of SG_COLLAPSE the title is still hidden, the fade shows')
+        scroll_to(m, COLLAPSE - 13)
+        expect(m.props.get((small, 'visible'), 0) == 0 and m.props.get((small, 'opacity')) == 0 and m.props.get((fade, 'visible')) == 1,
+               f'{mode}: the navbar title remains hidden before the 24 px cross-fade, while the nav fade shows')
         scroll_to(m, COLLAPSE)
-        expect(m.props.get((small, 'visible')) == 1 and m.props.get((fade, 'sensitive')) == 0, f'{mode}: at SG_COLLAPSE the small title shows')
+        expect(m.props.get((small, 'visible')) == 1 and m.props.get((small, 'opacity')) == 10 and m.props.get((t, 'opacity')) == 245 and m.props.get((fade, 'sensitive')) == 0,
+               f'{mode}: at SG_COLLAPSE the original navbar-title visibility threshold is preserved as the cross-fade begins')
+        scroll_to(m, COLLAPSE + 12)
+        expect(m.props.get((small, 'opacity')) == 138 and m.props.get((t, 'opacity')) == 117, f'{mode}: 12 px past collapse the titles are partway through the cross-fade')
+        scroll_to(m, COLLAPSE + 23)
+        expect(m.props.get((small, 'opacity')) == 255 and m.props.get((t, 'opacity')) == 0, f'{mode}: 23 px past collapse the navbar title is fully visible')
         scroll_to(m, 0)
-        expect(m.props.get((small, 'visible')) == 0 and m.props.get((fade, 'visible')) == 0, f'{mode}: back at the top they go')
+        expect(m.props.get((small, 'visible')) == 0 and m.props.get((small, 'opacity')) == 0 and m.props.get((t, 'opacity')) == 255 and m.props.get((fade, 'visible')) == 0,
+               f'{mode}: back at the top the large title is restored and the navbar title is hidden')
         opened = lambda calls: [c for c in calls if c[0] == 'navigator_to_with_context']
         expect(not opened(tap_at(m, 100, TOP - 5)), f'{mode}: a tap on the title block opens nothing')
         expect(opened(tap_at(m, 30, TOP + (RGAP if mode == 'grid' else 0) + 10)), f'{mode}: a tap on the first row opens it')

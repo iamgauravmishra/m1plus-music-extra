@@ -135,14 +135,11 @@ Precedent: `tools/mod_bluealsa.py` (call-site hooks and a C payload in `bluealsa
    it, then update the base steps and `DEMO_SHA` in `tools/mod_space.py`.
 2. `tools/stockmap.py inventory`, `apply --write`, `verify`; `residual` lists the sites inside
    functions stock rewrote, which need reading.
-3. The map cannot see these (each bit us): literals in the address range that are not addresses
-   (colours; review every rewritten literal outside the verified pin tables), assembly text in `tools/pod.py`
-   stubs (gp-relative offsets), stand-alone words (tool edits, displaced words, test
-   expectations), GOT offsets poked by hand in test fixtures, jump tables relative to `$gp`, fake
-   memory images sized for the old binary, machine-code blobs.
-4. `hciplayer` (`tools/mod_player.py`; payload base against `.bss`) and `bluealsa`
-   (`tools/mod_bluealsa.py`) are separate. Check each stock change against the hook's
-   assumptions, not only the bytes. Pin each payload address (tests check).
+3. The map misses rewritten non-address literals (including colours), assembly stub gp offsets,
+   stand-alone tool/test words, fixture GOT offsets, relative jump tables, old-size fake memories
+   and machine-code blobs; review these separately.
+4. `hciplayer` (`tools/mod_player.py`, payload base against `.bss`) and `bluealsa`
+   (`tools/mod_bluealsa.py`) are separate; check behaviour as well as bytes and pin payload addresses.
 5. Read stock's behaviour changes in the functions we call before trusting green tests, then `make dev`.
 
 ## Collateral to expect
@@ -153,3 +150,4 @@ Precedent: `tools/mod_bluealsa.py` (call-site hooks and a C payload in `bluealsa
 - A change to what stock `ui/*.bin` contains changes `test/navbars-stock.sha256`; regenerate it
   only when intended.
 - User-visible changes update `docs/guide.md` and the other user guides.
+- For an immediate edit, pin full stock words in `tools/pod_pins.py`, check before patching in `tools/pod.py`, and assert old and new words in `test/demo_diff.py`.
