@@ -13,7 +13,7 @@ RAW = os.path.join('rootfs', 'release', 'assets', 'default', 'raw')
 SV_Y0, SC_YOFF = 80, O['SC_YOFF']
 ROW = 52
 ARTIST_ID, ALBUM_ID = '33X3V2Xn7Cip7WqqfXNkL8', '6qVa68sKTKahAuJabPcGQu'
-NAMES = ('nf_listview', 'nf_title', 'nf_spin', 'btn_play', 'btn_shuffle', 'btn_return', 'btn_backtoplayer', 'rm_scrim', 'rm_card') + tuple(f'rm_item{i}' for i in range(5)) + tuple(f'rm_label{i}' for i in range(5)) + ('rm_icon2', 'rm_icon3')
+NAMES = ('nf_listview', 'label_row_num', 'nf_title', 'nf_spin', 'btn_play', 'btn_shuffle', 'btn_return', 'btn_backtoplayer', 'rm_scrim', 'rm_card') + tuple(f'rm_item{i}' for i in range(5)) + tuple(f'rm_label{i}' for i in range(5)) + ('rm_icon2', 'rm_icon3')
 
 
 def fixture(name): return ND.fixture('folders-' + name + '.json')
@@ -188,6 +188,10 @@ def play(ctx):
     m = machine(songs_site(5))
     into_level(m)
     expect(title(m) == 'Artist' and [t for _, t in row_texts(m)] == [f'Song {i}' for i in range(5)] and vis(m, 'btn_play') == 1, f'a level of songs: the rows and the pills ({row_texts(m)})')
+    blits, texts, _ = paint(m)
+    nums = [t for t, (x, y, w, h) in texts if x == 8 and w == 40]
+    expect(nums == [str(i + 1) for i in range(5)] and not any(b[0] == 'fo_ic_file' for b in blits if isinstance(b, tuple) and b and isinstance(b[0], str)),
+           f'each song shows its track number where the file glyph was ({nums})')
     m.played = None
     tap(m, O['SG_TOP'] + 2 * ROW + 20)
     expect(queue_titles(m) == ['Song 2', 'Song 3', 'Song 4'][:0] or queue_titles(m) == [f'Song {i}' for i in range(5)], f'a song\'s tap queues the level in list order ({queue_titles(m)})')
@@ -348,4 +352,39 @@ def review(ctx):
     expect(m.thread is not None and n0 >= 5 and n1 == n0, f'a cover being fetched: the row keeps its folder glyph ({n0} -> {n1} glyphs, worker {m.thread is not None})')
 
 
-SECTIONS = [asset, flow, play, dsd, cached, states, index, review]
+def albums_site(n, covers=True):
+    """A server whose artist directory holds n album directories (with a cover id each, or none)."""
+    kids = [dict(id=f'al{i}', parent='dd', isDir=True, title=f'Album {i}', **({'coverArt': f'al-{i}'} if covers else {})) for i in range(n)]
+    def directory(url, o):
+        from urllib.parse import parse_qs, urlparse
+        i = parse_qs(urlparse(url).query).get('id', [''])[0]
+        return {'body': SA.ok_json(directory={'id': i, 'child': kids if i == 'dd' else []})}
+    return site(getMusicDirectory=directory, getIndexes={'body': SA.ok_json(indexes={'index': [{'name': 'A', 'artist': [{'id': 'dd', 'name': 'Artist'}]}]})})
+
+
+def grid(ctx):
+    """A level of album folders with covers is the Albums grid: two covers a row with the names under them; a tap on a cover opens it. Without covers it stays a list."""
+    expect = ctx.expect
+    tree = awtk_ui.parse(open(os.path.join(WORK, RAW, 'ui', 'm1plus_ndfolders.bin'), 'rb').read())   # noqa: F821
+    expect(all(tree.find(n) is not None for n in ('label_grid_title', 'label_grid_sub')), 'the asset carries the grid\'s two text styles')
+    m = machine(albums_site(5))
+    for n in ('label_grid_title', 'label_grid_sub'): m.widget(n)
+    into_level(m)
+    _, texts, _ = paint(m, 0)
+    names = sorted((y, x, t) for t, (x, y, w, h) in texts if t.startswith('Album '))
+    col = O['GRID_MARGIN'] + O['GRID_COVER'] + O['GRID_GAP']
+    expect([t for _, _, t in names][:4] == ['Album 0', 'Album 1', 'Album 2', 'Album 3'] and {x for _, x, _ in names} == {O['GRID_MARGIN'], col} and names[0][0] == names[1][0] < names[2][0],
+           f'two covers a row, the names under them in the grid\'s columns ({names[:4]})')
+    top = 60   # NF_GRID_TOP
+    pitch = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + O['GRID_ROW_GAP']
+    th = tap(m, top + pitch + 40, x=col + 40)
+    expect(title(m) == 'Album 3' and th, f'a tap on the second row\'s right cover opens that album ({title(m)!r})')
+    back(m)
+    expect(title(m) == 'Artist', 'Back returns to the grid')
+    m = machine(albums_site(5, covers=False))
+    for n in ('label_grid_title', 'label_grid_sub'): m.widget(n)
+    into_level(m)
+    expect([t for _, t in row_texts(m)][:2] == ['Album 0', 'Album 1'], f'album folders without covers stay a list ({row_texts(m)[:2]})')
+
+
+SECTIONS = [asset, flow, play, dsd, cached, states, index, review, grid]

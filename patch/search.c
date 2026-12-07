@@ -1535,6 +1535,7 @@ static int se_open(int scope, const lib_src_t *src) {
     se.src = src;
     se.lo = scope == SEARCH_ALL ? 0 : scope, se.hi = scope == SEARCH_ALL ? SE_CHIPS : scope + 1;
     se.win = window_open("m1plus_search");
+    m1_slide_in(se.win); /* slides in from the right (patch/common.c) */
     if (!se.win) {
         memset(&se, 0, sizeof se);
         return -1;

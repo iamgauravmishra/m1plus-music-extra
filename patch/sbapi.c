@@ -208,6 +208,29 @@ static void sba_dirs(void) {
     mkdir(SBA_COVER_DIR, 0755);
 }
 
+/* ---------------------------------------------------------------------------
+ * Plays kept for later (docs/modules/subsonic.md "Scrobble"): one line "<id> <unix seconds>" each, appended to SBA_PLAYS by any thread
+ * (one write of a short line; O_APPEND). After a sync the worker moves the file aside (SBA_PLAYS_SEND) and reports each play with its time;
+ * the ones the server could not take for want of a connection go back to SBA_PLAYS. A file at SBA_PLAYS_MAX takes no more.
+ */
+void sba_play_later(const char *id, unsigned when) {
+    char line[SBA_ID + 16];
+    int fd, k;
+    long size;
+    if (!id || !id[0] || !m1_card_mounted()) return;
+    for (k = 0; id[k]; ++k)
+        if ((unsigned char)id[k] <= ' ') return; /* (a line holds the id and the time, a space apart) */
+    k = snprintf(line, sizeof line, "%s %u\n", id, when);
+    if (k <= 0 || (unsigned)k >= sizeof line) return;
+    mkdir(CARD_DIR, 0755);
+    mkdir(SBA_DIR, 0755);
+    fd = open(SBA_PLAYS, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    size = lseek(fd, 0, 2);
+    if (size >= 0 && (unsigned long)size + (unsigned)k <= SBA_PLAYS_MAX && write(fd, line, (unsigned)k) == k) fsync(fd);
+    close(fd);
+}
+
 static int sba_read_all(int fd, void *buf, unsigned n) {
     unsigned got = 0;
     while (got < n) {
@@ -807,6 +830,48 @@ static int sba_reply_code(const sbn_sink_t *s) {
     return err ? err : SBA_PARSE;
 }
 
+/* Report the kept plays (SBA_PLAYS), on the worker after a sync. */
+static void sba_plays_send(sba_wk_t *w) {
+    char *text, extra[48], *p, *end, *sp;
+    int fd, n, code = SBA_OK;
+    if (access(SBA_PLAYS_SEND, 0) != 0 && (access(SBA_PLAYS, 0) != 0 || rename(SBA_PLAYS, SBA_PLAYS_SEND)))
+        return; /* (a file left aside by an earlier run is sent first; new plays go on to a new SBA_PLAYS) */
+    text = calloc(1, SBA_PLAYS_MAX + 1);
+    if (!text) return;
+    fd = open(SBA_PLAYS_SEND, O_RDONLY, 0);
+    n = fd < 0 ? -1 : read(fd, text, SBA_PLAYS_MAX);
+    if (fd >= 0) close(fd);
+    if (n < 0) {
+        free(text);
+        return;
+    }
+    text[n] = 0;
+    for (p = text; *p; p = end) {
+        unsigned when = 0;
+        for (end = p; *end && *end != '\n'; ++end) {
+        }
+        if (*end) *end++ = 0;
+        for (sp = p; *sp && *sp != ' '; ++sp) {
+        }
+        if (!*sp || sp == p) continue; /* (a cut line) */
+        *sp++ = 0;
+        for (; *sp >= '0' && *sp <= '9'; ++sp) when = when * 10 + (unsigned)(*sp - '0');
+        if (code == SBA_OK || code == SBA_NOTFOUND || code == SBA_PARSE) {
+            if (when >= 1500000000u) /* a set clock: the play's own time (milliseconds) */
+                snprintf(extra, sizeof extra, "&submission=true&time=%u000", when);
+            else
+                snprintf(extra, sizeof extra, "&submission=true");
+            code = sba_get(w, "scrobble", p, extra);
+            if (!code) code = sba_reply_code(w->sink);
+            if (code == SBA_OK || code == SBA_NOTFOUND || code == SBA_PARSE)
+                continue; /* told, or a play the server will never take */
+        }
+        sba_play_later(p, when); /* no connection now: kept, with the rest after it */
+    }
+    free(text);
+    unlink(SBA_PLAYS_SEND);
+}
+
 /* 0 to go on, SBA_CANCELLED when the page cancelled or the conf was cleared, SBA_STORAGE when the card is gone: checked before a cache file is committed. */
 static int sba_stop(const sba_wk_t *w) {
     return sba.cancel != w->mine ? SBA_CANCELLED : m1_card_mounted() ? 0 : SBA_STORAGE;
@@ -1265,7 +1330,10 @@ static int sba_run(sba_wk_t *w, sba_slot_t *s) {
         int code;
         sba_bg_reset(); /* phase 2 reads its state again: the library it was filling may be another now */
         code = sba_run_sync(w);
-        if (code) sba.bg_want = 0; /* a failed sync: no phase 2 behind it */
+        if (code)
+            sba.bg_want = 0; /* a failed sync: no phase 2 behind it */
+        else
+            sba_plays_send(w); /* the plays kept while the server could not be reached */
         return code;
     }
     case SBA_K_ALBUM:
@@ -1291,9 +1359,12 @@ static int sba_run(sba_wk_t *w, sba_slot_t *s) {
         return sba_run_search(w, s->term);
     case SBA_K_COVER:
         return sba_run_cover(w, s->id);
-    case SBA_K_SCROBBLE: {
-        int code = sba_get(w, "scrobble", s->id, "&submission=true");
-        return code ? code : sba_reply_code(w->sink);
+    case SBA_K_SCROBBLE: { /* term: the query's tail (a now-playing ping), else a play now */
+        int code = sba_get(w, "scrobble", s->id, s->term[0] ? s->term : "&submission=true");
+        if (!code) code = sba_reply_code(w->sink);
+        if (!s->term[0] && code != SBA_OK && code != SBA_NOTFOUND && code != SBA_PARSE && code != SBA_CANCELLED)
+            sba_play_later(s->id, (unsigned)time((long *)0)); /* the play is kept and reported after the next sync */
+        return code;
     }
     case SBA_K_STAR: {
         sba_star_arg_t *st = (sba_star_arg_t *)(unsigned long)s->arg;
@@ -1941,7 +2012,8 @@ static int sba_enqueue(int kind, const char *id, unsigned arg, const char *term,
         }
         if (sba.q[i].kind == SBA_K_COVER) ++covers;
         if ((st == SLOT_WAIT || st == SLOT_ACTIVE) && sba.q[i].kind == kind && kind != SBA_K_STAR &&
-            !strcmp(sba.q[i].id, id) && (kind != SBA_K_SEARCH || !strcmp(sba.q[i].term, term ? term : "")) &&
+            !strcmp(sba.q[i].id, id) &&
+            ((kind != SBA_K_SEARCH && kind != SBA_K_SCROBBLE) || !strcmp(sba.q[i].term, term ? term : "")) &&
             (kind != SBA_K_SONGS || sba.q[i].arg == arg) && (kind != SBA_K_PING || sba.q[i].arg == arg))
             return SBA_OK;
     }
@@ -2066,6 +2138,9 @@ int sba_fetch_playlist(const char *id) { return id && id[0] ? sba_ask(SBA_K_PLAY
 int sba_fetch_songs(unsigned offset) { return sba_ask(SBA_K_SONGS, "", offset, 0, 0); }
 int sba_fetch_folder(const char *key) { return key && key[0] ? sba_ask(SBA_K_FOLDER, key, 0, 0, 0) : SBA_NOTFOUND; }
 int sba_scrobble(const char *id) { return id && id[0] ? sba_ask(SBA_K_SCROBBLE, id, 0, 0, 0) : SBA_NOTFOUND; }
+int sba_now_playing(const char *id) {
+    return id && id[0] ? sba_ask(SBA_K_SCROBBLE, id, 0, "&submission=false", 0) : SBA_NOTFOUND;
+}
 int sba_search(const char *term) { return term && term[0] ? sba_ask(SBA_K_SEARCH, "", 0, term, 0) : SBA_PARSE; }
 int sba_search_is(const char *term) { return term && sba.search_done == sba_fnv(term); }
 

@@ -269,7 +269,7 @@ def cover_ring(ss=8):
 
 
 BT_VOL_IMAGES = ['pod_ic_btvol_dn','pod_ic_btvol_dn_down', 'pod_ic_btvol_up', 'pod_ic_btvol_up_down']
-DAILY = DAILY + CARD_IMAGES + WIFI_IMAGES + BT_VOL_IMAGES + VOLBAR_IMAGES + VOLHUD_IMAGES + COVER_IMAGES + ['drop_grabber', 'drop_dot_on', 'drop_dot_off', 'drop_sleep', 'drop_sleepopen', 'drop_settings', 'drop_equalizer', 'drop_power', 'drop_airplay', 'drop_airplayopen', 'drop_dlna', 'drop_dlnaopen', 'drop_transfer', 'drop_shot', 'pod_ic_tape', 'pod_ic_vinyl', 'pod_ic_vu', 'pod_ic_art', 'pod_ic_mode', 'pod_ic_lyrics'] + sorted(ES_ICONS) + sorted(HERO_ICONS)   # (pod_ic_sleep is not here: the Sleep Timer row is also a row of the Control Center page, so apply_pod_rows adds it; pod_ic_tape, pod_ic_vinyl, pod_ic_vu: Now Playing's More sheet's Cassette Mode, Vinyl Mode and VU Meter Mode rows, tools/mod_lists.py: no row page uses them)
+DAILY = DAILY + CARD_IMAGES + WIFI_IMAGES + BT_VOL_IMAGES + VOLBAR_IMAGES + VOLHUD_IMAGES + COVER_IMAGES + ['drop_grabber', 'drop_dot_on', 'drop_dot_off', 'drop_sleep', 'drop_sleepopen', 'drop_settings', 'drop_equalizer', 'drop_equalizeropen', 'drop_power', 'drop_airplay', 'drop_airplayopen', 'drop_dlna', 'drop_dlnaopen', 'drop_transfer', 'drop_shot', 'pod_ic_tape', 'pod_ic_vinyl', 'pod_ic_vu', 'pod_ic_art', 'pod_ic_mode', 'pod_ic_lyrics'] + sorted(ES_ICONS) + sorted(HERO_ICONS)   # (pod_ic_sleep is not here: the Sleep Timer row is also a row of the Control Center page, so apply_pod_rows adds it; pod_ic_tape, pod_ic_vinyl, pod_ic_vu: Now Playing's More sheet's Cassette Mode, Vinyl Mode and VU Meter Mode rows, tools/mod_lists.py: no row page uses them)
 # M1+ Music menu and Shuffle page rows: label -> (added image, glyph). A bare white glyph (BARE_PX canvas) left of the title.
 # '@shanling' = the brand mark cut out of a stock image (shanling_mark below), not a glyph.
 POD_ROWS = {'Now Playing': ('pod_ic_nowplaying', 'audio-lines'), 'Cover Flow': ('pod_ic_coverflow', '+coverflow'),   # audio-lines: the wave of the navbar's Now Playing button
@@ -297,7 +297,7 @@ ROW_ALIAS = {('m1plus_pulldown', 'Settings'): 'Control Center Settings'}
 # the pull-down tiles of ours (tools/mod_pulldown.py adds their widgets to the dialog, patch/pulldown.c shows them): the same ring as the stock tiles, in the off look (an action, no on state)
 PD_OWN = {'drop_sleep': 'moon', 'drop_settings': 'layout-grid', 'drop_equalizer': 'sliders-vertical', 'drop_power': 'power', 'drop_airplay': 'airplay', 'drop_dlna': '+dlna:filled', 'drop_transfer': 'folder-sync', 'drop_shot': 'camera'}
 # the tiles of ours that have a lit state (Sleep Timer while a timer runs, plus the AirPlay and DLNA switches): the white disc and dark glyph (ACCENT_DISC takes the accent)
-PD_OWN_ON = {'drop_sleepopen': 'moon', 'drop_airplayopen': 'airplay', 'drop_dlnaopen': '+dlna:filled'}
+PD_OWN_ON = {'drop_sleepopen': 'moon', 'drop_equalizeropen': 'sliders-vertical', 'drop_airplayopen': 'airplay', 'drop_dlnaopen': '+dlna:filled'}
 # The Folders page's row glyphs (patch/folders.c): the menu rows' bare white 24 px glyph for what POD_ROWS has no row for: an audio file, the SD card, a USB drive (folders, playlist files, the CD Library and the wave are pod_ic_folders, pod_ic_playlists, pod_ic_cdripper, pod_ic_nowplaying)
 FOLDER_ROWS = {'fo_ic_file': 'file-music', 'fo_ic_sd': 'memory-stick'}   # a USB drive's row uses the USB Mode row's pod_ic_usbmode
 # The Navidrome pages' glyphs (patch/sbsrc.c row marks, tools/pod_nd.py): the Downloaded row and the downloaded-song disc.

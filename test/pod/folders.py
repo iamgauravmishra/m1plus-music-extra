@@ -371,7 +371,9 @@ def levels_tests(ctx):
     m.calls.clear(); click(m, 'btn_return')
     expect(m.names().count('folder_back') == 1 and m.word(LAYER) == 2 and 'navigator_back' not in m.names() and m.wtext[m.widgets['sg_title']] == 'SD', 'Back is folder_back: one level up, the page stays')
     click(m, 'btn_return'); calls = click(m, 'btn_return')
-    expect(m.word(LAYER) == 0 and calls.count(('navigator_back',)) == 1, 'Back at the root: folder_back returns 0 (the stock state is cleared) and the window closes')
+    expect(m.word(LAYER) == 1 and calls.count(('navigator_back',)) == 1 and ('folder_back',) not in calls, 'Back at the root: the window slides out (m1_back) with its list as it was')
+    m.calls.clear(); m.call(PSYMS['fo_on_destroy'], count=4000000)
+    expect(m.word(LAYER) == 0 and m.names().count('folder_back') == 1, 'and as the window goes the stock state is cleared (folder_back returns 0)')
     # the offset the level was left at comes back
     m = opened(); enter(m, 'SD')
     m.offs[-1] = 0
@@ -1168,8 +1170,10 @@ def pin_tests(ctx):
            and m.path == DEEP and m.word(LAYER) == 4 and 'toast' not in m.names(), f'the page opens at the folder: the root, SD, Music, Kind of Blue by the stock enter ({[c for c in m.calls if c[0] == "folder_enter"]})')
     expect(m.wtext[m.widgets['sg_title']] == 'Kind of Blue', 'the page shows the folder')
     m.calls.clear(); click(m, 'btn_return')
-    expect(m.names().count('folder_back') == 4 and m.word(LAYER) == 0 and m.calls.count(('navigator_back',)) == 1 and m.names().index('navigator_back') > max(i for i, n in enumerate(m.names()) if n == 'folder_back'),
-           f'Back at the level the pin opened: the stock state is cleared as at the root (folder_back until 0), then the window leaves ({m.names().count("folder_back")} calls)')
+    expect('folder_back' not in m.names() and m.calls.count(('navigator_back',)) == 1, 'Back at the level the pin opened: the window leaves, sliding out with its list')
+    m.calls.clear(); m.call(PSYMS['fo_on_destroy'], count=4000000)
+    expect(m.names().count('folder_back') == 4 and m.word(LAYER) == 0,
+           f'as it goes the stock state is cleared as at the root (folder_back until 0) ({m.names().count("folder_back")} calls)')
     # the longest storage prefix: the CD Library (/mnt/mmc/Ripper) is not reached through SD
     TREE['/mnt/mmc/Ripper'] = [(T_DIR, 'Rock')]; TREE['/mnt/mmc/Ripper/Rock'] = [(T_FILE, 'r.flac')]
     try:
@@ -1196,8 +1200,8 @@ def pin_tests(ctx):
         m = world(); m.dirs.update(chain)
         r = call(m, 'folders_open_pin', chain[-1])
         expect(r == 0 and m.word(LAYER) == 72, f'a 148-byte path of 70 levels opens at layer 72 ({m.word(LAYER)})')
-        m.calls.clear(); click(m, 'btn_return')
-        expect(m.word(LAYER) == 0 and m.names().count('folder_back') == 72 and m.calls.count(('navigator_back',)) == 1, f'Back there clears every level before leaving (layer {m.word(LAYER)}, {m.names().count("folder_back")} folder_back calls)')
+        m.calls.clear(); click(m, 'btn_return'); backs = m.calls.count(('navigator_back',)); m.calls.clear(); m.call(PSYMS['fo_on_destroy'], count=4000000)
+        expect(m.word(LAYER) == 0 and m.names().count('folder_back') == 72 and backs == 1, f'Back there clears every level before leaving (layer {m.word(LAYER)}, {m.names().count("folder_back")} folder_back calls)')
     finally:
         TREE['/mnt/mmc'].pop()
         for d in chain: del TREE[d]
@@ -1208,7 +1212,7 @@ def pin_tests(ctx):
     open_select(m); m.calls.clear(); click(m, 'btn_return')
     expect('folder_back' not in m.names() and 'navigator_back' not in m.names(), 'at the pin level in select mode Back ends the mode only')
     m.calls.clear(); click(m, 'btn_return')
-    expect(m.names().count('folder_back') == 3 and 'navigator_back' in m.names(), 'then Back leaves to Home')
+    expect('folder_back' not in m.names() and 'navigator_back' in m.names(), 'then Back leaves to Home')
     # a page opened from the menu has no pin level; the window closing forgets it
     m = world(); call(m, 'folders_open_pin', MUSIC)
     m.call(PSYMS['fo_on_destroy'], count=4000000)

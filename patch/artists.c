@@ -318,10 +318,13 @@ static void ar_paint_rows(void *canvas) {
 static int ar_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = az_off(&ar.al);
+    unsigned rv;
     (void)ctx;
     if (!canvas || !ar.view || !ar.g.tiles || !ar.count || !ar.artists) return RET_OK;
     I(canvas, CANVAS_OY) += off;
+    rv = grid_reveal_begin(canvas, &ar.g);
     ar_paint_rows(canvas);
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -709,9 +712,10 @@ static void ar_load(int keep) {
                 ar.src != (const lib_src_t *)0); /* (a source's page keeps the large title when it has no rows) */
     ls_room(ar.status, ar.spin,
             LS_ROOM_NAV + (ar.src ? SG_TITLE_H : 0)); /* (under the title the source's page keeps) */
-    m1_show(ar.status, ar.count == 0 && !(st == LS_ST_LOADING && ar.spin));
+    m1_show(ar.status, ar.count == 0 && (!(st == LS_ST_LOADING && ar.spin) || ls_wait_line(ar.status, ar.spin)));
     if (!ar.count) widget_set_tr_text(ar.status, ar.src ? ls_empty_key(st, "No artists") : "Update Library first");
-    ls_spin(ar.spin, st == LS_ST_LOADING && ar.count == 0 && ar.spin != (void *)0);
+    if (ls_spin(ar.spin, st == LS_ST_LOADING && ar.count == 0 && ar.spin != (void *)0) && ar.count)
+        grid_reveal(&ar.g); /* the rows came after the wait: they fade in */
     if (!ar.count) widget_set_prop_int(ar.sv, "yoffset", 0);
     az_rail_fit(&ar.al, GRID_VIEW_H);
     if (off > 0 && ar.count) {
@@ -818,6 +822,7 @@ static int ar_open_page(int home, const lib_src_t *src) {
     ar.cls = home == HOME_GENRE ? CLASS_GENRES : home == HOME_COMPOSER ? CLASS_COMPOSERS : CLASS_ARTISTS;
     ar.home = ar.cls == CLASS_ARTISTS ? 0 : home;
     ar.win = window_open("m1plus_artists");
+    m1_slide_in(ar.win); /* slides in from the right (patch/common.c) */
     if (!ar.win) {
         int h = ar.home;
         memset(&ar, 0, sizeof ar);

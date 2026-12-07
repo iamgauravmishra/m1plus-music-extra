@@ -212,8 +212,20 @@ static int rp_item_at(int x, int y) { return rp_grid() ? grid_cell_at(x, y, rp_t
 /* ---------------------------------------------------------------------------
  * The rows' texts
  */
+/* A genre as shown: the directory's tags are lower case ("classic rock"), so each word takes a capital ("Classic Rock"); the tag itself stays the key. */
+static const char *rp_genre_name(const char *tag, char *out, unsigned n) {
+    unsigned i;
+    for (i = 0; n && tag[i] && i < n - 1; ++i)
+        out[i] =
+            (char)(tag[i] >= 'a' && tag[i] <= 'z' && (!i || tag[i - 1] == ' ' || tag[i - 1] == '-' || tag[i - 1] == '/')
+                       ? tag[i] - 32
+                       : tag[i]);
+    if (n) out[i] = 0;
+    return out;
+}
+
 static void rp_prep(grid_tile_t *t, int r) {
-    char sub[96];
+    char sub[96], name[72];
     if (rp_rows_lvl()) {
         grid_set(t, TR(RP_ROW_TEXT[rp.rows[r]]), "", 0);
     } else if (rp.level == L_PICK) {
@@ -222,7 +234,7 @@ static void rp_prep(grid_tile_t *t, int r) {
         while (*c >= '0' && *c <= '9') v = v * 10 + (unsigned)(*c++ - '0');
         sub[0] = 0;
         if (rp.genre) m1_fmt(sub, sizeof sub, TR("%d stations"), (int)v);
-        grid_set(t, rd_name(&rp.pick, r), sub, 0);
+        grid_set(t, rp.genre ? rp_genre_name(rd_name(&rp.pick, r), name, sizeof name) : rd_name(&rp.pick, r), sub, 0);
     } else {
         char fav[RD_FAV_MAX + 1];
         rd_caption(rd_info(&rp.list, r), sub, sizeof sub);
@@ -742,12 +754,13 @@ static void rp_root_action(int row) {
 
 /* A country or genre: its stations. */
 static void rp_pick(int i) {
-    char key[160], path[360];
+    char key[160], path[360], name[72];
     if (i < 0 || i >= rp.pick.n) return;
     rd_url_escape(rd_url(&rp.pick, i), key, sizeof key);
     snprintf(path, sizeof path,
              rp.genre ? "/csv/stations/bytagexact/%s?" RP_QUERY : "/csv/stations/bycountrycodeexact/%s?" RP_QUERY, key);
-    rp_fetch(path, 1, L_LIST, L_PICK, rp.genre, rd_name(&rp.pick, i));
+    rp_fetch(path, 1, L_LIST, L_PICK, rp.genre,
+             rp.genre ? rp_genre_name(rd_name(&rp.pick, i), name, sizeof name) : rd_name(&rp.pick, i));
 }
 
 /* ---------------------------------------------------------------------------
@@ -1367,7 +1380,7 @@ static int rp_on_back(void *ctx, void *e) {
         return RET_OK;
     }
     if (rp.level == L_ROOT) {
-        navigator_back();
+        m1_back();
         return RET_OK;
     }
     rp_show_level(rp.level == L_LIST ? rp.from : rp.level == L_PICK ? L_DIR : L_ROOT, 1);
@@ -1511,6 +1524,7 @@ int radio_open(void) {
     if (rp.win) return -1;
     memset(&rp, 0, sizeof rp);
     rp.win = window_open(RP_ASSET);
+    m1_slide_in(rp.win); /* slides in from the right (patch/common.c) */
     if (!rp.win) return -1;
     widget_on(rp.win, EVT_DESTROY, rp_on_destroy, (void *)0);
     rp.handle = rowmenu_make_bmp(rp.win, "sg_handle", SG_HANDLE_PX, SG_HANDLE_RGB);

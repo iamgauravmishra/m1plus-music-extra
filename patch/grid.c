@@ -61,6 +61,8 @@ void grid_drop(grid_t *g) {
 
 void grid_free(grid_t *g) {
     int i;
+    if (g->fade) timer_remove(g->fade);
+    g->fade = 0;
     grid_drop(g);
     for (i = 0; i < 8; ++i)
         if (g->spin[i]) bitmap_destroy(g->spin[i]);
@@ -218,6 +220,7 @@ void grid_art_url(grid_t *g, grid_tile_t *t, const char *file) {
     if (cc_decode(g->win, file, 1, (unsigned)g->side, g->person ? 2 : 1, px)) {
         grid_round(g, px);
         t->bmp = b, t->art = 1;
+        grid_arrived(g, t);
     }
     bitmap_unlock_buffer(b);
     if (!t->bmp) bitmap_destroy(b);
@@ -231,6 +234,7 @@ void grid_art_res(grid_t *g, grid_tile_t *t, const char *name) {
     if (cc_decode(g->win, name, 0, (unsigned)g->side, 1, px)) {
         grid_round(g, px);
         t->bmp = b, t->art = 1;
+        grid_arrived(g, t);
     }
     bitmap_unlock_buffer(b);
     if (!t->bmp) bitmap_destroy(b);
@@ -277,6 +281,7 @@ void grid_mosaic(grid_t *g, grid_tile_t *t, unsigned *tmp) {
     if (i >= t->nq) {
         grid_round(g, px);
         t->art = 1;
+        grid_arrived(g, t);
     }
     bitmap_unlock_buffer(t->bmp);
     if (t->art == 1 && !t->qok) { /* no source decoded: the placeholder, not a grey square */
@@ -297,6 +302,7 @@ void grid_plc(grid_t *g, grid_tile_t *t, const plc_t *c) {
     grid_round(g, px);
     bitmap_unlock_buffer(b);
     t->bmp = b, t->art = 1;
+    grid_arrived(g, t);
 }
 
 /* The wide string s (n chars, at most 63; changed by the wrap's ellipsis) in white on a cover at (x, y), top left, up to two lines wrapped to the cover's width. */
@@ -502,10 +508,66 @@ void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h) {
     canvas_draw_image(canvas, wave, src, dst);
 }
 
+/* The repaint while a cover fades: the grid's window, until no tile fades any more. A grid its page cleared (win 0) stops it. */
+static int grid_fade_tick(const void *timer) {
+    grid_t *g = *(grid_t *const *)((const char *)timer + TIMER_CTX);
+    unsigned now = time_now_ms();
+    int i, on = 0;
+    for (i = 0; g->win && g->tiles && i < g->n; ++i)
+        if (g->tiles[i].born && now - g->tiles[i].born < GRID_FADE_MS + GRID_FADE_TICK) on = 1;
+    if (g->win && g->reveal && now - g->reveal < GRID_FADE_MS + GRID_FADE_TICK) on = 1;
+    if (g->win) widget_invalidate_force(g->win, (void *)0);
+    if (on) return RET_REPEAT;
+    g->fade = 0;
+    return RET_REMOVE;
+}
+
+void grid_arrived(grid_t *g, grid_tile_t *t) {
+    t->born = time_now_ms() | 1;
+    if (!g->fade) g->fade = timer_add(grid_fade_tick, g, GRID_FADE_TICK);
+    if (!g->fade) t->born = 0; /* no timer, no repaint: opaque at once */
+}
+
+static unsigned grid_alpha_since(unsigned t0) {
+    unsigned dt, left;
+    if (!t0) return 255;
+    dt = time_now_ms() - t0;
+    if (dt >= GRID_FADE_MS) return 255;
+    left = GRID_FADE_MS - dt;
+    return 255 - left * left * 255 / (GRID_FADE_MS * GRID_FADE_MS);
+}
+
+__attribute__((noinline)) unsigned grid_cover_alpha(const grid_tile_t *t) { return grid_alpha_since(t->born); }
+
+void grid_reveal(grid_t *g) {
+    g->reveal = time_now_ms() | 1;
+    if (!g->fade) g->fade = timer_add(grid_fade_tick, g, GRID_FADE_TICK);
+    if (!g->fade) g->reveal = 0;
+}
+
+unsigned grid_reveal_begin(void *canvas, const grid_t *g) {
+    unsigned a = grid_alpha_since(g->reveal), was;
+    if (a >= 255) return 256;
+    was = *((unsigned char *)canvas + CANVAS_ALPHA);
+    canvas_set_global_alpha(canvas, (unsigned char)(was * a / 255));
+    return was;
+}
+
+void grid_reveal_end(void *canvas, unsigned saved) {
+    if (saved < 256) canvas_set_global_alpha(canvas, (unsigned char)saved);
+}
+
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
     void *bmp = t->art == 1 ? t->bmp : g->placeholder;
     int src[4], dst[4];
+    unsigned a = t->art == 1 && bmp ? grid_cover_alpha(t) : 255, was = 255;
+    if (a < 255) { /* fading in: the placeholder, then the cover over it at the canvas' alpha times a */
+        if (g->placeholder) grid_blit_from(canvas, g->placeholder, 0, 0, g->side, g->side, x, y, view_h);
+        was = *((unsigned char *)canvas + CANVAS_ALPHA);
+        canvas_set_global_alpha(canvas, (unsigned char)(was * a / 255));
+    }
     grid_blit_from(canvas, bmp, 0, 0, g->side, g->side, x, y, view_h);
+    if (a < 255) canvas_set_global_alpha(canvas, (unsigned char)was);
     if (bmp && t->load && t->art != 1 &&
         g->spin
             [0]) { /* a source's cover on its way: the spinner on the disc, cut at the view's edges as the cover is */

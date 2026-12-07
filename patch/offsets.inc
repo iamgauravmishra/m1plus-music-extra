@@ -387,6 +387,24 @@
 #define WIDGET_NAME 0x10
 #define WIDGET_STYLE 0x1c /* the style name the widget uses (a char *; show_player_face 0x53d7f0.. compares it with btn_imgfav_style / btn_imgunfav_style before widget_use_style) */
 #define POP_MAX 16
+/* The window manager's running animator (window_manager_default_t: the animator create 0x69569c tests it at 0x695720, lw v0, 0x98(s0), and stores the new one at 0x6957ec; 0x6957fc / 0x69580c set
+ * animating and ignore_user_input with it): 0 while no window slides. M1_SLIDE: the slide the settings windows use (tools/mod_boot.py ANIM). */
+#define WM_ANIMATOR 0x98
+#define M1_SLIDE "slide_left(duration=200,easing=cubic_out)"
+/* M1_DROP: the close of a page that sits over the player (Now Playing, the VU, Tape, Vinyl and Signal Path pages): a close plays the open backwards, so the page drops down out of view. */
+#define M1_DROP "bottom_to_top(duration=200,easing=cubic_out)"
+/* A timer's context (timer_info_t; timer_info_create 0x71aec4: on_timer at 0x20, ctx at 0x24, the duration at 0x40): for widget_add_timer, the widget. The cards' fade in
+ * (patch/common.c m1_card_in): M1_FADE_STEPS ticks of M1_FADE_MS, the opacity from M1_FADE_FROM up to 255. */
+#define TIMER_CTX 0x24
+#define WIDGET_OPACITY 0x34 /* a widget's opacity byte (widget_set_opacity 0x66d340 stores it; widget_paint's global alpha) */
+#define M1_FADE_MS 24
+#define M1_FADE_STEPS 5
+#define M1_FADE_FROM 40
+/* A grid cover fades in over its placeholder from its arrival (patch/grid.c grid_arrived, grid_cover_alpha): GRID_FADE_MS long, the grid's window repainted every GRID_FADE_TICK ms meanwhile.
+ * CANVAS_ALPHA: canvas_t's global alpha byte (canvas_set_global_alpha 0x6484ec stores a1 at +0xe). */
+#define GRID_FADE_MS 200
+#define GRID_FADE_TICK 33
+#define CANVAS_ALPHA 0xe
 /* The cover tint (the album page, the Podcasts Show level; tools/mod_icons.py ah_tint): the window colour is the cover's tone (m1_tone,
  * the constants of Now Playing's) under a black gradient image, ah_tint.png (a window sized child of the page window, first,
  * insensitive), whose alpha runs from AH_TINT_A_TOP on window row 0 to AH_TINT_A_BOT on row AH_TINT_ROWS - 1 (the end of
@@ -1016,7 +1034,7 @@
 #define PM_PAGE_EP_N 4            /* page 1 of a podcast episode (Go to Podcasts, Speed, Sleep Timer, A-B repeat) */
 #define PM_PAGE_BOOK_N 4          /* page 1 of an audiobook part (Display Mode, Speed, Sleep Timer, A-B repeat) */
 #define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete) */
-#define PM_PAGE_MODE_N 5          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode) */
+#define PM_PAGE_MODE_N 6          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode, Signal Path) */
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480
 #define PM_DIALOG_W 320
@@ -1176,6 +1194,8 @@
 #define SG_BUILD_N 64
 #define SG_BUILD_MOVE 32
 #define SG_MORE_MS 16
+/* The library Songs page's first read waits out the slide (M1_SLIDE is 200 ms) and one frame (patch/songs.c sg_on_first). */
+#define SG_FIRST_MS 240
 #define PH_COVER 160            /* a playlist's header on the Songs page (docs/modules/songs.md "A playlist's header"): the 2 x 2 mosaic of its albums, centred, the album page's cover (160 px, 10 px corners) */
 #define PH_COVER_X 80
 #define PH_COVER_Y 8

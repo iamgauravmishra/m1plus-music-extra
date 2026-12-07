@@ -134,6 +134,7 @@ static struct {
     cc_cmap_t *cmap; /* the library's albums -> cover files (cc_cmap_build), made on the first lookup of the page */
     int cmap_tried;
     unsigned more_timer; /* the cover loader's timer */
+    int leave; /* Back left the page: the stock state is cleared when the window goes (fo_on_destroy), after its slide, so the slide shows the list */
     int pin_layer; /* the stock layer a Home pin opened the page at (fo_walk), 0 when the page opened from the menu or the walk did not reach: Back there leaves to Home */
 } fo __attribute__((section(".scratch")));
 
@@ -1168,31 +1169,23 @@ static int fo_on_abort(void *ctx, void *e) {
 /* ---------------------------------------------------------------------------
  * The window
  */
-/* Back: select mode ends; else one level up through the stock stack (the offset the level was left at comes back); at the root the stock state is cleared (folder_back
- * returns 0) and the window closes. */
+/* Back: select mode ends; else one level up through the stock stack (the offset the level was left at comes back); at the root (folder_back would return 0: layer <= 1, fo_root)
+ * the window slides out and the stock state is cleared as it goes. */
 static int fo_on_back(void *ctx, void *e) {
-    int y = 0, r;
+    int y = 0;
     (void)ctx;
     (void)e;
     if (fo.select) {
         fo_select(0);
         return RET_OK;
     }
-    if (fo.pin_layer &&
-        *(int *)FOLDER_LAYER ==
-            fo.pin_layer) { /* the level a Home pin opened: Back leaves to Home, the stock state cleared as at the root (folder_back to 0) */
-        for (r = 0; r < FO_DEPTH_MAX && folder_back(&y); ++r) {
-        }
-        fo.nvis = 0;
-        navigator_back();
+    if ((fo.pin_layer && *(int *)FOLDER_LAYER == fo.pin_layer) ||
+        fo_root()) { /* the root, or the level a Home pin opened: Back leaves to Home; the stock state is cleared as at the root (folder_back to 0) when the window goes */
+        fo.leave = 1;
+        m1_back();
         return RET_OK;
     }
-    r = folder_back(&y);
-    if (!r) {
-        fo.nvis = 0; /* nothing of the cleared list is read while the window closes */
-        navigator_back();
-        return RET_OK;
-    }
+    folder_back(&y); /* (above the root: one level up, never 0) */
     fo_load(0);
     widget_set_prop_int(fo.sv, "yoffset", y < 0 ? 0 : y > fo_max_scroll() ? fo_max_scroll() : y);
     fo_title_update();
@@ -1228,9 +1221,11 @@ static int fo_on_bg(void *ctx, void *e) {
 }
 
 static int fo_on_destroy(void *ctx, void *e) {
-    int i;
+    int i, y = 0;
     (void)ctx;
     (void)e;
+    for (i = 0; fo.leave && i < FO_DEPTH_MAX && folder_back(&y); ++i) {
+    }
     m1_timer_stop(&fo.stale_timer);
     m1_timer_stop(&fo.more_timer);
     cc_cmap_free(fo.cmap);
@@ -1275,6 +1270,7 @@ static int fo_open_page(void) {
     memset(&fo, 0, sizeof fo);
     fo.first_file = -1;
     fo.win = window_open(FO_ASSET);
+    m1_slide_in(fo.win); /* slides in from the right (patch/common.c) */
     if (!fo.win) return -1;
     widget_on(fo.win, EVT_DESTROY, fo_on_destroy, (void *)0);
     fo.back = m1_bind(fo.win, "btn_return", fo_on_back, (void *)0);

@@ -738,7 +738,7 @@ static void bind_switch(void *win, unsigned i, const struct pod_row *row) {
 
 /* The values (tr keys of the stock tables where the value is stock's own, so they follow Settings > General > Language): Wi-Fi and Bluetooth On / Off (the flags the status bar reads), the EQ (Off, or the preset's name from stock's own lookup), the album order and the
  * cassette theme (ours). */
-static const char *const idle_key[6] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter"};
+static const char *const idle_key[7] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter", "Signal Path"};
 static const char *const lyrsize_key[3] = {"Small", "Medium", "Large"};
 static const char *const cfstart_key[3] = {"Playing Album", "Last Position", "First Album"};
 static const char *const nppos_key[3] = {"Off", "Track Position",
@@ -1194,6 +1194,8 @@ static int open_page(int index, int as_home) {
     win = pd_window_open(
         page->asset); /* opened from the page in front: pd_open_page closes it with that page (patch/pulldown.c) */
     if (!win) return -1;
+    if (!as_home)
+        m1_slide_in(win); /* slides in from the right (patch/common.c); the Home instance of the menu does not */
     for (i = 0; i < page->count; i++)
         if (page->rows[i].action == ACT_PCDIR)
             pcdir_row = pcreg_row = (void *)0; /* the rows of its last window are gone */

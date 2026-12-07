@@ -227,7 +227,7 @@ static void up_popup(void) {
     if (on != up.pop) {
         m1_scrim(up.pd_scrim, on);
         m1_show(up.pd_card, on);
-        if (on) widget_set_sensitive(up.pd_cancel, !up.cancelling);
+        if (on) widget_set_sensitive(up.pd_cancel, !up.cancelling), m1_card_in(up.pd_card);
         up.pop = on;
     }
 }
@@ -434,6 +434,7 @@ int update_open(void) {
     if (up.win) return 0;
     memset(&up, 0, sizeof up);
     up.win = window_open("m1plus_update");
+    m1_slide_in(up.win); /* slides in from the right (patch/common.c) */
     if (!up.win) {
         memset(&up, 0, sizeof up);
         return -1;

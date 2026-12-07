@@ -2177,6 +2177,13 @@ static void np_scroll_listen(void *sc) {
     widget_on(sc, EVT_AFTER_PAINT, np_on_info_fade, sc);
 }
 
+/* The grabber: the page drops down out of view as stock's handler goes back (docs/modules/nowplaying.md "Close slide"). */
+static int np_on_return(void *ctx, void *e) {
+    (void)ctx, (void)e;
+    m1_drop_hint(np.win);
+    return RET_OK;
+}
+
 static void np_start(void *win) {
     void *art;
     unsigned n;
@@ -2252,6 +2259,9 @@ static void np_start(void *win) {
         m1_bind(win, "btn_play", np_on_play, (void *)0); /* before stock's handler: np_play_check sees its change */
     }
     m1_bind(win, "btn_queue", np_on_queue, (void *)0);
+    m1_bind(win, "btn_return", np_on_return,
+            (void *)0); /* before stock's on_back_onclick (the emitter runs the newest first) */
+    m1_bind(win, "dlnabtn_return", np_on_return, (void *)0);
     np.tip = widget_lookup(win, "np_tip", 1);
     np.tiptext = widget_lookup(win, "np_tip_text", 1);
     np.tiplocal = widget_lookup(win, "view_local", 1);
@@ -2295,6 +2305,10 @@ static void np_start(void *win) {
 /* The hook (tools/pod.py PLAYING_INIT): stock first, then ours. */
 int m1plus_playing_init(void *win, void *ctx) {
     int ret = stock_playing_init_trampoline(win, ctx);
-    if (ret == RET_OK && win) np_start(win);
+    if (ret == RET_OK && win) {
+        np_start(win);
+        m1_rise_in(
+            win); /* the init runs right after stock's window_open_and_close (0x4d0460), before the idle open builds the animation */
+    }
     return ret;
 }

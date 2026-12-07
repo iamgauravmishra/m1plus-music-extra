@@ -1138,6 +1138,7 @@ static void oa_badge_width(void) {
 /* The page for what oa holds (the playing track's fields, or oa.ar and the artist). 0 once it is up; -1 when it could not open (nothing is left of it). */
 static int oa_open(void) {
     oa.win = window_open("m1plus_onlineart");
+    m1_slide_in(oa.win); /* slides in from the right (patch/common.c) */
     if (!oa.win) {
         memset(&oa, 0, sizeof oa);
         return -1;

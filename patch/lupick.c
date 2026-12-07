@@ -598,7 +598,7 @@ static int lp_on_back(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (lp.depth == 0 || lp_root()) {
-        navigator_back();
+        m1_back();
         return RET_OK;
     }
     s = strrchr(lp.path, '/');
@@ -677,6 +677,7 @@ int lupick_open(void) {
         lp.pending = keep;
     }
     lp.win = window_open(LP_ASSET);
+    m1_slide_in(lp.win); /* slides in from the right (patch/common.c) */
     if (!lp.win) return -1;
     widget_on(lp.win, EVT_DESTROY, lp_on_destroy, (void *)0);
     lp.back = m1_bind(lp.win, "btn_return", lp_on_back, (void *)0);

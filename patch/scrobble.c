@@ -64,6 +64,7 @@ static struct {
     int set; /* the setting: 0 not read yet, 1 off, 2 on */
     int lset; /* the listening history's setting (LISTENS_FILE, on unless "0"): 0 not read yet (read with set, by the same poll), 1 off, 2 on */
     int cue; /* the CUE track's start (REC_CUE_START), 0 for a plain file: the history's line carries it */
+    int sbdl; /* a downloaded server file (SBA_MUSIC_DIR) not played through the Subsonic pages: 1 its play still to be kept for the server */
     int local; /* a local song (the history keeps only those): 1 yes, 0 no, -1 not looked at yet (the first timer look: it needs the record) */
     int lw; /* this play has a line in the listening history, at lstart, in the file of lmonth; lheard seconds are on the card (the line and its "+" lines) */
     unsigned lheard, lstart;
@@ -381,6 +382,12 @@ static void sc_judge(unsigned now) {
     sc_qhist(now);
     if ((sc.done & SC_DONE_LISTEN) == SC_DONE_LISTEN || sc.len <= SC_MIN_S) return;
     if (sc.heard < SC_MAX_S && sc.heard * 2 < (unsigned)sc.len) return;
+    if (sc.sbdl == 1 &&
+        !sc.hook) { /* the server's play count: kept on the card, reported after the next sync (patch/sbapi.c) */
+        char id[SBA_ID];
+        sc.sbdl = 0;
+        if (sba_dl_id_of(sc.path, id, sizeof id)) sba_play_later(id, sc.start);
+    }
     if (!(sc.done & SC_DONE_LOG) && (!sc_on() || !sc.artist[0] || sc_eq(sc.artist, "Unknown") || sc_line(now) == 0))
         sc.done |= SC_DONE_LOG;
     if (sc.done & SC_DONE_LS) return;
@@ -512,7 +519,7 @@ static void sc_path(const char *path) {
 
 static void sc_begin(unsigned key, int pos, unsigned now, const char *path, int cue) {
     sc.qkeep = 0, sc.cue = cue, sc.key = key, sc.len = 0, sc.pos = pos, sc.seen_ms = now, sc.track = -1, sc.run = 0,
-    sc.local = -1;
+    sc.local = -1, sc.sbdl = 0;
     sc_play(pos, now);
     sc_path(path);
 }
@@ -575,7 +582,7 @@ void scrobble_note(void *t) {
     if (sc.local <
         0) /* a file on the card or the flash: not a stream address, an audiobook or a server track (streamed, or downloaded: under SBA_MUSIC_DIR) */
         sc.local = *path == '/' && !bk_is_path(path) && !sc_downloaded(path) && !*sba_rec_track(I(t, REC_ID)),
-        sc.ckey = cc_album_key(t);
+        sc.sbdl = sc_downloaded(path) && !*sba_rec_track(I(t, REC_ID)), sc.ckey = cc_album_key(t);
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0 || pos < 0) {
         sc_still(); /* the player has no time (stopped) */
         return;

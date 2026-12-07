@@ -22,7 +22,7 @@ there is no slide.
 | 1 of a podcast episode (`pm.ep`) | **Go to Podcasts**, Playback speed, **Sleep Timer**, A-B repeat | 200 px, `pc_sheet4` |
 | 1 of an audiobook part (`pm.book`, `bk_is_path`) | Display Mode, Playback speed, **Sleep Timer**, A-B repeat | 200 px, `pc_sheet4` |
 | 2 (More; its back header returns to the page it came from) | back header **< More**, Playback speed, **Sleep Timer**, A-B repeat, **Cover & Lyrics**, Delete song (red `#FF6B6B`) | 300 px, `pc_sheet6` |
-| Display Mode | back header **< Display Mode**, **Cassette Mode**, **Vinyl Mode**, **VU Meter Mode**, **Lyrics Mode** | 250 px, `pc_sheet5` |
+| Display Mode | back header **< Display Mode**, **Cassette Mode**, **Vinyl Mode**, **VU Meter Mode**, **Lyrics Mode**, **Signal Path** | 300 px, `pc_sheet6` |
 
 Online search is never shown. Hidden rows are `visible=false` and `sensitive=false`.
 
@@ -56,11 +56,12 @@ Online search is never shown. Hidden rows are `visible=false` and `sensitive=fal
   its window until stock's idle destroy, so the open is retried from `pm_pend_tick` (`PM_PEND_MS`
   30 ms, `PM_PEND_TRIES` 40) while Now Playing stays on top. The library Look up album waits the
   same way when our album page was just closed (`pm_local_tick`).
-- **Display Mode** (`pod_mode`): the four Now Playing looks share one row so page 1 is not half
+- **Display Mode** (`pod_mode`): the five Now Playing looks share one row so page 1 is not half
   modes. An episode's page 1 has none.
 - **Cassette Mode**, **Vinyl Mode** and **VU Meter Mode** open their page over Now Playing
   (`tape_open`, [tape](tape.md); `vinyl_open`, [vinyl](vinyl.md); `vupage_open`, [vu](vu.md)) first and close the sheet once it
   is up; a page that cannot open leaves the sheet.
+- **Signal Path** opens its page (`signalpath_open`, [signalpath](signalpath.md)) the same way.
 - **Lyrics Mode** opens the full-screen lyrics page (`idlelyrics_open_idle`,
   [idlelyrics](idlelyrics.md)) first, then closes the sheet. It needs lyric rows (`ly_has_rows()`),
   checked each time the page is shown and again at the tap; none: the row is dimmed (opacity
@@ -102,6 +103,9 @@ The sheet uses the glass of the Home mini bar and the lock card ([minibar](minib
 - **Failed start:** the asset keeps its look: the stock rows lie on the dimmed page.
 
 ## Positioning (the bottom sheet)
+
+The sheet fades in over the dim (`m1_card_in` on the dialog at the end of the init), and a page
+switch (More, Display Mode, the back header) fades the new rows in (`m1_card_in` on the scroll view).
 
 The stock init moves the dialog to y 130; `pm_arrange` then moves it to 480 minus the page's height
 and resizes it.

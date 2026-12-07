@@ -612,6 +612,15 @@ int tape_badge(void *rec) {
     return q.badge;
 }
 
+/* The cassette's format text for another page (the VU page's status line): "FLAC 24/96", "DSD64", "MP3 320", or the extension alone before the player knows. */
+void tape_format(void *rec, char *out, unsigned size) {
+    struct tp_q q;
+    unsigned n = 0;
+    tp_quality(rec, 1, &q);
+    while (q.fmt[n] && n + 1 < size) out[n] = q.fmt[n], ++n;
+    out[n] = 0;
+}
+
 static void tp_quality(void *t, int look, struct tp_q *q) {
     int in[PLAYINFO_SIZE / 4], rate, bits, kbps, ok, dsd, lossless, hires;
     char ext[8], *codec = (char *)in + PLAYINFO_FMT;
@@ -925,7 +934,7 @@ static int tp_on_touch(void *ctx, void *e) {
         dx = x - tp.sx, dy = y - tp.sy;
         tp_release();
         if (close) { /* began on the screw: ends on it, it closes; the finger left it, nothing */
-            if (tp_in_close(x, y)) navigator_back();
+            if (tp_in_close(x, y)) m1_back_down();
         } else if ((dx < 0 ? -dx : dx) < TP_TAP_PX && (dy < 0 ? -dy : dy) < TP_TAP_PX) {
             if (tp.idle) {
                 navigator_back();

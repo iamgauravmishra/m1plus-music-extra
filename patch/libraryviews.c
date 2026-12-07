@@ -571,6 +571,7 @@ int libraryviews_open(void) {
         return -1;
     }
     lv.win = window_open("m1plus_savedviews");
+    m1_slide_in(lv.win); /* slides in from the right (patch/common.c) */
     if (!lv.win) return -1;
     if (!widget_on(lv.win, EVT_DESTROY, lv_on_destroy, lv.win)) {
         window_close(lv.win);

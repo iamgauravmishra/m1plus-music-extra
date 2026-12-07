@@ -95,7 +95,6 @@ static struct {
     int fg;
     unsigned key; /* the playing track (a hash), 0 none, ~0 not looked at yet */
     int playing, pos, len;
-    char fmt[8];
     int vol, hh, mm;
     long clock_second;
     int playkey; /* the play key shows 0 play, 1 pause; -1 not drawn */
@@ -117,6 +116,8 @@ static struct {
     int land_meter_dirty[2][4]; /* source-frame rectangles, accumulated until painted */
     unsigned tap_timer, tap_at;
     int tap_x, tap_y, tap_second;
+    char fmt_text[24]; /* the status line's format (tape_format) */
+    long fmt_second;
 } vu __attribute__((section(".scratch")));
 
 static void vp_watch(int on);
@@ -683,18 +684,6 @@ static int vp_volume(void) { /* the status bar's label_volume text, read only (n
     return v;
 }
 
-static void vp_format(char *out, const char *path) { /* the file extension, upper case, at most 4 characters */
-    unsigned n = 0, dot = 0, i, k = 0;
-    while (path[n]) {
-        if (path[n] == '.') dot = n + 1;
-        if (path[n] == '/') dot = 0;
-        ++n;
-    }
-    for (i = dot; dot && path[i] && k < 4; ++i)
-        out[k++] = path[i] >= 'a' && path[i] <= 'z' ? (char)(path[i] - 32) : path[i];
-    out[k] = 0;
-}
-
 static unsigned vp_track_key(void *t) {
     unsigned h = cc_fnv(cc_fnv(cc_fnv(FNV_SEED, cc_str(t, REC_PATH)), cc_str(t, REC_TITLE)), cc_str(t, REC_NAME));
     return h | !h;
@@ -707,9 +696,9 @@ static void vp_copy(char *dst, unsigned size, const char *s) {
     dst[n] = 0;
 }
 
-/* "VOL 42 | FLAC | 21:07" (tools/vinyl_art.py status_text). */
+/* "VOL 42 | FLAC 24/96 | 21:07" (tools/vinyl_art.py status_text): the format, depth and rate are the cassette's (tape_format). */
 static void vp_status(char *out, unsigned size) {
-    snprintf(out, size, "VOL %d | %s%s%02d:%02d", vu.vol, vu.fmt, vu.fmt[0] ? " | " : "", vu.hh, vu.mm);
+    snprintf(out, size, "VOL %d | %s%s%02d:%02d", vu.vol, vu.fmt_text, vu.fmt_text[0] ? " | " : "", vu.hh, vu.mm);
 }
 
 static int vp_moving(void) {
@@ -766,8 +755,16 @@ static void vp_update(int force) {
         vp_copy(line, sizeof line, t ? cc_str(t, REC_ARTIST) : "");
         widget_set_text_utf8(vu.artist, line);
         text_changed |= VP_TEXT_TITLE | VP_TEXT_ARTIST;
-        vp_format(vu.fmt, t ? cc_str(t, REC_PATH) : "");
         vu.pos = -1, status = 1;
+    }
+    if (status ||
+        secs !=
+            vu.fmt_second) { /* read once a second: the player reports a new track's rate a moment after it starts */
+        char fmt[sizeof vu.fmt_text];
+        fmt[0] = 0;
+        if (t) tape_format(t, fmt, sizeof fmt);
+        vu.fmt_second = secs;
+        if (strcmp(fmt, vu.fmt_text)) vp_copy(vu.fmt_text, sizeof vu.fmt_text, fmt), status = 1;
     }
     if (pos != vu.pos || len != vu.len) {
         vu.pos = pos, vu.len = len;
@@ -1127,7 +1124,7 @@ static int vp_on_touch(void *ctx, void *e) {
             return RET_OK;
         }
         if (down == K_CLOSE) {
-            navigator_back();
+            m1_back_down();
             return RET_OK;
         }
         if (down == K_BODY && ((dx < 0 ? -dx : dx) >= VP_TAP_PX || (dy < 0 ? -dy : dy) >= VP_TAP_PX)) {

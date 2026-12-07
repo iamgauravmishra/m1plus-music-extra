@@ -368,7 +368,7 @@ SYSBAR = pod.DATA['SYSTEM_BAR'][0]
 OUT = os.path.join(ROOT, 'out', 'preview')
 LABELS = ('vu_title', 'vu_artist', 'vu_times', 'vu_status')
 K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY = range(6)
-OFF_M, SIZE_M = 144, 72   # patch/vupage.c: the offset of vu.m[] in the page's state, and sizeof(vp_meter): x, v, tgt, ad (doubles), drawn, r[4], lit, lvl, lvl_drawn, until
+OFF_M, SIZE_M = 136, 72   # patch/vupage.c: the offset of vu.m[] in the page's state, and sizeof(vp_meter): x, v, tgt, ad (doubles), drawn, r[4], lit, lvl, lvl_drawn, until
 FULL = 10 ** (-11 / 20)   # the rms at +3 VU with the reference pinned at -14 dBFS rms (the default of every test but the auto level's: VUM.pin)
 FS = 10 ** (-0.1 / 20)    # the PEAK lamp always lights from here, -0.1 dBFS (digital full scale)
 REF0, REF_MIN, REF_MAX = -12.0, -24.0, -6.0   # the reference (dBFS rms at 0 VU): the start value on page open and the clamps
@@ -420,13 +420,14 @@ class VUM(Machine):
         self.vufile, self.vh, self.feed, self.log = None, {}, None, []
         self.fail_bitmap_lock = None
         self.mark_fail = False   # True: VU_FILE cannot be created (fopen "wb" answers NULL)
+        self.info = dict(bitrate=915000, rate=44100, fmt='FLAC', bits=16)   # mclGetInfo's record (test/pod/tape.py TM); None: the player has no stream yet
         self.pin = -14.0   # the reference every call of the page's look is made at (dBFS rms at 0 VU; None: the page's automatic level runs)
         self.view = self.widgets['vu_view']
         win = self.alloc(0x80)
         for off, v in ((0, 0), (4, 0), (8, 320), (0xc, 480), (0x44, 0)): self.setword(win + off, v)
         for off, v in ((0, 0), (4, 0), (8, 320), (0xc, 480), (0x44, win)): self.setword(self.view + off, v)
         self.images = {n: (im.width, im.height, im.tobytes()) for n, im in ((n, asset_image(n)) for n in A.NAMES)}
-        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'get_playtimeandlength', 'widget_get_text', 'time_now_ms', 'reset_atmosphereled_rgb'):
+        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'get_playtimeandlength', 'widget_get_text', 'time_now_ms', 'reset_atmosphereled_rgb', 'mclGetInfo'):
             self.handlers[pod.FUNCTIONS[n][2]] = n
         for n in ('sba_rec_track', 'sba_rec_cover'): self.handlers[PSYMS[n]] = n
 
@@ -457,6 +458,9 @@ class VUM(Machine):
         if name == self.fail_bitmap_lock: ret = 0
         elif name == 'mclGetPlayStatus': ret = self.status
         elif name == 'reset_atmosphereled_rgb': self.calls.append(('reset_atmosphereled_rgb',)); ret = 0
+        elif name == 'mclGetInfo':
+            i = self.info or dict(bitrate=0, rate=0, fmt='', bits=0)
+            self.u.mem_write(a0, struct.pack('<iiii32si', i['bitrate'], i['rate'], 0, 0, i['fmt'].encode(), i['bits'])); ret = 1
         elif name == 'sba_rec_track': ret = self.cstr('')
         elif name == 'sba_rec_cover': ret = 0xffffffff
         elif name == 'time_now_ms': ret = self.mock_ms
@@ -1192,14 +1196,25 @@ def text_tests(ctx):
     expect(m.text_of('vu_title') == 'So What' and m.text_of('vu_artist') == 'Miles Davis' and m.text_of('vu_times') == '0:14  -9:08', 'the title, the artist, the times (no twin label)')
     import time as _t
     tm = _t.gmtime(m.wall + m.tz); clock = f'{tm.tm_hour:02d}:{tm.tm_min:02d}'
-    expect(m.text_of('vu_status') == f'VOL 42 | FLAC | {clock}', f'the status line ({m.text_of("vu_status")})')
+    expect(m.text_of('vu_status') == f'VOL 42 | FLAC 16/44.1 | {clock}', f'the status line: the format, depth and rate as the cassette writes them ({m.text_of("vu_status")})')
     m.pt = (15, 562); m.volume = '55'
     m.tick(500); m.calls_all = m.calls
-    expect(m.text_of('vu_times') == '0:15  -9:07' and m.text_of('vu_status') == f'VOL 55 | FLAC | {clock}' and m.text_of('vu_title') is None, 'a second on: the times and the status line, the title not set again')
+    expect(m.text_of('vu_times') == '0:15  -9:07' and m.text_of('vu_status') == f'VOL 55 | FLAC 16/44.1 | {clock}' and m.text_of('vu_title') is None, 'a second on: the times and the status line, the title not set again')
     m.tick(500); m.calls_all = m.calls
     expect(all(m.text_of(n) is None for n in LABELS), 'nothing changed: no label is set')
+    m.info = None
     m.play([m.record(title='', name='track 07.mp3', path='/mnt/mmc/x/track 07.mp3', artist='')], 0); m.tick(500); m.calls_all = m.calls
     expect(m.text_of('vu_title') == 'track 07.mp3' and m.text_of('vu_artist') == '', 'a track without a title: its file name (track change handled)')
+    expect(m.text_of('vu_status') == f'VOL 55 | MP3 | {clock}', f'before the player reports the new stream: the extension alone ({m.text_of("vu_status")})')
+    m.info = dict(bitrate=320000, rate=44100, fmt='MP3', bits=16)
+    m.wall += 1; m.tick(500); m.calls_all = m.calls
+    expect(m.text_of('vu_status') == f'VOL 55 | MP3 320 | {clock}', f'a second on, once it has: a lossy stream shows its bit rate ({m.text_of("vu_status")})')
+    m.info = dict(bitrate=256000, rate=44100, fmt='MP3', bits=16)
+    m.wall += 1; m.tick(500); m.calls_all = m.calls
+    expect(m.text_of('vu_status') == f'VOL 55 | MP3 256 | {clock}', f'the line follows the player each second ({m.text_of("vu_status")})')
+    m.play([m.record(title='Hi', artist='X', path='/mnt/mmc/x/hi.flac')], 0)
+    m.info = dict(bitrate=4608000, rate=96000, fmt='FLAC', bits=24); m.wall += 1; m.tick(500); m.calls_all = m.calls
+    expect(m.text_of('vu_status') == f'VOL 55 | FLAC 24/96 | {clock}', f'a 24-bit 96 kHz file ({m.text_of("vu_status")})')
     m = opened(playing=False, status=3)
     expect(m.text_of('vu_title') == 'Not Playing', 'nothing playing: "Not Playing"')
     # the title's face (patch/lyrics.c ly_title_face): drawn once, in the lyrics face when every code point is in lyrics.ttf, else in the default font; the face is loaded with its gamma

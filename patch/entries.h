@@ -97,6 +97,10 @@ int tape_theme_set(int theme); /* choose it, saved atomically; the theme or -1 *
 int tape_badge(
     void *
         rec); /* the sticker the playing record's quality earns (the cassette's rule, one mclGetInfo): 0 none, 1 HI-RES, 2 DSD; Now Playing's info page shows it too */
+void tape_format(
+    void *rec, char *out,
+    unsigned
+        size); /* the cassette's format text: "FLAC 24/96", "DSD64", "MP3 320"; the extension alone until the player reports */
 int tape_lossless(const char *fmt); /* 1 for a lossless format name ("FLAC", "WAV", "DSF"...: the cassette's list) */
 
 /* patch/vinyl.c */
@@ -114,6 +118,17 @@ void vupage_on_dark(void);
 void vupage_on_wake(void);
 void vu_lamp_close(void);
 void vupage_boot(void); /* demo starts: a level-tap mark left by an earlier run is removed */
+int vu_lamp_open(
+    void); /* another page borrows the VU lamp's level tap (no artwork): 1 when it did, 0 (a VU page is up, LED VU is off) */
+void vu_lamp_tick(void); /* one look of the borrowed lamp */
+void vu_lamp_close(void); /* give it back */
+
+/* patch/signalpath.c (docs/modules/signalpath.md) */
+int signalpath_open(
+    void); /* the Signal Path page over Now Playing: 0 once it is up (or already open), -1 when it could not open */
+int signalpath_open_idle(void); /* the same for the Idle Display timer (a tap anywhere closes it) */
+void signalpath_on_dark(void); /* the screen goes dark: the lamp keeps running while the page is in front */
+void signalpath_on_wake(void); /* it lights again */
 void rd_icy_boot(void); /* demo starts: a radio ICY metadata mark left by an earlier run is removed */
 
 /* patch/libload.c (docs/modules/libload.md) */

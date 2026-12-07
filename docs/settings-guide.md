@@ -105,7 +105,7 @@ stops the work until the next restart. **Rebuild Covers** asks first and rebuild
 | Setting | Choices |
 |---|---|
 | Display Mode | Opens **Keep Screen On** (keeps the screen awake while playing in a display mode), **Cassette Mode → Theme** (Normal, Chrome, Metal or Auto; hi-res and DSD get a gold sticker in every theme), and **Vinyl Mode → Record / Base**. |
-| Idle Display | Off, Album Cover, Cassette, Vinyl, Lyrics or VU Meter after 10 seconds. Off is the same switch as Playback Settings → Cover mode. |
+| Idle Display | Off, Album Cover, Cassette, Vinyl, Lyrics, VU Meter or Signal Path after 10 seconds. Off is the same switch as Playback Settings → Cover mode. |
 | Lyrics Text Size | Small, Medium or Large (default); an open Now Playing updates when you return to it. |
 | Cover Shrink | On (default) or Off. On, the cover shrinks while paused and springs back when the music resumes; off, it stays full size. |
 | Center Info | What shows between the elapsed and remaining times: Off (default), Track Position (the queue position, such as 5/10; hidden when the queue holds one track) or Audio Quality (the format and sample rate as the info page shows them, such as FLAC 16/44.1 or MP3 320 kbps; Hi-Res and DSD tracks show it in gold, such as FLAC 24/96 or DSD64 2.8 MHz). An open Now Playing updates when you return to it. |
@@ -155,7 +155,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   Search hides it and a tap on the search bar brings it back.
 - **Language** lists the 13 languages in their own writing. A choice switches the player and returns
   to Home.
-- **Back Up Settings** saves appearance, library views and other visual preferences to the SD card.
+- **Back Up Settings** saves appearance, library views, other visual preferences and LED Light (mode, theme, options and VU Light style) to the SD card. A setting it cannot read is skipped and left as it is on restore.
   **Restore Settings** loads those preferences from the card. Confirm the restore and restart the player.
 
 ### Display

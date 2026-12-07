@@ -8,7 +8,7 @@
  *
  *   levels   a stack of (key, name, scroll offset): a directory tap pushes, Back pops with the offset it was left at (at the root it closes the window). The page asks lib_nd for the level's rows (the cache first) and
  *            the data layer refreshes in the background; the page reads again when the source's gen moves.
- *   rows     directory: the 40 px cover when the entry has one (decoded one a tick, the folder glyph until it is ready: the shared cover poll), else the folder glyph; chevron. Song: the file glyph, the title, the
+ *   rows     directory: the 40 px cover when the entry has one (decoded one a tick, the folder glyph until it is ready: the shared cover poll), else the folder glyph; chevron. Song: its track number (grey, centred; the file glyph without one), the title, the
  *            source's marks (downloaded, ring, DSD) ending at the text end, and the row's "..." (the shared track sheet).
  *   play     a song's tap and the Play / Shuffle pills (shown while the level holds a song) play the level's records through so_play_src, the source's rules: list order, a window of SBA_QUEUE_MAX, a DSD file not on the
  *            card asks "Download to Play?".
@@ -48,13 +48,17 @@
 #define NF_KEY (SBA_ID + 4)
 #define NF_LOAD_MS 16 /* one cover a tick */
 #define NF_TILES (GRID_VIEW_H / NF_ROW + 6)
+#define NF_GRID_TOP \
+    NF_TOP_PLAIN /* a grid level's first row of covers, under the large title (no pills: a grid level holds no songs) */
 #define NF_MARKS 32 /* rows whose marks one paint reads */
 
 enum { NF_I_FOLDER, NF_I_FILE, NF_ICONS };
 static const char *const NF_ICON_NAME[NF_ICONS] = {"pod_ic_folders", "fo_ic_file"};
 
 static struct {
-    void *win, *view, *sv, *list_w, *status, *spin, *title, *big, *fade, *st_title, *btn_play, *btn_shuffle;
+    void *win, *view, *sv, *list_w, *status, *spin, *title, *big, *fade, *st_title, *st_num, *btn_play, *btn_shuffle;
+    void *st_gtitle, *st_gsub; /* the grid's two text styles (label_grid_title / label_grid_sub) */
+    int gm; /* the level is shown as the Albums grid: directories only, below the root, one with a cover at least */
     rowmenu_t rm;
     az_t al;
     grid_t g;
@@ -122,6 +126,36 @@ static void nf_sections(void) {
 
 static void nf_cover_kick(void);
 
+/* The rows (cells of a grid level) in view: [*r0, *r1]. */
+static void nf_span(int *r0, int *r1) {
+    int off, a, b;
+    if (!nf.gm) {
+        az_span(&nf.al, r0, r1);
+        return;
+    }
+    off = nf_off() - NF_GRID_TOP;
+    a = off > 0 ? off / nf.g.pitch * nf.g.cols : 0;
+    b = ((off + GRID_VIEW_H) / nf.g.pitch + 1) * nf.g.cols - 1;
+    *r0 = a < (int)nf.count ? a : (int)nf.count - 1;
+    *r1 = b < (int)nf.count ? b : (int)nf.count - 1;
+}
+
+/* The y in the content of row (cell) r's middle. */
+static int nf_mid_y(int r) {
+    return nf.gm ? grid_y(&nf.g, r, NF_GRID_TOP) + nf.g.side / 2 : az_row_y(&nf.al, r) + NF_ROW / 2;
+}
+
+/* A grid level: directories only below the root (nf_sections found no index), and a cover id on one of them at least ("d\t<cover>"; a disc folder without art stays a list). */
+static int nf_grid_level(void) {
+    unsigned i;
+    if (!nf.depth || nf.nsong || nf.al.nsec || nf.count < 2 || !nf.st_gtitle || !nf.st_gsub) return 0;
+    for (i = 0; i < nf.count; ++i) {
+        const char *m = cc_str(deque_at(nf.rows, i), REC_META);
+        if (m[0] == 'd' && m[1] == '\t' && m[2]) return 1;
+    }
+    return 0;
+}
+
 /* Reads the shown level (the cache and the request: sbs_folder_list) and sets the page up for it. keep: the scroll offset stays; `pre`, a list read already, is taken instead of asking again. */
 static void *nf_pre __attribute__((section(".scratch")));
 
@@ -156,7 +190,13 @@ static void nf_load(int keep) {
     nf.al.count = (int)nf.count;
     nf_sections();
     nf.al.top = nf.nsong ? SG_TOP : nf.al.nsec ? SG_TITLE_H : NF_TOP_PLAIN; /* the pills' room first */
-    nf.al.content = az_rows_end(&nf.al) + NF_BOTTOM;
+    i = (unsigned)nf_grid_level();
+    if ((int)i != nf.gm) { /* the covers' size and corners change with the mode (the tiles were dropped above) */
+        nf.gm = (int)i;
+        grid_shape(&nf.g, nf.gm ? GRID_COVER : NF_COVER, nf.gm ? GRID_R : LIST_R, !nf.gm);
+    }
+    nf.al.content = nf.gm ? grid_y(&nf.g, (int)nf.count - 1, NF_GRID_TOP) + nf.g.cell_h + GRID_ROW_GAP + NF_BOTTOM
+                          : az_rows_end(&nf.al) + NF_BOTTOM;
     h = nf.count ? nf.al.content : GRID_VIEW_H;
     widget_resize(nf.view, NF_W, h);
     widget_set_prop_int(nf.sv, "virtual_h", h);
@@ -188,8 +228,8 @@ static void nf_prep(grid_tile_t *t, int r) {
 static grid_tile_t *nf_tile(int r) {
     int lo, hi, fresh;
     grid_tile_t *t;
-    az_span(&nf.al, &lo, &hi);
-    t = grid_tile(&nf.g, r, lo - 2, hi + 2, &fresh);
+    nf_span(&lo, &hi);
+    t = grid_tile(&nf.g, r, lo - 2 * (nf.gm ? nf.g.cols : 1), hi + 2 * (nf.gm ? nf.g.cols : 1), &fresh);
     if (fresh) nf_prep(t, r);
     return t;
 }
@@ -237,14 +277,14 @@ static void nf_cover_row(int r) {
 static int nf_next_cover(void) {
     int r0, r1, r, best = -1, bd = 0x7fffffff;
     if (!nf.g.tiles || !nf.count || !nf.rows) return -1;
-    az_span(&nf.al, &r0, &r1);
+    nf_span(&r0, &r1);
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t;
         int d;
         if (!nf_is_dir(r)) continue;
         t = grid_find(&nf.g, r);
         if (t && t->art) continue;
-        d = m1_abs(az_row_y(&nf.al, r) - nf_off() + NF_ROW / 2 - GRID_VIEW_H / 2);
+        d = m1_abs(nf_mid_y(r) - nf_off() - GRID_VIEW_H / 2);
         if (d < bd) bd = d, best = r;
     }
     return best;
@@ -288,6 +328,20 @@ static int nf_text_end(int dir) {
                                       : rowmenu_text_end(nf_more_right(), az_inset(&nf.al) > 0);
 }
 
+/* A song's track number (REC_TRACK, 1..999), grey and centred where the file glyph would be: 0 when it has none (the glyph is drawn). */
+static int nf_number(void *canvas, void *rec, int y) {
+    unsigned w[4], n = 0, v = (unsigned)I(rec, REC_TRACK), d;
+    int rect[4];
+    if (!nf.st_num || !v || v > 999) return 0;
+    for (d = 1; v / d >= 10; d *= 10) {
+    }
+    for (; d; d /= 10) w[n++] = '0' + (v / d) % 10;
+    widget_prepare_text_style(nf.st_num, canvas);
+    rect[0] = NF_COVER_X, rect[1] = y + (NF_ROW - LIST_TITLE_H) / 2, rect[2] = NF_COVER, rect[3] = LIST_TITLE_H;
+    canvas_draw_text_in_rect(canvas, w, n, rect);
+    return 1;
+}
+
 static void nf_paint_rows(void *canvas) {
     int r0, r1, r, off = nf_off(), tx = NF_TEXT_X;
     ls_row_t xr[NF_MARKS];
@@ -300,7 +354,7 @@ static void nf_paint_rows(void *canvas) {
         if (nf.press == r + 1) az_fill(canvas, 0, y, y + NF_ROW - 1, NF_W, LIST_PRESS);
         if (dir && t->art == 1) /* (a cover still loading shows the folder glyph) */
             grid_blit(canvas, &nf.g, t, NF_COVER_X, y + (NF_ROW - NF_COVER) / 2, GRID_VIEW_H);
-        else
+        else if (dir || !nf_number(canvas, rec, y))
             nf_blit(canvas, nf.ic[dir ? NF_I_FOLDER : NF_I_FILE], NF_ICON, NF_ICON, NF_ICON_X,
                     y + (NF_ROW - NF_ICON) / 2);
         if (dir)
@@ -335,13 +389,34 @@ static void nf_paint_rows(void *canvas) {
     az_paint_heads(&nf.al, canvas);
 }
 
+static grid_tile_t *nf_tile_of(void *ctx, int r) {
+    (void)ctx;
+    return nf_tile(r);
+}
+
+/* A grid level: the Albums grid's covers and names (grid_paint), the pressed cover dimmed. */
+static void nf_paint_grid(void *canvas) {
+    int r0, r1,
+        top = NF_GRID_TOP - nf_off(); /* (window coordinates, as the rows: the canvas was moved back by the offset) */
+    nf_span(&r0, &r1);
+    nf.g.st_title = nf.st_gtitle, nf.g.st_sub = nf.st_gsub;
+    grid_paint(canvas, &nf.g, r0, r1 + 1, top, GRID_VIEW_H, nf_tile_of, (void *)0);
+    if (nf.press > 0 && nf.press - 1 >= r0 && nf.press - 1 <= r1) {
+        ui_fill_color(canvas, M1_SCRIM_COLOR);
+        canvas_fill_rect(canvas, grid_x(&nf.g, nf.press - 1), grid_y(&nf.g, nf.press - 1, top), nf.g.side, nf.g.side);
+    }
+}
+
 static int nf_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = nf_off();
     (void)ctx;
     if (!canvas || !nf.view || !nf.g.tiles || !nf.count || !nf.rows) return RET_OK;
     I(canvas, CANVAS_OY) += off;
-    nf_paint_rows(canvas);
+    if (nf.gm)
+        nf_paint_grid(canvas);
+    else
+        nf_paint_rows(canvas);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -400,7 +475,7 @@ static int nf_on_back(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (!nf.depth) {
-        navigator_back();
+        m1_back();
         return RET_OK;
     }
     --nf.depth;
@@ -434,6 +509,7 @@ static int nf_on_shuffle(void *ctx, void *e) {
 static int nf_item_of(void *e) {
     int pt[2];
     grid_ev_local(nf.view, e, pt);
+    if (nf.gm) return grid_hit(&nf.g, pt[0], pt[1], NF_GRID_TOP, (int)nf.count);
     return az_pin_hit(&nf.al, pt[1]) ? -1 : az_at(&nf.al, pt[1]);
 }
 
@@ -579,6 +655,7 @@ int nd_folders_open(void) {
     memset(&nf, 0, sizeof nf);
     nf.first_song = -1;
     nf.win = window_open("m1plus_ndfolders");
+    m1_slide_in(nf.win); /* slides in from the right (patch/common.c) */
     if (!nf.win) {
         memset(&nf, 0, sizeof nf);
         return -1;
@@ -595,6 +672,9 @@ int nd_folders_open(void) {
     nf.big = widget_lookup(nf.win, "nf_title", 1);
     nf.fade = widget_lookup(nf.win, "img_nb_fade", 1);
     nf.st_title = widget_lookup(nf.win, "label_row_title", 1);
+    nf.st_num = widget_lookup(nf.win, "label_row_num", 1);
+    nf.st_gtitle = widget_lookup(nf.win, "label_grid_title", 1); /* optional: without them every level is a list */
+    nf.st_gsub = widget_lookup(nf.win, "label_grid_sub", 1);
     nf.btn_play = m1_bind(nf.win, "btn_play", nf_on_play, (void *)0);
     nf.btn_shuffle = m1_bind(nf.win, "btn_shuffle", nf_on_shuffle, (void *)0);
     nf.al.win = nf.win, nf.al.sv = nf.sv, nf.al.top = NF_TOP_PLAIN, nf.al.row = NF_ROW;

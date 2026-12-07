@@ -419,14 +419,17 @@ static void al_paint_head(void *canvas) {
 static int al_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = al_off();
+    unsigned rv;
     (void)ctx;
     if (!canvas || !al.view || !al.g.tiles || !al.count) return RET_OK;
     I(canvas, CANVAS_OY) += off;
     if (al.circ) al_paint_head(canvas);
+    rv = grid_reveal_begin(canvas, &al.g);
     if (al.list)
         al_paint_list(canvas);
     else
         al_paint_grid(canvas);
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -1305,8 +1308,9 @@ static void al_empty(void) {
                            : al.head
                                ? AL_HEAD_END - al_gone()
                                : SG_TITLE_H)); /* (under the title, or the artist's header, the source's page keeps) */
-    m1_show(al.status, !(st == LS_ST_LOADING && al.spin));
-    ls_spin(al.spin, st == LS_ST_LOADING && al.spin != (void *)0);
+    m1_show(al.status, !(st == LS_ST_LOADING && al.spin) || ls_wait_line(al.status, al.spin));
+    if (ls_spin(al.spin, st == LS_ST_LOADING && al.spin != (void *)0) && al.count)
+        grid_reveal(&al.g); /* the albums came after the wait: they fade in */
     if (al.az_ok) m1_show(al.az.rail, 0), m1_show(al.az.bubble, 0); /* (nothing to index) */
     widget_set_tr_text(al.status, al.count                  ? "Not enough memory"
                                   : al.artist_row || al.src ? ls_empty_key(st, "No albums")
@@ -1421,6 +1425,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     if (al.win) return -1;
     memset(&al, 0, sizeof al);
     al.win = window_open("m1plus_albums");
+    m1_slide_in(al.win); /* slides in from the right (patch/common.c) */
     if (!al.win) return -1;
     al.list = list;
     al.cols = al_file_cols();

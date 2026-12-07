@@ -135,7 +135,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 - **Now Playing.** In order: **Display Mode**, its own subpage (`m1plus_dispmode`) with **Keep Screen On**,
   then under the Cassette Mode header **Theme** (Normal / Chrome / Metal / Auto, picker with the note
   "Applies the next time Cassette Mode opens"; [tape](tape.md)) and under the Vinyl Mode header **Record**
-  and **Base**; **Idle Display** (Off, Album Cover, Cassette, Vinyl, Lyrics or VU Meter; note "Shown after
+  and **Base**; **Idle Display** (Off, Album Cover, Cassette, Vinyl, Lyrics, VU Meter, Signal Path; note "Shown after
   10 seconds on Now Playing."; [bigcover](bigcover.md)); **Lyrics Text Size** (Small / Medium / Large;
   [lyrics](lyrics.md)); the **Cover Shrink** switch (on by default; note "Shrinks the cover while
   paused."); and last **Center Info** (Off / Track Position / Audio Quality, picker with the note "For
@@ -347,11 +347,11 @@ card above Developer. Firmware Update, Regulatory, Format Storage and Reset are 
 they are rarely used, and Software Update gets the top-level spot next to About.
 
 **Back Up Settings** replaces `.m1plus/settings-backup` on a mounted SD card after confirmation.
-The versioned, checksummed snapshot covers appearance, library views and visual preferences.
-**Restore Settings** validates every entry against a fixed allowlist and asks for confirmation before writing.
-An absent preference in the snapshot restores its default. The player asks for a restart so cached views
-also use the restored settings. Credentials, music data, audio controls, charging and power settings
-are outside the allowlist.
+The snapshot (`M1SB2`) covers appearance, library views, visual preferences and LED Light (four files, then
+stock's lamp byte). An unreadable setting is saved as "keep" (254) and left alone. **Restore Settings**
+checks every entry against an allowlist and asks first; an absent preference restores its default, then a
+restart. Credentials, music, audio, charging and power settings are excluded. Records are only appended; the
+loader also reads `M1SB1` (temporary).
 
 - **USB Mode and SyncLink** are direct rows on other pages: USB Mode above USB Volume on
   Playback Settings, SyncLink the first row of Network Services'

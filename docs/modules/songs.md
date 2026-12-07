@@ -247,8 +247,8 @@ window that will not open repeats the stock tap's sequence.
 ### An artist's songs and a composer's
 
 The other view of Cover Flow's artist page, a toggle. The hidden `btn_coverflow` (x 168) is shown;
-a tap runs `navigator_back`, so the covers page under it is the top again. Back closes the list and,
-when the top window is then the artist's covers page (`coverflow_artist_page()`), that too. Select
+a tap runs `navigator_back`, so the covers page under it is the top again. Back closes the artist's covers
+page under it (`coverflow_artist_page()`, `window_close`, unseen), then the list slides out. Select
 mode's Back only leaves select mode.
 
 The state is the whole 0x390 byte browsing record `CLASSINFO`. `songs_open_artist` builds it as the
@@ -383,6 +383,11 @@ and blitted by `sg_handle_paint`, centred at x `SG_HANDLE_CX` 286 on the row. Th
 
 ## The data
 
+- **The first read waits for the slide**: the library's query takes a while on a big card, and in
+  the open it would hold the slide back. A library page that slides in (`m1_slide_in` returned 1)
+  shows the spinner and "Loading…" and reads `SG_FIRST_MS` (240 ms) later (`sg_on_first`); the rows
+  then fade in. A page that does not slide, or a refused timer, reads at once. The foreground
+  handler leaves the read to the timer; a page stacked over it first reads it.
 - **The stock list**: `loadLocalClassList(0xf001)` (`getAllMusic` into `*pdeq_showlist`, in the
   order of `sort_flag`), what `allmusic_page_init` runs. **The 20,000 songs of a big library are not
   copied**: the page keeps an 8 byte `song_t` per song (cover key and section letter) and reads title

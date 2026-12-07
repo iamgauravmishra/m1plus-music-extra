@@ -1571,8 +1571,9 @@ def directory_tests(ctx):
     expect(vis(m, 'rd_credit') == (0, 0), 'By Genre: no credit')
     m.answer = TOP_CSV.encode()
     names_ = rows_text(m)
-    tap_row(m, names_.index('drum, bass')); finish(m); tick(m)
-    expect(sites[1] == f'https://all.api.radio-browser.info/csv/stations/bytagexact/drum%2C%20bass?{QUERY}' and text_of(m, 'sg_title') == 'drum, bass', f'a genre: its stations by tag, %-escaped ({sites[1]})')
+    expect('Drum, Bass' in names_ and 'Rock' in names_ and 'rock' not in names_, f'the genres shown with capitals ({names_})')
+    tap_row(m, names_.index('Drum, Bass')); finish(m); tick(m)
+    expect(sites[1] == f'https://all.api.radio-browser.info/csv/stations/bytagexact/drum%2C%20bass?{QUERY}' and text_of(m, 'sg_title') == 'Drum, Bass', f'a genre: its stations by the lower-case tag, %-escaped, the title capitalised ({sites[1]})')
     expect(vis(m, 'rd_credit') == (0, 0), "a genre's stations: no credit")
 
 def search_tests(ctx):

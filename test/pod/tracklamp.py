@@ -207,6 +207,15 @@ def colour_tests(ctx):
         rgb = palette.ACCENT_RGB[name]
         want = tuple((LEVEL * ((c * 100 + max(rgb) // 2) // max(rgb)) + 50) // 100 for c in rgb)
         expect(run(m, 1000) == [want], f'Follow Accent preserves the RGB proportions for {name}')
+    m = machine(saved=None, status=0)
+    m.fs[DEFS['TL_CUSTOM']] = b'1\n'
+    run(m, 1000)
+    m.u.mem_write(LIT, b'\0')
+    run(m, 3000)
+    expect(m.periods and m.periods[-1] == IDLE, f'Red with the screen dark and nothing playing: the timer slows to the idle pace ({m.periods})')
+    m.u.mem_write(LIT, b'\1')
+    run(m, 1000)
+    expect(m.periods and m.periods[-1] == POLL, f'the screen coming on brings the steady colour back to the poll pace ({m.periods})')
     bands = ((8000, (11, 2, 4)), (44100, (11, 2, 4)), (44101, (9, 2, 7)), (48000, (9, 2, 7)), (88200, (5, 2, 10)), (96000, (2, 3, 12)), (176400, (2, 6, 9)), (192000, (2, 9, 7)),
              (352800, (2, 11, 4)), (384000, (3, 13, 2)), (705600, (2, 14, 2)), (768000, (2, 14, 2)), (1411199, (2, 14, 2)), (1411200, (0, 17, 0)))
     for rate, want in bands:

@@ -203,7 +203,7 @@ int bp_light_on(int level) {
         bc_on_wake();
         if (wm) widget_invalidate_force(wm, (void *)0), window_manager_check_and_layout(wm), window_manager_paint(wm);
     }
-    if (dark) vupage_on_wake();
+    if (dark) vupage_on_wake(), signalpath_on_wake();
     return toolSetBackLight(level);
 }
 
@@ -213,5 +213,6 @@ int bp_light_off(int level) {
     lk_on_dark();
     bc_on_dark();
     vupage_on_dark();
+    signalpath_on_dark();
     return toolSetBackLight(level);
 }

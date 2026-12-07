@@ -312,6 +312,7 @@ static int pf_open(void) {
     if (pf.win || n <= 0 || search_titles_open() != 0) return -1;
     memset(&pf, 0, sizeof pf);
     pf.win = window_open("m1plus_pcfind");
+    m1_slide_in(pf.win); /* slides in from the right (patch/common.c) */
     if (!pf.win) {
         search_titles_close();
         memset(&pf, 0, sizeof pf);

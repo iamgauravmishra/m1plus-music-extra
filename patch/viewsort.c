@@ -204,4 +204,5 @@ void vs_menu(vs_t *v, int on, int sort, int rev, int list) {
     v->on = on;
     m1_scrim(v->scrim, on);
     m1_show(v->card, on);
+    if (on) m1_card_in(v->card);
 }

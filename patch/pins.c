@@ -811,6 +811,7 @@ static void pn_artist_art(unsigned i) {
         bitmap_unlock_buffer(b);
         if (ok) {
             t->bmp = b, t->art = 1, pn.tph[i] = 0;
+            grid_arrived(&pn.g, t);
             return;
         }
         bitmap_destroy(b);

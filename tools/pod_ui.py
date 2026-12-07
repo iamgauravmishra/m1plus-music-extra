@@ -1777,6 +1777,64 @@ def build_vinyl_page(page):
 VU_LABELS = (('vu_title', 'title', 0), ('vu_artist', 'artist', 0), ('vu_times', 'times', 0), ('vu_status', 'status', 0))
 
 
+# The Signal Path page (patch/signalpath.c, docs/modules/signalpath.md): a header (the back glyph, the title), the track (the cover the payload paints at SP_COVER, the title and artist),
+# the verdict card (a ring with a glyph, Bit-Perfect / Not Bit-Perfect and its reason) and the four stages on a rail (a circle with a glyph, the stage's name, its value and a detail line).
+# The payload sets every text and colour at run time; nothing here takes a touch but the page view.
+SP_COVER = (16, 58, 48)               # x, y, side (patch/signalpath.c sp_paint, mb_art_size)
+SP_HERO = (16, 116, 288, 70)          # the verdict card
+SP_STAGE_Y, SP_STAGE_PITCH = 200, 60  # the first stage's top, the pitch
+SP_NODE = 36                          # a stage's circle (x 18), its glyph 24 px in the middle
+SP_RAIL = (35, 224, 2, 180)           # behind the circles, from the first circle's middle to the last's (patch/signalpath.c SP_RAIL_Y + 4, SP_RAIL_LEN)
+SP_TEXT_X = 66
+SP_BG, SP_HERO_BG, SP_NODE_BG, SP_RAIL_RGB = '#000000', '#1C1C1E', '#2C2C2E', '#2C2C2E'   # neutrals only: the palette's Background washes them (patch/signalpath.c)
+SP_GREY, SP_DIM = '#AEAEB2', '#8E8E93'
+
+
+def build_signalpath_page(page):
+    def view(name, x, y, w, h, rgb, r=0):
+        v = Widget('view', x, y, w, h, [('name', name), ('sensitive', 'false')])
+        styled(v, ('normal',), 'bg_color', rgb)
+        if r: styled(v, ('normal',), 'round_radius', str(r))
+        return v
+
+    def ring(name, x, y, d):   # a circle the payload colours (the verdict's ring) and the neutral disc 4 px smaller on it: a 2 px ring without a stroked border
+        return [view(name, x, y, d, d, SP_NODE_BG, d // 2), view(name + '_in', x + 2, y + 2, d - 4, d - 4, SP_NODE_BG, d // 2 - 2)]
+
+    def image(name, x, y, icon):
+        return Widget('image', x, y, 24, 24, [('name', name), ('draw_type', 'default'), ('image', icon), ('sensitive', 'false')])
+    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
+    styled(root, ('normal', 'disable', 'focused'), 'bg_color', SP_BG)
+    pv = Widget('view', 0, 0, 320, 480, [('name', 'sp_view')])
+    styled(pv, ('normal',), 'bg_color', SP_BG)
+    root.children = [pv]
+    kids = root.children
+    kids.append(Widget('image', 8, 4, 42, 42, [('name', 'sp_back'), ('image', 'ah_nav_back'), ('sensitive', 'false')]))
+    kids.append(scroll_text('label_title', 62, 12, 240, 28, 21, INK_RGB, 'left', 'Signal Path'))
+    x, y, side = SP_COVER
+    kids.append(scroll_text('sp_track', x + side + 12, y + 1, 304 - x - side - 12, 26, 18, INK_RGB, 'left'))
+    kids.append(scroll_text('sp_artist', x + side + 12, y + 27, 304 - x - side - 12, 20, 14, SP_GREY, 'left'))
+    hx, hy, hw, hh = SP_HERO
+    kids.append(view('sp_hero', hx, hy, hw, hh, SP_HERO_BG, 16))
+    kids += ring('sp_ring', hx + 14, hy + (hh - 42) // 2, 42)
+    kids.append(image('sp_hero_icon', hx + 23, hy + (hh - 24) // 2, 'pod_ci_info'))
+    kids.append(scroll_text('sp_verdict', hx + 68, hy + 9, hw - 80, 30, 22, INK_RGB, 'left'))
+    kids.append(scroll_text('sp_reason', hx + 68, hy + 39, hw - 80, 22, 13, SP_GREY, 'left'))
+    kids.append(view('sp_rail', *SP_RAIL, SP_RAIL_RGB, 0))
+    rx, ry = SP_RAIL[0] + 1, SP_RAIL[1]
+    kids.append(view('sp_glow', rx - 8, ry - 8, 16, 16, '#53D88C55', 8))
+    kids.append(view('sp_dot', rx - 4, ry - 4, 8, 8, '#53D88C', 4))
+    icons = ('pod_ci_memory_stick', 'pod_ci_audio_lines', 'pod_ci_sliders_horizontal', 'pod_ci_headphones')
+    for i, icon in enumerate(icons):
+        y0 = SP_STAGE_Y + SP_STAGE_PITCH * i
+        kids += ring(f'sp_node{i}', 18, y0 + 6, SP_NODE)
+        kids.append(image(f'sp_icon{i}', 18 + (SP_NODE - 24) // 2, y0 + 6 + (SP_NODE - 24) // 2, icon))
+        kids.append(scroll_text(f'sp_key{i}', SP_TEXT_X, y0 + 2, 304 - SP_TEXT_X, 16, 11, SP_DIM, 'left'))
+        kids.append(scroll_text(f'sp_val{i}', SP_TEXT_X, y0 + 18, 304 - SP_TEXT_X, 22, 16, INK_RGB, 'left'))
+        kids.append(scroll_text(f'sp_sub{i}', SP_TEXT_X, y0 + 39, 304 - SP_TEXT_X, 17, 12, SP_GREY, 'left'))
+    kids.append(scroll_text('sp_status', 16, 446, 288, 22, 13, SP_DIM, 'center'))
+    return root
+
+
 def build_vu_page(page):
     import vu_art
     bg = '#%02X%02X%02X' % tuple(vu_art.WINDOW_BG)
@@ -3753,6 +3811,8 @@ def build_page(page):
         return build_vinyl_page(page)
     if page.kind == 'vu':
         return build_vu_page(page)
+    if page.kind == 'signalpath':
+        return build_signalpath_page(page)
     if page.kind == 'onlineart':
         return build_onlineart_page(page)
     if page.kind == 'update':

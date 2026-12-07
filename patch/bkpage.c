@@ -1904,7 +1904,7 @@ static int bk_on_back(void *ctx, void *e) {
     else if (bk.level == BL_LIB && bk.all)
         bk_all_close(); /* the See All page: the Library again, at the offset it was left at */
     else if (bk.level == BL_LIB)
-        navigator_back();
+        m1_back();
     else if (!bf_back())
         bk_load_library(bk.lib_off);
     return RET_OK;
@@ -2033,6 +2033,7 @@ int books_open(void) {
     bk.cont = -1;
     bf_reset();
     bk.win = window_open("m1plus_books");
+    m1_slide_in(bk.win); /* slides in from the right (patch/common.c) */
     if (!bk.win) return -1;
     widget_on(bk.win, EVT_DESTROY, bk_on_destroy, (void *)0);
     m1_bind(bk.win, "btn_return", bk_on_back, (void *)0);

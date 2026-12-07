@@ -14,7 +14,9 @@ setting, no hook, no pinned stock word beyond the player tap's.
 Cream dials in a brushed aluminium faceplate, lit softly by three bulbs above, a black needle with a
 shadow, a PEAK lamp per meter, a small black hood per dial, and the Vinyl page's
 chevron, status line, text lines and round keys (its 'white' key theme). The dials carry no mirror arc, no
-percent scale, no dust and no screws. **0 VU is an automatic reference level** that follows the programme (below), starting at -12 dBFS rms.
+percent scale, no dust and no screws. The status line reads `VOL 42 | FLAC 24/96 | 21:07`: the format text is
+the cassette's (`tape_format`, one `mclGetInfo` a second: `FLAC 24/96`, `DSD64`, `MP3 320`, the extension
+alone until the player reports a new stream). **0 VU is an automatic reference level** that follows the programme (below), starting at -12 dBFS rms.
 
 A single tap changes between the original cream face and a blue face on black metal; a double tap changes orientation.
 The last face and orientation are stored in `/tmp/m1plus-vu-view`, a volatile tmpfs file, and are

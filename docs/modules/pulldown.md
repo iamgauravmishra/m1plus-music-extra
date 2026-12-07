@@ -146,9 +146,9 @@ Eight tiles can take any of the eight slots (hidden by default): six are actions
 
 | Id | Tile | Art (`mod_icons.PD_OWN`) | Action |
 |---|---|---|---|
-| `8` | Sleep Timer | `drop_sleep` / `drop_sleepopen` (Lucide `moon`) | our Sleep Timer page ([sleeptimer](sleeptimer.md)) via `pd_open_own`; lit (`drop_sleepopen`, in `ACCENT_DISC`) while a timer is running (`sleepflag != 0` and `sleep_time > 0`); a page behind the player is restacked, one in front is left alone |
+| `8` | Sleep Timer | `drop_sleep` / `drop_sleepopen` (`moon`) | our Sleep Timer page ([sleeptimer](sleeptimer.md)) via `pd_open_own`; lit while a timer is running (`sleepflag != 0` and `sleep_time > 0`); a page behind the player is restacked, one in front is left alone |
 | `9` | Settings | `drop_settings` (`layout-grid`) | our Settings root (`pod_open_settings`) |
-| `a` | Equalizer | `drop_equalizer` (`sliders-vertical`) | our Equalizer page (`pod_open_peq`) |
+| `a` | Equalizer | `drop_equalizer` / `drop_equalizeropen` (`sliders-vertical`) | our Equalizer page (`pod_open_peq`); lit while EQ is on (`EQ_FLAG`) |
 | `b` | Power Off | `drop_power` (`power`) | the power key's long-press confirm, then `poweroff_page` ([Power Off](#power-off)) |
 | `c` | AirPlay | `drop_airplay` / `drop_airplayopen` | a switch ([AirPlay and DLNA](#airplay-and-dlna)) |
 | `d` | DLNA | `drop_dlna` / `drop_dlnaopen` (Simple Icons mark) | a switch |
@@ -165,9 +165,9 @@ caption box in ru; both are accepted. The Screenshot row label is too long in ja
   widget is created at run time. The hook looks up all 28 widgets (any missing: nothing changes),
   moves a shown tile with its caption, binds a tap and makes it visible. Stock's tile visitor knows
   tiles by name and ignores ours.
-- Art is the flat disc, off look only for the five plain actions; Sleep Timer switches between
-  `drop_sleep` and `drop_sleepopen` (`ACCENT_DISC`) when the dialog opens (`pd_sleep_art`), and
-  remains an action (tapping closes the dialog and opens the Sleep Timer page).
+- Art is the flat disc, off look only for the four plain actions; when the dialog opens Sleep Timer
+  takes `drop_sleep` or `drop_sleepopen` (`pd_sleep_art`), Equalizer `drop_equalizer` or
+  `drop_equalizeropen` (`pd_eq_art`), lit ones in `ACCENT_DISC`; a tap opens the page.
 - **The page** has sixteen rows (`pod_row0..15`) with glyphs from `POD_ROWS`.
 - **Tap** (`pd_on_tile`, `pd_open_dialog`, payload hook 22). Stock's tiles never open a page from
   their click handler. They check three words (`DROPDOWN_BUSY`, `POWER_USBSTATE`,
@@ -319,7 +319,7 @@ after power-on), set before the first paint.
     | | Podcast episode | Audiobook part |
     |---|---|---|
     | top left | Podcasts (`podcast`) -> `podcasts_goto(0, 0)`: the Shows level | Audiobooks (`book-headphones`) -> `books_goto(0)`: the Library |
-    | top right | the queue (`drop_cc_queue`, Lucide `list`, Now Playing's queue glyph for an episode, `np_playlist`) -> `queue_open`, as music's Up Next | the same |
+    | top right | the queue (`drop_cc_queue`, `list`, Now Playing's queue glyph for an episode, `np_playlist`) -> `queue_open`, as music's Up Next | the same |
     | bottom left | Show Notes (`info`) -> `podcasts_goto(path, 1)`: the episode's own page | Book Info (`info`) -> `books_goto(path)`: the book's page (it has no page of its own for info) |
     | bottom right | Next Episode (`skip-forward`): `next_quick_click` as the next key does; stays | Next Part: the same |
 

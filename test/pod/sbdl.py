@@ -66,11 +66,34 @@ def unpack(raw):
     return dict(id=z(f[0]), title=z(f[1]), artist=z(f[2]), album=z(f[3]), album_id=z(f[4]), cover=z(f[5]), suffix=z(f[6]), **dict(zip(keys, f[7:])))
 
 
+class _LyricSite:
+    """A test server (any callable) that answers getLyricsBySongId itself (DM.lyrics); everything else, and any attribute (a Site's urls), is the server's."""
+    def __init__(self, m, f): self.m, self.f = m, f
+
+    def __call__(self, url, o):
+        if 'getLyricsBySongId' in url:
+            self.m.lyric_urls = (*self.m.lyric_urls, url)
+            return {'code': 200, 'body': self.m.lyrics or b'{"subsonic-response":{"status":"failed","error":{"code":0,"message":"no"}}}'}
+        return self.f(url, o)
+
+    def __getattr__(self, k): return getattr(self.f, k)
+
+
 class DM(PCN.NM):
     """The card machine plus stock's library scan (scanSpecFolder), which the worker calls after a DSD file."""
     scans = ()
     on_step = None   # sweep_tests: called with the name before each card call of STEP_CALLS (a place where the UI thread may run between two steps of the worker)
     STEP_CALLS = frozenset(('open', 'write', 'rename', 'unlink', 'statfs', 'fsync', 'scanSpecFolder'))
+    lyrics = None        # the getLyricsBySongId body (bytes) the server answers after a download; None: a server without the extension (an error body)
+    lyric_urls = ()
+
+    @property
+    def curl_site(self): return self.__dict__.get('_dl_site')
+
+    @curl_site.setter
+    def curl_site(self, f):
+        """The test's server, with the lyrics request after each download answered apart (lyric_urls), so the download's own requests are what the test sees."""
+        self.__dict__['_dl_site'] = _LyricSite(self, f) if f else f
 
     def _hook(self, u, address, size, _):
         if self.on_step and self.handlers.get(address, '') in self.STEP_CALLS: self.on_step(self.handlers[address])
@@ -87,7 +110,11 @@ class DM(PCN.NM):
             u.mem_write(u.reg_read(UC_MIPS_REG_A0), text + b'\0')
             u.reg_write(UC_MIPS_REG_V0, len(text)); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
             return
-        return super()._hook(u, address, size, _)
+        n = len(self.calls)
+        r = super()._hook(u, address, size, _)
+        if len(self.calls) > n and any(c[0] == 'curl_perform' and 'getLyricsBySongId' in c[1] for c in self.calls[n:]):   # the lyrics request is kept apart (lyric_urls)
+            self.calls[n:] = [c for c in self.calls[n:] if not (c[0] == 'curl_perform' and 'getLyricsBySongId' in c[1])]
+        return r
 
 
 ETAG = '"v1"'
@@ -1312,4 +1339,33 @@ def manifest_tests(ctx):
     expect(m.fs.get(IDX) == big, 'an oversized manifest is kept, not replaced by one row')
 
 
-SECTIONS = [queue_tests, cap_tests, transfer_tests, resume_tests, validator_tests, failure_tests, report_tests, control_tests, order_tests, sweep_tests, sweep_pair_tests, collision_tests, scan_tests, layout_tests, persist_tests, qread_tests, qlast_tests, qlist_tests, manifest_tests]
+
+def lyrics_tests(ctx):
+    """The server's lyrics (OpenSubsonic getLyricsBySongId) beside a finished download as an .lrc: synced lines with their times, plain ones without; none, a failure or an .lrc already
+    there writes nothing; deleting the download deletes it."""
+    import json
+    expect = ctx.expect
+    t = track()
+    final = f'{MUSIC}/{name_of(t)}'
+    lrc = final.rsplit('.', 1)[0] + '.lrc'
+
+    def body(*entries): return json.dumps({'subsonic-response': {'status': 'ok', 'lyricsList': {'structuredLyrics': list(entries)}}}).encode()
+    synced = dict(lang='eng', synced=True, line=[dict(start=0, value='First'), dict(start=12340, value='Second\tline'), dict(start=61005, value='Third')])
+    plain = dict(lang='eng', synced=False, line=[dict(value='Just'), dict(value=''), dict(value='words')])
+    for name, answer, want in (('synced', body(plain, synced), b'[00:00.00]First\n[00:12.34]Second line\n[01:01.00]Third\n'),
+                               ('plain only', body(plain), b'Just\nwords\n'),
+                               ('no lyrics', body(), None),
+                               ('a server without the extension', None, None)):
+        m = machine(); m.curl_site = server(m); m.lyrics = answer
+        r, th = add(m, t); work(m, th)
+        expect(m.fs.get(final) == DATA and m.fs.get(lrc) == want and len(m.lyric_urls) == 1 and 'id=tr-1' in m.lyric_urls[0] and lrc + '.tmp' not in m.fs,
+               f'{name}: the download, then one lyrics request; the .lrc is {want!r} ({m.fs.get(lrc)!r})')
+    m = machine(); m.curl_site = server(m); m.lyrics = body(synced)
+    m.put(lrc, b'[00:01.00]mine\n')
+    r, th = add(m, t); work(m, th)
+    expect(m.fs.get(lrc) == b'[00:01.00]mine\n' and not m.lyric_urls, 'an .lrc already there is kept and the server is not asked')
+    m = machine(); m.curl_site = server(m); m.lyrics = body(synced)
+    r, th = add(m, t); work(m, th)
+    expect(m.call(PSYMS['sba_dl_delete'], a0=m.cstr('tr-1'), count=1 << 40) == 0 and final not in m.fs and lrc not in m.fs, 'deleting the download deletes its .lrc')
+
+SECTIONS = [queue_tests, cap_tests, transfer_tests, lyrics_tests, resume_tests, validator_tests, failure_tests, report_tests, control_tests, order_tests, sweep_tests, sweep_pair_tests, collision_tests, scan_tests, layout_tests, persist_tests, qread_tests, qlast_tests, qlist_tests, manifest_tests]

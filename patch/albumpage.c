@@ -1127,7 +1127,7 @@ static int ab_on_back(void *ctx, void *e) {
         ab_select(0); /* the close x */
         return RET_OK;
     }
-    navigator_back();
+    m1_back();
     return RET_OK;
 }
 
@@ -1214,6 +1214,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
         memcpy(ab.ci, (void *)CLASSINFO, CLASSINFO_SIZE);
     }
     ab.win = window_open(AB_ASSET);
+    m1_slide_in(ab.win); /* slides in from the right (patch/common.c) */
     if (!ab.win) {
         if (copy) deque_destroy(copy);
         memset(&ab, 0, sizeof ab);

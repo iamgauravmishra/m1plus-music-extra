@@ -691,4 +691,26 @@ def auto_owner_tests(ctx):
     expect(until_job(m, r, 2 * RETRY) is None and SU.INI not in m.fs and not [p for p in m.fs if 'listenbrainz' in p], 'and with no account nothing starts, and no account file is made anywhere')
 
 
-SECTIONS = [setting_tests, rule_tests, step_tests, skip_tests, hook_tests, auto_setting_tests, auto_idle_tests, auto_start_tests, auto_gate_tests, auto_outcome_tests, auto_owner_tests]
+
+def server_download_tests(ctx):
+    """A downloaded server track (under SBA_MUSIC_DIR, owned by a dl.idx row) that is heard is kept for Navidrome's play count: one plays.txt line with its id and start."""
+    expect = ctx.expect
+    m = machine()
+    m.dirs.add('/mnt/mmc/.m1plus/subsonic')
+    m.put('/mnt/mmc/.m1plus/subsonic/dl.idx', b'M1PLUS-DL 1\ni=d1\tt=Song\tx=flac\tp=A/x.flac\tw=3\n')
+    m.put('/mnt/mmc/Subsonic/A/x.flac', b'abc')
+    r = song(m, path='/mnt/mmc/Subsonic/A/x.flac')
+    note(m, r, 0, 300)
+    start = m.wall
+    play(m, r, 1, 149, 300)
+    expect('/mnt/mmc/.m1plus/subsonic/plays.txt' not in m.fs, '149 s of 300: nothing kept yet')
+    play(m, r, 150, 200, 300)
+    kept = m.fs.get('/mnt/mmc/.m1plus/subsonic/plays.txt')
+    expect(kept == f'd1 {start}\n'.encode(), f'half heard: the play is kept once, with the id and the start ({kept})')
+    m = machine()
+    m.put('/mnt/mmc/Subsonic/B/y.flac', b'abc')
+    r = song(m, path='/mnt/mmc/Subsonic/B/y.flac')
+    note(m, r, 0, 300); play(m, r, 1, 200, 300)
+    expect('/mnt/mmc/.m1plus/subsonic/plays.txt' not in m.fs, 'a file in the folder that no download owns: nothing kept')
+
+SECTIONS = [setting_tests, rule_tests, server_download_tests, step_tests, skip_tests, hook_tests, auto_setting_tests, auto_idle_tests, auto_start_tests, auto_gate_tests, auto_outcome_tests, auto_owner_tests]

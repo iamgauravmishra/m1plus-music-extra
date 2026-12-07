@@ -397,6 +397,7 @@ static void rm_show(rowmenu_t *rm, int row, rowmenu_queue_fn fn) {
     rm->row = row, rm->queue = fn, rm->open = 1;
     m1_scrim(rm->scrim, 1);
     m1_show(rm->card, 1);
+    m1_card_in(rm->card);
 }
 
 int rowmenu_open_rows(rowmenu_t *rm, int row, const rowmenu_row_t *rows, int n, rowmenu_queue_fn fn) {
@@ -558,5 +559,6 @@ int rowmenu_open_src(rowmenu_t *rm, int row, void *rec, rowmenu_add_fn add, cons
     rm->rows = d, rm->row = row, rm->add = add, rm->open = 1;
     m1_scrim(rm->scrim, 1);
     m1_show(rm->card, 1);
+    m1_card_in(rm->card);
     return 1;
 }

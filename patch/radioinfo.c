@@ -254,6 +254,7 @@ int sinfo_open(void) {
     }
     memset(&sinfo, 0, sizeof sinfo);
     sinfo.win = window_open("m1plus_radioinfo");
+    m1_slide_in(sinfo.win); /* slides in from the right (patch/common.c) */
     if (!sinfo.win) return -1;
     widget_on(sinfo.win, EVT_DESTROY, sinfo_on_destroy, sinfo.win);
     m1_bind(sinfo.win, "btn_return", m1_on_back, (void *)0);

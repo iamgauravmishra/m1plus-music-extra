@@ -1295,7 +1295,7 @@ static int qp_on_back(void *ctx, void *e) {
         qp.preview.back = 1;
         if (qp.preview.state == PREVIEW_PLAY) qp_preview_restore();
     } else {
-        navigator_back();
+        m1_back();
     }
     return RET_OK;
 }
@@ -1355,6 +1355,7 @@ int queue_open(void) {
     if (qp.win || !list || !deque_size(list) || !cc_playing() || qp_stream()) return -1;
     memset(&qp, 0, sizeof qp);
     qp.win = window_open(QP_ASSET);
+    m1_slide_in(qp.win); /* slides in from the right (patch/common.c) */
     if (!qp.win) {
         memset(&qp, 0, sizeof qp);
         return -2;

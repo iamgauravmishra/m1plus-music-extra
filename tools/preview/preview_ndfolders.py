@@ -111,13 +111,35 @@ def content(s, title, items, index=False):
     return im, end, heads
 
 
-def page(s, title, items, scroll=0, index=False, root=False, loading=False):
-    if loading: tall, end, heads = Image.new('RGBA', (W, WIN), (0, 0, 0, 255)), WIN, []; s.text(tall, O['SG_TITLE_X'], O['SG_TITLE_H'] / 2, PS.fit(s, title, 32, O['SG_TITLE_W']), 32)
+def grid_content(s, title, names):
+    """A grid level (patch/ndfolders.c nf_paint_grid: album folders with covers, below the root): the Albums grid's cells from NF_GRID_TOP (60), two a row, a 144 px cover with GRID_R
+    corners and the name under it."""
+    from PIL import ImageDraw as D
+    cols, pitch = 2, O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + O['GRID_ROW_GAP']
+    top = F['FO_TOP_PLAIN']
+    end = top + (len(names) + 1) // 2 * pitch + 24
+    im = Image.new('RGBA', (W, max(end, WIN - NAV)), (0, 0, 0, 255))
+    s.text(im, O['SG_TITLE_X'], O['SG_TITLE_H'] / 2, PS.fit(s, title, 32, O['SG_TITLE_W']), 32)
+    for i, name in enumerate(names):
+        x, y = O['GRID_MARGIN'] + i % cols * (O['GRID_COVER'] + O['GRID_GAP']), top + i // cols * pitch
+        tile = PF.cover_swatch(swatch_rgb(name)).resize((O['GRID_COVER'], O['GRID_COVER']), Image.LANCZOS)
+        mask = Image.new('L', tile.size, 0); D.Draw(mask).rounded_rectangle((0, 0, tile.width - 1, tile.height - 1), radius=O['GRID_R'], fill=255)
+        im.paste(tile, (x, y), mask)
+        s.text(im, x, y + O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] // 2, s.clip(name, pod_ui.GRID_ALBUM_PX, O['GRID_COVER']), pod_ui.GRID_ALBUM_PX)
+    return im, end, []
+
+
+def page(s, title, items, scroll=0, index=False, root=False, loading=False, grid=False):
+    if grid: tall, end, heads = grid_content(s, title, items)
+    elif loading: tall, end, heads = Image.new('RGBA', (W, WIN), (0, 0, 0, 255)), WIN, []; s.text(tall, O['SG_TITLE_X'], O['SG_TITLE_H'] / 2, PS.fit(s, title, 32, O['SG_TITLE_W']), 32)
     else: tall, end, heads = content(s, title, items, index)
     im = Image.new('RGBA', (W, WIN), (0, 0, 0, 255))
     scroll = max(0, min(scroll, end - (WIN - NAV)))
     im.alpha_composite(tall.crop((0, scroll, W, min(tall.height, scroll + WIN - NAV))), (0, NAV))
-    if loading:   # ls_spin: one spinner centred in the room under the kept large title (nothing else; the navbar stays)
+    if loading == 'line':   # the Artists, Albums and Playlists pages (patch/libsrc.c ls_wait_line): the spinner and the hint's Loading… (20 px, grey) centred as one group on the hint's row
+        text = PS.tr(s, 'Loading…'); w = s.font.width(text, 20); x = (W - (14 + 8 + w)) // 2; y = pod_ui.room_y(30, NAV + O['SG_TITLE_H'])
+        im.alpha_composite(s.img('wf_spin2'), (x, y + 8)); s.text(im, x + 22, y + 15, text, 20, rgb=(0xAA, 0xAA, 0xAA))   # HINT_RGB (tools/pod_roles.py)
+    elif loading:   # ls_spin: one spinner centred in the room under the kept large title (nothing else; the navbar stays)
         im.alpha_composite(s.img('wf_spin2'), ((W - 14) // 2, pod_ui.room_y(14, NAV + O['SG_TITLE_H'])))
     ImageDraw.Draw(im).rectangle((0, 0, W - 1, NAV - 1), fill=(0, 0, 0)); PS.glass(s, im, 'ah_nav_back', 7, 44); PS.glass(s, im, 'ah_nav_np', 260, 60)   # no "..." on any level: Back and Now Playing's disc (tools/pod_nd.py build_folders)
     if scroll > O['SG_COLLAPSE']: s.text(im, O['NAV_TITLE_X'], 25, PS.fit(s, title, PI.title_px(s.tree), 260 - O['NAV_TITLE_X']), PI.title_px(s.tree))   # the small title once the large one has gone (to Now Playing's disc at 260)
@@ -147,9 +169,11 @@ def main():
     panels = [('nd-folders-root', 'Subsonic root: the Folders row', ndroot(s)),
               ('nd-folders-index', 'Folders: one music folder, the index', page(s, folders, index, index=True, root=True)),
               ('nd-folders-artist', 'An artist: album folders', page(s, '2 Mello', [('dir', 'Chrono Jigga', True)])),
+              ('nd-folders-grid', 'An artist with albums: the grid', page(s, 'Brad Sucks', ['Guess Who\'s a Mess', 'I Don\'t Know What I\'m Doing', 'Out of It', 'Bad Sun'], grid=True)),
               ('nd-folders-album', 'An album: songs, marks', page(s, 'Chrono Jigga', songs)),
               ('nd-folders-album-scrolled', 'The album scrolled', page(s, 'Chrono Jigga', songs, scroll=150)),
-              ('nd-folders-loading', 'Loading (ls_spin)', page(s, '2 Mello', [], loading=True))]
+              ('nd-folders-loading', 'Loading (ls_spin)', page(s, '2 Mello', [], loading=True)),
+              ('nd-wait-line', 'Artists loading (ls_wait_line)', page(s, PS.tr(s, 'Artists'), [], loading='line'))]
     for name, _, im in panels: im.convert('RGB').save(os.path.join(a.outdir, name + '.png'))
     pad, lab = 12, 20
     sheet = Image.new('RGB', (len(panels) * (W + pad) + pad, WIN + lab + 2 * pad), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet)

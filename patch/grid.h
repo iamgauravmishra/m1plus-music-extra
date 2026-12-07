@@ -60,6 +60,8 @@ typedef struct {
         cov; /* a playlist tile: the sig of the chosen cover it was made for (plc_t.sig), 0 the mosaic; the owner compares it to see a cover change */
     int nm; /* a chosen cover with the Name on Cover flag (grid_plc sets it, grid_free_art clears it): grid_plc_name draws the playlist's name on it */
     int nochev; /* list mode with chevrons: this row opens nothing (a dimmed Not available result): no chevron, the text runs to LIST_TEXT_W */
+    unsigned
+        born; /* time_now_ms | 1 at the cover's first paint (grid_cover_alpha), 0 before; the tile's reuse clears it */
     int markw; /* list mode without chevrons: > 0, the texts end this far after LIST_TEXT_X (the page paints a mark beyond them: the picker's tick); the owner clears fit when it changes */
 } grid_tile_t;
 
@@ -86,6 +88,8 @@ typedef struct {
     /* The cell geometry, the Albums grid's GRID_* from grid_init (every page but the Albums page keeps it); grid_wall changes it: cols covers a row colp apart from x margin,
      * rows pitch apart, the first row rgap under the origin, a cell cell_h high (the cover, and with text the two lines under it); text 0: the wall, covers only. */
     int cols, colp, margin, rgap, cell_h, pitch, text;
+    unsigned fade; /* the fade's repaint timer (timer_add, ctx the grid), 0 none */
+    unsigned reveal; /* time_now_ms | 1 when the page's rows came after a wait (grid_reveal), 0: none */
 } grid_t;
 
 /* n tiles on the heap; 0 when there is no memory (the grid is then unusable: grid_free it). side and round as above. */
@@ -156,6 +160,15 @@ void grid_wall_name(void *canvas, grid_t *g, const grid_tile_t *t, int x, int y)
 
 /* A cover of the tile (its bitmap, else the placeholder) at (x, y) in the view; rows beyond view_h (> 0) are cut by hand. */
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h);
+/* A cover that just arrived fades in over the placeholder: grid_arrived(g, t) where a loader gives t its bitmap (it starts the grid's repaint timer; paint makes none),
+ * grid_cover_alpha(t) its alpha in paint, GRID_FADE_MS from 0 to 255 (ease-out); 255 for a tile with no arrival time. */
+void grid_arrived(grid_t *g, grid_tile_t *t);
+unsigned grid_cover_alpha(const grid_tile_t *t);
+/* A source page's rows that came after a wait fade in the same way: grid_reveal(g) when they arrive, and the page's row paint between saved = grid_reveal_begin(canvas, g) and
+ * grid_reveal_end(canvas, saved) (the canvas' alpha times the fade's; nothing while none runs). */
+void grid_reveal(grid_t *g);
+unsigned grid_reveal_begin(void *canvas, const grid_t *g);
+void grid_reveal_end(void *canvas, unsigned saved);
 /* The playing marker (ah_wave, AB_WAVE px) as a bitmap in the accent or Neutral fill, the album page's: NULL when it did not decode; the caller destroys it. grid_wave_draw: at (x, top) of the window, only when wholly inside 0..view_h (a NULL wave draws nothing). */
 void *grid_wave_make(void *win);
 void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h);

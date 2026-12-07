@@ -1760,7 +1760,36 @@ def hearts(ctx):
            'an unstar cancelled during its request is not reverted (starred.idx stays without the track), the overlay is released and the status cleared')
 
 
-SECTIONS = [conf, guard, cache, trial, worker, sync, songs, folders, star, hearts, cover, play, urls, bg, big]
+
+def plays(ctx):
+    """Plays kept on the card (sba_play_later) are reported after a sync with their own time; a connection failure keeps the rest for the next one."""
+    expect = ctx.expect
+    lists = dict(getAlbumList2={'body': ok_json(albumList2={'album': []})}, getArtists={'body': ok_json(artists={'index': []})},
+                 getPlaylists={'body': ok_json(playlists={'playlist': []})}, getStarred2={'body': ok_json(starred2={})},
+                 search3=lambda url, o: {'body': songs_json([])})
+    site = Site(**lists)
+    m = machine(site=site)
+    m.wall = 1800000000
+    for tid, when in (('t1', 1790000000), ('t2', 0)):
+        m.call(PSYMS['sba_play_later'], a0=m.cstr(tid), a1=when, count=2000000)
+    expect(m.fs.get(f'{ND}/plays.txt') == b't1 1790000000\nt2 0\n', 'each kept play is one appended line: the id and its time')
+    run_one(m, 'sba_sync')
+    sent = [site.query(i) for i, v in enumerate(site.views()) if v == 'scrobble']
+    expect([(q['id'], q['submission'], q.get('time')) for q in sent] == [('t1', 'true', '1790000000000'), ('t2', 'true', None)],
+           f'after the sync both are reported, the first with its time in milliseconds ({sent})')
+    expect(f'{ND}/plays.txt' not in m.fs and f'{ND}/plays.send' not in m.fs, 'and the files are gone')
+    m.call(PSYMS['sba_play_later'], a0=m.cstr('t3'), a1=1790000100, count=2000000)
+    m.call(PSYMS['sba_play_later'], a0=m.cstr('t4'), a1=1790000200, count=2000000)
+    site = Site(scrobble={'rc': 7}, **lists)
+    m.curl_site = site
+    m.wall += 1000
+    run_one(m, 'sba_sync')
+    expect(site.views().count('scrobble') == 1 and m.fs.get(f'{ND}/plays.txt') == b't3 1790000100\nt4 1790000200\n'
+           and f'{ND}/plays.send' not in m.fs, 'no answer: the first try stops the run and every play is kept for the next sync')
+    m.call(PSYMS['sba_play_later'], a0=m.cstr('bad id'), a1=1, count=2000000)
+    expect(m.fs.get(f'{ND}/plays.txt') == b't3 1790000100\nt4 1790000200\n', 'an id with a space is never written')
+
+SECTIONS = [plays, conf, guard, cache, trial, worker, sync, songs, folders, star, hearts, cover, play, urls, bg, big]
 
 
 def run(ctx):

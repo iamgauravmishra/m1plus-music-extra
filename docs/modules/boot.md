@@ -80,6 +80,39 @@ Behaviour differences without hanging: the folder-scan dialog on the specified-f
 about 200 ms late after Back, two closes or opens within one slide share a pending slot, and the
 pull-down to settings slides in while the finger is down.
 
+## M1+ page slides
+
+Our pages slide like the settings windows (`M1_SLIDE`, the same hint), but no `m1plus_*` asset
+carries a hint (`TEST=shared` checks the assets). `patch/common.c` sets it at the moment of use:
+
+- `m1_slide_in(win)` right after a page's `window_open` (the pod pages in `open_page`, but not the
+  Home instance of the menu; the library, Navidrome, Podcasts, Radio, Wi-Fi and Bluetooth pages).
+  The window manager builds the open animation in its idle open, after the call.
+- `m1_back()` instead of `navigator_back()` in `m1_on_back` and the pages' own Back handlers: it
+  sets `close_anim_hint` on the top main window, then goes back; a Back that started no slide and
+  left the window open clears the hint again. Songs over Cover Flow's artist page first closes that
+  page under it (`window_close`, no animation), then slides out. Folders leaves its list as it is
+  and clears the stock state in its destroy handler, after the slide (which paints the page).
+- Both need a window of ours (`m1plus_` name) and no slide running (`WM_ANIMATOR` 0), so a second
+  operation never takes the manager's one pending slot.
+- Pages over the player drop down out of view instead (`M1_DROP`, `bottom_to_top`, which a close
+  plays backwards): `m1_back_down()` from the VU, Tape and Vinyl close keys, `m1_close_down(win)`
+  from Signal Path's back area (an idle display still closes at once). Now Playing is stock's:
+  `m1_drop_hint(win)` from our click handler on its grabber, which runs before stock's
+  `on_back_onclick` (navigator_back), sets the hint on any window and a 0 ms widget timer takes it
+  away again on the next tick, closed or not.
+- The player pages rise from the bottom when they open (`m1_rise_in(win)`, the `M1_DROP` open hint
+  on any window while no slide runs): stock's Now Playing from its init hook (stock calls
+  `playing_page_init` right after `window_open_and_close`, `0x4d0460`, before the idle open), and
+  Radio Now Playing after its `window_open`; Radio Now Playing's Back drops it (`m1_back_down`).
+  Only the open hint is set, so no stock close of them animates.
+
+Why it is safe: a hint set this way lives only on a window that is opening or that our Back is
+closing. A stock pop loop starts from a tap, and the window manager drops input while a window
+slides (`ignore_user_input`, set with the animator at `0x6957fc`..`0x69580c`), so no loop meets a
+running slide, and the hint never stays on a window a loop pops later. An open hint does not make a
+close animation (the close reads `close_anim_hint`, then the generic `anim_hint`).
+
 ## Theme at boot
 
 A pinned clamp makes `config_init` read any non-zero `[SYSSET] THEME` as 0, so the `default` theme

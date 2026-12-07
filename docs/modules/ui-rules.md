@@ -27,9 +27,15 @@
 - **Window theme first.** A widget's style resolves in its window's theme (`styles/<window
   name>.bin`, or its `theme` property) before `styles/default.bin`. Page-local styles change one
   page only.
-- **No close animation on windows a "play from here" loop can pop:** library pages, album detail,
-  jump list, Now Playing, M1+ Music pages. See
-  [slides audit](boot.md#settings-slide-safety-audit-static-on-stock-demo).
+- **No animation hint in an asset a "play from here" loop can pop:** library pages, album detail,
+  jump list, Now Playing, M1+ Music pages. Our pages slide only through `m1_slide_in` / `m1_back`,
+  set just in time ([boot](boot.md#m1-page-slides)).
+- **Cards and sheets fade in:** after showing one, call `m1_card_in` (patch/common.c; `m1_sheet_rows`,
+  the row menu and the "..." card do): about 120 ms on the card's own widget timer.
+- **Covers and late rows fade in** (patch/grid.c, `GRID_FADE_MS`): a cover a loader makes calls
+  `grid_arrived` and paints over the placeholder at `grid_cover_alpha`; a source page's rows that came
+  after its spinner (`ls_spin` returns 1 as it stops) call `grid_reveal` and paint between
+  `grid_reveal_begin` / `grid_reveal_end`. One repaint timer a grid; paint starts none.
 - **Naming:** user sees "M1+ Music"; internal names (`m1plus-*` files, `m1plus_*.bin`, widget and C
   identifiers) are `m1plus`.
 - Rebuilt rootfs must not exceed stock (`fwtool` enforces); one change per package where possible.

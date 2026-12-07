@@ -98,7 +98,7 @@ with Wi-Fi connected to continue, including partially downloaded files.
 
 ## Display modes and Pod
 
-Open **Now Playing → … → Display Mode** to choose Cassette, Vinyl, VU Meter or Lyrics Mode.
+Open **Now Playing → … → Display Mode** to choose Cassette, Vinyl, VU Meter, Lyrics Mode or Signal Path.
 To open one automatically after 10 idle seconds, choose it under **Settings → Now Playing → Idle
 Display**. Scrolling Now Playing's lyrics counts as activity: the countdown starts when the lyrics
 return to the current line.
@@ -125,6 +125,16 @@ on peaks, and the reference level adjusts to the music.
 - Use the keys to pause, resume or skip. Tap above them to pause or resume, or tap the top-left
   chevron to close. When Idle Display opened the mode, tapping above the keys closes it instead.
 - The needles rest while paused and do not move for DSD.
+
+### Signal Path
+
+Signal Path traces the playing track from its source to the output and says at the top whether the
+player sends it **Bit-Perfect** (green check) or **Not Bit-Perfect** (amber), naming what changes the
+samples: EQ, Mono, Crossfeed, ReplayGain, Crossfade, DSD to PCM, USB variable volume or Bluetooth.
+
+- The four stages show the source (local, downloaded or streamed), the format with bit depth and
+  sample rate, the processing in use and the output.
+- Tap the top-left chevron to close. When Idle Display opened it, a tap anywhere closes it.
 
 ### Lyrics Mode
 

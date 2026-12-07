@@ -170,6 +170,11 @@ static void pd_sleep_art(void *img) {
     image_base_set_image(img, on ? "drop_sleepopen" : "drop_sleep");
 }
 
+/* lit while the EQ is on, as page 2's Equalizer card is */
+static void pd_eq_art(void *img) {
+    image_base_set_image(img, *(volatile unsigned char *)EQ_FLAG ? "drop_equalizeropen" : "drop_equalizer");
+}
+
 static void pd_switch(unsigned id, void *img) {
     if (id == PD_AIRPLAY)
         airplay_switch();
@@ -577,6 +582,8 @@ static void pd_start(void *dlg) {
                     pd_switch_art(id, img[id]);
                 else if (id == PD_SLEEP)
                     pd_sleep_art(img[id]);
+                else if (id == PD_EQ)
+                    pd_eq_art(img[id]);
                 m1_show(img[id], 1);
                 if (labels) m1_show(lab[id], 1);
             } else

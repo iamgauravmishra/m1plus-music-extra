@@ -83,6 +83,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Cassette Mode](modules/tape.md) | Landscape rendering, themes, timer |
 | [Vinyl Mode](modules/vinyl.md) | Portrait turntable page |
 | [VU Meter](modules/vu.md) | Display Mode meters, level tap |
+| [Signal Path](modules/signalpath.md) | Source to output trace, Bit-Perfect verdict |
 | [Parametric EQ](modules/peq.md) | Engine, presets, Equalizer page |
 | [Mono and Crossfeed](modules/stereo.md) | Stereo stage and hciplayer flag |
 | [Crossfade](modules/crossfade.md) | Dual-decoder overlap in hciplayer, preload bridge, kept output with sample-rate conversion |

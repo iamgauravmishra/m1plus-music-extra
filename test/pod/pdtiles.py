@@ -808,6 +808,14 @@ def own_tests(ctx):
         m.swipe(b'8\n')
         art = [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['pod_tile_sleep']]
         expect(art == [want_pic], f'Sleep Timer ({flag}, {secs}): tile image is {want_pic} ({art})')
+    # Equalizer tile lit art: drop_equalizeropen while the EQ is on (EQ_FLAG), as page 2's Equalizer card; the tap still opens the Equalizer page
+    expect(asset_image('drop_equalizeropen').size == (56, 56) and 'drop_equalizeropen' in palette.ACCENT_DISC and 'drop_equalizer' not in palette.ACCENT_DISC,
+           'drop_equalizeropen.png is a 56 x 56 disc image and takes the accent disc like the other lit tiles')
+    for eq, want_pic in ((0, 'drop_equalizer'), (1, 'drop_equalizeropen')):
+        m = PT([H]); m.u.mem_write(pod.DATA['EQ_FLAG'][0], bytes([eq])); m.swipe(b'a\n')
+        art = [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['pod_tile_eq']]
+        expect(art == [want_pic], f'Equalizer (EQ {eq}): tile image is {want_pic} ({art})')
+    m = PT([H]); m.u.mem_write(pod.DATA['SLEEP_FLAG'][0], b'\1'); m.setword(pod.DATA['SLEEP_TIME'][0], 900); m.swipe(b'8\n')
     ret, calls = m.modal()   # (still an action: tapping the lit tile opens the Sleep Timer page)
     m = PT([H]); m.u.mem_write(pod.DATA['SLEEP_FLAG'][0], b'\1'); m.setword(pod.DATA['SLEEP_TIME'][0], 900); m.swipe(b'8\n'); m.tap('pod_tile_sleep'); ret, calls = m.modal()
     expect(ret == QUIT and pages(calls) == [('navigator_to', 'dialog/dropdown_dialog'), ('window_open', 'm1plus_sleeptimer')], 'tapping the lit Sleep Timer tile still opens the Sleep Timer page')

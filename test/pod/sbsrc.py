@@ -1103,8 +1103,8 @@ def scrobble(ctx):
     playit(m, h, 0)
     m.setword(pod.DATA['PLAY_QUEUE'][0], m.new_deque(m.played[0]))
     m.play_pos, m.status = 0, 2
-    urls = []
-    m.curl_site = lambda url, o: (urls.append(url), {'body': SA.ok_json()})[1]
+    urls, pings = [], []
+    m.curl_site = lambda url, o: ((pings if url.endswith('&submission=false') else urls).append(url), {'body': SA.ok_json()})[1]
 
     def tick(ms=1000, n=1):
         for _ in range(n):
@@ -1115,12 +1115,12 @@ def scrobble(ctx):
     g0 = m.call(PSYMS['sba_gen'], count=2000000)
     tick()          # the tick that first sees the track counts nothing
     tick(n=50)      # 50 s of 101
-    expect(urls == [], 'under half the track: nothing is sent')
+    expect(urls == [] and len(pings) == 1 and '&id=t1' in pings[0], f'under half the track: no submission, only one now-playing ping ({pings})')
     tick()
     expect(len(urls) == 1 and '/rest/scrobble.view?' in urls[0] and '&id=t1' in urls[0] and urls[0].endswith('&submission=true'), f'half the track played: one scrobble.view for it, a submission ({urls})')
     expect(m.call(PSYMS['sba_gen'], count=2000000) == g0, 'no list moves for it (the pages do not read again)')
     tick(n=60)
-    expect(len(urls) == 1, 'the same play is reported once')
+    expect(len(urls) == 1 and len(pings) == 1, 'the same play is reported once, and pinged once')
     # paused time does not count
     m.play_pos = 1; del urls[:]
     tick(); tick(n=20)
@@ -1133,14 +1133,16 @@ def scrobble(ctx):
     m.play_pos = 0; del urls[:]
     tick(); tick(60000)
     expect(len(urls) == 1 and '&id=t1' in urls[0], 'the first track again is a new play; one late tick a minute on counts the minute')
-    # no Wi-Fi: tried again while it plays
+    # no Wi-Fi: the play is kept on the card for the next sync
     m.play_pos = 2; del urls[:]
     m.wifi = -1
     tick(); tick(n=70)
     expect(urls == [], 'no Wi-Fi: nothing goes out')
+    kept = m.fs.get(f'{ND}/plays.txt', b'')
+    expect(kept.startswith(b't3 ') and kept.count(b'\n') == 1, f'the play is kept in plays.txt, once ({kept})')
     m.wifi = 4
-    tick()
-    expect(len(urls) == 1 and '&id=t3' in urls[0], 'Wi-Fi back while it still plays: reported then')
+    tick(n=5)
+    expect(urls == [], 'Wi-Fi back: not sent again from playback (the sync sends the kept play)')
     # four minutes for a long track or one of unknown length
     for pos, name in ((3, 'no length'), (4, 'a 50 minute track')):
         m.play_pos = pos; del urls[:]

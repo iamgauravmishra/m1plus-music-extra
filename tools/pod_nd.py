@@ -115,7 +115,7 @@ def build_folders(page):
     small title and Now Playing's disc (no "..."), a stock list holding one content view that paints the rows, the large title and the hidden Play / Shuffle pills in it, the A-Z letters and rail beside it, the
     state line and the loading spinner, the row "..." sheet last."""
     from pod_ui import (Widget, styled, large_title, navbar, stock_list, nav_fade, hidden, sg_pill, row_menu, azlist_labels, azlist_rail, wf_image, label, style_labels, room_y,
-                        SG_PILL_PRESS_RGB, OFFSETS, SCREEN_W, GRID_VIEW_H, HINT_RGB, WF_SPIN_PX, LIST_TITLE_PX, INK_RGB)
+                        SG_PILL_PRESS_RGB, OFFSETS, SCREEN_W, GRID_VIEW_H, HINT_RGB, WF_SPIN_PX, LIST_TITLE_PX, LIST_SUB_PX, INK_RGB, SUB_RGB, GRID_ALBUM_PX, GRID_ARTIST_PX)
     o = OFFSETS
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
@@ -135,7 +135,8 @@ def build_folders(page):
     root.children.append(nav_fade(shown=False))   # patch/ndfolders.c shows it while yoffset > 0
     root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
     root.children.append(hidden(wf_image('nf_spin', (SCREEN_W - WF_SPIN_PX) // 2, room_y(WF_SPIN_PX), WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')))   # ls_spin under the large title
-    root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB),))
+    root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_num', LIST_SUB_PX, SUB_RGB, 'center'),   # the song row's track number (patch/ndfolders.c nf_number)
+                                   ('label_grid_title', GRID_ALBUM_PX, INK_RGB), ('label_grid_sub', GRID_ARTIST_PX, SUB_RGB)))   # a grid level's names (patch/ndfolders.c nf_paint_grid: the Albums grid's)
     root.children.extend(azlist_labels())
     root.children.extend(azlist_rail())
     root.children.extend(row_menu())   # last: above everything (the song rows' "..." sheet, patch/rowmenu.c)

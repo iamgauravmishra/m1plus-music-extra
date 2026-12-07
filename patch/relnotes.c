@@ -148,6 +148,7 @@ static int rn_open(const char *name, const char *head, const char *text, int pit
     while (head[o]) ++o;
     rn.pitch = pitch;
     rn.win = window_open(name);
+    m1_slide_in(rn.win); /* slides in from the right (patch/common.c) */
     if (!rn.win) {
         memset(&rn, 0, sizeof rn);
         return -1;

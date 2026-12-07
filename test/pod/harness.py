@@ -308,6 +308,16 @@ class Machine:
         self.handlers.pop(pod.FUNCTIONS['widget_to_local'][2])   # stock's own, run for real: the payload and widget_find_target both call it
         self.handlers.pop(pod.FUNCTIONS['window_manager_check_and_layout'][2])   # stock's own layouter, run for real (the layout tests); test/pod/battery.py traps it again
         self.handlers[HOME_CLICK_RESUME] = 'stock_resume'
+        # the page slides (patch/common.c): the tests' windows are handles, not structs, so Back is a plain navigator_back and an open sets no hint; test/pod/shared.py slide_tests runs the real ones
+        self.handlers[PSYMS['m1_back']] = 'navigator_back'
+        self.handlers[PSYMS['m1_slide_in']] = 'm1_slide_in'
+        self.handlers[PSYMS['m1_back_down']] = 'navigator_back'
+        self.handlers[PSYMS['m1_close_down']] = 'window_close'
+        self.handlers[PSYMS['m1_drop_hint']] = 'm1_slide_in'   # (a plain return)
+        self.handlers[PSYMS['m1_rise_in']] = 'm1_slide_in'   # (likewise)
+        if 'grid_reveal' in PSYMS: self.handlers[PSYMS['grid_reveal']] = 'grid_reveal'   # (likewise for a page's rows after a wait: recorded)
+        if 'grid_arrived' in PSYMS: self.handlers[PSYMS['grid_arrived']] = 'm1_slide_in'   # (a plain return: no fade, no repaint timer in the page tests)
+        if 'grid_cover_alpha' in PSYMS: self.handlers[PSYMS['grid_cover_alpha']] = 'grid_cover_alpha'   # a cover is opaque at once (test/pod/shared.py grid_fade_tests runs the real one)
         self.handlers[PSYMS['stock_backtoplayer_trampoline']] = 'on_backtoplayer_onclick'   # stock's Now Playing handler, reached through its hook's trampoline
         for sym, nm in (('stock_setmode_trampoline', 'stock_setmode'), ('stock_loadplaylist_trampoline', 'stock_loadplaylist')):   # the Shuffle hooks' way back into stock (patch/shuffle.c)
             if sym in PSYMS: self.handlers[PSYMS[sym]] = nm
@@ -334,6 +344,7 @@ class Machine:
         self.create_fail = set()    # widget constructors (view_create, ..) that return 0
         self.deque_fail = False     # _create_deque returns 0 (no memory for a list copy)
         self.wm, self.top_main, self.home_opened, self.init_ret = 0x22000000, 0, 1, 0
+        self.u.mem_map(self.wm, 0x1000)   # the window manager struct: its animator word (WM_ANIMATOR) reads 0, no window sliding
         self.handlers.building = self.watch.building = False   # (no code has run yet, so the hooks added so far need no translation flush)
         self._icount, self.limit, self.counting = 0, 0, False
         self._nested_contexts = []  # reusable CPU snapshots; active nested calls each hold their own
@@ -575,6 +586,14 @@ class Machine:
             self.calls.append(('widget_set_tr_text', a0, key)); self.calls.append(('widget_set_text_utf8', a0, self.tr(key))); ret = 0
         elif name == 'navigator_back':
             self.calls.append(('navigator_back',)); ret = 0
+        elif name == 'm1_slide_in':
+            ret = getattr(self, 'slid', 0)   # 1: the window "slides in" (test/pod/songs.py: the library's first read after the slide)
+        elif name == 'grid_cover_alpha':
+            ret = 255
+        elif name == 'grid_reveal':
+            self.calls.append(('grid_reveal', a0)); self.reveals = getattr(self, 'reveals', 0) + 1; ret = 0
+        elif name == 'canvas_set_global_alpha':
+            self.calls.append(('canvas_set_global_alpha', a0, a1 & 0xff)); ret = 0
         elif name == 'navigator_close':   # (the page stays: a window's destroy event is the test's to deliver)
             self.calls.append(('navigator_close', self.read_cstr(a0))); ret = 0
         elif name == 'navigator_window_is_exist':   # the window names a test puts in self.windows (none by default)
@@ -1142,8 +1161,8 @@ class Machine:
             if ret: self.u.mem_write(a1, ('eq_' + str(a0)).encode() + b'\0')
         elif name == 'widget_get_text':
             ret = 0
-        elif name == 'widget_measure_text':
-            u.reg_write(UC_MIPS_REG_F0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        elif name == 'widget_measure_text':   # 0 (cannot be measured) unless a test sets text_w
+            u.reg_write(UC_MIPS_REG_F0, struct.unpack('<I', struct.pack('<f', float(getattr(self, 'text_w', 0))))[0]); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         elif name == 'mclGetPlayMode':
             ret = self.mode
         elif name == 'mclGetPlayPos':

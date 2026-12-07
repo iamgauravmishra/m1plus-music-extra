@@ -30,7 +30,7 @@ One window with the Folders page's structure (glass navbar, large title, rows in
 | Radio | Now Playing (while a station is up or Recently Played has an entry), My Stations, Recently Played, Radio Browser |
 | Radio Browser | Top Stations, By Country, By Genre; ends with the grey caption "Stations from radio-browser.info" (the search results end with it too, no other level) |
 | Countries | the A-Z list ([songs](songs.md): rail, section headers, pinned band), every country with stations, no count |
-| Genres | name and "N stations" (the 60 most used tags) |
+| Genres | name and "N stations" (the 60 most used tags; the lower-case tag shown with each word capitalised, `rp_genre_name`, and the tag itself kept as the key) |
 | My Stations | the station list (below) |
 | Recently Played | the last 10 stations, newest first, in the station list |
 | Search | the page's own field and pad; the action key fetches `byname` (one request per OK, no live search) |

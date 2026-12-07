@@ -456,10 +456,12 @@ static void pl_star(void *canvas, int y) {
 static int pl_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = pl_off(), co = pl_coff(), r0, r1, last, a;
+    unsigned rv;
     (void)ctx;
     if (!canvas || !pl.view || !pl.g.tiles || !pl.count) return RET_OK;
     I(canvas, CANVAS_OY) +=
         off; /* the window's top is 0: the rows are placed by co (their offset from the first row) */
+    rv = grid_reveal_begin(canvas, &pl.g);
     pl_span(&r0, &r1);
     if (r1 >= r0 && pl.list) {
         for (a = r0; pl.select && a <= r1; ++a) /* (the fill and the mark, under the cover and text) */
@@ -491,6 +493,7 @@ static int pl_on_paint(void *ctx, void *e) {
             pl_mark(canvas, a, grid_cell_x(a) + GRID_COVER - SG_MARK - 6,
                     grid_cell_y(a, GRID_ROW_GAP - co) + GRID_COVER - SG_MARK - 6);
     }
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -987,8 +990,9 @@ static void pl_load(void) {
         int st = pl.src && !pl.count && pl.src->state ? pl.src->state(pl.src, LS_PLAYLISTS, (void *)0) : LS_ST_READY;
         m1_show(pl.view, 1); /* (the large title stays when there are no rows) */
         ls_room(pl.status, pl.spin, LS_ROOM_NAV + SG_TITLE_H);
-        m1_show(pl.status, pl.count == 0 && !(st == LS_ST_LOADING && pl.spin));
-        ls_spin(pl.spin, st == LS_ST_LOADING && pl.count == 0 && pl.spin != (void *)0);
+        m1_show(pl.status, pl.count == 0 && (!(st == LS_ST_LOADING && pl.spin) || ls_wait_line(pl.status, pl.spin)));
+        if (ls_spin(pl.spin, st == LS_ST_LOADING && pl.count == 0 && pl.spin != (void *)0) && pl.count)
+            grid_reveal(&pl.g); /* the playlists came after the wait: they fade in */
         if (!pl.count) widget_set_tr_text(pl.status, pl.src ? ls_empty_key(st, "No playlists") : "No playlists");
     }
     pl_size();
@@ -1206,9 +1210,9 @@ static int pl_on_back(void *ctx, void *e) {
     if (pl.select)
         pl_select(0);
     else if (pl_v() && pl_pick_dirty()) {
-        if (pod_confirm(TR("Discard changes?"))) navigator_back();
+        if (pod_confirm(TR("Discard changes?"))) m1_back();
     } else
-        navigator_back();
+        m1_back();
     return RET_OK;
 }
 
@@ -1820,6 +1824,7 @@ static int pl_open_page(const lib_src_t *src) {
     memset(&pl, 0, sizeof pl);
     pl.src = src == &lib_stock ? (const lib_src_t *)0 : src;
     pl.win = window_open("m1plus_playlists");
+    m1_slide_in(pl.win); /* slides in from the right (patch/common.c) */
     if (!pl.win) return -1;
     widget_on(pl.win, EVT_DESTROY, pl_on_destroy, (void *)0);
     pl.back = m1_bind(pl.win, "btn_return", pl_on_back, (void *)0);

@@ -1882,7 +1882,7 @@ static void pg_disc_line(char *out, unsigned size) {
 /* The Discover level: the grey line and the control, then the ranked rows (the list rows of the search level, shifted right for the rank). */
 static void pg_paint_disc(void *canvas) {
     char line[96];
-    unsigned w[96];
+    unsigned w[96], rv;
     int off = pg_off(), n, r0, r1, r, len[2];
     unsigned lw[2][48];
     const unsigned *label[2];
@@ -1895,6 +1895,7 @@ static void pg_paint_disc(void *canvas) {
                  pg.st[ST_LATESTW], label, len);
     pg_span(&r0, &r1);
     if (r1 < r0) return;
+    rv = grid_reveal_begin(canvas, &pg.g); /* (the rows only: the control stays) */
     grid_list_paint(canvas, &pg.g, pg.st_title, pg.st_sub, r0, r1, off - DC_TOP, GRID_VIEW_H, pg.press, DC_SHIFT, 1,
                     pg_dtile_of, (void *)0);
     for (r = r0; r <= r1; ++r) {
@@ -1913,6 +1914,7 @@ static void pg_paint_disc(void *canvas) {
         pg_text(canvas, w, n, DC_RANK_END - tw, DC_TOP + r * PC_ROW_H - off + (PC_ROW_H - 1 - LIST_SUB_H) / 2, tw + 2,
                 LIST_SUB_H);
     }
+    grid_reveal_end(canvas, rv);
 }
 
 static int pg_on_paint(void *ctx, void *e) {
@@ -1930,9 +1932,11 @@ static int pg_on_paint(void *ctx, void *e) {
             pg_paint_det(canvas);
         else
             pg_paint_eps(canvas);
-    } else if (pg.level == L_SRCH && pg.srn)
+    } else if (pg.level == L_SRCH && pg.srn) {
+        unsigned rv = grid_reveal_begin(canvas, &pg.g);
         pg_paint_srch(canvas);
-    else if (pg.level == L_DISC)
+        grid_reveal_end(canvas, rv);
+    } else if (pg.level == L_DISC)
         pg_paint_disc(canvas);
     pg_paint_hint(canvas, off);
     I(canvas, CANVAS_OY) -= off;
@@ -3079,6 +3083,8 @@ static void pg_srch_rows_reset(void) {
 
 /* The status line under the field or the control (the label of the empty states), or none. */
 static void pg_srch_hint(const char *text, int busy) {
+    if (pg.htext && pg.hbusy && !text)
+        grid_reveal(&pg.g); /* the rows came after Loading… or Searching…: they fade in */
     pg.htext = text;
     pg.hbusy = busy;
     m1_show(pg.status, 0);
@@ -3912,7 +3918,7 @@ static int pg_on_back(void *ctx, void *e) {
     else if (pg.level == L_EPS && pg.allv)
         pg_all_close(); /* the All Episodes page goes back to the Show page, at its offset */
     else if (pg.level == L_EPS && pg.from_pin)
-        navigator_back(); /* a Show page opened by a Home pin goes back to Home */
+        m1_back(); /* a Show page opened by a Home pin goes back to Home */
     else if (pg.level == L_EPS && pg.from_dls)
         pg_dls_back();
     else if (pg.level == L_EPS && pg.from_search)
@@ -3933,7 +3939,7 @@ static int pg_on_back(void *ctx, void *e) {
     } else if (pg.level != L_SHOWS)
         pg_load_shows(1); /* the Show and Downloads levels go back to the Shows level, where it was */
     else
-        navigator_back();
+        m1_back();
     return RET_OK;
 }
 
@@ -3946,6 +3952,7 @@ static int pg_on_back(void *ctx, void *e) {
 static void pg_dlg_show(int on) {
     m1_scrim(pg.dlg_scrim, on);
     m1_show(pg.dlg_card, on);
+    if (on && !pg.dlg) m1_card_in(pg.dlg_card);
     pg.dlg = on;
 }
 
@@ -5787,6 +5794,7 @@ int podcasts_open(void) {
     pins_heal_shows(); /* (a show pinned under an import's temporary name follows its rename) */
     memset(&pg, 0, sizeof pg);
     pg.win = window_open("m1plus_podcasts");
+    m1_slide_in(pg.win); /* slides in from the right (patch/common.c) */
     if (!pg.win) return -1;
     widget_on(pg.win, EVT_DESTROY, pg_on_destroy, (void *)0);
     pg.back = m1_bind(pg.win, "btn_return", pg_on_back, (void *)0);

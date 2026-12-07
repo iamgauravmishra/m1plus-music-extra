@@ -879,6 +879,7 @@ static void wi_open(const wf_net *w) {
     memset(&wi, 0, sizeof wi);
     memcpy(&wi.net, w, sizeof wi.net);
     wi.win = pd_window_open("m1plus_wifiinfo");
+    m1_slide_in(wi.win); /* slides in from the right (patch/common.c) */
     if (!wi.win) {
         memset(&wi, 0, sizeof wi);
         return;
@@ -1007,6 +1008,7 @@ static int wk_open(const wf_net *w, int bad) {
     if (wk.win) return 0;
     memset(&wk, 0, sizeof wk);
     wk.win = pd_window_open("m1plus_wifipass");
+    m1_slide_in(wk.win); /* slides in from the right (patch/common.c) */
     if (!wk.win) {
         memset(&wk, 0, sizeof wk);
         return -1;
@@ -1201,6 +1203,7 @@ static void wo_open(const wf_net *again) {
     if (wo.win) return;
     memset(&wo, 0, sizeof wo);
     wo.win = pd_window_open("m1plus_wifiother");
+    m1_slide_in(wo.win); /* slides in from the right (patch/common.c) */
     if (!wo.win) {
         memset(&wo, 0, sizeof wo);
         return;
@@ -1267,6 +1270,7 @@ static void ws_open(void) {
     if (ws.win) return;
     memset(&ws, 0, sizeof ws);
     ws.win = pd_window_open("m1plus_wifisec");
+    m1_slide_in(ws.win); /* slides in from the right (patch/common.c) */
     if (!ws.win) {
         memset(&ws, 0, sizeof ws);
         return;
@@ -1430,6 +1434,7 @@ int wifipage_open(void) {
     if (wp.win) return 0;
     memset(&wp, 0, sizeof wp);
     wp.win = window_open("m1plus_wifi");
+    m1_slide_in(wp.win); /* slides in from the right (patch/common.c) */
     if (!wp.win) {
         memset(&wp, 0, sizeof wp);
         return -1;

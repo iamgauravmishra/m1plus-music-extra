@@ -199,7 +199,7 @@ static int rn_on_back(void *ctx, void *e) {
         rn_sheet_close();
         return RET_OK;
     }
-    navigator_back();
+    m1_back_down();
     return RET_OK;
 }
 
@@ -315,6 +315,7 @@ int rn_open(void) {
     memset(&rn, 0, sizeof rn);
     rn.win = window_open(RN_ASSET);
     if (!rn.win) return -1;
+    m1_rise_in(rn.win); /* rises like stock's Now Playing; Back drops it down again */
     widget_on(rn.win, EVT_DESTROY, rn_on_destroy, rn.win);
     back = m1_bind(rn.win, "btn_return", rn_on_back, (void *)0);
     rn.play = m1_bind(rn.win, "btn_play", rn_on_play, (void *)0);

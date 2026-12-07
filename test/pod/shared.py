@@ -161,7 +161,133 @@ def cover_flow_tests(expect):
 
 
 
+def slide_tests(expect):
+    """The page slides (patch/common.c m1_slide_in / m1_back, docs/modules/boot.md "M1+ page slides"): the hint is set just in time, on our windows only, and never while a window slides."""
+    slide = 'slide_left(duration=200,easing=cubic_out)'
+    m = Machine()
+    for f in ('m1_back', 'm1_slide_in'): m.handlers.pop(PSYMS[f])   # the real ones (the harness makes them plain for the other tests)
+    m.u.mem_write(m.wm + O['WM_ANIMATOR'], bytes(4))
+
+    def win(name):
+        w = m.alloc(0x40); m.u.mem_write(w, bytes(0x40)); m.setword(w + O['WIDGET_NAME'], m.cstr(name)); return w
+    page, stock = win('m1plus_songs'), win('albuminfo_page')
+    m.top_main, m.calls = page, []; m.call(PSYMS['m1_back'], count=200000)
+    expect(m.props.get((page, 'close_anim_hint')) == slide and m.names()[-1] == 'navigator_back', 'Back on a page of ours: the close slide is set on it, then navigator_back')
+    m.children[m.wm] = [page]; m.call(PSYMS['m1_back'], count=200000)
+    expect(m.props.get((page, 'close_anim_hint')) == '', 'a Back that started no slide and left the window open takes the hint away again (no later close of it slides)')
+    m.children[m.wm] = []
+    m.top_main, m.calls = stock, []; m.call(PSYMS['m1_back'], count=200000)
+    expect((stock, 'close_anim_hint') not in m.props and 'navigator_back' in m.names(), 'Back over a stock window: no hint, a plain navigator_back')
+    other = win('m1plus_queue'); m.top_main = other
+    m.setword(m.wm + O['WM_ANIMATOR'], 0x1234); m.calls = []; m.call(PSYMS['m1_back'], count=200000)
+    expect((other, 'close_anim_hint') not in m.props and 'navigator_back' in m.names(), 'a window already sliding: Back closes without a second animation')
+    m.call(PSYMS['m1_slide_in'], a0=other, count=200000)
+    expect((other, 'open_anim_hint') not in m.props, 'nor does an open slide while another runs')
+    m.setword(m.wm + O['WM_ANIMATOR'], 0)
+    m.call(PSYMS['m1_slide_in'], a0=other, count=200000); m.call(PSYMS['m1_slide_in'], a0=stock, count=200000); m.call(PSYMS['m1_slide_in'], a0=0, count=200000)
+    expect(m.props.get((other, 'open_anim_hint')) == slide and (stock, 'open_anim_hint') not in m.props and (other, 'close_anim_hint') not in m.props,
+           'an opened page of ours slides in; a stock window, a failed open (NULL) and the close hint are left alone')
+    # the drop (M1_DROP): a page over the player closes downwards, by navigator_back or by window_close, under the same rules
+    drop = 'bottom_to_top(duration=200,easing=cubic_out)'
+    for f in ('m1_back_down', 'm1_close_down', 'm1_drop_hint'): m.handlers.pop(PSYMS[f])
+    vu = win('m1plus_vu'); m.top_main, m.calls = vu, []; m.call(PSYMS['m1_back_down'], count=200000)
+    expect(m.props.get((vu, 'close_anim_hint')) == drop and m.names()[-1] == 'navigator_back', 'the VU page\'s close: the drop is set on it, then navigator_back')
+    sp = win('m1plus_signalpath'); m.calls = []; m.call(PSYMS['m1_close_down'], a0=sp, count=200000)
+    expect(m.props.get((sp, 'close_anim_hint')) == drop and ('window_close', sp) in m.calls, 'Signal Path\'s close: the drop is set on the page it closes, then window_close')
+    m.children[m.wm] = [sp]; m.call(PSYMS['m1_close_down'], a0=sp, count=200000)
+    expect(m.props.get((sp, 'close_anim_hint')) == '', 'a close that started no slide and left the page open takes the hint away again')
+    m.children[m.wm] = []
+    np_ = win('playing_page'); m.calls = []; m.call(PSYMS['m1_drop_hint'], a0=np_, count=200000)
+    tid = next((t for t, (w, _, ms) in m.wtimers.items() if w == np_ and ms == 0), None)
+    expect(m.props.get((np_, 'close_anim_hint')) == drop and tid, 'Now Playing\'s grabber: the drop is set on the stock page, with a timer of its own')
+    info = m.alloc(0x50); m.u.mem_write(info, bytes(0x50)); m.setword(info + O['TIMER_CTX'], np_)
+    expect(m.call(m.wtimers[tid][1], a0=info, count=200000) == O['RET_REMOVE'] and m.props.get((np_, 'close_anim_hint')) == '', 'one tick later the hint is gone again (a press that closed nothing leaves none behind)')
+    m.handlers.pop(PSYMS['m1_rise_in'])
+    np3, rn = win('playing_page'), win('m1plus_radionp')
+    for w in (np3, rn, 0): m.call(PSYMS['m1_rise_in'], a0=w, count=200000)
+    expect(m.props.get((np3, 'open_anim_hint')) == drop and m.props.get((rn, 'open_anim_hint')) == drop and (np3, 'close_anim_hint') not in m.props,
+           'a player page that opens rises from the bottom (stock\'s Now Playing too; the open of the drop); a failed open (NULL) is left alone')
+    m.setword(m.wm + O['WM_ANIMATOR'], 0x1234); np4 = win('playing_page'); m.call(PSYMS['m1_rise_in'], a0=np4, count=200000)
+    expect((np4, 'open_anim_hint') not in m.props, 'no rise while another window slides')
+    m.setword(m.wm + O['WM_ANIMATOR'], 0x1234); np2 = win('playing_page'); m.call(PSYMS['m1_drop_hint'], a0=np2, count=200000)
+    expect((np2, 'close_anim_hint') not in m.props, 'no drop while another window slides')
+    m.setword(m.wm + O['WM_ANIMATOR'], 0)
+    import mod_boot
+    expect(mod_boot.ANIM == slide and f'#define M1_SLIDE "{slide}"' in open(os.path.join(ROOT, 'patch', 'offsets.inc')).read(), 'the slide is the settings windows\' one (tools/mod_boot.py ANIM)')
+
+
+def card_fade_tests(expect):
+    """A card or sheet fades in (patch/common.c m1_card_in): from M1_FADE_FROM to 255 in M1_FADE_STEPS ticks of its own widget timer; no timer shows it at once."""
+    m = Machine()
+    card = m.alloc(0x40); m.u.mem_write(card, bytes(0x40))
+    m.call(PSYMS['m1_card_in'], a0=card, count=200000)
+    tid = next((t for t, (w, _, ms) in m.wtimers.items() if w == card and ms == O['M1_FADE_MS']), None)
+    expect(m.props.get((card, 'opacity')) == O['M1_FADE_FROM'] and tid, 'shown dim, with a timer of its own')
+    info = m.alloc(0x50); m.u.mem_write(info, bytes(0x50)); m.setword(info + O['TIMER_CTX'], card)
+    seen, ret = [], 0
+    for _ in range(O['M1_FADE_STEPS'] + 2):
+        m.u.mem_write(card + O['WIDGET_OPACITY'], bytes([m.props[(card, 'opacity')]]))   # (the byte widget_set_opacity stores)
+        ret = m.call(m.wtimers[tid][1], a0=info, count=200000); seen.append(m.props[(card, 'opacity')])
+        if ret == O['RET_REMOVE']: break
+    expect(seen[-1] == 255 and ret == O['RET_REMOVE'] and len(seen) == O['M1_FADE_STEPS'] and seen == sorted(seen), f'it rises to full opacity, then the timer ends ({seen})')
+    m.props[(card, 'opacity')] = O['M1_FADE_FROM']; m.props[(card, 'visible')] = 0
+    m.u.mem_write(card + O['WIDGET_OPACITY'], bytes([O['M1_FADE_FROM']]))
+    expect(m.call(m.wtimers[tid][1], a0=info, count=200000) == O['RET_REMOVE'] and m.props[(card, 'opacity')] == 255, 'a card hidden meanwhile stops the fade at full opacity')
+    m = Machine(); m.wtimer_fail = True
+    m.call(PSYMS['m1_card_in'], a0=card, count=200000)
+    expect(m.props.get((card, 'opacity')) == 255, 'no timer: the card is shown at once, as before')
+
+
+def grid_fade_tests(expect):
+    """A grid cover fades in over its placeholder (patch/grid.c grid_arrived / grid_cover_alpha): from 0 when it arrives to 255 after GRID_FADE_MS, ease-out, while a repaint timer
+    runs; paint starts no timer."""
+    m = Machine(); m.handlers.pop(PSYMS['grid_cover_alpha']); m.handlers.pop(PSYMS['grid_arrived'])
+    g, t = m.alloc(0x400), m.alloc(0x400); m.u.mem_write(g, bytes(0x400)); m.u.mem_write(t, bytes(0x400))
+    F, seen = O['GRID_FADE_MS'], []
+    m.clock = 5000; expect(m.call(PSYMS['grid_cover_alpha'], a0=t, count=200000) == 255, 'a tile with no arrival time is opaque')
+    m.clock = 1000; m.call(PSYMS['grid_arrived'], a0=g, a1=t, count=200000); adds = [c for c in m.calls if c[0] == 'timer_add']
+    m.call(PSYMS['grid_arrived'], a0=g, a1=t, count=200000); adds += [c for c in m.calls if c[0] == 'timer_add']
+    expect(len(adds) == 1 and adds[0][2] == O['GRID_FADE_TICK'] and 1001 in struct.unpack('<256I', bytes(m.u.mem_read(t, 0x400))),
+           f'an arrival keeps its time (time_now_ms | 1) and starts the one repaint timer ({adds})')
+    for dt in (0, F // 2, F - 1, F, F + 500):
+        m.clock = 1001 + dt; m.calls = []; seen.append(m.call(PSYMS['grid_cover_alpha'], a0=t, count=200000))
+        expect(not [c for c in m.calls if c[0] == 'timer_add'], 'paint starts no timer')
+    left = F // 2
+    expect(seen == [0, 255 - left * left * 255 // (F * F), 255 - 255 // (F * F), 255, 255], f'0 on arrival, eased, 255 from GRID_FADE_MS on ({seen})')
+    m = Machine(); m.handlers.pop(PSYMS['grid_arrived']); m.timer_fail = True
+    g, t = m.alloc(0x400), m.alloc(0x400); m.u.mem_write(g, bytes(0x400)); m.u.mem_write(t, bytes(0x400)); m.clock = 5000
+    m.call(PSYMS['grid_arrived'], a0=g, a1=t, count=200000)
+    expect(not any(struct.unpack('<256I', bytes(m.u.mem_read(t, 0x400)))), 'no timer (no repaint): no arrival time, the cover is opaque at once')
+    # a page's rows after a wait: the same curve on the rows' paint, the canvas' own alpha kept
+    m = Machine(); m.handlers.pop(PSYMS['grid_reveal'])
+    g, cv = m.alloc(0x400), m.alloc(0x40); m.u.mem_write(g, bytes(0x400)); m.u.mem_write(cv, bytes(0x40)); m.u.mem_write(cv + O['CANVAS_ALPHA'], bytes([200]))
+    m.clock = 3000; expect(m.call(PSYMS['grid_reveal_begin'], a0=cv, a1=g, count=200000) == 256 and 'canvas_set_global_alpha' not in m.names(), 'no reveal: the paint is left alone')
+    m.call(PSYMS['grid_reveal'], a0=g, count=200000)
+    m.clock = 3001 + F // 2; m.calls = []; saved = m.call(PSYMS['grid_reveal_begin'], a0=cv, a1=g, count=200000)
+    a = 255 - left * left * 255 // (F * F)
+    expect(saved == 200 and m.calls[-1] == ('canvas_set_global_alpha', cv, 200 * a // 255), f'half way: the rows at the canvas alpha times the fade ({m.calls[-1:]})')
+    m.calls = []; m.call(PSYMS['grid_reveal_end'], a0=cv, a1=saved, count=200000)
+    expect(m.calls == [('canvas_set_global_alpha', cv, 200)], 'then the canvas alpha is put back')
+
+
+def wait_line_tests(expect):
+    """A source page's wait (patch/libsrc.c ls_wait_line): the spinner and "Loading…" centred as one group on the hint's row; no measure, the spinner alone."""
+    m = Machine()
+    st, sp = m.alloc(0x80), m.alloc(0x80); m.u.mem_write(st, bytes(0x80)); m.u.mem_write(sp, bytes(0x80)); m.setword(st + O['W_Y'], 200)
+    expect(m.call(PSYMS['ls_wait_line'], a0=st, a1=sp, count=2000000) == 0 and 'widget_move' not in m.names(), 'no width: 0, nothing moved (the page keeps the spinner alone)')
+    m.text_w = 70; m.calls = []
+    r = m.call(PSYMS['ls_wait_line'], a0=st, a1=sp, count=2000000)
+    x = (320 - (14 + 8 + 70)) // 2
+    expect(r == 1 and ('widget_move', sp, x, 200 + 8) in m.calls and ('widget_move', st, x + 14 + 8 + 35 - 150, 200) in m.calls,
+           f'the spinner at the group\'s left, the label shifted so its centred text follows it ({[c for c in m.calls if c[0] == "widget_move"]})')
+    expect(m.call(PSYMS['ls_wait_line'], a0=0, a1=sp, count=2000000) == 0, 'no hint label: 0')
+
+
 def run(ctx):
     stack_tests(ctx.expect)
+    slide_tests(ctx.expect)
+    card_fade_tests(ctx.expect)
+    grid_fade_tests(ctx.expect)
+    wait_line_tests(ctx.expect)
     tone_cache_tests(ctx.expect)
     cover_flow_tests(ctx.expect)

@@ -855,6 +855,7 @@ int autoeq_open(void) {
     memset(&ae, 0, sizeof ae);
     ae.win =
         pd_window_open("m1plus_autoeq"); /* (Presets is its opener: closed with it when the Equalizer is reopened) */
+    m1_slide_in(ae.win); /* slides in from the right (patch/common.c) */
     if (!ae.win) {
         memset(&ae, 0, sizeof ae);
         return -1;

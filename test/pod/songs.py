@@ -108,6 +108,8 @@ class SongsMachine(ListMachine):
         elif name == 'window_manager_get_top_window' and self.stack is not None: ret = self.stack[-1] if self.stack else 0
         elif name == 'navigator_back' and self.stack is not None:
             self.calls.append(('navigator_back',)); self.stack.pop(); ret = 0
+        elif name == 'window_close' and self.stack is not None:
+            self.calls.append(('window_close', u.reg_read(UC_MIPS_REG_A0))); w = u.reg_read(UC_MIPS_REG_A0); self.stack[:] = [x for x in self.stack if x != w]; ret = 0
         if ret is None: return super()._hook(u, address, size, _)
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 
@@ -1225,6 +1227,16 @@ def collapse_and_select_tests(ctx):
 def loader_tests(ctx):
     """16. The loader: one decode a tick, none while the scroll_view moves, the library lookup for a compilation, the placeholder; a coasting list; the background cover build."""
     expect = ctx.expect
+    # 16z. A library page that slides in reads its list after the slide: the spinner and "Loading..." first, the rows SG_FIRST_MS later, faded in
+    m = songs_machine(TITLES); m.slid = 1
+    calls = open_page(m)
+    expect(any(c[0] == 'timer_add' and c[1] == PSYMS['sg_on_first'] and c[2] == O['SG_FIRST_MS'] for c in calls) and 'loadLocalClassList' not in [c[0] for c in calls]
+           and any(c[0] == 'widget_set_tr_text' and c[1] == m.widgets['label_status'] and c[2].startswith('Loading') for c in calls),
+           'a sliding open arms the first read and queries nothing yet; the status says Loading')
+    m.reveals = 0; fired(m, 'sg_on_first')
+    expect('loadLocalClassList' in [c[0] for c in m.calls] and len(paint(m)[1]) > 0, 'the timer reads the library and the rows paint')
+    m = songs_machine(TITLES); calls = open_page(m)
+    expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['sg_on_first'] for c in calls) and 'loadLocalClassList' in [c[0] for c in calls], 'a page that does not slide reads at once')
     lay = Layout(letters_of(TITLES))
     comp = [('Track A', 'Artist 0', 'Album 0', None), ('Track B', 'Other', 'Album 0', None), ('Track C', 'Lonely', 'Album 9', None)]
     m = songs_machine(comp, cover_missing=[('Other', 'Album 0'), ('Lonely', 'Album 9')])
@@ -1886,10 +1898,10 @@ def lists_tests(ctx):
     expect(backs(m) == 1 and m.stack == [COVERS_WIN], f'Cover Flow button: one navigator_back, the covers page is what is left ({backs(m)}, {m.stack})')
     m.stack = [COVERS_WIN, SONGS_WIN]; m.calls = []
     click(m, 'btn_return')
-    expect(backs(m) == 2 and m.stack == [], f'Back from the artist\'s songs leaves the artist: this page and the covers page close ({backs(m)}, {m.stack})')
+    expect(m.calls[0] == ('window_close', COVERS_WIN) and backs(m) == 1 and m.stack == [], f'Back from the artist\'s songs leaves the artist: the covers page under it closes first, then this page slides out (m1_back) ({m.calls}, {m.stack})')
     m.stack = [0x999, COVERS_WIN, SONGS_WIN]; m.calls = []
     click(m, 'btn_return')
-    expect(backs(m) == 2 and m.stack == [0x999], 'Back with Now Playing or the Artists list under the covers page ends there (two pages closed)')
+    expect(backs(m) == 1 and ('window_close', COVERS_WIN) in m.calls and m.stack == [0x999], 'Back with Now Playing or the Artists list under the covers page ends there (two pages closed)')
     m.stack = [0x999, SONGS_WIN]; m.calls = []
     click(m, 'btn_return')
     expect(backs(m) == 1 and m.stack == [0x999], 'Back with another window under this page (no covers page) closes only this page')

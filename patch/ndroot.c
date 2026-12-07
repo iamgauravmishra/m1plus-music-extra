@@ -362,6 +362,7 @@ int nd_root_open(void) {
     memset(&nr, 0, sizeof nr);
     nr.shown = -1;
     nr.win = window_open("m1plus_ndroot");
+    m1_slide_in(nr.win); /* slides in from the right (patch/common.c) */
     if (!nr.win) {
         memset(&nr, 0, sizeof nr);
         return -1;

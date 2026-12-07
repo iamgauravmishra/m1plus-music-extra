@@ -326,6 +326,8 @@ missing set.
 - Twelve resident tiles cover visible cells, prefetch and recent history (the wall's ring is longer:
   "Layout and state"). Grid artwork uses about 1.1 MB including the placeholder; the wall about 0.8 MB;
   list artwork about 130 KB.
+- A cover fades in over the placeholder (`GRID_FADE_MS`, ease-out) from its arrival: the loader's
+  `grid_arrived` starts the grid's repaint timer, paint only reads `grid_cover_alpha`.
 - Paint draws resident covers and text only: no decoding, bitmap allocation or timer creation. Text
   is measured and ellipsized once per tile. Drawing is limited to the 400 px viewport.
 - The 16 ms loader decodes at most one cover per tick (two in the wall), visible cells nearest the viewport centre

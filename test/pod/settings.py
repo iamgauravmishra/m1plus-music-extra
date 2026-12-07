@@ -206,9 +206,9 @@ def layout_tests(ctx):
            'with Daily Mix off the page opens with the row and its note hidden and insensitive, and no other widget touched')
 
 
-def settings_page_machine(page, daily=None):
+def settings_page_machine(page, daily=None, cls=None):
     P = pod_pages
-    m = Machine()
+    m = (cls or Machine)()
     m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_note{i}' for i in range(5)] + [f'pod_row{i}' for i in range(len(page.rows))] + [f'pod_switch{i}' for i in range(len(page.rows))] + [f'pod_value{i}' for i in range(len(page.rows))])}
     if daily is not None: m.fs['/mnt/data/m1plus/home-daily-mix'] = daily
     parent = P.PLAYSET_PAGE if page in (P.PSVOLUME_PAGE, P.PSOUTPUT_PAGE) else P.SETTINGS_PAGE   # (the row that opens the page: on Playback Settings' hub for its two sub-pages)
@@ -380,7 +380,7 @@ def backup_tests(ctx):
     m.confirm_yes = True
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB1') and ('rename', backup + '.tmp', backup) in m.calls
+    expect(saved.startswith(b'M1SB2') and ('rename', backup + '.tmp', backup) in m.calls
            and toasts(m) == ['Settings backup saved to SD'], 'backup commits atomically through the General row')
     m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
     m.fs[backup] = saved[:-1]
@@ -407,4 +407,54 @@ def backup_tests(ctx):
            'an unmounted SD card cannot receive a backup on internal flash')
 
 
-SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests]
+class LampMachine(Machine):
+    """Stock's lamp refresh (reset_atmosphereled_rgb) returns at once; the call is logged with the mode byte as it is then."""
+
+    def _hook(self, u, address, size, _):
+        if self.handlers.get(address) != 'reset_atmosphereled_rgb': return super()._hook(u, address, size, _)
+        self.calls.append(('reset_atmosphereled_rgb', self.u.mem_read(pod.DATA['LED_MODE'][0], 1)[0]))
+        u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+
+
+def backup_led_tests(ctx):
+    """Format 2 adds LED Light (the files and stock's lamp byte), skips an unreadable setting, and still restores a format 1 backup."""
+    expect = ctx.expect
+    m = settings_page_machine(pod_pages.GENERAL_PAGE, cls=LampMachine)
+    m.confirm_yes = True
+    backup, prefix = '/mnt/mmc/.m1plus/settings-backup', '/mnt/data/m1plus/'
+    background = prefix + 'appearance-background'
+    dyn, custom, opts, vu = [prefix + n for n in ('led-dynamic', 'led-custom', 'led-dynamic-options', 'led-vu-style')]
+    lamp = pod.DATA['LED_MODE'][0]
+    m.fs.update({background: b'1\n', dyn: b'4\n', opts: b'10\n', vu: b'12\n'})
+    m.u.mem_write(lamp, b'\x00')
+    m.click('pod_row4')
+    saved = m.fs.get(backup, b'')
+    body = saved[5:-4]
+    expect(saved.startswith(b'M1SB2') and len(body) == 38 and toasts(m) == ['Settings backup saved to SD']
+           and list(body[33:]) == [4, 255, 0b101, 12, ord('0')],
+           'format 2 saves the theme, no custom mode, the options (an old two-digit record reads VU Light on), the VU style and the lamp byte')
+    m.fs.update({dyn: b'0\n', custom: b'2\n', opts: b'000\n', vu: b'3\n'})
+    m.u.mem_write(lamp, b'\x01')
+    m.click('pod_row5')
+    expect(m.fs[dyn] == b'4\n' and custom not in m.fs and m.fs[opts] == b'101\n' and m.fs[vu] == b'12\n'
+           and m.u.mem_read(lamp, 1)[0] == 0 and any(c[0] == 'write_int_config' for c in m.calls)
+           and toasts(m) == ['Settings restored. Restart to apply.'], 'restore puts back every LED Light file and stock\'s lamp mode')
+    m.fs[background] = b'9\n'
+    m.click('pod_row4')
+    skipped = m.fs.get(backup, b'')
+    expect(skipped[5] == 254 and toasts(m) == ['Backup saved. Some settings could not be read and were skipped.'],
+           'an unreadable setting is skipped, not a failed backup')
+    m.fs[background] = b'2\n'
+    m.click('pod_row5')
+    expect(m.fs[background] == b'2\n' and toasts(m) == ['Settings restored. Restart to apply.'], 'a skipped setting is left as it is on restore')
+    v1 = b'M1SB1' + bytes([ord('1')]) + body[1:33]
+    h = 2166136261
+    for c in v1: h = ((h ^ c) * 16777619) & 0xffffffff
+    m.fs[backup] = v1 + struct.pack('<I', h)
+    m.fs.update({background: b'0\n', dyn: b'7\n'})
+    m.click('pod_row5')
+    expect(m.fs[background] == b'1\n' and m.fs[dyn] == b'7\n' and toasts(m) == ['Settings restored. Restart to apply.'],
+           'a format 1 backup still restores its settings and leaves LED Light alone')
+
+
+SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests]

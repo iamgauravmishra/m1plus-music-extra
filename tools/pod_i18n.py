@@ -1528,6 +1528,9 @@ TEXT = dict([
     # the VU Meter page's name (patch/vupage.c, docs/modules/vu.md); also the Display Mode page's row
     _t('VU Meter Mode', 'VU 表模式', 'VU 錶模式', 'VUメーターモード', 'VU 미터 모드', 'Mode vumètre', 'VU-Meter-Modus',
        'Modo vúmetro', 'Modalità VU meter', 'โหมดมาตรวัด VU', 'Tryb VU-metra', 'Режим VU-метра', 'Режим VU-метра'),
+    # the Signal Path page's name (patch/signalpath.c, docs/modules/signalpath.md); also the Display Mode page's row and an Idle Display choice
+    _t('Signal Path', '信号路径', '訊號路徑', '信号経路', '신호 경로', 'Chemin du signal', 'Signalweg',
+       'Ruta de la señal', 'Percorso del segnale', 'เส้นทางสัญญาณ', 'Ścieżka sygnału', 'Путь сигнала', 'Шлях сигналу'),
     # Now Playing's More sheet while an episode plays: the row that opens the Podcasts page (patch/podcasts.c podcasts_go)
     _t('Go to Podcasts', '前往播客', '前往 Podcast', 'ポッドキャストへ移動', '팟캐스트로 이동', 'Aller aux podcasts', 'Zu Podcasts',
        'Ir a pódcasts', 'Vai ai podcast', 'ไปที่พอดแคสต์', 'Przejdź do podcastów', 'К подкастам', 'До подкастів'),
@@ -2441,11 +2444,11 @@ SETTINGS_BACKUP_KEYS = (
     'Back Up Settings', 'Restore Settings', 'Saves interface preferences to the SD card.',
     'No settings backup on this card', 'Cannot read settings backup',
     'Restore saved interface settings? Restart to apply.', 'Settings backup changed. Try again.',
-    'Cannot read current settings', 'Settings restored. Restart to apply.',
+    'Settings restored. Restart to apply.',
     'Restore failed. Previous settings kept.', 'Restore incomplete. Try again.',
     'Save interface settings to SD? This replaces an existing backup.',
     'Could not save settings backup', 'Backup saved. Safely eject before removing card.',
-    'Settings backup saved to SD',
+    'Settings backup saved to SD', 'Backup saved. Some settings could not be read and were skipped.',
 )
 DAILY_EXCLUSION_KEYS = (
     'Skip for 30 Days', 'Hide from Daily Mix', 'Allow in Daily Mix', 'Set Date & Time first',

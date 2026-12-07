@@ -48,7 +48,8 @@ static struct {
     char sc_id[SBA_ID]; /* the scrobble's track: the server track the player was on at the last tick ("" none) */
     unsigned sc_ms, sc_need,
         sc_at; /* how long it has played, how long counts as a play (ms), when the last tick saw it playing */
-    int sc_run, sc_sent; /* it was playing at the last tick; the play was reported */
+    int sc_run, sc_sent,
+        sc_now; /* it was playing at the last tick; the play was reported (or kept); the now-playing ping went */
     int dlq; /* the rows at the top of the last LS_DOWNLOADED list that are downloads still to come */
     int songs_limit_notified;
     struct {
@@ -704,14 +705,21 @@ static void nl_scrobble(void *rec, int st, int ours) {
     if (strcmp(nl.sc_id, id)) {
         sba_track_t *t = id[0] ? calloc(1, sizeof *t) : (sba_track_t *)0;
         nl_copy(nl.sc_id, sizeof nl.sc_id, id);
-        nl.sc_ms = 0, nl.sc_run = 0, nl.sc_sent = 0, nl.sc_need = NL_SCROBBLE_MS;
+        nl.sc_ms = 0, nl.sc_run = 0, nl.sc_sent = 0, nl.sc_now = 0, nl.sc_need = NL_SCROBBLE_MS;
         if (t && sba_rec_row(I(rec, REC_ID), t) && t->seconds && t->seconds * 500u < NL_SCROBBLE_MS)
             nl.sc_need = t->seconds * 500u;
         free(t);
     }
     if (st == 2 && nl.sc_run) nl.sc_ms += now - nl.sc_at;
     nl.sc_run = st == 2, nl.sc_at = now;
-    if (id[0] && st == 2 && !nl.sc_sent && nl.sc_ms >= nl.sc_need && sba_scrobble(id) == SBA_OK) nl.sc_sent = 1;
+    if (id[0] && st == 2 && !nl.sc_now && sba_now_playing(id) == SBA_OK)
+        nl.sc_now = 1; /* (a ping the guard refuses is tried at the next tick; one never sent is no loss) */
+    if (id[0] && st == 2 && !nl.sc_sent && nl.sc_ms >= nl.sc_need) {
+        unsigned wall = (unsigned)time((long *)0);
+        if (sba_scrobble(id) != SBA_OK) /* no Wi-Fi or no server: kept on the card, reported after the next sync */
+            sba_play_later(id, wall >= 1500000000u ? wall - nl.sc_ms / 1000u : 0);
+        nl.sc_sent = 1;
+    }
 }
 
 static int nl_awake_tick(const void *timer) {

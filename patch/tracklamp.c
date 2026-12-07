@@ -627,7 +627,8 @@ static unsigned tl_period(unsigned now) {
     int theme = tl_setting() - 1;
     if (tl.mode == TL_NONE && !tl.active && !tl_custom()) return TL_IDLE_MS;
     if (tl.alert_at || tl.battery_at) return TL_FAST_MS;
-    if (tl_custom()) return TL_POLL_MS;
+    if (tl_custom()) /* a steady colour: idle pace with the screen dark and nothing playing (the hook speeds it up on either) */
+        return tl.cue ? TL_POLL_MS : TL_IDLE_MS;
     if (tl.mode == TL_PLAY)
         return theme == TL_REFERENCE || theme == TL_FOREST || theme == TL_NEBULA || theme == TL_FOCUS ||
                        theme == TL_EMBER || theme == TL_TUBE

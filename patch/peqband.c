@@ -501,6 +501,7 @@ static void bd_type(int r) {
     bd.kopen = 1;
     m1_scrim(bd.kscrim, 1);
     m1_show(bd.kcard, 1);
+    m1_card_in(bd.kcard);
 }
 
 static int bd_on_up(void *ctx, void *e) {

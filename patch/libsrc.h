@@ -127,13 +127,17 @@ enum {
 
 /* The loading spinner every source page shares (the Wi-Fi page's wf_spin0..7 frames, a 14 px image the asset builds hidden): ls_spin shows it and turns a frame every 250 ms from one shared timer
  * that ends once every spinner is hidden; ls_spin_end forgets it without touching the widget (a page's destroy). Four spinners at most turn at once (the pages stacked). */
-void ls_spin(void *img, int on);
+int ls_spin(void *img, int on); /* 1: img was turning (the wait it showed is over when on is 0) */
 void ls_spin_end(void *img);
 int ls_spin_tick(const void *arg); /* (the timer's callback; arg is stock's timer_info_t, not a ctx, and is not read) */
 /* A page's empty-state hint (label_status: x 10, 30 px high) and its spinner (either may be NULL), centred in the room between window y `top` and the window's bottom: top is the navbar's bottom
  * (LS_ROOM_NAV, where the asset builds them: tools/pod_ui.py room_y) or the bottom of the header the page keeps over no rows (LS_ROOM_NAV + SG_TITLE_H for the large title). */
 #define LS_ROOM_NAV 50
 void ls_room(void *status, void *spin, int top);
+/* While the page waits (after ls_room): the spinner and the hint's "Loading…" centred as one group on the hint's row, LS_WAIT_GAP apart, as Podcasts' busy line. 1: laid out (the page
+ * shows the hint with the spinner); 0: no measure, the spinner stays alone. */
+#define LS_WAIT_GAP 8
+int ls_wait_line(void *status, void *spin);
 /* The pace at which a source page looks at src->gen (every source page: Albums, album, Artists, Playlists, Songs). A gen read is a sum of counters, so one pace costs nothing. */
 #define LS_GEN_MS 500
 

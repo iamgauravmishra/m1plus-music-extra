@@ -33,6 +33,9 @@
     "/covers" /* Navidrome covers only (never Cover Flow's own folder): <hash of the coverArt id>-168.jpg, the Cover Flow cache file format; an empty file = the server has no art */
 #define SBA_CONF \
     "/mnt/mmc/.m1plus/subsonic.conf" /* one line "url|user|secret" (no newline): the secret is the salt and the token md5(password + salt) as 48 hex digits (patch/sbnet.h sbn_auth_make), never the password; mode 0600 where the card allows */
+#define SBA_PLAYS SBA_DIR "/plays.txt" /* plays the server has not been told of yet: "<id> <unix seconds>" a line */
+#define SBA_PLAYS_SEND SBA_DIR "/plays.send" /* SBA_PLAYS moved aside while the worker reports it */
+#define SBA_PLAYS_MAX 16384u /* bytes (about 400 plays): a full file takes no more */
 #define SBA_SYNC_MAX_AGE 900u /* seconds: Sync is "due" when the last one is older than this (15 minutes) */
 #define SBA_MUSIC_DIR \
     "/mnt/mmc/Subsonic" /* downloaded files: <artist>/<album>/<nn> <title>.<suffix>, a .part file until complete; the stock library scans them in */
@@ -261,6 +264,14 @@ int sba_star_pending(const char *id); /* -1 when no star of that id is in flight
 int sba_scrobble(
     const char *
         id); /* scrobble.view (submission): the server counts a play of the track (play count, last played, what it forwards). SBA_OK = queued; nothing reports the answer and no list moves */
+int sba_now_playing(
+    const char
+        *id); /* scrobble.view with submission=false: the server shows the track as playing now. SBA_OK = queued */
+void sba_play_later(
+    const char *id,
+    unsigned when); /* keep a play (unix seconds, 0 unknown) for the server: reported after the next sync. Any thread */
+int sba_dl_id_of(const char *path, char *id,
+                 unsigned cap); /* 1 and the server id when path is a finished download in SBA_MUSIC_DIR */
 int sba_album_artist(
     const char *album_id, char *out,
     unsigned
@@ -408,6 +419,10 @@ int sba_parse_indexes(
     const char *json, unsigned n, sba_track_t *out, int max,
     int *
         err); /* getIndexes: index[].artist[] as dir rows (letter in `album`), shortcut[] the index lacks, child[] songs */
+int sba_parse_lyrics(
+    const char *json, unsigned n, char *out, unsigned cap,
+    int *
+        err); /* getLyricsBySongId as .lrc text (synced "[mm:ss.cc]text" lines, else plain): its bytes, 0 none, -1 not ok */
 int sba_parse_dir(
     const char *json, unsigned n, sba_track_t *out, int max,
     int *err); /* getMusicDirectory: child[] in the server's order, isDir true = dir row, else a song row */

@@ -537,3 +537,66 @@ int sba_parse_dir(const char *json, unsigned n, sba_track_t *out, int max, int *
         if (sp_child(&out[count], o, oe)) ++count;
     return count;
 }
+
+/* ---- lyrics (OpenSubsonic getLyricsBySongId) ---- */
+
+/* One line of text into out at *k, a newline after it; tabs, carriage returns and newlines inside become spaces. 0 when it does not fit (out ends at the last whole line). */
+static int sp_lrc_line(char *out, unsigned cap, unsigned *k, const char *stamp, const char *text) {
+    unsigned n = *k, i;
+    for (i = 0; stamp[i]; ++i)
+        if (n + 2 < cap)
+            out[n++] = stamp[i];
+        else
+            return 0;
+    for (i = 0; text[i]; ++i)
+        if (n + 2 < cap)
+            out[n++] = text[i] == '\t' || text[i] == '\r' || text[i] == '\n' ? ' ' : text[i];
+        else
+            return 0;
+    out[n++] = '\n';
+    out[n] = 0;
+    *k = n;
+    return 1;
+}
+
+/* The lyrics of a getLyricsBySongId body as an .lrc text in out (NUL terminated): the first synced entry of structuredLyrics as "[mm:ss.cc]text" lines (start in ms), else the first
+ * unsynced one as plain lines (shown unsynced, docs/modules/lyrics.md). The bytes written; 0 for a song without lyrics; -1 (with *err) for a body that is not an ok response. */
+int sba_parse_lyrics(const char *json, unsigned n, char *out, unsigned cap, int *err) {
+    const char *end, *resp, *head = 0, *o, *oe, *pick = 0, *pe = 0, *lo, *le, *arr;
+    sp_it_t it, lines;
+    unsigned k = 0;
+    int r, synced = 0;
+    if (!out || cap < 2) return -1;
+    out[0] = 0;
+    if (!(resp = sp_open(json, n, &end, err))) return -1;
+    if (err) *err = SBA_OK;
+    r = sp_find(resp, end, "lyricsList", "structuredLyrics", &it, &head);
+    if (r < 0) {
+        if (err) *err = SBA_PARSE;
+        return -1;
+    }
+    if (r == 0) return 0;
+    while (sp_next(&it, &o, &oe)) {
+        int s = sbn_bool(o, oe, "synced");
+        if (!pick || (s && !synced)) pick = o, pe = oe, synced = s;
+        if (synced) break;
+    }
+    if (!pick || sbn_array_member(pick, pe, "line", &arr) != 1) return 0;
+    lines.p = arr, lines.end = pe;
+    while (sp_next(&lines, &lo, &le)) {
+        char text[512], stamp[16];
+        unsigned ms = sp_num(lo, le, "start");
+        sp_text(text, sizeof text, lo, le, "value");
+        stamp[0] = 0;
+        if (synced) {
+            unsigned cs = ms / 10, m = cs / 6000;
+            if (m > 99) m = 99;
+            stamp[0] = '[', stamp[1] = (char)('0' + m / 10), stamp[2] = (char)('0' + m % 10), stamp[3] = ':';
+            stamp[4] = (char)('0' + cs / 1000 % 6), stamp[5] = (char)('0' + cs / 100 % 10), stamp[6] = '.';
+            stamp[7] = (char)('0' + cs / 10 % 10), stamp[8] = (char)('0' + cs % 10), stamp[9] = ']', stamp[10] = 0;
+        }
+        if (!synced && !text[0]) continue;
+        if (!sp_lrc_line(out, cap, &k, stamp, text)) break;
+    }
+    return (int)k;
+}

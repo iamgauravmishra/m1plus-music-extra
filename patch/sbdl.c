@@ -33,6 +33,8 @@
     SBA_DIR "/dlq.idx" /* the waiting downloads: a manifest line a track (no file name yet), appended by an add */
 #define SBD_FILE 288 /* a file's path under SBA_MUSIC_DIR (artist/album/name), the NUL included */
 #define SBD_PATH 336 /* a full path, the ".part" included */
+#define SBD_LRC_CAP \
+    (48 * 1024) /* the largest .lrc written from the server's lyrics (as Find Cover & Lyrics' PN_LRC_CAP) */
 #define SBD_PART 64 /* bytes of an artist or album folder name */
 #define SBD_LINE 1600 /* a manifest line (the longest is about 1100 bytes) */
 #define SBD_IDX_MAX (4u << 20) /* a manifest larger than this is read as empty rather than loaded */
@@ -1081,6 +1083,49 @@ static int sbd_run(const sba_track_t *t, char *file, unsigned *size) {
     return code;
 }
 
+/* The .lrc beside a downloaded file (its extension replaced, as stock's mclLoadExLyric looks for it): 1 when it fits. */
+static int sbd_lrc_path(char *out, unsigned cap, const char *full) {
+    unsigned n = sbd_len(full), dot = n, i;
+    for (i = 0; i < n; ++i)
+        if (full[i] == '.')
+            dot = i;
+        else if (full[i] == '/')
+            dot = n;
+    if (dot + 5 > cap) return 0;
+    for (i = 0; i < dot; ++i) out[i] = full[i];
+    out[dot] = '.', out[dot + 1] = 'l', out[dot + 2] = 'r', out[dot + 3] = 'c', out[dot + 4] = 0;
+    return 1;
+}
+
+/* The server's lyrics for a track just downloaded (OpenSubsonic getLyricsBySongId; Navidrome serves the song's embedded or sidecar lyrics), written beside the file as an .lrc so stock
+ * shows them like any card file's. Best effort, on the worker: an .lrc already there (the user's, or Find Cover & Lyrics') is kept; a server without the extension, a song without
+ * lyrics or any failure writes nothing. Through a .tmp, fsync, rename. */
+static void sbd_lyrics(const sba_track_t *t, const char *file) {
+    sbn_server_t srv;
+    char base[SBA_URL], user[SBA_TEXT], auth[SBA_TEXT], full[SBD_PATH], lrc[SBD_PATH], tmp[SBD_PATH + 8], *text;
+    sbn_sink_t *sink;
+    int n = 0, fd;
+    if (!sbd_path(full, sizeof full, file) || !sbd_lrc_path(lrc, sizeof lrc, full) || access(lrc, 0) == 0) return;
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", lrc) >= (int)sizeof tmp) return;
+    if (sba_net_open(base, sizeof base, user, sizeof user, auth, sizeof auth) != SBA_OK) return;
+    sink = (sbn_sink_t *)calloc(1, sizeof *sink);
+    text = (char *)calloc(1, SBD_LRC_CAP);
+    if (sink && text) {
+        srv.base = base, srv.user = user, srv.auth = auth;
+        sbn_sink_reset(sink);
+        if (sbn_get(srv, "getLyricsBySongId", t->id, (const char *)0, sink) == 0 && sink->data)
+            n = sba_parse_lyrics(sink->data, sink->used, text, SBD_LRC_CAP, (int *)0);
+        sbn_sink_free(sink);
+    }
+    if (n > 0 && (fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644)) >= 0) {
+        int ok = write(fd, text, (unsigned)n) == n && fsync(fd) == 0;
+        close(fd);
+        if (!ok || rename(tmp, lrc) != 0) unlink(tmp);
+    }
+    free(text);
+    free(sink);
+}
+
 /* Stock's library learns the files of a folder (scanSpecFolder, as the PR does after a DSD file): once a folder, when the worker moves on to another album or stops. */
 static void sbd_scan(char *dir) {
     if (dir[0] && m1_card_mounted()) scanSpecFolder(dir, 0);
@@ -1148,6 +1193,7 @@ static void *sbd_main(void *arg) {
                 free(row);
             }
         }
+        if (code == SBA_OK) sbd_lyrics(t, file); /* (before the folder's scan, which then finds the .lrc too) */
         if (code == SBA_OK && sbd_dir(dir, sizeof dir, file) && strcmp(dir, scan)) {
             sbd_scan(scan); /* the album before this one is complete */
             sbd_set(scan, sizeof scan, dir);
@@ -1389,6 +1435,17 @@ int sba_dl_path(const char *id, char *path, unsigned cap) {
     return 1;
 }
 
+/* The server id of a finished download from its full path (the manifest's owner of that file). */
+int sba_dl_id_of(const char *path, char *id, unsigned cap) {
+    static const char dir[] = SBA_MUSIC_DIR "/";
+    unsigned i = 0;
+    if (!path || !id || !cap) return 0;
+    while (i + 1 < sizeof dir && path[i] == dir[i]) ++i;
+    if (i + 1 != sizeof dir || !sbd_file_ok(path + i)) return 0;
+    sbd_ensure();
+    return sbd_owner(path + i, id, cap);
+}
+
 int sba_dl_delete(const char *id) {
     sbd_ent_t e;
     char full[SBD_PATH], part[SBD_PATH + 16];
@@ -1400,6 +1457,7 @@ int sba_dl_delete(const char *id) {
         if (unlink(full) != 0 && access(full, 0) == 0) return -1;
         if (snprintf(part, sizeof part, "%s.part", full) < (int)sizeof part) unlink(part);
         if (snprintf(part, sizeof part, "%s.part.etag", full) < (int)sizeof part) unlink(part);
+        if (sbd_lrc_path(part, sizeof part, full)) unlink(part); /* the lyrics written beside it (sbd_lyrics) */
         sbd_rmdirs(e.file);
     }
     if (!sbd_edit(id, (const char *)0)) r = -1;

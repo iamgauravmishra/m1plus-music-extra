@@ -435,6 +435,7 @@ static void bd_open(const char *mac) {
         return;
     }
     bd.win = pd_window_open("m1plus_btdevice");
+    m1_slide_in(bd.win); /* slides in from the right (patch/common.c) */
     if (!bd.win) {
         memset(&bd, 0, sizeof bd);
         return;
@@ -579,6 +580,7 @@ int btpage_open(void) {
     if (bp.win) return 0;
     memset(&bp, 0, sizeof bp);
     bp.win = window_open("m1plus_bluetooth");
+    m1_slide_in(bp.win); /* slides in from the right (patch/common.c) */
     if (!bp.win) {
         memset(&bp, 0, sizeof bp);
         return -1;

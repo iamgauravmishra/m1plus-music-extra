@@ -805,7 +805,7 @@ static int vn_on_touch(void *ctx, void *e) {
         vn_release();
         if (hit != down) return RET_OK; /* the finger left what it began on: nothing */
         if (down == K_CLOSE) {
-            navigator_back();
+            m1_back_down();
             return RET_OK;
         }
         if (down == K_RECORD && ((dx < 0 ? -dx : dx) >= VN_TAP_PX || (dy < 0 ? -dy : dy) >= VN_TAP_PX)) return RET_OK;

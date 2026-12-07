@@ -332,6 +332,11 @@ the stall rule) is in [network](network.md). Subsonic's own behaviour:
 - **Manifest** `dl.idx`: one line a finished track (the row, file name, size), replaced
   atomically; over 4 MiB (`SBD_IDX_MAX`) it is read as empty and never overwritten. Row state reads
   a memory copy. A file deleted by hand is dropped when found gone.
+- **Lyrics**: after a download, `sbd_lyrics` asks `getLyricsBySongId` (OpenSubsonic) and writes
+  `sba_parse_lyrics`' text beside the file as `<name>.lrc` (`.tmp`, fsync, rename; at most
+  `SBD_LRC_CAP` 48 KB): the first synced entry as `[mm:ss.cc]` lines, else plain lines (unsynced).
+  An `.lrc` already there is kept and nothing is asked; no extension, no lyrics or a failure writes
+  nothing. Remove Download deletes it with the file. Streams get no server lyrics.
 - **Downloads are in the local library too**: the worker calls stock's `scanSpecFolder` once a
   folder (when it moves on, when the queue drains, when it stops), so the files show under the
   local Albums, Artists and Songs as well as in Subsonic > Downloaded. Remove Download does not
@@ -370,12 +375,19 @@ order, opened at the tapped track.
 - A queue with no stream address or a full map toasts "Can't play".
 
 **Scrobble.** A server track that has played for half its length, or four minutes if sooner or the length is
-unknown, is
-reported to the server once (`sba_scrobble`, `scrobble.view?submission=true`), so the server's
-play count moves and it forwards the play where set up. `nl_scrobble` runs in the keep-awake tick
-and counts the clock between two ticks that saw the player on the same server track. A report
-that the guard refuses is made again at the next tick. A play that ends with no Wi-Fi is not
-reported later; there is no "now playing" notification; a track on repeat is one play.
+unknown, is reported to the server once (`sba_scrobble`, `scrobble.view?submission=true`), so the
+server's play count moves and it forwards the play where set up. `nl_scrobble` runs in the keep-awake
+tick and counts the clock between two ticks that saw the player on the same server track. The first
+tick on a track sends a now-playing ping (`sba_now_playing`, `submission=false`) once. A track on
+repeat is one play.
+
+**Kept plays.** A report that fails (no Wi-Fi, no answer, a server error) is appended by
+`sba_play_later` to `plays.txt` (`id start\n`, start in Unix seconds or 0, capped at
+`SBA_PLAYS_MAX`). A downloaded server file (`sba_dl_id_of` maps its path to the owning `dl.idx` id)
+heard by the device scrobbler (`scrobble.c`) is always kept this way. After each successful sync
+`sba_plays_send` renames the file to `plays.send` and reports each line with `time=<start>000`. A
+line the server answers (or refuses as unknown or unparsable) is done. On a connection failure that
+line and the rest are kept again for the next sync.
 
 **Keep awake.** `nl_awake_tick` (a 1 s timer, armed by a play, Play Next / After or a queued
 download) calls `reset_poweroptions_timer(1, 1, 0)` while the player plays a server stream or
@@ -444,8 +456,8 @@ LMS the levels are the real directories. A directory child has `isDir`, `title`,
 
 - Root: one music folder lists its `getIndexes` entries directly (A-Z sections); several list the music
   folders as plain rows first, one tap enters that folder's index.
-- Directory rows: 40 px square cover when the entry has `coverArt`, else the folder glyph (artists
-  square too). Song rows: file glyph, title and the existing Subsonic row marks.
+- Directory rows: 40 px cover (`coverArt`) or the folder glyph. A level below the root of
+  directories only, one with a cover, is the Albums grid instead (`nf_grid_level`). Song rows: the track number (grey, centred in the glyph slot; the file glyph without one), title and the existing Subsonic row marks.
 - No "..." on any Folders level (navbar: Back and Now Playing only). No Download Folder.
 - Each level is cached as `nd/dir/<key>.idx` under the Subsonic cache dir; the page shows the cache
   first and refreshes in the background.
@@ -461,8 +473,8 @@ LMS the levels are the real directories. A directory child has `isDir`, `title`,
   songs (first row at `SG_TOP`, else `FO_TOP_PLAIN`).
 - A song row carries the source marks ending at the text end (256): downloaded disc, download ring with
   stop square, DSD tag (`ls_marks_draw`); the title is cut for their room.
-- Loading is `ls_spin` centred under the kept large title and navbar; offline and failed reuse the
-  source pages' texts ("Connect to Wi-Fi first", "Can't connect to the server").
+- Loading is `ls_spin` under the large title, "Loading…" by it on the list pages
+  (`ls_wait_line`); offline, failed say why ("Connect to Wi-Fi first", "Can't connect to the server").
 
 ### Data layer (`patch/sbapi.c`, `sbparse.c`)
 
@@ -488,8 +500,7 @@ Page-facing API (`patch/sbapi.h`):
   instead of guessing from the title. Max `SBA_FOLDER_MAX` (6000) rows a level.
 - Order: the server's, never sorted. Root index: `index[].artist[]`, then `shortcut[]` entries the index
   lacks, then loose `child[]` songs. A directory: `child[]` as sent (Navidrome never mixes dirs and
-  songs; a Gonic-style mixed directory is kept in the server's order, which we have not seen on a real
-  Gonic: do not re-sort or group).
+  songs; a Gonic-style mixed one keeps the server's order: do not re-sort or group).
 - Root with several music folders: `getMusicFolders` rows only (nothing else is asked); with one (or
   none listed) it goes on to `getIndexes` and the root level is the index. A music folder key asks
   `getIndexes&musicFolderId=<id>`.
@@ -501,10 +512,11 @@ Page-facing API (`patch/sbapi.h`):
 
 ### The page (`patch/ndfolders.c`)
 
-A standalone page (`m1plus_ndfolders`, last in `PAGE_ORDER`), not a source list page: rows mix directories with covers and song rows, which no existing list page paints. It still goes through the source seam: `lib_nd.list(LS_FOLDERS, scope)` (scope NULL = root, a directory record = that level) and `sbs_folder_list(key)` / `sbs_folder_state(key)` give records (directory: type 4, REC_TITLE, REC_ALBUM = index letter on index levels, cover in the row data `d\t<cover>`; song: type 8 as every track list), so play (`so_play_src`: list order, `SBA_QUEUE_MAX` window, DSD "Download to Play?"), marks (`lib_nd.row`), covers (`lib_nd.cover`, shared `ls_cover_poll`) and the row "..." sheet (`rowmenu_open_src`) are the source's own. The refresh is asked once a run per level (`nl_ask`), as albums.
+A standalone page (`m1plus_ndfolders`, last in `PAGE_ORDER`): its rows mix directories and songs, which no list page paints. It still uses the source seam: `lib_nd.list(LS_FOLDERS, scope)` (scope NULL = root, a directory record = that level) and `sbs_folder_list(key)` / `sbs_folder_state(key)` give records (directory: type 4, REC_TITLE, REC_ALBUM = index letter on index levels, cover in the row data `d\t<cover>`; song: type 8 as every track list), so play (`so_play_src`: list order, `SBA_QUEUE_MAX` window, DSD "Download to Play?"), marks (`lib_nd.row`), covers (`lib_nd.cover`, shared `ls_cover_poll`) and the row "..." sheet (`rowmenu_open_src`) are the source's own. The refresh is asked once a run per level (`nl_ask`).
 
 - One window; a stack of (key, name, offset): a directory tap pushes, Back pops with the offset kept, at the root it closes. Navbar: Back and Now Playing's disc only; the large title is "Folders" at the root, else the directory's name; the small title takes over once scrolled.
-- Rows are the local Folders page's: 52 px, 24 px glyph or 40 px cover (LIST_R corners) at x 8, name at x 56 cut at 256, chevron on directories. Songs: file glyph, title, marks ending at the text end, and the row "..." (the Songs page's zone; the text then ends before it). Pills only when the level holds a song; the rows then start at `SG_TOP`, also on an index level with loose songs (sections below the pills). A directory's cover not yet ready shows the folder glyph. Play queues the level's songs only (directories are left out before the `SBA_QUEUE_MAX` window).
+- Rows are the local Folders page's: 52 px, 24 px glyph or 40 px cover (LIST_R corners) at x 8, name at x 56 cut at 256, chevron on directories. Songs: track number (`nf_number`, style `label_row_num`; the file glyph when REC_TRACK is 0), title, marks ending at the text end, and the row "..." (the Songs page's zone; the text then ends before it). Pills only when the level holds a song; the rows then start at `SG_TOP`, also on an index level with loose songs (sections below the pills). A directory's cover not yet ready shows the folder glyph. Play queues the level's songs only (directories are left out before the `SBA_QUEUE_MAX` window).
 - A-Z sections and rail on index levels (the root with one music folder, one music folder's index; keys `/` and `mf:`), from the index letters, respecting Settings > Library > List Navigation; every other level is plain.
 - No rows: spinner under the title while loading, else "Connect to Wi-Fi first", "Can't connect to the server" or "Empty folder". The page re-reads when `sba_gen` moves (same rows only swap the records).
-- Rows have no playing-now wave and offline rows are not dimmed (a tap says "Connect to Wi-Fi first"). A level of thousands of rows is held as records (about 350 bytes a row).
+- A grid level (`nf.gm`): `grid_paint` from `NF_GRID_TOP` (styles `label_grid_title` / `_sub`), `grid_hit` taps.
+- No playing-now wave; offline rows are not dimmed (a tap says "Connect to Wi-Fi first"). Thousands of rows are held as records (~350 bytes a row).

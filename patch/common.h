@@ -30,7 +30,21 @@ int m1_save_as(const char *path, const char *tmp, unsigned mode, const void *dat
 int m1_sync_dir(const char *dir);
 int m1_screen_lit(void); /* stock backlight state */
 
-int m1_on_back(void *ctx, void *e); /* click handler: navigator_back() */
+int m1_on_back(void *ctx, void *e); /* click handler: m1_back() */
+/* Page slides, set just in time so no M1+ asset carries an animation hint (docs/modules/boot.md "M1+ page slides"): m1_slide_in(win) gives a window of ours that was just opened the
+ * settings slide (the window manager builds the animation in its idle open, after this); m1_back() is navigator_back() that slides the top main window out when it is one of ours.
+ * Both only while no window is sliding. A caller does nothing else with windows in that turn. */
+int m1_slide_in(void *win); /* 1 when the window will slide in */
+void m1_back(void);
+/* The same for a page over the player, which drops down out of view (M1_DROP): m1_back_down() goes back as navigator_back() does, m1_close_down(win) closes win as window_close()
+ * does. m1_drop_hint(win) gives any window (Now Playing too) the drop for a close that starts in this turn: the hint goes again with the next timer tick. */
+void m1_back_down(void);
+void m1_close_down(void *win);
+void m1_drop_hint(void *win);
+/* The open that matches the drop: a player page that was just opened (stock's Now Playing from its init, Radio Now Playing) rises from the bottom, under the same rules as m1_slide_in but on any window. */
+void m1_rise_in(void *win);
+/* A card or sheet that was just shown fades in (about 120 ms) instead of appearing at once; its widget timer goes with it. */
+void m1_card_in(void *card);
 void m1_open_now_playing(void); /* Radio Now Playing while a station plays, else the stock player */
 int m1_on_player(void *ctx, void *e); /* click handler: the stock "back to the player" button */
 int m1_scan_dir(

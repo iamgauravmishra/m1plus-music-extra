@@ -98,7 +98,8 @@ when the window comes back. Off: the rows above, and the library is never asked.
 
 - A tap on a folder is `folder_enter`; a folder or storage with nothing to list toasts "No music in
   this folder" and stays; a failed playlist file keeps `msg_notfile`. Back is `folder_back`; at the
-  root the window closes. So Back and Now Playing behave as stock and no window stack is kept.
+  root (layer 1 or less, where it would return 0) the window slides out (`m1_back`) and its destroy
+  handler clears the stock state (`folder_back` until 0) once the slide is over. So Back and Now Playing behave as stock and no window stack is kept.
 - On return to the front the list is read again only if another query replaced it (pointer, size,
   first record, as on Songs). A paint over a replaced list reads nothing; a 100 ms timer reads it
   when the page is on top.
@@ -203,7 +204,7 @@ does nothing, and a drift of `SC_DRAG_PX`, an abort or an earlier release cancel
 A Home pin of a folder ([pins](pins.md) "Folder pins") calls `patch/folders.h`; the page need not be open.
 
 - **Open at a path** (`folders_open_pin`): a path that is gone (`open()` says `ENOENT` / `ENOTDIR`, or the card is out for a path on `/mnt/mmc`) answers -1 with no window. Else the page opens as from the menu (`fo_open_page`, synchronous: the stock state is at the root, layer 1, when it returns) and `fo_walk` enters the storage whose url is the longest prefix of the path, then each component as the folder record of that name in the level's list, each by `fo_enter` (stock's `folder_enter`). A complete walk sets `fo.pin_layer` to the stock layer; a storage stock cannot enter says its own message, a component the level lacks says "Not found", and an empty folder says "No music in this folder": the page stays on the deepest level reached with no pin layer.
-- **Back at the pin layer** (not in select mode) leaves to Home: `folder_back` until it returns 0, which clears the stock state exactly as at the root, then `navigator_back`. Deeper levels go up normally. `pin_layer` is cleared when the page opens from the menu and when the window closes.
+- **Back at the pin layer** (not in select mode) leaves to Home: the window slides out as at the root, and its destroy clears the stock state (`folder_back` until 0). Deeper levels go up normally. `pin_layer` is cleared when the page opens from the menu and when the window closes.
 - **Play / Shuffle** (`folders_play_pin`): the walk, then the Play pill's `fo_play(first_file, SO_IN_ORDER)` or `fo_shuffle()`; no direct audio file toasts "No music in this folder". The page stays under Now Playing, so Back from it lands on the page at the pin layer.
 - **Files without the page** (`folders_pin_files`): `fo_listed_files` of `toolsLoadDirectory(path)`. Page open: `folder_reload` and `fo_load(1)` as `fo_files` does. Page closed: nothing to restore. The listing only replaces the tools deque (`*0xa08070`, scratch every query clears first and the page's Delete and Add read only while it is open); stock's layer, path and shown list are not touched, and the layer is already cleared (0) by the page's last Back, which a later Folders open resets with `folder_enter(-1, 0)`. A playing folder queue is unaffected.
 

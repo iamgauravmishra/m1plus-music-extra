@@ -1564,6 +1564,7 @@ int keyboard_open(const char *title, const char *placeholder, const char *initia
     memset(&kb, 0, sizeof kb);
     memset(&zh, 0, sizeof zh);
     kb.win = pd_window_open("m1plus_keyboard"); /* (the page in front is its opener, patch/pulldown.c) */
+    m1_slide_in(kb.win); /* slides in from the right (patch/common.c) */
     if (!kb.win) return -1;
     kb.done = on_done, kb.cancel = on_cancel, kb.flags = flags;
     kb.max = flags & KB_PASSWORD ? KB_PASS_MAX

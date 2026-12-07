@@ -530,6 +530,7 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_cardlog',
     'm1plus_cardsrc',
     'm1plus_psxfade',
+    'm1plus_signalpath',
     'm1plus_plcover',
     'm1plus_cfstart',
     'm1plus_tapwake',
@@ -1077,6 +1078,9 @@ VINYL_WHITE.theme = 'white'
 
 # The VU Meter page (patch/vupage.c, docs/modules/vu.md): a fullscreen portrait Now Playing page of two needle meters; one view the payload paints and the text as the Vinyl page's labels (opened from the Display Mode page and Idle Display).
 VU_PAGE = Page('m1plus_vu', 'm1plus_vu_page', 'VU Meter Mode', kind='vu')
+# The Signal Path page (patch/signalpath.c, docs/modules/signalpath.md): a fullscreen portrait page over Now Playing that traces the playing track (source, decode, processing, output) under a
+# Bit-Perfect verdict; opened from the Display Mode page and Idle Display. Its widgets are built by tools/pod_ui.py build_signalpath_page.
+SIGNAL_PAGE = Page('m1plus_signalpath', 'm1plus_signalpath_page', 'Signal Path', kind='signalpath')
 
 # Find Cover & Lyrics (patch/onlineart.c): the stock navbar over a content view the payload paints the cover thumbnails on, with the status and lyrics labels and one pill (opened from Now Playing's
 # More dialog, not from a menu row).
@@ -1119,6 +1123,7 @@ IDLE_PAGE = Page('m1plus_idleview', 'm1plus_idleview_page', 'Idle Display', layo
     Row('Vinyl', ACT_IDLESET, 3),
     Row('Lyrics', ACT_IDLESET, 4),
     Row('VU Meter', ACT_IDLESET, 5),
+    Row('Signal Path', ACT_IDLESET, 6),
     Note('Shown after 10 seconds on Now Playing.'),
 ])
 # Settings > Now Playing > Lyrics Text Size: the picker (a check on the chosen row); the choice is /mnt/data/m1plus/nowplaying-lyrics-size ("0\n" Small 22 px, "1\n" Medium 26 px, "2\n" Large 30 px, the default).
@@ -1142,7 +1147,7 @@ NPPOS_PAGE = Page('m1plus_npcentre', 'm1plus_npcentre_page', 'Center Info', layo
     Note('For example 5/10, or FLAC 24/96.'),
 ])
 NPPOS_VALUES = ('Off', 'Track Position', 'Audio Quality')   # the value the Center Info row shows, in the order of the picker's rows
-IDLE_VALUES = ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter')   # the value the Idle Display row shows, in the order of the picker's rows
+IDLE_VALUES = ('Off', 'Album Cover', 'Cassette', 'Vinyl', 'Lyrics', 'VU Meter', 'Signal Path')   # the value the Idle Display row shows, in the order of the picker's rows
 # Settings > Now Playing > Theme: the picker (a check on the chosen row).
 THEME_PAGE = Page('m1plus_tapetheme', 'm1plus_tapetheme_page', 'Cassette Theme', layout=[
     Row('Normal', ACT_THEMESET, 0),

@@ -288,21 +288,38 @@ int ls_spin_tick(const void *arg) {
     return live ? RET_REPEAT : RET_OK;
 }
 
-void ls_spin(void *img, int on) {
-    int k, free_k = -1;
-    if (!img) return;
+int ls_spin(void *img, int on) {
+    int k, free_k = -1, was;
+    if (!img) return 0;
     widget_set_visible(img, on, 0);
     for (k = 0; k < 4; ++k) {
         if (ls_sp[k].img == img) break;
         if (!ls_sp[k].img && free_k < 0) free_k = k;
     }
     if (k == 4) {
-        if (!on || free_k < 0) return;
-        k = free_k, ls_sp[k].img = img, ls_sp[k].n = 0;
+        if (!on || free_k < 0) return 0;
+        k = free_k, ls_sp[k].img = img, ls_sp[k].n = 0, ls_sp[k].on = 0;
     }
+    was = ls_sp[k].on;
     ls_sp[k].on = on;
     if (on && !ls_sp_timer) ls_sp_timer = timer_add(ls_spin_tick, (void *)0, LS_SPIN_MS);
     if (!on && !ls_sp_timer) ls_sp[k].img = (void *)0;
+    return was;
+}
+
+int ls_wait_line(void *status, void *spin) {
+    const char *t = TR("Loading…");
+    unsigned n = 0;
+    int w, x;
+    if (!status || !spin) return 0;
+    while (t[n] && n < 64) ++n;
+    w = m1_text_wn(status, 0, t, n);
+    if (w <= 0 || 14 + LS_WAIT_GAP + w > 300) return 0;
+    x = (320 - (14 + LS_WAIT_GAP + w)) /
+        2; /* the group's left: the spinner, then the text, which the label centres on its 300 px */
+    widget_move(status, x + 14 + LS_WAIT_GAP + w / 2 - 150, I(status, W_Y));
+    widget_move(spin, x, I(status, W_Y) + (30 - 14) / 2);
+    return 1;
 }
 
 void ls_room(void *status, void *spin, int top) {

@@ -147,7 +147,9 @@ static struct {
     int title_on; /* the small title is shown */
     int menu; /* the sort card is open */
     int picker; /* the stock playlist picker is open over this page */
-    unsigned more_timer, stale_timer, build_timer;
+    unsigned more_timer, stale_timer, build_timer,
+        first_timer; /* the library's first read, after the slide (sg_on_first) */
+    int slid; /* the window slides in: the library is read once it is up */
     int own, done,
         build_at; /* the cover build: this page holds the worker's set; its done counter at the last poll; the song it was made around */
     char title_save[0x200]; /* nagvation_title across the picker */
@@ -719,6 +721,7 @@ static void sg_paint_add(void *canvas) {
 static int sg_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = sg_off();
+    unsigned rv;
     (void)ctx;
     if (sg.rv) {
         if (canvas && sg.view && sg.rg.tiles && sg.rn) {
@@ -740,7 +743,9 @@ static int sg_on_paint(void *ctx, void *e) {
         return RET_OK;
     }
     I(canvas, CANVAS_OY) += off;
+    rv = grid_reveal_begin(canvas, &sg.g);
     sg_paint_rows(canvas);
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -1123,7 +1128,7 @@ static void sg_spinner(int on) {
         widget_move(sg.spin, (SG_W - 14) / 2, PH_BTN_Y + sg.tsh + (AH_BTN_H - 14) / 2);
     else if (on)
         widget_move(sg.spin, (SG_W - 14) / 2, SG_TITLE_H + (450 - LS_ROOM_NAV - SG_TITLE_H - 14) / 2);
-    ls_spin(sg.spin, on);
+    if (ls_spin(sg.spin, on) && !on && sg.count) grid_reveal(&sg.g); /* the songs came after the wait: they fade in */
 }
 
 /* The Downloaded page of a source that lists its downloads still to come (lib_src_t.dl_rows). */
@@ -1664,8 +1669,14 @@ static int sg_on_back(void *ctx, void *e) {
         return RET_OK;
     }
     cfw = sg_artist() ? coverflow_artist_page() : (void *)0;
-    navigator_back();
-    if (cfw && window_manager_get_top_window(window_manager()) == cfw) navigator_back();
+    if (!cfw) { /* the one page: it slides out */
+        m1_back();
+        return RET_OK;
+    }
+    window_close(
+        cfw); /* Cover Flow's artist page under it (the toggle's other view) goes first, at once and unseen; then this page slides out over what lies beneath */
+    m1_back();
+    if (window_manager_get_top_window(window_manager()) == cfw) navigator_back(); /* (still there: both go as before) */
     return RET_OK;
 }
 
@@ -2285,7 +2296,10 @@ static int sg_on_fg(void *ctx, void *e) {
         }
         if (sg.src->gen && !sg.gen_timer) sg.gen_timer = timer_add(sg_on_gen, (void *)0, LS_GEN_MS);
         sg_spinner(sg.wait && sg.spin);
-    } else if (!sg.rv && (!sg_valid() || sg_changes())) /* (the album view reads no stock list: nothing is stale) */
+    } else if (
+        !sg.rv && !sg.first_timer &&
+        (!sg_valid() ||
+         sg_changes())) /* (the album view reads no stock list: nothing is stale; the first read waits for its timer) */
         sg_load(1); /* (a list read again whose rows are the same keeps its tiles: sg_load) */
     if (sg.cover_due) { /* back from the Cover page: the header's cover from the choice made there (Edit keeps the tile only while the choice is the same) */
         sg.cover_due = 0;
@@ -2324,6 +2338,7 @@ static int sg_on_destroy(void *ctx, void *e) {
     m1_timer_stop(&sg.more_timer);
     m1_timer_stop(&sg.stale_timer);
     m1_timer_stop(&sg.gen_timer);
+    m1_timer_stop(&sg.first_timer);
     ls_cover_end(&sg.cp);
     ls_spin_end(sg.spin);
     if (sg.src && sg.list) deque_destroy(sg.list);
@@ -2355,6 +2370,10 @@ static int sg_on_destroy(void *ctx, void *e) {
 static int sg_stack(void) {
     if (!sg.win) return 0;
     if (sg_under || !(sg_under = calloc(1, sizeof sg))) return -1;
+    if (sg.first_timer) { /* (a page over the library before its first read: it is read now, so the page under has its rows) */
+        m1_timer_stop(&sg.first_timer);
+        sg_load(0);
+    }
     sg_build_end();
     m1_timer_stop(&sg.more_timer);
     m1_timer_stop(&sg.stale_timer);
@@ -2373,6 +2392,24 @@ static int sg_split_next
     __attribute__((section(".scratch"))); /* songs_open_artist: the page about to open is an artist split's */
 static int gs_split_next
     __attribute__((section(".scratch"))); /* songs_open_genre_split: the page about to open is a genre split's */
+/* The library's whole list is one stock query that takes a while on a big card. Read in the open, it would hold the slide back until it is done; so the page slides in with
+ * the spinner and "Loading..." and reads the list SG_FIRST_MS later, once the slide is over (sg_spinner then fades the rows in). A page that does not slide reads at once. */
+static void sg_wait_first(void) {
+    sg.wait = 1;
+    m1_show(sg.view, 1);
+    ls_room(sg.status, (void *)0, LS_ROOM_NAV + SG_TITLE_H);
+    widget_set_tr_text(sg.status, "Loading…");
+    sg_spinner(sg.spin != 0);
+    m1_show(sg.status, !sg.spin || ls_wait_line(sg.status, sg.spin));
+}
+
+static int sg_on_first(const void *timer) {
+    (void)timer;
+    sg.first_timer = 0;
+    if (sg.win && sg.wait && !sg.count) sg_load(0);
+    return RET_REMOVE;
+}
+
 static int sg_open_page(int cls, int pl_id, const char *key, const char *name, const lib_src_t *src, int which,
                         void *scope) {
     int i, az_ok;
@@ -2407,6 +2444,7 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
         while (i > 0 && ((unsigned char)name[i] & 0xc0) == 0x80) --i;
     sg.name[i] = 0;
     sg.win = window_open("m1plus_songs");
+    sg.slid = m1_slide_in(sg.win); /* slides in from the right (patch/common.c) */
     if (!sg.win) {
         if (sg.scope_d) deque_destroy(sg.scope_d), sg.scope_d = (void *)0;
         free(sg.pk_h);
@@ -2559,7 +2597,10 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
     }
     grid_shape(&sg.g, LIST_ART, LIST_R, 1); /* the Albums list's covers: LIST_ART px, LIST_R corners cut in the alpha */
     *(int *)G_CLASS_TYPE = sg.cls; /* as allmusic_page_init leaves it (@0x52a5f0) */
-    sg_load(0);
+    if (!sg_lib() || !sg.slid || !(sg.first_timer = timer_add(sg_on_first, (void *)0, SG_FIRST_MS)))
+        sg_load(0);
+    else
+        sg_wait_first();
     /* the view used last (a failure leaves the songs) */
     if (sg_recent() && set_read(RECENTADD_VIEW_FILE, '0') == '1') rv_enter();
     return 0;

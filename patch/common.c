@@ -326,10 +326,92 @@ int m1_free_kb(const char *path, unsigned *kb) {
     return 1;
 }
 
+/* No window is sliding: a second animation would only take the window manager's one pending slot. */
+static int m1_slide_free(void *wm) { return wm && !*(void **)((char *)wm + WM_ANIMATOR); }
+
+/* One of our windows (its asset name starts m1plus_). */
+static int m1_own(void *win) {
+    static const char pre[] = "m1plus_";
+    const char *nm = win ? *(const char **)((char *)win + WIDGET_NAME) : (const char *)0;
+    unsigned i;
+    if (!nm) return 0;
+    for (i = 0; pre[i]; ++i)
+        if (nm[i] != pre[i]) return 0;
+    return 1;
+}
+
+int m1_slide_in(void *win) {
+    if (!m1_own(win) || !m1_slide_free(window_manager())) return 0;
+    widget_set_prop_str(win, "open_anim_hint", M1_SLIDE);
+    return 1;
+}
+
+void m1_rise_in(void *win) {
+    if (win && m1_slide_free(window_manager())) widget_set_prop_str(win, "open_anim_hint", M1_DROP);
+}
+
+/* The hint is set on the window that is closing (navigator_back's top main window, or the one given) and only then: a stock pop loop never meets it (they start from a tap, and the
+ * window manager drops input while a window slides). */
+static void m1_close_as(void *win, const char *anim) {
+    void *wm = window_manager(), *top = win ? win : wm ? window_manager_get_top_main_window(wm) : (void *)0;
+    unsigned n;
+    int hint = m1_own(top) && m1_slide_free(wm);
+    if (hint) widget_set_prop_str(top, "close_anim_hint", anim);
+    if (win)
+        window_close(win);
+    else
+        navigator_back();
+    if (!hint || !m1_slide_free(wm)) return; /* sliding out: the window goes with its hint */
+    for (
+        n = widget_count_children(wm);
+        n--;) /* no slide started and the window is still there (it did not close): the hint goes, so no later close of it slides */
+        if (widget_get_child(wm, n) == top) {
+            widget_set_prop_str(top, "close_anim_hint", "");
+            break;
+        }
+}
+
+void m1_back(void) { m1_close_as((void *)0, M1_SLIDE); }
+void m1_back_down(void) { m1_close_as((void *)0, M1_DROP); }
+void m1_close_down(void *win) {
+    if (win) m1_close_as(win, M1_DROP);
+}
+
+/* One tick later the hint is gone: a close that started took it into its animation, and a press that closed nothing leaves no hint behind. The timer goes with the window. */
+static int m1_drop_tick(const void *timer) {
+    widget_set_prop_str(*(void *const *)((const char *)timer + TIMER_CTX), "close_anim_hint", "");
+    return RET_REMOVE;
+}
+
+void m1_drop_hint(void *win) {
+    if (!win || !m1_slide_free(window_manager()) || !widget_add_timer(win, m1_drop_tick, 0)) return;
+    widget_set_prop_str(win, "close_anim_hint", M1_DROP);
+}
+
+/* The fade's step is the card's opacity itself (M1_FADE_FROM .. 255), so a card needs no state of its own; a card shown again restarts from M1_FADE_FROM, and a hidden one
+ * stops the fade at full opacity. */
+static int m1_card_tick(const void *timer) {
+    void *card = *(void *const *)((const char *)timer + TIMER_CTX);
+    int op = *((const unsigned char *)card + WIDGET_OPACITY) + (255 - M1_FADE_FROM + M1_FADE_STEPS - 1) / M1_FADE_STEPS;
+    if (op >= 255 || !widget_get_visible(card)) {
+        widget_set_opacity(card, 255);
+        return RET_REMOVE;
+    }
+    widget_set_opacity(card, op);
+    return RET_REPEAT;
+}
+
+void m1_card_in(void *card) {
+    if (!card) return;
+    widget_set_opacity(card, M1_FADE_FROM);
+    if (!widget_add_timer(card, m1_card_tick, M1_FADE_MS))
+        widget_set_opacity(card, 255); /* no timer: shown at once, as before */
+}
+
 int m1_on_back(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    navigator_back();
+    m1_back();
     return RET_OK;
 }
 
@@ -892,6 +974,7 @@ void m1_sheet_rows(void *scrim, void *card, int w, void *const *rows, void *cons
     widget_set_prop_str(card, "style:normal:bg_image", glass[n]);
     m1_scrim(scrim, 1);
     m1_show(card, 1);
+    m1_card_in(card);
 }
 
 void m1_sheet_value(void *label, void *value, const char *text) {

@@ -247,6 +247,14 @@ New users miss it, so the page teaches it once: a tip, once.
   widget, a refused listener or timer, or a file that cannot be written leaves the page stock with no tip
   (a tip that could not be dismissed or counted would come back every time).
 
+## Close slide
+
+The page rises from the bottom when it opens (`m1_rise_in` from the init hook,
+[boot](boot.md#m1-page-slides)), from every entry: the Home bar, the Now Playing buttons, a play.
+A tap on the grabber (`btn_return`, or `dlnabtn_return` on the DLNA view) drops the page down out
+of view: `np_on_return`, bound after stock's handler and so run before it, calls `m1_drop_hint`
+([boot](boot.md#m1-page-slides)); stock's `on_back_onclick` then goes back as before.
+
 ## Status bar
 
 `m1_bar_tint` and `m1_bar_black` in `patch/common.c` share one owner between Now Playing and the

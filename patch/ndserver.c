@@ -504,6 +504,7 @@ static int nl_open(int focus) {
     if (nl.win) return -1;
     memset(&nl, 0, sizeof nl);
     nl.win = window_open("m1plus_ndlogin");
+    m1_slide_in(nl.win); /* slides in from the right (patch/common.c) */
     if (!nl.win) {
         memset(&nl, 0, sizeof nl);
         return -1;
@@ -580,6 +581,7 @@ int nd_server_open(void) {
     if (ns.win) return 0;
     memset(&ns, 0, sizeof ns);
     ns.win = window_open("m1plus_ndserver");
+    m1_slide_in(ns.win); /* slides in from the right (patch/common.c) */
     if (!ns.win) {
         memset(&ns, 0, sizeof ns);
         return -1;

@@ -1627,9 +1627,15 @@ def source_tests(ctx):
     room = lambda h: 102 + (450 - 102 - h) // 2   # the room under the navbar (50) and the large title (SG_TITLE_H 52) the source's page keeps: patch/libsrc.c ls_room
     expect(('widget_move', m.widgets['ar_spin'], 153, room(14)) in m.calls and ('widget_move', m.widgets['label_status'], 10, room(30)) in m.calls,
            'the spinner and the status line are centred in the room under the large title')
+    w = artists_machine(stock); w.measure_w = lambda wd, t: 70 if wd == w.widgets['label_status'] else 0; wsrc = fake_ar_source(w, []); w.fake_ar_state = 1
+    w.call(open_src, a0=wsrc, count=20000000)
+    expect(vis(w, 'ar_spin')[0] == 1 and vis(w, 'label_status')[0] == 1
+           and ('widget_move', w.widgets['ar_spin'], (320 - 92) // 2, room(30) + 8) in w.calls and ('widget_move', w.widgets['label_status'], (320 - 92) // 2 + 22 + 35 - 150, room(30)) in w.calls,
+           'with a measured text the wait is the spinner and the hint (Loading…) side by side on its row (patch/libsrc.c ls_wait_line)')
     m.fake_ar_names, m.fake_ar_state, m.fake_ar_gen = names, 0, 2
     m.call(PSYMS['ar_on_gen'], count=20000000)
     expect(vis(m, 'ar_spin')[0] == 0 and vis(m, 'label_status')[0] == 0 and shown(m) == want, f'the artists arrive: the spinner goes, the rows show ({shown(m)})')
+    expect(getattr(m, 'reveals', 0) == 1, f'rows that came after the wait fade in (grid_reveal, once: {getattr(m, "reveals", 0)})')
     for st, text in ((2, "Can't connect to the server"), (3, 'Connect to Wi-Fi first')):
         m = artists_machine(stock); src = fake_ar_source(m, []); m.fake_ar_state = st
         m.call(open_src, a0=src, count=20000000)
@@ -1638,6 +1644,7 @@ def source_tests(ctx):
     m = artists_machine(stock); src = fake_ar_source(m, names); m.fake_ar_state = 1
     m.call(open_src, a0=src, count=20000000)
     expect(not any(c[0] == 'fake_ar_state' for c in m.calls) and vis(m, 'ar_spin')[0] == 0 and shown(m) == want, 'cached rows: shown, no spinner, state not asked')
+    expect(not getattr(m, 'reveals', 0), 'cached rows show at once (no fade)')
     # 6e. the gen guards: a moved gen is not read while the page is buried, the list moves, a finger is down or the card is open (it is looked at again next tick); a moved gen with the same rows keeps the tiles
     #     (no grid drop, no re-read of the layout), and a gen that moved with other rows reads them
     m = artists_machine(stock); src = fake_ar_source(m, names)

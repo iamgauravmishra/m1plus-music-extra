@@ -583,6 +583,7 @@ int songinfo_open(void *rec) {
     }
     memset(&gi, 0, sizeof gi);
     gi.win = window_open("m1plus_songinfo");
+    m1_slide_in(gi.win); /* slides in from the right (patch/common.c) */
     if (!gi.win) {
         free(r);
         return -1;
