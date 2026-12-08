@@ -101,10 +101,8 @@ candidate in `preview_aa.py`). The 256-byte table `TEXT_GAMMA_LUT` is written in
 - The Pod (`patch/ipod.c`) draws dark text on white, where 1.45 reads heavy and blocky: while it is
   in front (open, foreground) `tg_soften(1)` maps new masks through `TEXT_GAMMA_SOFT_LUT`
   (**G = 1.15**, `SOFT_GAMMA`); its background and destroy call `tg_soften(0)`. The cache key has no
-  gamma, so each change empties the glyph cache. When the Pod slides in or out, `tg_soften_late`
-  changes the table but keeps the cache, so the page under it is snapshotted with its own masks;
-  `tg_settle` empties the cache and repaints once the slide is over (`ip_soft_tick`, every
-  `IP_SOFT_MS` while the window manager's animator is set; the destroy after a slide out).
+  gamma, so each change empties the glyph cache. The Pod changes it before its fade in and out,
+  so no repaint follows the fade (the page under it may draw soft for the fade's 250 ms).
 - Mono fonts, fonts that are not stb fonts, a foreign get_glyph slot and the kill switch leave
   stock. No hook and no per-paint work.
 - `lyrics.ttf` is covered too: `ly_start` applies it on each Now Playing open, and `ly_title_face` (the Vinyl, VU and Pod Now Playing titles) on each Latin title. The first open loads

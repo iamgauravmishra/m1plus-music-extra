@@ -393,6 +393,7 @@
 #define M1_SLIDE "slide_left(duration=250,easing=pow_out)"
 /* M1_DROP: the close of a page that sits over the player (Now Playing, the VU, Tape, Vinyl and Signal Path pages): a close plays the open backwards, so the page drops down out of view. */
 #define M1_DROP "bottom_to_top(duration=250,easing=pow_out)"
+#define M1_FADE_WIN "fade(duration=250,easing=pow_out)" /* the Pod: fades in and out (m1_fade_in / m1_back_fade) */
 #define M1_PULL "top_to_bottom(duration=250,easing=pow_out)" /* the Volume drawer: drops from the top, goes back up (m1_pull_in / m1_close_up) */
 /* A timer's context (timer_info_t; timer_info_create 0x71aec4: on_timer at 0x20, ctx at 0x24, the duration at 0x40): for widget_add_timer, the widget. The cards' fade in
  * (patch/common.c m1_card_in): M1_FADE_STEPS ticks of M1_FADE_MS, the opacity from M1_FADE_FROM up to 255. */
@@ -1428,7 +1429,6 @@
 #define IP_ART 150                /* the Now Playing screen's picture */
 #define IP_TICK_MS 500
 #define IP_FIRST_MS 50
-#define IP_SOFT_MS 30 /* while the Pod slides in, the window manager is looked at this often for the slide's end (then the soft text gamma settles) */
 #define IP_DEPTH 7
 #define IP_TEXT_X 6
 #define IP_SEL_TOP 0xf7b15fu      /* the classic blue selection: #5FB1F7 to #0C62D2, top to bottom (as r | g << 8 | b << 16) */

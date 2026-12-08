@@ -86,8 +86,9 @@ Our pages slide like the settings windows (`M1_SLIDE`, the same hint), but no `m
 carries a hint (`TEST=shared` checks the assets). `patch/common.c` sets it at the moment of use:
 
 - `m1_slide_in(win)` right after a page's `window_open` (the pod pages in `open_page`, but not the
-  Home instance of the menu; the library, Cover Flow, iPod, Navidrome, Podcasts, Radio, Wi-Fi and
-  Bluetooth pages). Cover Flow's Back and the iPod's MENU on its main menu slide out with `m1_back()`.
+  Home instance of the menu; the library, Cover Flow, Navidrome, Podcasts, Radio, Wi-Fi and
+  Bluetooth pages). Cover Flow's Back slides out with `m1_back()`. The iPod fades instead
+  (`M1_FADE_WIN`): `m1_fade_in` after its open, `m1_back_fade()` for MENU on its main menu.
   The window manager builds the open animation in its idle open, after the call.
 - `m1_back()` instead of `navigator_back()` in `m1_on_back` and the pages' own Back handlers: it
   sets `close_anim_hint` on the top main window, then goes back; a Back that started no slide and

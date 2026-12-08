@@ -132,7 +132,6 @@ static struct {
     int cls; /* the class of the tracks listed (stock: classinfo[0] after the query) */
     unsigned timer;
     int fg;
-    int slid; /* the page slid in when it opened (m1_slide_in): the soft gamma waits for the slide's end (ip_soft_tick) */
     /* the wheel */
     int touch; /* R_NONE, R_CENTRE, R_RING */
     int sx, sy, lx, ly; /* the start and the last point, wheel coordinates relative to the centre */
@@ -2594,8 +2593,8 @@ static void ip_pop(void) {
     int from = ip_top()->kind;
     if (ip.depth == 0) {
         ip_render_cancel();
-        tg_soften_late(0); /* the page it uncovers is snapshotted in the usual gamma; ip_on_destroy settles the cache */
-        m1_back(); /* MENU on the main menu closes the page; it slides out (patch/common.c) */
+        tg_soften(0); /* the usual gamma before the fade: nothing to settle after it */
+        m1_back_fade(); /* MENU on the main menu closes the page; it fades out (patch/common.c) */
         return;
     }
     if (from == K_NOW && ip.st[ip.depth - 1].kind == K_CF && ipcf_gone()) { /* the cover that went comes back */
@@ -3418,6 +3417,8 @@ static int ip_tick(const void *timer) {
 
 static int ip_first(const void *timer) {
     (void)timer;
+    if (ip.win && ip.fg && m1_sliding())
+        return RET_REPEAT; /* a window still fades or slides: the cover and list work would stall its frames */
     ip.timer = 0;
     if (!ip.win || !ip.fg) return RET_OK;
     ip.ival = ip_want_ms();
@@ -3461,7 +3462,6 @@ static int ip_on_foreground(void *ctx, void *e) {
 static int ip_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx != ip.win) return RET_OK; /* an earlier window's end leaves a newer page alone */
-    tg_settle(); /* after a slide out (tg_soften_late in ip_pop): the cache emptied, the screen repainted */
     tg_soften(0);
     ip_unarm();
     ip_render_close();
@@ -3484,14 +3484,6 @@ static int ip_on_destroy(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The slide in is over: the glyph cache is emptied and the screen repainted, in the soft gamma (tg_soften_late in ipod_open). The timer goes with the window. */
-static int ip_soft_tick(const void *timer) {
-    (void)timer;
-    if (m1_sliding()) return RET_REPEAT;
-    tg_settle();
-    return RET_REMOVE;
-}
-
 /* The menu's iPod row. 0 once the page is up (or already open); -1 when it could not open (no window, an asset that is not ours): nothing happens. */
 int ipod_open(void) {
     if (ip.win) return 0;
@@ -3501,7 +3493,7 @@ int ipod_open(void) {
         memset(&ip, 0, sizeof ip);
         return -1;
     }
-    ip.slid = m1_slide_in(ip.win); /* slides in from the right (patch/common.c) */
+    m1_fade_in(ip.win); /* fades in (patch/common.c); its first look waits for the fade's end (ip_first) */
     widget_on(ip.win, EVT_DESTROY, ip_on_destroy, ip.win);
     ip.screen = widget_lookup(ip.win, "ipod_screen", 1);
     ip.wheel = widget_lookup(ip.win, "ipod_wheel", 1);
@@ -3537,10 +3529,8 @@ int ipod_open(void) {
     ip.st[0].kind = K_MAIN;
     ip.track = ~0u; /* the first look makes the cover (the placeholder when nothing plays) */
     ip.fg = 1;
-    if (!ip.slid || !widget_add_timer(ip.win, ip_soft_tick, IP_SOFT_MS))
-        tg_soften(1); /* the screen's dark-on-white text in the soft gamma (patch/textgamma.c) */
-    else
-        tg_soften_late(1); /* sliding in: the page under it keeps its masks until the slide is over (ip_soft_tick) */
+    tg_soften(
+        1); /* the screen's dark-on-white text in the soft gamma (patch/textgamma.c), before the fade's first frame */
     widget_on(ip.win, EVT_WINDOW_TO_BG, ip_on_background, ip.win);
     widget_on(ip.win, EVT_WINDOW_TO_FG, ip_on_foreground, ip.win);
     widget_on(ip.wheel, EVT_POINTER_DOWN, ip_on_wheel, (void *)0);

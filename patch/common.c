@@ -374,6 +374,13 @@ static void m1_close_as(void *win, const char *anim) {
 }
 
 void m1_back(void) { m1_close_as((void *)0, M1_SLIDE); }
+void m1_back_fade(void) { m1_close_as((void *)0, M1_FADE_WIN); }
+
+int m1_fade_in(void *win) {
+    if (!m1_own(win) || !m1_slide_free(window_manager())) return 0;
+    widget_set_prop_str(win, "open_anim_hint", M1_FADE_WIN);
+    return 1;
+}
 void m1_back_down(void) { m1_close_as((void *)0, M1_DROP); }
 void m1_close_up(void *win) {
     if (win) m1_close_as(win, M1_PULL);

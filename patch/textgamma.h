@@ -4,5 +4,3 @@ int tg_get_glyph(unsigned char *f, unsigned ch, unsigned size, unsigned char *ou
 int tg_stb_slot(const unsigned char *f);
 void tg_apply(void *fm, unsigned char *f);
 void tg_soften(int on); /* the Pod's softer gamma while it is in front */
-void tg_soften_late(int on); /* ... changed as the Pod slides, the glyph cache kept until tg_settle */
-void tg_settle(void);

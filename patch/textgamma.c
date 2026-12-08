@@ -59,30 +59,10 @@ void tg_apply(void *fm, unsigned char *f) {
 /* The Pod's screen is dark text on white, where G 1.45 makes the text heavy: while it is in front (on: its open and foreground; off: its background
  * and destroy), masks are mapped through TEXT_GAMMA_SOFT_LUT. The cache key has no gamma, so every change empties the glyph cache (the fonts' masks
  * are rasterized again as they are drawn). With the kill switch the wrapper is not installed and the table is never read. */
-static int tg_late __attribute__((
-    section(".scratch"))); /* tg_soften_late changed the table and the cache still holds the other's masks */
-
 void tg_soften(int on) {
     void *fm = font_manager();
     on = on != 0;
-    if (on == tg_soft && !tg_late) return;
-    tg_soft = on, tg_late = 0;
-    if (fm) font_manager_shrink_cache(fm, 0);
-}
-
-/* The same change while the Pod slides in or out: the cache is kept, so the page that is not the Pod keeps the masks it has (both pages are
- * snapshotted for the slide in this turn) and only masks rasterized now take the new table. tg_settle, once the slide is over, empties the cache
- * and repaints the screen, so every mask is in the right table again. */
-void tg_soften_late(int on) {
-    on = on != 0;
     if (on == tg_soft) return;
-    tg_soft = on, tg_late = 1;
-}
-
-void tg_settle(void) {
-    void *fm = font_manager(), *wm = window_manager();
-    if (!tg_late) return;
-    tg_late = 0;
+    tg_soft = on;
     if (fm) font_manager_shrink_cache(fm, 0);
-    if (wm) widget_invalidate_force(wm, (void *)0);
 }

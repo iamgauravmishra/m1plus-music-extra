@@ -314,7 +314,7 @@ The page timer runs at 33 ms during a slide; cover work pauses.
 - **Entry:** `ACT_IPOD`, menu item id 19, hidden by default (Settings > Main Menu shows it; the
   Extras page lists it).
 - **Exit:** MENU on the main menu (`navigator_back`). There is no hardware back key in the payload.
-- **Timer:** `ip_first` (50 ms one-shot) starts `ip_tick`. Its interval is set in one place
+- **Timer:** `ip_first` (50 ms, repeated while a window fades or slides: `m1_sliding`) starts `ip_tick`. Its interval is set in one place
   (`ip_want_ms`) and changed in place with `timer_modify`, never removed or added while the page
   lives. The tick steps the pane and checks battery, play state and mode, the playing track, the
   position and the queue size; a change repaints. The timer stops on `EVT_WINDOW_TO_BG` and returns

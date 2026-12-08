@@ -311,6 +311,8 @@ class Machine:
         # the page slides (patch/common.c): the tests' windows are handles, not structs, so Back is a plain navigator_back and an open sets no hint; test/pod/shared.py slide_tests runs the real ones
         self.handlers[PSYMS['m1_back']] = 'navigator_back'
         self.handlers[PSYMS['m1_slide_in']] = 'm1_slide_in'
+        self.handlers[PSYMS['m1_fade_in']] = 'm1_slide_in'
+        self.handlers[PSYMS['m1_back_fade']] = 'navigator_back'
         self.handlers[PSYMS['m1_back_down']] = 'navigator_back'
         self.handlers[PSYMS['m1_close_down']] = 'window_close'
         self.handlers[PSYMS['m1_drop_hint']] = 'm1_slide_in'   # (a plain return)
