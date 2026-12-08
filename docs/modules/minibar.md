@@ -95,6 +95,14 @@ nothing, so the menu's first paint at boot is unchanged.
   Order: the album's Cover Flow cache file; else the `/tmp` picture demo wrote for the playing
   track (demo writes it a little after the track changes, so for `MB_SETTLE` ticks the file's hash
   is read again); else the placeholder, else flat grey.
+- **Cross-fade** (`MB_XFADE_MS` 220, eased out; shared with the lock screen's mini player): with
+  `mb_art_t.view` set (the card) and `xf` on (the owner says the card showed a picture), a new picture
+  keeps the one before in a second bitmap (`old`, made once) and paint draws it, then the new one over
+  it at the fade's alpha (`grid_alpha_push`). `mb_art_fade_in` fades widgets in from clear (the new
+  title and artist; on the lock screen also the play / pause button). One widget timer of the card's
+  (`mb_xf_tick`, the `mb_art_t` in the card's prop `mb_xf`) sets their opacity and repaints the whole
+  card each frame, so the blur never sees a partial frame. Only while the screen is lit; no timer:
+  no fade. The first track after the bar shows is just there.
 - **Server track:** the cover is the server's file, the one Now Playing draws (`sba_rec_cover`),
   never the library's album cache file. While it is fetched the card shows the placeholder and
   `mb_art_settle` keeps asking ([subsonic](subsonic.md)).

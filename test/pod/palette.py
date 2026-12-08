@@ -670,6 +670,13 @@ def accent_image_tests(ctx):
     expect({'fo_ic_sd', 'pod_ic_usbmode', 'fo_ic_file'} <= set(GLYPHS), 'the Folders list\'s own glyphs are in the tinted set')
     expect(all(g in GLYPHS and os.path.exists(os.path.join(d, g + '.png')) for g in L.ACCENT_GLYPH_STOCK) and not {'pc_ic_unsub', 'pod_ic_trash_red', 'selected'} & set(GLYPHS) and {'pc_ic_trash', 'pl_ic_delete', 'p_delete'} <= set(GLYPHS),
            'every stock glyph named for the accent is an image of the tree and in the tinted set, the delete rows\' glyphs too; the red unsubscribe and trash glyphs and the stock selected check are not')
+    NAVS = tuple(sorted(f[:-4] for f in os.listdir(d) if f.startswith(L.ACCENT_NAV) and f.endswith('.png')))
+    expect(len(NAVS) >= 40 and {'ah_nav_back', 'ah_nav_np', 'ah_nav_play', 'pod_nav_moremid', 'pod_nav_search_down'} <= set(NAVS) and all(L.accent_kind(n) == 'nav' for n in NAVS), f'{len(NAVS)} glass navbar buttons are tinted (kind NAV)')
+    for ac in L.ACCENTS[1:7]:   # the glyph is the accent, the glass and its rim stay
+        im = Image.open(os.path.join(d, 'ah_nav_back.png')).convert('RGBA')
+        pairs = list(zip(im.getdata(), L.render_image('ah_nav_back', im, 'black', ac).getdata()))
+        expect(any(o[:3] == (255, 255, 255) and t[:3] == L.ACCENT_RGB[ac] for o, t in pairs) and all(o == t for o, t in pairs if o[0] <= L.NAV_R), f'the Back disc under {ac}: the white glyph is the accent, the glass stays')
+    GLYPHS += NAVS
     bad, n, costs = tint_check(d, L.ACCENT_ALL + GLYPHS, None, 'black')
     expect(not bad, f'{n} tinted images (every accent) through the C match tools/palette.py pixel for pixel ({bad[:4]})')
     worst = max(costs, key=costs.get)
@@ -728,10 +735,10 @@ def accent_image_tests(ctx):
     m.call(PSYMS['m1plus_image_add'], a0=1, a1=0, a2=b, count=40000)
     m.call(PSYMS['m1plus_image_add'], a0=1, a1=m.cstr('pod_check'), a2=0, count=40000)
     expect('bitmap_lock_buffer_for_write' not in [c[0] for c in m.calls], 'a bitmap that is not 32 bit, a null name and a null bitmap are left alone')
-    # the cost of the hook on a name it does not tint (4250: page 2's seven lit discs ~4100; the Equalizer's tall card pieces pod_cdl_* joined the lists, ~3500; the AirPlay and DLNA lit tiles ~3650; the lit Sleep Timer tile ~3700)
+    # the cost of the hook on a name it does not tint (4250: page 2's seven lit discs ~4100; the Equalizer's tall card pieces pod_cdl_* joined the lists, ~3500; the AirPlay and DLNA lit tiles ~3650; the lit Sleep Timer tile ~3700; the navbar's glass buttons, by prefix, ~4280)
     m = LM(acc=b'1\n').count()
     n0 = m.icount; m.image('np_play', 2, 2, [(0, 0, 0, 0)] * 4); c = m.icount - n0
-    expect(c < 4250, f'an image the accent does not tint costs {c} instructions through the hook (the name lists)')
+    expect(c < 4400, f'an image the accent does not tint costs {c} instructions through the hook (the name lists)')
     print(f'  hook on an untinted image: {c} instructions')
 
 
@@ -851,7 +858,7 @@ def roles_tests(ctx):
     expect(L.map_colour((0x33, 0x33, 0x33, 255), 'black', 'red') == (0x33, 0x33, 0x33, 255) and L.map_colour((0x2c, 0x2c, 0x2e, 255), 'black', 'red') == (0x2c, 0x2c, 0x2e, 255), 'hairlines, tracks, pills and tiles (#333333) and the old pressed card colour stay')
     # the generated header
     stock_h = open(os.path.join(BUILD, 'stock.h')).read()
-    for macro, lst in (('ACCENT_FILL', L.ACCENT_FILL), ('ACCENT_SWITCH', L.ACCENT_SWITCH), ('ACCENT_PRESS', L.ACCENT_PRESS), ('ACCENT_DISC', L.ACCENT_DISC), ('ACCENT_GLYPH', L.ACCENT_GLYPH), ('ACCENT_GLYPH_NOT', L.ACCENT_GLYPH_NOT), ('ACCENT_TILE', L.ACCENT_TILE), ('ACCENT_GLYPH_STOCK', L.ACCENT_GLYPH_STOCK)):
+    for macro, lst in (('ACCENT_FILL', L.ACCENT_FILL), ('ACCENT_SWITCH', L.ACCENT_SWITCH), ('ACCENT_PRESS', L.ACCENT_PRESS), ('ACCENT_DISC', L.ACCENT_DISC), ('ACCENT_GLYPH', L.ACCENT_GLYPH), ('ACCENT_GLYPH_NOT', L.ACCENT_GLYPH_NOT), ('ACCENT_TILE', L.ACCENT_TILE), ('ACCENT_GLYPH_STOCK', L.ACCENT_GLYPH_STOCK), ('ACCENT_NAV', L.ACCENT_NAV)):
         line = next((l for l in stock_h.splitlines() if l.startswith(f'#define {macro} ')), '')
         expect(line == f'#define {macro} "' + ''.join(n + '\\0' for n in lst) + '"', f'{macro} in the generated header is tools/palette.py\'s list')
 
@@ -1005,7 +1012,7 @@ def tinted_tests(ctx):
     # untouched: cover fades, other images, covers, KEEP
     m = LM(b'1\n', acc=b'4\n')
     dark = [(0, 0, 0, 255), (0x1c, 0x1c, 0x1c, 255), (0, 0, 0, 120), (255, 255, 255, 255)] * 4
-    for nm in ('np_tint', 'np_scrim', 'ah_tint', 'np_play', 'ah_nav_back', 'tape_body', 'ipod_wheel', 'lk_card', '/mnt/mmc/pod_cd_x.jpg', 'file:pc_sheet'):
+    for nm in ('np_tint', 'np_scrim', 'ah_tint', 'np_play', 'pod_chev', 'tape_body', 'ipod_wheel', 'lk_card', '/mnt/mmc/pod_cd_x.jpg', 'file:pc_sheet'):
         expect(m.image(nm, 4, 4, dark) == dark, f'{nm}: untouched by the Tinted background')
     got = m.image('pod_cd_mid', 4, 4, dark)
     expect(got[:3] == [tuple(L.wash(p, 'teal')) for p in dark[:3]] and got[3] == (255, 255, 255, 255) and [p[3] for p in got] == [p[3] for p in dark], 'a card piece: dark neutral pixels tinted, white and every alpha as they were')
@@ -1028,7 +1035,7 @@ def tinted_tests(ctx):
     expect(c_dark < 1200 and c_other < 1000, f'a style call costs {c_dark} instructions on a dark colour and {c_other} on any other with Tinted on (stock\'s own part included)')
     print(f'  style call, Tinted: {c_dark} (dark neutral), {c_other} (other)')
     c = LM(b'1\n', acc=b'4\n').count(); c.image('np_play', 4, 4, dark); c_miss = c.icount
-    expect(c_miss < 4500, f'an image that is not a surface costs {c_miss} instructions through the hook with Tinted on')
+    expect(c_miss < 4700, f'an image that is not a surface costs {c_miss} instructions through the hook with Tinted on')
     print(f'  image hook, Tinted: {c_miss} on a non-surface name, {costs.get("pod_cd_mid", 0):,} to tint pod_cd_mid')
     # the setting: applies at once, persists, the kill switch
     m = LM(acc=b'4\n', hook=True)

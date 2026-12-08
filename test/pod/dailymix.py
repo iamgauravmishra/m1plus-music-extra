@@ -393,8 +393,8 @@ def asset_tests(ctx):
            and {'dm_disc', 'dm_disc_down'} <= set(mod_icons.pod_names()), 'the disc images are committed and added by the build')
     regen_row, daily_row = rows[4], rows[1]
     expect(not [w for w in regen_row.children if w.type == 'image' and w.name != 'pod_icon'] and any(w.name == 'pod_switch1' for w in daily_row.children) and not any(w.name.startswith('pod_switch') for w in regen_row.children)
-           and homeset.find('pod_note3') is not None and homeset.find('pod_note3').get('sensitive') == 'false' and homeset.find('pod_row4').get('style:normal:bg_image') == 'pod_cd_single',
-           'Regenerate Daily Mix is an action row without a chevron or a switch, in a card of its own (a single piece) and note (pod_note3) at the end of the page, the payload hides with it; Daily Mix has the switch pod_switch1')
+           and homeset.find('pod_note2') is not None and homeset.find('pod_note2').get('sensitive') == 'false' and homeset.find('pod_row4').get('style:normal:bg_image') == 'pod_cd_single',
+           'Regenerate Daily Mix is an action row without a chevron or a switch, in a card of its own (a single piece) and note (pod_note2) at the end of the page, the payload hides with it; Daily Mix has the switch pod_switch1')
     expect(pod_pages.ACT_DAILY in pod_pages.SWITCH_ACTIONS and pod_pages.ACT_REGEN in pod_pages.NO_CHEVRON_ACTIONS and pod_pages.ACT_REGEN not in pod_pages.SWITCH_ACTIONS,
            'the rows\' kinds in tools/pod_pages.py')
 

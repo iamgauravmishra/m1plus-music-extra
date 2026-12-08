@@ -156,7 +156,8 @@ class BM(Machine):
     def resizes(self): return [c[1:] for c in self.calls if c[0] in ('widget_resize', 'widget_move')]   # the list is never moved or resized by the bar
 
     def paint(self):
-        e = self.alloc(0x40); self.u.mem_write(e, bytes(0x40)); self.setword(e + O['EVENT_PAINT_CANVAS'], 0x22220000)
+        c = self.alloc(0x80); self.u.mem_write(c, bytes(0x80)); self.u.mem_write(c + O['CANVAS_ALPHA'], b'\xff')   # a canvas in memory: a cross-fade reads its global alpha
+        e = self.alloc(0x40); self.u.mem_write(e, bytes(0x40)); self.setword(e + O['EVENT_PAINT_CANVAS'], c)
         self.blits = []
         self.call(PSYMS['mb_on_paint'], a0=0, a1=e, count=2000000)
         return self.blits
@@ -393,13 +394,17 @@ def run(ctx):
     m.track(title='So What', artist='Miles Davis', album='Kind of Blue', path='/mnt/mmc/a/2.flac', name='2.flac')
     m.calls = []; m.tick()
     expect(m.texts_set() == [(m.widgets['pod_mb_title'], 'So What'), (m.widgets['pod_mb_artist'], 'Miles Davis')], 'a new track: new labels')
-    expect(len(m.bitmaps) == 1 and 'bitmap_create_ex' not in m.names(), 'the one cover bitmap is reused')
+    expect(len(m.bitmaps) == 2 and m.names().count('bitmap_create_ex') == 1, 'the one cover bitmap is reused; the picture before is kept in a second one for the cross-fade')
+    expect([c for c in m.calls if c[0] == 'widget_set_opacity'][:2] == [('widget_set_opacity', m.widgets['pod_mb_title'], 0), ('widget_set_opacity', m.widgets['pod_mb_artist'], 0)]
+           and any(c[0] == 'widget_add_timer' and c[1] == m.widgets['pod_mb_card'] for c in m.calls), 'the new title and artist fade in, on a timer of the card\'s that repaints it whole')
     # another album: its cover
     m.track(title='Roygbiv', artist='Boards of Canada', album='Music Has the Right', path='/mnt/mmc/b/1.flac', name='1.flac')
     m.cover('Boards of Canada', 'Music Has the Right', rgb=(40, 200, 90))
     m.calls = []; m.tick()
     expect(centre_rgb(m) == (40, 200, 90) and not m.styles, 'another album: its own cover in the same bitmap, no colour change')
-    m.paint()
+    m.calls = []; m.paint()
+    draws = [c for c in m.calls if c[0] == 'canvas_draw_image']; alphas = [c[2] for c in m.calls if c[0] == 'canvas_set_global_alpha']
+    expect(len(draws) == 2 and draws[0][1] != draws[1][1] and alphas[:1] == [0] and alphas[-1] == 255, f'as it begins, the cover before is drawn and the new one over it, clear ({draws}, {alphas})')
     # an untitled track: the file name; an artist-less one: an empty line
     m.track(title='', artist='', album='', path='/mnt/mmc/c/x.flac', name='x.flac')
     m.calls = []; m.tick()

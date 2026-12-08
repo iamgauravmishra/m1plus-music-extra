@@ -618,8 +618,8 @@ class Machine:
         elif name == 'widget_set_visible':
             self.props[(a0, 'visible')] = a1
             self.calls.append(('widget_set_visible', a0, a1))
-        elif name == 'widget_get_visible':   # what widget_set_visible stored (a widget the test never hid or showed is visible)
-            ret = int(self.props.get((a0, 'visible'), 1))
+        elif name == 'widget_get_visible':   # what widget_set_visible stored (a widget the test never hid or showed is visible, but those the assets build hidden: START_HIDDEN)
+            ret = int(self.props.get((a0, 'visible'), 0 if any(self.widgets.get(n) == a0 for n in START_HIDDEN) else 1))
         elif name == 'widget_set_sensitive':
             self.props[(a0, 'sensitive')] = a1
             self.calls.append(('widget_set_sensitive', a0, a1))
@@ -642,6 +642,8 @@ class Machine:
             if a0 in self.live_scroll and self.read_cstr(a1) in ('virtual_h', 'yoffset'):   # a scroll_view struct: the setters' stores (virtual_h @0x7c, yoffset @0x84)
                 self.setword(a0 + {'virtual_h': 0x7c, 'yoffset': 0x84}[self.read_cstr(a1)], a2)
             self.calls.append(('widget_set_prop_int', a0, self.read_cstr(a1), a2))
+            if self.read_cstr(a1) == 'm1_sf_t' and a2 and self.props.get((a0, 'm1_sf_d')) == 0xffffffff:   # patch/common.c m1_soft: a fade out counts as hidden from its start (the tick hides it at the end)
+                self.props[(a0, 'visible')] = 0; self.calls.append(('widget_set_visible', a0, 0))
         elif name == 'widget_use_style':
             self.props[(a0, 'style')] = self.read_cstr(a1)
             self.calls.append(('widget_use_style', a0, self.read_cstr(a1)))
@@ -2487,10 +2489,14 @@ def host_frame(frac, ring=None, land=False):
 
 
 # Small helpers many page modules share (a module that needs another shape gives its own another name: vis_prop, toasts_fixed, ...).
+# Widgets the assets build hidden (visible="false"), so a payload that asks before it shows one (patch/common.c m1_soft) sees what the device has: the navbar's small title, its fade (on the pages that show it only while scrolled) and the A-Z bubble.
+START_HIDDEN = ('label_title', 'sg_bubble', 'img_nb_fade')
+
+
 def vis(m, name):
     """(visible, sensitive) of the widget called name, as the payload last set them (1 when never set)."""
     w = m.widgets[name]
-    return m.props.get((w, 'visible'), 1), m.props.get((w, 'sensitive'), 1)
+    return m.props.get((w, 'visible'), int(name not in START_HIDDEN)), m.props.get((w, 'sensitive'), 1)
 
 
 def click(m, name):

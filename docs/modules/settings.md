@@ -84,7 +84,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 ## Page notes
 
 - **Home Screen.** The Recent Albums and Daily Mix switches (note "Shown on Home below the menu"), then
-  Main Menu and Extras links, then **Regenerate Daily Mix** in a card of its own. It requests a new seed
+  the Main Menu and Extras links under a **Menu** header with one note, then **Regenerate Daily Mix** in a card of its
+  own (its note is `pod_note2`). It requests a new seed
   (toast "New mix when Home opens"; Home rebuilds when next foregrounded). The row and its note are hidden
   (`regen_show`) while no mix can be made: Daily Mix off, or a library under `MIX_MIN_LIB`. Shelf and mix
   visibility are reread when returning to Home.
@@ -96,16 +97,13 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   the charts ([batthist](batthist.md) "History page": hidden items the payload shows, names `pod_sec0..2`,
   `pod_note0..3`, `pod_hist0..2`).
 - **Library.**
-  - Update Library (our page, a link row: [libupdate](libupdate.md)), then **Rebuild Covers** and **Rebuild Artist Photos**
-    ([Rebuild rows](#rebuild-rows)).
+  - Update Library (a link row: [libupdate](libupdate.md)).
   - **Tags:** one card of two value rows, **Split Artists** and **Split Genres** (On / Off), each opening
     its page (below).
   - **List Navigation:** **Index Rail** and **Section Headers** switches, note "Songs, Artists, Albums and
     Radio lists" ([songs](songs.md), [artists](artists.md)).
-  - **Cover Flow:** Landscape, **Start At** (value row and picker `m1plus_cfstart`: Playing Album,
-    Last Position, First Album; `coverflow_start`), **Slider** (switch, on by default;
-    `coverflow_bar`) and **Volume Buttons** (`coverflow_volkeys`;
-    two-line note "In Cover Flow, the volume buttons move between albums.").
+  - **Cover Flow** (link row) opens `m1plus_cfset`: Landscape, **Start At** (picker `m1plus_cfstart`;
+    `coverflow_start`), **Slider** (`coverflow_bar`) and **Volume Buttons** (`coverflow_volkeys`) with its note.
   - Last card: **Podcasts** (link row, no value) and **Scrobbling** (value row On / Off, opens
     [scrobble](scrobble.md#settings)).
   - The album order is set on the Albums and Cover Flow "..." cards ([albums](albums.md)), not here.
@@ -297,7 +295,7 @@ Durations rows ([homecover](homecover.md#cache-page)).
 
 ## Rebuild rows
 
-**Rebuild Covers** and **Rebuild Artist Photos** are action rows in Library. Each asks in the stock confirm
+**Rebuild Covers** and **Rebuild Artist Photos** are action rows of the Cache page's Rebuild group. Each asks in the stock confirm
 dialog ([overlays](overlays.md)); only Yes writes its request file (`covers-rebuild` or `artists-rebuild`)
 with `home_write_atomic` and shows a toast. Home's background pass does the rest
 ([homecover](homecover.md#rebuild-covers), [artists](artists.md)). The two requests are independent.

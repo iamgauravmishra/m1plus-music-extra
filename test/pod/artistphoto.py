@@ -703,24 +703,28 @@ def build_state_total(m):
 
 
 def settings_tests(ctx):
-    """Settings > Library > Rebuild Artist Photos: under Rebuild Covers; the stock confirm, then the request file Home's pass acts on and a toast; the covers' rebuild is untouched."""
+    """Settings > Developer > Cache > Rebuild Artist Photos: under Rebuild Covers; the stock confirm, then the request file Home's pass acts on and a toast; the covers' rebuild is untouched."""
     expect, P = ctx.expect, pod_pages
-    C = P.LIBRARY_PAGE
+    C = P.CACHE_PAGE
     cv = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_REBUILD)
     rb = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_AREBUILD)
-    expect(rb == cv + 1 and C.rows[rb].label == 'Rebuild Artist Photos' and P.row_kind(C.rows[rb]) == 'action' and P.ACT_AREBUILD == 92, 'the row is directly under Rebuild Covers and acts in place (no chevron)')
-    on_row, rows_s = PSYMS['on_row'], PSYMS[f'pod_rows_{P.SETTINGS_PAGE_INDEX}']
-    cf_i = next(i for i, r in enumerate(P.SETTINGS_PAGE.rows) if r.action == P.ACT_PAGE and r.arg == P.LIBRARY_PAGE_INDEX)
+    expect(rb == cv + 1 and C.rows[rb].label == 'Rebuild Artist Photos' and P.row_kind(C.rows[rb]) == 'action' and P.ACT_AREBUILD == 92, 'the row is directly under Rebuild Covers on the Cache page and acts in place (no chevron)')
+    on_row = PSYMS['on_row']
+    dc_i = next(i for i, r in enumerate(P.DEVELOPER_PAGE.rows) if r.action == P.ACT_PAGE and r.arg == P.CACHE_PAGE_INDEX)
     KEY, AREQ, REQ = 'Rebuild all artist photos? This may take a few minutes.', '/mnt/data/m1plus/artists-rebuild', '/mnt/data/m1plus/covers-rebuild'
 
     def machine(language=None, yes=False, fail=False):
         m = cover_machine(albums=3)
-        for n in ['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(P.SETTINGS_PAGE.rows))] + [f'pod_switch{i}' for i in range(len(C.rows))]:
+        for n in ['btn_return', 'btn_backtoplayer', 'pod_chevron'] + [f'pod_row{i}' for i in range(len(C.rows))] + [f'pod_value{i}' for i in range(len(C.rows))]:
             if n not in m.widgets: m.widget(n)
         if language: m.set_language(language)
         m.confirm_yes = yes
         if fail: m.fail.add(('write', AREQ + '.tmp'))
-        m.call(on_row, a0=rows_s + 12 * cf_i, count=3000000)
+        m.call(on_row, a0=PSYMS[f'pod_rows_{P.DEVELOPER_PAGE_INDEX}'] + 12 * dc_i, count=6000000)
+        for _ in range(60):
+            fired(m, 'cp_tick', 40000000)
+            if not [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['cp_tick']]: break
+        m.calls = []
         m.click(f'pod_row{rb}', count=6000000)
         return m
     m = machine()
@@ -752,7 +756,7 @@ def counts_tests(ctx):
     CP, D = P.CACHE_PAGE, P.DEVELOPER_PAGE
     shape = [x.text if isinstance(x, P.Hdr) else 'gap' if x == P.GAP else x.label for x in CP.layout]
     i = shape.index('Artist Photos')
-    expect(shape[i:i + 3] == ['Artist Photos', 'Photos', 'None'] and shape[i - 1] == 'Clear Cover Cache' and shape[i + 3] == 'Track Durations', f'the card sits between the Covers and Track Durations sections ({shape})')
+    expect(shape[i:i + 3] == ['Artist Photos', 'Photos', 'None'] and shape[i - 1] == 'Size' and shape[i + 3] == 'Track Durations', f'the card sits between the Covers and Track Durations sections ({shape})')
     ph = next(r for r in CP.rows if r.label == 'Photos')
     no = next(r for r in CP.rows if r.label == 'None')
     expect(ph.action == no.action == P.ACT_INFO and (ph.arg, no.arg) == (P.INFO_DUR + 1, P.INFO_DUR + 2) and P.INFO_APHOTOS == P.INFO_DUR + 1, 'two info rows with kinds after Measured Tracks (frozen ids: appended)')

@@ -58,6 +58,7 @@
 #include "sbapi.h"
 #include "libsrc.h"
 #include "fnv.h"
+#include "grid.h"
 #include "entries.h"
 
 #define MB_HASH_PRIME FNV_PRIME
@@ -184,13 +185,80 @@ void mb_art_end(mb_art_t *a, unsigned *px) {
 
 /* The playing track's cover into the bitmap. first: a new track (the /tmp file is read again for a few ticks). 1 when the bitmap changed. A server track's is the server's file (the one Now Playing
  * shows), a placeholder until it lands (mb_art_settle keeps looking), else demo's /tmp file; never the library's album of the same name. */
+/* The cross-fade's repaints: the whole card (a partial frame would seam the blur) while the cover or a widget fades, the widgets' opacity eased out; then once more and the timer
+ * ends. The timer is the card's (its ctx the card); the mb_art_t is the card's prop mb_xf. */
+static int mb_xf_tick(const void *timer) {
+    void *v = *(void *const *)((const char *)timer + TIMER_CTX);
+    mb_art_t *a = (mb_art_t *)widget_get_prop_int(v, "mb_xf", 0);
+    unsigned now = time_now_ms(), dt, left, k;
+    int live = 0;
+    if (!a || a->view != v) return RET_REMOVE;
+    if (a->x0 && now - a->x0 < MB_XFADE_MS)
+        live = 1;
+    else
+        a->x0 = 0;
+    if (a->l0) {
+        dt = now - a->l0;
+        left = dt < MB_XFADE_MS ? (MB_XFADE_MS - dt) * 255 / MB_XFADE_MS : 0;
+        for (k = 0; k < 3; ++k)
+            if (a->fw[k]) widget_set_opacity(a->fw[k], 255 - left * left / 255 * left / 255);
+        if (left)
+            live = 1;
+        else
+            a->l0 = 0, a->fw[0] = a->fw[1] = a->fw[2] = (void *)0;
+    }
+    widget_invalidate_force(v, (void *)0);
+    if (live) return RET_REPEAT;
+    widget_set_prop_int(v, "mb_xft", 0);
+    return RET_REMOVE;
+}
+
+static int mb_xf_arm(mb_art_t *a) {
+    if (!a->view || !m1_screen_lit()) return 0;
+    widget_set_prop_int(a->view, "mb_xf", (int)a);
+    if (widget_get_prop_int(a->view, "mb_xft", 0)) return 1;
+    if (!widget_add_timer(a->view, mb_xf_tick, M1_FADE_MS)) return 0;
+    widget_set_prop_int(a->view, "mb_xft", 1);
+    return 1;
+}
+
+void mb_art_fade_in(mb_art_t *a, void *w0, void *w1) {
+    void *w[2];
+    int i, k;
+    w[0] = w0, w[1] = w1;
+    if (!mb_xf_arm(a)) return;
+    for (i = 0; i < 2; ++i) {
+        if (!w[i]) continue;
+        for (k = 0; k < 3 && a->fw[k] && a->fw[k] != w[i]; ++k) {
+        }
+        if (k == 3) continue; /* (no room: it stays as it is) */
+        a->fw[k] = w[i];
+        widget_set_opacity(w[i], 0);
+    }
+    a->l0 = time_now_ms() | 1;
+}
+
+/* Keep the picture there is for the cross-fade (a copy in old), when the owner allows it (xf, view, lit). */
+static void mb_art_keep(mb_art_t *a, const unsigned *px) {
+    unsigned n = (unsigned)MBS(a) * MBS(a) * 4;
+    void *o;
+    if (!a->xf || !a->view || !m1_screen_lit()) return;
+    if (!a->old) a->old = bitmap_create_ex(MBS(a), MBS(a), MBS(a) * 4, BITMAP_RGBA8888);
+    o = a->old ? bitmap_lock_buffer_for_write(a->old) : (void *)0;
+    if (!o) return;
+    memcpy(o, px, n);
+    bitmap_unlock_buffer(a->old);
+    if (mb_xf_arm(a)) a->x0 = time_now_ms() | 1;
+}
+
 int mb_art_cover(mb_art_t *a, void *win, void *t, int first) {
     char url[80], tmp[NP_COVER_URL];
     const char *file = (const char *)0, *path;
     unsigned album = *cc_str(t, REC_ALBUM) ? cc_album_key(t) : 0, *px, i;
-    int busy = 0, server, sc = ls_rec_cover(t, tmp, sizeof tmp, &server);
+    int busy = 0, server, sc = ls_rec_cover(t, tmp, sizeof tmp, &server), had = a->bmp != (void *)0;
     px = mb_art_begin(a);
     if (!px) return 0;
+    if (had) mb_art_keep(a, px);
     if (first) a->settle = MB_SETTLE;
     a->fkey = 0;
     if (sc == 1 && (a->fkey = np_file_key(tmp + 7)) != 0) {
@@ -243,17 +311,32 @@ int mb_art_settle(mb_art_t *a, void *win, void *t) {
 /* In the card's coordinates (the card's EVT_AFTER_PAINT): the resident cover. Nothing is decoded here. */
 void mb_art_paint_at(mb_art_t *a, void *canvas, int x, int y) {
     int src[4], dst[4];
+    unsigned dt = time_now_ms() - a->x0, left, saved;
     if (!canvas || !a->bmp) return;
     src[0] = 0, src[1] = 0, src[2] = MBS(a), src[3] = MBS(a);
     dst[0] = x, dst[1] = y, dst[2] = MBS(a), dst[3] = MBS(a);
+    if (a->x0 && a->old && dt < MB_XFADE_MS) { /* the picture before, the new one over it fading in (eased out) */
+        left = (MB_XFADE_MS - dt) * 255 / MB_XFADE_MS;
+        canvas_draw_image(canvas, a->old, src, dst);
+        saved = grid_alpha_push(canvas, 255 - left * left / 255 * left / 255);
+        canvas_draw_image(canvas, a->bmp, src, dst);
+        grid_reveal_end(canvas, saved);
+        return;
+    }
     canvas_draw_image(canvas, a->bmp, src, dst);
 }
 
 void mb_art_paint(mb_art_t *a, void *canvas) { mb_art_paint_at(a, canvas, MB_ART_X, MB_ART_Y); }
 
 void mb_art_free(mb_art_t *a) {
+    int k;
     if (a->bmp) bitmap_destroy(a->bmp);
-    a->bmp = (void *)0;
+    if (a->old) bitmap_destroy(a->old);
+    for (k = 0; k < 3; ++k)
+        if (a->fw[k]) widget_set_opacity(a->fw[k], 255);
+    if (a->view) widget_set_prop_int(a->view, "mb_xf", 0);
+    a->bmp = a->old = a->view = (void *)0;
+    a->x0 = a->l0 = 0, a->xf = 0, a->fw[0] = a->fw[1] = a->fw[2] = (void *)0;
 }
 
 static void mb_cover(void *t, int first) {
@@ -620,7 +703,11 @@ static void mb_work(void) {
     key = mb_track_key(t);
     if (!mb.shown || key != mb.key) {
         mb.key = key;
+        mb.art.view = mb.card;
+        mb.art.xf =
+            mb.shown; /* (a bar that shows: the new track fades in over the last; the first one is just there) */
         mb_labels(t);
+        if (mb.shown) mb_art_fade_in(&mb.art, mb.title, mb.artist);
         mb_cover(t, 1);
     } else if (mb.art.settle > 0) {
         mb_settle(t);

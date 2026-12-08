@@ -254,6 +254,42 @@ def card_fade_tests(expect):
     m.call(PSYMS['m1_card_out'], a0=card, count=200000)
     expect(m.props.get((card, 'visible')) == 0, 'and hidden at once')
 
+def soft_fade_tests(expect):
+    """A piece of chrome fades (patch/common.c m1_soft): shown from clear to full over M1_SOFT_IN_MS, hidden over M1_SOFT_OUT_MS then hidden at full opacity; a call that changes
+    nothing makes no timer; its state is the widget's own props; no timer: at once."""
+    m = Machine(); m.clock = 1000
+    w = m.alloc(0x40); m.u.mem_write(w, bytes(0x40)); m.props[(w, 'visible')] = 0
+    soft = lambda on: m.call(PSYMS['m1_soft'], a0=w, a1=on, count=200000)
+    soft(1)
+    tid = next((t for t, (x, _, ms) in m.wtimers.items() if x == w and ms == O['M1_FADE_MS']), None)
+    expect(m.props.get((w, 'visible')) == 1 and m.props.get((w, 'opacity')) == 0 and tid, 'shown clear, with a timer of its own')
+    n = len(m.wtimers); m.clock = 1008; soft(1)
+    expect(len(m.wtimers) == n, 'shown again while it fades in: nothing new')
+    info = m.alloc(0x50); m.u.mem_write(info, bytes(0x50)); m.setword(info + O['TIMER_CTX'], w)
+    def run(t0):
+        seen, ret = [], 0
+        for k in range(1, 30):
+            m.clock = t0 + 16 * k; ret = m.call(m.wtimers[tid][1], a0=info, count=200000); seen.append(m.props[(w, 'opacity')])
+            if ret == O['RET_REMOVE']: break
+        return seen, ret
+    seen, ret = run(1000)
+    expect(ret == O['RET_REMOVE'] and seen[-1] == 255 and seen == sorted(seen) and len(seen) <= O['M1_SOFT_IN_MS'] // 16 + 2 and m.props[(w, 'visible')] == 1, f'it eases in to full, then the timer ends ({seen})')
+    n = len(m.wtimers); soft(1)
+    expect(len(m.wtimers) == n, 'shown when it is: no timer')
+    m.clock = 5000; soft(0)
+    tid = max(t for t, (x, _, ms) in m.wtimers.items() if x == w)
+    m.props[(w, 'visible')] = 1   # (the harness counts a fade out as hidden from its start; the device keeps it shown until the end)
+    outs, ret = run(5000)
+    expect(ret == O['RET_REMOVE'] and m.props[(w, 'visible')] == 0 and outs[-1] == 255 and outs[:-1] == sorted(outs[:-1], reverse=True) and len(outs) <= O['M1_SOFT_OUT_MS'] // 16 + 2,
+           f'hidden: it fades out, then is hidden at full opacity ({outs})')
+    n = len(m.wtimers); soft(0)
+    expect(len(m.wtimers) == n and m.props[(w, 'visible')] == 0, 'hidden when it is: nothing')
+    m = Machine(); m.wtimer_fail = True; m.props[(w, 'visible')] = 0
+    m.call(PSYMS['m1_soft'], a0=w, a1=1, count=200000)
+    expect(m.props.get((w, 'visible')) == 1 and m.props.get((w, 'opacity')) == 255, 'no timer: shown at once')
+    m.call(PSYMS['m1_soft'], a0=w, a1=0, count=200000)
+    expect(m.props.get((w, 'visible')) == 0, 'and hidden at once')
+
 def press_fade_tests(expect):
     """A pressed row that was let go fades out (patch/grid.c grid_press_fade / grid_press_a): full while pressed, then from 255 down to 0 over GRID_PRESS_MS, ease-out, on its window
     only, with a widget timer on that window repainting it; no window or no timer: no fade."""
@@ -367,6 +403,7 @@ def run(ctx):
     stack_tests(ctx.expect)
     slide_tests(ctx.expect)
     card_fade_tests(ctx.expect)
+    soft_fade_tests(ctx.expect)
     grid_fade_tests(ctx.expect)
     press_fade_tests(ctx.expect)
     wait_line_tests(ctx.expect)

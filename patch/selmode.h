@@ -17,6 +17,10 @@ typedef struct {
     void *mark[2]; /* the marks: unselect, selected (both NULL: no marks, so no mode) */
     void *back, *title, *btn_selall, *bar; /* the page's chrome widgets */
     void *pill[2]; /* the bar's pills (either may be NULL): sensitive only while something is marked */
+    void *
+        win; /* the page's window: a row just marked has its tick fade in (SEL_TICK_MS), the window repainted by a timer of its own */
+    int fade_i; /* that row */
+    unsigned fade_t0, fade_timer; /* when it was marked (| 1; 0: no fade), the timer */
 } m1_sel_t;
 
 /* The page's widgets and the marks (win: any widget of the page). Returns 1 with the marks made, 0 without (the page has no select mode). */

@@ -44,7 +44,8 @@ Red `#FF453A`, Orange `#FF9F0A`, Green `#30D158`, Teal `#40C8E0`, Purple `#BF5AF
 | pull-down ON tiles and page 2's lit discs | disc is the accent, glyph stays `#141414` (white on Orange or Teal would be about 2:1) |
 | pressed Play / Shuffle | see below |
 | slider fill, progress fills, picker check, playing wave marker | the accent |
-| **never accent** | chevrons, secondary text, the navbar, body text, card backgrounds |
+| navbar glass buttons (Back, Now Playing, "...", Search, Select, every capsule piece) | the glyph is the accent; the glass and the title stay |
+| **never accent** | chevrons, secondary text, the navbar title and bar, body text, card backgrounds |
 
 Cover-tinted pages (Now Playing, album page, Podcasts Show page, Daily Mix, Radio Now Playing, idle
 lyrics) keep their cover background exactly; their controls (progress fill, wave) may take the
@@ -107,6 +108,7 @@ change. `tools/palette_audit.py WORKDIR` lists the tinted names.
 | GLYPH | row glyphs (below) | every colour becomes the accent, alpha kept |
 | TILE | the four Podcasts Library tiles | the disc rule with `#1C1C1E` as the fixed end: white becomes the accent, the square stays exactly |
 | SHUFDOWN | the Shuffle disc's pressed image | the disc becomes `mix(rest, accent, 22 %)`, the glyph stays |
+| NAV | the navbar's glass buttons, by prefix `ah_nav_` / `pod_nav_` (rest and pressed) | the glass and its rim (red up to 144) stay; a pixel lighter than `ACC_NAV_R` (150) blends toward the glyph in the accent (`ACC_NAV_GLASS_R` plus its coverage of the accent) by how far above 150 it is |
 
 Premultiplied pixels are handled. Images are global, so cover-tinted pages get the tinted images
 too; only their background is left alone. `ah_wave` (the album page's marker) is baked when the page
@@ -133,7 +135,7 @@ glyph decodes and tints again, and a change drops the cache. Neutral is untouche
   art `pod_ic_rd_art`, the red `pc_ic_unsub` (labels keep their colour), and the stock `selected`
   (it is also the Delete dialog's checkbox).
 - **Not covered:** payload-painted lists (their rows have a cover or no glyph), the Home grid, stock
-  pages (Display, All Settings, Wi-Fi), the navbar buttons, the stock Settings pages' 40 px discs.
+  pages (Display, All Settings, Wi-Fi), the stock Settings pages' 40 px discs. The navbar's glass buttons are kind NAV.
 
 ## Pressed Play / Shuffle buttons
 
@@ -166,7 +168,7 @@ the Show page's Latest Episode pill, Now Playing's and Radio's transport buttons
 Stock pages using `btn_tab_style` / `btn_tablerow_style` press in the accent.
 
 Still neutral on purpose: on-states drawn as light grey (Queue lit, selected chip, segmented
-thumb, keyboard shift), navbar glyphs, chevrons, text, hairlines, card backgrounds, the keyboard,
+thumb, keyboard shift), navbar titles, chevrons, text, hairlines, card backgrounds, the keyboard,
 lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' tracks and grid.
 
 ## Background

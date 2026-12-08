@@ -509,6 +509,61 @@ void m1_card_out(void *card) {
     if (!m1_fade_start(card, -1)) m1_show(card, 0); /* no timer: hidden at once, as before */
 }
 
+/* m1_soft's fade: the start (t0 | 1, 0 none), the direction and the opacity it started from are props of the widget. */
+static int m1_soft_tick(const void *timer) {
+    void *w = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned t0 = (unsigned)widget_get_prop_int(w, "m1_sf_t", 0), from = (unsigned)widget_get_prop_int(w, "m1_sf_f", 0),
+             dt, len, e;
+    int dir = widget_get_prop_int(w, "m1_sf_d", 1);
+    if (!t0) return RET_REMOVE;
+    len = dir > 0 ? M1_SOFT_IN_MS : M1_SOFT_OUT_MS;
+    dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0;
+    if (dt >= len) {
+        if (dir < 0) widget_set_visible(w, 0, 0);
+        widget_set_opacity(w, 255);
+        widget_set_prop_int(w, "m1_sf_t", 0);
+        return RET_REMOVE;
+    }
+    e = m1_ease_out(dt, len);
+    widget_set_opacity(w, dir > 0 ? from + (255 - from) * e / 256 : from * (256 - e) / 256);
+    return RET_REPEAT;
+}
+
+void m1_soft(void *w, int on) {
+    int vis, fading, dir;
+    unsigned from;
+    if (!w) return;
+    vis = widget_get_visible(w);
+    fading = widget_get_prop_int(w, "m1_sf_t", 0) != 0;
+    dir = widget_get_prop_int(w, "m1_sf_d", 1);
+    if (on ? vis && (!fading || dir > 0) : !vis || (fading && dir < 0)) return; /* (already there, or on its way) */
+    from = vis ? (unsigned)widget_get_prop_int(w, "opacity", 255) & 255 : 0;
+    if (!vis) widget_set_opacity(w, 0), widget_set_visible(w, 1, 0);
+    widget_set_prop_int(w, "m1_sf_f", (int)from);
+    widget_set_prop_int(w, "m1_sf_d", on ? 1 : -1);
+    widget_set_prop_int(w, "m1_sf_t", (int)(time_now_ms() | 1));
+    if (!fading && !widget_add_timer(w, m1_soft_tick, M1_FADE_MS)) { /* no timer: at once */
+        widget_set_prop_int(w, "m1_sf_t", 0);
+        widget_set_opacity(w, 255);
+        widget_set_visible(w, on, 0);
+    }
+}
+
+void m1_soft_renew(void *w) {
+    int fading;
+    if (!w || !widget_get_visible(w)) return;
+    fading = widget_get_prop_int(w, "m1_sf_t", 0) != 0;
+    widget_set_opacity(w, 0);
+    widget_set_prop_int(w, "m1_sf_f", 0);
+    widget_set_prop_int(w, "m1_sf_d", 1);
+    widget_set_prop_int(w, "m1_sf_t", (int)(time_now_ms() | 1));
+    if (!fading && !widget_add_timer(w, m1_soft_tick, M1_FADE_MS)) { /* no timer: as it is */
+        widget_set_prop_int(w, "m1_sf_t", 0);
+        widget_set_opacity(w, 255);
+    }
+}
+
 int m1_on_back(void *ctx, void *e) {
     (void)ctx;
     (void)e;
@@ -672,7 +727,7 @@ void m1_show(void *w, int on) {
 void m1_title_set(void *w, int *cur, int on) {
     if (on == *cur) return;
     *cur = on;
-    if (w) widget_set_visible(w, on, 0);
+    m1_soft(w, on);
 }
 
 /* A translated "%d songs" with the number put where the translation has its %d. The table's text is never a printf format. */

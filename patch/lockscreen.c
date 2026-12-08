@@ -133,6 +133,7 @@ static struct {
     unsigned interval;
     int dirty;
     int ext, usb, flag, dac, pmu, cap;
+    void *cover; /* the Large Cover layout's picture (view_img_icon): a new one fades in (m1_soft_renew) */
 } lks __attribute__((section(".scratch")));
 
 static int lks_bat_changed(void) {
@@ -168,6 +169,8 @@ static void lks_refresh(int force) {
     if (!lks.win) return;
     if (*(volatile unsigned char *)LOCK_TRACK_DIRTY) {
         *(volatile unsigned char *)LOCK_TRACK_DIRTY = 0;
+        if (lk.win == lks.win && lk.mini && !lk.radio && lk.key)
+            mb_art_fade_in(&lk.art, lk.title, lk.artist); /* the mini player's new title and artist fade in */
         refresh(lks.win, 1);
         lks_bat_snap();
         lks.dirty = 0;
@@ -176,7 +179,10 @@ static void lks_refresh(int force) {
         lks_bat_snap();
         lks.dirty = 0;
     }
-    if (*(volatile unsigned char *)LOCK_COVER_DIRTY) cover(lks.win);
+    if (*(volatile unsigned char *)LOCK_COVER_DIRTY) {
+        cover(lks.win);
+        if (!(lk.win == lks.win && lk.mini)) m1_soft_renew(lks.cover); /* the Large Cover's new picture fades in */
+    }
 }
 
 static int lks_tick(const void *timer) {
@@ -217,6 +223,7 @@ static void lks_take(void *win) {
     value_set_uint32(v, nid);
     widget_set_prop(win, "timer_idex", v);
     lks.win = win;
+    lks.cover = widget_lookup(win, "view_img_icon", 1);
     lks.tid = nid;
     lks.interval = 20;
     lks_bat_snap();
@@ -262,6 +269,14 @@ static void lk_glyph(void) {
     const char *name = *(const char *const *)((char *)lk.play + WIDGET_STYLE);
     int kind = name && strcmp(name, LK_PAUSE_STYLE) == 0;
     if (playing == lk.playing && kind == lk.kind) return;
+    if (lk.playing >= 0 &&
+        playing !=
+            lk.playing) { /* the other glyph fades in (the mini player's with the card's whole repaints: the blur) */
+        if (lk.mini)
+            mb_art_fade_in(&lk.art, lk.play, (void *)0);
+        else
+            m1_soft_renew(lk.play);
+    }
     lk.playing = playing;
     lk.kind = kind;
     lk_play_look(playing);
@@ -471,6 +486,8 @@ static void lk_work(void) {
     }
     key = mb_track_key(t);
     if (key != lk.key) {
+        lk.art.view = lk.card;
+        lk.art.xf = lk.key != 0; /* (a track after one: its cover fades in over the last) */
         lk.key = key;
         if (mb_art_cover(&lk.art, lk.win, t, 1)) widget_invalidate_force(lk.card, (void *)0);
     } else if (lk.art.settle > 0 && mb_art_settle(&lk.art, lk.win, t))

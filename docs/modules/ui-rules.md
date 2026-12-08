@@ -47,8 +47,8 @@
 - **A pressed row fades in** (`GRID_PRESS_IN_MS` 80, `grid_press_in`, its own widget timer) **and eases back** (`GRID_PRESS_MS` 150): `grid_set_press` hands the row let go to
   `grid_press_fade` (one row on the screen, a widget timer on its window); the row's `LIST_PRESS`
   fill goes through `GRID_PRESS_FILL` (the canvas alpha, so the accent hook still sees the colour).
-- **Play / Shuffle pills:** always the full width (`AL_PLAY_*` / `AL_SHUFFLE_*`, 145 each; Songs
-  `sg_pill_fit`, Navidrome folders at open). A page with pills and an A-Z rail sets
+- **Play / Shuffle pills:** always the full width (`AL_PLAY_*` / `AL_SHUFFLE_*`, 145 each), in
+  the assets themselves, so nothing resizes them after the page is up (no narrow first frame). A page with pills and an A-Z rail sets
   `az_t.rail_top` to the pills' row, so the rail is centred below it and never covers Shuffle.
 - **A-Z rail:** only on a list taller than the screen (`az_rail_on`: content over `GRID_VIEW_H`); a
   list that fits has nothing to jump to and keeps the rows' full width.

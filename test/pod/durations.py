@@ -696,7 +696,7 @@ def clear_tests(ctx):
     expect, P = ctx.expect, pod_pages
     d = P.CACHE_PAGE
     labels = [r.label for r in d.rows]
-    expect(labels.index('Clear Track Durations') == labels.index('Clear Cover Cache') + 4 and d.rows[labels.index('Clear Track Durations')].action == P.ACT_CLEARDUR == 44 and labels[-1] == 'Clear Track Durations', 'Cache has Clear Track Durations as its last row, in the Track Durations section after Measured Tracks and the Artist Photos card (action 44; the ids of the others unchanged)')
+    expect(labels.index('Clear Track Durations') == labels.index('Clear Cover Cache') + 1 and d.rows[labels.index('Clear Track Durations')].action == P.ACT_CLEARDUR == 44 and labels[-1] == 'Clear Track Durations', 'Cache has Clear Track Durations as its last row, after Clear Cover Cache: the clear actions together at the end (action 44; the ids of the others unchanged)')
     expect('Clear Track Durations' not in [r.label for r in P.DEVELOPER_PAGE.rows], 'Developer has no Clear Track Durations row')
     expect(P.ACT_CLEARCACHE == 42 and P.ACT_CCLIST == 43 and not [s for s in P.SETTING_FILES if 'durations' in s or 'lengths' in s], 'the earlier action ids are as they were; the Settings Files page lists no durations row (the table is on the card)')
     CONFIRM = 'Delete all measured track durations? They will be measured again on Home.'
@@ -724,7 +724,8 @@ def measured_tests(ctx):
     expect, P = ctx.expect, pod_pages
     lay = P.CACHE_PAGE.layout
     shape = [x.text if isinstance(x, P.Hdr) else 'gap' if x == P.GAP else x.label for x in lay]
-    expect(shape == ['Covers', 'Albums', 'Covers', 'No art', 'Missing', 'Old files', 'Size', 'gap', 'Status', 'gap', 'Clear Cover Cache', 'Artist Photos', 'Photos', 'None', 'Track Durations', 'Measured Tracks', 'Clear Track Durations'], f'the Cache page: a Covers section (the counts, Status and Clear Cover Cache, the gaps kept), an Artist Photos section (Photos, None), then a Track Durations section ({shape})')
+    expect(shape == ['Status', 'Covers', 'Albums', 'Covers', 'No art', 'Missing', 'Old files', 'Size', 'Artist Photos', 'Photos', 'None', 'Track Durations', 'Measured Tracks', 'Rebuild', 'Rebuild Covers', 'Rebuild Artist Photos', 'gap', 'Clear Cover Cache', 'Clear Track Durations'],
+           f'the Cache page: Status first, the Covers, Artist Photos and Track Durations sections, then the actions together: Rebuild (Covers, Artist Photos) and the two clears ({shape})')
     expect(P.CACHE_PAGE.key == 'm1plus_cache' and P.CACHE_PAGE.title == 'Cache' and P.PAGES[P.CACHE_PAGE_INDEX] is P.CACHE_PAGE, 'the page keeps its key; its title is Cache')
     expect([r.label for r in P.DEVELOPER_PAGE.rows if r.action == P.ACT_PAGE and r.arg == P.CACHE_PAGE_INDEX] == ['Cache'], 'the Developer row reads Cache')
     mt = next(r for r in P.CACHE_PAGE.rows if r.label == 'Measured Tracks')

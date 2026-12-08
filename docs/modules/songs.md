@@ -127,7 +127,7 @@ letter. Above the span is the first section, below the last. A touch grabs (`wid
 position sets the scroll_view's `yoffset` to that section's header (clamped; a coasting list is
 stopped first, `sc_down`). A section on a **drawn** letter gets a 16 px accent disc with a black
 letter, and a **110 x 110 bubble** (`#262626`, radius 14, 56 px white letter, centred on the list,
-insensitive). A section between two drawn letters has the bubble only. The rail is not a descendant
+insensitive; it fades in and out with `m1_soft`). A section between two drawn letters has the bubble only. The rail is not a descendant
 of the scroll_view, so a touch on it never reaches the stock drag code.
 
 **The rail's footprint on the rows.** While the rail is shown every A-Z row gives up

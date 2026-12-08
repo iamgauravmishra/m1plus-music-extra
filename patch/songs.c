@@ -203,7 +203,6 @@ static struct {
     int gsplit; /* a genre's songs from the genre split (patch/genresplit.c): the list is the stock genre query run once per tag that names it (gs_fill); sg.name is the name, sg.pl_id 1 for the Unknown Genre row */
     int which; /* the source's list: LS_SONGS, LS_FAVORITES or LS_DOWNLOADED */
     int part; /* the source's list is a part that grows (lib_src_t.complete): no sections, no rail */
-    int pill_wide; /* the library pills are at the full width (no rail), not the asset's 129 px */
     unsigned
         part_at; /* the time the part was last read: the pages that come meanwhile are read every SG_PART_MS, the whole list at once */
     unsigned sgen, srows; /* the source's gen and gen_rows when the list was read */
@@ -1108,22 +1107,9 @@ static void sg_head(
 }
 
 /* The rail's widget: centred on the list the select bar leaves (docs/modules/songs.md). */
-/* The library's Play and Shuffle pills: the full width (AL_PLAY_X .. AL_SHUFFLE_X + AL_SHUFFLE_W, the artist page's pills), rail or not; the rail sits below their row (az_t.rail_top). */
-static void sg_pill_fit(void) {
-    if (sg.head || !sg.btn_play || !sg.btn_shuffle || sg.pill_wide) return; /* (the asset's are the narrow ones) */
-    sg.pill_wide = 1;
-    widget_move(sg.btn_play, AL_PLAY_X, widget_get_prop_int(sg.btn_play, "y", SG_PILL_Y));
-    widget_resize(sg.btn_play, AL_PLAY_W, SG_PILL_H);
-    widget_move(sg.btn_shuffle, AL_SHUFFLE_X, widget_get_prop_int(sg.btn_shuffle, "y", SG_PILL_Y));
-    widget_resize(sg.btn_shuffle, AL_SHUFFLE_W, SG_PILL_H);
-    m1_centre_pill(sg.btn_play, AL_PLAY_W);
-    m1_centre_pill(sg.btn_shuffle, AL_SHUFFLE_W);
-}
-
 static void sg_rail_fit(void) {
     sg.al.rail_top = !sg.head && sg.btn_play && widget_get_visible(sg.btn_play) ? SG_PILL_Y + SG_PILL_H : 0;
     az_rail_fit(&sg.al, GRID_VIEW_H - sg_pad());
-    sg_pill_fit();
 }
 
 /* The stock query again, and the page rebuilt from it: the index, the sections, the tiles. The library's albums are loaded first (once): both are stock queries
@@ -2638,9 +2624,8 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
         } else
             grid_free(&sg.hg);
     }
-    m1_centre_pill(sg.btn_play,
-                   SG_PILL_W); /* (the asset's width; sg_pill_fit widens them once the list is read without a rail) */
-    m1_centre_pill(sg.btn_shuffle, SG_PILL_W);
+    m1_centre_pill(sg.btn_play, AL_PLAY_W); /* (the asset's full width, from the first frame) */
+    m1_centre_pill(sg.btn_shuffle, AL_SHUFFLE_W);
     if (sg.pick) { /* Add Songs: the check where Back is, no buttons and no large title, the rows start under the navbar */
         m1_show(sg.btn_more, 0);
         m1_show(sg.btn_select, 0);

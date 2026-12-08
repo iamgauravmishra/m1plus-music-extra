@@ -151,24 +151,23 @@ off does nothing until release (which then skips a track).
 ## The page
 
 In the Display, Appearance, Buttons & Power, Battery card (`Row('Buttons & Power', ACT_PAGE,
-KEYSPOWER_PAGE_INDEX)`, glyph `power`). Seven cards:
+KEYSPOWER_PAGE_INDEX)`, glyph `power`). Three groups under headers, one short note each:
 
-| Card | Row | Kind | Action |
+| Group | Row | Kind | Action |
 |---|---|---|---|
-| 1 | Button Lock | value row (Off, Volume, Buttons, Both) opening picker `m1plus_keylock` | `ACT_KEYLOCK` |
-| | "Only effective when the screen is off" | note | |
-| 2 | Tap to Wake | value row (Off, Single, Double) opening picker `m1plus_tapwake` | `ACT_TAPWAKE` |
-| 3 | Swap Prev / Next | switch | `ACT_SWAPKEYS` |
-| | "Next moves to the upper button" | note | |
-| 4 | Hold to Seek | switch | `ACT_SEEKKEYS` |
-| | "Hold prev/next to seek anywhere, including screen off" | note, two lines | |
-| 5 | Tap for Volume | switch | `ACT_VOLTAP` |
+| Buttons | Button Lock | value row (Off, Volume, Buttons, Both) opening picker `m1plus_keylock` (its note: screen off only) | `ACT_KEYLOCK` |
+| | Swap Prev / Next | switch | `ACT_SWAPKEYS` |
+| | Hold to Seek | switch | `ACT_SEEKKEYS` |
+| | Pocket Favorite | switch, off by default | `ACT_POCKET_FAV` |
+| | "Hold Play to favorite a song with the screen off." | note, two lines | |
+| Screen | Tap to Wake | value row (Off, Single, Double) opening picker `m1plus_tapwake` | `ACT_TAPWAKE` |
+| | Tap for Volume | switch | `ACT_VOLTAP` |
 | | "Tapping the top of the screen opens the Volume page" | note, two lines | |
-| 6 | Auto-Standby | switch | `ACT_STANDBY` |
-| 6 | Auto-Shutdown | value row opening picker `m1plus_shutdown` | `ACT_SHUTDOWN` |
+| Power | Auto-Standby | switch | `ACT_STANDBY` |
+| | Auto-Shutdown | value row opening picker `m1plus_shutdown` | `ACT_SHUTDOWN` |
 | | "Only one of Auto-Standby and Auto-Shutdown is on at a time" | note, two lines | |
-| 7 | Car Mode | switch | `ACT_CARMODE` |
-| 8 | Pocket Favorite | switch, off by default | `ACT_POCKET_FAV` |
+| | Car Mode (a card of its own) | switch | `ACT_CARMODE` |
+| | "Resumes the last track at start. ..." | note, three lines | |
 
 With Pocket Favorite enabled, holding the physical Play button while the display is off adds the
 playing local music track to Favorites. Button Lock still applies. A short press still plays or

@@ -84,12 +84,11 @@ Settings tile opens its hub and is dimmed on the hub and its Volume & Sound and 
 | Setting | What it does |
 |---|---|
 | Update Library | Opens the Update Library page: the number of songs and when the library was last updated, **Update Now** (scans the whole card, and removes songs you deleted), **Choose Folders** (a list of the card's folders: tick the circle of each folder to scan, open a folder with a chevron to pick inside it, **Select All** ticks the folders of the level you are in, and **Scan N Folders** adds their new music) and the **Auto Update** switch (scans after a card is inserted or a USB transfer ends). |
-| Rebuild Covers / Rebuild Artist Photos | Rebuild cached artwork; see [artist photos](library-guide.md#artist-photos). |
 | Split Artists | List songs under each tagged artist; choose separators. See [Split Artists](library-guide.md#split-artists). |
 | Split Genres | List songs under each name of a genre tag such as `Rock; Pop`; choose separators (`;` by default). See [Split Genres](library-guide.md#split-genres). |
 | Index Rail / Section Headers | Show the rail and section letters on supported lists; both are on by default. Albums in Year order use a decades rail in the list. |
 | Folder Album Cover | Show available covers in Folders; on by default. |
-| Cover Flow / Volume Buttons / Start At / Slider | Choose landscape orientation, use the volume buttons to browse albums, choose where Cover Flow opens (the playing album, the last position or the first album), or turn off the row of ticks under the covers. |
+| Cover Flow | A page of its own: Landscape, Start At, Slider and Volume Buttons. Choose landscape orientation, use the volume buttons to browse albums, choose where Cover Flow opens (the playing album, the last position or the first album), or turn off the row of ticks under the covers. |
 | Listening Stats | Keep a record on the card of the songs you play, for listening stats; on by default. See [Listening stats](features-guide.md#listening-stats). |
 | Podcasts | Choose discovery, directory and region. Directory and region are unavailable when discovery is off. |
 | Scrobbling | Configure listening history uploads; see [Scrobbling](features-guide.md#scrobbling). |
@@ -98,7 +97,8 @@ Podcast searches use the chosen directory, Apple Podcasts or Podcast Index; Disc
 always come from Apple.
 
 Home builds missing covers and measures track lengths in the background. Its progress pill's **×**
-stops the work until the next restart. **Rebuild Covers** asks first and rebuilds every cover.
+stops the work until the next restart. **Rebuild Covers** and **Rebuild Artist Photos** are on
+Settings > Developer > Cache; each asks first, then rebuilds every cover or artist photo.
 
 ### Now Playing
 

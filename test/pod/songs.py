@@ -415,11 +415,11 @@ def asset_tests(ctx):
     expect(ft.type == 'label' and ft.get('sensitive') == 'false' and (ft.x, ft.w, ft.h) == (O['SG_HDR_X'], 320 - 2 * O['SG_HDR_X'], O['SG_FOOT_TEXT_H'])
            and ft.get('style:normal:font_size') == str(O['SG_FOOT_PX']) and ft.get('style:normal:text_color') == '#AAAAAA' and ft.get('style:normal:text_align_h') == 'left',
            'the song count: an insensitive label, 15 px #AAAAAA (the album page\'s footer\'s grey), left at x 10 (the covers\' edge), 20 px high')
-    for nm, x, icon in (('btn_play', 10, 'sg_play'), ('btn_shuffle', 149, 'sg_shuffle')):
+    for nm, x, icon in (('btn_play', 10, 'sg_play'), ('btn_shuffle', 165, 'sg_shuffle')):
         b = kids[nm]
-        expect((b.x, b.y, b.w, b.h) == (x, 52, 129, 40) and b.type == 'button' and b.get('style:normal:bg_color') == '#1C1C1E' and b.get('style:pressed:bg_color') == '#333335'
+        expect((b.x, b.y, b.w, b.h) == (x, 52, 145, 40) and b.type == 'button' and b.get('style:normal:bg_color') == '#1C1C1E' and b.get('style:pressed:bg_color') == '#333335'
                and b.get('style:normal:round_radius') == '20' and b.get('style:normal:icon') == icon and b.get('style:normal:font_size') == '18' and b.get('style:normal:text_color') == '#FFFFFF'
-               and all(b.get(f'style:{st}:bg_color') not in (None, '#00000000') for st in pod_ui.STATES), f'{nm}: a flat 129 x 40 pill (#1C1C1E, #333335 pressed, radius 20) with its glyph and an 18 px white label')
+               and all(b.get(f'style:{st}:bg_color') not in (None, '#00000000') for st in pod_ui.STATES), f'{nm}: a flat 145 x 40 pill (#1C1C1E, #333335 pressed, radius 20) with its glyph and an 18 px white label')
     # the playlist header's set: the album page's disc, pill and glyph, hidden and insensitive until the payload shows them (patch/songs.c sg_pills), from y PH_BTN_Y
     for nm, x, w, rest, down in (('hd_shuffle', 42, 44, 'ah_shuffle', 'ah_shuffle_down'), ('hd_play', 96, 180, 'ah_pill', 'ah_pill_down')):
         b = kids[nm]
@@ -432,10 +432,10 @@ def asset_tests(ctx):
            and pt.get('style:normal:bg_color') == '#FFFFFF', 'the pill\'s play glyph is a 16 px hidden, insensitive image and its text a hidden "Play" label (18 px #141414), as the album page\'s')
     flat = [kids['btn_play'], kids['btn_shuffle']]
     pills = flat + [kids['hd_shuffle'], kids['hd_play']]
-    expect(kids['btn_play'].x == 10 and kids['btn_shuffle'].x - (kids['btn_play'].x + kids['btn_play'].w) == 10 and max(p.x + p.w for p in flat) == 278,
-           'the content pills are 129 wide at x 10 and 149 with a 10 px gap and end at x 278')
-    expect((RAIL_X, RAIL_W) == (284, 36) and all(not (p.x < RAIL_X + RAIL_W and p.x + p.w > RAIL_X) for p in pills) and all(RAIL_X - (p.x + p.w) >= 6 for p in pills),
-           'no pill reaches the rail\'s touch column (x 284..320): the flat pills end at 278, the header\'s pill at 276, 6 px or more before it (the pills scroll, the rail is fixed)')
+    expect(kids['btn_play'].x == 10 and kids['btn_shuffle'].x - (kids['btn_play'].x + kids['btn_play'].w) == 10 and max(p.x + p.w for p in flat) == 310,
+           'the content pills are 145 wide at x 10 and 165 with a 10 px gap and end at x 310 (the full width, as every list\'s)')
+    expect((RAIL_X, RAIL_W) == (284, 36) and all(not (p.x < RAIL_X + RAIL_W and p.x + p.w > RAIL_X) for p in pills[2:]) and all(RAIL_X - (p.x + p.w) >= 6 for p in pills[2:]),
+           'the header\'s pill ends at 276, 6 px or more before the rail\'s touch column (x 284..320); the flat pills\' row is above the rail (az_t.rail_top, rail_tests)')
     barpills = [c for c in f('sg_bar').children if c.type == 'button']
     expect(f('sg_bar').y >= f('sg_rail').y + O['GRID_VIEW_H'] - O['SG_BAR_H'] and f('sg_bar').x + max(p.x + p.w for p in barpills) == 220,
            'the select bar\'s capsule (120 wide, centred) ends at 220, clear of the rail, and sits below the rail, which is 336 px high in select mode and ends at the bar\'s top')
@@ -515,8 +515,8 @@ def open_and_paint_tests(ctx):
            and all((m.sv, O[e]) in m.bound for e in ('EVT_SCROLL', 'EVT_SCROLL_END')), 'the buttons, the paints, the rail\'s touch events and the scroll events are bound')
     expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1) and vis(m, 'hd_play') == (0, 0) and vis(m, 'hd_shuffle') == (0, 0) and vis(m, 'sg_glyph')[0] == 0
            and not [1 for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['hd_play'], m.widgets['hd_shuffle'])]
-           and ('widget_move', m.widgets['btn_play'], O['AL_PLAY_X'], O['SG_PILL_Y']) in calls and ('widget_move', m.widgets['btn_shuffle'], O['AL_SHUFFLE_X'], O['SG_PILL_Y']) in calls,
-           'the library: the two flat pills are shown at the full width (rail or not), the playlist header\'s disc, pill and glyph are hidden and insensitive')
+           and not [1 for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])],
+           'the library: the two flat pills are shown and live where the asset put them (full width from the first frame), the playlist header\'s disc, pill and glyph are hidden and insensitive')
     m3 = songs_machine(TITLES); open_page(m3)
     blits, texts, styles, fills = settle(m3)
     expect(not [1 for (t, rc), s in zip(texts, styles) if s == 'sg_play_text'], 'the library paints no Play pill text (the flat pill carries its own)')
@@ -663,21 +663,21 @@ def touch_tests(ctx):
     # 7. The pills: the glyph and the label centred as a pair, 8 px apart (the album page's Play all rule)
     m = songs_machine(TITLES); open_page(m)
     sty = [(n, v) for w, n, v in m.styled if w == m.widgets['btn_play']]
-    centred = (129 - (16 + 8 + 8 * len('Play'))) // 2 - (40 - 16) // 2
+    centred = (145 - (16 + 8 + 8 * len('Play'))) // 2 - (40 - 16) // 2
     expect(('normal:margin_left', centred) in sty and ('pressed:margin_left', centred) in sty and ('disable:margin_left', centred) in sty and ('normal:icon_at', 1) in sty
            and ('normal:spacer', (8 - 12) & 0xffffffff) in sty and ('normal:text_align_h', 2) in sty, f'Play: the margin that centres glyph + 8 + label is {centred} px (spacer -4, icon left, text left)')
     sty2 = [(n, v) for w, n, v in m.styled if w == m.widgets['btn_shuffle']]
-    expect(('normal:margin_left', (129 - (16 + 8 + 8 * len('Shuffle'))) // 2 - 12) in sty2, 'Shuffle: its own margin, from its own text')
+    expect(('normal:margin_left', (145 - (16 + 8 + 8 * len('Shuffle'))) // 2 - 12) in sty2, 'Shuffle: its own margin, from its own text')
     expect(not any(n.endswith('font_size') for n, _ in sty + sty2), 'labels that fit keep the asset\'s 18 px (no font_size set)')
-    # a label too wide beside its glyph (ru "Перемешать": 97 px at 18 px, 93 px of room) steps down to SG_PILL_PX_SMALL and is centred from its new width (86 px)
+    # a label too wide beside its glyph (ru "Перемешать": a 115 px label at 18 px, 109 px of room) steps down to SG_PILL_PX_SMALL and is centred from its new width (86 px)
     m = songs_machine(TITLES)
     shuffle = m.widgets['btn_shuffle']
-    m.measure = lambda t: 86 if any(w == shuffle and n == 'normal:font_size' and v == O['SG_PILL_PX_SMALL'] for w, n, v in m.styled) else 97
+    m.measure = lambda t: 86 if any(w == shuffle and n == 'normal:font_size' and v == O['SG_PILL_PX_SMALL'] for w, n, v in m.styled) else 115
     open_page(m)
     sty3 = [(n, v) for w, n, v in m.styled if w == shuffle]
     expect(all((f'{s}:font_size', O['SG_PILL_PX_SMALL']) in sty3 for s in ('normal', 'pressed', 'over', 'focused', 'disable'))
-           and ('normal:margin_left', max(0, (129 - (16 + 8 + 86)) // 2 - 12)) in sty3,   # (clamped at 0: the glyph's square starts at the pill's edge)
-           f'a 97 px label steps down to {O["SG_PILL_PX_SMALL"]} px in every state and is centred from its 86 px ({[x for x in sty3 if x[0] == "normal:margin_left"]})')
+           and ('normal:margin_left', max(0, (145 - (16 + 8 + 86)) // 2 - 12)) in sty3,   # (clamped at 0: the glyph's square starts at the pill's edge)
+           f'a 115 px label steps down to {O["SG_PILL_PX_SMALL"]} px in every state and is centred from its 86 px ({[x for x in sty3 if x[0] == "normal:margin_left"]})')
 
 def rail_tests(ctx):
     """8. The rail: letters, grab, jump, bubble, disc, the compact index, the dragged finger."""
@@ -1094,7 +1094,7 @@ def collapse_and_select_tests(ctx):
         over = [(loc, StbText(font, px).layout(built[loc].get(key, key))[1]) for loc in pod_i18n.LOCALES if StbText(font, px).layout(built[loc].get(key, key))[1] > room]
         expect(not over, f'the sort card label {key} fits its {room} px row in all 13 languages ({over[:3]})')
     small = O['SG_PILL_PX_SMALL']
-    for key, room, px in [(k, O['SG_PILL_W'] - 16 - 8 - 12, 18) for k in ('Play', 'Shuffle')]:
+    for key, room, px in [(k, O['AL_PLAY_W'] - 16 - 8 - 12, 18) for k in ('Play', 'Shuffle')]:
         stepped = [loc for loc in pod_i18n.LOCALES if StbText(font, px).layout(built[loc].get(key, key))[1] > room]   # sg_centre_pill steps these down to SG_PILL_PX_SMALL
         over = [(loc, StbText(font, small).layout(built[loc].get(key, key))[1]) for loc in stepped if StbText(font, small).layout(built[loc].get(key, key))[1] > room]
         expect(not over and not stepped,
@@ -1667,9 +1667,9 @@ def lists_tests(ctx):
     # the other lists have no header
     m = list_machine(titles, O['CLASS_FAV']); m.call(PSYMS['songs_open_list'], a0=O['HOME_FAV'], count=900000000)
     moves = [c for c in m.calls if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])]
-    expect(('widget_set_visible', m.widgets['sg_hname'], 1) not in m.calls and vis(m, 'sg_title') == (1, 1) and [c[2] for c in moves] == [O['AL_PLAY_X'], O['AL_SHUFFLE_X']]
-           and ('widget_resize', m.widgets['btn_play'], O['AL_PLAY_W'], O['SG_PILL_H']) in m.calls,
-           f'Favorites (and every list but a playlist) keep the large title; with no rail the pills run the full width, as the artist page\'s ({moves})')
+    expect(('widget_set_visible', m.widgets['sg_hname'], 1) not in m.calls and vis(m, 'sg_title') == (1, 1) and moves == []
+           and not [c for c in m.calls if c[0] == 'widget_resize' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])],
+           f'Favorites (and every list but a playlist) keep the large title; the pills are the asset\'s full-width ones from the first frame, nothing moves them ({moves})')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
 
     # A genre's songs (class 0xff09, from the Genres page's tap): the genre's name and the Unknown byte in the browsing record for every read and play, its name the

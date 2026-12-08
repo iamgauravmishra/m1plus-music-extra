@@ -693,11 +693,6 @@ int nd_folders_open(void) {
     }
     grid_shape(&nf.g, NF_COVER, LIST_R,
                1); /* the covers: LIST_R corners cut in the alpha, as the local Folders page's */
-    widget_move(nf.btn_play, AL_PLAY_X,
-                widget_get_prop_int(nf.btn_play, "y", SG_PILL_Y)); /* the full width, as every list's pills */
-    widget_resize(nf.btn_play, AL_PLAY_W, SG_PILL_H);
-    widget_move(nf.btn_shuffle, AL_SHUFFLE_X, widget_get_prop_int(nf.btn_shuffle, "y", SG_PILL_Y));
-    widget_resize(nf.btn_shuffle, AL_SHUFFLE_W, SG_PILL_H);
     m1_centre_pill(nf.btn_play, AL_PLAY_W);
     m1_centre_pill(nf.btn_shuffle, AL_SHUFFLE_W);
     rowmenu_bind(&nf.rm, nf.win); /* optional: no widgets, no "..." */

@@ -183,8 +183,8 @@ def layout_tests(ctx):
     m = LK(); m.open()
     geo = m.geometry()
     expect(geo == ML.MINI_RECT, f'the widgets take the model\'s rectangles ({geo})')
-    expect(ML.MINI_RECT['view_bottomview'] == (8, 386, 304, 56) and ML.MINI_RECT['view_img_icon'] == (14, 10, 36, 36) and ML.MINI_RECT['view_scrlabel_title'] == (60, 7, 130, 22)
-           and ML.MINI_RECT['view_scrlabel_artist'] == (60, 29, 130, 20) and ML.MINI_RECT['btn_play'] == (194, 0, 48, 56) and ML.MINI_RECT['btn_next'] == (245, 0, 48, 56), 'the numbers are the Home bar\'s, the card at (8, 386)')
+    expect(ML.MINI_RECT['view_bottomview'] == (8, 370, 304, 56) and ML.MINI_RECT['view_img_icon'] == (14, 10, 36, 36) and ML.MINI_RECT['view_scrlabel_title'] == (60, 7, 130, 22)
+           and ML.MINI_RECT['view_scrlabel_artist'] == (60, 29, 130, 20) and ML.MINI_RECT['btn_play'] == (194, 0, 48, 56) and ML.MINI_RECT['btn_next'] == (245, 0, 48, 56), 'the numbers are the Home bar\'s, the card at (8, 370)')
     cx, cy, cw, ch = ML.MINI_RECT['view_bottomview']
     expect(cx >= 0 and cy >= 0 and cx + cw <= 320 and cy + ch <= 480, 'the card is inside the 320 x 480 page')
     for n in NAMES[1:]:
@@ -208,7 +208,7 @@ def layout_tests(ctx):
     # -- 5. the Python model matches the asset's widgets (the mini tree passes the touch checks the large one does)
     tree = awtk_ui.parse(open(UI, 'rb').read())
     cover = ML.apply_mini(tree)
-    expect(cover == (22, 396, 36, 36), f'the model\'s cover rectangle in the window ({cover})')
+    expect(cover == (22, 380, 36, 36), f'the model\'s cover rectangle in the window ({cover})')
 
     # -- 6. touch: the real hit testing on the page tree with the geometry left by the payload
     root = page_tree(m)
@@ -287,7 +287,7 @@ FIRST, TICK = PSYMS['lk_first'], PSYMS['lk_tick']
 
 
 def blur_world(m, clip='all', seed=1, begin=None):
-    """A canvas translated to the card (the lock page's: the card at (8, 386) of the 320 x 480 window) in front of an lcd whose drawing buffer is noise: (event, buffer, original bytes)."""
+    """A canvas translated to the card (the lock page's: the card at (8, 370) of the 320 x 480 window) in front of an lcd whose drawing buffer is noise: (event, buffer, original bytes)."""
     import random
     rnd = random.Random(seed)
     raw = bytes(rnd.randrange(256) for _ in range(2 * FBW * FBH))

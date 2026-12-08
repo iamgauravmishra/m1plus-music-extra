@@ -538,6 +538,7 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_npcentre',
     'm1plus_vulightstyle',
     'm1plus_savedviews',
+    'm1plus_cfset',   # Settings > Library > Cover Flow (its four rows, from the Library page)
 ]
 _PAGE_NUMBER = {k: i for i, k in enumerate(PAGE_ORDER)}
 assert len(_PAGE_NUMBER) == len(PAGE_ORDER), 'PAGE_ORDER lists a page key twice: ' + ', '.join(sorted({k for k in PAGE_ORDER if PAGE_ORDER.count(k) > 1}))
@@ -659,6 +660,7 @@ PSXFADE_PAGE_INDEX = page_index('m1plus_psxfade')   # the Crossfade page (last i
 PLCOVER_PAGE_INDEX = page_index('m1plus_plcover')   # a playlist's Cover page (patch/plcpage.c; last in PAGE_ORDER: no other page's number moved)
 LYRSIZE_PAGE_INDEX = page_index('m1plus_lyrsize')   # the Lyrics Text Size picker
 CFSTART_PAGE_INDEX = page_index('m1plus_cfstart')   # the Cover Flow Start At picker
+CFSET_PAGE_INDEX = page_index('m1plus_cfset')   # Library > Cover Flow
 NPPOS_PAGE_INDEX = page_index('m1plus_npcentre')   # the Center Info picker (last in PAGE_ORDER: no other page's number moved)
 PCSET_PAGE_INDEX = page_index('m1plus_podcastsettings')   # Settings > Library > Podcasts
 PCDIR_PAGE_INDEX = page_index('m1plus_podcastdirectory')   # Settings > Library > Podcasts > Podcast Directory picker
@@ -843,6 +845,7 @@ INFO_CRSTATUS = INFO_DUR + 7   # patch/m1plus.c: the Card Script page's Status r
 INFO_LUSONGS, INFO_LUWHEN = INFO_DUR + 5, INFO_DUR + 6   # patch/m1plus.c: the Update Library page's Songs and Last Updated rows (patch/libupdate.c lu_songs_text, lu_when_text)
 CACHE_PAGE_INDEX = page_index('m1plus_cache')
 CACHE_PAGE = Page('m1plus_cache', 'm1plus_cache_page', 'Cache', layout=[
+    Row('Status', ACT_INFO, INFO_CC_STATUS),   # first: what the cover build is doing
     Hdr('Covers'),
     Row('Albums', ACT_INFO, INFO_CC_ALBUMS),
     Row('Covers', ACT_INFO, INFO_CC_COVERS),
@@ -850,15 +853,16 @@ CACHE_PAGE = Page('m1plus_cache', 'm1plus_cache_page', 'Cache', layout=[
     Row('Missing', ACT_CCLIST, INFO_CC_MISSING),
     Row('Old files', ACT_INFO, INFO_CC_OLD),
     Row('Size', ACT_INFO, INFO_CC_SIZE),
-    GAP,
-    Row('Status', ACT_INFO, INFO_CC_STATUS),
-    GAP,
-    Row('Clear Cover Cache', ACT_CLEARCACHE),
     Hdr('Artist Photos'),
     Row('Photos', ACT_INFO, INFO_APHOTOS),
     Row('None', ACT_INFO, INFO_ANONE),
     Hdr('Track Durations'),
     Row('Measured Tracks', ACT_INFO, INFO_DUR),
+    Hdr('Rebuild'),   # the actions together at the end: rebuild (from the Library page), then clear
+    Row('Rebuild Covers', ACT_REBUILD),
+    Row('Rebuild Artist Photos', ACT_AREBUILD),
+    GAP,
+    Row('Clear Cover Cache', ACT_CLEARCACHE),
     Row('Clear Track Durations', ACT_CLEARDUR),
 ])
 
@@ -913,10 +917,10 @@ HOMESET_PAGE = Page('m1plus_homeset', 'm1plus_homeset_page', 'Home Screen', layo
     Row('Recent Albums', ACT_SHELF),
     Row('Daily Mix', ACT_DAILY),
     Note('Shown on Home below the menu'),
+    Hdr('Menu'),
     Row('Main Menu', ACT_PAGE, MENUCFG_PAGE_INDEX),
-    Note('Show, hide and reorder the menu'),
     Row('Extras', ACT_PAGE, EXTRASCFG_PAGE_INDEX),
-    Note('Items the menu does not show'),
+    Note('Show, hide and reorder the menu'),
     Row('Regenerate Daily Mix', ACT_REGEN),
     Note('A new mix the next time Home opens'),
 ])
@@ -1017,9 +1021,7 @@ EXTRASCFG_PAGE = Page('m1plus_extrascfg', 'm1plus_extrascfg_page', 'Extras', kin
 # cover again), then the List Navigation card (Index Rail and Section Headers, the A-Z lists of patch/azlist.c), Cover Flow's Landscape switch (the album order is the Albums "..." card's),
 # and the last card of two rows: Podcasts (opens the Podcasts page) and Scrobbling (On or Off), which opens the Scrobbling page.
 LIBRARY_PAGE = Page('m1plus_library', 'm1plus_library_page', 'Library', layout=[
-    Row('Update Library', ACT_PAGE, LIBUPDATE_PAGE_INDEX),
-    Row('Rebuild Covers', ACT_REBUILD),
-    Row('Rebuild Artist Photos', ACT_AREBUILD),
+    Row('Update Library', ACT_PAGE, LIBUPDATE_PAGE_INDEX),   # (Rebuild Covers and Rebuild Artist Photos are on the Cache page)
     Hdr('Tags'),   # one card for both splits
     Row('Split Artists', ACT_ASPAGE, ASPLIT_PAGE_INDEX),   # On or Off; opens the Split Artists page
     Row('Split Genres', ACT_GSPAGE, GSPLIT_PAGE_INDEX),   # On or Off; opens the Split Genres page
@@ -1029,16 +1031,21 @@ LIBRARY_PAGE = Page('m1plus_library', 'm1plus_library_page', 'Library', layout=[
     Note('Songs, Artists, Albums and Radio lists'),
     Hdr('Folders'),
     Row('Folder Album Cover', ACT_FOLDERCOVER),
-    Hdr('Cover Flow'),
+    GAP,
+    Row('Cover Flow', ACT_PAGE, CFSET_PAGE_INDEX),   # its four rows on a page of their own
+    GAP,
+    Row('Listening Stats', ACT_LISTENS),
+    Note('Keeps the songs you play on the card, for listening stats', lines=2),
+    Row('Podcasts', ACT_PAGE, PCSET_PAGE_INDEX),   # the last card (after a note): a plain page link (ACT_PAGE), no value
+    Row('Scrobbling', ACT_SCROBPAGE, SCROBBLING_PAGE_INDEX),   # On or Off; opens the Scrobbling page
+])
+# Settings > Library > Cover Flow: the Cover Flow rows, which were a card of the Library page.
+CFSET_PAGE = Page('m1plus_cfset', 'm1plus_cfset_page', 'Cover Flow', layout=[
     Row('Landscape', ACT_LANDSCAPE),
     Row('Start At', ACT_CFSTART, CFSTART_PAGE_INDEX),
     Row('Slider', ACT_CFBAR),
     Row('Volume Buttons', ACT_VOLKEYS),
     Note('In Cover Flow, the volume buttons move between albums.', lines=2),
-    Row('Listening Stats', ACT_LISTENS),
-    Note('Keeps the songs you play on the card, for listening stats', lines=2),
-    Row('Podcasts', ACT_PAGE, PCSET_PAGE_INDEX),   # the last card (after a note): a plain page link (ACT_PAGE), no value
-    Row('Scrobbling', ACT_SCROBPAGE, SCROBBLING_PAGE_INDEX),   # On or Off; opens the Scrobbling page
 ])
 # The album page (patch/albumpage.c, docs/modules/album-page.md): an album's tracks under the glass controls; opened by cc_open_album, never from a menu row.
 ALBUM_PAGE = Page('m1plus_album', 'm1plus_album_page', 'Album', kind='album')
@@ -1286,28 +1293,22 @@ TAPWAKE_VALUES = ('Off', 'Single', 'Double')            # the value row's text: 
 TAPWAKE_NOTE = 'Double Tap works while the screen is off, not in standby.'
 SHUTDOWN_VALUES = ('Off', '1min', '3min', '5min', '10min', '20min', '30min', '60min')   # stock's savepowermode 0 .. 7: 1 .. 4 are stock's durations and plain texts (the same in every language), 5 .. 7 are tools/savepower.py's, written the same way
 KEYSPOWER_PAGE = Page('m1plus_keyspower', 'm1plus_keyspower_page', 'Buttons & Power', layout=[
-    Row('Button Lock', ACT_KEYLOCK, KEYLOCK_PAGE_INDEX),
-    Note('Only effective when the screen is off'),
-    Row('Tap to Wake', ACT_TAPWAKE, TAPWAKE_PAGE_INDEX),
-    GAP,
+    Hdr('Buttons'),
+    Row('Button Lock', ACT_KEYLOCK, KEYLOCK_PAGE_INDEX),   # (its picker says it works with the screen off)
     Row('Swap Prev / Next', ACT_SWAPKEYS),
-    Note('Next moves to the upper button'),
-    GAP,
     Row('Hold to Seek', ACT_SEEKKEYS),
-    Note('Hold prev/next to seek anywhere, including screen off', lines=2),
-    GAP,
+    Row('Pocket Favorite', ACT_POCKET_FAV),
+    Note('Hold Play to favorite a song with the screen off.', lines=2),
+    Hdr('Screen'),
+    Row('Tap to Wake', ACT_TAPWAKE, TAPWAKE_PAGE_INDEX),
     Row('Tap for Volume', ACT_VOLTAP),
     Note('Tapping the top of the screen opens the Volume page', lines=2),
-    GAP,
+    Hdr('Power'),
     Row('Auto-Standby', ACT_STANDBY),
     Row('Auto-Shutdown', ACT_SHUTDOWN, SHUTDOWN_PAGE_INDEX),
     Note('Only one of Auto-Standby and Auto-Shutdown is on at a time', lines=2),
-    GAP,
     Row('Car Mode', ACT_CARMODE),
     Note('Resumes the last track at start. Auto-Standby, Auto-Shutdown and USB connections are ignored.', lines=3),
-    GAP,
-    Row('Pocket Favorite', ACT_POCKET_FAV),
-    Note('Hold Play to favorite a song with the screen off.', lines=2),
 ])
 KEYLOCK_PAGE = Page('m1plus_keylock', 'm1plus_keylock_page', 'Button Lock', layout=[
     Row('Off', ACT_KEYLOCKSET, 0), Row('Lock Volume Only', ACT_KEYLOCKSET, 1), Row('Lock Buttons Only', ACT_KEYLOCKSET, 2), Row('Lock Volume & Buttons', ACT_KEYLOCKSET, 3),

@@ -1076,7 +1076,7 @@ def refresh_and_fallback_tests(ctx):
     # Regenerate Daily Mix (patch/m1plus.c regen_show): hidden (card, note and row) and insensitive while no mix can be made; the Daily Mix switch updates it in place
     regen_i = next(i for i, r in enumerate(homeset.rows) if r.action == pod_pages.ACT_REGEN)
     daily_i = next(i for i, r in enumerate(homeset.rows) if r.action == pod_pages.ACT_DAILY)
-    regen_state = lambda sm: tuple(sm.props.get((sm.widgets[n], k)) for n, k in ((f'pod_row{regen_i}', 'visible'), (f'pod_row{regen_i}', 'sensitive'), ('pod_note3', 'visible'), ('pod_note3', 'sensitive')))
+    regen_state = lambda sm: tuple(sm.props.get((sm.widgets[n], k)) for n, k in ((f'pod_row{regen_i}', 'visible'), (f'pod_row{regen_i}', 'sensitive'), ('pod_note2', 'visible'), ('pod_note2', 'sensitive')))
     sm = settings_machine()
     sm.click(f'pod_row{regen_i}')
     expect(toasts(sm) == ['New mix when Home opens'], 'a tap on Regenerate Daily Mix (accepted) shows the toast')

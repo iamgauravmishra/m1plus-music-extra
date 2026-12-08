@@ -30,7 +30,7 @@ timer leaves Home as it was.
 - **The x** (`hc_on_stop`) sets `hc_off` and runs `hc_end`: timers go, a half-scanned copy is freed,
   durations done so far are saved, a set Home owns is stopped (never joined here), the pill hides.
   While `hc_off` is set Home starts nothing, also for a Home window opened later (a static: a reboot
-  clears it). Settings > Library > Rebuild Covers clears it (`homecover_rebuild_asked`). **The x
+  clears it). Settings > Developer > Cache > Rebuild Covers clears it (`homecover_rebuild_asked`). **The x
   writes nothing**, so after a reboot the pill comes back. A build another page owns is never touched
   by the x.
 
@@ -152,7 +152,7 @@ n/m` while the worker measures the songs the durations table lacks ([album-page]
 
 ## Rebuild Covers
 
-Settings > Library > Rebuild Covers (`ACT_REBUILD`, `rebuild_ask`) asks in the
+Settings > Developer > Cache > Rebuild Covers (`ACT_REBUILD`, `rebuild_ask`) asks in the
 [confirm dialog](ui-rules.md#confirm-dialog); Yes writes the request file
 `/mnt/data/m1plus/covers-rebuild` (`REBUILD_FILE`, `home_write_atomic`, survives a reboot), clears
 the stop flag and toasts "Covers will rebuild on Home" (a failed write: "Storage unavailable"). When
@@ -201,16 +201,19 @@ Covers'. Discovery rules and the cache: [artists](artists.md#artist-photos).
 ## Cache page
 
 Settings > Developer > Tools > **Cache** opens `m1plus_cache`, a read-only cards page of the About
-kind (`ACT_INFO` rows: label and grey right-aligned value, no chevron). Three sections:
+kind (`ACT_INFO` rows: label and grey right-aligned value, no chevron). **Status** first (Idle, Preparing or
+Rebuilding n/m (Home's set), Building (another page's), Rebuild requested, Clearing), then three sections
+and the actions:
 
 - **Covers.** Card 1: **Albums**, **Covers** (`r<key>-168.jpg` with size > 0), **No art** (empty
   markers), **Missing** (a track path and no file, by the `CC_MISSING` rule), **Old files** (anything
-  not `r<8 hex>-168.jpg`), **Size**. Card 2: **Status**: Idle, Preparing or Rebuilding n/m (Home's
-  set), Building (another page's), Rebuild requested, Clearing. Card 3: **Clear Cover Cache**.
+  not `r<8 hex>-168.jpg`), **Size**.
 - **Artist Photos:** **Photos** (`a<key>-44.jpg` with a picture) and **None** (empty ones), counted
   after the covers folder ([artists](artists.md)).
 - **Track Durations:** **Measured Tracks** (`INFO_DUR`: `<count> · <size>` from the table header and the
-  file's size, read once as the page opens and after a clear; no card, no file or a bad header: `0`) and **Clear Track Durations** (`ACT_CLEARDUR`
+  file's size, read once as the page opens and after a clear; no card, no file or a bad header: `0`).
+- **Rebuild:** **Rebuild Covers** and **Rebuild Artist Photos** ([settings](settings.md#rebuild-rows)), then a card of
+  **Clear Cover Cache** and **Clear Track Durations** (`ACT_CLEARDUR`
   44, glyph `trash`): "Delete all measured track durations? They will be measured again on Home." in
   the confirm dialog; Yes calls `dur_clear` (deletes the file and its `.tmp`, empties a held table,
   counts the clear so Home reads the library again) and toasts "Track durations cleared". Durations

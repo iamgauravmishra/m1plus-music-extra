@@ -54,6 +54,11 @@ int m1_sliding(void); /* a window is sliding (the window manager's animator is s
 void m1_card_in(void *card);
 /* ... and one that goes fades out (about 100 ms, insensitive at once), then is hidden as m1_show(card, 0) hides it. */
 void m1_card_out(void *card);
+/* A small piece of chrome (the navbar's small title, its shade, the A-Z bubble) shown (on) or hidden by a fade of its opacity (in M1_SOFT_IN_MS, out M1_SOFT_OUT_MS); a call that
+ * changes nothing is free, a reversal starts from where the fade is. Its state is the widget's own (props m1_sf_*), so it goes with the widget; no timer: at once. */
+void m1_soft(void *w, int on);
+/* A shown widget whose picture just changed fades in again from clear (M1_SOFT_IN_MS), as m1_soft shows one; a hidden one is left. */
+void m1_soft_renew(void *w);
 void m1_open_now_playing(void); /* Radio Now Playing while a station plays, else the stock player */
 int m1_on_player(void *ctx, void *e); /* click handler: the stock "back to the player" button */
 int m1_scan_dir(

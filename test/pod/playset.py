@@ -269,8 +269,8 @@ def settings_tests(ctx):
     expect([r.label for p in (PS, VS, OP) for r in p.rows if r.action == P.ACT_STOCK] == ['USB Mode'] and OP.rows[[r.label for r in OP.rows].index('USB Mode') + 1].label == 'USB Volume' and not any(r.action == P.ACT_HOME for p in [PS, VS, OP] + list(pickers) for r in p.rows), 'only USB Mode (on the Output page, directly above USB Volume) opens a stock page')
     li = [x.text if isinstance(x, P.Hdr) else x.label if isinstance(x, P.Row) else None for x in LIB.layout]
     fi = li.index('Folder Album Cover')
-    expect(li[fi - 1] == 'Folders' and li[fi + 1] == 'Cover Flow' and next(r for r in LIB.rows if r.label == 'Folder Album Cover').action == P.ACT_FOLDERCOVER == 124
-           and P.row_kind(next(r for r in LIB.rows if r.label == 'Folder Album Cover')) == 'switch', 'Settings > Library: the Folder Album Cover switch under a Folders header, before Cover Flow')
+    expect(li[fi - 1] == 'Folders' and li[fi + 1] is None and li[fi + 2] == 'Cover Flow' and next(r for r in LIB.rows if r.label == 'Folder Album Cover').action == P.ACT_FOLDERCOVER == 124
+           and P.row_kind(next(r for r in LIB.rows if r.label == 'Folder Album Cover')) == 'switch', 'Settings > Library: the Folder Album Cover switch under a Folders header, before the Cover Flow link (a card of its own)')
     import pod_i18n
     import mod_icons
     keys = ['Playback Settings', 'Play Mode', 'List Play', 'Repeat Track', 'Repeat All', 'Gapless', 'Resume', 'Track', 'Location', 'Folder Skip', 'Low', 'High', 'ReplayGain', 'Digital Filter', 'DSD Output Mode',

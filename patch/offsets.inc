@@ -403,6 +403,10 @@
 #define M1_FADE_IN_MS 160   /* a card fades in from 0, eased out, as it rises M1_RISE_PX into place */
 #define M1_FADE_OUT_MS 100  /* ... and fades out when it goes */
 #define M1_RISE_PX 8
+#define M1_SOFT_IN_MS 150  /* patch/common.c m1_soft: a piece of chrome fades in (eased out) ... */
+#define M1_SOFT_OUT_MS 180 /* ... and out */
+#define MB_XFADE_MS 220 /* patch/minibar.c: the mini players' (Home, lock screen) new cover fades in over the old one, the title and artist fade in, this long (eased out) */
+#define SEL_TICK_MS 160 /* patch/selmode.c: a row just marked has its tick fade in over the ring this long (eased out) */
 #define M1_FADE_SLOTS 6     /* cards fading at once (a page's card over a sheet, a sheet's page switch) */
 #define M1_FADE_STALE_MS 1000 /* a slot this old is over (its card went with its window mid-fade) */
 /* A grid cover fades in over its placeholder from its arrival (patch/grid.c grid_arrived, grid_cover_alpha): GRID_FADE_MS long, the grid's window repainted every GRID_FADE_TICK ms meanwhile.
@@ -834,9 +838,9 @@
 #define MB_BTN_W 48
 /* The lock screen's mini player layout (patch/lockscreen.c, tools/mod_lockscreen.py MINI, docs/modules/lockscreen.md): the stock card re-laid as the Home bar's numbers
  * above (MB_W x MB_H card with the mb_glass image, the MB_ART cover at MB_ART_X / MB_ART_Y, title and artist at MB_TEXT_X, play and next at MB_PLAY_X / MB_NEXT_X), at
- * LK_MINI_X / LK_MINI_Y in the 320 x 480 window (10 px over the swipe hint); title and artist LK_TITLE_PX / LK_ARTIST_PX px, the artist colour LK_ARTIST_RGB. */
+ * LK_MINI_X / LK_MINI_Y in the 320 x 480 window (26 px over the swipe hint); title and artist LK_TITLE_PX / LK_ARTIST_PX px, the artist colour LK_ARTIST_RGB. */
 #define LK_MINI_X 8
-#define LK_MINI_Y 386
+#define LK_MINI_Y 370
 #define LK_TITLE_PX 17
 #define LK_ARTIST_PX 16
 #define LK_ARTIST_RGB "#D0D0D0"
@@ -1975,6 +1979,8 @@
 #define ACC_QPILL 0x2c2c2e /* the Queue's off buttons' rest colour (QP_PILL_OFF) */
 #define ACC_SHUF 0x2a2a2a /* the album page's Shuffle disc at rest (ah_shuffle); pressed ah_shuffle_down is ACC_SHUF_DOWN_R grey with the white glyph */
 #define ACC_SHUF_DOWN_R 68
+#define ACC_NAV_R 150 /* the navbar's glass buttons (ah_nav_*, pod_nav_*): the brightest glass (a pressed disc's rim, 144) is under it; a pixel lighter is glyph and blends toward the accent */
+#define ACC_NAV_GLASS_R 40 /* the glass at rest under a glyph: the lightness scale's low end of the glyph's coverage */
 #define STYLE_COLOR_GRADIENT_RET 0x65e250
 #define BITMAP_PREMULTI 16 /* AWTK's BITMAP_FLAG_PREMULTI_ALPHA in bitmap_t's u16 flags @0xc */
 

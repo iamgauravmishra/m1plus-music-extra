@@ -261,7 +261,7 @@ static inline int grid_scroll_bind(void *sv, int (*h)(void *, void *), void *tit
 }
 /* The fade strip under the navbar: shown (on) or hidden, never touched. */
 static inline void grid_fade(void *fade, int on) {
-    widget_set_visible(fade, on, 0);
+    m1_soft(fade, on);
     widget_set_sensitive(fade, 0);
 }
 /* The icon of a navbar button: normal and over the same, pressed its own. */

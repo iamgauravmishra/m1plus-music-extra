@@ -281,6 +281,7 @@ int ls_spin_tick(const void *arg) {
         }
         snprintf(name, sizeof name, "wf_spin%d", ++p->n & 7);
         image_base_set_image(p->img, name);
+        if (p->n == 1) widget_set_opacity(p->img, 255); /* (a wait shorter than one frame never showed it) */
         widget_invalidate_force(p->img, (void *)0);
         live = 1;
     }
@@ -302,6 +303,10 @@ int ls_spin(void *img, int on) {
     }
     was = ls_sp[k].on;
     ls_sp[k].on = on;
+    if (on && !was) /* a new wait: clear until the first turn (LS_SPIN_MS), so a quick load never flashes it */
+        ls_sp[k].n = 0, widget_set_opacity(img, 0);
+    else if (!on)
+        widget_set_opacity(img, 255);
     if (on && !ls_sp_timer) ls_sp_timer = timer_add(ls_spin_tick, (void *)0, LS_SPIN_MS);
     if (!on && !ls_sp_timer) ls_sp[k].img = (void *)0;
     return was;

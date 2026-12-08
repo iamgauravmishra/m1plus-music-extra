@@ -12,6 +12,12 @@ typedef struct {
     unsigned char corner[MB_ART_RMAX * MB_ART_RMAX]; /* the top left corner's coverage outside the arc, 0..255 */
     unsigned fkey; /* the hash of the /tmp cover file the picture was made from, 0 when it was not */
     int settle; /* ticks left that read the /tmp file again */
+    /* The cross-fade (MB_XFADE_MS, the Home bar's and the lock screen's mini player): with view set (the card, repainted whole by a timer of its own while it runs) and xf on (the
+     * card showed a picture: the owner says so), a new picture fades in over the one before (old, a copy), and the widgets given to mb_art_fade_in (the labels, the play button) fade in. */
+    void *view, *old;
+    int xf;
+    unsigned x0, l0; /* when the cover / the widgets began fading (| 1), 0 none */
+    void *fw[3]; /* the widgets fading in */
 } mb_art_t;
 
 unsigned mb_track_key(void *t); /* a hash of the track's path, title, file name and cue start, never 0 */
@@ -27,6 +33,9 @@ void mb_art_paint_at(mb_art_t *a, void *canvas, int x, int y); /* the same at x,
 void mb_art_size(mb_art_t *a, int size,
                  int r); /* a picture of another side and radius (r <= MB_ART_RMAX), before the first mb_art_cover */
 void mb_art_free(mb_art_t *a);
+void mb_art_fade_in(
+    mb_art_t *a, void *w0,
+    void *w1); /* these widgets (NULL: none) fade in from clear with the card's repaints (needs view; the screen lit) */
 
 /* The backdrop blur of the pill under a canvas translated to the card (tools/pod_blur.py is the model). */
 typedef struct {

@@ -22,7 +22,9 @@ keeps only its list, its nav buttons and its Add / Delete. Every page:
 - the buttons are insensitive and dim while nothing is marked (the `_off` images). The dim look is the
   `disable` style, which AWTK picks from `enable`, not `sensitive`: `m1_sel_head` sets both;
 - a marked row has a faint fill: white at alpha `0x12` (`LIST_SEL_FILL`; `#121212` on black), the
-  window's full width under mark, cover and text, not over the hairline.
+  window's full width under mark, cover and text, not over the hairline;
+- a row just marked has its tick fade in over the ring (`SEL_TICK_MS` 160, eased out), the window
+  repainted by a timer of its own (`m1_sel_t.win`, `fade_i`, `fade_t0`, `fade_timer`); Select All has no fade.
 
 ## API
 

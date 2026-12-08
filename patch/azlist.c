@@ -393,7 +393,7 @@ static void az_bubble(az_t *az, int i) { /* the bubble shows section i's letter,
     char s[8];
     int k, small = az->years;
     if (i < 0) {
-        widget_set_visible(az->bubble, 0, 0);
+        m1_soft(az->bubble, 0);
         return;
     }
     if (small != az->bub_small) { /* four digits are set smaller than a letter to fit the bubble */
@@ -413,7 +413,7 @@ static void az_bubble(az_t *az, int i) { /* the bubble shows section i's letter,
     } else
         s[0] = (char)az->sec_letter[i], s[1] = 0;
     widget_set_text_utf8(az->bubble_letter, s);
-    widget_set_visible(az->bubble, 1, 0);
+    m1_soft(az->bubble, 1);
 }
 
 /* Section i's header at the window's top (clamped); a coasting list stops first. */

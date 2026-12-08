@@ -130,7 +130,7 @@ def asset(ctx):
     kids = [c.name for c in tree.children]
     expect(kids[-2:] == ['rm_scrim', 'rm_card'], f'the song rows\' sheet is the window\'s last children ({kids[-3:]})')
     pills = {c.name: c for c in f('view_grid').children}
-    expect((pills['btn_play'].x, pills['btn_play'].y) == (O['SG_PILL_X0'], O['SG_PILL_Y']) and (pills['btn_shuffle'].x, pills['btn_shuffle'].y) == (O['SG_PILL_X1'], O['SG_PILL_Y']), 'the pills are the Songs page\'s, inside the content view')
+    expect((pills['btn_play'].x, pills['btn_play'].y) == (O['AL_PLAY_X'], O['SG_PILL_Y']) and (pills['btn_shuffle'].x, pills['btn_shuffle'].y) == (O['AL_SHUFFLE_X'], O['SG_PILL_Y']) and pills['btn_play'].w == O['AL_PLAY_W'], 'the pills are the full-width ones, inside the content view')
 
 
 def flow(ctx):

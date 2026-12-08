@@ -76,6 +76,9 @@ Playing's `img_playcover` are both 264 and drawn 1:1 (`mod_nowplaying` asserts t
   (a file must stay under 92,161 bytes or the phone shows no cover; 264 px files are about 1.08x the
   254 ones).
 - Unchanged: `.downpic` art, DLNA/AirPlay (270), HiFi/Tidal (254).
+- **Fade:** in the Large Cover layout a new picture (stock's cover refresh, `LOCK_COVER`, from
+  `lks_refresh`) fades in from clear (`m1_soft_renew` on `view_img_icon`, `M1_SOFT_IN_MS`); so does a
+  changed play / pause glyph on the radio card. Stock swaps the local glyph itself, so that one is left.
 - Cover source types: 2 = `/tmp/coverpic.jpg`, 3 and 5 = `/tmp/externpic.jpg`, 4 = `random_cover0..7`,
   6/7 = the HiFi / Tidal album files, else `defaultcover` (a 66x66 placeholder blown up; left alone
   because other pages use it).
@@ -90,7 +93,7 @@ The init hook (hook 25) runs stock's init completely and returns its result. Onl
 window, no `/mnt/mmc/m1plus-off` and a file of `1` does it look up the six stock widgets
 (`view_bottomview`, `view_img_icon`, `view_scrlabel_title/artist`, `btn_play`, `btn_next`); when all
 exist it moves and resizes them to the Home bar's layout ([minibar](minibar.md); numbers `LK_*` and
-`MB_*` in `offsets.inc`): card at 8,386 (304x56, 10 px over the swipe hint), cover 14,10 36x36, title
+`MB_*` in `offsets.inc`): card at 8,370 (304x56, 26 px over the swipe hint), cover 14,10 36x36, title
 60,7 at 17 px white, artist 60,29 at 16 px `#D0D0D0`, play 194,0 and next 245,0 (48x56). Position is
 the only lock-specific thing; the look is the Home bar's.
 
@@ -116,6 +119,9 @@ the only lock-specific thing; the look is the Home bar's.
   cover widget hidden and the labels and next restyled. Background removes the timer, foreground arms
   the one-shot again, destroy removes it and frees the bitmap and the plane (`lk_stop`). A missing widget, a refused `widget_on` or no
   timer leaves the moved stock widgets with stock's cover and glyphs.
+- **Fades:** a new track's cover cross-fades over the last, its title and artist fade in (from
+  `lks_refresh`, as stock's track refresh writes them) and the play / pause glyph fades in when it
+  changes: minibar's `mb_art_*` cross-fade with the card as its view ([minibar](minibar.md)).
 - Nothing in stock's lock screen code moves, resizes or restyles a widget, so the layout survives
   every refresh and track change. Any failure leaves the large card.
 - **Stock 20 ms timer replacement** (`lks_*`, both Large Cover and Mini Player layouts): hook 25

@@ -273,7 +273,7 @@ first 4096 bytes, read once per build or tap.
   its snapshot entry, purity and job. So `Music/A/` holding albums by `A` and `A feat. B` stays pure
   for A. A name that only ever appears as a later artist gets no automatic photo (a shared folder
   cannot be attributed to it by the purity rule); its photo is the one picked in Find Artist Photo.
-  The pass's keys change with the setting, so use Settings > Library > Rebuild Artist Photos after
+  The pass's keys change with the setting, so use Settings > Developer > Cache > Rebuild Artist Photos after
   turning it on or off. The pass walks albums, not songs, so names only on some tracks of an album
   are not looked at.
 - **Design**: a small branch in the stock path, not a `lib_src_t`. A non-NULL source means Navidrome
@@ -400,8 +400,8 @@ opened, below). A new artist comes with a new album, which changes the library s
 pass. The **`artists` stamp line** (separate from `covers`) is written only when the set finished and
 every artist fitted (`CC_MAX_JOBS` 4000). Nothing blocks the UI thread.
 
-**Rebuild Artist Photos is separate from Rebuild Covers.** Settings > Library > Rebuild Artist Photos
-(`ACT_AREBUILD` 92, glyph `mic-vocal`, under Rebuild Covers): `arebuild_ask` asks in the stock
+**Rebuild Artist Photos is separate from Rebuild Covers.** Settings > Developer > Cache > Rebuild Artist Photos
+(`ACT_AREBUILD` 92, glyph `mic-vocal`, under Rebuild Covers on the Cache page): `arebuild_ask` asks in the stock
 confirm ("Rebuild all artist photos? This may take a few minutes."); Yes writes the request file
 `/mnt/data/m1plus/artists-rebuild` (`AREBUILD_FILE`, listed in Settings Files), clears `hc_off` and
 toasts "Artist photos will rebuild on Home"; a failed write toasts "Storage unavailable". The

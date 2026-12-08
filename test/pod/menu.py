@@ -1229,8 +1229,8 @@ def azswitch_row_tests(ctx, on_row, rows_s):
         FILE = '/mnt/data/m1plus/' + name
         r_i = next(i for i, r in enumerate(A.rows) if r.action == act)
         layout = [type(x).__name__ + (':' + x.label if isinstance(x, P.Row) else '') for x in A.layout]
-        expect(A.rows[r_i].label == label and act in P.SWITCH_ACTIONS and P.row_kind(A.rows[r_i]) == 'switch' and name in P.SETTING_FILES and layout[3:10] == ['Hdr', 'Row:Split Artists', 'Row:Split Genres', 'Hdr', 'Row:Index Rail', 'Row:Section Headers', 'Note'] and A.layout[3].text == 'Tags',
-               f'{label}: a switch row in the List Navigation card (header and note) under the Tags card (both splits in one card) of the Library page, its file {name} among the Settings Files ({layout[3:10]})')
+        expect(A.rows[r_i].label == label and act in P.SWITCH_ACTIONS and P.row_kind(A.rows[r_i]) == 'switch' and name in P.SETTING_FILES and layout[1:8] == ['Hdr', 'Row:Split Artists', 'Row:Split Genres', 'Hdr', 'Row:Index Rail', 'Row:Section Headers', 'Note'] and A.layout[1].text == 'Tags',
+               f'{label}: a switch row in the List Navigation card (header and note) under the Tags card (both splits in one card) of the Library page, its file {name} among the Settings Files ({layout[1:8]})')
 
         def open_page(saved=None):
             m = Machine()
@@ -1260,37 +1260,44 @@ def azswitch_row_tests(ctx, on_row, rows_s):
 
 
 def library_tests(ctx, on_row):
-    """Settings > Library (m1plus_library): Update Library, Rebuild Covers, the List Navigation switches, the Landscape switch, the Podcasts and Scrobbling rows; no Album Order row or picker."""
+    """Settings > Library (m1plus_library): Update Library, the List Navigation switches, a Cover Flow link to its own page (Landscape, Start At, Slider, Volume Buttons), the Podcasts and Scrobbling rows; Rebuild Covers lives on Developer > Cache; no Album Order row or picker."""
     expect, P = ctx.expect, pod_pages
-    C = P.LIBRARY_PAGE
+    C, CF = P.LIBRARY_PAGE, P.CFSET_PAGE
     rows_s = PSYMS[f'pod_rows_{P.SETTINGS_PAGE_INDEX}']
     cf_i = next(i for i, r in enumerate(P.SETTINGS_PAGE.rows) if r.action == P.ACT_PAGE and r.arg == P.LIBRARY_PAGE_INDEX)
+    cfp_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_PAGE and r.arg == P.CFSET_PAGE_INDEX)
     LAND, SORT = '/mnt/data/m1plus/coverflow-landscape', SORT_FILE
-    land_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_LANDSCAPE)
-    vk_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_VOLKEYS)
+    land_i = next(i for i, r in enumerate(CF.rows) if r.action == P.ACT_LANDSCAPE)
+    vk_i = next(i for i, r in enumerate(CF.rows) if r.action == P.ACT_VOLKEYS)
     vsw, VK = f'pod_switch{vk_i}', '/mnt/data/m1plus/coverflow-volume-keys'
     sw = f'pod_switch{land_i}'
-    expect([(r.label, r.action) for r in C.rows] == [('Update Library', P.ACT_PAGE), ('Rebuild Covers', P.ACT_REBUILD), ('Rebuild Artist Photos', P.ACT_AREBUILD), ('Split Artists', P.ACT_ASPAGE), ('Split Genres', P.ACT_GSPAGE), ('Index Rail', P.ACT_AZRAIL), ('Section Headers', P.ACT_AZHEAD), ('Folder Album Cover', P.ACT_FOLDERCOVER), ('Landscape', P.ACT_LANDSCAPE), ('Start At', P.ACT_CFSTART), ('Slider', P.ACT_CFBAR), ('Volume Buttons', P.ACT_VOLKEYS), ('Listening Stats', P.ACT_LISTENS), ('Podcasts', P.ACT_PAGE), ('Scrobbling', P.ACT_SCROBPAGE)]
-           and C.title == 'Library' and C.rows[0].arg == P.LIBUPDATE_PAGE_INDEX and P.row_kind(C.rows[0]) == 'link',
-           'the Library page: one card of Update Library (our page, a chevron), Rebuild Covers, Rebuild Artist Photos, then the List Navigation switches (Index Rail, Section Headers), Folder Album Cover (a switch) under Folders, Landscape and Volume Buttons (switches, the second with its note) under Cover Flow, the Listening Stats switch with its note, and the last card of two rows: Podcasts (a plain page link, no value) and Scrobbling (a value, On or Off)')
+    expect([(r.label, r.action) for r in C.rows] == [('Update Library', P.ACT_PAGE), ('Split Artists', P.ACT_ASPAGE), ('Split Genres', P.ACT_GSPAGE), ('Index Rail', P.ACT_AZRAIL), ('Section Headers', P.ACT_AZHEAD), ('Folder Album Cover', P.ACT_FOLDERCOVER), ('Cover Flow', P.ACT_PAGE), ('Listening Stats', P.ACT_LISTENS), ('Podcasts', P.ACT_PAGE), ('Scrobbling', P.ACT_SCROBPAGE)]
+           and C.title == 'Library' and C.rows[0].arg == P.LIBUPDATE_PAGE_INDEX and P.row_kind(C.rows[0]) == 'link' and P.row_kind(C.rows[cfp_i]) == 'link',
+           'the Library page: Update Library (our page, a chevron), the Tags card, the List Navigation switches, Folder Album Cover under Folders, Cover Flow (a page link, its own card), the Listening Stats switch with its note, and the last card: Podcasts and Scrobbling')
+    expect([(r.label, r.action) for r in CF.rows] == [('Landscape', P.ACT_LANDSCAPE), ('Start At', P.ACT_CFSTART), ('Slider', P.ACT_CFBAR), ('Volume Buttons', P.ACT_VOLKEYS)]
+           and CF.title == 'Cover Flow' and P.PAGES[P.CFSET_PAGE_INDEX] is CF and CF.wrap_notes() == 1, 'the Cover Flow page: Landscape, Start At, Slider and Volume Buttons with its wrapped note')
 
-    def open_lib(land=None, language=None, vk=None):
+    def open_lib(land=None, language=None, vk=None, cover=True):
         m = Machine()
         m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(
             ['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(max(len(P.SETTINGS_PAGE.rows), len(C.rows)))] + [sw, vsw, 'pod_note1_t'])}
         if land is not None: m.fs[LAND] = land
         if vk is not None: m.fs[VK] = vk
         if language: m.set_language(language)
-        m.call(on_row, a0=rows_s + 12 * cf_i, count=3000000)
+        if cover: m.call(on_row, a0=PSYMS[f'pod_rows_{P.LIBRARY_PAGE_INDEX}'] + 12 * cfp_i, count=3000000)
+        else: m.call(on_row, a0=rows_s + 12 * cf_i, count=3000000)
         return m
 
-    m = open_lib()
+    m = open_lib(cover=False)
     expect(('window_open', C.key) in m.calls and all(('widget_on', m.widgets[f'pod_row{i}'], O['EVT_CLICK']) in [c[:3] for c in m.calls] for i in range(len(C.rows))),
            'the Library row opens the page and binds every row')
+    m = open_lib()
+    expect(('window_open', CF.key) in m.calls and all(('widget_on', m.widgets[f'pod_row{i}'], O['EVT_CLICK']) in [c[:3] for c in m.calls] for i in range(len(CF.rows))),
+           'the Cover Flow row opens its page and binds every row')
     pc_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_PAGE and r.arg == P.PCSET_PAGE_INDEX)
     expect(C.rows[pc_i].label == 'Podcasts' and P.row_kind(C.rows[pc_i]) == 'link' and P.PAGES[P.PCSET_PAGE_INDEX] is P.PCSET_PAGE and P.PCSET_PAGE.title == 'Podcasts' and pc_i == len(C.rows) - 2 and C.rows[-1].label == 'Scrobbling',
            'the Podcasts row is a plain page link just above Scrobbling')
-    mp = open_lib(); mp.click(f'pod_row{pc_i}')
+    mp = open_lib(cover=False); mp.click(f'pod_row{pc_i}')
     expect(('window_open', P.PCSET_PAGE.key) in mp.calls, 'a tap on the Podcasts row opens the Podcasts page')
     expect([x for x in P.PCSET_PAGE.layout if isinstance(x, P.Row)] == P.PCSET_PAGE.rows and [r.action for r in P.PCSET_PAGE.rows] == [P.ACT_PCSEARCH, P.ACT_PCDIR, P.ACT_REGION], 'the Podcasts page holds Podcast Discover, Directory and Podcast Region')
     # Landscape: the switch writes the setting Cover Flow reads, atomically, the image follows
@@ -1313,12 +1320,12 @@ def library_tests(ctx, on_row):
            'a failed write changes neither the file nor the switch')
 
     # Volume Buttons: its own setting file (the Cover Flow page reads it), a switch with a note below, off by default
-    layout = [f'{type(x).__name__}:{getattr(x, "label", getattr(x, "text", ""))}' for x in C.layout]
+    layout = [f'{type(x).__name__}:{getattr(x, "label", getattr(x, "text", ""))}' for x in CF.layout]
     expect(layout[layout.index('Row:Landscape'):][:5] == ['Row:Landscape', 'Row:Start At', 'Row:Slider', 'Row:Volume Buttons', 'Note:In Cover Flow, the volume buttons move between albums.'] and P.ACT_VOLKEYS == 89
-           and P.ACT_VOLKEYS in P.SWITCH_ACTIONS and P.row_kind(C.rows[vk_i]) == 'switch', f'Volume Buttons is a switch row (89) below Landscape, Start At and Slider, with its note ({layout})')
+           and P.ACT_VOLKEYS in P.SWITCH_ACTIONS and P.row_kind(CF.rows[vk_i]) == 'switch', f'Volume Buttons is a switch row (89) below Landscape, Start At and Slider, with its note ({layout})')
     # Slider: a switch row (the scrubber of the main Cover Flow page; the file is a Settings Files row)
-    bar_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_CFBAR)
-    expect(P.ACT_CFBAR == 223 and P.ACT_CFBAR in P.SWITCH_ACTIONS and P.row_kind(C.rows[bar_i]) == 'switch' and 'coverflow-slider' in P.SETTING_FILES,
+    bar_i = next(i for i, r in enumerate(CF.rows) if r.action == P.ACT_CFBAR)
+    expect(P.ACT_CFBAR == 223 and P.ACT_CFBAR in P.SWITCH_ACTIONS and P.row_kind(CF.rows[bar_i]) == 'switch' and 'coverflow-slider' in P.SETTING_FILES,
            'Slider is a switch row (223) between Start At and Volume Buttons, its file a Settings Files row')
     # Start At: a value row in the Cover Flow card opening its three-row picker (the file is a Settings Files row)
     expect([(r.label, r.action, r.arg) for r in P.CFSTART_PAGE.rows] == [('Playing Album', P.ACT_CFSTARTSET, 0), ('Last Position', P.ACT_CFSTARTSET, 1), ('First Album', P.ACT_CFSTARTSET, 2)]
@@ -1326,14 +1333,15 @@ def library_tests(ctx, on_row):
            and layout[layout.index('Row:Landscape'):][:2] == ['Row:Landscape', 'Row:Start At'] and (P.ACT_CFSTART, P.ACT_CFSTARTSET) == (221, 222)
            and P.ACT_CFSTART in P.VALUE_ACTIONS and P.ACT_CFSTARTSET in P.CHECK_ACTIONS and P.VALUE_INIT[P.ACT_CFSTART] == 'Playing Album' and 'coverflow-start' in P.SETTING_FILES,
            'Start At: a value row (221) under Landscape opening the Playing Album / Last Position / First Album picker (222), the file a Settings Files row')
-    m = open_lib()
+    m = open_lib(cover=False)
     expect(('label_set_line_wrap', m.widgets['pod_note1_t'], 1) in m.calls and m.props.get((m.widgets['pod_note1_t'], 'word_wrap')) in (1, True),
            'the note, a plain label, has its line wrap on and breaks at spaces (word_wrap), not mid-word')
     # generic: the page table carries a bit per wrapping note (Note.lines > 1), never one for a one-line note, and open_page wraps exactly those
     notes = [x for x in C.layout if isinstance(x, P.Note)]
-    expect(C.wrap_notes() == sum(1 << n for n, x in enumerate(notes) if x.lines > 1) and C.wrap_notes() == 0b110
-           and P.PEQ_PAGE.wrap_notes() == 0b10 and P.PEQP_PAGE.wrap_notes() == 1 and P.TENPREAMP_PAGE.wrap_notes() == 1, 'every Note with lines > 1 is a wrap bit of its page: Library notes 1 and 2 (the Cover Flow and Listening Stats notes, after the List Navigation note), the Equalizer hint, the skipped-lines note, the Preamp note')
+    expect(C.wrap_notes() == sum(1 << n for n, x in enumerate(notes) if x.lines > 1) and C.wrap_notes() == 0b10
+           and P.PEQ_PAGE.wrap_notes() == 0b10 and P.PEQP_PAGE.wrap_notes() == 1 and P.TENPREAMP_PAGE.wrap_notes() == 1, 'every Note with lines > 1 is a wrap bit of its page: Library note 1 (Listening Stats, after the List Navigation note), the Equalizer hint, the skipped-lines note, the Preamp note')
     expect([c[1] for c in m.calls if c[0] == 'label_set_line_wrap'] == [m.widgets['pod_note1_t']], 'only the wrapping note is wrapped when the Library page opens')
+    m = open_lib()
     expect(('image_base_set_image', m.widgets[vsw], 'sset_off') in m.calls, 'Volume Buttons is off with nothing saved')
     for data, img in ((b'1\n', 'sset_on'), (b'1', 'sset_on'), (b'x', 'sset_off'), (b'', 'sset_off'), (b'0\n', 'sset_off')):
         m = open_lib(vk=data)
@@ -1355,17 +1363,23 @@ def library_tests(ctx, on_row):
     expect('m1plus_albumorder' not in [p.key for p in P.PAGES] and 'Album Order' not in [r.label for r in C.rows], 'no Album Order row and no picker page: the order is the Albums "..." card\'s')
 
     # Rebuild Covers: the row asks first (the stock confirm dialog, a wrapped message), and only Yes opens the rebuild
-    rb_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_REBUILD)
+    CPG = P.CACHE_PAGE
+    rb_i = next(i for i, r in enumerate(CPG.rows) if r.action == P.ACT_REBUILD)
+    dc_i = next(i for i, r in enumerate(P.DEVELOPER_PAGE.rows) if r.action == P.ACT_PAGE and r.arg == P.CACHE_PAGE_INDEX)
     KEY = 'Rebuild all covers? This may take a few minutes.'
 
     def rebuild_machine(language=None, yes=False, bad=None):
         m = cover_machine(albums=3)
         if bad: m.fs[bad] = b''; m.present.add(bad); m.listing[bad.rsplit('/', 1)[0]] = [('.', 4), ('r00000001-168.jpg', 8), (bad.rsplit('/', 1)[1], 8)]
-        for n in ['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(P.SETTINGS_PAGE.rows))] + [sw]:
+        for n in ['btn_return', 'btn_backtoplayer', 'pod_chevron'] + [f'pod_row{i}' for i in range(len(CPG.rows))] + [f'pod_value{i}' for i in range(len(CPG.rows))]:
             if n not in m.widgets: m.widget(n)
         if language: m.set_language(language)
         m.confirm_yes = yes
-        m.call(on_row, a0=rows_s + 12 * cf_i, count=3000000)
+        m.call(on_row, a0=PSYMS[f'pod_rows_{P.DEVELOPER_PAGE_INDEX}'] + 12 * dc_i, count=6000000)
+        for _ in range(60):
+            fired(m, 'cp_tick', 40000000)
+            if not [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['cp_tick']]: break
+        m.calls = []
         m.click(f'pod_row{rb_i}', count=6000000)
         return m
 
@@ -1419,15 +1433,17 @@ def library_tests(ctx, on_row):
     path = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui', C.key + '.bin')
     tree = awtk_ui.parse(open(path, 'rb').read())
     sc_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_SCROBPAGE)
-    expect({n.name for n in tree.walk() if n.name.startswith('pod_value')} == {f'pod_value{sc_i}', f'pod_value{next(i for i, r in enumerate(C.rows) if r.action == P.ACT_ASPAGE)}', f'pod_value{next(i for i, r in enumerate(C.rows) if r.action == P.ACT_GSPAGE)}', f'pod_value{next(i for i, r in enumerate(C.rows) if r.action == P.ACT_CFSTART)}'}, 'the Library page has four value labels, the Split Artists, Split Genres, Start At and Scrobbling rows (the Podcasts row is a plain link)')
+    expect({n.name for n in tree.walk() if n.name.startswith('pod_value')} == {f'pod_value{sc_i}', f'pod_value{next(i for i, r in enumerate(C.rows) if r.action == P.ACT_ASPAGE)}', f'pod_value{next(i for i, r in enumerate(C.rows) if r.action == P.ACT_GSPAGE)}'}, 'the Library page has three value labels, the Split Artists, Split Genres and Scrobbling rows (the Podcasts and Cover Flow rows are plain links)')
+    cf_tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui', P.CFSET_PAGE.key + '.bin'), 'rb').read())
+    expect({n.name for n in cf_tree.walk() if n.name.startswith('pod_value')} == {f'pod_value{next(i for i, r in enumerate(P.CFSET_PAGE.rows) if r.action == P.ACT_CFSTART)}'}, 'the Cover Flow page has one value label, Start At')
     PC = P.PCSET_PAGE
     pc_tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui', PC.key + '.bin'), 'rb').read())
     reg_i = next(i for i, r in enumerate(PC.rows) if r.action == P.ACT_REGION)
     dir_i = next(i for i, r in enumerate(PC.rows) if r.action == P.ACT_PCDIR)
     expect({n.name for n in pc_tree.walk() if n.name.startswith('pod_value')} == {f'pod_value{reg_i}', f'pod_value{dir_i}'} and pc_tree.find('pod_switch0') is not None,
            'the Podcasts page has the Podcast Discover switch and two value labels: the Directory row and the Podcast Region row')
-    expect(tree.find(f'pod_switch{land_i}') is not None and tree.find(f'pod_switch{land_i}').get('sensitive') == 'false'
-           and not [c for c in tree.find(f'pod_row{land_i}').children if c.name.startswith('pod_value')], 'the Landscape row: its switch image, no value')
+    expect(cf_tree.find(f'pod_switch{land_i}') is not None and cf_tree.find(f'pod_switch{land_i}').get('sensitive') == 'false'
+           and not [c for c in cf_tree.find(f'pod_row{land_i}').children if c.name.startswith('pod_value')], 'the Landscape row: its switch image, no value')
     node_tree = asset_tree(path)
     mm = Machine()
     for r in range(len(C.rows)):

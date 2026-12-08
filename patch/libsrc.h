@@ -127,7 +127,9 @@ enum {
 
 /* The loading spinner every source page shares (the Wi-Fi page's wf_spin0..7 frames, a 14 px image the asset builds hidden): ls_spin shows it and turns a frame every 250 ms from one shared timer
  * that ends once every spinner is hidden; ls_spin_end forgets it without touching the widget (a page's destroy). Four spinners at most turn at once (the pages stacked). */
-int ls_spin(void *img, int on); /* 1: img was turning (the wait it showed is over when on is 0) */
+int ls_spin(
+    void *img,
+    int on); /* 1: img was turning (the wait it showed is over when on is 0); a new wait keeps it clear until its first turn */
 void ls_spin_end(void *img);
 int ls_spin_tick(const void *arg); /* (the timer's callback; arg is stock's timer_info_t, not a ctx, and is not read) */
 /* A page's empty-state hint (label_status: x 10, 30 px high) and its spinner (either may be NULL), centred in the room between window y `top` and the window's bottom: top is the navbar's bottom

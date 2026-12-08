@@ -172,7 +172,7 @@ duration table when `src` is set.
 
 - `ls_cover_poll` / `ls_cover_tick` / `ls_cover_end`: one 250 ms timer polls the pending covers
   of every source page (top window, screen lit); gives up after `LS_COVER_POLLS` 1200 asks.
-- `ls_spin`: the Wi-Fi page's 14 px spinner, one timer, used for loading and "Connecting…".
+- `ls_spin`: the Wi-Fi spinner (one timer), clear until its first turn.
 - `grid_spin_*`: the grey cover spinner drawn on a tile that is still downloading.
 - `gen_rows` / `ls_gen_rows`: list changes without download steps; Songs, Albums, Artists and
   Playlists read their list again only on it. All gen timers run at `LS_GEN_MS` 500 ms.

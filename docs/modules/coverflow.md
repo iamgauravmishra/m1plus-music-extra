@@ -88,7 +88,7 @@ A transparent full-size touch layer takes pointer down, move, up and abort, and 
 
 ## Landscape
 
-**Settings > Library > Landscape** (a switch in `m1plus_library`; the file
+**Settings > Library > Cover Flow > Landscape** (a switch in `m1plus_cfset`; the file
 `/mnt/data/m1plus/coverflow-landscape`, `1` = landscape, written atomically, read when the covers
 screen is first built) turns the page, main or per artist, into a landscape presentation in the
 320x400 body under the navbar. The presentation does not change while the page is open, and no

@@ -549,7 +549,7 @@ static void switch_show(void *img, int on) {
 
 /* Settings > Home Screen > Regenerate Daily Mix: its row and its note are hidden (not visible, not sensitive: the list_view layouter skips them and the rows below close up, though
  * there are none) while no mix can be made (the Daily Mix switch off, or a library under MIX_MIN_LIB songs); the Daily Mix switch updates them in place. The row is a card of its own
- * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and fourth note (pod_note3; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
+ * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and third note (pod_note2; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
 static void *regen_row __attribute__((section(".scratch"))), *regen_note __attribute__((section(".scratch")));
 #define KB_EN_DIM \
     153 /* 60 %: a dimmed row that takes no tap (first: Settings > General > Keyboards, the only keyboard on) */
@@ -1236,7 +1236,7 @@ static int open_page(int index, int as_home) {
         if (row->action == ACT_REGION) pcreg_row = widget_lookup(win, row->name, 1), pcrows = 1;
         if (row->action == ACT_REGEN) {
             regen_row = widget_lookup(win, row->name, 1);
-            regen_note = widget_lookup(win, "pod_note3", 1);
+            regen_note = widget_lookup(win, "pod_note2", 1);
             regen_show();
         }
     }

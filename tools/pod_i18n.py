@@ -225,13 +225,9 @@ TEXT = dict([
     # Settings > Buttons & Power > Swap Prev / Next (patch/keyspower.c, docs/modules/keyspower.md); machine translations, unreviewed
     _t('Swap Prev / Next', '交换上一曲/下一曲', '交換上一首/下一首', '前/次を入れ替え', '이전/다음 바꾸기', 'Inverser Préc./Suiv.', 'Tasten tauschen',
        'Invertir Ant./Sig.', 'Inverti Prec./Succ.', 'สลับก่อนหน้า/ถัดไป', 'Zamień Poprz./Nast.', 'Поменять кнопки', 'Поміняти кнопки'),
-    _t('Next moves to the upper button', '下一曲改为上方按键', '下一首改為上方按鍵', '「次へ」が上のボタンになります', '다음 곡이 위쪽 버튼이 됩니다', 'Suivant passe au bouton du haut', 'Weiter liegt auf der oberen Taste',
-       'Siguiente pasa al botón superior', 'Successivo passa al tasto superiore', 'ปุ่มถัดไปย้ายไปเป็นปุ่มบน', 'Następny na górnym przycisku', 'Вперёд — на верхней кнопке', 'Вперед — на верхній кнопці'),
     # Settings > Buttons & Power > Hold to Seek (patch/keyspower.c, docs/modules/keyspower.md); machine translations, unreviewed
     _t('Hold to Seek', '长按快进/快退', '長按快轉/倒轉', '長押しでシーク', '길게 눌러 탐색', 'Maintenir: avancer', 'Halten: Spulen',
        'Mantener: avanzar', 'Tieni: cerca', 'กดค้างเพื่อเลื่อน', 'Przytrzym.: przewiń', 'Перемотка удерж.', 'Утрим.: перемотка'),
-    _t('Hold prev/next to seek anywhere, including screen off', '在任意界面或息屏时，长按上一曲/下一曲可快进快退', '在任意畫面或熄屏時，長按上一首/下一首可快轉倒轉', '画面消灯時を含め、どの画面でも長押しでシークできます', '화면이 꺼진 상태를 포함해 어디서나 길게 눌러 탐색합니다', 'Maintenir préc./suiv. cherche partout, même écran éteint', 'Vor/Zurück halten spult überall, auch bei dunklem Display',
-       'Mantén ant./sig. para buscar en cualquier pantalla o apagada', 'Tieni prec./succ. per cercare ovunque, anche a schermo spento', 'กดค้างก่อนหน้า/ถัดไปเพื่อเลื่อนได้ทุกหน้า รวมถึงตอนปิดจอ', 'Przytrzymaj poprz./nast., by przewijać wszędzie i przy zgaszonym', 'Удерживайте кнопки для перемотки везде, даже при погашенном экране', 'Утримуйте кнопки для перемотки скрізь, навіть із вимкненим екраном'),
     _t('Pocket Favorite', '息屏收藏', '熄屏收藏', '消灯時にお気に入り', '화면 끄고 즐겨찾기', 'Favori en poche', 'Taschenfavorit',
        'Favorito de bolsillo', 'Preferito in tasca', 'รายการโปรดในกระเป๋า', 'Ulubione w kieszeni', 'Избранное вслепую', 'Обране наосліп'),
     _t('Hold Play to favorite a song with the screen off.', '息屏时长按播放键收藏歌曲。', '熄屏時長按播放鍵收藏歌曲。', '画面消灯時に再生ボタンを長押しで曲を登録します。', '화면이 꺼지면 재생 버튼을 길게 눌러 곡을 저장합니다.', 'Écran éteint, maintenez Lecture pour ajouter le titre.', 'Bei dunklem Display die Wiedergabetaste halten.',
@@ -364,8 +360,6 @@ TEXT = dict([
        'Desactivado: inicia en Inicio Shanling', 'Disattivo: avvio da Home Shanling', 'ปิด: เริ่มที่หน้าหลัก Shanling', 'Wył.: start z ekranu Shanling', 'Выкл.: запуск с экрана Shanling', 'Вимк.: запуск з екрана Shanling'),
     _t('Show, hide and reorder the menu', '显示、隐藏和排序菜单项', '顯示、隱藏及排序選單項目', 'メニュー項目の表示・非表示・並べ替え', '메뉴 항목 표시, 숨기기, 순서 변경', 'Afficher, masquer, réordonner le menu', 'Menü ein-, ausblenden, anordnen',
        'Mostrar, ocultar y ordenar el menú', 'Mostra, nascondi e riordina il menu', 'แสดง ซ่อน และเรียงเมนู', 'Pokaż, ukryj i uporządkuj menu', 'Показать, скрыть и упорядочить меню', 'Показати, сховати й упорядкувати меню'),
-    _t('Items the menu does not show', '菜单中未显示的项目', '選單中未顯示的項目', 'メニューに表示されない項目', '메뉴에 표시되지 않는 항목', 'Éléments absents du menu', 'Einträge, die das Menü nicht zeigt',
-       'Elementos que el menú no muestra', 'Voci non mostrate nel menu', 'รายการที่เมนูไม่แสดง', 'Pozycje niewidoczne w menu', 'Пункты, которых нет в меню', 'Пункти, яких немає в меню'),
     _t('Favorites', '我的最爱', '我的最愛', 'お気に入り', '즐겨찾기', 'Favoris', 'Favoriten',
        'Favoritos', 'Preferiti', 'รายการโปรด', 'Ulubione', 'Избранное', 'Вибране'),
     _t('Recently Added', '最近添加', '最近新增', '最近追加した曲', '최근 추가됨', 'Ajoutés récemment', 'Kürzlich hinzugefügt',
@@ -536,6 +530,10 @@ TEXT = dict([
     _t('Old files', '旧文件', '舊檔案', '古いファイル', '이전 파일', 'Anciens fichiers', 'Alte Dateien', 'Archivos viejos', 'File vecchi', 'ไฟล์เก่า', 'Stare pliki', 'Старые файлы', 'Старі файли'),
     _t('Size', '大小', '大小', 'サイズ', '크기', 'Taille', 'Größe', 'Tamaño', 'Dimensione', 'ขนาด', 'Rozmiar', 'Размер', 'Розмір'),
     _t('Status', '状态', '狀態', '状態', '상태', 'État', 'Status', 'Estado', 'Stato', 'สถานะ', 'Stan', 'Статус', 'Стан'),
+    _t('Screen', '屏幕', '螢幕', '画面', '화면', 'Écran', 'Bildschirm', 'Pantalla', 'Schermo', 'หน้าจอ', 'Ekran', 'Экран', 'Екран'),   # Buttons & Power's groups
+    _t('Power', '电源', '電源', '電源', '전원', 'Alimentation', 'Energie', 'Energía', 'Alimentazione', 'พลังงาน', 'Zasilanie', 'Питание', 'Живлення'),
+    _t('Menu', '菜单', '選單', 'メニュー', '메뉴', 'Menu', 'Menü', 'Menú', 'Menu', 'เมนู', 'Menu', 'Меню', 'Меню'),   # Home Screen's group
+    _t('Rebuild', '重建', '重建', '再構築', '재구성', 'Reconstruire', 'Neu aufbauen', 'Reconstruir', 'Ricostruisci', 'สร้างใหม่', 'Odbuduj', 'Пересоздать', 'Перебудувати'),   # the Cache page's group
     _t('Idle', '空闲', '閒置', '待機中', '대기 중', 'Inactif', 'Inaktiv', 'Inactivo', 'Inattivo', 'ว่าง', 'Bezczynny', 'Простой', 'Очікує'),
     _t('Preparing', '准备中', '準備中', '準備中', '준비 중', 'Création', 'Erstellen', 'Preparando', 'Preparazione', 'กำลังเตรียม', 'Tworzenie', 'Подготовка', 'Готуємо'),
     _t('Rebuilding', '重建中', '重建中', '再構築中', '재생성 중', 'Refonte', 'Neuaufbau', 'Rehaciendo', 'Ricostruzione', 'กำลังสร้างใหม่', 'Odbudowa', 'Пересоздаём', 'Перестворення'),

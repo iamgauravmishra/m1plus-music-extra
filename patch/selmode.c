@@ -18,6 +18,7 @@ int m1_sel_init(m1_sel_t *s, void *win, void *back, void *title, void *btn_selal
     s->back = back, s->title = title, s->btn_selall = btn_selall, s->bar = bar;
     s->pill[0] = pill0, s->pill[1] = pill1;
     s->can = can, s->ctx = ctx;
+    s->win = win ? widget_get_window(win) : (void *)0;
     return m1_make_marks(win, s->mark);
 }
 
@@ -66,10 +67,26 @@ int m1_sel_is(const m1_sel_t *s, int i) {
     return s->bits && i >= 0 && (unsigned)i < s->count && (s->bits[i >> 3] >> (i & 7) & 1);
 }
 
+/* The tick fade's repaints: the window while it runs; then once more, and the timer ends. */
+static int sm_tick(const void *timer) {
+    m1_sel_t *s = *(m1_sel_t *const *)((const char *)timer + TIMER_CTX);
+    if (s->fade_t0 && time_now_ms() - s->fade_t0 >= SEL_TICK_MS) s->fade_t0 = 0;
+    if (s->win) widget_invalidate_force(s->win, (void *)0);
+    if (s->fade_t0) return RET_REPEAT;
+    s->fade_timer = 0;
+    return RET_REMOVE;
+}
+
 int m1_sel_toggle(m1_sel_t *s, int i) {
     if (!s->bits || i < 0 || (unsigned)i >= s->count || !sm_can(s, i)) return 0;
     s->bits[i >> 3] ^= (unsigned char)(1 << (i & 7));
     s->nsel += m1_sel_is(s, i) ? 1 : (unsigned)-1;
+    s->fade_t0 = 0;
+    if (m1_sel_is(s, i) && s->win) { /* marked: its tick fades in */
+        s->fade_i = i, s->fade_t0 = time_now_ms() | 1;
+        if (!s->fade_timer) s->fade_timer = widget_add_timer(s->win, sm_tick, M1_FADE_MS);
+        if (!s->fade_timer) s->fade_t0 = 0; /* (no timer: at once) */
+    }
     return 1;
 }
 
@@ -130,6 +147,16 @@ void m1_sel_enter(m1_sel_t *s, int on, int off_end) {
 
 void m1_sel_paint(const m1_sel_t *s, void *canvas, int i, int y, int rh, int w, int mark_x, int view_h) {
     if (!s->on || !s->mark[0] || !sm_can(s, i)) return;
+    unsigned dt = time_now_ms() - s->fade_t0, saved;
     if (m1_sel_is(s, i)) az_fill_h(canvas, 0, y, y + rh - 1, w, LIST_SEL_FILL, view_h);
+    if (s->fade_t0 && i == s->fade_i && m1_sel_is(s, i) &&
+        dt < SEL_TICK_MS) { /* just marked: the ring, the tick over it fading in (eased out) */
+        unsigned left = (SEL_TICK_MS - dt) * 255 / SEL_TICK_MS;
+        grid_mark_draw(canvas, s->mark[0], mark_x, y + (rh - SG_MARK) / 2, view_h);
+        saved = grid_alpha_push(canvas, 255 - left * left / 255 * left / 255);
+        grid_mark_draw(canvas, s->mark[1], mark_x, y + (rh - SG_MARK) / 2, view_h);
+        grid_reveal_end(canvas, saved);
+        return;
+    }
     grid_mark_draw(canvas, s->mark[m1_sel_is(s, i)], mark_x, y + (rh - SG_MARK) / 2, view_h);
 }

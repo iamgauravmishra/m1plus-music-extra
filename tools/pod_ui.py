@@ -1421,8 +1421,8 @@ def build_songs_page(page):
         for k, v in (('text_align_v', 'middle'), ('margin_left', '0'), ('margin_right', '0')): styled(lab, ('normal',), k, v)
     # the library's flat pills, and a playlist's header disc and pill (the album page's; hidden, patch/songs.c sg_pills shows one set)
     pills, ptext = play_header(o['PH_BTN_Y'])
-    grid.children = [title, hname, hname2, sg_pill('btn_play', o['SG_PILL_X0'], o['SG_PILL_Y'], 'Play', 'sg_play', down=SG_PILL_PRESS_RGB),
-                     sg_pill('btn_shuffle', o['SG_PILL_X1'], o['SG_PILL_Y'], 'Shuffle', 'sg_shuffle', down=SG_PILL_PRESS_RGB), *pills, foot,
+    grid.children = [title, hname, hname2, sg_pill('btn_play', o['AL_PLAY_X'], o['SG_PILL_Y'], 'Play', 'sg_play', w=o['AL_PLAY_W'], down=SG_PILL_PRESS_RGB),
+                     sg_pill('btn_shuffle', o['AL_SHUFFLE_X'], o['SG_PILL_Y'], 'Shuffle', 'sg_shuffle', w=o['AL_SHUFFLE_W'], down=SG_PILL_PRESS_RGB), *pills, foot,
                      hidden(wf_image('sg_spin', (SCREEN_W - WF_SPIN_PX) // 2, room_y(WF_SPIN_PX, NAVBAR_H + o['SG_TITLE_H']) - NAVBAR_H, WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')),
                      hidden(wf_image('sg_hpencil', 0, o['PH_NAME_Y'], 16, 16, 'sg_pencil', 'default'))]   # a source's loading spinner (the payload places, shows and turns it)
     root.children.append(ptext)
