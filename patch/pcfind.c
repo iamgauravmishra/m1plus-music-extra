@@ -147,7 +147,7 @@ static int pf_on_paint(void *ctx, void *e) {
     I(canvas, CANVAS_OY) += off;
     for (r = r0; r <= r1; ++r) {
         int y = r * PF_ROW_H - off;
-        if (pf.press == r + 1) az_fill(canvas, 0, y, y + PF_ROW_H - 1, 320, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, pf.win, pf.press, r + 1, az_fill(canvas, 0, y, y + PF_ROW_H - 1, 320, LIST_PRESS));
         if (r == pf.nrows && pf.more == 2)
             grid_spin_draw(canvas, &pf.g, PF_TEXT_X, y + (PF_ROW_H - PS_SPIN_PX) / 2, PF_LIST_H);
         if (r < pf.nrows) az_fill(canvas, PF_TEXT_X, y + PF_ROW_H - 1, y + PF_ROW_H, PF_SEP_END - PF_TEXT_X, LIST_HAIR);

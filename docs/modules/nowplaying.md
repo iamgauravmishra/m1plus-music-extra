@@ -251,6 +251,12 @@ New users miss it, so the page teaches it once: a tip, once.
 
 The page rises from the bottom when it opens (`m1_rise_in` from the init hook,
 [boot](boot.md#m1-page-slides)), from every entry: the Home bar, the Now Playing buttons, a play.
+A new album's cover fades in (`np_on_art_before`, the cover's `EVT_BEFORE_PAINT`): the key is the album
+(`cc_album_key`, an untagged track its record id), taken only while stock is not making the picture
+(`COVER_SRC` not busy), so the next track of an album does not fade and the fade starts with the new
+picture. The cover is drawn at `grid_alpha_since` over `GRID_FADE_MS` and the alpha is put back
+before the corners; a widget timer on the cover repaints it meanwhile.
+
 A tap on the grabber (`btn_return`, or `dlnabtn_return` on the DLNA view) drops the page down out
 of view: `np_on_return`, bound after stock's handler and so run before it, calls `m1_drop_hint`
 ([boot](boot.md#m1-page-slides)); stock's `on_back_onclick` then goes back as before.

@@ -155,6 +155,9 @@ integer arithmetic without blur.
 - Lines start in sequence with delays of 50, 97, 141, 182 ms and so on.
 - One 40 ms timer moves visible labels while needed. Moves of more than four lines, and refused
   timers, snap into place.
+- The highlight eases: when the current line moves to a near line, each line's opacity goes from
+  its old value to its new one over `LY_HL_MS` (300 ms, ease out; `ly.pcur`, `ly.ct`). The first
+  line, a jump and a refused timer change it at once; browsing is not eased.
 - Pointer listeners on `np_lyrics` return `RET_OK`, leaving sideways swipes to the slide view. Labels
   are insensitive. A vertical move over 10 px starts browsing, and after 3 s without touches the
   lines return. The highlight keeps following playback.

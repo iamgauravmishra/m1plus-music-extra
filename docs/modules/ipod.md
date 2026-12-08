@@ -40,7 +40,8 @@ decorative insensitive picture over it.
 Decisions:
 
 - **The screen is white in both appearances** (as the reference and a real iPod).
-- The window is fullscreen, no close animation.
+- The window is fullscreen. It slides in and out like our other pages (boot.md "M1+ page slides");
+  the soft text gamma settles after the slide, so the page under it keeps its own ([fonts](fonts.md)).
 - Battery from the system bar: no new stock function.
 - **Song lists have no cover**, and the row worker does no cover work for them; a speaker marks the playing
   track. Music > Songs shows five two-line rows (`IP_SONG_ROWS`, 44 px each): the title (regular, as every

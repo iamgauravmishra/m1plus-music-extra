@@ -39,9 +39,10 @@ rail `sg_rail` and bubble `sg_bubble`. No widget per artist, so `MAX_ARTISTS` is
 - **Rows** (`AR_ROW` 52): name 21 px white (`AR_TEXT_Y` 14), cut at x 252 (`AR_TEXT_END`),
   chevron at x 262 (`AR_CHEV_X`, 10 x 16, grey bitmap the page makes at open), `#222222` hairline to
   x 296, pressed row `#333333`. No playing marker.
-  - **Artists and Album Artists** (`ar.photo`): a 40 px circle (`AR_PHOTO` = `AP_ROW_D`) at x 16, the
-    name and hairline from x 68. **Genres and Composers** have no circle and keep name and hairline
-    at x 24. The circle is the ring tile's bitmap ([Showing the photos](#showing-the-photos)).
+  - **Artists and Album Artists** (`ar.photo`): a 40 px circle (`AR_PHOTO` = `AP_ROW_D`) at x 10 (the
+    section letters' and the list covers' left edge), the name and hairline from x 62. **Genres and
+    Composers** have no circle and keep name and hairline at x 24; their section letters are at x 24
+    too (`az_t.hdr_x`), lined up with the names. The circle is the ring tile's bitmap ([Showing the photos](#showing-the-photos)).
   - A tap (within `SC_DRAG_PX` on the same row) calls `ar_open`: `albums_open_artist(list,
     ar_stock(i), scope)` for an artist or composer (`coverflow_artist` if that returns -1),
     `songs_open_genre` for a genre. The title block, headers (the pinned band too, `az_pin_hit`) and

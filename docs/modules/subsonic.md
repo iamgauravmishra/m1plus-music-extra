@@ -202,7 +202,7 @@ works.
 |---|---|---|
 | Albums, Artists, Playlists, Favorites | the sync: root opens with a cache over 15 min old and Wi-Fi up, or Sync Now | `albums.idx`, `artists.idx`, `playlists.idx`, `starred.idx`, replaced whole (`getAlbumList2`, 250 a call) |
 | An album's, artist's or playlist's tracks | when its page opens (cache first, refresh follows); an album's also from the Background fill | `al/<id>.idx`, `ar/<id>.idx`, `pl/<id>.idx` |
-| Songs | the Background fill (`search3`, empty query, 100 a page); the Songs list also pages as it is scrolled | `songs.idx`, `songs.part` while paging |
+| Songs | the Background fill (`search3`, empty query, 100 a page); an open Songs list pages too (`nd_complete`) | `songs.idx`, `songs.part` while paging |
 | Covers | `getCoverArt` at 168 px (`SBA_COVER_PX`): visible rows, plus every album and artist picture after a sync | `covers/<hash of coverArt id>-168.jpg`; an empty file = no art |
 | Album cover by id | with the sync | `albcov.idx` (per album: hashes of its id and cover id, its row) |
 | Fill cursor | with the fill | `bg.txt` |

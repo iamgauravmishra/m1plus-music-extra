@@ -91,7 +91,7 @@ void rowmenu_close(rowmenu_t *rm) {
     if (rm->rows) deque_destroy(rm->rows);
     rm->rows = (void *)0;
     m1_scrim(rm->scrim, 0);
-    m1_show(rm->card, 0);
+    m1_card_out(rm->card); /* (fades out, insensitive at once) */
     rm->src = (const lib_src_t *)0;
 }
 

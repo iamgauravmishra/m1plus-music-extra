@@ -812,7 +812,7 @@ static void bk_paint_book(void *canvas) {
     now = bk_dl_row_now();
     for (r = r0; r <= r1; ++r) {
         int y = bk.y_list + r * PC_ROW_H - off;
-        if (bk.press == r + 1) az_fill(canvas, 0, y, y + PC_ROW_H - 1, BK_W, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, bk.win, bk.press, r + 1, az_fill(canvas, 0, y, y + PC_ROW_H - 1, BK_W, LIST_PRESS));
         az_fill(canvas, BK_PART_X, y + PC_ROW_H - 1, y + PC_ROW_H, LIST_HAIR_END - BK_PART_X, LIST_HAIR);
     }
     for (pass = 0; pass < 3; ++pass) { /* titles of the parts to play, titles of played parts, grey lines */
@@ -847,15 +847,18 @@ static void bk_paint_book(void *canvas) {
 static int bk_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = bk_off();
+    unsigned rv;
     (void)ctx;
     if (!canvas || !bk.view || !bk.g.tiles) return RET_OK;
     I(canvas, CANVAS_OY) += off;
+    rv = grid_reveal_begin(canvas, &bk.g);
     if (bk.level == BL_LIB)
         bk_paint_lib(canvas);
     else if (bk.level == BL_BOOK && bk.hg.tiles)
         bk_paint_book(canvas);
     else if (BK_FIND)
         bf_paint(canvas);
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -1144,6 +1147,7 @@ void bk_load_library(int off) {
         bk.level == BL_LIB; /* (a book's long press sheet stays over a list read again: it names its book by key) */
     rowmenu_hold_stop();
     bf_leave_cancel();
+    if (bk.level != BL_LIB) grid_reveal(&bk.g); /* another level fades in */
     bk.level = BL_LIB;
     if (!keep) bk_sheet_close();
     bk.press = bk.pbtn = bk.down = 0;
@@ -1206,6 +1210,7 @@ static void bk_show_book(int b) {
     rowmenu_hold_stop();
     bf_leave_cancel();
     bk.sel = b, bk.sel_hash = bk.books[b].hash, bk.nparts = n;
+    if (bk.level != BL_BOOK) grid_reveal(&bk.g);
     bk.level = BL_BOOK;
     bk_sheet_close();
     bk.press = bk.pbtn = bk.down = 0;

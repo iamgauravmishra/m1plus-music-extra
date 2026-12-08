@@ -151,6 +151,7 @@ class PM:
         m = LabelMachine()
         m.nav_asset = ui_asset('m1plus_playlists')
         m.fs[SORT_FILE] = b'0\n'
+        m.fs['/mnt/data/m1plus/appearance-index-rail'] = b'0\n'   # the Index Rail off: the page's rows as before the rail (rail_tests turns it on)
         m.load_image = 0
         for w in ('btn_return', 'btn_backtoplayer', 'label_row_title', 'label_row_sub', 'view_grid', 'label_status', 'label_grid_title', 'label_grid_sub', 'label_title', 'pl_title', 'img_nb_fade', 'btn_selall', 'pl_bar', 'pl_del', 'btn_plactions', 'pl_spin') + CARD_WIDGETS: Machine.widget(m, w)
         m.setword(m.widgets['label_title'] + 8, O['NAV_CF_X'] - O['NAV_TITLE_X']); m.setword(m.widgets['pl_title'] + 8, O['SG_TITLE_W'])   # the labels' widths (az_fit cuts to them)
@@ -181,6 +182,10 @@ class PM:
         for off, v in ((4, 0), (8, CW), (0xc, VIEW_H), (0x44, sv)): m.setword(view + off, v)
         m.mem_geometry, m.live_scroll = True, frozenset({sv})
         m.sv = sv
+        for w in ('label_hdr', 'label_rail', 'label_rail_on', 'sg_rail', 'sg_bubble', 'sg_bubble_letter'): Machine.widget(m, w)   # the list mode's A-Z rail (patch/playlists.c pl_rail)
+        rail = m.widgets['sg_rail']; m.u.mem_write(rail, bytes(0x80))
+        for off, v in ((0, O['SG_RAIL_X']), (4, 50), (8, O['SG_RAIL_W']), (0xc, VIEW_H), (0x44, win)): m.setword(rail + off, v)
+        m.live_scroll, m.rail = frozenset({sv, rail}), rail
         return m
 
     @staticmethod
@@ -1156,13 +1161,13 @@ def stock_tests(ctx):
            'the first playlist in view stays at the top; the content is 12 rows')
     blits, texts, styles = settle(m)
     expect(('bitmap_create_ex', LART, LART) in m.calls or any(m.bitmaps[b][1] == LART for b in m.bitmaps), 'the tiles were remade at 52 px')
-    tiles_ = [b for b in m.bitmaps if m.bitmaps[b][1:] != (10, 16) and m.bitmaps[b][1] != MARK]   # (the two select marks are 26 px and live as long as the page)
+    tiles_ = [b for b in m.bitmaps if m.bitmaps[b][1:] != (10, 16) and m.bitmaps[b][1] not in (MARK, O['SG_RAIL_DISC'])]   # (the two select marks are 26 px and the rail's disc: they live as long as the page)
     expect(all(m.bitmaps[b][1] == LART for b in tiles_) and len(tiles_) <= TILES + 1, 'no 144 px tile survives the switch; the ring is bounded')
     m.calls = []; switch(m)
     expect(glyph(m) == 'pod_nav_list' and m.fs.get(PL_FILE) == b'1\n' and m.word(m.sv + SC_YOFF) == TOP + first_grid // COLS * PITCH,
            'back to the grid: "1" saved, the glyph back, the first playlist in view kept')
     settle(m)
-    expect(all(m.bitmaps[b][1] in (COVER, MARK) or m.bitmaps[b][1:] == (10, 16) for b in m.bitmaps), 'and the tiles are 144 px again')
+    expect(all(m.bitmaps[b][1] in (COVER, MARK, O['SG_RAIL_DISC']) or m.bitmaps[b][1:] == (10, 16) for b in m.bitmaps), 'and the tiles are 144 px again')
     #     the choice survives a re-open, and is the Albums page's own file apart
     switch(m)
     fn, c = m.bound[(m.window, O['EVT_DESTROY'])]
@@ -1744,4 +1749,36 @@ def sort_tests(ctx):
     expect(m.fs[META] == before, 'a Delete the user did not confirm leaves the file')
 
 
-SECTIONS = [stock_tests, src_tests, hold_tests, sort_tests]
+def rail_tests(ctx):
+    """The A-Z rail (patch/playlists.c pl_rail): the list mode in the Title order, A-Z or Z-A; none in the grid, in a date order or with one playlist. No section headers: the rows keep their places."""
+    expect = ctx.expect
+    named = [(1, 'beta', [0]), (2, 'Alpha', [1]), (3, '10 mix', [2]), (4, 'Chill', [3]), (5, 'Zed', [4]), (6, 'Bass', [5])]
+
+    def opened(view=b'0\n', sort=b'0\n', lists=named):
+        m = PM(lists)
+        m.fs[PL_FILE], m.fs['/mnt/data/m1plus/playlists-sort'] = view, sort
+        m.fs['/mnt/data/m1plus/appearance-index-rail'] = b'1\n'
+        open_page(m); settle(m)
+        return m
+    m = opened()
+    geo = tuple(m.props.get((m.rail, c)) for c in 'xywh')
+    expect(vis(m, 'sg_rail') == (1, 1) and geo[0] == O['SG_RAIL_X'], f'the list in the Title order: the rail shows ({vis(m, "sg_rail")}, {geo})')
+    expect(m.props.get((m.sv, 'virtual_h')) == O['SG_TITLE_H'] + len(named) * O['LIST_ROW_H'], 'no section headers: the content is the title block and the rows, as without the rail')
+    paint(m)
+    hair = [f for f in m.fills if f[0] == O['LIST_HAIR']]
+    expect(hair and all(f[1] + f[3] == O['LIST_HAIR_END'] - O['SG_RAIL_INSET'] for f in hair), 'the hairlines end short of the rail')
+    titles = [r[1] for (t, r), st in zip(m.texts, m.text_styles) if st == 'label_row_title']
+    expect(titles and titles[0] == O['SG_TITLE_H'] + O['LIST_TITLE_Y'], f'the first row stays under the large title ({titles[:2]})')
+    m.calls = []
+    m.touch('down', 300, 30 + geo[1] + geo[3] - O['SG_RAIL_PAD'] - 2, 0, fn='pl_on_rail', count=40000000)
+    expect(m.word(m.sv + SC_YOFF) > 0, f'a touch at the rail\'s foot jumps down the list ({m.word(m.sv + SC_YOFF)})')
+    for v, s_, why in ((b'1\n', b'0\n', 'the grid'), (b'0\n', b'1\n', 'a date order')):
+        m = opened(v, s_)
+        expect(vis(m, 'sg_rail') == (0, 0), f'{why}: no rail ({vis(m, "sg_rail")})')
+    m = opened(lists=named[:1])
+    expect(vis(m, 'sg_rail') == (0, 0), 'one playlist: no rail')
+    m = opened(sort=b'a\n')
+    expect(vis(m, 'sg_rail') == (1, 1), 'Z-A: the rail shows (the letters mirrored)')
+
+
+SECTIONS = [stock_tests, src_tests, hold_tests, sort_tests, rail_tests]

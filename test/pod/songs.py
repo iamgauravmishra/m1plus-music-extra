@@ -1237,6 +1237,25 @@ def loader_tests(ctx):
     expect('loadLocalClassList' in [c[0] for c in m.calls] and len(paint(m)[1]) > 0, 'the timer reads the library and the rows paint')
     m = songs_machine(TITLES); calls = open_page(m)
     expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['sg_on_first'] for c in calls) and 'loadLocalClassList' in [c[0] for c in calls], 'a page that does not slide reads at once')
+    # 16y. Songs again with nothing queried since: the kept list and albums, no query, the rows at once (even sliding); another query since, or another order: read afresh
+    m = songs_machine(TITLES); open_page(m); m.call(PSYMS['sg_on_destroy'], count=4000000)
+    expect(('timer_add', PSYMS['sg_keep_end'], O['SG_KEEP_MS']) in m.calls, 'the closed page keeps its albums for SG_KEEP_MS')
+    m.call(PSYMS['sg_keep_end'], count=4000000)
+    expect('deque_destroy' in m.names(), 'then the kept albums are freed')
+    calls = open_page(m)
+    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [O['CLASS_ALBUMS'], ALL], 'and the next open reads afresh')
+    m.call(PSYMS['sg_on_destroy'], count=4000000)
+    m.slid = 1; calls = open_page(m)
+    expect(not [c for c in calls if c[0] == 'loadLocalClassList'] and not any(c[0] == 'timer_add' and c[1] == PSYMS['sg_on_first'] for c in calls) and len(paint(m)[1]) > 0,
+           'reopened with the stock list unchanged: no query, no wait, the rows paint at once')
+    m.call(PSYMS['sg_on_destroy'], count=4000000)
+    m.setword(pod.DATA['PDEQ_SHOWLIST'][0], m.new_deque(m.songs[:3]))   # another page's query since
+    m.slid = 0; calls = open_page(m)
+    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [O['CLASS_ALBUMS'], ALL], 'another query since: the albums and the songs are read again')
+    m.call(PSYMS['sg_on_destroy'], count=4000000)
+    m.setword(SORT_FLAG, 1); calls = open_page(m)
+    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [O['CLASS_ALBUMS'], ALL], 'another order: read again')
+    m.call(PSYMS['sg_on_destroy'], count=4000000)
     lay = Layout(letters_of(TITLES))
     comp = [('Track A', 'Artist 0', 'Album 0', None), ('Track B', 'Other', 'Album 0', None), ('Track C', 'Lonely', 'Album 9', None)]
     m = songs_machine(comp, cover_missing=[('Other', 'Album 0'), ('Lonely', 'Album 9')])
@@ -1640,13 +1659,15 @@ def lists_tests(ctx):
     # an asset without the two labels, or no tile ring: the plain look (the large title, the pills where they were)
     m = list_machine(titles); m.playlist_songs = {7: list(m.songs[:5])}; del m.widgets['sg_hname']
     m.call(PSYMS['songs_open_playlist'], a0=7, a1=m.cstr('Plain'), count=900000000)
-    expect(('widget_set_visible', m.widgets['sg_title'], 0) not in m.calls and not [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']]
-           and m.props[(m.sv, 'virtual_h')] == Layout(['A'] * 5, sections=False).content(), 'without the header labels the page keeps the large title and the rows from SG_TOP')
+    expect(('widget_set_visible', m.widgets['sg_title'], 0) not in m.calls and all(c[2] == O['AL_PLAY_X'] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['btn_play'])
+           and m.props[(m.sv, 'virtual_h')] == Layout(['A'] * 5, sections=False).content(), 'without the header labels the page keeps the large title and the rows from SG_TOP (the pills full width: no rail)')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     # the other lists have no header
     m = list_machine(titles, O['CLASS_FAV']); m.call(PSYMS['songs_open_list'], a0=O['HOME_FAV'], count=900000000)
-    expect(('widget_set_visible', m.widgets['sg_hname'], 1) not in m.calls and vis(m, 'sg_title') == (1, 1) and not [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']],
-           'Favorites (and every list but a playlist) keep the large title and the pills where they were')
+    moves = [c for c in m.calls if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])]
+    expect(('widget_set_visible', m.widgets['sg_hname'], 1) not in m.calls and vis(m, 'sg_title') == (1, 1) and [c[2] for c in moves] == [O['AL_PLAY_X'], O['AL_SHUFFLE_X']]
+           and ('widget_resize', m.widgets['btn_play'], O['AL_PLAY_W'], O['SG_PILL_H']) in m.calls,
+           f'Favorites (and every list but a playlist) keep the large title; with no rail the pills run the full width, as the artist page\'s ({moves})')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
 
     # A genre's songs (class 0xff09, from the Genres page's tap): the genre's name and the Unknown byte in the browsing record for every read and play, its name the
@@ -2184,6 +2205,11 @@ def src_tests(ctx):
     m.fake['gen'] = 2
     m.calls = []
     m.call(PSYMS['sg_on_gen'], count=900000000)
+    expect(len(m.fake['asked']) == 1 and m.word(m.sv + SC_VH) == plain(n0) and 'timer_add' in m.names(),
+           'gen moved within SG_PART_MS of the last read, more to come: the part is not read again yet (the source asks for its next page as it answers complete)')
+    m.clock += O['SG_PART_MS']
+    m.calls = []
+    m.call(PSYMS['sg_on_gen'], count=900000000)
     expect(len(m.fake['asked']) == 2 and m.word(m.sv + SC_VH) == plain(n0 + 40) and off_of(m) == at,
            f'gen moved: the list is read again and grows, the scroll position stays ({off_of(m)} {at}, {m.word(m.sv + SC_VH)})')
     expect(('deque_destroy',) in m.calls and not any(c[0] == 'loadLocalClassList' for c in m.calls), 'the old copy is destroyed, no stock query')
@@ -2191,6 +2217,7 @@ def src_tests(ctx):
     shown = [t for t, _ in texts]
     expect('A0 Song' not in shown and 'U20 Song' in shown, f'the rows around the kept position are painted ({shown})')
     m.fake['gen_rows'] = 2; m.fake['gen'] = 9   # only the download part of gen moved: no list read, the rows are painted again
+    m.clock += O['SG_PART_MS']
     m.calls = []
     m.call(PSYMS['sg_on_gen'], count=900000000)
     expect(len(m.fake['asked']) == 2 and any(c[0] == 'widget_invalidate_force' for c in m.calls), 'a download-only gen move: the list is not read again, the rows repaint')

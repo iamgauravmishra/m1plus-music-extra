@@ -31,11 +31,28 @@
   jump list, Now Playing, M1+ Music pages. Our pages slide only through `m1_slide_in` / `m1_back`,
   set just in time ([boot](boot.md#m1-page-slides)).
 - **Cards and sheets fade in:** after showing one, call `m1_card_in` (patch/common.c; `m1_sheet_rows`,
-  the row menu and the "..." card do): about 120 ms on the card's own widget timer.
+  the row menu and the "..." card do): from 0, eased out over `M1_FADE_IN_MS` (160 ms) while it rises
+  `M1_RISE_PX` (8 px) into place, on the card's own widget timer at 60 a second. A card that goes
+  calls `m1_card_out` (the row menu, the sort card): insensitive at once, faded out over
+  `M1_FADE_OUT_MS` (100 ms), then hidden.
 - **Covers and late rows fade in** (patch/grid.c, `GRID_FADE_MS`): a cover a loader makes calls
   `grid_arrived` and paints over the placeholder at `grid_cover_alpha`; a source page's rows that came
   after its spinner (`ls_spin` returns 1 as it stops) call `grid_reveal` and paint between
-  `grid_reveal_begin` / `grid_reveal_end`. One repaint timer a grid; paint starts none.
+  `grid_reveal_begin` / `grid_reveal_end`. One repaint timer a grid; paint starts none. The timer
+  repaints only the squares of the covers that painted mid-fade since its last tick (`grid_dirty`, the
+  canvas offset makes them screen coordinates); the arrival itself is painted by the page's loader,
+  which redraws its view. A reveal repaints the whole window. A view
+  switch (Grid / List, a new order, Recently Added's Songs / Albums) and another level of the same
+  window (Podcasts, Radio, Folders, Navidrome folders, Audiobooks) call `grid_reveal` too.
+- **A pressed row fades in** (`GRID_PRESS_IN_MS` 80, `grid_press_in`, its own widget timer) **and eases back** (`GRID_PRESS_MS` 150): `grid_set_press` hands the row let go to
+  `grid_press_fade` (one row on the screen, a widget timer on its window); the row's `LIST_PRESS`
+  fill goes through `GRID_PRESS_FILL` (the canvas alpha, so the accent hook still sees the colour).
+- **Play / Shuffle pills:** 129 px each (`SG_PILL_X0` / `SG_PILL_X1`) on a list whose A-Z rail
+  shows, so they end where the rows' text does; the full width (`AL_PLAY_*` / `AL_SHUFFLE_*`, 145
+  each) on a page or list without one (Folders, Recently Added, the Songs page's other orders:
+  `sg_pill_fit`).
+- **Leading pictures** start at x 10 (`LIST_ART_X`), the section letters' x; a list of names alone
+  puts its letters at the names' x (`az_t.hdr_x`).
 - **Naming:** user sees "M1+ Music"; internal names (`m1plus-*` files, `m1plus_*.bin`, widget and C
   identifiers) are `m1plus`.
 - Rebuilt rootfs must not exceed stock (`fwtool` enforces); one change per package where possible.

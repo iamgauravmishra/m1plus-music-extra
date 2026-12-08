@@ -1687,6 +1687,19 @@ def transition_tests(ctx):
     m.calls = []; m.fire(EVT_BG, WIN); n_bg = shrinks(); m.calls = []; m.fire(EVT_FG, WIN); n_fg = shrinks()
     m.calls = []; m.fire(EVT_FG, WIN); n_fg2 = shrinks(); m.calls = []; m.fire(EVT_DESTROY, WIN); n_end = shrinks()
     expect((n_open, n_bg, n_fg, n_fg2, n_end) == (1, 1, 1, 0, 1), f'the Pod softens the text gamma on open and foreground, restores it on background and destroy ({(n_open, n_bg, n_fg, n_fg2, n_end)})')
+    # sliding in and out (boot.md "M1+ page slides"): the table changes at once but the cache is kept, so the page under it keeps its masks; it is emptied when the slide is over
+    m = machine(); m.fm = 0x24000000; m.slid = 1; m.u.mem_write(m.wm + O['WM_ANIMATOR'], bytes(4)); m.setword(m.wm + O['WM_ANIMATOR'], 0x1234)
+    m.open(); soft = [(t, v) for t, v in m.wtimers.items() if v[1] == PSYMS['ip_soft_tick']]
+    expect(shrinks() == 0 and len(soft) == 1 and soft[0][1][2] == O['IP_SOFT_MS'], f'a Pod that slides in keeps the glyph cache and watches for the slide\'s end ({shrinks()}, {soft})')
+    stick = lambda: m.call(PSYMS['ip_soft_tick'], a0=soft[0][0], count=200000)
+    m.calls = []; r = stick()
+    expect(r == O['RET_REPEAT'] and shrinks() == 0, 'still sliding: nothing yet')
+    m.setword(m.wm + O['WM_ANIMATOR'], 0); m.calls = []; r = stick()
+    expect(r == O['RET_REMOVE'] and shrinks() == 1 and ('widget_invalidate_force', m.wm) in m.calls, 'the slide over: the cache is emptied once and the screen repainted')
+    m.calls = []; stick(); expect(shrinks() == 0, 'and only once')
+    x, y = m.polar(0, 85); m.calls = []; m.tap(x, y); n_back = shrinks()
+    m.calls = []; m.fire(EVT_DESTROY, WIN); n_end = shrinks()
+    expect(n_back == 0 and n_end == 1 and ('widget_invalidate_force', m.wm) in m.calls, f'MENU: the usual table for the uncovered page, the cache kept until the destroy empties it once and repaints ({n_back}, {n_end})')
     # a slow query (Music > Songs on a big library): the slide's 300 ms count from when the list is loaded, not from the press, so it is still seen
     m = machine(songs=['A', 'B']); m.open(); m.timers = []; m.paint(animated=True)
     music(m); m.paint(animated=True); m.turn(0, STEP_DEG * 4 + 5); m.paint(animated=True)

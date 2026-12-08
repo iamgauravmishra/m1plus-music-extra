@@ -377,7 +377,8 @@ static void qp_paint(void *canvas) {
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = qp_tile(r);
         int y = qp_row_y(r) - off;
-        if (qp.press == qp_enc(r)) az_fill_h(canvas, 0, y, y + ROW - 1, QP_ROW_W, LIST_PRESS, QP_WIN_H);
+        GRID_PRESS_FILL(canvas, qp.win, qp.press, qp_enc(r),
+                        az_fill_h(canvas, 0, y, y + ROW - 1, QP_ROW_W, LIST_PRESS, QP_WIN_H));
         grid_blit(canvas, &qp.g, t, LIST_ART_X, y + LIST_ART_Y, QP_WIN_H);
         az_fill_h(canvas, LIST_TEXT_X, y + ROW - 1, y + ROW, hair, LIST_HAIR, QP_WIN_H);
         if (r >= 0 && qp.edit_on)

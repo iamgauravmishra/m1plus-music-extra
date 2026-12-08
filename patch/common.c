@@ -346,6 +346,8 @@ int m1_slide_in(void *win) {
     return 1;
 }
 
+int m1_sliding(void) { return !m1_slide_free(window_manager()); }
+
 void m1_rise_in(void *win) {
     if (win && m1_slide_free(window_manager())) widget_set_prop_str(win, "open_anim_hint", M1_DROP);
 }
@@ -373,6 +375,13 @@ static void m1_close_as(void *win, const char *anim) {
 
 void m1_back(void) { m1_close_as((void *)0, M1_SLIDE); }
 void m1_back_down(void) { m1_close_as((void *)0, M1_DROP); }
+void m1_close_up(void *win) {
+    if (win) m1_close_as(win, M1_PULL);
+}
+
+void m1_pull_in(void *win) {
+    if (m1_own(win) && m1_slide_free(window_manager())) widget_set_prop_str(win, "open_anim_hint", M1_PULL);
+}
 void m1_close_down(void *win) {
     if (win) m1_close_as(win, M1_DROP);
 }
@@ -388,24 +397,109 @@ void m1_drop_hint(void *win) {
     widget_set_prop_str(win, "close_anim_hint", M1_DROP);
 }
 
-/* The fade's step is the card's opacity itself (M1_FADE_FROM .. 255), so a card needs no state of its own; a card shown again restarts from M1_FADE_FROM, and a hidden one
- * stops the fade at full opacity. */
+/* The cards' fades, by the clock: a card fading in rises M1_RISE_PX into place while its opacity eases from 0 to 255 over M1_FADE_IN_MS (cubic ease out); one fading out
+ * (m1_card_out) is insensitive at once and eases from 255 to 0 over M1_FADE_OUT_MS, then is hidden. One widget timer a card (ticks of M1_FADE_MS); a slot keeps its start, its
+ * direction and the y it rests at. A card hidden meanwhile (fading in) or shown again (fading out) ends its fade where it is, at full opacity and its own y. */
+static struct {
+    void *card;
+    unsigned t0, timer;
+    int dir, y,
+        ylast; /* dir 1 in, -1 out; y the resting y; ylast the y the fade last set (another layout since: the rise stops) */
+} m1_fades[M1_FADE_SLOTS] __attribute__((section(".scratch")));
+
+/* A slot whose fade started over M1_FADE_STALE_MS ago is over: its card went with its window (the timer with it) before the fade could end. */
+static int m1_fade_slot(void *card, int make) {
+    int i, free_i = -1;
+    unsigned now = time_now_ms();
+    for (i = 0; i < M1_FADE_SLOTS; ++i)
+        if (m1_fades[i].card && now - m1_fades[i].t0 > M1_FADE_STALE_MS) memset(&m1_fades[i], 0, sizeof m1_fades[i]);
+    for (i = 0; i < M1_FADE_SLOTS; ++i) {
+        if (m1_fades[i].card == card) return i;
+        if (!m1_fades[i].card && free_i < 0) free_i = i;
+    }
+    if (!make || free_i < 0) return -1;
+    m1_fades[free_i].card = card;
+    return free_i;
+}
+
+/* 0..256 eased out (1 - (1 - t)^3) for dt of len ms */
+static unsigned m1_ease_out(unsigned dt, unsigned len) {
+    unsigned left;
+    if (dt >= len) return 256;
+    left = (len - dt) * 256 / len;
+    return 256 - left * left / 256 * left / 256;
+}
+
+static void m1_fade_end(int i) {
+    void *card = m1_fades[i].card;
+    if (m1_fades[i].dir < 0 && !widget_get_prop_int(card, "sensitive", 1))
+        widget_set_visible(card, 0, 0); /* (shown again meanwhile: it stays) */
+    widget_set_opacity(card, 255);
+    if (m1_fades[i].dir > 0 && m1_fades[i].ylast == widget_get_prop_int(card, "y", 0) &&
+        m1_fades[i].ylast != m1_fades[i].y)
+        widget_move(card, widget_get_prop_int(card, "x", 0), m1_fades[i].y);
+    memset(&m1_fades[i], 0, sizeof m1_fades[i]);
+}
+
 static int m1_card_tick(const void *timer) {
     void *card = *(void *const *)((const char *)timer + TIMER_CTX);
-    int op = *((const unsigned char *)card + WIDGET_OPACITY) + (255 - M1_FADE_FROM + M1_FADE_STEPS - 1) / M1_FADE_STEPS;
-    if (op >= 255 || !widget_get_visible(card)) {
-        widget_set_opacity(card, 255);
+    int i = m1_fade_slot(card, 0), y;
+    unsigned dt, e;
+    if (i < 0) return RET_REMOVE;
+    dt = time_now_ms() - m1_fades[i].t0;
+    if ((int)dt < 0) dt = 0;
+    if (m1_fades[i].dir > 0) {
+        if (!widget_get_visible(card) || dt >= M1_FADE_IN_MS) {
+            m1_fade_end(i);
+            return RET_REMOVE;
+        }
+        e = m1_ease_out(dt, M1_FADE_IN_MS);
+        widget_set_opacity(card, e * 255 / 256);
+        if (m1_fades[i].ylast == widget_get_prop_int(card, "y", 0)) { /* (a layout since moved it: no rise) */
+            y = m1_fades[i].y + (int)((256 - e) * M1_RISE_PX / 256);
+            if (y != m1_fades[i].ylast) widget_move(card, widget_get_prop_int(card, "x", 0), y), m1_fades[i].ylast = y;
+        }
+        return RET_REPEAT;
+    }
+    if (widget_get_prop_int(card, "sensitive", 1) ||
+        dt >= M1_FADE_OUT_MS) { /* (shown again: m1_show made it sensitive) */
+        m1_fade_end(i);
         return RET_REMOVE;
     }
-    widget_set_opacity(card, op);
+    widget_set_opacity(card, (256 - m1_ease_out(dt, M1_FADE_OUT_MS)) * 255 / 256);
     return RET_REPEAT;
+}
+
+static int m1_fade_start(void *card, int dir) {
+    int i = m1_fade_slot(card, 1);
+    if (i < 0) return 0;
+    if (!m1_fades[i].timer) {
+        m1_fades[i].timer = widget_add_timer(card, m1_card_tick, M1_FADE_MS);
+        if (!m1_fades[i].timer) {
+            memset(&m1_fades[i], 0, sizeof m1_fades[i]);
+            return 0;
+        }
+        m1_fades[i].y = widget_get_prop_int(card, "y", 0);
+    }
+    m1_fades[i].dir = dir, m1_fades[i].t0 = time_now_ms();
+    m1_fades[i].ylast = widget_get_prop_int(card, "y", 0);
+    return 1;
 }
 
 void m1_card_in(void *card) {
     if (!card) return;
-    widget_set_opacity(card, M1_FADE_FROM);
-    if (!widget_add_timer(card, m1_card_tick, M1_FADE_MS))
-        widget_set_opacity(card, 255); /* no timer: shown at once, as before */
+    widget_set_opacity(card, 0);
+    if (!m1_fade_start(card, 1)) widget_set_opacity(card, 255); /* no timer: shown at once, as before */
+}
+
+void m1_card_out(void *card) {
+    if (!card) return;
+    if (!widget_get_visible(card)) {
+        m1_show(card, 0);
+        return;
+    }
+    widget_set_sensitive(card, 0); /* (taps go through to nothing at once) */
+    if (!m1_fade_start(card, -1)) m1_show(card, 0); /* no timer: hidden at once, as before */
 }
 
 int m1_on_back(void *ctx, void *e) {

@@ -90,6 +90,8 @@ typedef struct {
     int cols, colp, margin, rgap, cell_h, pitch, text;
     unsigned fade; /* the fade's repaint timer (timer_add, ctx the grid), 0 none */
     unsigned reveal; /* time_now_ms | 1 when the page's rows came after a wait (grid_reveal), 0: none */
+    int dirty
+        [4]; /* x0, y0, x1, y1 (screen) of the fading covers painted since the fade's last tick, which repaints only them; x1 <= x0: none */
 } grid_t;
 
 /* n tiles on the heap; 0 when there is no memory (the grid is then unusable: grid_free it). side and round as above. */
@@ -211,9 +213,31 @@ static inline void grid_sv_redraw(void *sv) { widget_invalidate_force(sv, (void 
 static inline int grid_list_same(void *cur, void *list, unsigned count, void *first) {
     return list && cur == list && deque_size(cur) == count && (!count || deque_at(cur, 0) == first);
 }
-/* *press = p, the view redrawn when it changed. */
+/* A pressed row that was let go fades out over GRID_PRESS_MS (patch/grid.c): grid_press_fade(sv, the press value it had); a page paints the row's LIST_PRESS fill at
+ * grid_press_a(its window, its press, the row's value) (255 while pressed, 0 for none) through GRID_PRESS_FILL. */
+void grid_press_fade(void *sv, int row);
+unsigned grid_press_a(void *win, int press, int row);
+/* The canvas's global alpha times a / 255 (a < 255): the alpha to put back (grid_alpha_pop), 256 when nothing changed. */
+unsigned grid_alpha_push(void *canvas, unsigned a);
+#define grid_alpha_pop grid_reveal_end
+/* The ease-out alpha (0 .. 255) GRID_FADE_MS after t0 (255 for t0 0 or later). */
+unsigned grid_alpha_since(unsigned t0);
+#define GRID_PRESS_FILL(canvas, win, press, row, fill) \
+    do { \
+        unsigned pa_ = grid_press_a((win), (press), (row)); \
+        if (pa_) { \
+            unsigned ps_ = grid_alpha_push((canvas), pa_); \
+            fill; \
+            grid_alpha_pop((canvas), ps_); \
+        } \
+    } while (0)
+/* A row pressed now fades in over GRID_PRESS_IN_MS (its own widget timer on the window; none: it is full at once). */
+void grid_press_in(void *sv, int row);
+/* *press = p, the view redrawn when it changed; a row pressed fades in, a row let go fades out. */
 static inline void grid_set_press(int *press, int p, void *sv) {
     if (*press == p) return;
+    if (*press) grid_press_fade(sv, *press);
+    if (p) grid_press_in(sv, p);
     *press = p;
     grid_sv_redraw(sv);
 }

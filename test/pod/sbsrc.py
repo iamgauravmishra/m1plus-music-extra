@@ -334,6 +334,13 @@ def songs(ctx):
     expect(listing(m, LS_SONGS)[2] == [] and call(m, F_COMPLETE, LIB, LS_SONGS) == 0, 'not asked again at once, still not complete')
     m.clock += 11000
     expect(listing(m, LS_SONGS)[2] == ['search3'], 'asked again after 10 s')
+    # complete alone asks for the next page (the Songs page polls it while its part grows, without reading the list): one request at a time
+    m = machine(site=quiet_site(search3={'body': SA.ok_json(searchResult3={'song': [{'id': 'n1', 'title': 'N'}]})}))
+    big_songs(m, 500, flags=1)
+    expect(call(m, F_COMPLETE, LIB, LS_SONGS) == 0 and SA.state(m, SA.K['SONGS'])[0] == SA.ST['LOAD'], 'complete on a part: 0, and the next page is asked for')
+    expect(call(m, F_COMPLETE, LIB, LS_SONGS) == 0, 'asked again while it loads: still 0')
+    SA.drain(m, m.thread)
+    expect(len(m.curl_site.urls) == 1 and m.curl_site.query(0)['songOffset'] == '500', f'one request: the page at the rows cached ({len(m.curl_site.urls)})')
     # a short last page: complete
     m = machine()
     big_songs(m, 300, flags=0)

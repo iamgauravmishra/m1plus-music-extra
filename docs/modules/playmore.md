@@ -106,6 +106,7 @@ The sheet uses the glass of the Home mini bar and the lock card ([minibar](minib
 
 The sheet fades in over the dim (`m1_card_in` on the dialog at the end of the init), and a page
 switch (More, Display Mode, the back header) fades the new rows in (`m1_card_in` on the scroll view).
+A Display Mode row's page rises from the bottom (`pm_rise`, [boot](boot.md#m1-page-slides)).
 
 The stock init moves the dialog to y 130; `pm_arrange` then moves it to 480 minus the page's height
 and resizes it.

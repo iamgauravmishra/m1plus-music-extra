@@ -87,7 +87,7 @@ def page_tests(ctx):
     expect('Checking' in texts and 'Reading the stream' in texts, 'a new track does not trust the player\'s report of the last one at once')
     expect(all((m.widgets[n], 'opacity') not in m.props for n in ('sp_ring', 'sp_hero_icon', 'sp_verdict', 'sp_reason')), 'the first verdict the page shows is there at once')
     m.look()
-    expect(all(m.props.get((m.widgets[n], 'opacity')) == O['M1_FADE_FROM'] for n in ('sp_ring', 'sp_hero_icon', 'sp_verdict', 'sp_reason')),
+    expect(all(m.props.get((m.widgets[n], 'opacity')) == 0 for n in ('sp_ring', 'sp_hero_icon', 'sp_verdict', 'sp_reason')),
            'Checking to Bit-Perfect: the ring, glyph, verdict and reason fade in (m1_card_in)')
     for n in ('sp_ring', 'sp_hero_icon', 'sp_verdict', 'sp_reason'): m.props.pop((m.widgets[n], 'opacity'))
     m.look()

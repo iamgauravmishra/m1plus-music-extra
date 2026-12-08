@@ -89,6 +89,8 @@ static struct {
     unsigned sig; /* what the stock rows were when we last read them */
     int n; /* the rows, at most LY_MAX */
     int cur; /* the highlighted line, -1 before the first */
+    int pcur; /* the line highlighted before it: the opacities ease from its to cur's over LY_HL_MS from ct */
+    unsigned ct;
     int plain; /* unsynced lyrics (ly_is_plain): no line is current, all are white, the lines start at the top and stay where the finger leaves them, a tap seeks nothing */
     int base; /* the line anchored at ly_anchor(base) + man */
     int man; /* the manual scroll: where the anchored line's top is, from its anchor (px) */
@@ -605,6 +607,7 @@ static int ly_off(int slot, unsigned now) { return ly_spring(ly.o0[slot], (int)(
 /* Some line still has a spring running. */
 static int ly_busy(unsigned now) {
     int s;
+    if (ly.ct && (int)(now - ly.ct) < LY_HL_MS + LY_FRAME_MS) return 1; /* the highlight is still easing */
     for (s = 0; s < LY_POOL; ++s)
         if (ly.mv[s] >= 0 && ly.o0[s] && (int)(now - ly.ts[s]) < LY_SPRING_MS) return 1;
     return 0;
@@ -623,6 +626,15 @@ static void ly_place(int i, int y) {
     unsigned op = ly.plain    ? 255
                   : ly.browse ? (i == ly.cur ? 255 : LY_BROWSE_OP)
                               : ly_opacity(i - (ly.cur < 0 ? -1 : ly.cur));
+    if (!ly.plain && !ly.browse &&
+        ly.ct) { /* a new current line: each line's opacity eases from what it was (ease out) */
+        unsigned dt = (unsigned)time_now_ms() - ly.ct;
+        if (dt < LY_HL_MS) {
+            unsigned from = ly_opacity(i - (ly.pcur < 0 ? -1 : ly.pcur)), left = LY_HL_MS - dt,
+                     e = 256 - left * left * 256 / (LY_HL_MS * LY_HL_MS);
+            op = from + (unsigned)(((int)op - (int)from) * (int)e / 256);
+        }
+    }
     void *w = ly.lab[slot];
     op = op * ly_edge(y, rows) / 255;
     if (!op) { /* faded out at the edge */
@@ -725,8 +737,10 @@ static void ly_kick(void) {
     int s;
     if (ly.timer || !ly_busy(time_now_ms())) return;
     ly.timer = timer_add(ly_frame, (void *)0, LY_FRAME_MS);
-    if (!ly.timer)
+    if (!ly.timer) {
         for (s = 0; s < LY_POOL; ++s) ly.o0[s] = 0;
+        ly.ct = 0; /* (nor does the highlight ease) */
+    }
 }
 
 /* The anchored line becomes nb: every line stays where it is on the screen (the distance D between the two anchors, the manual scroll included, is
@@ -846,6 +860,9 @@ static void ly_poll(unsigned now) {
         if (!ly.hold && !ly.plain) { /* (unsynced: no line is ever current) */
             int cur = ly_find(pos);
             if (cur != ly.cur) {
+                /* the highlight eases from one line to a near one (the first line and a seek's jump: at once) */
+                ly.pcur = ly.cur,
+                ly.ct = ly.cur >= 0 && cur >= 0 && m1_abs(cur - ly.cur) <= LY_SNAP_LINES && !ly.browse ? now | 1 : 0;
                 ly.cur = cur;
                 if (ly.browse) { /* the highlight moves, the lines stay under the finger: the dots' room comes or goes without moving them */
                     np = ly_want_pad();
@@ -853,6 +870,7 @@ static void ly_poll(unsigned now) {
                     ly.dirty = 1;
                 } else
                     ly_follow();
+                if (ly.ct) ly_kick(); /* (the highlight eases even when no line moves) */
             }
         }
     }
@@ -895,7 +913,7 @@ void ly_tick(void) {
         if (ly.n) { /* the lyrics are gone: the stock message shows */
             memset(ly.ht, 0, sizeof ly.ht), ly.miss = ly.redo = ly.skip = 0;
             ly.n = 0, ly.cur = -1, ly.base = 0, ly.man = 0, ly.browse = ly.hold = 0, ly.sig = 0, ly.dirty = 1,
-            ly.plain = 0;
+            ly.plain = 0, ly.ct = 0;
             ly.pad = ly.fresh = ly.ck_ok = 0, memset(ly.dop, 0, sizeof ly.dop);
             memset(ly.line, 0xff, sizeof ly.line);
             memset(ly.mv, 0xff, sizeof ly.mv);
@@ -905,7 +923,7 @@ void ly_tick(void) {
         memset(ly.ht, 0, sizeof ly.ht), ly.miss = ly.redo = ly.skip = 0;
         for (i = 0; i < LY_POOL; ++i) ly.line[i] = ly.mv[i] = -1, ly.sel[i] = 0xff, ly.o0[i] = 0;
         ly.n = n, ly.cur = -1, ly.base = 0, ly.man = 0, ly.gd = 0, ly.browse = ly.hold = 0, ly.sig = ly_sig(n),
-        ly.dirty = 1;
+        ly.dirty = 1, ly.ct = 0; /* (no highlight eases from the old lyrics' lines) */
         ly.plain = ly_is_plain(n);
         ly.pad = ly.ck_ok = 0, ly.fresh = 1, memset(ly.dop, 0, sizeof ly.dop);
     }
@@ -937,7 +955,7 @@ static void ly_goto(int line) {
     if (t == 0x7fffffff) return;
     seek_time(t);
     ly.browse = 0;
-    ly.cur = line;
+    ly.cur = line, ly.ct = 0; /* (a tapped line is current at once: no ease from a line the last change left) */
     ly.hold = 1, ly.hold_until = time_now_ms() + LY_HOLD_MS;
     ly_move(line);
     ly_layout();

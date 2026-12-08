@@ -555,7 +555,8 @@ static void fo_paint_rows(void *canvas) {
         int rec = fo.vis[r], type = fo_type(rec), y = fo_row_y(r) - off;
         grid_tile_t *t = fo.cov ? fo_tile(r) : (grid_tile_t *)0;
         if (fo_playing(rec)) playing |= 1u << (r - r0);
-        if (fo.press == r + 1 && !fo.select) az_fill(canvas, 0, y, y + rh - 1, FO_W, LIST_PRESS);
+        if (!fo.select)
+            GRID_PRESS_FILL(canvas, fo.win, fo.press, r + 1, az_fill(canvas, 0, y, y + rh - 1, FO_W, LIST_PRESS));
         m1_sel_paint(&fo.sel, canvas, rec, y, rh, FO_W, (SG_SEL_COL - SG_MARK) / 2, GRID_VIEW_H);
         if (t && t->art == 1) /* the cover, its corners cut in the bitmap */
             fo_blit(canvas, t->bmp, FO_COVER, FO_COVER, FO_COVER_X + fo_shift(), y + FO_COVER_Y);
@@ -588,6 +589,7 @@ static void fo_paint_rows(void *canvas) {
 static int fo_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = fo_off();
+    unsigned rv;
     (void)ctx;
     if (!canvas || !fo.view || !fo.g.tiles || !fo.nvis) return RET_OK;
     if (!fo_valid()) { /* another query replaced the stock list: nothing of it is read; the page reads it again when it is on top */
@@ -595,7 +597,9 @@ static int fo_on_paint(void *ctx, void *e) {
         return RET_OK;
     }
     I(canvas, CANVAS_OY) += off;
+    rv = grid_reveal_begin(canvas, &fo.g);
     fo_paint_rows(canvas);
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -659,6 +663,7 @@ static void fo_load(int keep) {
     rowmenu_hold_stop(); /* a pending long press names a row of the list that is replaced */
     if (fo.rm.on && fo.rm.open) rowmenu_close(&fo.rm); /* (its row is a record of the list that is replaced) */
     grid_drop(&fo.g);
+    if (!keep) grid_reveal(&fo.g); /* another level fades in */
     fo.cov =
         fo.g.tiles && *(unsigned char *)FOLDER_COVER != 0; /* stock's Folder cover switch, read as each level is read */
     m1_timer_stop(&fo.more_timer);
@@ -1306,8 +1311,9 @@ static int fo_open_page(void) {
         fo.sort = c >= '0' && c <= '2' ? c - '0' : c >= 'a' && c <= 'c' ? c - 'a' : 0;
         fo.rev = c >= 'a' && c <= 'c';
     }
-    m1_centre_pill(fo.btn_play, SG_PILL_W);
-    m1_centre_pill(fo.btn_shuffle, SG_PILL_W);
+    m1_centre_pill(fo.btn_play,
+                   AL_PLAY_W); /* (no rail on this page: the pills run the full width, as the artist page's) */
+    m1_centre_pill(fo.btn_shuffle, AL_SHUFFLE_W);
     m1_sel_init(&fo.sel, fo.win, fo.back, fo.title, fo.btn_selall, fo.bar, fo.btn_add, fo.btn_del, fo_can,
                 (void *)0); /* the marks: all or none */
     rowmenu_bind(&fo.rm, fo.win); /* the long press sheets (an asset without them: no long press) */

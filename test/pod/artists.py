@@ -7,7 +7,7 @@ VIEW_H, TOP, HDR, ROW, BOTTOM = O['GRID_VIEW_H'], O['SG_TITLE_H'], O['SG_HDR_H']
 INSET = O['SG_RAIL_INSET']   # the rows give up this much on the right while the A-Z rail is shown (patch/azlist.c az_inset); rail off: the list-row spec (chevron x 288, text to 278, hairline to 310)
 TEXT_X, TEXT_Y, TEXT_H, TEXT_END = 24, (52 - O['LIST_TITLE_H']) // 2, O['LIST_TITLE_H'], O['LIST_TEXT_X'] + O['LIST_TEXT_W_CHEV'] - INSET
 CHEV_X, CHEV_W, CHEV_H = O['LIST_CHEV_X'] - INSET, 10, 16
-PHOTO, PHOTO_X, NAME_X = 40, 16, 68   # layout A (Artists and Album Artists): a 40 px circle at x 16, the name and the hairline from x 68; Genres and Composers keep TEXT_X
+PHOTO, PHOTO_X, NAME_X = 40, 10, 62   # layout A (Artists and Album Artists): a 40 px circle at x 10 (the section letters' and covers' left edge), the name and the hairline from x 62; Genres and Composers keep TEXT_X
 HAIR_END = O['LIST_HAIR_END'] - INSET
 SCREEN_Y0, SC_YOFF = 80, O['SC_YOFF']   # the list's top on the screen (30 px system bar + 50 px navbar)
 
@@ -606,9 +606,9 @@ def shown(m):
     rows' text x) collected by their content y."""
     names, vh = {}, m.props.get((m.sv, 'virtual_h'), 0) or VIEW_H
     for off in range(0, max(vh - VIEW_H, 0) + 200, 200):
-        _, texts, _, _ = ar_paint(m, off)
-        for t, (x, y, w, h) in texts:
-            if x in (TEXT_X, NAME_X): names[y + off] = t
+        _, texts, styles, _ = ar_paint(m, off)
+        for (t, (x, y, w, h)), sty in zip(texts, styles):
+            if x in (TEXT_X, NAME_X) and sty == 'label_row_title': names[y + off] = t   # (not the section letters: on Genres and Composers they line up with the names)
     return [names[y] for y in sorted(names)]
 
 
@@ -1573,8 +1573,8 @@ def source_tests(ctx):
     expect(m.props.get((m.rail, 'visible')) != 0 and m.props.get((m.sv, 'virtual_h')) == mod.content(), 'the rail is there and the content is as tall as the sections and rows make it')
     expect(any(c[0] == 'timer_add' and c[1] == PSYMS['ar_on_gen'] and c[2] == 500 for c in opened), 'a timer watches gen')
     expect(('widget_set_text_utf8', m.widgets['ar_title'], 'Artists') in opened, 'the large title is Artists (never Album Artists: a source has no such switch)')
-    # 2b. the rows are the library's (docs/modules/artists.md "Artist photos"): a 40 px circle at x 16 in every row, centred, the shared placeholder (a source has no photo file and no online lookup),
-    #     the names and hairlines from x 68, the chevrons unchanged; the source is asked for each visible row's picture (none here: -1), no photo file is looked up
+    # 2b. the rows are the library's (docs/modules/artists.md "Artist photos"): a 40 px circle at x 10 in every row, centred, the shared placeholder (a source has no photo file and no online lookup),
+    #     the names and hairlines from x 62, the chevrons unchanged; the source is asked for each visible row's picture (none here: -1), no photo file is looked up
     ms = artists_machine(stock); srcs = fake_ar_source(ms, names); ms.load_image = 0
     ms.images['pod_ic_ar_art'] = (24, 24, bytes((0x8c, 0x8c, 0x8c, 255)) * (24 * 24))
     ms.call(open_src, a0=srcs, count=20000000)
@@ -1583,12 +1583,12 @@ def source_tests(ctx):
     blits, texts, styles, fills = ar_paint(ms, 0)
     ph = circles(ms, blits)
     ys = [mod.row_y(i) + (ROW - PHOTO) // 2 for i in range(nvis)]
-    expect([y for y, _ in ph] == ys and len({b for _, b in ph}) == 1, f'a source\'s rows: a 40 px circle at x 16 in each, all the one placeholder bitmap ({ph})')
+    expect([y for y, _ in ph] == ys and len({b for _, b in ph}) == 1, f'a source\'s rows: a 40 px circle at x 10 in each, all the one placeholder bitmap ({ph})')
     p = ph[0][1]
     expect(bmp_px(ms, p, 20, 6) == 0xff333333 and bmp_px(ms, p, 0, 0) >> 24 == 0 and bmp_px(ms, p, 20, 20) & 0xffffff == 0x8c8c8c, 'the placeholder: the #333333 circle (corners clear) with the #8C8C8C glyph, as the library\'s rows without a photo')
     rows = [(t, r) for (t, r), st in zip(texts, styles) if st == 'label_row_title']
     expect(rows == [(n, (NAME_X, mod.row_y(i) + TEXT_Y, TEXT_END - NAME_X, TEXT_H)) for i, n in enumerate(want[:nvis])], f'the names start at x {NAME_X}, past the circle ({rows})')
-    expect([(f[1], f[3]) for f in fills if f[0] == O['LIST_HAIR']] == [(NAME_X, O['LIST_HAIR_END'] - INSET - NAME_X)] * nvis, 'the hairlines run from x 68, as the library\'s')
+    expect([(f[1], f[3]) for f in fills if f[0] == O['LIST_HAIR']] == [(NAME_X, O['LIST_HAIR_END'] - INSET - NAME_X)] * nvis, 'the hairlines run from x 62, as the library\'s')
     expect([b[2][0] for b in blits if tuple(b[2][2:]) == (CHEV_W, CHEV_H)] == [CHEV_X] * nvis, 'the chevrons stay at x 262')
     seen = list(kicked) + list(ms.calls)
     seen += photo_tick(ms)
@@ -1898,7 +1898,7 @@ def photo_tick(m, limit=60):
 
 
 def circles(m, blits):
-    """The row circles of a frame: [(dst y, bitmap handle)] of the 40 px blits at x 16."""
+    """The row circles of a frame: [(dst y, bitmap handle)] of the 40 px blits at x 10."""
     return sorted((b[2][1], b[0]) for b in blits if b[2][0] == PHOTO_X and b[2][2] == PHOTO)
 
 
@@ -1908,7 +1908,7 @@ def bmp_px(m, bmp, x, y):
 
 
 def photo_rows_tests(ctx):
-    """Layout A of the Artists and Album Artists rows (docs/modules/artists.md "Rows"): a 40 px circle at x 16 centred in the 52 px row, the name and the hairline from x 68; the circle
+    """Layout A of the Artists and Album Artists rows (docs/modules/artists.md "Rows"): a 40 px circle at x 10 centred in the 52 px row, the name and the hairline from x 62; the circle
     decoded by the page's own loader (one a tick, none while the list moves, paint opens nothing), the shared placeholder for a row with no photo or not yet looked at, the lead artist's
     photo for "A feat. B"; Genres and Composers rows untouched."""
     expect = ctx.expect
@@ -1920,17 +1920,17 @@ def photo_rows_tests(ctx):
     m.call(open_, count=20000000)
     opened = list(m.calls)
     mod = Model(list(names))
-    # rows before anything is decoded: the shared placeholder in every circle slot, the names from x 68, the hairlines from x 68
+    # rows before anything is decoded: the shared placeholder in every circle slot, the names from x 62, the hairlines from x 62
     blits, texts, styles, fills = ar_paint(m, 0)
     ph = circles(m, blits)
     ys = [mod.row_y(i) + (ROW - PHOTO) // 2 for i in range(len(names))]
-    expect([y for y, _ in ph] == ys and len({b for _, b in ph}) == 1, f'a 40 px circle at x 16, centred in each row, all the one placeholder bitmap ({ph})')
+    expect([y for y, _ in ph] == ys and len({b for _, b in ph}) == 1, f'a 40 px circle at x 10, centred in each row, all the one placeholder bitmap ({ph})')
     touched = lambda calls: [c for c in calls if (c[0] == 'widget_load_image' and c[1].startswith('file://')) or (c[0] in ('fopen', 'access', 'stat') and AP_DIR in str(c[1]))]
     expect(not touched(m.calls) and not touched(opened), 'paint (and open) opens no photo file')
     rows = [(t, r) for (t, r), s in zip(texts, styles) if s == 'label_row_title']
     expect(rows == [(n, (NAME_X, mod.row_y(i) + TEXT_Y, TEXT_END - NAME_X, TEXT_H)) for i, n in enumerate(names)], f'the names from x {NAME_X} to the chevron\'s room ({rows})')
     hair = [f for f in fills if f[0] == O['LIST_HAIR']]
-    expect([(f[1], f[3]) for f in hair] == [(NAME_X, O['LIST_HAIR_END'] - INSET - NAME_X)] * len(names), 'the hairlines run from x 68 to 284 (the rail shown)')
+    expect([(f[1], f[3]) for f in hair] == [(NAME_X, O['LIST_HAIR_END'] - INSET - NAME_X)] * len(names), 'the hairlines run from x 62 to 284 (the rail shown)')
     chev = [b for b in blits if tuple(b[2][2:]) == (CHEV_W, CHEV_H)]
     expect([b[2][0] for b in chev] == [CHEV_X] * len(names), 'the chevrons stay at x 262')
     # the placeholder: #333333 circle (alpha-cut edge), the glyph's grey in the middle

@@ -61,7 +61,7 @@ keeps them curly.
 ## Slides
 
 Every settings window in `ui/systemset/` gets `open_anim_hint` and `close_anim_hint` =
-`slide_left(duration=200,easing=cubic_out)` (what the stock lock screen's close hint uses): a page
+`slide_left(duration=250,easing=pow_out)` (a strong ease out; the stock lock screen's close hint is the 200 ms `cubic_out` one): a page
 slides in from the right and back out. `fwupdate_page` and `fwdownload_page` stay stock, the way
 back to a known build. There is no switch; a stuck page needs a code change in
 `mod_boot.apply_anim`.
@@ -86,7 +86,8 @@ Our pages slide like the settings windows (`M1_SLIDE`, the same hint), but no `m
 carries a hint (`TEST=shared` checks the assets). `patch/common.c` sets it at the moment of use:
 
 - `m1_slide_in(win)` right after a page's `window_open` (the pod pages in `open_page`, but not the
-  Home instance of the menu; the library, Navidrome, Podcasts, Radio, Wi-Fi and Bluetooth pages).
+  Home instance of the menu; the library, Cover Flow, iPod, Navidrome, Podcasts, Radio, Wi-Fi and
+  Bluetooth pages). Cover Flow's Back and the iPod's MENU on its main menu slide out with `m1_back()`.
   The window manager builds the open animation in its idle open, after the call.
 - `m1_back()` instead of `navigator_back()` in `m1_on_back` and the pages' own Back handlers: it
   sets `close_anim_hint` on the top main window, then goes back; a Back that started no slide and
@@ -101,11 +102,16 @@ carries a hint (`TEST=shared` checks the assets). `patch/common.c` sets it at th
   `m1_drop_hint(win)` from our click handler on its grabber, which runs before stock's
   `on_back_onclick` (navigator_back), sets the hint on any window and a 0 ms widget timer takes it
   away again on the next tick, closed or not.
+- The Volume drawer drops from the top (`M1_PULL`, `top_to_bottom`): `m1_pull_in(win)` as it opens,
+  `m1_close_up(win)` on its swipe up or a tap below it ([volume](volume.md)).
 - The player pages rise from the bottom when they open (`m1_rise_in(win)`, the `M1_DROP` open hint
   on any window while no slide runs): stock's Now Playing from its init hook (stock calls
   `playing_page_init` right after `window_open_and_close`, `0x4d0460`, before the idle open), and
   Radio Now Playing after its `window_open`; Radio Now Playing's Back drops it (`m1_back_down`).
-  Only the open hint is set, so no stock close of them animates.
+  Only the open hint is set, so no stock close of them animates. The More sheet's Display Mode rows
+  (Cassette, Vinyl, VU Meter, Signal Path, Lyrics) give the page they opened the rise too
+  (`pm_rise`, the top main window), before the sheet closes in the same turn, so the idle open
+  finds the page on top of Now Playing; a VU page brought back to the front does not rise.
 
 Why it is safe: a hint set this way lives only on a window that is opening or that our Back is
 closing. A stock pop loop starts from a tap, and the window manager drops input while a window

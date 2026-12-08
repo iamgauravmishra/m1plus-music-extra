@@ -252,10 +252,10 @@ def asset_tests(ctx):
            'folders-sort is on the Settings Files page, after songs-sort-rev (patch/setfiles.c has it in the same place)')
     big = f('sg_title')
     expect((big.x, big.y, big.h) == (O['SG_TITLE_X'], 0, O['SG_TITLE_H']) and big.get('style:normal:font_size') == '32' and big.get('sensitive') == 'false', 'the large title is the Songs page\'s: 32 px at x 12, insensitive')
-    for n, x in (('btn_play', O['SG_PILL_X0']), ('btn_shuffle', O['SG_PILL_X1'])):
+    for n, x, w in (('btn_play', O['AL_PLAY_X'], O['AL_PLAY_W']), ('btn_shuffle', O['AL_SHUFFLE_X'], O['AL_SHUFFLE_W'])):
         b = f(n)
-        expect((b.x, b.y, b.w, b.h) == (x, O['SG_PILL_Y'], O['SG_PILL_W'], O['SG_PILL_H']) and b.get('visible') == 'false' and b.get('sensitive') == 'false',
-               f'{n}: the Songs page\'s pill, hidden and insensitive until the folder holds an audio file')
+        expect((b.x, b.y, b.w, b.h) == (x, O['SG_PILL_Y'], w, O['SG_PILL_H']) and b.get('visible') == 'false' and b.get('sensitive') == 'false',
+               f'{n}: the full-width pill (no rail on this page: the artist page\'s), hidden and insensitive until the folder holds an audio file')
     bar = f('sg_bar')
     expect(bar.get('visible') == 'false' and {c.name for c in bar.children} >= {'sg_add', 'sg_del'} and f('img_nb_fade').get('visible') == 'false', 'the select bar (Add to Playlist, Delete) and the navbar fade are hidden at rest')
     xx = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')

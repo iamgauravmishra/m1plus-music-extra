@@ -1219,12 +1219,14 @@ static int al_on_item(void *ctx, void *e) {
             home_write_atomic(ALBUMS_COLS_FILE, cols == 3 ? "3\n" : cols == 4 ? "4\n" : "2\n");
         }
         al_set_mode(list, cols);
+        grid_reveal(&al.g); /* the other view fades in */
         home_write_atomic(ALBUMS_FILE, al.list ? "0\n" : "1\n");
     } else if (k >= 0 && k < VS_SORTS) {
         int rev = k == al.sort ? !al.rev : 0;
         if (cc_sort_mode_set(k, rev) == k) {
             al.sort = k, al.rev = rev;
             al_resort();
+            grid_reveal(&al.g); /* the new order fades in */
         }
     }
     return RET_OK;

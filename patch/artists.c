@@ -60,10 +60,11 @@
     SG_TITLE_H /* the content y of the first header: right under the large title's row (Songs has the pills there too) */
 #define AR_BOTTOM 12 /* air under the last row */
 #define AR_TEXT_X 24
-#define AR_PHOTO AP_ROW_D /* the artist's circle (Artists and Album Artists only), 40 px at x 16, centred in the row */
-#define AR_PHOTO_X 16
+#define AR_PHOTO \
+    AP_ROW_D /* the artist's circle (Artists and Album Artists only), 40 px at x 10 (the section letters' and the covers' left edge), centred in the row */
+#define AR_PHOTO_X 10
 #define AR_NAME_X \
-    68 /* the name and the hairline of a row with a circle start here (AR_TEXT_X on Genres and Composers) */
+    62 /* AR_PHOTO_X + AR_PHOTO + 12: the name and the hairline of a row with a circle start here (AR_TEXT_X on Genres and Composers) */
 #define AR_PHOTO_MS 16 /* the photo loader's tick */
 #define AR_RETRY_MS 1000
 #define AR_TEXT_Y \
@@ -296,7 +297,7 @@ static void ar_paint_rows(void *canvas) {
     az_span(&ar.al, &r0, &r1);
     for (r = r0; r <= r1; ++r) {
         int y = az_row_y(&ar.al, r) - off;
-        if (ar.press == r + 1) az_fill(canvas, 0, y, y + AR_ROW - 1, AR_W, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, ar.win, ar.press, r + 1, az_fill(canvas, 0, y, y + AR_ROW - 1, AR_W, LIST_PRESS));
         az_fill(canvas, tx, y + AR_ROW - 1, y + AR_ROW, az_end(&ar.al) - tx, LIST_HAIR);
         if (ar.photo) grid_blit(canvas, &ar.g, ar_tile(r), AR_PHOTO_X, y + (AR_ROW - AR_PHOTO) / 2, GRID_VIEW_H);
         if (ar.chev) {
@@ -772,6 +773,7 @@ static void ar_set_type(int type) {
     *(volatile unsigned char *)ARTIST_RELOAD = 1;
     ar_mode_show();
     ar_load(0);
+    grid_reveal(&ar.g); /* the other list fades in */
 }
 
 /* The card's rows: Search Artists opens the Search page scoped to artists (the library search where that will not open); Artists / Album Artists set the type; the Name row reverses the order
@@ -793,6 +795,7 @@ static int ar_on_item(void *ctx, void *e) {
         if (home_write_atomic(ar_sort_file(), rev ? "a\n" : "0\n") == 0) {
             ar.rev = rev;
             ar_load(0);
+            grid_reveal(&ar.g);
         }
     }
     return RET_OK;
@@ -852,6 +855,7 @@ static int ar_open_page(int home, const lib_src_t *src) {
     ar.photo =
         ar.cls ==
         CLASS_ARTISTS; /* (a source's artists too: the server's pictures) Genres and Composers rows stay as they were: no circle, the name at AR_TEXT_X */
+    ar.al.hdr_x = ar.photo ? 0 : AR_TEXT_X; /* (no pictures: the letters line up with the names) */
     if (!grid_init(&ar.g, ar.win, AR_TILES, ar.photo ? AR_PHOTO : 0, ar.photo ? AR_PHOTO / 2 : 0)) {
         int h = ar.home;
         grid_free(&ar.g);

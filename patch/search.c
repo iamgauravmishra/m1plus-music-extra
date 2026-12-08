@@ -954,7 +954,7 @@ static void se_paint_rows(void *canvas) {
     for (r = r0; r <= r1; ++r) {
         int y = r * SE_ROW_H - off, kind = se.rows[r].kind;
         grid_tile_t *t = se_tile(r);
-        if (se.press == r + 1) az_fill(canvas, 0, y, y + SE_ROW_H - 1, 320, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, se.win, se.press, r + 1, az_fill(canvas, 0, y, y + SE_ROW_H - 1, 320, LIST_PRESS));
         grid_blit(canvas, kind == SE_ARTIST ? &se.ga : &se.gb, t, SE_ART_X, y + SE_ART_Y, SE_LIST_H);
         az_fill(canvas, SE_TEXT_LEFT, y + SE_ROW_H - 1, y + SE_ROW_H, SE_SEP_END - SE_TEXT_LEFT, LIST_HAIR);
         if (kind != SE_SONG && se.chev) {
@@ -988,7 +988,7 @@ static void se_paint_recent(void *canvas) {
     int i, off = grid_sv_off(se.sv), pass;
     for (i = 0; i < se.nrec; ++i) {
         int y = SE_REC_HEAD_H + i * SE_REC_ROW_H - off;
-        if (se.press == i + 1) az_fill(canvas, 0, y, y + SE_REC_ROW_H - 1, 320, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, se.win, se.press, i + 1, az_fill(canvas, 0, y, y + SE_REC_ROW_H - 1, 320, LIST_PRESS));
         az_fill(canvas, SE_REC_TEXT_X, y + SE_REC_ROW_H - 1, y + SE_REC_ROW_H, SE_SEP_END - SE_REC_TEXT_X, LIST_HAIR);
         if (se.cross) {
             int src[4], dst[4], top = y + (SE_REC_ROW_H - POD_CROSS) / 2;
@@ -1049,6 +1049,17 @@ static void se_chip_fx(void) {
 
 static int se_chips_end(void) { return se.chip_x[se.hi] - SE_CHIP_GAP + SE_CHIP_X; }
 
+/* The row's edges where chips run on past them: SE_FADE_W px of the page's black, from clear to opaque, so a cut chip reads as "more this way" (the right edge while chips are past it, the left once scrolled). */
+static void se_chips_fade(void *canvas) {
+    int k, right = se_chips_end() - se.chip_sx > 320, left = se.chip_sx > 0;
+    for (k = 0; k < SE_FADE_W && (left || right); k += 2) {
+        unsigned a = (unsigned)(255 * (SE_FADE_W - k) / SE_FADE_W);
+        ui_fill_color(canvas, a << 24); /* black at alpha a (the colour is ABGR) */
+        if (right) canvas_fill_rect(canvas, 320 - 2 - k, 0, 2, SE_CHIPS_H);
+        if (left) canvas_fill_rect(canvas, k, 0, 2, SE_CHIPS_H);
+    }
+}
+
 static int se_on_chips_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int i, pass;
@@ -1069,6 +1080,7 @@ static int se_on_chips_paint(void *ctx, void *e) {
             canvas_draw_text_in_rect(canvas, se.chip_text[i], (unsigned)se.chip_len[i], rect);
         }
     }
+    se_chips_fade(canvas);
     return RET_OK;
 }
 

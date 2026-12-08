@@ -388,6 +388,11 @@ and blitted by `sg_handle_paint`, centred at x `SG_HANDLE_CX` 286 on the row. Th
   shows the spinner and "Loading…" and reads `SG_FIRST_MS` (240 ms) later (`sg_on_first`); the rows
   then fade in. A page that does not slide, or a refused timer, reads at once. The foreground
   handler leaves the read to the timer; a page stacked over it first reads it.
+- **Reopened with nothing queried since** (`sg_keep`): a library page that closes keeps its list (the
+  stock one, in `*pdeq_showlist`), its order and its albums copy. The next library page takes them
+  when the stock list is still that list (`grid_list_same`) and the order is the same: no query, the
+  rows at once. Another order or another query reads afresh and frees the kept albums. Not reopened
+  within `SG_KEEP_MS` (3 minutes, `sg_keep_end`), the kept albums are freed too.
 - **The stock list**: `loadLocalClassList(0xf001)` (`getAllMusic` into `*pdeq_showlist`, in the
   order of `sort_flag`), what `allmusic_page_init` runs. **The 20,000 songs of a big library are not
   copied**: the page keeps an 8 byte `song_t` per song (cover key and section letter) and reads title
@@ -496,7 +501,10 @@ copy (`sg.list`); class `0xf001` with `sg.src` set, so no stock-library path (so
 - A `LS_GEN_MS` 500 ms timer reads `src->gen` and re-reads the list (scroll position and tiles of
   unchanged leading rows kept) when it moved and the page is on top and idle.
 - `lib_src_t.complete` NULL or 1: sectioned with the rail; 0 (paged): plain rows, no rail. The "N
-  songs" footer is hidden while a paged list is growing.
+  songs" footer is hidden while a paged list is growing. While it grows the page polls `complete`
+  on the source's gen (Navidrome's asks for the next page as it answers, so the rest comes in the
+  background, also while the list is scrolled) and reads the rows again at most every `SG_PART_MS`
+  (3 s); the whole list, with sections and the rail, is read as soon as it is complete.
 - `LS_DOWNLOADED` with `dl_rows`: rows still to download form a "Downloading" section with a Clear
   text button above "Downloaded" ([subsonic](subsonic.md) "Downloads";
   named headers are `az_t.sec_text` / `sec_act`).

@@ -43,8 +43,14 @@ void m1_close_down(void *win);
 void m1_drop_hint(void *win);
 /* The open that matches the drop: a player page that was just opened (stock's Now Playing from its init, Radio Now Playing) rises from the bottom, under the same rules as m1_slide_in but on any window. */
 void m1_rise_in(void *win);
+/* The Volume drawer's pair (M1_PULL): it drops from under the status bar as the pull-down does, and goes back up. */
+void m1_pull_in(void *win);
+void m1_close_up(void *win);
+int m1_sliding(void); /* a window is sliding (the window manager's animator is set) */
 /* A card or sheet that was just shown fades in (about 120 ms) instead of appearing at once; its widget timer goes with it. */
 void m1_card_in(void *card);
+/* ... and one that goes fades out (about 100 ms, insensitive at once), then is hidden as m1_show(card, 0) hides it. */
+void m1_card_out(void *card);
 void m1_open_now_playing(void); /* Radio Now Playing while a station plays, else the stock player */
 int m1_on_player(void *ctx, void *e); /* click handler: the stock "back to the player" button */
 int m1_scan_dir(

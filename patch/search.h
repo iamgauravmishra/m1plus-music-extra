@@ -44,6 +44,7 @@ int search_open_src_in(const lib_src_t *src, int scope);
 #define SE_CHIPS_Y \
     48 /* the chip row: a view SE_CHIPS_H high holding the selected pill and painting the other pills and the texts; the pills are 6 px under the field and 6 px over the line */
 #define SE_CHIPS_H 30
+#define SE_FADE_W 24 /* the fade at an edge the chips run past (patch/search.c se_chips_fade) */
 #define SE_CHIP_Y 2 /* a chip's pill inside the row */
 #define SE_CHIP_H 26
 #define SE_CHIP_X 12 /* the first chip's left edge */

@@ -16,7 +16,7 @@ KEY_UP_, KEY_DOWN_, RET_STOP_ = 0xdc, 0xdd, 0xb
 TIMER_CB, ADD_TIMER, SLIDER_INTERNAL = 0x47e090, 0x66ce78, 0x635770   # stock's auto-close callback, widget_add_timer, slider_set_value_internal (the cap's pull-back)
 MINE = {'window_manager_get_top_window', 'window_manager_switch_to', 'window_open', 'window_close', 'navigator_to_with_context', 'widget_is_window_opened', 'widget_on', 'widget_get_prop', 'widget_set_prop', 'value_uint32',
         'timer_count', 'timer_modify', 'widget_remove_timer', 'v_add_timer', 'v_slider_internal', 'window_manager_get_top_main_window'}
-WIDGETS = ('btn_return', 'btn_backtoplayer', 'vol_label', 'pod_volnum', 'pod_volinfo', 'vol_slider', 'btn_add', 'btn_dec', 'pod_volbar', 'pod_row0', 'pod_row1', 'pod_row2', 'pod_value0', 'pod_value1')
+WIDGETS = ('btn_return', 'btn_backtoplayer', 'vol_label', 'pod_volnum', 'pod_volinfo', 'vol_slider', 'btn_add', 'btn_dec', 'pod_volbar', 'pod_row0', 'pod_row1', 'pod_row2', 'pod_value0', 'pod_value1', 'navigationbar_view', 'pod_listview')
 PAGES_OF = {'m1plus_volume': 'm1plus_volume_page', 'm1plus_psgain': 'm1plus_psgain_page', 'm1plus_psmaxvol': 'm1plus_psmaxvol_page', 'm1plus_peq': 'm1plus_peq_page', 'm1plus_psvolume': 'm1plus_psvolume_page', 'm1plus_settings': 'm1plus_settings_page', 'm1plus_sleeptimer': 'm1plus_sleeptimer_page', 'm1plus_playset': 'm1plus_playset_page', 'm1plus_autoeq': 'm1plus_autoeq_page'}   # the assets the page's rows open, and their windows
 IMG = os.path.join('rootfs', 'release/assets/default/raw/images/xx')   # (under WORK)
 UI = os.path.join('rootfs', 'release/assets/default/raw/ui/m1plus_volume.bin')
@@ -243,6 +243,36 @@ def page_tests(ctx):
         expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Headphones', 'Line Out', 'USB DAC', 'Max', 'Bluetooth', 'Volume')), f'the page\'s texts have a translation in {loc}')
 
 
+def pointer(m, kind, x, y):
+    e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e, kind); m.setword(e + O['PE_X'], x); m.setword(e + O['PE_Y'], y)
+    return m.dispatch(m.win, kind, e)
+
+
+def drawer_tests(ctx):
+    """The page as a drawer: it drops from the top, has no navbar, shows the grabber, and goes back up on a swipe up or a tap below the panel."""
+    expect = ctx.expect
+    pull = 'top_to_bottom(duration=250,easing=pow_out)'
+    DOWN, MOVE, UP = O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE']
+    m = page()
+    expect(m.props.get((m.win, 'open_anim_hint')) != 'slide_left(duration=250,easing=pow_out)', 'the drawer does not slide in from the right')
+    nav, lst = m.widgets['navigationbar_view'], m.widgets['pod_listview']
+    expect(('widget_set_visible', nav, 0) in [c[:3] for c in m.seen('widget_set_visible')] and ('widget_set_sensitive', nav, 0) in [c[:3] for c in m.seen('widget_set_sensitive')], 'the navbar (Back, title) is hidden and insensitive')
+    expect(any(c[1] == lst and c[3] == 0 for c in m.seen('widget_move')), 'the list moves up to the window\'s top')
+    expect(all((m.win, k) in m.bindings for k in (DOWN, MOVE, UP, O['EVT_AFTER_PAINT'])), 'the window takes the touch first and paints the grabber after its children')
+    pointer(m, DOWN, 160, 200); r = pointer(m, UP, 162, 203)
+    expect(r != RET_STOP_ and NAME in m.names_(), 'a tap on the panel is the panel\'s (the drawer stays)')
+    pointer(m, DOWN, 160, O['VD_PANEL_H'] + 20); r = pointer(m, UP, 158, O['VD_PANEL_H'] + 24)
+    expect(r == RET_STOP_ and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == pull, 'a tap below the panel closes it upward')
+    m = page()
+    pointer(m, DOWN, 150, 300)
+    expect(pointer(m, MOVE, 152, 290) != RET_STOP_, 'a short move is still the panel\'s')
+    expect(pointer(m, MOVE, 155, 240) == RET_STOP_, 'a swipe up takes the moves (the bar under the finger stops following)')
+    expect(pointer(m, UP, 156, 200) == RET_STOP_ and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == pull, 'and its release closes the drawer upward')
+    m = page()
+    pointer(m, DOWN, 100, 300); pointer(m, UP, 200, 280)
+    expect(NAME in m.names_(), 'a sideways drag (the bar) does not close it')
+
+
 def open_tests(ctx):
     """The tap's hook: open, restack, leave alone, or stock's own call."""
     expect = ctx.expect
@@ -258,8 +288,10 @@ def open_tests(ctx):
     expect(len(b[(w, EVT_KEY)]) == 1 and not ours & stock_fns and [fn for fn, _ in b[(s, EVT_CHANGING)]][1] == STOCK['VOLP_SLIDER'] and [fn for fn, _ in b[(m.widgets['btn_add'], EVT_CLICK_)]][1] == STOCK['VOLP_ADD']
            and [fn for fn, _ in b[(m.widgets['btn_dec'], EVT_CLICK_)]][1] == STOCK['VOLP_DEC'] and all(len(b[(x, e)]) == 2 and b[(x, e)][0][0] not in stock_fns and all(c == w for _, c in b[(x, e)]) for x, e in ((s, EVT_CHANGING), (m.widgets['btn_add'], EVT_CLICK_), (m.widgets['btn_dec'], EVT_CLICK_))),
            'stock\'s slider, + and - handlers are bound after ours (ours run after them) with the window as context; the key event is bound to our wrapper, not stock\'s')
-    expect(all(e in (EVT_KEY, EVT_FG, EVT_CHANGING, EVT_CLICK_, 0x10c, 0x0c) or x != w for (x, e) in b) and not any(fn in (0x47e534, 0x47e7c4, 0x47e7fc, TIMER_CB) for hs in b.values() for fn, _ in hs),
-           'the dialog\'s timer, to-background / to-foreground and pointer-up handlers are never bound')
+    drawer = {O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE'], O['EVT_POINTER_ABORT'], O['EVT_AFTER_PAINT']}
+    expect(all(e in (EVT_KEY, EVT_FG, EVT_CHANGING, EVT_CLICK_, 0x10c, 0x0c) or (e in drawer and all(fn == PSYMS['vd_touch'] or fn == PSYMS['vd_paint'] for fn, _ in b[(x, e)])) or x != w for (x, e) in b)
+           and not any(fn in (0x47e534, 0x47e7c4, 0x47e7fc, TIMER_CB) for hs in b.values() for fn, _ in hs),
+           'the dialog\'s timer, to-background / to-foreground and pointer-up handlers are never bound (the window\'s pointer and paint handlers are the drawer\'s)')
     expect(m.idle(), 'no auto-close timer exists after the open')
     # a tap with our page in front: nothing
     m.tap()
@@ -816,4 +848,4 @@ def hud_paint_tests(ctx):
     expect(not m.blits, 'a view whose window went paints nothing')
 
 
-SECTIONS = [pin_tests, page_tests, open_tests, change_tests, text_tests, bar_tests, row_tests, route_tests, hud_pin_tests, hud_art_tests, hud_press_tests, hud_fallback_tests, hud_paint_tests]
+SECTIONS = [pin_tests, page_tests, drawer_tests, open_tests, change_tests, text_tests, bar_tests, row_tests, route_tests, hud_pin_tests, hud_art_tests, hud_press_tests, hud_fallback_tests, hud_paint_tests]

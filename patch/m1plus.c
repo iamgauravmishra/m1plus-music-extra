@@ -1194,7 +1194,9 @@ static int open_page(int index, int as_home) {
     win = pd_window_open(
         page->asset); /* opened from the page in front: pd_open_page closes it with that page (patch/pulldown.c) */
     if (!win) return -1;
-    if (!as_home)
+    if (index == POD_VOLUME_PAGE)
+        m1_pull_in(win); /* the Volume drawer drops from the top (patch/volume.c) */
+    else if (!as_home)
         m1_slide_in(win); /* slides in from the right (patch/common.c); the Home instance of the menu does not */
     for (i = 0; i < page->count; i++)
         if (page->rows[i].action == ACT_PCDIR)

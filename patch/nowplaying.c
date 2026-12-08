@@ -37,6 +37,7 @@
 #include "lyrics.h"
 #include "sbsrc.h" /* sba_now_cover, sba_rec_track, sba_rec_size, sba_url, sba_gen; lib_nd and ls_favorite for the star */
 #include "entries.h"
+#include "grid.h" /* grid_alpha_since, grid_alpha_push / grid_alpha_pop: the cover's fade */
 #define NP_WAVE_BINS 96
 #define NP_WAVE_NONBLOCK 0x80 /* Linux MIPS O_NONBLOCK */
 #define NP_ONCE_MS 30 /* the one-shot decode after a track change seen by the cover's paint */
@@ -178,6 +179,13 @@ static struct {
     int pfrec; /* the REC_ID of the queue record whose cover was last asked for ahead */
     unsigned once; /* the one-shot np_art_once timer, 0 none */
     void *shadow; /* img_np_shadow (the asset's), scaled with the cover; 0 if the page lacks it */
+    unsigned fkey, ft0,
+        fsave; /* the cover's fade: the album key last painted, the fade's start (0 none), the canvas alpha to put back (256 none) */
+    int fton; /* 1 while the fade's repaint timer runs */
+    unsigned tkey[2], tt0[2],
+        tsave
+            [2]; /* the title's and the artist's fade on a new text: its hash, the fade's start (0 none), the canvas alpha to put back (256 none) */
+    int tton; /* 1 while the texts' repaint timer runs */
     int asz, afrom,
         ato; /* the cover's side now (0: the asset's NP_ART), where its spring started, where it goes (0: no target yet) */
     unsigned at0, anim; /* the spring's start (time_now_ms), its frame timer (0 none) */
@@ -377,6 +385,98 @@ static int np_on_play(void *ctx, void *e) {
 
 static int np_art_once(const void *timer);
 
+/* The cover's fade on a new album (Next, Previous, a track of another album): from the first paint that shows another album's picture, the cover is drawn at the eased alpha of
+ * grid_alpha_since over GRID_FADE_MS, the page's tone under it. The key is the album (cc_album_key; an untagged track its record id), so the next track of the same album does
+ * not fade, and it is not taken while stock is still making the picture (COVER_SRC busy), so the fade starts with the new picture, not the old one. A widget timer repaints the
+ * cover meanwhile (it ends with the page). Paint only reads and draws. */
+static int np_fade_tick(const void *timer) {
+    void *art = *(void *const *)((const char *)timer + TIMER_CTX);
+    widget_invalidate_force(art, (void *)0);
+    if (np.win && np.ft0 && time_now_ms() - np.ft0 < GRID_FADE_MS + GRID_FADE_TICK) return RET_REPEAT;
+    np.fton = 0;
+    return RET_REMOVE;
+}
+
+static int np_on_art_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    (void)ctx;
+    np.fsave = 256;
+    if (!canvas || !np.win || !np.art) return RET_OK;
+    if (*(volatile int *)COVER_SRC != COVER_SRC_BUSY) {
+        void *t = cc_playing();
+        unsigned k = !t                      ? 0
+                     : *cc_str(t, REC_ALBUM) ? cc_album_key(t)
+                                             : (unsigned)*(int *)((char *)t + REC_ID) * FNV_PRIME;
+        k |= t ? 1u : 0u;
+        if (k && k != np.fkey) {
+            if (np.fkey && (np.fton || widget_add_timer(np.art, np_fade_tick, GRID_FADE_TICK)))
+                np.fton = 1, np.ft0 = time_now_ms() | 1;
+            np.fkey = k;
+        }
+    }
+    if (np.ft0) {
+        unsigned a = grid_alpha_since(np.ft0);
+        if (a >= 255)
+            np.ft0 = 0;
+        else
+            np.fsave = grid_alpha_push(canvas, a);
+    }
+    return RET_OK;
+}
+
+/* The title and the artist fade in when their text changes (another track), over GRID_FADE_MS as the cover does: each label's own paint, between its EVT_BEFORE_PAINT (the
+ * canvas alpha pushed) and EVT_AFTER_PAINT (put back). The key is the text itself, so the fade starts with the new text whenever stock writes it, and a marquee's
+ * repaints of the same text change nothing. The first text the page shows does not fade. A widget timer on the title repaints both labels meanwhile. */
+static unsigned np_text_hash(void *lab) {
+    const unsigned *t = widget_get_text(lab);
+    unsigned h = FNV_SEED, n;
+    for (n = 0; t && t[n] && n < 256; ++n) h = (h ^ t[n]) * FNV_PRIME;
+    return h | 1u;
+}
+
+static int np_text_tick(const void *timer) {
+    unsigned now = time_now_ms();
+    int on = 0, i;
+    (void)timer;
+    if (np.title) widget_invalidate_force(np.title, (void *)0);
+    if (np.artist) widget_invalidate_force(np.artist, (void *)0);
+    for (i = 0; i < 2; ++i)
+        if (np.tt0[i] && now - np.tt0[i] < GRID_FADE_MS + GRID_FADE_TICK) on = 1;
+    if (np.win && on) return RET_REPEAT;
+    np.tton = 0;
+    return RET_REMOVE;
+}
+
+static int np_on_text_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    int i = ctx == np.artist;
+    unsigned k;
+    np.tsave[i] = 256;
+    if (!canvas || !np.win || !ctx || (ctx != np.title && ctx != np.artist)) return RET_OK;
+    k = np_text_hash(ctx);
+    if (k != np.tkey[i]) {
+        if (np.tkey[i] && (np.tton || widget_add_timer(np.title ? np.title : ctx, np_text_tick, GRID_FADE_TICK)))
+            np.tton = 1, np.tt0[i] = time_now_ms() | 1;
+        np.tkey[i] = k;
+    }
+    if (np.tt0[i]) {
+        unsigned a = grid_alpha_since(np.tt0[i]);
+        if (a >= 255)
+            np.tt0[i] = 0;
+        else
+            np.tsave[i] = grid_alpha_push(canvas, a);
+    }
+    return RET_OK;
+}
+
+static int np_on_text_after(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    int i = ctx == np.artist;
+    if (canvas && np.tsave[i] < 256) grid_alpha_pop(canvas, np.tsave[i]);
+    np.tsave[i] = 256;
+    return RET_OK;
+}
+
 /* The cover widget's EVT_AFTER_PAINT: the four corners, in widget coordinates (the stock paint only translates), for the side the cover has now. */
 static int np_on_art_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
@@ -393,6 +493,8 @@ static int np_on_art_paint(void *ctx, void *e) {
             if (rec != np.sbseen && !np.once) np.once = timer_add(np_art_once, (void *)0, NP_ONCE_MS);
         }
     }
+    if (np.fsave < 256)
+        grid_alpha_pop(canvas, np.fsave), np.fsave = 256; /* the corners at full alpha: they hide the square */
     m1_corners(canvas, np.corner, np.cr ? (unsigned)np.cr : NP_ART_R, (unsigned)s, np.color,
                NP_ART_Y + (NP_ART - s) / 2, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H);
     return RET_OK;
@@ -2196,6 +2298,13 @@ static void np_start(void *win) {
     np.pt = widget_lookup(win, "label_playtime", 1);
     np.title = widget_lookup(win, "scrlabel_title", 1);
     np.artist = widget_lookup(win, "scrlabel_artist", 1);
+    np.tkey[0] = np.tkey[1] = np.tt0[0] = np.tt0[1] = 0, np.tsave[0] = np.tsave[1] = 256, np.tton = 0;
+    if (np.title)
+        widget_on(np.title, EVT_BEFORE_PAINT, np_on_text_before, np.title),
+            widget_on(np.title, EVT_AFTER_PAINT, np_on_text_after, np.title);
+    if (np.artist)
+        widget_on(np.artist, EVT_BEFORE_PAINT, np_on_text_before, np.artist),
+            widget_on(np.artist, EVT_AFTER_PAINT, np_on_text_after, np.artist);
     np.fav = widget_lookup(win, "btn_fav", 1);
     if (np.fav) widget_on(np.fav, EVT_CLICK, np_on_fav, (void *)0);
     np.mode = widget_lookup(win, "btn_playmode", 1);
@@ -2256,6 +2365,8 @@ static void np_start(void *win) {
         np.shadow = widget_lookup(win, "img_np_shadow", 1);
         np_corner_init();
         widget_on(art, EVT_AFTER_PAINT, np_on_art_paint, (void *)0);
+        np.fsave = 256, np.fkey = np.ft0 = 0, np.fton = 0;
+        widget_on(art, EVT_BEFORE_PAINT, np_on_art_before, (void *)0);
         m1_bind(win, "btn_play", np_on_play, (void *)0); /* before stock's handler: np_play_check sees its change */
     }
     m1_bind(win, "btn_queue", np_on_queue, (void *)0);

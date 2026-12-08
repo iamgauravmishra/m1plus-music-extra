@@ -1432,6 +1432,46 @@ def run(ctx):
     expect(m.call(PSYMS['np_file_key'], a0=m.cstr('/tmp/x'), count=100000) == 0 and m.call(PSYMS['np_file_key'], a0=m.cstr('/tmp/none'), count=100000) == 0,
            'an empty or missing file has no key')
 
+    # ------------------------------------------------------------------ the cover's fade: another album's picture eases in; the next track of the album, and a busy source, do not start one
+    m = NowMachine(); m.page(); m.src(2); m.jpeg(P2, pix=half, size=(4, 4))
+    recs = [m.record(album='A', rid=1), m.record(album='A', rid=2), m.record(album='B', rid=3)]
+    m.play(recs, 0); m.init()
+    cv = m.alloc(0x80); m.u.mem_write(cv, bytes(0x80)); m.u.mem_write(cv + O['CANVAS_ALPHA'], b'\xff')
+    ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv)
+    bound = [c for c in m.calls if c[0] == 'widget_on' and c[1] == m.widgets['img_playcover'] and c[2] == O['EVT_BEFORE_PAINT']]
+    def frame():
+        m.call(PSYMS['np_on_art_before'], a0=0, a1=ev, count=2000000); got = list(m.calls)   # (m.call starts its own call list)
+        m.call(PSYMS['np_on_art_paint'], a0=0, a1=ev, count=2000000); got += m.calls
+        return [c[2] for c in got if c[0] == 'canvas_set_global_alpha']
+    m.clock = 5000
+    expect(bound and bound[0][3] == PSYMS['np_on_art_before'] and frame() == [], 'the cover binds a before-paint; the first picture shows at once')
+    m.play(recs, 1); expect(frame() == [], 'the next track of the same album: no fade')
+    m.play(recs, 2); m.src(1); expect(frame() == [], 'another album while stock is still making the picture: no fade yet')
+    m.src(2); f = frame(); m.clock += 100; f2 = frame()
+    expect(f == [0, 255] and len(f2) == 2 and 0 < f2[0] < 255 and f2[1] == 255 and any(w == m.widgets['img_playcover'] and ms == O['GRID_FADE_TICK'] for w, _, ms in m.wtimers.values()),
+           f'its picture there: drawn from nothing, then fuller, the alpha put back before the corners, a repaint timer on the cover ({f}, {f2})')
+    m.clock += O['GRID_FADE_MS']; expect(frame() == [], 'the fade over: drawn at full alpha')
+
+    # ------------------------------------------------------------------ the title and the artist fade in when their text changes (the first text and a marquee's repaint do not)
+    m = NowMachine(); m.page(); m.src(2)
+    title, artist = m.widget('scrlabel_title'), m.widget('scrlabel_artist')
+    m.init()
+    bound = [c[3] for c in m.calls if c[0] == 'widget_on' and c[1] == title and c[2] in (O['EVT_BEFORE_PAINT'], O['EVT_AFTER_PAINT'])]
+    m.texts[title], m.texts[artist] = 'Song A', 'Band'
+    cv = m.alloc(0x80); m.u.mem_write(cv, bytes(0x80)); m.u.mem_write(cv + O['CANVAS_ALPHA'], b'\xff')
+    ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv)
+    def tframe(w):
+        m.call(PSYMS['np_on_text_before'], a0=w, a1=ev, count=2000000); got = list(m.calls)
+        m.call(PSYMS['np_on_text_after'], a0=w, a1=ev, count=2000000); got += m.calls
+        return [c[2] for c in got if c[0] == 'canvas_set_global_alpha']
+    m.clock = 5000
+    expect(bound == [PSYMS['np_on_text_before'], PSYMS['np_on_text_after']] and tframe(title) == [] and tframe(artist) == [], 'the labels bind their paints; the first texts show at once')
+    expect(tframe(title) == [], 'the same text again (a marquee repaint): nothing')
+    m.texts[title] = 'Song B'; f = tframe(title); m.clock += 100; f2 = tframe(title)
+    expect(f == [0, 255] and len(f2) == 2 and 0 < f2[0] < 255 and f2[1] == 255 and tframe(artist) == [] and any(w == title and ms == O['GRID_FADE_TICK'] for w, _, ms in m.wtimers.values()),
+           f'a new title fades in from nothing, the alpha put back after it; the unchanged artist does not; a repaint timer runs ({f}, {f2})')
+    m.clock += O['GRID_FADE_MS']; expect(tframe(title) == [], 'the fade over: full alpha')
+
     # ------------------------------------------------------------------ the corners: the same numbers as the model, the colour the window has there
     cov = mn.corner_alpha()
     expect(len(cov) == 144 and cov[0] == 255 and cov[-1] == 0 and cov[11 * 12 + 0] <= 2 and sum(1 for v in cov if v) >= 30, 'the corner table: a full pixel at the corner, nothing at the arc\'s inside')

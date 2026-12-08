@@ -343,7 +343,7 @@ static void rp_paint_rows(void *canvas) {
     rp_span(&r0, &r1);
     for (r = r0; r <= r1; ++r) {
         int y = rp_row_y(r) - off;
-        if (rp.press == r + 1) az_fill(canvas, 0, y, y + h - 1, RP_W, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, rp.win, rp.press, r + 1, az_fill(canvas, 0, y, y + h - 1, RP_W, LIST_PRESS));
         if (rp_rows_lvl()) {
             rp_blit(canvas, rp.ic[RP_ROW_ICON[rp.rows[r]]], RP_ICON, RP_ICON, RP_ICON_X, y + (h - RP_ICON) / 2);
             rp_blit(canvas, rp.chev, POD_CHEV_W, POD_CHEV_H, RP_CHEV_X, y + (h - POD_CHEV_H) / 2);
@@ -376,13 +376,16 @@ static void rp_paint_rows(void *canvas) {
 static int rp_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = rp_off();
+    unsigned rv;
     (void)ctx;
     if (!canvas || !rp.view || !rp.g.tiles || !rp.nrows || rp.note) return RET_OK;
     I(canvas, CANVAS_OY) += off;
+    rv = grid_reveal_begin(canvas, &rp.g);
     if (rp.level == L_LIST)
         rp.vlist ? rp_paint_list(canvas) : rp_paint_grid(canvas);
     else
         rp_paint_rows(canvas);
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -490,6 +493,7 @@ static void rp_show_level(int level, int keep) {
     int i, n = 0;
     if (!rp.view) return;
     if (!rp.note && rp.level != level) rp.sel[rp.level] = rp_off();
+    if (rp.level != level) grid_reveal(&rp.g); /* another level fades in */
     rp.level = level, rp.note = 0, rp.loading = 0, rp.press = rp.down = 0;
     grid_drop(&rp.g);
     rp.al.nsec = 0, rp.al.count = 0;
@@ -856,6 +860,7 @@ static void rp_set_view(int list) {
     if (!rp.view || (rp.vlist != 0) == list) return;
     rp_view_as(list);
     rp_show_level(L_LIST, 1);
+    grid_reveal(&rp.g); /* the other view fades in */
     rp.seen = rp_off();
     home_write_atomic(RD_VIEW_FILE, rp.vlist ? "0\n" : "1\n");
 }
@@ -1578,6 +1583,7 @@ int radio_open(void) {
     rp.st_gtitle = widget_lookup(rp.win, "label_grid_title", 1);
     rp.st_gsub = widget_lookup(rp.win, "label_grid_sub", 1);
     rp.al.win = rp.win, rp.al.sv = rp.sv, rp.al.top = SG_TITLE_H, rp.al.row = RP_ROW_ROOT;
+    rp.al.hdr_x = RP_AZ_TEXT_X; /* the countries have no pictures: the letters line up with the names */
     az_prefs(&rp.al);
     az_ok = az_bind(&rp.al, rp.win);
     if (!rp.back || !rp.np || !rp.find || !rp.view_btn || !rp.more || !rp.sh_scrim || !rp.sh_card || !sh_ok || !rp.lv ||

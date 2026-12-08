@@ -189,7 +189,7 @@ def play(ctx):
     into_level(m)
     expect(title(m) == 'Artist' and [t for _, t in row_texts(m)] == [f'Song {i}' for i in range(5)] and vis(m, 'btn_play') == 1, f'a level of songs: the rows and the pills ({row_texts(m)})')
     blits, texts, _ = paint(m)
-    nums = [t for t, (x, y, w, h) in texts if x == 8 and w == 40]
+    nums = [t for t, (x, y, w, h) in texts if x == 10 and w == 40]
     expect(nums == [str(i + 1) for i in range(5)] and not any(b[0] == 'fo_ic_file' for b in blits if isinstance(b, tuple) and b and isinstance(b[0], str)),
            f'each song shows its track number where the file glyph was ({nums})')
     m.played = None

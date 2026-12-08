@@ -1003,7 +1003,11 @@ static int nd_complete(const lib_src_t *s, int which) {
     if (which != LS_SONGS) return 1;
     cached = (unsigned)sba_songs_cached();
     if (cached >= SBS_SONGS_MAX) return 1;
-    if (sba_songs_more()) return 0;
+    if (sba_songs_more()) {
+        nl_ask_songs(
+            cached); /* the next page now (none while one is on its way): the Songs page asks as it polls, so the rest comes in the background and the rail sooner */
+        return 0;
+    }
     return cached || sba_state(SBA_K_SONGS, "", (int *)0) != SBA_ST_LOAD;
 }
 

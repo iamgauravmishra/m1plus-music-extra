@@ -282,7 +282,7 @@ static void az_letter_text(const az_t *az, void *canvas, int s, int y) {
     int rect[4], aw;
     if (y < 0 || y + az->hdr_h > GRID_VIEW_H) return;
     w[0] = az->sec_letter[s], w[1] = 0;
-    rect[0] = SG_HDR_X, rect[1] = y, rect[2] = 100, rect[3] = az->hdr_h - 1;
+    rect[0] = az->hdr_x ? az->hdr_x : SG_HDR_X, rect[1] = y, rect[2] = 100, rect[3] = az->hdr_h - 1;
     if (az->years) {
         n = az->years == 2 ? az_decade_wide(az->sec_year[s], w) : az_year_wide(az->sec_year[s], w);
         rect[2] = AZ_TEXT_W;

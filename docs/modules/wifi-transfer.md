@@ -44,8 +44,8 @@ stock's own pages. The state is stock's own bytes; nothing of ours is saved.
 
 ### QR code
 
-- **The pill.** Under the note, a small flat pill (`pod_qrbtn`: the rest surface, the grey 14 px label
-  and Lucide `qr-code` glyph `wt_qr`) reads Show QR Code. A tap hides the hero and shows the code
+- **The pill.** Under the note, the standard flat pill (`pod_qrbtn`: 40 px high on the rest surface,
+  the white 18 px label and the 16 px Lucide `qr-code` glyph `wt_qr`, as Play / Shuffle) reads Show QR Code. A tap hides the hero and shows the code
   (`pod_qr`) in its place; the pill then reads Hide QR Code and a second tap swaps back. The two items
   are as high as each other and the layouter stacks only the visible one, so the address card, the
   note and the pill never move. Every open starts with the hero; Now Playing and back keeps the state.

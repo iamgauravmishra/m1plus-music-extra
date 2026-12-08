@@ -922,7 +922,7 @@ PL_PRESSED, PL_HAIR = '#FFFFFD10', '#FFFFFF22'   # the sheet's rows (tools/mod_l
 
 def build_playlists_page(page):
     from mod_icons import PL_MENU_ICONS
-    root = build_grid_page(page, toggle=None, coverflow=False, more_left=True, plactions=True, names=('playlists_listview', 'playlists_scrollview'), title_name='pl_title')
+    root = build_grid_page(page, toggle=None, coverflow=False, more_left=True, plactions=True, names=('playlists_listview', 'playlists_scrollview'), title_name='pl_title', az=True)   # the list mode's A-Z rail in the Title order (patch/playlists.c pl_rail)
     root.children[0].children.append(selall_button())   # the navbar's select mode text (the card's Delete Playlists starts select mode: patch/playlists.c)
     root.children.append(select_bar('pl_bar', [('pl_del', 'one')]))
     root.children.extend(view_sort_card(sort_keys=('Title', 'Date Added', 'Last Played', 'Updated'), act_keys=pod_pages.PLAYLIST_MENU, act_glyphs=[n for n, _ in PL_MENU_ICONS]))   # above the list, the bar and the navbar
@@ -2709,16 +2709,16 @@ def cards_qr(card):
 
 
 def cards_qrpill(pill):
-    """A QrPill: a sensitive black view (its button must be reachable) holding the flat pill pod_qrbtn in the flat pills' colours (SG_PILL_RGB, pressed SG_PILL_DOWN_RGB), the grey 14 px label and the wt_qr glyph; the
+    """A QrPill: a sensitive black view (its button must be reachable) holding the flat pill pod_qrbtn in the flat pills' colours (SG_PILL_RGB, pressed SG_PILL_DOWN_RGB), the white 18 px label and the 16 px wt_qr glyph (the standard flat pill); the
     payload sets its width and centres it for the language (patch/netservice.c wt_pill_fit), the asset's is the English label's at most."""
     import pod_settings as ST
     v = Widget('view', 0, 0, ST.LIST_W, ST.PILL_ITEM_H, [('name', 'pod_qrpill')])
     for st in STATES: styled(v, (st,), 'bg_color', '#000000')
-    w = 2 * ST.PILL_PAD + ST.PILL_GLYPH + ST.PILL_GAP + 100
+    w = 2 * ST.PILL_PAD + ST.PILL_GLYPH + ST.PILL_GAP + 130   # (the English label at 18 px)
     b = Widget('button', ST.CM + (ST.CARD_W - w) // 2, ST.PILL_Y, w, ST.PILL_H, [('name', 'pod_qrbtn'), ('enable', 'true'), pod_i18n.text_prop(pill.text)])
     for st in STATES:   # the label ST.PILL_DROP px low, its caps centred on the glyph (whose PNG is padded below to stay where it was)
         styled(b, (st,), 'margin_top', str(2 + ST.PILL_DROP)); styled(b, (st,), 'margin_bottom', str(2 - ST.PILL_DROP))
-    v.children.append(flat_pill(b, SG_PILL_RGB, SG_PILL_DOWN_RGB, ST.PILL_R, ink=ST.GREY, px=ST.PILL_PX, icon='wt_qr'))
+    v.children.append(flat_pill(b, SG_PILL_RGB, SG_PILL_DOWN_RGB, ST.PILL_R, ink=INK_RGB, px=ST.PILL_PX, icon='wt_qr'))
     return v
 
 
@@ -3059,8 +3059,8 @@ def build_folders_page(page):
     grid = Widget('view', 0, 0, SCREEN_W, GRID_VIEW_H, [('name', 'view_grid')])
     styled(grid, ('normal',), 'bg_color', '#000000')
     title = large_title('sg_title', page.title)
-    grid.children = [title, hidden(sg_pill('btn_play', o['SG_PILL_X0'], o['SG_PILL_Y'], 'Play', 'sg_play', down=SG_PILL_PRESS_RGB)),
-                     hidden(sg_pill('btn_shuffle', o['SG_PILL_X1'], o['SG_PILL_Y'], 'Shuffle', 'sg_shuffle', down=SG_PILL_PRESS_RGB))]
+    grid.children = [title, hidden(sg_pill('btn_play', o['AL_PLAY_X'], o['SG_PILL_Y'], 'Play', 'sg_play', w=o['AL_PLAY_W'], down=SG_PILL_PRESS_RGB)),   # (no rail: the full width)
+                     hidden(sg_pill('btn_shuffle', o['AL_SHUFFLE_X'], o['SG_PILL_Y'], 'Shuffle', 'sg_shuffle', w=o['AL_SHUFFLE_W'], down=SG_PILL_PRESS_RGB))]
     sv.children.append(grid)
     root.children.append(lv)
     root.children.append(nav_fade(shown=False))   # patch/folders.c shows it while yoffset > 0 (at rest it would darken the large title)

@@ -390,20 +390,26 @@
 /* The window manager's running animator (window_manager_default_t: the animator create 0x69569c tests it at 0x695720, lw v0, 0x98(s0), and stores the new one at 0x6957ec; 0x6957fc / 0x69580c set
  * animating and ignore_user_input with it): 0 while no window slides. M1_SLIDE: the slide the settings windows use (tools/mod_boot.py ANIM). */
 #define WM_ANIMATOR 0x98
-#define M1_SLIDE "slide_left(duration=200,easing=cubic_out)"
+#define M1_SLIDE "slide_left(duration=250,easing=pow_out)"
 /* M1_DROP: the close of a page that sits over the player (Now Playing, the VU, Tape, Vinyl and Signal Path pages): a close plays the open backwards, so the page drops down out of view. */
-#define M1_DROP "bottom_to_top(duration=200,easing=cubic_out)"
+#define M1_DROP "bottom_to_top(duration=250,easing=pow_out)"
+#define M1_PULL "top_to_bottom(duration=250,easing=pow_out)" /* the Volume drawer: drops from the top, goes back up (m1_pull_in / m1_close_up) */
 /* A timer's context (timer_info_t; timer_info_create 0x71aec4: on_timer at 0x20, ctx at 0x24, the duration at 0x40): for widget_add_timer, the widget. The cards' fade in
  * (patch/common.c m1_card_in): M1_FADE_STEPS ticks of M1_FADE_MS, the opacity from M1_FADE_FROM up to 255. */
 #define TIMER_CTX 0x24
 #define WIDGET_OPACITY 0x34 /* a widget's opacity byte (widget_set_opacity 0x66d340 stores it; widget_paint's global alpha) */
-#define M1_FADE_MS 24
-#define M1_FADE_STEPS 5
-#define M1_FADE_FROM 40
+#define M1_FADE_MS 16       /* the cards' fade tick (patch/common.c m1_card_in / m1_card_out): 60 a second */
+#define M1_FADE_IN_MS 160   /* a card fades in from 0, eased out, as it rises M1_RISE_PX into place */
+#define M1_FADE_OUT_MS 100  /* ... and fades out when it goes */
+#define M1_RISE_PX 8
+#define M1_FADE_SLOTS 6     /* cards fading at once (a page's card over a sheet, a sheet's page switch) */
+#define M1_FADE_STALE_MS 1000 /* a slot this old is over (its card went with its window mid-fade) */
 /* A grid cover fades in over its placeholder from its arrival (patch/grid.c grid_arrived, grid_cover_alpha): GRID_FADE_MS long, the grid's window repainted every GRID_FADE_TICK ms meanwhile.
  * CANVAS_ALPHA: canvas_t's global alpha byte (canvas_set_global_alpha 0x6484ec stores a1 at +0xe). */
 #define GRID_FADE_MS 200
-#define GRID_FADE_TICK 33
+#define GRID_FADE_TICK 16
+#define GRID_PRESS_IN_MS 80 /* a row pressed fades in (patch/grid.c grid_press_in) */
+#define GRID_PRESS_MS 150 /* a pressed row that was let go fades out (patch/grid.c grid_press_fade) */
 #define CANVAS_ALPHA 0xe
 /* The cover tint (the album page, the Podcasts Show level; tools/mod_icons.py ah_tint): the window colour is the cover's tone (m1_tone,
  * the constants of Now Playing's) under a black gradient image, ah_tint.png (a window sized child of the page window, first,
@@ -734,6 +740,7 @@
 #define LY_MAX 400
 #define LY_BUF 256
 #define LY_FRAME_MS 40
+#define LY_HL_MS 300 /* the highlight moves to the new current line over this (patch/lyrics.c ly_place: each line's opacity eases from the old to the new) */
 #define LY_SPRING_MS 640
 #define LY_OVERSHOOT_MAX 6
 #define LY_DELAY_MS 50
@@ -1154,17 +1161,17 @@
 #define SG_PILL_GLYPH 16
 #define SG_PILL_GAP 8
 /* The Wi-Fi Transfer page's QR code and its pill (patch/netservice.c; tools/pod_settings.py QR_* / PILL_*, the same numbers): the code 4 px a module with a 4-module border on its
- * near-white paper (raw colours: Light Mode keeps them), radius 12; the pill 32 high, the 14 px glyph and label 5 apart, 14 px each side, centred on the card column (x 160 of the item). */
+ * near-white paper (raw colours: Light Mode keeps them), radius 12; the pill the standard flat pill: 40 high, the 16 px glyph and the 18 px label 8 apart, 18 px each side, centred on the card column (x 160 of the item). */
 #define WT_QR_MOD 4
 #define WT_QR_QUIET 4
 #define WT_QR_R 12
 #define WT_QR_PAPER 0xffeae5e5u /* #E5E5EA as a color_t word (r, g, b, a bytes) */
 #define WT_QR_DARK 0xff000000u
 #define WT_PILL_Y 6
-#define WT_PILL_H 32
-#define WT_PILL_GLYPH 14
-#define WT_PILL_GAP 5
-#define WT_PILL_PAD 14
+#define WT_PILL_H 40
+#define WT_PILL_GLYPH 16
+#define WT_PILL_GAP 8
+#define WT_PILL_PAD 18
 #define WT_PILL_MID 160
 #define SG_PILL_PX_SMALL 16     /* a pill label too wide beside its glyph at 18 px is drawn at this size (patch/common.c m1_centre_pill) */
 #define SG_TOP 104
@@ -1194,8 +1201,10 @@
 #define SG_BUILD_N 64
 #define SG_BUILD_MOVE 32
 #define SG_MORE_MS 16
-/* The library Songs page's first read waits out the slide (M1_SLIDE is 200 ms) and one frame (patch/songs.c sg_on_first). */
-#define SG_FIRST_MS 240
+/* The library Songs page's first read waits out the slide (M1_SLIDE is 250 ms) and one frame (patch/songs.c sg_on_first). */
+#define SG_FIRST_MS 290
+#define SG_PART_MS 3000 /* a source's Songs list still paging (Navidrome): the rows that came are read again at most this often; the whole list (sections, the rail) as soon as it is complete */
+#define SG_KEEP_MS 180000 /* the closed library Songs page keeps its albums' copy this long for a quick reopen (sg_keep), then frees it */
 #define PH_COVER 160            /* a playlist's header on the Songs page (docs/modules/songs.md "A playlist's header"): the 2 x 2 mosaic of its albums, centred, the album page's cover (160 px, 10 px corners) */
 #define PH_COVER_X 80
 #define PH_COVER_Y 8
@@ -1419,6 +1428,7 @@
 #define IP_ART 150                /* the Now Playing screen's picture */
 #define IP_TICK_MS 500
 #define IP_FIRST_MS 50
+#define IP_SOFT_MS 30 /* while the Pod slides in, the window manager is looked at this often for the slide's end (then the soft text gamma settles) */
 #define IP_DEPTH 7
 #define IP_TEXT_X 6
 #define IP_SEL_TOP 0xf7b15fu      /* the classic blue selection: #5FB1F7 to #0C62D2, top to bottom (as r | g << 8 | b << 16) */
@@ -2135,6 +2145,14 @@
 #define BHS_PCT_CY 30
 
 /* The Volume page's bar (patch/volume.c vp_paint, docs/modules/volume.md; test/pod/volume.py checks them against tools/mod_icons.py VOLBAR_* and tools/pod_ui.py): pod_volbar is VB_W x VB_H, painted from the images pod_vol_track and pod_vol_fill (capsules of that size) and the glyph pod_ci_volume / pod_vol_ink (VB_ICON px) centred VB_ICON_CX from the left end; the fill is cut straight at the value. The Max tick is VB_TICK_W wide, VB_TICK_INSET short of the top and bottom, colour #6A6A6E. */
+/* The Volume drawer (patch/volume.c vd_*): the navbar hidden, the list moved to the window's top; the grabber (drop_grabber, VD_GRAB_W x VD_GRAB_H) centred under the content at VD_GRAB_Y; a tap at or below
+ * VD_PANEL_H, or an upward swipe of VD_SWIPE_PX (twice as tall as wide), closes it. */
+#define VD_GRAB_W 36
+#define VD_GRAB_H 5
+#define VD_GRAB_Y 360
+#define VD_PANEL_H 372
+#define VD_SWIPE_PX 30
+#define VD_TAP_PX 12
 #define VB_W 276
 #define VB_H 52
 #define VB_ICON 24

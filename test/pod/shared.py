@@ -163,7 +163,7 @@ def cover_flow_tests(expect):
 
 def slide_tests(expect):
     """The page slides (patch/common.c m1_slide_in / m1_back, docs/modules/boot.md "M1+ page slides"): the hint is set just in time, on our windows only, and never while a window slides."""
-    slide = 'slide_left(duration=200,easing=cubic_out)'
+    slide = 'slide_left(duration=250,easing=pow_out)'
     m = Machine()
     for f in ('m1_back', 'm1_slide_in'): m.handlers.pop(PSYMS[f])   # the real ones (the harness makes them plain for the other tests)
     m.u.mem_write(m.wm + O['WM_ANIMATOR'], bytes(4))
@@ -188,7 +188,7 @@ def slide_tests(expect):
     expect(m.props.get((other, 'open_anim_hint')) == slide and (stock, 'open_anim_hint') not in m.props and (other, 'close_anim_hint') not in m.props,
            'an opened page of ours slides in; a stock window, a failed open (NULL) and the close hint are left alone')
     # the drop (M1_DROP): a page over the player closes downwards, by navigator_back or by window_close, under the same rules
-    drop = 'bottom_to_top(duration=200,easing=cubic_out)'
+    drop = 'bottom_to_top(duration=250,easing=pow_out)'
     for f in ('m1_back_down', 'm1_close_down', 'm1_drop_hint'): m.handlers.pop(PSYMS[f])
     vu = win('m1plus_vu'); m.top_main, m.calls = vu, []; m.call(PSYMS['m1_back_down'], count=200000)
     expect(m.props.get((vu, 'close_anim_hint')) == drop and m.names()[-1] == 'navigator_back', 'the VU page\'s close: the drop is set on it, then navigator_back')
@@ -217,25 +217,87 @@ def slide_tests(expect):
 
 
 def card_fade_tests(expect):
-    """A card or sheet fades in (patch/common.c m1_card_in): from M1_FADE_FROM to 255 in M1_FADE_STEPS ticks of its own widget timer; no timer shows it at once."""
-    m = Machine()
-    card = m.alloc(0x40); m.u.mem_write(card, bytes(0x40))
+    """A card fades in (patch/common.c m1_card_in): from 0, eased out over M1_FADE_IN_MS by the clock while it rises M1_RISE_PX into place, on a widget timer of its own;
+    m1_card_out makes it insensitive at once, fades it out over M1_FADE_OUT_MS and hides it; no timer shows or hides it at once."""
+    m = Machine(); m.clock = 1000; m.handlers.pop(PSYMS['m1_card_out'])
+    card = m.alloc(0x40); m.u.mem_write(card, bytes(0x40)); m.props[(card, 'y')] = 100; m.props[(card, 'x')] = 10; m.props[(card, 'visible')] = 1
     m.call(PSYMS['m1_card_in'], a0=card, count=200000)
     tid = next((t for t, (w, _, ms) in m.wtimers.items() if w == card and ms == O['M1_FADE_MS']), None)
-    expect(m.props.get((card, 'opacity')) == O['M1_FADE_FROM'] and tid, 'shown dim, with a timer of its own')
+    expect(m.props.get((card, 'opacity')) == 0 and tid and O['M1_FADE_MS'] <= 17, 'shown clear, with a timer of its own at 60 a second')
     info = m.alloc(0x50); m.u.mem_write(info, bytes(0x50)); m.setword(info + O['TIMER_CTX'], card)
-    seen, ret = [], 0
-    for _ in range(O['M1_FADE_STEPS'] + 2):
-        m.u.mem_write(card + O['WIDGET_OPACITY'], bytes([m.props[(card, 'opacity')]]))   # (the byte widget_set_opacity stores)
-        ret = m.call(m.wtimers[tid][1], a0=info, count=200000); seen.append(m.props[(card, 'opacity')])
+    tick = lambda: m.call(m.wtimers[tid][1], a0=info, count=200000)
+    seen, ys, ret = [], [], 0
+    for k in range(1, 20):
+        m.clock = 1000 + 16 * k; ret = tick(); seen.append(m.props[(card, 'opacity')]); ys.append(m.props[(card, 'y')])
         if ret == O['RET_REMOVE']: break
-    expect(seen[-1] == 255 and ret == O['RET_REMOVE'] and len(seen) == O['M1_FADE_STEPS'] and seen == sorted(seen), f'it rises to full opacity, then the timer ends ({seen})')
-    m.props[(card, 'opacity')] = O['M1_FADE_FROM']; m.props[(card, 'visible')] = 0
-    m.u.mem_write(card + O['WIDGET_OPACITY'], bytes([O['M1_FADE_FROM']]))
-    expect(m.call(m.wtimers[tid][1], a0=info, count=200000) == O['RET_REMOVE'] and m.props[(card, 'opacity')] == 255, 'a card hidden meanwhile stops the fade at full opacity')
-    m = Machine(); m.wtimer_fail = True
+    expect(seen[-1] == 255 and ret == O['RET_REMOVE'] and seen == sorted(seen) and seen[0] > 255 // 8 and len(seen) <= O['M1_FADE_IN_MS'] // 16 + 2,
+           f'it eases to full opacity by the clock (fast first), then the timer ends ({seen})')
+    expect(ys[0] > 100 and ys[0] <= 100 + O['M1_RISE_PX'] and ys[-1] == 100 and ys == sorted(ys, reverse=True), f'and rises into place ({ys})')
+    # fade out: insensitive at once, hidden at the end, its opacity back to full
+    m.calls = []; m.clock = 5000; m.call(PSYMS['m1_card_out'], a0=card, count=200000)
+    tid = next((t for t, (w, _, ms) in m.wtimers.items() if w == card and ms == O['M1_FADE_MS']), None)
+    expect(m.props.get((card, 'sensitive')) == 0 and m.props.get((card, 'visible')) == 1 and tid, 'a card that goes is insensitive at once and still shown')
+    outs = []
+    for k in range(1, 20):
+        m.clock = 5000 + 16 * k; ret = tick(); outs.append(m.props[(card, 'opacity')])
+        if ret == O['RET_REMOVE']: break
+    expect(ret == O['RET_REMOVE'] and m.props.get((card, 'visible')) == 0 and outs[-1] == 255 and outs[:-1] == sorted(outs[:-1], reverse=True) and len(outs) <= O['M1_FADE_OUT_MS'] // 16 + 2,
+           f'it fades out, then is hidden at full opacity ({outs})')
+    # shown again while it fades out: it stays
+    m.props[(card, 'visible')] = 1; m.clock = 9000; m.call(PSYMS['m1_card_out'], a0=card, count=200000)
+    tid = next((t for t, (w, _, ms) in m.wtimers.items() if w == card and ms == O['M1_FADE_MS']), None)
+    m.props[(card, 'sensitive')] = 1; m.clock = 9016; ret = tick()
+    expect(ret == O['RET_REMOVE'] and m.props.get((card, 'visible')) == 1 and m.props[(card, 'opacity')] == 255, 'a card shown again while it fades out stays, at full opacity')
+    m = Machine(); m.wtimer_fail = True; m.props[(card, 'visible')] = 1; m.handlers.pop(PSYMS['m1_card_out'])
     m.call(PSYMS['m1_card_in'], a0=card, count=200000)
     expect(m.props.get((card, 'opacity')) == 255, 'no timer: the card is shown at once, as before')
+    m.call(PSYMS['m1_card_out'], a0=card, count=200000)
+    expect(m.props.get((card, 'visible')) == 0, 'and hidden at once')
+
+def press_fade_tests(expect):
+    """A pressed row that was let go fades out (patch/grid.c grid_press_fade / grid_press_a): full while pressed, then from 255 down to 0 over GRID_PRESS_MS, ease-out, on its window
+    only, with a widget timer on that window repainting it; no window or no timer: no fade."""
+    m = Machine(); m.handlers.pop(PSYMS['grid_press_fade'])
+    win, other, sv = m.alloc(0x40), m.alloc(0x40), m.alloc(0x40)
+    m.page_window, m.clock = win, 1000
+    a = lambda w, press, row: m.call(PSYMS['grid_press_a'], a0=w, a1=press, a2=row, count=200000)
+    expect(a(win, 3, 3) == 255 and a(win, 3, 4) == 0, 'the pressed row is full; another row has none')
+    m.call(PSYMS['grid_press_fade'], a0=sv, a1=3, count=200000)
+    tid = next((t for t, (w, _, ms) in m.wtimers.items() if w == win and ms == O['GRID_FADE_TICK']), None)
+    seen = []
+    for dt in (0, 30, 75, 120, O['GRID_PRESS_MS']):
+        m.clock = 1000 + dt; seen.append(a(win, 0, 3))
+    expect(tid and seen[0] >= 250 and seen[-1] == 0 and seen == sorted(seen, reverse=True), f'let go: the row fades out on a timer of its window ({seen})')
+    m.clock = 1050
+    expect(a(other, 0, 3) == 0 and a(win, 0, 4) == 0, 'only that row, only on that window')
+    info = m.alloc(0x50); m.u.mem_write(info, bytes(0x50)); m.setword(info + O['TIMER_CTX'], win)
+    expect(m.call(m.wtimers[tid][1], a0=info, count=200000) == O['RET_REPEAT'], 'the timer repaints while the fade runs')
+    m.clock = 1001 + O['GRID_PRESS_MS'] + O['GRID_FADE_TICK']
+    expect(m.call(m.wtimers[tid][1], a0=info, count=200000) == O['RET_REMOVE'], 'and ends after it')
+    m = Machine(); m.handlers.pop(PSYMS['grid_press_fade']); m.page_window, m.clock, m.wtimer_fail = win, 1000, True
+    m.call(PSYMS['grid_press_fade'], a0=sv, a1=3, count=200000)
+    expect(m.call(PSYMS['grid_press_a'], a0=win, a1=0, a2=3, count=200000) == 0, 'no timer: the row goes at once, as before')
+    # a row pressed fades in over GRID_PRESS_IN_MS, ease-out, on a timer of its window
+    m = Machine(); m.handlers.pop(PSYMS['grid_press_in']); m.page_window, m.clock = win, 2000
+    a = lambda w, press, row: m.call(PSYMS['grid_press_a'], a0=w, a1=press, a2=row, count=200000)
+    m.call(PSYMS['grid_press_in'], a0=sv, a1=5, count=200000)
+    tid = next((t for t, (w, _, ms) in m.wtimers.items() if w == win and ms == O['GRID_FADE_TICK']), None)
+    seen = []
+    for dt in (0, 20, 40, 60, O['GRID_PRESS_IN_MS']):
+        m.clock = 2000 + dt; seen.append(a(win, 5, 5))
+    expect(tid and seen[0] <= 10 and seen[-1] == 255 and seen == sorted(seen) and seen[1] > 255 // 4, f'pressed: the row fades in quickly, eased out ({seen})')
+    expect(a(win, 6, 6) == 255 and a(other, 5, 5) == 255, 'another row or window: full at once')
+    # a quick tap: let go while still fading in, the fade out starts from that fill (no flash to full)
+    m.handlers.pop(PSYMS['grid_press_fade'], None)
+    m.clock = 3000; m.call(PSYMS['grid_press_in'], a0=sv, a1=7, count=200000)
+    m.clock = 3020; was = a(win, 7, 7)
+    m.call(PSYMS['grid_press_fade'], a0=sv, a1=7, count=200000)
+    out = [a(win, 0, 7)]
+    m.clock = 3060; out.append(a(win, 0, 7))
+    expect(0 < was < 255 and abs(was - out[0]) < 20 and out[1] < out[0], f'a quick tap fades out from where it was ({was} -> {out})')
+    m = Machine(); m.handlers.pop(PSYMS['grid_press_in']); m.page_window, m.clock, m.wtimer_fail = win, 2000, True
+    m.call(PSYMS['grid_press_in'], a0=sv, a1=5, count=200000)
+    expect(m.call(PSYMS['grid_press_a'], a0=win, a1=5, a2=5, count=200000) == 255, 'no timer: the row is full at once')
 
 
 def grid_fade_tests(expect):
@@ -268,6 +330,19 @@ def grid_fade_tests(expect):
     expect(saved == 200 and m.calls[-1] == ('canvas_set_global_alpha', cv, 200 * a // 255), f'half way: the rows at the canvas alpha times the fade ({m.calls[-1:]})')
     m.calls = []; m.call(PSYMS['grid_reveal_end'], a0=cv, a1=saved, count=200000)
     expect(m.calls == [('canvas_set_global_alpha', cv, 200)], 'then the canvas alpha is put back')
+    # the fade's repaint: only the fading covers painted since the last tick (grid_t: side at +12; tile: bmp +12, art +16)
+    m = Machine(); m.handlers.pop(PSYMS['grid_cover_alpha']); m.handlers.pop(PSYMS['grid_arrived'])
+    g, t, cv, tm = m.alloc(0x400), m.alloc(0x400), m.alloc(0x40), m.alloc(0x40)
+    for b in (g, t, cv, tm): m.u.mem_write(b, bytes(0x40 if b in (cv, tm) else 0x400))
+    m.u.mem_write(g, struct.pack('<I', m.window)); m.u.mem_write(g + 12, struct.pack('<i', 40))
+    m.u.mem_write(t + 12, struct.pack('<II', m.alloc(0x10), 1)); m.u.mem_write(tm + O['TIMER_CTX'], struct.pack('<I', g))
+    m.u.mem_write(cv, struct.pack('<ii', 10, 20)); m.u.mem_write(cv + O['CANVAS_ALPHA'], bytes([255]))
+    m.clock = 1000; m.call(PSYMS['grid_arrived'], a0=g, a1=t, count=200000)
+    m.clock = 1000 + F // 2; m.u.mem_write(STACK + 16, struct.pack('<ii', 6, 0)); m.call(PSYMS['grid_blit'], a0=cv, a1=g, a2=t, a3=5, count=200000)   # (y and view_h on the stack)
+    m.inval = []; m.call(PSYMS['grid_fade_tick'], a0=tm, count=200000)
+    expect(m.inval == [(m.window, (15, 26, 40, 40))], f'a tick repaints only the fading cover\'s square, in the window\'s coordinates ({m.inval})')
+    m.inval = []; m.call(PSYMS['grid_fade_tick'], a0=tm, count=200000)
+    expect(m.inval == [], f'no paint since: nothing to repaint ({m.inval})')
 
 
 def wait_line_tests(expect):
@@ -288,6 +363,7 @@ def run(ctx):
     slide_tests(ctx.expect)
     card_fade_tests(ctx.expect)
     grid_fade_tests(ctx.expect)
+    press_fade_tests(ctx.expect)
     wait_line_tests(ctx.expect)
     tone_cache_tests(ctx.expect)
     cover_flow_tests(ctx.expect)

@@ -123,6 +123,9 @@ static struct {
     void *spin; /* a source's loading spinner (pl_spin, optional) */
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): the rescan and the cover spinners' turn while a source's mosaic is still filling */
+    az_t
+        az; /* the list mode's A-Z rail in the Title order (patch/azlist.c): no section headers, the rows keep their places */
+    int az_ok; /* the rail's widgets and styles were found */
     grid_t g; /* LAST (test/pod/playlists.py reads the fields above by index) */
 } pl __attribute__((section(".scratch")));
 
@@ -467,8 +470,9 @@ static int pl_on_paint(void *ctx, void *e) {
         for (a = r0; pl.select && a <= r1; ++a) /* (the fill and the mark, under the cover and text) */
             m1_sel_paint(&pl.sel, canvas, a, a * LIST_ROW_H - co, LIST_ROW_H, 320,
                          LIST_ART_X + (SG_SEL_COL - 6 - SG_MARK) / 2, GRID_VIEW_H);
-        grid_list_paint(canvas, &pl.g, pl.st_ltitle, pl.st_lsub, r0, r1, co, GRID_VIEW_H, pl.select ? 0 : pl.press,
-                        pl.select ? SG_SEL_COL : 0, !pl.select && !pl_v(), pl_tile_of, (void *)0);
+        grid_list_paint(canvas, &pl.g, pl.st_ltitle, pl.st_lsub, r0, r1, pl.g.az ? off : co, GRID_VIEW_H,
+                        pl.select ? 0 : pl.press, pl.select ? SG_SEL_COL : 0, !pl.select && !pl_v(), pl_tile_of,
+                        (void *)0);
         if (pl_v() && r0 == 0) pl_plus(canvas, LIST_ART_Y - co);
         if (pl_v() && r0 <= 1 && r1 >= 1) pl_star(canvas, LIST_ROW_H + LIST_ART_Y - co);
         for (a = r0; pick.on && a <= r1; ++a) /* the picker's right-side checkbox once scanned (or pending) */
@@ -633,11 +637,58 @@ static int pl_on_scroll(void *ctx, void *e) {
 /* ---------------------------------------------------------------------------
  * The playlists: read when the page opens and each time it comes back to the front
  */
+/* The rail: the list mode in the Title order (either way), not the picker; a section per first letter (cc_name_initial, as the Albums list), Z-A mirrored. The Playlists list has no section headers
+ * (hdr_h 0), so a row's place is the plain list's: az.top is the title block, the rail jumps a letter's first row to the window's top. The grid, a date order and the picker: no rail. */
+static int pl_sort_now(void);
+static int pl_rev_now(void);
+
+static void pl_sections(void) {
+    unsigned char *rank;
+    int i, rev = pl_rev_now() != 0;
+    pl.az.nsec = 0;
+    pl.az.count = (int)pl.count, pl.az.content = pl_content();
+    if (!pl.az_ok || !pl.list || pl_v() || pl_sort_now() || pl.count < 2 || !pl.pls) return;
+    rank = calloc(pl.count, 1);
+    if (!rank) return;
+    for (i = 0; i < (int)pl.count; ++i) {
+        int k = az_rank_of(cc_name_initial(cc_str(pl_rec(i), REC_TITLE)));
+        rank[i] = (unsigned char)(rev ? az_flip_rank(k) : k);
+    }
+    az_sections(&pl.az, rank, 1);
+    free(rank);
+    if (rev) az_flip_letters(&pl.az);
+}
+
+static void pl_rail(void) {
+    if (!pl.az_ok) return;
+    pl_sections();
+    if (pl.list && pl.az.nsec)
+        az_rail_fit(&pl.az, GRID_VIEW_H);
+    else {
+        az_rail_end(&pl.az);
+        m1_show(pl.az.rail, 0);
+        m1_show(pl.az.bubble, 0);
+    }
+}
+
+static int pl_on_rail(void *ctx, void *e) {
+    (void)ctx;
+    if (pl.view && pl.list && pl.az.nsec) az_rail_event(&pl.az, e);
+    return RET_OK;
+}
+
+static int pl_on_rail_paint(void *ctx, void *e) {
+    (void)ctx;
+    if (pl.view && pl.list && pl.az.nsec) az_rail_paint(&pl.az, e);
+    return RET_OK;
+}
+
 static void pl_size(void) {
     int h = pl_content();
     if (!h) h = GRID_VIEW_H; /* (the empty page hides the view) */
     widget_resize(pl.view, PL_W, h);
     widget_set_prop_int(pl.sv, "virtual_h", h);
+    pl_rail();
 }
 
 /* The stock query again and the page rebuilt from it: tiles and scans dropped (they were of the old list) unless the list and the database are as they were. */
@@ -1047,6 +1098,7 @@ static void pl_reorder(void) {
     grid_drop(&pl.g); /* the tiles were of the other places */
     if (pl.g.tiles) grid_placeholder(&pl.g);
     widget_set_prop_int(pl.sv, "yoffset", 0);
+    pl_rail(); /* the letters of the new order (or none: a date order) */
     pl.seen = pl_off();
     pl_fade();
     pl_redraw();
@@ -1669,6 +1721,7 @@ static int pl_on_item(void *ctx, void *e) {
         int list = which == VS_SORTS + 1;
         if (list != pl.list && pl.g.tiles) {
             pl_set_mode(list);
+            grid_reveal(&pl.g); /* the other view fades in */
             home_write_atomic(PLAYLISTS_FILE, list ? "0\n" : "1\n");
         }
         return RET_OK;
@@ -1680,6 +1733,7 @@ static int pl_on_item(void *ctx, void *e) {
         if (home_write_atomic(PLAYLISTS_SORT_FILE, text) != 0) return RET_OK;
         pl.sort = which, pl.rev = rev;
         pl_reorder();
+        grid_reveal(&pl.g); /* the new order fades in */
         if (pl_unplayed) pod_toast(TR("No playlists played yet")); /* (only on the user's own choice of the order) */
         return RET_OK;
     }
@@ -1797,6 +1851,7 @@ static int pl_on_destroy(void *ctx, void *e) {
     free(pl.ord);
     m1_sel_free(&pl.sel);
     rowmenu_free(&pl.rm);
+    az_free(&pl.az);
     free(pl.tmp);
     memset(&pl, 0, sizeof pl);
     m1_timer_stop(&pl_new.timer);
@@ -1885,6 +1940,16 @@ static int pl_open_page(const lib_src_t *src) {
     if (pl_v() && !pick.part) pick.part = pl_make_partial();
     pl.list = pl_v() || !pl_use_grid(); /* the picker is always the list (the saved choice is the page's own) */
     pl_shape(pl.list);
+    pl.az.win = pl.win, pl.az.sv = pl.sv, pl.az.top = PL_TOP, pl.az.row = LIST_ROW_H;
+    az_prefs(&pl.az);
+    pl.az.hdr_h = 0; /* (no section headers on this page: the Section Headers switch is the A-Z lists') */
+    pl.az_ok = az_bind(&pl.az, pl.win);
+    if (pl.az_ok) {
+        pl.g.az = &pl.az; /* the rows end short of the rail while it shows (grid_list_paint) */
+        az_make_disc(&pl.az);
+        az_bind_rail(&pl.az, pl_on_rail, pl_on_rail_paint);
+        m1_show(pl.az.rail, 0);
+    }
     if (pl.src) { /* read-only remote playlists: no list-plus button (New Playlist, Import, Export, Delete Playlists, Clean Up are the stock library's), the title runs on */
         m1_show(pl.btn_plactions, 0);
         grid_icons(pl.btn_more, "pod_nav_more",

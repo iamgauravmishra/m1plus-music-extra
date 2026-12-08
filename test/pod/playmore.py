@@ -555,7 +555,7 @@ def run(ctx):
     expect(all(n in names for n in ('listitem0', 'listitem6', 'pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_more_label', 'pod_back_label', 'pod_tape_label', 'pod_vinyl_label', 'pod_mode_label', 'pod_lyr_label', 'pod_vu_label', 'pod_signal_label', 'scrlabel1', 'label1_msg')), 'the rows and labels are found by their names')
     expect(m.stock_kept(),
            'every stock handler is still bound to the same function and context after the hook, and still first in the order')
-    expect(('widget_set_opacity', m.dialog, O['M1_FADE_FROM']) in m.calls, 'the sheet fades in over the dim (m1_card_in on the dialog)')
+    expect(('widget_set_opacity', m.dialog, 0) in m.calls, 'the sheet fades in over the dim (m1_card_in on the dialog)')
     expect(sorted(m.added()) == sorted([('pod_more', O['EVT_CLICK']), ('pod_back', O['EVT_CLICK']), ('pod_tape', O['EVT_CLICK']), ('pod_vinyl', O['EVT_CLICK']), ('pod_goep', O['EVT_CLICK']),  ('pod_art', O['EVT_CLICK']), ('pod_sleep', O['EVT_CLICK']), ('pod_mode', O['EVT_CLICK']), ('pod_lyr', O['EVT_CLICK']), ('pod_vu', O['EVT_CLICK']), ('pod_signal', O['EVT_CLICK']), ('playmore_dialog', O['EVT_DESTROY']), ('playmore_listview', O['EVT_WINDOW_TO_BG']),
                                         ('listitem4', O['EVT_CLICK']), ('listitem5', O['EVT_CLICK']), ('listitem6', O['EVT_CLICK']), ('listitem2', O['EVT_CLICK'])]),
            f'the hook adds the More, back, Tape, Vinyl, VU Meter, Find Cover & Lyrics, Sleep Timer, Display Mode and Lyrics Mode clicks, the Look up album, artist, Delete and Add to playlist clicks, the destroy and the to-background handlers and nothing else ({m.added()})')
@@ -716,7 +716,7 @@ def run(ctx):
     expect(m.handlers_of(m.rows[TAPE], O['EVT_CLICK']) == [(PSYMS['pm_on_tape'], m.dialog)] and m.bound[(m.rows[TAPE], O['EVT_CLICK'])][0] == PSYMS['pm_on_tape'], 'the Cassette Mode row has our click handler alone (it has no stock one)')
     m.click_mode(); m.calls = []; m.click_row(TAPE)
     names = [c[0] for c in m.calls]
-    expect(names == ['tape_open', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on Cassette Mode opens the page, then closes the sheet ({names})')
+    expect(names == ['tape_open', 'get_top_main_window', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on Cassette Mode opens the page, gives the new top window the rise (pm_rise), then closes the sheet ({names})')
     m = PM(); m.open(); m.click_mode(); m.tape_ret = -1; m.calls = []; m.click_row(TAPE)
     expect([c[0] for c in m.calls] == ['tape_open'] and m.shown() == PAGE_MODE and m.top() == SHEETM_Y and m.size(m.dialog) == (320, SHEETM_H),
            'a page that will not open: the sheet stays as it was, on the Display Mode page, nothing closed')
@@ -728,7 +728,7 @@ def run(ctx):
     expect(m.handlers_of(m.rows[VINYL], O['EVT_CLICK']) == [(PSYMS['pm_on_vinyl'], m.dialog)], 'the Vinyl Mode row has our click handler alone (it has no stock one)')
     m.click_mode(); m.calls = []; m.click_row(VINYL)
     names = [c[0] for c in m.calls]
-    expect(names == ['vinyl_open', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on Vinyl Mode opens the page, then closes the sheet ({names})')
+    expect(names == ['vinyl_open', 'get_top_main_window', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on Vinyl Mode opens the page, then closes the sheet ({names})')
     m = PM(); m.open(); m.click_mode(); m.vinyl_ret = -1; m.calls = []; m.click_row(VINYL)
     expect([c[0] for c in m.calls] == ['vinyl_open'] and m.shown() == PAGE_MODE and m.top() == SHEETM_Y and m.size(m.dialog) == (320, SHEETM_H),
            'Vinyl: a page that will not open leaves the sheet as it was, on the Display Mode page, nothing closed')
@@ -740,7 +740,7 @@ def run(ctx):
     expect(m.handlers_of(m.rows[VU], O['EVT_CLICK']) == [(PSYMS['pm_on_vu'], m.dialog)], 'the VU Meter Mode row has our click handler alone (it has no stock one)')
     m.click_mode(); m.calls = []; m.click_row(VU)
     names = [c[0] for c in m.calls]
-    expect(names == ['vupage_open', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on VU Meter Mode opens the page, then closes the sheet ({names})')
+    expect(names == ['vupage_open', 'get_top_main_window', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on VU Meter Mode opens the page, then closes the sheet ({names})')
     m = PM(); m.open(); m.click_mode(); m.vu_ret = -1; m.calls = []; m.click_row(VU)
     expect(any(c[0] == 'vupage_open' for c in m.calls) and not any(c[0] == 'window_close' for c in m.calls) and any(c[0] == 'navigator_to_with_context' and c[1] == 'dialog/msginfo_dialog' for c in m.calls) and m.shown() == PAGE_MODE,
            'VU Meter: a page that will not open leaves the sheet as it was, on the Display Mode page, nothing closed')
@@ -752,7 +752,7 @@ def run(ctx):
     stale = m.alloc(0x80); m.call(PSYMS['pm_on_vu'], a0=stale, a1=0, count=100000)
     expect('vupage_open' not in [c[0] for c in m.calls], 'a VU Meter click handler left behind for another dialog does nothing')
     m = PM(); m.open(); m.click_mode(); m.calls = []; m.click_row(SIGNAL)
-    expect([c[0] for c in m.calls] == ['signalpath_open', 'window_close'] and ('window_close', m.dialog) in m.calls, 'a tap on Signal Path opens the page, then closes the sheet')
+    expect([c[0] for c in m.calls] == ['signalpath_open', 'get_top_main_window', 'window_close'] and ('window_close', m.dialog) in m.calls, 'a tap on Signal Path opens the page, then closes the sheet')
     m = PM(); m.open(); m.click_mode(); m.signal_ret = -1; m.calls = []; m.click_row(SIGNAL)
     expect([c[0] for c in m.calls] == ['signalpath_open'] and m.shown() == PAGE_MODE, 'Signal Path: a page that will not open leaves the sheet on the Display Mode page')
     # the Display Mode page (pm_on_mode, a tap on page 1's Display Mode row): the back header "< Display Mode", Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode; five rows, 250 px, page 1's glass
@@ -793,7 +793,7 @@ def run(ctx):
     expect(m.handlers_of(m.rows[LYR], O['EVT_CLICK']) == [(PSYMS['pm_on_lyr'], m.dialog)], 'the Lyrics Mode row has our click handler alone')
     m.click_mode(); m.calls = []; m.click_row(LYR)
     names = [c[0] for c in m.calls]
-    expect(names == ['ly_has_rows', 'idlelyrics_open_idle', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on Lyrics Mode opens the lyrics page, then closes the sheet ({names})')
+    expect(names == ['ly_has_rows', 'idlelyrics_open_idle', 'get_top_main_window', 'window_close'] and ('window_close', m.dialog) in m.calls, f'a tap on Lyrics Mode opens the lyrics page, then closes the sheet ({names})')
     m = PM(); m.open(); m.click_mode(); m.il_ret = -1; m.calls = []; m.click_row(LYR)
     expect([c[0] for c in m.calls] == ['ly_has_rows', 'idlelyrics_open_idle'] and m.shown() == PAGE_MODE and m.top() == SHEETM_Y and m.size(m.dialog) == (320, SHEETM_H),
            'Lyrics Mode: a page that will not open leaves the sheet as it was, on the Display Mode page, nothing closed (and no other page is opened in its place)')
@@ -926,7 +926,7 @@ def run(ctx):
     expect(m.top() == SCREEN_H - EP_H, f'episode: another dialog over the sheet leaves it on the bottom ({m.top()})')
     expect(m.dead(DELETE) and m.dead(MORE), 'episode: Delete and More are hidden and insensitive')
     m.calls = []; m.call(PSYMS['pm_on_more'], a0=m.dialog, a1=0, count=100000); m.sync()
-    expect(('widget_set_opacity', m.nodes['playmore_scrollview'], O['M1_FADE_FROM']) in m.calls, 'a page switch fades the new rows in')
+    expect(('widget_set_opacity', m.nodes['playmore_scrollview'], 0) in m.calls, 'a page switch fades the new rows in')
     expect(m.shown() == PAGE_EP and m.size(m.dialog) == (320, EP_H), 'episode: a More click that reaches the handler (pm.page 1) still shows the episode\'s page 1, no removed set')
     m = ep_sheet()
     expect(m.handlers_of(m.rows[GOEP], O['EVT_CLICK']) == [(PSYMS['pm_on_goep'], m.dialog)] and ('widget_set_tr_text', m.nodes['pod_goep_label'], 'Go to Podcasts') in m.calls,

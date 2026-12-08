@@ -315,7 +315,10 @@ class Machine:
         self.handlers[PSYMS['m1_close_down']] = 'window_close'
         self.handlers[PSYMS['m1_drop_hint']] = 'm1_slide_in'   # (a plain return)
         self.handlers[PSYMS['m1_rise_in']] = 'm1_slide_in'   # (likewise)
+        if 'm1_card_out' in PSYMS: self.handlers[PSYMS['m1_card_out']] = 'm1_card_out'   # a card that goes is hidden at once in the page tests (test/pod/shared.py card_fade_tests runs the real fade)
         if 'grid_reveal' in PSYMS: self.handlers[PSYMS['grid_reveal']] = 'grid_reveal'   # (likewise for a page's rows after a wait: recorded)
+        if 'grid_press_in' in PSYMS: self.handlers[PSYMS['grid_press_in']] = 'm1_slide_in'   # (a plain return: a pressed row is full at once in the page tests; test/pod/shared.py press_fade_tests runs the real one)
+        if 'grid_press_fade' in PSYMS: self.handlers[PSYMS['grid_press_fade']] = 'm1_slide_in'   # (a plain return: a row let go has no fade in the page tests; test/pod/shared.py press_fade_tests runs the real one)
         if 'grid_arrived' in PSYMS: self.handlers[PSYMS['grid_arrived']] = 'm1_slide_in'   # (a plain return: no fade, no repaint timer in the page tests)
         if 'grid_cover_alpha' in PSYMS: self.handlers[PSYMS['grid_cover_alpha']] = 'grid_cover_alpha'   # a cover is opaque at once (test/pod/shared.py grid_fade_tests runs the real one)
         self.handlers[PSYMS['stock_backtoplayer_trampoline']] = 'on_backtoplayer_onclick'   # stock's Now Playing handler, reached through its hook's trampoline
@@ -590,6 +593,12 @@ class Machine:
             ret = getattr(self, 'slid', 0)   # 1: the window "slides in" (test/pod/songs.py: the library's first read after the slide)
         elif name == 'grid_cover_alpha':
             ret = 255
+        elif name == 'm1_card_out':
+            if a0:
+                self.props[(a0, 'visible')] = 0; self.props[(a0, 'sensitive')] = 0; self.calls.append(('widget_set_visible', a0, 0)); self.calls.append(('widget_set_sensitive', a0, 0))
+                f = struct.unpack('<H', self.u.mem_read(a0 + 0x24, 2))[0]   # (a machine on real widget_t structs reads the flags: visible 4, sensitive 8)
+                self.u.mem_write(a0 + 0x24, struct.pack('<H', f & ~12 & 0xffff))
+            ret = 0
         elif name == 'grid_reveal':
             self.calls.append(('grid_reveal', a0)); self.reveals = getattr(self, 'reveals', 0) + 1; ret = 0
         elif name == 'canvas_set_global_alpha':

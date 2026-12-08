@@ -506,7 +506,7 @@ static void ae_paint_rows(void *canvas) {
     ae_span(&r0, &r1);
     for (r = r0; r <= r1; ++r) {
         int y = r * AE_ROW_H - off, st = ae.rows[r].state;
-        if (ae.press == r + 1) az_fill(canvas, 0, y, y + AE_ROW_H - 1, 320, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, ae.win, ae.press, r + 1, az_fill(canvas, 0, y, y + AE_ROW_H - 1, 320, LIST_PRESS));
         ae_icon(canvas,
                 st == ROW_BUSY    ? ae.b_ring
                 : st == ROW_SAVED ? ae.b_check

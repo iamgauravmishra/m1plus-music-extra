@@ -203,6 +203,9 @@ static struct {
     int gsplit; /* a genre's songs from the genre split (patch/genresplit.c): the list is the stock genre query run once per tag that names it (gs_fill); sg.name is the name, sg.pl_id 1 for the Unknown Genre row */
     int which; /* the source's list: LS_SONGS, LS_FAVORITES or LS_DOWNLOADED */
     int part; /* the source's list is a part that grows (lib_src_t.complete): no sections, no rail */
+    int pill_wide; /* the library pills are at the full width (no rail), not the asset's 129 px */
+    unsigned
+        part_at; /* the time the part was last read: the pages that come meanwhile are read every SG_PART_MS, the whole list at once */
     unsigned sgen, srows; /* the source's gen and gen_rows when the list was read */
     unsigned dlsig; /* LS_DOWNLOADED: the source's dl_rows when the list was read */
     int dlq,
@@ -639,7 +642,8 @@ static void sg_paint_rows(void *canvas) {
             sg.src->row(sg.src, deque_at(sg.list, (unsigned)r), &xr[r - r0]);
             if (sg.st_dim && sg.st_subdim && xr[r - r0].offline) dim |= 1u << (r - r0);
         }
-        if (sg.press == r + 1 && !sg.select) az_fill(canvas, 0, y, y + ROW - 1, SG_W, LIST_PRESS);
+        if (!sg.select)
+            GRID_PRESS_FILL(canvas, sg.win, sg.press, r + 1, az_fill(canvas, 0, y, y + ROW - 1, SG_W, LIST_PRESS));
         m1_sel_paint(&sg.sel, canvas, r, y, ROW, SG_W, LIST_ART_X + (SG_SEL_COL - 6 - SG_MARK) / 2, GRID_VIEW_H);
         grid_blit(canvas, &sg.g, t, sg_art_x(), y + LIST_ART_Y, GRID_VIEW_H);
         az_fill(canvas, tx, y + ROW - 1, y + ROW, hair, LIST_HAIR);
@@ -726,7 +730,9 @@ static int sg_on_paint(void *ctx, void *e) {
     if (sg.rv) {
         if (canvas && sg.view && sg.rg.tiles && sg.rn) {
             I(canvas, CANVAS_OY) += off;
+            rv = grid_reveal_begin(canvas, &sg.g);
             rv_paint(canvas);
+            grid_reveal_end(canvas, rv);
             I(canvas, CANVAS_OY) -= off;
         }
         return RET_OK;
@@ -1102,7 +1108,24 @@ static void sg_head(
 }
 
 /* The rail's widget: centred on the list the select bar leaves (docs/modules/songs.md). */
-static void sg_rail_fit(void) { az_rail_fit(&sg.al, GRID_VIEW_H - sg_pad()); }
+/* The library's Play and Shuffle pills: 129 px each (SG_PILL_X0 / SG_PILL_X1) while the rail shows, so they end where the rows' text does; the full width otherwise (AL_PLAY_X .. AL_SHUFFLE_X + AL_SHUFFLE_W, the artist page's pills). */
+static void sg_pill_fit(void) {
+    int rail = az_rail_on(&sg.al), w = rail ? SG_PILL_W : AL_PLAY_W;
+    if (sg.head || !sg.btn_play || !sg.btn_shuffle || sg.pill_wide == !rail)
+        return; /* (the asset's are the narrow ones) */
+    sg.pill_wide = !rail;
+    widget_move(sg.btn_play, rail ? SG_PILL_X0 : AL_PLAY_X, widget_get_prop_int(sg.btn_play, "y", SG_PILL_Y));
+    widget_resize(sg.btn_play, w, SG_PILL_H);
+    widget_move(sg.btn_shuffle, rail ? SG_PILL_X1 : AL_SHUFFLE_X, widget_get_prop_int(sg.btn_shuffle, "y", SG_PILL_Y));
+    widget_resize(sg.btn_shuffle, rail ? SG_PILL_W : AL_SHUFFLE_W, SG_PILL_H);
+    m1_centre_pill(sg.btn_play, w);
+    m1_centre_pill(sg.btn_shuffle, rail ? SG_PILL_W : AL_SHUFFLE_W);
+}
+
+static void sg_rail_fit(void) {
+    az_rail_fit(&sg.al, GRID_VIEW_H - sg_pad());
+    sg_pill_fit();
+}
 
 /* The stock query again, and the page rebuilt from it: the index, the sections, the tiles. The library's albums are loaded first (once): both are stock queries
  * that replace *pdeq_showlist. */
@@ -1140,9 +1163,41 @@ static int sg_rows_same(void) {
 static const char *const sg_dl_heads[2] = {"Downloading", "Downloaded"};
 
 static void sg_pills(void);
+/* The library's list as the last library page left it (sg_on_destroy): the stock list (still in *pdeq_showlist while no other page has queried since: grid_list_same, the trust the
+ * foreground handler gives it too), its order and the page's copy of the albums (which cc_albums cannot read again without replacing that list). A library page that opens with the
+ * same order takes them and queries nothing: it is up at once. Anything else, a different order or another page's query, reads afresh and the kept albums go. */
+static struct {
+    void *list, *first, *albums;
+    unsigned count;
+    int sort, flip;
+    unsigned timer; /* SG_KEEP_MS after the page closed the albums' copy goes (sg_keep_end), 0 none */
+} sg_keep __attribute__((section(".scratch")));
+
+static void sg_keep_drop(void) {
+    m1_timer_stop(&sg_keep.timer);
+    if (sg_keep.albums) deque_destroy(sg_keep.albums);
+    memset(&sg_keep, 0, sizeof sg_keep);
+}
+
+/* Songs not opened again for SG_KEEP_MS: the kept albums are freed (the next open reads afresh). */
+static int sg_keep_end(const void *unused) {
+    (void)unused;
+    sg_keep.timer = 0; /* (this timer ends by its return) */
+    sg_keep_drop();
+    return RET_REMOVE;
+}
+
+/* The kept list is the one to show (a library page, the same order, the stock list unchanged). */
+static int sg_keep_ok(void) {
+    int sort = *(int *)SORT_FLAG;
+    if (sort < 0 || sort > 4) sort = 0;
+    return sg_lib() && sg_keep.list && sg_keep.albums && sg_keep.sort == sort && sg_keep.flip == (sg.rev && sort < 3) &&
+           grid_list_same(*(void **)PDEQ_SHOWLIST, sg_keep.list, sg_keep.count, sg_keep.first);
+}
+
 static void sg_load(int keep) {
     unsigned i;
-    int at = keep ? sg_off() : 0, same = 0, st = LS_ST_READY;
+    int at = keep ? sg_off() : 0, same = 0, st = LS_ST_READY, reuse;
     void *list = (void *)0;
     song_t *old = sg.idx;
     unsigned old_n = sg.count;
@@ -1159,9 +1214,15 @@ static void sg_load(int keep) {
     rowmenu_close(&sg.rm); /* (a menu's row is an index of the list that is read again) */
     sg.idx = (song_t *)0, sg.list = sg.first = (void *)0, sg.count = 0, m1_sel_reset(&sg.sel, 0), sg.al.count = 0,
     sg.al.nsec = 0, sg.press = sg.down = 0, sg.wait = 0;
+    reuse = !sg.albums_tried && sg_keep_ok();
     if (!sg.albums_tried && !sg.src) {
         sg.albums_tried = 1;
-        sg.albums = cc_albums();
+        if (reuse)
+            sg.albums = sg_keep.albums, sg_keep.albums = (void *)0;
+        else {
+            sg_keep_drop(); /* (another order, or the list was replaced: what was kept is of no use) */
+            sg.albums = cc_albums();
+        }
     }
     sg.sort = sg_lib() ? *(int *)SORT_FLAG : 0; /* (a list has the order of its query: sort_flag is the library's) */
     if (sg.sort < 0 || sg.sort > 4) sg.sort = 0;
@@ -1174,10 +1235,14 @@ static void sg_load(int keep) {
         sg.part = !sg.scope_d && sg.src->complete &&
                   !sg.src->complete(sg.src,
                                     sg.which); /* (a scoped list is read whole; the paging is of the unscoped Songs) */
+        sg.part_at = (unsigned)time_now_ms();
         list = sg.src->list(sg.src, sg.which, sg.scope_d ? deque_at(sg.scope_d, 0) : (void *)0);
+    } else if (reuse) { /* (in the order it was left: already reversed when it was) */
+        list = sg_keep.list;
+        sg_keep_drop();
     } else if (sg_query() > 0)
         list = *(void **)PDEQ_SHOWLIST;
-    if (list && sg_flipped()) sg_reverse(list);
+    if (list && sg_flipped() && !reuse) sg_reverse(list);
     if (list) sg.count = deque_size(list);
     sg.dlq = 0, sg.al.sec_text = (const char *const *)0, sg.al.sec_act = (const char *)0;
     if (sg_dl()) {
@@ -1285,6 +1350,12 @@ static int sg_on_gen(const void *unused) {
     (void)unused;
     sg.gen_timer = 0;
     if (!sg.src || !sg.src->gen || !sg.view) return RET_OK;
+    if (sg.part && sg.src->gen(sg.src) != sg.sgen && !sg.src->complete(sg.src, sg.which) &&
+        (unsigned)time_now_ms() - sg.part_at <
+            SG_PART_MS) { /* more pages to come (complete asked for the next): the part is read again every SG_PART_MS, the list once whole */
+        if (!sg.gen_timer) sg.gen_timer = timer_add(sg_on_gen, (void *)0, LS_GEN_MS);
+        return RET_OK;
+    }
     if (sg.src->gen(sg.src) != sg.sgen && !sg.select && !sg.menu && !sg.down && !grid_moving(sg.sv) &&
         m1_is_top(sg.win)) {
         if (sg_rows_same()) { /* only a download's progress moved: the rows are the same, the visible ones are painted again (their state is read while painting) */
@@ -1432,6 +1503,7 @@ static void sg_set_view(int grid) {
     else if (!rv_enter())
         return;
     home_write_atomic(RECENTADD_VIEW_FILE, sg.rv ? "1\n" : "0\n");
+    grid_reveal(&sg.g); /* the other view fades in (rv_paint and the rows both take sg.g's fade) */
 }
 
 /* ---------------------------------------------------------------------------
@@ -2243,6 +2315,7 @@ static int sg_on_item(void *ctx, void *e) {
         sg_set_flag(k);
     }
     sg_load(0);
+    grid_reveal(&sg.g); /* the new order fades in */
     return RET_OK;
 }
 
@@ -2349,6 +2422,14 @@ static int sg_on_destroy(void *ctx, void *e) {
     grid_free(&sg.rg);
     free(sg.rrow);
     free(sg.htmp);
+    if (sg_lib() && sg.count && sg.albums &&
+        sg_valid()) { /* the library page: its list and albums kept for the next one (sg_keep_ok) */
+        sg_keep_drop();
+        sg_keep.list = sg.list, sg_keep.first = sg.first, sg_keep.count = sg.count, sg_keep.sort = sg.sort,
+        sg_keep.flip = sg_flipped(), sg_keep.albums = sg.albums;
+        sg_keep.timer = timer_add(sg_keep_end, (void *)0, SG_KEEP_MS);
+        sg.albums = (void *)0;
+    }
     if (sg.albums) deque_destroy(sg.albums);
     az_free(&sg.al);
     m1_sel_free(&sg.sel);
@@ -2558,10 +2639,9 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
         } else
             grid_free(&sg.hg);
     }
-    if (!sg.head) {
-        m1_centre_pill(sg.btn_play, SG_PILL_W);
-        m1_centre_pill(sg.btn_shuffle, SG_PILL_W);
-    }
+    m1_centre_pill(sg.btn_play,
+                   SG_PILL_W); /* (the asset's width; sg_pill_fit widens them once the list is read without a rail) */
+    m1_centre_pill(sg.btn_shuffle, SG_PILL_W);
     if (sg.pick) { /* Add Songs: the check where Back is, no buttons and no large title, the rows start under the navbar */
         m1_show(sg.btn_more, 0);
         m1_show(sg.btn_select, 0);
@@ -2597,7 +2677,7 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
     }
     grid_shape(&sg.g, LIST_ART, LIST_R, 1); /* the Albums list's covers: LIST_ART px, LIST_R corners cut in the alpha */
     *(int *)G_CLASS_TYPE = sg.cls; /* as allmusic_page_init leaves it (@0x52a5f0) */
-    if (!sg_lib() || !sg.slid || !(sg.first_timer = timer_add(sg_on_first, (void *)0, SG_FIRST_MS)))
+    if (!sg_lib() || !sg.slid || sg_keep_ok() || !(sg.first_timer = timer_add(sg_on_first, (void *)0, SG_FIRST_MS)))
         sg_load(0);
     else
         sg_wait_first();

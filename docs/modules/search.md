@@ -27,7 +27,8 @@ Window 320 x 450 (numbers in `patch/search.h`).
   than the screen, so the row scrolls sideways (drag of 6 px; a tap selects). Every chip is a
   pill: `#1C1C1E` (the field's grey, `SE_CHIP_RGB`) with white text, painted by `m1_capsule` in
   the row's paint; the selected one light grey (`se_chip_hl`, a view) with dark text. No accent
-  colour. The Find Cover & Lyrics page's chips are the same ([onlineart](onlineart.md)).
+  colour. An edge the chips run past fades to the page's black over `SE_FADE_W` (24 px):
+  the right one while chips are beyond it, the left one once scrolled (`se_chips_fade`). The Find Cover & Lyrics page's chips are the same ([onlineart](onlineart.md)).
 - **List** (y 84 down, under a `#2C2C2E` line): a stock `list_view` with one content view that
   paints the rows itself. With the keyboard up the content is padded by the pad's height.
 - **Rows** (60 px, no headers): 44 px thumbnail at x 12 (round for an artist, 4 px corners

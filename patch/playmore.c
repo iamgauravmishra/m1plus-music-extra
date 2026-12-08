@@ -219,10 +219,17 @@ static int pm_on_mode(void *ctx, void *e) {
 /* Cassette Mode (the row is pod_tape): the landscape cassette page (patch/tape.c) over Now Playing. The page opens first and the sheet closes once it is up (a window below the top one, as Settings >
  * Shanling Home closes the menu under the Settings page): a page that cannot open leaves the sheet as it was. */
 
+/* A display page that just opened from the sheet rises from the bottom (patch/common.c m1_rise_in), as Now Playing does and as its close drops it: the hint is set before the sheet
+ * closes, in the same turn, so the window manager's idle open finds the page on top with Now Playing under it. */
+static void pm_rise(void) {
+    void *wm = window_manager();
+    if (wm) m1_rise_in(window_manager_get_top_main_window(wm));
+}
+
 static int pm_on_tape(void *ctx, void *e) {
     (void)e;
     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (tape_open() == 0) window_close(ctx);
+    if (tape_open() == 0) pm_rise(), window_close(ctx);
     return RET_OK;
 }
 
@@ -231,7 +238,7 @@ static int pm_on_tape(void *ctx, void *e) {
 static int pm_on_vinyl(void *ctx, void *e) {
     (void)e;
     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (vinyl_open() == 0) window_close(ctx);
+    if (vinyl_open() == 0) pm_rise(), window_close(ctx);
     return RET_OK;
 }
 
@@ -241,7 +248,7 @@ static int pm_on_vinyl(void *ctx, void *e) {
 static int pm_on_signal(void *ctx, void *e) {
     (void)e;
     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (signalpath_open() == 0) window_close(ctx);
+    if (signalpath_open() == 0) pm_rise(), window_close(ctx);
     return RET_OK;
 }
 
@@ -250,8 +257,10 @@ static int pm_on_vu(void *ctx, void *e) {
     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
     /* A VU page may still be behind Now Playing after returning via the
      * player shortcut. Reuse it before asking the singleton to open. */
-    if (m1_restack_window("m1plus_vu_page") || vupage_open() == 0)
+    if (m1_restack_window("m1plus_vu_page"))
         window_close(ctx);
+    else if (vupage_open() == 0)
+        pm_rise(), window_close(ctx);
     else
         pod_toast(TR("Unable to open VU Meter"));
     return RET_OK;
@@ -269,7 +278,7 @@ static int pm_on_lyr(void *ctx, void *e) {
         pm_arrange();
         return RET_OK;
     }
-    if (idlelyrics_open_idle() == 0) window_close(ctx);
+    if (idlelyrics_open_idle() == 0) pm_rise(), window_close(ctx);
     return RET_OK;
 }
 

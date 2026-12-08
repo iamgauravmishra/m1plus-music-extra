@@ -23,6 +23,11 @@ playlists in the saved order; no list-plus button, "..." or Now Playing; a tap a
 - **List**: 64 px rows (`LIST_ROW_H`), 52 px mosaic at (10, 6), name 21 px white and "N tracks"
   18 px grey from x 74, hairline to x 310, chevron at x 288 (none in select mode or the picker),
   pressed row `#333333`. The painter is `grid_list_paint`, shared with Albums.
+- **A-Z rail** (`pl_rail`, the shared rail of [songs](songs.md)): the list in the Title order (A-Z or
+  Z-A, mirrored), two playlists or more, not the picker, the Index Rail switch on; local and
+  library-source pages alike. A section per first letter (`cc_name_initial`); no section headers
+  (`hdr_h` 0), so the rows keep their places and a letter jumps its first row under the navbar. The
+  rows end short of the rail (`pl.g.az`, `az_inset`). The grid and the date orders have none.
 - **The tile** is a 2 x 2 mosaic of the playlist's albums (a local playlist with a stored cover, [plcover](plcover.md), draws that instead: `pl_art`; its scan still runs for the counts): four fill the quadrants (A B / C D),
   three repeat the first (A B / C A), two (A B / B A), one is that cover full size, none (empty
   playlist, or no album has a cache file) is the placeholder.

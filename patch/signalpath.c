@@ -17,7 +17,8 @@
 #define SP_STAGES 4 /* Source, Decode, Processing, Output */
 #define SP_RAIL_Y 220 /* the pulse's top on the rail (the first node's middle less 4), tools/pod_ui.py SP_RAIL */
 #define SP_RAIL_LEN 180 /* to the last node's middle */
-#define SP_SEG_TICKS 30 /* the pulse from one stage to the next: 30 ticks of 50 ms, eased out of the stage and into the next (smoothstep) */
+#define SP_SEG_TICKS \
+    30 /* the pulse from one stage to the next: 30 ticks of 50 ms, eased out of the stage and into the next (smoothstep) */
 #define SP_INFO_MS 600u /* a new track: the player's report of the last one is not trusted for this long */
 
 enum { SP_IDLE, SP_OK, SP_WARN };
@@ -31,7 +32,8 @@ static struct {
     void *win, *np, *view, *rail, *glow, *dot, *track, *artist, *hero, *ring, *hero_icon, *verdict, *reason, *status;
     void *node[SP_STAGES], *icon[SP_STAGES], *val[SP_STAGES], *sub[SP_STAGES];
     unsigned timer, key, step, period, ticks, info_after;
-    int idle, foreground, down, x, y, lamp, dark_hold, vseen; /* vseen: the verdict state shown + 1, 0 before the first */
+    int idle, foreground, down, x, y, lamp, dark_hold,
+        vseen; /* vseen: the verdict state shown + 1, 0 before the first */
     mb_art_t art;
 } sp __attribute__((section(".scratch")));
 
@@ -96,7 +98,8 @@ static void sp_ext(char *out, const char *path) {
         if (path[n] == '/') dot = 0;
         ++n;
     }
-    for (i = dot; dot && path[i] && k < 4; ++i) out[k++] = path[i] >= 'a' && path[i] <= 'z' ? (char)(path[i] - 32) : path[i];
+    for (i = dot; dot && path[i] && k < 4; ++i)
+        out[k++] = path[i] >= 'a' && path[i] <= 'z' ? (char)(path[i] - 32) : path[i];
     out[k] = 0;
 }
 
@@ -196,7 +199,8 @@ static void sp_refresh(void) {
     /* Processing */
     changes = sp_changes(what, sizeof what, dsd, output);
     if (changes)
-        sp_stage(2, SP_WARN, (const char *)0, what, changes > 1 ? "These change the samples" : "This changes the samples");
+        sp_stage(2, SP_WARN, (const char *)0, what,
+                 changes > 1 ? "These change the samples" : "This changes the samples");
     else
         sp_stage(2, rec ? SP_OK : SP_IDLE, (const char *)0, "None", "Samples pass untouched");
 
@@ -209,14 +213,16 @@ static void sp_refresh(void) {
     else if (output == 0 && peqout_current() == PO_LINEOUT)
         sp_stage(3, SP_OK, "pod_ci_cable", "Line Out", "Fixed level from the DAC");
     else if (output == 0)
-        sp_stage(3, SP_OK, "pod_ci_headphones", "Headphones", ps_gain() ? "Volume set in the DAC · Gain High" : "Volume set in the DAC · Gain Low");
+        sp_stage(3, SP_OK, "pod_ci_headphones", "Headphones",
+                 ps_gain() ? "Volume set in the DAC · Gain High" : "Volume set in the DAC · Gain Low");
     else
         sp_stage(3, SP_IDLE, "pod_ci_headphones", "Unknown", "");
 
     /* The verdict */
     state = !rec || (!known && !changes && output != 1) ? SP_IDLE : changes || output == 1 ? SP_WARN : SP_OK;
     if (state == SP_OK)
-        sp_text(sp.verdict, "Bit-Perfect"), sp_text(sp.reason, output == 2 ? "Untouched from file to USB DAC" : "Untouched from file to DAC");
+        sp_text(sp.verdict, "Bit-Perfect"),
+            sp_text(sp.reason, output == 2 ? "Untouched from file to USB DAC" : "Untouched from file to DAC");
     else if (state == SP_WARN) {
         sp_text(sp.verdict, "Not Bit-Perfect");
         if (changes)
@@ -224,10 +230,13 @@ static void sp_refresh(void) {
         else
             sp_text(sp.reason, "Re-encoded by Bluetooth");
     } else
-        sp_text(sp.verdict, rec ? "Checking" : "Waiting"), sp_text(sp.reason, rec ? "Reading the stream" : "Play a track to trace it");
+        sp_text(sp.verdict, rec ? "Checking" : "Waiting"),
+            sp_text(sp.reason, rec ? "Reading the stream" : "Play a track to trace it");
     sp_fill(sp.ring, sp_ring[state]);
     sp_ink(sp.verdict, state == SP_IDLE ? 0xffffffffu : sp_ring[state]);
-    image_base_set_image(sp.hero_icon, state == SP_OK ? "pod_ci_check" : state == SP_WARN ? "pod_ci_sliders_horizontal" : "pod_ci_info");
+    image_base_set_image(sp.hero_icon, state == SP_OK     ? "pod_ci_check"
+                                       : state == SP_WARN ? "pod_ci_sliders_horizontal"
+                                                          : "pod_ci_info");
     if (sp.vseen && sp.vseen != state + 1) /* a new verdict (Checking to Bit-Perfect, ...): it fades in */
         m1_card_in(sp.ring), m1_card_in(sp.hero_icon), m1_card_in(sp.verdict), m1_card_in(sp.reason);
     sp.vseen = state + 1;
@@ -352,8 +361,10 @@ static void sp_fail(void) {
 
 static int sp_open(int idle) {
     static const char *const key[SP_STAGES] = {"SOURCE", "DECODE", "PROCESSING", "OUTPUT"};
-    void *np, **one[] = {&sp.view, &sp.rail, &sp.glow, &sp.dot, &sp.track, &sp.artist, &sp.hero, &sp.ring, &sp.hero_icon, &sp.verdict, &sp.reason, &sp.status};
-    static const char *const names[] = {"sp_view", "sp_rail", "sp_glow", "sp_dot", "sp_track", "sp_artist", "sp_hero", "sp_ring", "sp_hero_icon", "sp_verdict", "sp_reason", "sp_status"};
+    void *np, **one[] = {&sp.view, &sp.rail, &sp.glow,      &sp.dot,     &sp.track,  &sp.artist,
+                         &sp.hero, &sp.ring, &sp.hero_icon, &sp.verdict, &sp.reason, &sp.status};
+    static const char *const names[] = {"sp_view", "sp_rail", "sp_glow",      "sp_dot",     "sp_track",  "sp_artist",
+                                        "sp_hero", "sp_ring", "sp_hero_icon", "sp_verdict", "sp_reason", "sp_status"};
     int i, ok = 1;
     if (sp.win) return 0;
     np = np_window();
@@ -364,16 +375,20 @@ static int sp_open(int idle) {
     if (!sp.win) return -1;
     sp.idle = idle;
     sp.foreground = 1;
-    for (i = 0; i < (int)(sizeof names / sizeof names[0]); ++i) ok &= (*one[i] = widget_lookup(sp.win, names[i], 1)) != 0;
+    for (i = 0; i < (int)(sizeof names / sizeof names[0]); ++i)
+        ok &= (*one[i] = widget_lookup(sp.win, names[i], 1)) != 0;
     for (i = 0; i < SP_STAGES; ++i) {
         void *k = sp_find("sp_key%d", i);
         ok &= (sp.node[i] = sp_find("sp_node%d", i)) != 0 && (sp.icon[i] = sp_find("sp_icon%d", i)) != 0 &&
               (sp.val[i] = sp_find("sp_val%d", i)) != 0 && (sp.sub[i] = sp_find("sp_sub%d", i)) != 0 && k != 0;
         if (k) sp_text(k, key[i]);
     }
-    if (!ok || !widget_on(sp.win, EVT_DESTROY, sp_destroy, sp.win) || !widget_on(sp.win, EVT_WINDOW_TO_BG, sp_background, sp.win) ||
-        !widget_on(sp.win, EVT_WINDOW_TO_FG, sp_foreground, sp.win) || !widget_on(sp.view, EVT_AFTER_PAINT, sp_paint, sp.win) ||
-        !widget_on(sp.view, EVT_POINTER_DOWN, sp_touch, sp.win) || !widget_on(sp.view, EVT_POINTER_UP, sp_touch, sp.win) ||
+    if (!ok || !widget_on(sp.win, EVT_DESTROY, sp_destroy, sp.win) ||
+        !widget_on(sp.win, EVT_WINDOW_TO_BG, sp_background, sp.win) ||
+        !widget_on(sp.win, EVT_WINDOW_TO_FG, sp_foreground, sp.win) ||
+        !widget_on(sp.view, EVT_AFTER_PAINT, sp_paint, sp.win) ||
+        !widget_on(sp.view, EVT_POINTER_DOWN, sp_touch, sp.win) ||
+        !widget_on(sp.view, EVT_POINTER_UP, sp_touch, sp.win) ||
         !widget_on(sp.view, EVT_POINTER_ABORT, sp_touch, sp.win)) {
         sp_fail();
         return -1;

@@ -2034,7 +2034,7 @@ static int on_back(void *ctx, void *e) {
     (void)e;
     if (cf.screen == CF_PREPARING) return on_cancel((void *)0, (void *)0);
     if (cf.vs.on) return on_scrim((void *)0, (void *)0); /* an open card closes first */
-    navigator_back();
+    m1_back(); /* slides out (patch/common.c) */
     return RET_OK;
 }
 
@@ -2114,6 +2114,7 @@ static int on_volkey(void *ctx, void *e) {
 static int open_page(void) {
     cf.win = window_open("m1plus_cover");
     if (!cf.win) return -1;
+    m1_slide_in(cf.win); /* slides in from the right (patch/common.c) */
     widget_on(cf.win, EVT_DESTROY, on_destroy, (void *)0);
     widget_on(cf.win, EVT_KEY_DOWN, on_volkey, (void *)0);
     widget_on(cf.win, EVT_KEY_UP, on_volkey, (void *)0);

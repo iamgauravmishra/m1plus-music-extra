@@ -400,6 +400,7 @@ static void bf_open_pre(void) {
     bf_retext(a);
     bf.lv_off = bk_off();
     bf.from = bk.level; /* (Back returns to the level it was opened from, at this offset) */
+    if (bk.level != BL_PRE) grid_reveal(&bk.g); /* another level fades in */
     bk.level = BL_PRE;
     bk.press = bk.pbtn = bk.down = 0;
     grid_drop(&bk.hg);
@@ -496,6 +497,7 @@ static void bf_level_shown(int off) {
 void bf_enter(void) {
     if (!bf.ok) return;
     bk.lib_off = bk_off();
+    if (bk.level != BL_LV) grid_reveal(&bk.g); /* another level fades in */
     bk.level = BL_LV;
     bf.sq[0] = 0, bf.want = 0, bf.sel = 0, bf.sig = -1;
     bf.loading = bf.sdone = 0;
@@ -517,6 +519,7 @@ void bf_search(void) {
     if (bf.mine) pn_cancel(PN_K_BOOKS);
     bf.mine = 0;
     bn_preview_drop();
+    if (bk.level != BL_SRCH) grid_reveal(&bk.g); /* another level fades in */
     bk.level = BL_SRCH;
     bf.sq[0] = 0, bf.want = 0, bf.sel = 0, bf.sig = -1, bf.code = 0;
     bf.loading = bf.sdone = 0;
@@ -536,6 +539,7 @@ static void bf_search_close(void) {
     if (bf.mine) pn_cancel(PN_K_BOOKS);
     bf.mine = 0;
     bn_preview_drop();
+    if (bk.level != BL_LV) grid_reveal(&bk.g); /* another level fades in */
     bk.level = BL_LV;
     bf.sq[0] = 0, bf.sel = 0, bf.sig = -1;
     bf.loading = bf.sdone = 0;
@@ -553,6 +557,7 @@ static void bf_back_to_list(void) {
     bn_preview_drop();
     grid_drop(&bk.hg);
     grid_drop(&bk.pt);
+    if (bk.level != bf.from) grid_reveal(&bk.g); /* another level fades in */
     bk.level = bf.from;
     bf_level_shown(bf.lv_off);
     if (bf_untried() &&

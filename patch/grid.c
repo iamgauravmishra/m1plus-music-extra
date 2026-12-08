@@ -508,16 +508,39 @@ void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h) {
     canvas_draw_image(canvas, wave, src, dst);
 }
 
-/* The repaint while a cover fades: the grid's window, until no tile fades any more. A grid its page cleared (win 0) stops it. */
+/* A cover painted while it fades: its square (canvas x, y; the canvas' offset makes it screen coordinates) joins the rectangle the next fade tick repaints. */
+static void grid_dirty(grid_t *g, const void *canvas, int x, int y) {
+    int x0 = *(const int *)((const char *)canvas + CANVAS_OX) + x,
+        y0 = *(const int *)((const char *)canvas + CANVAS_OY) + y;
+    int x1 = x0 + g->side, y1 = y0 + g->side;
+    if (g->dirty[2] > g->dirty[0]) {
+        if (g->dirty[0] < x0) x0 = g->dirty[0];
+        if (g->dirty[1] < y0) y0 = g->dirty[1];
+        if (g->dirty[2] > x1) x1 = g->dirty[2];
+        if (g->dirty[3] > y1) y1 = g->dirty[3];
+    }
+    g->dirty[0] = x0, g->dirty[1] = y0, g->dirty[2] = x1, g->dirty[3] = y1;
+}
+
+/* The repaint while a cover fades, until no tile fades any more: only the fading covers painted since the last tick (a cover's arrival is painted by its page's loader, which
+ * redraws the view), the whole window while the rows' reveal runs. A grid its page cleared (win 0) stops it. */
 static int grid_fade_tick(const void *timer) {
     grid_t *g = *(grid_t *const *)((const char *)timer + TIMER_CTX);
     unsigned now = time_now_ms();
-    int i, on = 0;
+    int i, on = 0, rv = g->win && g->reveal && now - g->reveal < GRID_FADE_MS + GRID_FADE_TICK;
     for (i = 0; g->win && g->tiles && i < g->n; ++i)
         if (g->tiles[i].born && now - g->tiles[i].born < GRID_FADE_MS + GRID_FADE_TICK) on = 1;
-    if (g->win && g->reveal && now - g->reveal < GRID_FADE_MS + GRID_FADE_TICK) on = 1;
-    if (g->win) widget_invalidate_force(g->win, (void *)0);
-    if (on) return RET_REPEAT;
+    if (rv)
+        widget_invalidate_force(g->win, (void *)0);
+    else if (g->win && g->dirty[2] > g->dirty[0]) {
+        int r[4]; /* (the window's own coordinates) */
+        r[0] = g->dirty[0] - widget_get_prop_int(g->win, "x", 0),
+        r[1] = g->dirty[1] - widget_get_prop_int(g->win, "y", 0);
+        r[2] = g->dirty[2] - g->dirty[0], r[3] = g->dirty[3] - g->dirty[1];
+        widget_invalidate_force(g->win, r);
+    }
+    g->dirty[0] = g->dirty[2] = 0;
+    if (on || rv) return RET_REPEAT;
     g->fade = 0;
     return RET_REMOVE;
 }
@@ -528,10 +551,11 @@ void grid_arrived(grid_t *g, grid_tile_t *t) {
     if (!g->fade) t->born = 0; /* no timer, no repaint: opaque at once */
 }
 
-static unsigned grid_alpha_since(unsigned t0) {
+unsigned grid_alpha_since(unsigned t0) {
     unsigned dt, left;
     if (!t0) return 255;
     dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0; /* (t0 is the start time | 1: up to a ms ahead) */
     if (dt >= GRID_FADE_MS) return 255;
     left = GRID_FADE_MS - dt;
     return 255 - left * left * 255 / (GRID_FADE_MS * GRID_FADE_MS);
@@ -546,7 +570,11 @@ void grid_reveal(grid_t *g) {
 }
 
 unsigned grid_reveal_begin(void *canvas, const grid_t *g) {
-    unsigned a = grid_alpha_since(g->reveal), was;
+    return grid_alpha_push(canvas, grid_alpha_since(g->reveal));
+}
+
+unsigned grid_alpha_push(void *canvas, unsigned a) {
+    unsigned was;
     if (a >= 255) return 256;
     was = *((unsigned char *)canvas + CANVAS_ALPHA);
     canvas_set_global_alpha(canvas, (unsigned char)(was * a / 255));
@@ -557,6 +585,77 @@ void grid_reveal_end(void *canvas, unsigned saved) {
     if (saved < 256) canvas_set_global_alpha(canvas, (unsigned char)saved);
 }
 
+/* The pressed row that was let go fades out (grid_set_press): one row at a time on the whole screen, keyed by the window it is on and the press value it had. Its repaints come from a
+ * widget timer on that window, so they end with the window; the key is only compared, never followed. */
+static struct {
+    void *win;
+    int row;
+    unsigned t0;
+} gp __attribute__((section(".scratch")));
+
+static int grid_press_tick(const void *timer) {
+    void *win = *(void *const *)((const char *)timer + TIMER_CTX);
+    widget_invalidate_force(win, (void *)0);
+    if (gp.win == win && gp.t0 && time_now_ms() - gp.t0 < GRID_PRESS_MS + GRID_FADE_TICK) return RET_REPEAT;
+    if (gp.win == win) gp.win = (void *)0, gp.t0 = 0;
+    return RET_REMOVE;
+}
+
+void grid_press_fade(void *sv, int row) {
+    void *win = sv ? widget_get_window(sv) : (void *)0;
+    unsigned a, left = GRID_PRESS_MS;
+    if (!win || !row) return;
+    a = grid_press_a(win, row, row); /* the fill as it is now (a quick tap: still fading in) */
+    while (left && left * left * 255 / (GRID_PRESS_MS * GRID_PRESS_MS) > a)
+        --left; /* the fade out starts where that fill is, not from full: no flash */
+    if (gp.win != win || !gp.t0) /* (a timer already runs for this window: it carries the new row) */
+        if (!widget_add_timer(win, grid_press_tick, GRID_FADE_TICK)) return;
+    gp.win = win, gp.row = row, gp.t0 = (time_now_ms() - (GRID_PRESS_MS - left)) | 1;
+}
+
+/* The row pressed last fades in: the same keying, its own short timer. */
+static struct {
+    void *win;
+    int row;
+    unsigned t0;
+} gi __attribute__((section(".scratch")));
+
+static int grid_press_in_tick(const void *timer) {
+    void *win = *(void *const *)((const char *)timer + TIMER_CTX);
+    widget_invalidate_force(win, (void *)0);
+    if (gi.win == win && gi.t0 && time_now_ms() - gi.t0 < GRID_PRESS_IN_MS + GRID_FADE_TICK) return RET_REPEAT;
+    if (gi.win == win) gi.win = (void *)0, gi.t0 = 0;
+    return RET_REMOVE;
+}
+
+void grid_press_in(void *sv, int row) {
+    void *win = sv ? widget_get_window(sv) : (void *)0;
+    if (!win || !row) return;
+    if (gi.win != win || !gi.t0) /* (a timer already runs for this window: it carries the new row) */
+        if (!widget_add_timer(win, grid_press_in_tick, GRID_FADE_TICK)) return;
+    gi.win = win, gi.row = row, gi.t0 = time_now_ms() | 1;
+}
+
+unsigned grid_press_a(void *win, int press, int row) {
+    unsigned dt, left;
+    if (press == row) {
+        if (!gi.t0 || gi.win != win || gi.row != row) return 255;
+        dt = time_now_ms() - gi.t0;
+        if ((int)dt < 0) dt = 0;
+        if (dt >= GRID_PRESS_IN_MS) return 255;
+        left = GRID_PRESS_IN_MS - dt; /* ease out: quick at first */
+        left = 255 - left * left * 255 / (GRID_PRESS_IN_MS * GRID_PRESS_IN_MS) +
+               1; /* (1 at the start: a fill of 0 is none) */
+        return left > 255 ? 255 : left;
+    }
+    if (!gp.t0 || gp.win != win || gp.row != row) return 0;
+    dt = time_now_ms() - gp.t0;
+    if ((int)dt < 0) dt = 0; /* (t0 is the start time | 1) */
+    if (dt >= GRID_PRESS_MS) return 0;
+    left = GRID_PRESS_MS - dt;
+    return left * left * 255 / (GRID_PRESS_MS * GRID_PRESS_MS);
+}
+
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
     void *bmp = t->art == 1 ? t->bmp : g->placeholder;
     int src[4], dst[4];
@@ -565,6 +664,7 @@ void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h
         if (g->placeholder) grid_blit_from(canvas, g->placeholder, 0, 0, g->side, g->side, x, y, view_h);
         was = *((unsigned char *)canvas + CANVAS_ALPHA);
         canvas_set_global_alpha(canvas, (unsigned char)(was * a / 255));
+        grid_dirty(g, canvas, x, y);
     }
     grid_blit_from(canvas, bmp, 0, 0, g->side, g->side, x, y, view_h);
     if (a < 255) canvas_set_global_alpha(canvas, (unsigned char)was);
@@ -638,7 +738,8 @@ void grid_list_paint(void *canvas, grid_t *g, void *st_title, void *st_sub, int 
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = tile_of(ctx, r);
         int y = grid_row_y(g, r) - off;
-        if (press == t->album) grid_fill(canvas, 0, GRID_LIST_W, y, y + LIST_ROW_H - 1, LIST_PRESS, view_h);
+        GRID_PRESS_FILL(canvas, g->win, press, t->album,
+                        grid_fill(canvas, 0, GRID_LIST_W, y, y + LIST_ROW_H - 1, LIST_PRESS, view_h));
         grid_blit(canvas, g, t, LIST_ART_X + shift, y + LIST_ART_Y, view_h);
         grid_fill(canvas, LIST_TEXT_X + shift, LIST_HAIR_END - inset, y + LIST_ROW_H - 1, y + LIST_ROW_H, LIST_HAIR,
                   view_h);

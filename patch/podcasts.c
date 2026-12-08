@@ -1697,7 +1697,8 @@ static void pg_paint_home(void *canvas) {
         ++i) { /* the Library rows (Downloads, Subscriptions, Saved, Search): a tile, a chevron, a hairline from the text */
         if (!pg_ylib(i)) continue;
         y = pg_ylib(i) - off;
-        if (pg.press == i + 1 && !pg.select) az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS);
+        if (!pg.select)
+            GRID_PRESS_FILL(canvas, pg.win, pg.press, i + 1, az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS));
         pg_blit_from(canvas,
                      i == 3   ? pg_srchtile()
                      : i == 2 ? pg_savetile()
@@ -1832,7 +1833,9 @@ static void pg_paint_dls(void *canvas) {
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = pg_tile(r);
         int y = pg_dy(r) - off;
-        if (!pg.select && pg.press == pg.ord[r] + 1) az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS);
+        if (!pg.select)
+            GRID_PRESS_FILL(canvas, pg.win, pg.press, pg.ord[r] + 1,
+                            az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS));
         if (pg.select)
             m1_sel_paint(&pg.msel, canvas, r, y, PC_ROW_H, PG_W, LIST_ART_X + (SG_SEL_COL - 6 - SG_MARK) / 2,
                          GRID_VIEW_H);
@@ -1917,12 +1920,22 @@ static void pg_paint_disc(void *canvas) {
     grid_reveal_end(canvas, rv);
 }
 
+/* The page shows another level: it fades in (a level read again in place does not). */
+static void pg_level(int level) {
+    if (pg.level != level) grid_reveal(&pg.g);
+    pg.level = level;
+}
+
 static int pg_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = pg_off();
+    unsigned rv;
     (void)ctx;
     if (!canvas || !pg.view || !pg.g.tiles) return RET_OK;
     I(canvas, CANVAS_OY) += off;
+    rv = pg.level == L_SRCH || pg.level == L_DISC
+             ? 256
+             : grid_reveal_begin(canvas, &pg.g); /* (those two fade their own rows) */
     if (pg.level == L_DLS)
         pg_paint_dls(canvas);
     else if (pg.level == L_SHOWS && pg.nshows)
@@ -1938,6 +1951,7 @@ static int pg_on_paint(void *ctx, void *e) {
         grid_reveal_end(canvas, rv);
     } else if (pg.level == L_DISC)
         pg_paint_disc(canvas);
+    grid_reveal_end(canvas, rv);
     pg_paint_hint(canvas, off);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
@@ -2511,7 +2525,7 @@ static void pg_load_shows(int keep) {
         pg.press = pg.down = 0;
     } else
         pg_drop_tiles();
-    pg.level = L_SHOWS;
+    pg_level(L_SHOWS);
     pg.preview = pg.from_search = pg.subs = pg.allsh = pg.from_subs = pg.from_dls = pg.saved = pg.from_disc =
         pg.pv_disc = pg.from_pin = 0;
     pg_leave_show();
@@ -2855,7 +2869,7 @@ static void pg_load_downloads(int keep) {
     if (pg.select) pg_select(0);
     if (pg.level == L_SHOWS) pg.show_off = pg_off();
     pg_drop_tiles();
-    pg.level = L_DLS;
+    pg_level(L_DLS);
     pg_leave_show();
     pg_scan();
     pg_eps_free();
@@ -2919,7 +2933,8 @@ static void pg_open_show_with(int si, int off, pc_ep_t *all, int m) {
     if (pg.level != L_EPS || pg.sel != si || pg.preview)
         pg.filt = PG_F_ALL; /* (the Filter is the open show's: another show or a preview starts at All) */
     free(pg.eps);
-    pg.eps = all, pg.neps = m, pg.sel = si, pg.level = L_EPS;
+    pg.eps = all, pg.neps = m, pg.sel = si;
+    pg_level(L_EPS);
     pg.all = pg.allv = 0;
     pg.aopen = 0;
     pg_vis_make();
@@ -3168,7 +3183,7 @@ static void pg_load_search(int fresh) {
     grid_drop(&pg.hg);
     pg_eps_free();
     pg.preview = 0;
-    pg.level = L_SRCH;
+    pg_level(L_SRCH);
     pg.from_search = pg.pv_disc = 0;
     pg.gen = pn_gen(), pg.dgen = pn_dl_gen();
     dropped = pg_srch_dir_sync();
@@ -3596,7 +3611,7 @@ static void pg_load_disc(int fresh) {
     pg.loading = pg.spend = pg.dpend = pg.dsel = 0;
     if (fresh) pg.dtab = pg.doff[0] = pg.doff[1] = 0;
     pg.dtried[0] = pg.dtried[1] = pg.dfail[0] = pg.dfail[1] = 0;
-    pg.level = L_DISC;
+    pg_level(L_DISC);
     pg.dn = -1; /* (the rows are made again) */
     pg_title("Discover", (const char *)0);
     pg_title((const char *)0, TR("Discover"));
@@ -4462,7 +4477,7 @@ static void pg_dls_back(void) {
     pg_cells_drop();
     pg_eps_free();
     pg.press = pg.down = 0;
-    pg.level = L_DLS;
+    pg_level(L_DLS);
     pg.subs = 0;
     grid_shape(&pg.g, LIST_ART, LIST_R, 1);
     grid_placeholder(&pg.g);

@@ -17,7 +17,7 @@ def anchor(rows, lh=LINE_H, gap=GAP):
     AROOM px above the view's bottom, but not above AMIN."""
     a = VIEW_H - AROOM - lh - (rows * lh + gap)
     return ANCHOR if a >= ANCHOR else max(a, AMIN)
-FADE, BROWSE = O['LY_FADE'], O['LY_BROWSE_OP']
+FADE, BROWSE, HL = O['LY_FADE'], O['LY_BROWSE_OP'], O['LY_HL_MS']
 DOT, DPITCH, DX, DPAD, DMIN, DMS, DDIM, DFADE, DBR, DBRMIN = (O[k] for k in ('LY_DOT', 'LY_DOT_PITCH', 'LY_DOT_X', 'LY_DOT_PAD', 'LY_DOT_MIN_S', 'LY_DOT_MS', 'LY_DOT_DIM', 'LY_DOT_FADE_MS', 'LY_DOT_BREATH_MS', 'LY_DOT_BREATH_MIN'))
 OPACITY = (255, 115, 82, 61, 46)   # 1.0, 0.45, 0.32, 0.24, 0.18 by distance from the current line (4 and further: the last)
 BOLD, CJKF = 'np_lyric_style', 'np_lyric_cjk_style'
@@ -330,15 +330,41 @@ class Model:
     def __init__(self, lines, measure):
         self.lines = lines
         self.rows = [rows_of(s, measure) for _, s in lines]
-        self.n, self.base, self.man, self.cur, self.browse = len(lines), 0, 0, -1, False
+        self.n, self.base, self.man, self._cur, self.browse = len(lines), 0, 0, -1, False
+        self.pcur, self.ct, self.pending = -1, 0, False
         self.o0, self.ts = {}, {}
         self.gd = self.gt = self.gcur = 0
         self.pad = 0
+
+    @property
+    def cur(self): return self._cur
+
+    @cur.setter
+    def cur(self, v):   # a new current line: the opacities ease from the old one's over LY_HL_MS (patch/lyrics.c ly_place), from the time of the page's next poll (the next move or layout here)
+        if v != self._cur and self._cur >= 0 and v >= 0 and abs(v - self._cur) <= SNAP and not self.browse:
+            self.pcur, self.pending = self._cur, True
+        elif v != self._cur:
+            self.ct, self.pending = 0, False
+        self._cur = v
+
+    def stamp(self, now):
+        if self.pending: self.ct, self.pending = (now | 1) & 0xffffffff, False
+
+    def opacity(self, i, now):
+        op = OPACITY[min(abs(i - (-1 if self.cur < 0 else self.cur)), 4)]
+        dt = (now - self.ct) & 0xffffffff
+        if self.ct and dt < HL:
+            frm, left = OPACITY[min(abs(i - (-1 if self.pcur < 0 else self.pcur)), 4)], HL - dt
+            e = 256 - left * left * 256 // (HL * HL)
+            q = abs(op - frm) * e // 256
+            op = frm + (q if op >= frm else -q)
+        return op
 
     def pitch(self, i): return self.rows[i] * LINE_H + GAP
     def off(self, i, now): return spring(self.o0[i], (now - self.ts[i] + 2**31) % 2**32 - 2**31)
 
     def move(self, nb, now, pad=0):
+        self.stamp(now)
         nb = max(0, min(nb, self.n - 1))
         if abs(nb - self.base) > SNAP:
             self.o0 = {k: 0 for k in self.o0}; self.gd = 0
@@ -351,6 +377,7 @@ class Model:
 
     def layout(self, now):
         """{text: (y, opacity, style, height)} of the lines whose place (nominal + spring) touches the view."""
+        self.stamp(now)
         out, np_ = {}, {}
         lo0 = max(self.base - POOL // 2 + 1, 0); lo, hi = lo0, min(self.base + POOL // 2, self.n - 1)
         y = anchor(self.rows[self.base]) + self.man + self.pad; np_[self.base] = y
@@ -363,12 +390,11 @@ class Model:
             y -= self.pitch(i)
             if y < -OFF_MAX - MAXR * LINE_H: lo = i + 1; break
             np_[i] = y
-        ref = -1 if self.cur < 0 else self.cur
         for i in range(lo, hi + 1):
             if i not in self.o0: self.o0[i] = self.gd; self.ts[i] = self.gt + delay(i, self.gcur)
             disp = np_[i] + self.off(i, now)
             if disp + self.rows[i] * LINE_H > 0 and disp < VIEW_H:
-                op = fade((255 if i == self.cur else BROWSE) if self.browse else OPACITY[min(abs(i - ref), 4)], disp, self.rows[i])
+                op = fade((255 if i == self.cur else BROWSE) if self.browse else self.opacity(i, now), disp, self.rows[i])
                 if op: out[self.lines[i][1]] = (disp, op, face(self.lines[i][1]), self.rows[i] * LINE_H)
         return out
 

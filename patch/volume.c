@@ -164,9 +164,84 @@ static void vp_bind(void *w, int evt, unsigned stock, void *win) {
     if (w && widget_on(w, evt, (void *)vp_after, win)) widget_on(w, evt, (void *)stock, win);
 }
 
+/* The drawer: the grabber, its touch (a press, then an upward swipe or a tap below the panel) and its look. */
+static struct {
+    void *win, *grab;
+    int x0, y0, wy, on; /* on: 1 pressed, 2 swiping up (the moves are ours) */
+} vd __attribute__((section(".scratch")));
+
+static int vd_abs(int v) { return v < 0 ? -v : v; }
+
+static int vd_paint(void *win, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    if (canvas && win == vd.win && vd.grab)
+        vp_blit(canvas, vd.grab, 0, VD_GRAB_W, VD_GRAB_H, (widget_get_prop_int(win, "w", 320) - VD_GRAB_W) / 2,
+                VD_GRAB_Y);
+    return RET_OK;
+}
+
+static int vd_up_swipe(int dx, int dy) { return -dy >= VD_SWIPE_PX && -dy >= 2 * vd_abs(dx); }
+
+static int vd_touch(void *win, void *e) {
+    int type = e ? *(int *)e : 0, x, y, dx, dy, on = vd.on;
+    if (!e || win != vd.win) return RET_OK;
+    if (type == EVT_POINTER_ABORT) {
+        vd.on = 0;
+        return RET_OK;
+    }
+    x = *(int *)((char *)e + PE_X);
+    y = *(int *)((char *)e + PE_Y) - vd.wy;
+    if (type == EVT_POINTER_DOWN_BEFORE) {
+        vd.on = 1, vd.x0 = x, vd.y0 = y;
+        return RET_OK;
+    }
+    if (!on) return RET_OK;
+    dx = x - vd.x0, dy = y - vd.y0;
+    if (type == EVT_POINTER_MOVE_BEFORE) {
+        if (on == 1 && vd_up_swipe(dx, dy))
+            vd.on = on = 2; /* from here the moves are the drawer's: the bar under the finger stops following */
+        return on == 2 ? RET_STOP : RET_OK;
+    }
+    if (type != EVT_POINTER_UP_BEFORE) return RET_OK;
+    vd.on = 0;
+    if (on == 2 || vd_up_swipe(dx, dy) || (vd.y0 >= VD_PANEL_H && vd_abs(dx) <= VD_TAP_PX && vd_abs(dy) <= VD_TAP_PX)) {
+        m1_close_up(win);
+        return RET_STOP;
+    }
+    return RET_OK;
+}
+
+static int vd_gone(void *win, void *e) {
+    (void)e;
+    if (win != vd.win) return RET_OK;
+    if (vd.grab) bitmap_destroy(vd.grab);
+    memset(&vd, 0, sizeof vd);
+    return RET_OK;
+}
+
+/* The page as a drawer under the status bar: no navbar (hidden, insensitive: names kept), the list at the window's top, the grabber under the content, the swipe up and the tap below to close. Its open is M1_PULL
+ * (patch/m1plus.c open_page). DOWN last: a listener that cannot be bound leaves no gesture half bound. */
+static void vd_start(void *win) {
+    void *nav = widget_lookup(win, "navigationbar_view", 1), *list = widget_lookup(win, "pod_listview", 1);
+    if (vd.win) vd_gone(vd.win, (void *)0);
+    if (!nav || !list) return;
+    m1_show(nav, 0);
+    widget_move(list, widget_get_prop_int(list, "x", 0), 0);
+    vd.win = win;
+    vd.wy = widget_get_prop_int(win, "y", 0);
+    vd.grab = m1_asset_rgba(win, "drop_grabber", VD_GRAB_W, VD_GRAB_H, 0);
+    widget_on(win, EVT_DESTROY, (void *)vd_gone, win);
+    widget_on(win, EVT_AFTER_PAINT, (void *)vd_paint, win);
+    if (widget_on(win, EVT_POINTER_MOVE_BEFORE, (void *)vd_touch, win) &&
+        widget_on(win, EVT_POINTER_UP_BEFORE, (void *)vd_touch, win) &&
+        widget_on(win, EVT_POINTER_ABORT, (void *)vd_touch, win))
+        widget_on(win, EVT_POINTER_DOWN_BEFORE, (void *)vd_touch, win);
+}
+
 void volpage_opened(void *win) {
     void *bar;
     if (!win) return;
+    vd_start(win);
     if (vb.win) vp_gone(vb.win, (void *)0); /* (a window of ours that was never told: not expected) */
     bar = widget_lookup(win, "pod_volbar", 1);
     if (bar) {

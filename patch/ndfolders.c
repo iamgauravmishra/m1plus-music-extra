@@ -39,7 +39,7 @@
 #define NF_ICON 24
 #define NF_ICON_X 16
 #define NF_COVER 40
-#define NF_COVER_X 8
+#define NF_COVER_X 10 /* the section letters' and the list covers' left edge */
 #define NF_TEXT_X 56
 #define NF_TEXT_END 256
 #define NF_CHEV_X LIST_CHEV_X
@@ -164,6 +164,7 @@ static void nf_load(int keep) {
     int off = keep ? nf_off() : 0, st = LS_ST_READY, h;
     unsigned i;
     rowmenu_close(&nf.rm);
+    if (!keep) grid_reveal(&nf.g); /* another level fades in */
     if (nf.rows) deque_destroy(nf.rows);
     nf.rows = (void *)0;
     free(nf.rank);
@@ -351,7 +352,7 @@ static void nf_paint_rows(void *canvas) {
         int y = az_row_y(&nf.al, r) - off, dir = nf_is_dir(r);
         void *rec = deque_at(nf.rows, (unsigned)r);
         grid_tile_t *t = nf_tile(r);
-        if (nf.press == r + 1) az_fill(canvas, 0, y, y + NF_ROW - 1, NF_W, LIST_PRESS);
+        GRID_PRESS_FILL(canvas, nf.win, nf.press, r + 1, az_fill(canvas, 0, y, y + NF_ROW - 1, NF_W, LIST_PRESS));
         if (dir && t->art == 1) /* (a cover still loading shows the folder glyph) */
             grid_blit(canvas, &nf.g, t, NF_COVER_X, y + (NF_ROW - NF_COVER) / 2, GRID_VIEW_H);
         else if (dir || !nf_number(canvas, rec, y))
@@ -410,13 +411,16 @@ static void nf_paint_grid(void *canvas) {
 static int nf_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = nf_off();
+    unsigned rv;
     (void)ctx;
     if (!canvas || !nf.view || !nf.g.tiles || !nf.count || !nf.rows) return RET_OK;
     I(canvas, CANVAS_OY) += off;
+    rv = grid_reveal_begin(canvas, &nf.g);
     if (nf.gm)
         nf_paint_grid(canvas);
     else
         nf_paint_rows(canvas);
+    grid_reveal_end(canvas, rv);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }

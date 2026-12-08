@@ -100,7 +100,7 @@ def page_tests(ctx):
     expect([mod_icons.CARD_GLYPHS[k] for k in ('Network Services', 'AirPlay', 'DLNA', 'Wi-Fi Transfer')] == ['network', 'airplay', '+dlna:filled', 'folder-sync'], 'the glyphs: Network Services is Lucide network (not the Chromecast-like cast)')
     expect(mod_icons.HERO_ICONS == {'pod_hero_wifi': 'wifi'} and mod_icons.HERO_PX == 36 and os.path.exists(os.path.join(mod_icons.PNG, 'pod_hero_wifi.png')) and os.path.exists(os.path.join(mod_icons.PNG, 'pod_ci_network.png'))
            and not os.path.exists(os.path.join(mod_icons.PNG, 'pod_ci_cast.png')), 'the hero glyph image and the network card glyph exist, the cast one is gone')
-    expect(mod_icons.SONGS_IMAGES['wt_qr'][:3] == ('qr-code', (0xAA, 0xAA, 0xAA), 14) and os.path.exists(asset_path('wt_qr')), 'the pill\'s glyph: Lucide qr-code, 14 px, the label\'s grey')
+    expect(mod_icons.SONGS_IMAGES['wt_qr'][:3] == ('qr-code', (0xFF, 0xFF, 0xFF), 16) and os.path.exists(asset_path('wt_qr')), 'the pill\'s glyph: Lucide qr-code, 16 px, the label\'s white (the flat pills\' glyph)')
 
     def page(net=1, **kw):
         m = NS(net=net, **kw)
@@ -174,13 +174,13 @@ def page_tests(ctx):
     qr, code, pill, btn = (t.find(n) for n in ('pod_qr', 'pod_qr_code', 'pod_qrpill', 'pod_qrbtn'))
     expect(qr.get('visible') == 'false' and qr.get('sensitive') == 'false' and qr.h == t.find('pod_hero').h and code.get('sensitive') == 'false' and code.w == code.h == ST.QR_SIDE == 132
            and qr.x + code.x + code.w // 2 == 160 and code.y == (qr.h - code.h) // 2, 'the QR item: hidden and insensitive, as high as the hero (so the swap moves nothing), the 132 px code centred on the page and on the item')
-    expect(pill.get('sensitive') != 'false' and btn.type == 'button' and btn.get('tr_text') == P.WT_SHOW_QR and btn.get('style:normal:icon') == 'wt_qr' and btn.get('style:normal:font_size') == '14'
-           and btn.get('style:normal:text_color') == '#AAAAAA' and btn.get('style:normal:bg_color') == '#1C1C1E' and btn.get('style:pressed:bg_color') == '#333333' and btn.get('style:normal:round_radius') == '16'
-           and (btn.y, btn.h, pill.h) == (6, 32, 38), 'the pill: a sensitive item (its button gets the touch), a flat 32 px pill on the rest surface, the grey 14 px label and the qr-code glyph, 6 px under the note')
+    expect(pill.get('sensitive') != 'false' and btn.type == 'button' and btn.get('tr_text') == P.WT_SHOW_QR and btn.get('style:normal:icon') == 'wt_qr' and btn.get('style:normal:font_size') == '18'
+           and btn.get('style:normal:text_color') == '#FFFFFF' and btn.get('style:normal:bg_color') == '#1C1C1E' and btn.get('style:pressed:bg_color') == '#333333' and btn.get('style:normal:round_radius') == '20'
+           and (btn.y, btn.h, pill.h) == (6, 40, 46), 'the pill: a sensitive item (its button gets the touch), the standard flat 40 px pill on the rest surface (Play / Shuffle\'s), the white 18 px label and the qr-code glyph, 6 px under the note')
     import mod_icons; g = asset_image('wt_qr')
-    expect(ST.PILL_DROP == mod_icons.WT_QR_DROP == 1 and all(btn.get(f'style:{st}:margin_top') == '3' and btn.get(f'style:{st}:margin_bottom') == '1' for st in ('normal', 'pressed'))
-           and g.size == (14, 16) and g.getchannel('A').crop((0, 14, 14, 16)).getbbox() is None and g.getchannel('A').crop((0, 0, 14, 14)).getbbox() == (0, 0, 14, 14),
-           'the label sits 1 px low (margins 3 / 1: its caps centre on the pill and the glyph); the glyph PNG carries 2 clear rows under it, so the glyph stays centred on the pill')
+    expect(ST.PILL_DROP == mod_icons.WT_QR_DROP == 0 and all(btn.get(f'style:{st}:margin_top') == '2' and btn.get(f'style:{st}:margin_bottom') == '2' for st in ('normal', 'pressed'))
+           and g.size == (16, 16) and g.getchannel('A').getbbox() is not None,
+           'the label and the 16 px glyph are centred on the pill (no drop, as the other flat pills)')
     expect(touch_misses(page(net=1), os.path.join(raw, 'm1plus_wifitransfer.bin'), ['pod_qrbtn']) == [], 'the pill is reached by the hit test')
     expect(all(O[k] == v for k, v in (('WT_QR_MOD', ST.QR_MOD), ('WT_QR_QUIET', ST.QR_QUIET), ('WT_QR_R', ST.QR_R), ('WT_PILL_Y', ST.PILL_Y), ('WT_PILL_H', ST.PILL_H), ('WT_PILL_GLYPH', ST.PILL_GLYPH),
                                           ('WT_PILL_GAP', ST.PILL_GAP), ('WT_PILL_PAD', ST.PILL_PAD), ('WT_PILL_MID', ST.CM + ST.CARD_W // 2)))

@@ -457,7 +457,11 @@ def chips_tests(ctx):
     expect(grey == 0xff000000 | int(PS.CHIP_RGB[5:7] + PS.CHIP_RGB[3:5] + PS.CHIP_RGB[1:3], 16) and PS.CHIP_RGB == PS.FIELD_RGB and PS.CHIP_RGB != PS.CHIP_ON_RGB, 'the pill\'s grey is the field\'s (SE_CHIP_RGB is tools/pod_search.py CHIP_RGB as a colour word)')
     vis = [i for i in range(5) if lay[i][0] < 320]
     expect(vis == [0, 1, 2, 3] and all(f in fset for i in (0, 1, 3) for f in pills[i]) and len(pills[1]) > 30, f'Top Results, Artists and Songs are painted as capsules {D["SE_CHIP_H"]} px high ({len(fset)} fills)')
-    expect(not [f for f in fset if f[1] < lay[2][0] + lay[2][1] and f[1] + f[3] > lay[2][0]] and {f[0] & 0xffffff for f in fset} == {grey & 0xffffff}, 'none under the selected chip (its pill is the light view), and nothing else is filled')
+    fade = [f for f in fset if f[0] & 0xffffff == 0]   # the right edge's fade (se_chips_fade): black strips, clear to opaque, over the last SE_FADE_W px
+    pill_fills = fset - set(fade)
+    expect(not [f for f in pill_fills if f[1] < lay[2][0] + lay[2][1] and f[1] + f[3] > lay[2][0]] and {f[0] & 0xffffff for f in pill_fills} == {grey & 0xffffff}, 'none under the selected chip (its pill is the light view), and nothing else is filled')
+    expect(fade and all(f[1] >= 320 - D['SE_FADE_W'] and f[1] + f[2] <= 320 for f in fade) and sorted(f[0] >> 24 for f in fade) == sorted({f[0] >> 24 for f in fade}),
+           f'chips run past the right edge: it fades to black over the last {D["SE_FADE_W"]} px, the left one does not (not scrolled) ({sorted(fade)[:3]})')
     expect(all(dict((t[0], t[1]) for t in m.texts)[PS.CHIPS[i]][:4] == (lay[i][0], D['SE_CHIP_Y'], lay[i][1], D['SE_CHIP_H']) for i in vis) and not [f for f in fset if f[1] >= lay[4][0]], 'each text is centred in its pill\'s box; Playlists, off the screen, is not painted')
     chips_touch('down', 250); chips_touch('move', 250 - 400, 1030); chips_touch('up', 250 - 400, 1090)
     sx = state(m, 'chip_sx'); m.fills.clear()
