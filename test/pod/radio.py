@@ -1519,10 +1519,11 @@ def directory_tests(ctx):
     ys = [52 + (sec[i] + 1) * 28 + i * 52 for i in range(4)]
     blits, texts, fills = paint(m)
     ts = [r for (t, r), st in texts if st == 'label_row_title']
-    expect(ts == [(24, y + (52 - O['LIST_TITLE_H']) // 2, 252 - 24, O['LIST_TITLE_H']) for y in ys] and rows_text(m, 'label_row_sub') == [], f"the rows are the Genres page's: 52 px, the name at x 24 to 252, no count ({ts})")
-    expect(sorted(set(rows_text(m, 'label_hdr'))) == ['A', 'F', 'G'] and [(b[2][0], b[2][1]) for b in blits if b[2][2] == 10] == [(262, y + 18) for y in ys], 'section letters A, F, G (The Gambia files under G) and the chevron at x 262')
+    # (four countries fit on the screen: no rail (patch/azlist.c az_rail_on), the rows at the list-row spec's full width)
+    expect(ts == [(24, y + (52 - O['LIST_TITLE_H']) // 2, O['LIST_TEXT_X'] + O['LIST_TEXT_W_CHEV'] - 24, O['LIST_TITLE_H']) for y in ys] and rows_text(m, 'label_row_sub') == [], f"the rows are the Genres page's: 52 px, the name from x 24 at full width, no count ({ts})")
+    expect(sorted(set(rows_text(m, 'label_hdr'))) == ['A', 'F', 'G'] and [(b[2][0], b[2][1]) for b in blits if b[2][2] == 10] == [(O['LIST_CHEV_X'], y + 18) for y in ys], 'section letters A, F, G (The Gambia files under G) and the chevron at the list-row x')
     expect(sorted(f_[2] for f_ in fills if f_[0] == 0xff222222 and f_[4] == 1) == sorted(y + 51 for y in ys), 'the #222222 hairlines')
-    expect(vis(m, 'sg_rail') == (1, 1), 'the A-Z rail is there')
+    expect(vis(m, 'sg_rail') == (0, 0), 'a list that fits on the screen: no A-Z rail')
     expect(vis(m, 'rd_credit') == (0, 0), 'By Country: no credit')
     m.answer = TOP_CSV.encode()
     calls = tap(m, 100, ys[3] + 20); finish(m); tick(m)
@@ -1552,14 +1553,14 @@ def directory_tests(ctx):
         what = f'rail {rail.strip().decode()}, headers {heads.strip().decode()}'
         expect(ts == [y + (52 - O['LIST_TITLE_H']) // 2 for y in ys] and bool(rows_text(m, 'label_hdr')) == bool(hh) and not (not hh and [f_ for f_ in fills if f_[0] == O['SG_HDR_BG']]),
                f'{what}: the countries at {ys} and the section letters only with the headers ({ts})')
-        gap = O['SG_RAIL_INSET'] if rail == b'1\n' else 0   # the rail's footprint (patch/azlist.c az_inset): chevron, text end and hairline end move left by it; rail off: the list-row spec
+        gap = 0   # (four countries fit on the screen: no rail whatever the switch; the rail's footprint (patch/azlist.c az_inset): chevron, text end and hairline end move left by it; rail off: the list-row spec
         ws = [r[2] for (t, r), st in texts if st == 'label_row_title']
         expect(ws and all(w == O['LIST_TEXT_X'] + O['LIST_TEXT_W_CHEV'] - gap - 24 for w in ws) and sorted({b[2][0] for b in blits if b[2][2] == 10}) == [O['LIST_CHEV_X'] - gap]
                and {f_[3] for f_ in fills if f_[0] == 0xff222222 and f_[4] == 1} == {O['LIST_HAIR_END'] - gap - 24}, f'{what}: names to x {O["LIST_TEXT_X"] + O["LIST_TEXT_W_CHEV"] - gap}, chevrons at x {O["LIST_CHEV_X"] - gap}, hairlines to x {O["LIST_HAIR_END"] - gap}')
-        expect(vis(m, 'sg_rail') == ((1, 1) if rail == b'1\n' else (0, 0)) and m.props.get((m.sv, 'virtual_h'), 0) >= ys[3] + 52, f'{what}: the rail is {"shown" if rail == b"1\n" else "hidden and insensitive"}')
+        expect(vis(m, 'sg_rail') == (0, 0) and m.props.get((m.sv, 'virtual_h'), 0) >= ys[3] + 52, f'{what}: the rail is hidden and insensitive (the list fits)')
     m = keep
     click(m, 'btn_return')
-    expect(rows_text(m) == names and text_of(m, 'sg_title') == 'Countries' and vis(m, 'sg_rail') == (1, 1), 'Back: the countries and the rail')
+    expect(rows_text(m) == names and text_of(m, 'sg_title') == 'Countries' and vis(m, 'sg_rail') == (0, 0), 'Back: the countries (short: no rail)')
     click(m, 'btn_return')
     expect(rows_text(m) == ['Top Stations', 'By Country', 'By Genre'] and text_of(m, 'sg_title') == 'Radio Browser' and vis(m, 'sg_rail')[0] == 0, 'and Radio Browser, the rail gone')
     click(m, 'btn_return')

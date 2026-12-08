@@ -40,6 +40,7 @@ typedef struct {
         rail_i; /* a finger holds the rail; it has set a letter (the disc and the bubble show); the letter's section */
     int hdr_h; /* the section header's height: SG_HDR_H, 0 with Section Headers off (az_prefs sets it: the page calls it when it opens) */
     int norail; /* Index Rail off (az_prefs): no rail, no bubble; the rows keep the full list-row width (az_inset 0) */
+    int rail_top; /* (page) the rail is centred on the list below this many px of its top (the Play / Shuffle pills' row: the rail never covers them); 0 the whole list */
     int hdr_x; /* (page) the section letter's x: 0 is SG_HDR_X (rows with a picture); a list of names alone sets its text's x, so the letter lines up with the names */
     /* A page whose sections are named, not lettered (the Downloaded page: Downloading / Downloaded): sec_text[s] is section s's header as a TR key, drawn in place of the letter (NULL: letters; such a
      * page sets norail). sec_act, with it, is a TR key drawn at the right end of section 0's header in st_act's style (a text button: az_act_hit is its touch test). */

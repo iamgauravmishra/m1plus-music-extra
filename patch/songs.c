@@ -1108,21 +1108,20 @@ static void sg_head(
 }
 
 /* The rail's widget: centred on the list the select bar leaves (docs/modules/songs.md). */
-/* The library's Play and Shuffle pills: 129 px each (SG_PILL_X0 / SG_PILL_X1) while the rail shows, so they end where the rows' text does; the full width otherwise (AL_PLAY_X .. AL_SHUFFLE_X + AL_SHUFFLE_W, the artist page's pills). */
+/* The library's Play and Shuffle pills: the full width (AL_PLAY_X .. AL_SHUFFLE_X + AL_SHUFFLE_W, the artist page's pills), rail or not; the rail sits below their row (az_t.rail_top). */
 static void sg_pill_fit(void) {
-    int rail = az_rail_on(&sg.al), w = rail ? SG_PILL_W : AL_PLAY_W;
-    if (sg.head || !sg.btn_play || !sg.btn_shuffle || sg.pill_wide == !rail)
-        return; /* (the asset's are the narrow ones) */
-    sg.pill_wide = !rail;
-    widget_move(sg.btn_play, rail ? SG_PILL_X0 : AL_PLAY_X, widget_get_prop_int(sg.btn_play, "y", SG_PILL_Y));
-    widget_resize(sg.btn_play, w, SG_PILL_H);
-    widget_move(sg.btn_shuffle, rail ? SG_PILL_X1 : AL_SHUFFLE_X, widget_get_prop_int(sg.btn_shuffle, "y", SG_PILL_Y));
-    widget_resize(sg.btn_shuffle, rail ? SG_PILL_W : AL_SHUFFLE_W, SG_PILL_H);
-    m1_centre_pill(sg.btn_play, w);
-    m1_centre_pill(sg.btn_shuffle, rail ? SG_PILL_W : AL_SHUFFLE_W);
+    if (sg.head || !sg.btn_play || !sg.btn_shuffle || sg.pill_wide) return; /* (the asset's are the narrow ones) */
+    sg.pill_wide = 1;
+    widget_move(sg.btn_play, AL_PLAY_X, widget_get_prop_int(sg.btn_play, "y", SG_PILL_Y));
+    widget_resize(sg.btn_play, AL_PLAY_W, SG_PILL_H);
+    widget_move(sg.btn_shuffle, AL_SHUFFLE_X, widget_get_prop_int(sg.btn_shuffle, "y", SG_PILL_Y));
+    widget_resize(sg.btn_shuffle, AL_SHUFFLE_W, SG_PILL_H);
+    m1_centre_pill(sg.btn_play, AL_PLAY_W);
+    m1_centre_pill(sg.btn_shuffle, AL_SHUFFLE_W);
 }
 
 static void sg_rail_fit(void) {
+    sg.al.rail_top = !sg.head && sg.btn_play && widget_get_visible(sg.btn_play) ? SG_PILL_Y + SG_PILL_H : 0;
     az_rail_fit(&sg.al, GRID_VIEW_H - sg_pad());
     sg_pill_fit();
 }

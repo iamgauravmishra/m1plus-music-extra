@@ -287,6 +287,7 @@ class Layout:
 
 
 RAIL_P, RAIL_ITEMS, RAIL_DOT, RAIL_DISC = O['SG_RAIL_PITCH'], O['SG_RAIL_ITEMS'], O['SG_RAIL_DOT'], O['SG_RAIL_DISC']
+PT = O['SG_PILL_Y'] + O['SG_PILL_H']   # the library's rail is centred on the list below the pills' row (az_t.rail_top): it never covers Shuffle
 
 
 def rail_geom(n, rh=VIEW_H):
@@ -302,7 +303,7 @@ def rail_geom(n, rh=VIEW_H):
             if 2 * len(secs) - 1 <= RAIL_ITEMS: break
     dots = len(secs) < n
     span = (2 * len(secs) - 1 if dots else len(secs)) * RAIL_P
-    return secs, dots, span, (rh - span) // 2
+    return secs, dots, span, PT + (rh - PT - span) // 2
 
 
 def rail_at(n, i, rh=VIEW_H):
@@ -513,8 +514,9 @@ def open_and_paint_tests(ctx):
            and all((m.rail, O[e]) in m.bound for e in ('EVT_POINTER_DOWN', 'EVT_POINTER_MOVE', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT'))
            and all((m.sv, O[e]) in m.bound for e in ('EVT_SCROLL', 'EVT_SCROLL_END')), 'the buttons, the paints, the rail\'s touch events and the scroll events are bound')
     expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1) and vis(m, 'hd_play') == (0, 0) and vis(m, 'hd_shuffle') == (0, 0) and vis(m, 'sg_glyph')[0] == 0
-           and not [1 for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['hd_play'], m.widgets['hd_shuffle'], m.widgets['btn_play'], m.widgets['btn_shuffle'])],
-           'the library: the two flat pills are shown and live where the asset put them, the playlist header\'s disc, pill and glyph are hidden and insensitive')
+           and not [1 for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['hd_play'], m.widgets['hd_shuffle'])]
+           and ('widget_move', m.widgets['btn_play'], O['AL_PLAY_X'], O['SG_PILL_Y']) in calls and ('widget_move', m.widgets['btn_shuffle'], O['AL_SHUFFLE_X'], O['SG_PILL_Y']) in calls,
+           'the library: the two flat pills are shown at the full width (rail or not), the playlist header\'s disc, pill and glyph are hidden and insensitive')
     m3 = songs_machine(TITLES); open_page(m3)
     blits, texts, styles, fills = settle(m3)
     expect(not [1 for (t, rc), s in zip(texts, styles) if s == 'sg_play_text'], 'the library paints no Play pill text (the flat pill carries its own)')
@@ -684,7 +686,7 @@ def rail_tests(ctx):
     m = songs_machine(TITLES); open_page(m); settle(m)
     n = len(lay.secs)
     pitch = RAIL_P
-    y0 = (VIEW_H - n * pitch) // 2
+    y0 = PT + (VIEW_H - PT - n * pitch) // 2
     blits, texts, styles = rail_paint(m)
     expect([t for t, _ in texts] == [l for _, l in lay.secs] and all(s == 'label_rail' for s in styles) and not blits
            and [r[1] for _, r in texts] == [RAIL_PAD + k * pitch for k in range(n)] and all(r[2] == RAIL_TEXT_W and r[3] == pitch for _, r in texts),
@@ -710,7 +712,7 @@ def rail_tests(ctx):
     # an accent: the same disc is the accent (made when the page opens), the letter on it stays black; the other letters and a Neutral page are as above
     mt = songs_machine(TITLES); mt.fs['/mnt/data/m1plus/appearance-accent'] = b'4\n'; open_page(mt); settle(mt)
     pitch_t = RAIL_P
-    touch(mt, 'down', 306, SCREEN_Y0 + (VIEW_H - n * pitch_t) // 2 + int((4 + 0.5) * pitch_t), 'sg_on_rail')
+    touch(mt, 'down', 306, SCREEN_Y0 + PT + (VIEW_H - PT - n * pitch_t) // 2 + int((4 + 0.5) * pitch_t), 'sg_on_rail')
     blits_t, texts_t, styles_t = rail_paint(mt)
     disc_t = [b for b in blits_t if b[2][2] == O['SG_RAIL_DISC']]
     expect(len(disc_t) == 1 and pixel(mt, disc_t[0][0], RAIL_DISC // 2, RAIL_DISC // 2) == 0xffe0c840 and pixel(mt, disc_t[0][0], 0, 0) >> 24 == 0 and 'label_rail_on' in styles_t,
@@ -771,9 +773,9 @@ def rail_tests(ctx):
         want_dots = [RAIL_PAD + (2 * j + 1) * RAIL_P + (rail_metrics_of()[0] - RAIL_DOT) // 2 for j in range(len(secs) - 1)] if dots else []
         expect([b[1] for b in dboxes] == want_dots and len(dotr) == 2 * len(want_dots) and all(b[0] == RAIL_X_C - RAIL_DOT // 2 and b[2] == RAIL_DOT and b[3] == RAIL_DOT for b in dboxes),
                f'{n_sec} sections: {len(want_dots)} dots of {RAIL_DOT} px, one between two letters (none when every letter is drawn)')
-        expect(span == (2 * len(secs) - 1 if dots else len(secs)) * RAIL_P and span <= RAIL_ITEMS * RAIL_P and ry0 == (VIEW_H - span) // 2 and VIEW_H - span - ry0 - ry0 in (0, 1) and (n_sec < 21 or ry0 >= 70)
+        expect(span == (2 * len(secs) - 1 if dots else len(secs)) * RAIL_P and span <= RAIL_ITEMS * RAIL_P and ry0 == PT + (VIEW_H - PT - span) // 2 and VIEW_H - span - ry0 - (ry0 - PT) in (0, 1) and (n_sec < 21 or ry0 >= 70)
                and rail_geometry(m) == (284, 50 + ry0 - RAIL_PAD, 36, span + 2 * RAIL_PAD),
-               f'{n_sec} sections: {span} px tall, {ry0} px above and {VIEW_H - span - ry0} below (centred on the list); the widget x 284, 36 wide, {span + 2 * RAIL_PAD} high from y {50 + ry0 - RAIL_PAD}')
+               f'{n_sec} sections: {span} px tall, {ry0} px above and {VIEW_H - span - ry0} below (centred on the list below the pills); the widget x 284, 36 wide, {span + 2 * RAIL_PAD} high from y {50 + ry0 - RAIL_PAD}')
         # alignment, measured on the font's own ink (the stb mask of the tree's default.ttf at 12 px), the text placed as AWTK's canvas_draw_text_in_rect does
         font = rail_font()
         inks = [rail_ink(font, t, r) for t, r in texts]
@@ -844,7 +846,7 @@ def switch_tests(ctx):
         expect(hairs == {O['LIST_HAIR_END'] - (O['SG_RAIL_INSET'] if on else 0)}, f'{what}: the hairlines end at x {O["LIST_HAIR_END"] - (O["SG_RAIL_INSET"] if on else 0)}, the rail\'s footprint left free only while the rail is shown ({sorted(hairs)})')
         if on:
             n, pitch = len(lay.secs), RAIL_P
-            y0 = (VIEW_H - n * pitch) // 2
+            y0 = PT + (VIEW_H - PT - n * pitch) // 2
             for k in (3, 6):
                 m.calls = []
                 touch(m, 'down', 306, SCREEN_Y0 + y0 + int((k + 0.5) * pitch), 'sg_on_rail')
@@ -1219,7 +1221,7 @@ def collapse_and_select_tests(ctx):
     expect(m.wtext[m.widgets['label_title']] == 'Select Items', 'select mode starts with nothing marked')
     # the rail stays in select mode, centred on the shorter list
     p2, sel_h = RAIL_P, VIEW_H - O['SG_BAR_H']
-    expect(rail_geometry(m) == (RAIL_X, 50 + (sel_h - n * p2) // 2 - RAIL_PAD, RAIL_W, n * p2 + 2 * RAIL_PAD) and 50 + (sel_h - n * p2) // 2 + n * p2 + RAIL_PAD <= 50 + sel_h,
+    expect(rail_geometry(m) == (RAIL_X, 50 + PT + (sel_h - PT - n * p2) // 2 - RAIL_PAD, RAIL_W, n * p2 + 2 * RAIL_PAD) and 50 + PT + (sel_h - PT - n * p2) // 2 + n * p2 + RAIL_PAD <= 50 + sel_h,
            f'the rail stays in select mode: the span plus 12 px either side, centred on the list the bar leaves (336 px), ending above the bar: {rail_geometry(m)}')
     blits, texts, styles = rail_paint(m)
     expect([r[1] for _, r in texts] == [RAIL_PAD + k * p2 for k in range(n)], f'its letters {p2} px apart from {RAIL_PAD} px down the widget')
@@ -1277,7 +1279,7 @@ def loader_tests(ctx):
     an = m.alloc(0x80); m.u.mem_write(an, bytes(0x80)); m.setword(an + 4, m.sv); m.setword(an + 0x28, O['SC_AN_RUNNING']); m.setword(m.sv + O['SC_WA'], an)
     calls = tick(m)
     expect(not any(c[0] == 'widget_load_image' for c in calls) and any(c[0] == 'timer_add' and c[1] == PSYMS['sg_on_load'] for c in calls), 'no decoding while the scroll animator (a fling) runs')
-    n_sec = len(lay.secs); pit = RAIL_P; yy = (VIEW_H - n_sec * pit) // 2
+    n_sec = len(lay.secs); pit = RAIL_P; yy = PT + (VIEW_H - PT - n_sec * pit) // 2
     touch(m, 'down', 306, SCREEN_Y0 + yy + 5 * pit + 4, 'sg_on_rail')
     expect(('widget_animator_destroy', an) in m.calls and ('stock_scroll_done', m.sv) in m.calls and m.word(m.sv + O['SC_WA']) == 0
            and m.calls.index(('widget_animator_destroy', an)) < m.calls.index(('widget_set_prop_int', m.sv, 'yoffset', off_of(m))), 'a jump stops the coasting list first (the animator destroyed, the scroll end handler run)')

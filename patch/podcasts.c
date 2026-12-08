@@ -2174,6 +2174,10 @@ static int pg_on_load(const void *unused) {
     (void)unused;
     pg.load_timer = 0;
     if (!pg.win || !pg.fg || !pg.g.tiles || !m1_screen_lit()) return RET_OK;
+    if (m1_sliding()) { /* no decode while a window slides: look again next tick */
+        pg_kick();
+        return RET_OK;
+    }
     if (pg.level == L_SHOWS) {
         kind = pg_home_next(&idx);
         if (kind == 1) {

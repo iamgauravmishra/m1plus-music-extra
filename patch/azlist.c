@@ -141,7 +141,10 @@ void az_decade_sections(az_t *az, const unsigned short *year, int n, int per, un
     az->count = rows, az->years = 2;
 }
 
-int az_rail_on(const az_t *az) { return az->nsec > 0 && !az->norail && (!az->years || az->nrail > 1); }
+/* (a list that fits on the screen has nothing to jump to: no rail, the rows at full width) */
+int az_rail_on(const az_t *az) {
+    return az->nsec > 0 && !az->norail && (!az->years || az->nrail > 1) && az->content > GRID_VIEW_H;
+}
 
 /* ---------------------------------------------------------------------------
  * The two switches of Settings > Library, read when a page opens (set_read: one character). Index Rail and Section Headers are
@@ -379,7 +382,7 @@ void az_rail_fit(az_t *az, int rail_h) {
     int sec[SG_MAX_SEC], span;
     if (az->nsec > 0) {
         span = az_rail_span(az, az_rail_plan(az, sec));
-        widget_move(az->rail, SG_RAIL_X, SG_LIST_Y + (rail_h - span) / 2 - SG_RAIL_PAD);
+        widget_move(az->rail, SG_RAIL_X, SG_LIST_Y + az->rail_top + (rail_h - az->rail_top - span) / 2 - SG_RAIL_PAD);
         widget_resize(az->rail, SG_RAIL_W, span + 2 * SG_RAIL_PAD);
     }
     m1_show(az->rail, az_rail_on(az) && az->count);

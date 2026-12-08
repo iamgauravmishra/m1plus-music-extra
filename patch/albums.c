@@ -682,6 +682,10 @@ static int al_on_build_start(const void *unused) {
     (void)unused;
     al.build_timer = 0;
     if (!al.view || !al.count) return RET_OK;
+    if (m1_sliding()) { /* the scan's steps wait out a window's slide */
+        al.build_timer = timer_add(al_on_build_start, (void *)0, AL_SCAN_MS);
+        return RET_OK;
+    }
     if (!al.scanning) {
         if (al.own || al.scanned) return RET_OK;
         if (!cc_build_open(al.count, CC_MISSING)) {

@@ -287,6 +287,11 @@ def press_fade_tests(expect):
         m.clock = 2000 + dt; seen.append(a(win, 5, 5))
     expect(tid and seen[0] <= 10 and seen[-1] == 255 and seen == sorted(seen) and seen[1] > 255 // 4, f'pressed: the row fades in quickly, eased out ({seen})')
     expect(a(win, 6, 6) == 255 and a(other, 5, 5) == 255, 'another row or window: full at once')
+    # the loaders' "moving" check (patch/grid.c grid_moving) also holds while a window slides, fades or drops: no cover decode costs it frames
+    mv = Machine(); svm = mv.alloc(0x200); mv.u.mem_write(svm, bytes(0x200))
+    still = mv.call(PSYMS['grid_moving'], a0=svm, count=200000)
+    mv.u.mem_write(mv.wm + O['WM_ANIMATOR'], bytes(4)); mv.setword(mv.wm + O['WM_ANIMATOR'], 0x1234)
+    expect(still == 0 and mv.call(PSYMS['grid_moving'], a0=svm, count=200000) == 1, 'a window sliding counts as moving (the cover loaders wait)')
     # a quick tap: let go while still fading in, the fade out starts from that fill (no flash to full)
     m.handlers.pop(PSYMS['grid_press_fade'], None)
     m.clock = 3000; m.call(PSYMS['grid_press_in'], a0=sv, a1=7, count=200000)

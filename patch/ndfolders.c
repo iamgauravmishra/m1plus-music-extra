@@ -207,6 +207,7 @@ static void nf_load(int keep) {
     ls_spin(nf.spin, st == LS_ST_LOADING && nf.count == 0);
     nf_pills();
     nf_title_text();
+    nf.al.rail_top = nf.nsong ? SG_PILL_Y + SG_PILL_H : 0; /* (the rail below the pills' row) */
     az_rail_fit(&nf.al, GRID_VIEW_H);
     if (off > 0 && nf.count) {
         int max = nf.al.content - GRID_VIEW_H;
@@ -692,8 +693,13 @@ int nd_folders_open(void) {
     }
     grid_shape(&nf.g, NF_COVER, LIST_R,
                1); /* the covers: LIST_R corners cut in the alpha, as the local Folders page's */
-    m1_centre_pill(nf.btn_play, SG_PILL_W);
-    m1_centre_pill(nf.btn_shuffle, SG_PILL_W);
+    widget_move(nf.btn_play, AL_PLAY_X,
+                widget_get_prop_int(nf.btn_play, "y", SG_PILL_Y)); /* the full width, as every list's pills */
+    widget_resize(nf.btn_play, AL_PLAY_W, SG_PILL_H);
+    widget_move(nf.btn_shuffle, AL_SHUFFLE_X, widget_get_prop_int(nf.btn_shuffle, "y", SG_PILL_Y));
+    widget_resize(nf.btn_shuffle, AL_SHUFFLE_W, SG_PILL_H);
+    m1_centre_pill(nf.btn_play, AL_PLAY_W);
+    m1_centre_pill(nf.btn_shuffle, AL_SHUFFLE_W);
     rowmenu_bind(&nf.rm, nf.win); /* optional: no widgets, no "..." */
     az_make_disc(&nf.al);
     nf.chev = m1_make_chevron();

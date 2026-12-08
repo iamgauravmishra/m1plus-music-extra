@@ -337,13 +337,14 @@ def page_tests(expect, cover_asset):
     # 29. Paint: the names (the Albums page's tile text, 21 px white), the chevrons, the hairlines, the section letters
     blits, texts, styles, fills = ar_paint(m, 0)
     rows = [(t, r) for (t, r), s in zip(texts, styles) if s == 'label_row_title']
-    want = [(n, (NAME_X, mod.row_y(i) + TEXT_Y, TEXT_END - NAME_X, TEXT_H)) for i, n in enumerate(['Miles Davis', 'Nina Simone', 'Unknown Artist'])]
-    expect(rows == want, f'the names are drawn in their 24 px boxes from x {NAME_X} (right of the circle), up to x {TEXT_END} (the chevron\'s room): {rows}')
+    # (three artists fit on the screen: no rail (patch/azlist.c az_rail_on), the rows at full width)
+    want = [(n, (NAME_X, mod.row_y(i) + TEXT_Y, TEXT_END + INSET - NAME_X, TEXT_H)) for i, n in enumerate(['Miles Davis', 'Nina Simone', 'Unknown Artist'])]
+    expect(rows == want, f'the names are drawn in their 24 px boxes from x {NAME_X} (right of the circle), up to x {TEXT_END + INSET} (the chevron\'s room): {rows}')
     hd = [(t, r[1]) for (t, r), s in zip(texts, styles) if s == 'label_hdr']
     expect(hd == [('M', mod.hdr_y(0)), ('N', mod.hdr_y(1))], f'the section letters at their headers, the Songs page\'s (x {O["SG_HDR_X"]}, 20 px): {hd}')
     chev = [b for b in blits if tuple(b[2][2:]) == (CHEV_W, CHEV_H)]
-    expect([tuple(b[2]) for b in chev] == [(CHEV_X, mod.row_y(i) + (ROW - CHEV_H) // 2, CHEV_W, CHEV_H) for i in range(3)], 'a chevron at the right of every row, centred in its row')
-    hair = [f for f in fills if f[0] == O['LIST_HAIR'] and f[3] == HAIR_END - NAME_X]
+    expect([tuple(b[2]) for b in chev] == [(CHEV_X + INSET, mod.row_y(i) + (ROW - CHEV_H) // 2, CHEV_W, CHEV_H) for i in range(3)], 'a chevron at the right of every row, centred in its row')
+    hair = [f for f in fills if f[0] == O['LIST_HAIR'] and f[3] == HAIR_END + INSET - NAME_X]
     expect([(f[1], f[2], f[4]) for f in hair] == [(NAME_X, mod.row_y(i) + ROW - 1, 1) for i in range(3)], 'a hairline under every row from the text\'s x (68)')
     expect(not [f for f in fills if f[0] == O['SG_HDR_BG']], 'no pinned header at the top (the first header has not reached the window\'s top)')
     # the chevron's pixels: a stroke of two segments, the grey of the rail's dots, antialiased in the alpha
@@ -2005,7 +2006,7 @@ def photo_rows_tests(ctx):
         g.call(open_, a0=home, count=20000000)
         gb, gt, gs, gf = ar_paint(g, 0)
         rows = [(t, r[0], r[2]) for (t, r), s in zip(gt, gs) if s == 'label_row_title']
-        expect([x for _, x, _ in rows] == [TEXT_X] * 3 and all(w == TEXT_END - TEXT_X for _, _, w in rows), f'{label}: the names stay at x 24')
+        expect([x for _, x, _ in rows] == [TEXT_X] * 3 and all(w == TEXT_END + INSET - TEXT_X for _, _, w in rows), f'{label}: the names stay at x 24 (a short list: no rail, full width)')
         expect(not circles(g, gb) and not [f for f in gf if f[0] == O['LIST_HAIR'] and f[1] != TEXT_X], f'{label}: no circle, the hairlines from x 24')
         expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['ar_on_photo'] for c in g.calls) and not [c for c in g.calls if c[0] == 'widget_load_image' and c[1].startswith('file://')], f'{label}: no photo loader')
 

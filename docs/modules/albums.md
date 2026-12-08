@@ -332,7 +332,7 @@ missing set.
   is measured and ellipsized once per tile. Drawing is limited to the 400 px viewport.
 - The 16 ms loader decodes at most one cover per tick (two in the wall), visible cells nearest the viewport centre
   first, then one grid row or two list rows ahead in the scroll direction. Visible tiles are
-  retained; others use LRU. Decoding pauses during a stock drag or scroll animation (`grid_moving`).
+  retained; others use LRU. Decoding pauses during a stock drag or scroll animation, and while a window slides, fades or drops (`grid_moving`, `m1_sliding`).
   Backgrounding stops the loader; foregrounding restarts missing work. If scroll events cannot be
   registered, the loader polls while the page is open.
 
