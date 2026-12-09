@@ -15,7 +15,9 @@
  *             that stopped being written, a player that is not playing): the target is the rest position.
  *   needle    a second-order model (VP_OMEGA, VP_ZETA: 99 % of a step in about 300 ms, about 1 % overshoot) stepped by the real elapsed time, in 1 ms steps, capped at VN_DT_MAX.
  *   lamp      PEAK lights when a block's peak is at or above ref + 8 dB (VP_G11) or at digital full scale (VP_PEAK_FS), and stays VU_HOLD_MS after the last such block.
- *   touch     the chevron closes, the keys play / pause and skip, a single tap changes the face and a double tap rotates the view.
+ *   taken     each look also takes every entry once, as it becomes audible (vp_take): the beat the VU Light's hit-driven styles flash on (vp_beat).
+ *   DR        the status line's DR is the playing file's tag (dr_tag, patch/drtag.c), read once a track; a stream has none.
+ *   touch     the chevron closes, the keys play / pause and skip, a double tap rotates the view; a single tap does nothing (the face is the saved one, vp_view_save).
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -64,6 +66,10 @@ enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_SKIN, K_ROTATE };
  * (angle -25.4 degrees). The needle crosses the rest again at pi / wd = 397 ms (vp_step holds it there). */
 #define VP_KICK 13.62
 #define VP_SEE 0.0008 /* a needle is drawn again when it moved this much (rad: 0.12 px at the tip) */
+/* The beat (vp_beat): an entry's power this many standard deviations above its mean, this much above its short average and at least this part of its programme level. */
+#define VP_BEAT_K 1.5
+#define VP_BEAT_R 1.3
+#define VP_BEAT_F 0.5
 #define VP_SHADOW_ALPHA (120.0 / 255.0)
 
 /* tools/vu_art.py: the shadow's blur is a gaussian of sigma 1.6 px, so its edge is the normal distribution's: P(u) = 65535 * 0.5 * (1 + erf(u / (1.6 sqrt 2))) at u = i / 16 px, i = 0 .. 128
@@ -114,10 +120,12 @@ static struct {
     int blue, land, land_ready, land_text_dirty, land_key_dirty, restoring;
     int land_cached, land_retry;
     int land_meter_dirty[2][4]; /* source-frame rectangles, accumulated until painted */
-    unsigned tap_timer, tap_at;
-    int tap_x, tap_y, tap_second;
+    unsigned tap_at; /* the armed tap's UP (time_now_ms) */
+    int tap_x, tap_y, tap_armed, tap_second; /* where it was; a tap waits for its second; this touch is the second */
     char fmt_text[24]; /* the status line's format (tape_format) */
     long fmt_second;
+    unsigned dr_key; /* the track whose DR tag was read (vp_track_key), 0 none */
+    int dr_text; /* the status line's DR + 1, 0 none */
 } vu __attribute__((section(".scratch")));
 
 static void vp_watch(int on);
@@ -209,6 +217,58 @@ static int vp_signal(long long t) {
     if (fr <= 0) return 0;
     for (c = 0; c < 2; ++c) vu.rms[c] = sqrt(sq[c] / fr);
     return 1;
+}
+
+/* What the page takes from the record besides the needles' window: every entry once, oldest first, as it becomes audible (vp_take). Cleared by vupage_open and vu_lamp_open. */
+static struct {
+    long long due; /* the due_us of the newest entry taken */
+    double mean, var, avg, lt, prev; /* the beat's statistics of the entries' power (vp_beat) and the last entry's */
+    int on_ms; /* ms of signal taken, counted up to VU_BEAT_WARM_MS */
+    int beat; /* a beat was taken: the next vp_lamp_show flashes it */
+    long long beat_us; /* the due_us of the last beat */
+} vp_in __attribute__((section(".scratch")));
+
+/* The beat: an entry whose power p (the louder channel's mean square) rises above the last entry's, stands VP_BEAT_K standard deviations above its mean (both over VU_BEAT_MEAN_MS), VP_BEAT_R
+ * above its average over VU_BEAT_AVG_MS and at least VP_BEAT_F of its level over VU_BEAT_LT_MS, VU_BEAT_GAP_MS after the last beat and once VU_BEAT_WARM_MS of signal has been taken. The
+ * statistics move by the entry's length over their time (first order, no exp); silence (p at or below VP_FLOOR) leaves them alone. The needle's 300 ms ballistics smooth a hit away: this reads
+ * the entries themselves (docs/modules/vu.md "Beat"). */
+static void vp_beat(const vu_entry *e) {
+    double p = 0, ms = e->dur_us * 0.001;
+    int c;
+    for (c = 0; c < 2; ++c) {
+        double q = vp_fl(&e->sumsq[c]) / e->frames;
+        if (q > p) p = q;
+    }
+    if (p > VP_FLOOR) {
+        double d = p - vp_in.mean, a = ms >= VU_BEAT_MEAN_MS ? 1.0 : ms / VU_BEAT_MEAN_MS;
+        if (vp_in.on_ms >= VU_BEAT_WARM_MS && p > vp_in.prev && d > 0 && d * d >= VP_BEAT_K * VP_BEAT_K * vp_in.var &&
+            p >= VP_BEAT_R * vp_in.avg && p >= VP_BEAT_F * vp_in.lt &&
+            e->due_us - vp_in.beat_us >= VU_BEAT_GAP_MS * 1000LL)
+            vp_in.beat = 1, vp_in.beat_us = e->due_us;
+        if (!vp_in.on_ms) vp_in.mean = vp_in.avg = vp_in.lt = p, d = 0; /* the first entry of signal starts them */
+        vp_in.mean += a * d;
+        vp_in.var = (1 - a) * (vp_in.var + a * d * d);
+        if (vp_in.var < 1e-30) vp_in.var = 0; /* no denormals (they trap on the MIPS FPU) */
+        vp_in.avg += (p - vp_in.avg) * (ms >= VU_BEAT_AVG_MS ? 1.0 : ms / VU_BEAT_AVG_MS);
+        vp_in.lt += (p - vp_in.lt) * (ms >= VU_BEAT_LT_MS ? 1.0 : ms / VU_BEAT_LT_MS);
+        if (vp_in.on_ms < VU_BEAT_WARM_MS) vp_in.on_ms += e->dur_us >= 1000 ? e->dur_us / 1000 : 1;
+    }
+    vp_in.prev = p;
+}
+
+/* After a consistent read at t: the entries that have become audible since the last take, oldest first, each once, into the beat. An entry that ended VU_TAKE_AGE_MS before t is only marked
+ * taken: a ring left from an earlier watch, or a look that came late. */
+static void vp_take(long long t) {
+    const vu_record *r = &vu.rec;
+    int i;
+    if (r->rate <= 0 || r->count <= 0 || r->count > VU_RING || r->head < 0 || r->head >= VU_RING) return;
+    for (i = r->count - 1; i >= 0; --i) {
+        const vu_entry *e = &r->ring[(r->head - i + VU_RING) % VU_RING];
+        if (e->due_us > t || e->due_us <= vp_in.due) continue;
+        vp_in.due = e->due_us;
+        if (e->frames <= 0 || e->dur_us <= 0 || e->due_us + e->dur_us < t - VU_TAKE_AGE_MS * 1000LL) continue;
+        vp_beat(e);
+    }
 }
 
 /* The automatic reference's state (reset by vupage_open, kept across tracks): lt, the long-term power of the louder channel (ref = lt + 3 dB); peg, ms the needle has read above +3 VU; fast, the quick rise is on. */
@@ -696,9 +756,12 @@ static void vp_copy(char *dst, unsigned size, const char *s) {
     dst[n] = 0;
 }
 
-/* "VOL 42 | FLAC 24/96 | 21:07" (tools/vinyl_art.py status_text): the format, depth and rate are the cassette's (tape_format). */
+/* "VOL 42 | FLAC 24/96 | DR 9 | 21:07" (tools/vu_art.py status_text): the format, depth and rate are the cassette's (tape_format); the DR is the file's tag (dr_tag), left out when it has none. */
 static void vp_status(char *out, unsigned size) {
-    snprintf(out, size, "VOL %d | %s%s%02d:%02d", vu.vol, vu.fmt_text, vu.fmt_text[0] ? " | " : "", vu.hh, vu.mm);
+    char dr[16];
+    dr[0] = 0;
+    if (vu.dr_text) snprintf(dr, sizeof dr, "DR %d | ", vu.dr_text - 1);
+    snprintf(out, size, "VOL %d | %s%s%s%02d:%02d", vu.vol, vu.fmt_text, vu.fmt_text[0] ? " | " : "", dr, vu.hh, vu.mm);
 }
 
 static int vp_moving(void) {
@@ -720,7 +783,10 @@ static double vp_lamp_level(const vp_meter *m) {
     return f <= 0.0 ? 0.0 : f >= 1.0 ? 1.0 : f;
 }
 
-static void vp_lamp_show(void) { tl_vu_levels(vp_lamp_level(&vu.m[0]), vp_lamp_level(&vu.m[1])); }
+static void vp_lamp_show(void) {
+    if (vp_in.beat) vp_in.beat = 0, tl_vu_hit();
+    tl_vu_levels(vp_lamp_level(&vu.m[0]), vp_lamp_level(&vu.m[1]));
+}
 
 /* One look at everything: the text, the record, the needles, the lamps, the keys; draws what changed and invalidates it. */
 static void vp_update(int force) {
@@ -772,6 +838,12 @@ static void vp_update(int force) {
         widget_set_text_utf8(vu.times, line);
         text_changed |= VP_TEXT_TIMES;
     }
+    if (key != vu.dr_key) { /* another track: its file's DR tag, read once (a stream's address is never opened) */
+        const char *path = t ? cc_str(t, REC_PATH) : "";
+        int dr = *path == '/' ? dr_tag(path) + 1 : 0;
+        vu.dr_key = key;
+        if (dr != vu.dr_text) vu.dr_text = dr, status = 1;
+    }
     vol = vp_volume();
     if (status || vol != vu.vol || hh != vu.hh || mm != vu.mm) {
         vu.vol = vol, vu.hh = hh, vu.mm = mm;
@@ -784,6 +856,7 @@ static void vp_update(int force) {
     if (playing) {
         long long us = vp_now_us();
         int r = vp_read();
+        if (r == 1) vp_take(us);
         if (r >= 0) vu.sig = r == 1 && vp_signal(us), fresh = vu.sig;
         vu.t_prev = us;
     } else
@@ -851,6 +924,7 @@ static void vp_led_dark_tick(void) {
     if (playing) {
         long long us = vp_now_us();
         int r = vp_read();
+        if (r == 1) vp_take(us);
         if (r >= 0) vu.sig = r == 1 && vp_signal(us), fresh = vu.sig;
         vu.t_prev = us;
     } else
@@ -931,8 +1005,7 @@ static void vp_release(void) { /* the touch is over (or never was): a key held i
 static int vp_on_background(void *ctx, void *e) {
     (void)e;
     if (!vu.win || ctx != vu.win) return RET_OK;
-    m1_timer_stop(&vu.tap_timer);
-    vu.tap_second = 0;
+    vu.tap_armed = vu.tap_second = 0;
     vu.fg = 0;
     if (vu.dark_hold && tl_vu_enabled()) {
         vp_release();
@@ -956,8 +1029,7 @@ static int vp_on_foreground(void *ctx, void *e) {
 }
 
 void vupage_on_dark(void) {
-    m1_timer_stop(&vu.tap_timer);
-    vu.tap_second = 0;
+    vu.tap_armed = vu.tap_second = 0;
     if (vu.win && vu.fg && tl_vu_enabled()) vu.dark_hold = 1;
 }
 
@@ -974,7 +1046,6 @@ void vupage_on_wake(void) {
 static int vp_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx != vu.win) return RET_OK; /* an earlier window's end leaves a newer page alone */
-    m1_timer_stop(&vu.tap_timer);
     vp_unarm();
     tl_vu_end();
     vp_free();
@@ -1067,32 +1138,8 @@ static void vp_toggle(int key) {
     vp_flush();
 }
 
-static int vp_single_tap(const void *timer) {
-    (void)timer;
-    vu.tap_timer = 0;
-    if (vu.win && vu.fg && m1_screen_lit()) vp_toggle(K_SKIN);
-    return RET_OK;
-}
-
-static void vp_body_tap(int x, int y) {
-    unsigned now = (unsigned)time_now_ms();
-    int dx = x - vu.tap_x, dy = y - vu.tap_y;
-    if (vu.tap_timer && now - vu.tap_at <= VP_DOUBLE_MS && dx >= -VP_DOUBLE_PX && dx <= VP_DOUBLE_PX &&
-        dy >= -VP_DOUBLE_PX && dy <= VP_DOUBLE_PX) {
-        m1_timer_stop(&vu.tap_timer);
-        vp_toggle(K_ROTATE);
-        return;
-    }
-    if (vu.tap_timer) {
-        m1_timer_stop(&vu.tap_timer);
-        vp_toggle(K_SKIN);
-    }
-    vu.tap_x = x, vu.tap_y = y, vu.tap_at = now;
-    vu.tap_timer = timer_add(vp_single_tap, (void *)0, VP_DOUBLE_MS);
-    if (!vu.tap_timer) vp_toggle(K_SKIN); /* a failed timer must not swallow the tap */
-}
-
-/* DOWN, UP and ABORT of the view; nothing else is bound and nothing is grabbed (a MOVE is never consumed here: the stock pull-down from the top edge reads the drag itself). */
+/* DOWN, UP and ABORT of the view; nothing else is bound and nothing is grabbed (a MOVE is never consumed here: the stock pull-down from the top edge reads the drag itself). A tap on the
+ * page does nothing but arm the double tap: a second one that goes down within VP_DOUBLE_MS of its UP and VP_DOUBLE_PX of where it was rotates the view. */
 static int vp_on_touch(void *ctx, void *e) {
     int type, x, y;
     (void)ctx;
@@ -1104,14 +1151,10 @@ static int vp_on_touch(void *ctx, void *e) {
         vp_release();
         vp_local(e, &x, &y);
         vu.touch = 1, vu.sx = x, vu.sy = y, vu.down = vp_hit(x, y);
-        vu.tap_second = 0;
         now = (unsigned)time_now_ms(), tx = x - vu.tap_x, ty = y - vu.tap_y;
-        if (vu.down == K_BODY && vu.tap_timer && now - vu.tap_at <= VP_DOUBLE_MS && tx >= -VP_DOUBLE_PX &&
-            tx <= VP_DOUBLE_PX && ty >= -VP_DOUBLE_PX && ty <= VP_DOUBLE_PX) {
-            m1_timer_stop(&vu.tap_timer);
-            vu.tap_second = 1;
-        } else if (vu.down != K_BODY)
-            m1_timer_stop(&vu.tap_timer);
+        vu.tap_second = vu.down == K_BODY && vu.tap_armed && now - vu.tap_at <= VP_DOUBLE_MS && tx >= -VP_DOUBLE_PX &&
+                        tx <= VP_DOUBLE_PX && ty >= -VP_DOUBLE_PX && ty <= VP_DOUBLE_PX;
+        vu.tap_armed = 0;
         if (vu.down >= K_PREV && vu.down <= K_NEXT) vu.pressed = vu.down, vp_key(vu.down), vp_flush();
     } else if (type == EVT_POINTER_UP && vu.touch) {
         int dx, dy, down = vu.down, hit, second = vu.tap_second;
@@ -1119,23 +1162,17 @@ static int vp_on_touch(void *ctx, void *e) {
         vp_local(e, &x, &y);
         dx = x - vu.sx, dy = y - vu.sy, hit = vp_hit(x, y);
         vp_release();
-        if (hit != down) {
-            if (second) vp_toggle(K_SKIN);
-            return RET_OK;
-        }
+        if (hit != down) return RET_OK;
         if (down == K_CLOSE) {
             m1_back_down();
             return RET_OK;
         }
-        if (down == K_BODY && ((dx < 0 ? -dx : dx) >= VP_TAP_PX || (dy < 0 ? -dy : dy) >= VP_TAP_PX)) {
-            if (second) vp_toggle(K_SKIN);
-            return RET_OK;
-        }
+        if (down == K_BODY && ((dx < 0 ? -dx : dx) >= VP_TAP_PX || (dy < 0 ? -dy : dy) >= VP_TAP_PX)) return RET_OK;
         if (down == K_BODY) {
             if (second)
                 vp_toggle(K_ROTATE);
             else
-                vp_body_tap(x, y);
+                vu.tap_armed = 1, vu.tap_x = x, vu.tap_y = y, vu.tap_at = (unsigned)time_now_ms();
             return RET_OK;
         }
         if (down == K_PLAY)
@@ -1150,10 +1187,8 @@ static int vp_on_touch(void *ctx, void *e) {
         vp_update(0); /* the page looks again at once: the key's glyph follows without waiting a tick */
         vp_retime();
     } else if (type == EVT_POINTER_ABORT) {
-        int second = vu.tap_second;
         vu.tap_second = 0;
         vp_release();
-        if (second) vp_toggle(K_SKIN);
     }
     return RET_OK;
 }
@@ -1189,6 +1224,7 @@ int vu_lamp_open(void) {
     int i;
     if (vu.win || vu_lamp_borrowed || !tl_vu_enabled()) return 0;
     memset(&vu, 0, sizeof vu);
+    memset(&vp_in, 0, sizeof vp_in);
     vp_lv.lt = VP_LT0;
     vp_lv.peg = vp_lv.fast = 0;
     for (i = 0; i < 2; ++i) vu.m[i].x = vu.m[i].tgt = VP_REST;
@@ -1222,6 +1258,7 @@ int vupage_open(void) {
     if (vu.win) return vu.fg ? 0 : -1;
     memset(&vu, 0, sizeof vu);
     saved = vp_view_load();
+    memset(&vp_in, 0, sizeof vp_in); /* the beat starts again at every open too */
     /* the reference starts again at every open, and stays over track changes */
     vp_lv.lt = VP_LT0;
     vp_lv.peg = vp_lv.fast = 0;

@@ -137,8 +137,9 @@ def hook_tests(ctx):
             bits = struct.unpack('<Q', struct.pack('<d', value))[0]
             restored.u.reg_write(UC_MIPS_REG_F12, bits); restored.u.reg_write(UC_MIPS_REG_F14, bits)
             restored.call(PSYMS['tl_vu_levels'], count=400000)
+        def hit(): restored.call(PSYMS['tl_vu_hit'], count=400000)   # a beat in the stream (patch/vupage.c vp_beat)
         restored.clock += 50; signal(0.05)
-        restored.clock += 50; signal(0.9)
+        restored.clock += 50; hit(); signal(0.9)
         if style == 16:
             for _ in range(20):
                 restored.clock += 50; signal(0.9)
@@ -148,10 +149,16 @@ def hook_tests(ctx):
             restored.clock += 50; signal(0.0); mid = lamp(restored)
             restored.clock += 150; signal(0.0); end = lamp(restored)
             expect(mid[0] > end[0] and end == (0, 0, 2), 'percussive flash decays to the blue baseline through silence')
+            restored.clock += 50; signal(0.05); restored.clock += 50; signal(0.9)
+            expect(lamp(restored) == (0, 0, 2), 'percussive: the needle jumping is no beat; only tl_vu_hit flashes')
         if style == 4:
             expect(peak == (17, 17, 0), f'peak flash reacts yellow: {peak}')
             restored.clock += 150; signal(0.0)
             expect(lamp(restored) == (5, 0, 8), 'peak flash returns to purple')
+            restored.clock += 50; signal(0.05); restored.clock += 50; signal(0.9)
+            expect(lamp(restored) == (5, 0, 8), 'peak flash: the needle jumping is no beat')
+            restored.clock += 200; hit(); signal(0.9)
+            expect(lamp(restored) == (17, 17, 0), 'peak flash: a beat at a steady level flashes')
         if style == 6:
             restored.clock += 50; signal(0.0)
             expect(lamp(restored)[0] > 0, 'Afterglow fades rather than going dark at once')

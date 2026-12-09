@@ -393,12 +393,17 @@ def compose(f, imgs=None):
     return im
 
 
+def status_text(vol, fmt, clock, dr=None):
+    """patch/vupage.c vp_status: 'VOL 42 | FLAC 24/96 | DR 9 | 21:07' (the Vinyl page's line with the file's DR tag before the clock); dr None: left out (the file has none)."""
+    return ' | '.join(['VOL %d' % vol] + ([fmt] if fmt else []) + ([] if dr is None else ['DR %d' % dr]) + [clock])
+
+
 def text(s, out, f):
     """The page's four lines as the AWTK labels draw them (an hscroll_label that does not scroll: cut with an ellipsis to its width). s: preview_icons.Side."""
     from tape_art import times_text
     t = TEXT['title']; face = s.title_face(f['title']); title = s.clip(f['title'], t['px'], t['w'], face)
     s.text(out, t['x'], t['y'], title, t['px'], t['rgb'], font=face)   # drawn once: the lyrics face (Inter Bold) for a Latin / Greek / Cyrillic title, else the default font (patch/lyrics.c ly_title_face)
-    for name, value in (('artist', f['artist']), ('times', times_text(f['pos'], f['len'])), ('status', VA.status_text(f['vol'], f['fmt'], f['clock']))):
+    for name, value in (('artist', f['artist']), ('times', times_text(f['pos'], f['len'])), ('status', status_text(f['vol'], f['fmt'], f['clock'], f.get('dr')))):
         t = TEXT[name]; s.text(out, t['x'], t['y'], s.clip(value, t['px'], t['w']), t['px'], t['rgb'])
 
 

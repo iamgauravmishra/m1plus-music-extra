@@ -122,9 +122,11 @@ Vinyl Mode shows a turntable with the cover as the spinning record label.
 VU Meter Mode shows two needle meters that follow the playing audio. The PEAK lamps light briefly
 on peaks, and the reference level adjusts to the music.
 
-- Use the keys to pause, resume or skip. Tap above them to pause or resume, or tap the top-left
-  chevron to close. When Idle Display opened the mode, tapping above the keys closes it instead.
+- Use the keys to pause, resume or skip, and the top-left chevron to close. Double-tap the meters to
+  turn the view sideways; a single tap does nothing.
 - The needles rest while paused and do not move for DSD.
+- The top line shows the track's dynamic range, such as **DR 9**, when the file's tags carry it
+  (foobar2000's DR Meter writes it as DYNAMIC RANGE or ALBUM DYNAMIC RANGE). Streamed tracks show none.
 
 ### Signal Path
 

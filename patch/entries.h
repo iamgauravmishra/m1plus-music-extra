@@ -111,9 +111,12 @@ int vinyl_record_set(int rec); /* choose it, saved atomically; the colour or -1 
 int vinyl_theme(void); /* the saved plinth theme, 0 Graphite (the default), 1 White */
 int vinyl_theme_set(int theme); /* choose it, saved atomically; the theme or -1 */
 
+/* patch/drtag.c (docs/modules/vu.md "DR") */
+int dr_tag(const char *path); /* a file's DR tag, 0 .. 99 (DYNAMIC RANGE, else ALBUM DYNAMIC RANGE); -1 none */
+
 /* patch/vupage.c (docs/modules/vu.md) */
 int vupage_open(void); /* the VU Meter page: 0 once it is up (or already open), -1 when it could not open */
-int vupage_open_idle(void); /* the same for Now Playing's idle timer (a tap on the page closes it) */
+int vupage_open_idle(void); /* the same for Now Playing's idle timer */
 void vupage_on_dark(void);
 void vupage_on_wake(void);
 void vu_lamp_close(void);

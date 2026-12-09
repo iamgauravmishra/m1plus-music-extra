@@ -65,4 +65,5 @@ int tl_vu_enabled_set(int enabled);
 /* The VU page alone may temporarily own the lamp; it never changes the selected LED mode. */
 void tl_vu_begin(void);
 void tl_vu_levels(double left, double right);
+void tl_vu_hit(void); /* a beat in the stream: the hit-driven styles flash */
 void tl_vu_end(void);

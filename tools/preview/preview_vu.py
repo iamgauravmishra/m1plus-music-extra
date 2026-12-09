@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 from PIL import Image, ImageDraw
 import build, paths, preview_icons as PI, vu_art
 
-J = dict(title='Midnight City', artist='M83', len=243, pos=200, fmt='FLAC 24/96', vol=42, clock='21:07', vu=(-2.4, 1.3), peak=(False, True))
+J = dict(title='Midnight City', artist='M83', len=243, pos=200, fmt='FLAC 24/96', vol=42, clock='21:07', dr=9, vu=(-2.4, 1.3), peak=(False, True))
 FRAMES = [('Playing', dict(J, playing=True)), ('Paused', dict(J, playing=False, peak=(False, False)))]
 
 

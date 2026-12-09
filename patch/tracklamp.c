@@ -33,7 +33,8 @@ static struct {
     unsigned mix; /* the rate's colour in the theme's palette, 0xRRGGBB, each channel 0 .. 100 */
     unsigned random, flame, warm, candle_mode, candle_next; /* Candle's calm, gust, ember and recovery state */
     int vu_style_cache;
-    unsigned vu_attack_at, vu_peak_at, vu_avg, vu_last, vu_previous;
+    unsigned vu_attack_at, vu_peak_at,
+        vu_last; /* the last beat (tl_vu_hit) for the hit-driven styles; the last level's time */
     unsigned vu_motion, vu_motion_at, vu_hold, vu_hold_at, vu_slow;
 } tl __attribute__((section(".scratch")));
 
@@ -724,11 +725,20 @@ void tl_vu_begin(void) {
     tl.vu_active = 1;
     m1_timer_stop(&tl.timer);
     tl.vu_level = -1;
-    tl.vu_avg = tl.vu_previous = tl.vu_attack_at = tl.vu_peak_at = 0;
+    tl.vu_attack_at = tl.vu_peak_at = 0;
     tl.vu_motion = tl.vu_motion_at = tl.vu_hold = tl.vu_hold_at = tl.vu_slow = 0;
     tl.vu_last = (unsigned)time_now_ms();
     tl.vu_charge_fallback = -1;
     tl.vu_quiet_at = (unsigned)time_now_ms();
+}
+
+/* A beat in the stream (patch/vupage.c vp_beat: the entries' power, not the needle, whose 300 ms ballistics smooth a hit away): Percussive, Peak Flash, Spotlight, Firefly, Double Echo and
+ * Heartbeat Accent flash from it; the next tl_vu_levels draws the flash. */
+void tl_vu_hit(void) {
+    unsigned now;
+    if (!tl.vu_active) return;
+    now = (unsigned)time_now_ms();
+    tl.vu_attack_at = tl.vu_peak_at = now | !now;
 }
 
 void tl_vu_levels(double left, double right) {
@@ -753,7 +763,6 @@ void tl_vu_levels(double left, double right) {
             if (tl.vu_level != 0 || tl.vu_charge_fallback != charging || tl.output_pending)
                 tl_output(charging ? TL_LEVEL : 0, 0, 0);
             tl.vu_level = 0;
-            tl.vu_previous = 0;
             tl.vu_last = now;
             tl.vu_charge_fallback = charging;
             return;
@@ -763,14 +772,7 @@ void tl_vu_levels(double left, double right) {
     tl.vu_charge_fallback = 0;
     if (style != 0) {
         unsigned dt = now - tl.vu_last;
-        unsigned average = tl.vu_avg / 256u;
-        if (level >= tl.vu_previous + 3u && level >= average + 3u && level >= 4u) {
-            tl.vu_attack_at = now | !now;
-            tl.vu_peak_at = now | !now;
-        }
         if (dt > 1000u) dt = 1000u;
-        tl.vu_avg = (tl.vu_avg * (1000u - dt) + level * 256u * dt) / 1000u;
-        tl.vu_previous = level;
         tl.vu_last = now;
         tl.vu_level = (int)level;
         if (style == 1) { /* ocean: blue, cyan, icy white */

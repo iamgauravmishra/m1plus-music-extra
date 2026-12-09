@@ -1,7 +1,7 @@
 # VU Meter Mode
 
 **Sources:** `patch/peq_player.c` and `patch/vu.c` (the level tap), `patch/vu.h` (the shared level record),
-`patch/vupage.c` (the page), `tools/vu_art.py` (the art: drawing code shared by the preview and the build,
+`patch/vupage.c` (the page), `patch/drtag.c` (the DR tag), `tools/vu_art.py` (the art: drawing code shared by the preview and the build,
 the reference needle), `tools/pod_ui.py` (`build_vu_page`), `VU_*` in `offsets.inc`.
 
 A fullscreen portrait Now Playing page: two needle VU meters (left above right) that follow the playing
@@ -14,11 +14,13 @@ setting, no hook, no pinned stock word beyond the player tap's.
 Cream dials in a brushed aluminium faceplate, lit softly by three bulbs above, a black needle with a
 shadow, a PEAK lamp per meter, a small black hood per dial, and the Vinyl page's
 chevron, status line, text lines and round keys (its 'white' key theme). The dials carry no mirror arc, no
-percent scale, no dust and no screws. The status line reads `VOL 42 | FLAC 24/96 | 21:07`: the format text is
+percent scale, no dust and no screws. The status line reads `VOL 42 | FLAC 24/96 | DR 9 | 21:07`: the format text is
 the cassette's (`tape_format`, one `mclGetInfo` a second: `FLAC 24/96`, `DSD64`, `MP3 320`, the extension
-alone until the player reports a new stream). **0 VU is an automatic reference level** that follows the programme (below), starting at -12 dBFS rms.
+alone until the player reports a new stream); `DR` is the dynamic range the file's tags carry (**DR** below),
+left out when they carry none. **0 VU is an automatic reference level** that follows the programme (below), starting at -12 dBFS rms.
 
-A single tap changes between the original cream face and a blue face on black metal; a double tap changes orientation.
+A double tap changes orientation; a single tap does nothing. The page has two faces, the original cream
+one and a blue face on black metal, and no touch changes between them (possible improvement: a key for it).
 The last face and orientation are stored in `/tmp/m1plus-vu-view`, a volatile tmpfs file, and are
 restored after reopening the page or restarting the interface. A full reboot clears the choice.
 Both faces share the same meter levels and needle law. Landscape uses a separate bitmap allocated on
@@ -34,7 +36,9 @@ Settings > Display > LED Light > **VU Light** enables the wheel lamp while the V
 Vinyl Lounge, Afterglow, Spotlight, Firefly, Analog Redline, Glacier Trail, Soft Chase, Snap & Melt,
 Double Echo, Peak Hold, Shimmer, Slow Swell, Heartbeat Accent or Gate. Classic Zones remains the default.
 Styles use the louder channel's read-only, smoothed meter level and do not identify instruments or
-prove clipping. The previous lamp mode returns when the page closes. If VU Light is enabled when the
+prove clipping. Percussive, Peak Flash, Spotlight, Firefly, Double Echo and Heartbeat Accent flash on a
+beat found in the stream's own levels (**Beat** below, `tl_vu_hit`), not in the needle, whose 300 ms
+swing smooths a drum hit away. The previous lamp mode returns when the page closes. If VU Light is enabled when the
 screen is locked on this page, the lamp can continue responding without painting the screen. While
 charging with no level, stock charging red returns after the quiet interval. DSD and unsupported
 formats have no level reading. The choice is saved in `led-vu-style`; invalid settings use Classic.
@@ -188,6 +192,34 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
   model over four real tracks in 50 ms blocks: + 14 dB with a 1 s hold lit the lamp 0 to 2 % of the time
   on three of them (under one flash a minute); + 8 dB with 400 ms lights it 7 to 30 % (3 to 20 flashes a
   minute), + 6 dB over 60 %.
+- **Taking entries** (`vp_take`, state `vp_in`). After each consistent read, lit or dark, every entry that
+  has become audible since the last take (`due_us` up to now, newer than the last taken) goes once, oldest
+  first, into the beat. An entry that ended `VU_TAKE_AGE_MS` (500 ms) before the look is only
+  marked taken: a ring left from an earlier watch, or a look that came late. The needles keep their own
+  100 ms window (above), in which an entry can count in two looks.
+- **Beat** (`vp_beat`). Per entry, `p` = the louder channel's power (`sumsq / frames`). A beat is an entry
+  whose `p` is above the last entry's, at least `VP_BEAT_K` (1.5) standard deviations above its mean
+  (mean and variance over `VU_BEAT_MEAN_MS`, 1 s), at least `VP_BEAT_R` (1.3) times its average over
+  `VU_BEAT_AVG_MS` (300 ms) and at least `VP_BEAT_F` (half) of its level over `VU_BEAT_LT_MS` (12 s),
+  `VU_BEAT_GAP_MS` (150 ms) after the last beat and once `VU_BEAT_WARM_MS` (1.5 s) of signal has been
+  taken since the page opened. The averages are first order, stepped by the entry's length over their
+  time (no `exp`); an entry at or below `VP_FLOOR` leaves them alone. The next `vp_lamp_show` calls
+  `tl_vu_hit` before `tl_vu_levels`. On synthetic drum tracks it caught 34 to 73 of about 80 hits where
+  the needle's level jump caught at most 11; a steady level or a 6 dB swell gives none.
+- **DR** (`dr_tag` in `patch/drtag.c`). The number foobar2000's DR Meter writes into the file: the field
+  `DYNAMIC RANGE`, else `ALBUM DYNAMIC RANGE` (the name in any case, its spaces and underscores left out;
+  `DR` and `ALBUM DR` too), the value's number (`9`, `DR9`, `DR 9`; `9.6` rounds to 10; 0 to 99). Nothing
+  is measured. The page reads it on the UI thread when it looks at a new track (`vu.dr_key`, the track's
+  `vp_track_key`), once a track, and only for a file path: a Navidrome stream's address, which carries the
+  login, is never opened (a downloaded track is a file). Where it looks: FLAC's `VORBIS_COMMENT` block; the
+  Ogg comment packet of Vorbis, Opus or Ogg FLAC, across pages; ID3v2.2 to 2.4 `TXXX` in all four text
+  encodings, at the start of the file (MP3, and before FLAC) or in WAV (an `id3` or `ID3` chunk), AIFF and
+  DFF (an `ID3` chunk) and DSF (its metadata offset); MP4 freeform `----` items in moov / udta / meta /
+  ilst; APEv2 at the end of the file, before an ID3v1 tag. Only the tags are read, through one 2 KB window
+  moved with `lseek`; a field is passed by its length, so a picture is never read (one to three reads for
+  most files; an Ogg picture is passed page by page). Limitations: no number for a file of 2 GB or more
+  (`lseek` is 32-bit), an ID3v2.3 tag unsynchronised as a whole, or a compressed or encrypted frame; a CUE
+  track shows its image file's tag.
 - **Needle drawing** (`vp_needle`, ported from `vu_art.draw_needle`): the same analytic coverage; the
   shadow's gaussian edge from a 129-entry table (`vp_phi_t`), 16.16 fixed point, doubles for the rest;
   only the columns of a row the needle or its shadow can reach are visited. `vp_rect` is `needle_rect`.
@@ -197,9 +229,10 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
   meter, never the union of both). The first look also draws the hoods, so the frame is always
   `vu_art.compose`.
 - **Keys, text, taps** as the Vinyl page: the chevron closes; the keys play / pause (pause glyph from
-  `vu_keys` while playing), previous, next, drawn pressed; a tap on the page above the keys plays /
-  pauses, or closes the page when it was opened by `vupage_open_idle`; a drag, an abort or leaving the
-  touch's target does nothing; no MOVE handler, no grab.
+  `vu_keys` while playing), previous, next, drawn pressed; a double tap on the page (the second down
+  within `VP_DOUBLE_MS`, 500 ms, and `VP_DOUBLE_PX`, 72 px, of the first's up) rotates the view; a single
+  tap, a drag, an abort or leaving the touch's target does nothing, also on a page `vupage_open_idle`
+  opened; no MOVE handler, no grab, no timer.
 - **Cost budget:** 1.5 M instructions per 33 ms tick (the Vinyl page's is 2.3 M per 50 ms). Both needles
   sweeping with a lamp changing 1.39 M at the worst (1.26 M typical), a tick with nothing to draw 3 k, the
   first full draw 1.1 M. The page's pixels match `vu_art.compose` within 2 per channel.

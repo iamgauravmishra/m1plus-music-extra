@@ -1924,6 +1924,12 @@
 #define VU_LED_DARK_MS 250        /* lamp metering while the screen is dark */
 #define VU_TICK_MS 33             /* the page timer while a needle or a lamp moves (30 fps; at rest it is VN_IDLE_MS) */
 #define VU_STALL_MS 500           /* a record that has not been written for this long (no new block) is no signal */
+#define VU_TAKE_AGE_MS 500        /* vp_take: an entry that ended longer ago than this is stale (an earlier watch's ring) and is not taken */
+#define VU_BEAT_MEAN_MS 1000      /* the beat (patch/vupage.c vp_beat): the entry power's mean and variance follow it this fast */
+#define VU_BEAT_AVG_MS 300        /* its short average */
+#define VU_BEAT_LT_MS 12000       /* its programme level */
+#define VU_BEAT_GAP_MS 150        /* no beat sooner than this after the last */
+#define VU_BEAT_WARM_MS 1500      /* no beat in the first stretch of signal after the page opens */
 /* ---------------------------------------------------------------------------
  * Light Mode (patch/palette.c, docs/modules/accent.md; the numbers are q2-pod's, tools/palette.py reads them from here). A neutral colour (its channels within LIGHT_SPREAD of each other)
  * flips per channel, black to LIGHT_PAPER and white to LIGHT_INK, alpha kept; any other hue stays. A theme image with no pixel more than LIGHT_CHROMA saturated flips too when it is

@@ -12,12 +12,14 @@ budgets (motion_tests); touch, text, life and idle power as the Vinyl page's (to
 import math, os, re, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 import vu_art as A
+import cdefs
 from PIL import Image, ImageChops, ImageDraw
 from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_V0, UC_MIPS_REG_PC, UC_MIPS_REG_RA
 
 PEQ, STE = sibling('peq'), sibling('stereo')
 VU, KILL, MAGIC = '/tmp/m1plus-vu', '/mnt/mmc/m1plus-off', b'M1VU001\0'
 RING = 64
+TLDEFS = cdefs.defines(os.path.join(ROOT, 'patch', 'tracklamp.h'), strings=True)
 HEAD, ENTRY, TAIL = 40, 32, 8
 S16, S24, S32, U8, BE16, FLOAT = 0x09, 0x11, 0x19, 0x03, 0x08, 0x1d   # MPlayer's af formats: bit 0 LE, bit 1 unsigned, bit 2 float, bits 3..5 the width
 MPCTX = 0xafb030
@@ -367,7 +369,7 @@ WIN = 0x24200000
 SYSBAR = pod.DATA['SYSTEM_BAR'][0]
 OUT = os.path.join(ROOT, 'out', 'preview')
 LABELS = ('vu_title', 'vu_artist', 'vu_times', 'vu_status')
-K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY = range(6)
+K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_SKIN, K_ROTATE = range(8)
 OFF_M, SIZE_M = 136, 72   # patch/vupage.c: the offset of vu.m[] in the page's state, and sizeof(vp_meter): x, v, tgt, ad (doubles), drawn, r[4], lit, lvl, lvl_drawn, until
 FULL = 10 ** (-11 / 20)   # the rms at +3 VU with the reference pinned at -14 dBFS rms (the default of every test but the auto level's: VUM.pin)
 FS = 10 ** (-0.1 / 20)    # the PEAK lamp always lights from here, -0.1 dBFS (digital full scale)
@@ -1003,6 +1005,9 @@ def motion_tests(ctx):
     expect(m.icount < 2000000, f'the first full draw (hoods, lamps and both needles composed): {m.icount} instructions')
 
 
+def face(q): q.call(PSYMS['vp_toggle'], a0=K_SKIN, count=400000000)   # the other face (no touch changes it: a single tap does nothing)
+
+
 def touch_tests(ctx):
     expect = ctx.expect
     m = opened(status=3)
@@ -1027,10 +1032,9 @@ def touch_tests(ctx):
         expect(held != m.frame().tobytes(), f'{cmd}: drawn pressed while held and back on release')
     m.cmds = []; calls = m.gesture((200, 449), (292, 449))
     expect(not m.cmds, 'a drag from one key to another does nothing')
-    m.cmds = []; m.gesture((160, 240), (162, 238))
-    expect(not m.cmds and any(c[0] == 'timer_add' and c[1] == PSYMS['vp_single_tap'] for c in m.calls), 'a tap on the dials schedules a face change, never playback')
-    m.cmds = []; m.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
-    expect(not m.cmds and m.frame().getpixel((100, 80)) == asset_image('vu_base_blue').getpixel((100, 80)), 'a single tap switches to the blue face')
+    m.cmds = []; before = m.frame().tobytes(); calls = m.gesture((160, 240), (162, 238))
+    expect(not m.cmds and not m.rects and 'timer_add' not in names(calls) and m.frame().tobytes() == before and len(m.bitmaps) == 5,
+           'a single tap on the dials does nothing: no playback, no face change, no timer, nothing drawn')
     m.cmds = []; m.gesture((160, 366), (160, 368))
     expect(not m.cmds, 'a tap on the text never plays or pauses')
     m.cmds = []; m.gesture((96, 196), (200, 196))
@@ -1046,13 +1050,14 @@ def touch_tests(ctx):
     m2.call(PSYMS['vp_on_touch'], a0=0, a1=e, count=100000)
     expect(not m2.cmds and 'navigator_back' not in m2.names(), 'no page: a touch handler left behind does nothing')
     q = opened(status=3)
-    q.cmds = []; q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    q.cmds = []; face(q)
     expect(not q.cmds and len(q.bitmaps) == 5 and q.frame().getpixel((100, 80)) == asset_image('vu_base_blue').getpixel((100, 80)),
-           'the face control loads the blue face without changing playback or leaking the old face')
+           'the face change loads the blue face without changing playback or leaking the old face')
     expect(q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE', 'blue face uses light text on the black metal')
     q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
-    expect(len(q.bitmaps) == 6 and not q.cmds and ('timer_remove', 0x777) in q.calls and 'bitmap_destroy' not in q.names(),
-           'a double tap cancels the pending face change and rotates without changing playback')
+    expect(len(q.bitmaps) == 6 and not q.cmds and 'bitmap_destroy' not in q.names()
+           and q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
+           'a double tap rotates without changing playback or the face')
     ev = q.paint_event(); q.blits = []; q.count()
     q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
     print(f'  landscape composition: {q.icount} instructions')
@@ -1080,32 +1085,45 @@ def touch_tests(ctx):
     q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
     expect(q.frame().tobytes() == incremental, 'needle changes accumulated between paints match a complete redraw')
     q.status = 3; q.tick(100)
-    q.cmds = []; q.gesture((200, 200), (200, 200)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
-    expect(not q.cmds and len(q.bitmaps) == 6, 'the landscape face control does not trigger playback')
+    q.cmds = []; face(q)
+    expect(not q.cmds and len(q.bitmaps) == 6, 'a face change in landscape keeps the landscape and never touches playback')
     expect(q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#1A1A1C', 'the original face restores its dark text')
     q.gesture((200, 200), (200, 200)); q.mock_ms += 150; q.gesture((200, 200), (200, 200))
     expect(not q.cmds and len(q.bitmaps) == 5, 'returning to portrait frees the landscape bitmap without changing playback')
     q.calls = []; fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
     expect(len(q.bitmaps) == 0 and q.vufile is None, 'closing after face and rotation changes frees every bitmap and removes the mark')
-    q = opened(status=3); q.images['vu_base_blue'] = (10, 10, bytes(400)); q.cmds = []
-    q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    q = opened(status=3); q.images['vu_base_blue'] = (10, 10, bytes(400)); q.cmds = []; face(q)
     expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'a bad blue asset leaves the original page usable')
-    q = opened(status=3); q.images['vu_keys_blue'] = (10, 10, bytes(400)); q.cmds = []
-    q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    q = opened(status=3); q.images['vu_keys_blue'] = (10, 10, bytes(400)); q.cmds = []; face(q)
     expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'bad blue controls leave the original face usable without leaking its replacement')
     q.bitmap_ok = False; q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
     expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'an allocation failure leaves portrait mode usable')
     q = opened(status=3); q.gesture((150, 120), (150, 120)); q.calls = []
     fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
-    expect(('timer_remove', 0x777) in q.calls and len(q.bitmaps) == 0, 'closing with a pending single tap cancels its timer and frees the page')
-    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.calls = []
-    q.call(PSYMS['vupage_on_dark'], a0=0)
-    expect(('timer_remove', 0x777) in q.calls, 'turning the screen off cancels a pending single tap')
+    expect(len(q.bitmaps) == 0 and 'timer_add' not in q.names(), 'closing right after a tap frees the page')
+    q = opened(status=3); q.cmds = []; q.gesture((150, 120), (150, 120))
+    q.call(PSYMS['vupage_on_dark'], a0=0); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    expect(len(q.bitmaps) == 5 and not q.cmds, 'the screen going dark forgets a tap: the next one is a first tap')
     q = opened(status=3); q.cmds = []
     q.gesture((150, 120), (150, 120)); q.mock_ms += 300
-    q.ptr('down', 150, 120); cancelled = ('timer_remove', 0x777) in q.calls
-    q.mock_ms += 100; q.ptr('up', 150, 120)
-    expect(cancelled and len(q.bitmaps) == 6 and not q.cmds, 'a second press before the deadline rotates even when released after it')
+    q.ptr('down', 150, 120); q.mock_ms += 400; q.ptr('up', 150, 120)
+    expect(len(q.bitmaps) == 6 and not q.cmds, 'a second press within 500 ms rotates even when released after it')
+    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.mock_ms += 501; q.gesture((150, 120), (150, 120))
+    expect(len(q.bitmaps) == 5, 'a second tap more than 500 ms later is another single tap: nothing')
+    q.mock_ms += 100; q.gesture((150, 120), (150, 120))
+    expect(len(q.bitmaps) == 6, 'and that tap arms the double tap itself')
+    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((223, 120), (223, 120))
+    expect(len(q.bitmaps) == 5, 'a second tap more than 72 px away is another single tap')
+    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 200))
+    expect(len(q.bitmaps) == 5, 'a drag after a tap does not rotate')
+    q.mock_ms += 100; q.gesture((150, 120), (150, 120))
+    expect(len(q.bitmaps) == 5, 'and the drag used up the tap before it')
+    q = opened(status=3); q.cmds = []; q.gesture((150, 120), (150, 120)); q.mock_ms += 150
+    q.ptr('down', 150, 120); q.ptr('abort', 150, 120); q.ptr('up', 150, 120)
+    expect(len(q.bitmaps) == 5 and not q.cmds, 'an aborted second tap does nothing')
+    q = opened(status=3); q.cmds = []; q.gesture((150, 120), (150, 120)); q.mock_ms += 150
+    q.ptr('down', 150, 120); q.ptr('up', 16, 12)
+    expect(len(q.bitmaps) == 5 and not q.cmds and 'navigator_back' not in q.names(), 'a second tap lifted on the chevron does nothing')
     q = opened(status=3); q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
     ev = q.paint_event()
     q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
@@ -1123,13 +1141,13 @@ def touch_tests(ctx):
     q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
     q.tick(100)
     expect(not q.rects, 'a successful retry clears the invalidation while paused')
-    # the idle-opened page: a tap on the page closes it
+    # the idle-opened page: its taps are the page's own
     def auto():
         q = machine(status=3); assert q.open_idle() == 0
         q.timers = []; q.first()
         return q
     q = auto(); q.cmds = []; calls = q.gesture((160, 240), (162, 240))
-    expect(q.cmds == [] and 'navigator_back' not in names(calls), 'idle-opened: a tap changes the face rather than closing or pausing')
+    expect(q.cmds == [] and 'navigator_back' not in names(calls) and len(q.bitmaps) == 5, 'idle-opened: a single tap neither closes nor pauses')
     q = auto(); calls = q.gesture((16, 12), (18, 14))
     expect('navigator_back' in names(calls) and not q.cmds, 'idle-opened: the chevron still closes')
     q.ptr('down', 246, 449, 3000); q.cmds = []; q.ptr('up', 248, 452, 3080)
@@ -1151,9 +1169,11 @@ def view_memory_tests(ctx):
     expect = ctx.expect
     path = '/tmp/m1plus-vu-view'
     q = opened(status=3); q.cmds = []
-    q.gesture((150, 120), (169, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
-    expect(q.fs.get(path) == b'1' and not q.cmds, 'a slightly moving single tap saves the blue face in tmpfs')
-    q.gesture((150, 120), (150, 120)); q.mock_ms += 450; q.gesture((215, 120), (215, 120))
+    q.gesture((150, 120), (169, 120))
+    expect(path not in q.fs and not q.cmds, 'a single tap, even one that moves a little, saves nothing')
+    face(q)
+    expect(q.fs.get(path) == b'1' and not q.cmds, 'a face change saves the blue face in tmpfs')
+    q.mock_ms += 1000; q.gesture((150, 120), (150, 120)); q.mock_ms += 450; q.gesture((215, 120), (215, 120))
     expect(q.fs.get(path) == b'3' and len(q.bitmaps) == 6 and not q.cmds,
            'a slower double tap with finger movement saves blue landscape without changing playback')
     fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
@@ -1175,12 +1195,10 @@ def view_memory_tests(ctx):
            'a reboot with an empty tmpfs starts in the original portrait view')
     invalid = machine(status=3); invalid.fs[path] = b'9'
     expect(invalid.open() == 0 and len(invalid.bitmaps) == 5, 'an invalid view record safely uses the default')
-    q = opened(status=3); q.timer_fail = True; q.gesture((150, 120), (150, 120))
-    expect(q.fs.get(path) == b'1' and not q.cmds, 'if the tap timer cannot start, a single tap still changes the face')
-    q = opened(status=3); q.gesture((150, 120), (180, 120))
-    expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['vp_single_tap'] for c in q.calls), 'a swipe is not mistaken for a tap')
+    q = opened(status=3); q.gesture((150, 120), (180, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    expect(len(q.bitmaps) == 5 and path not in q.fs, 'a swipe is not mistaken for a tap: the tap after it is a first tap')
     q = opened(status=3); q.fs[path] = b'0'; q.fail.add(('rename', path))
-    q.gesture((150, 120), (150, 120)); q.call(PSYMS['vp_single_tap'], a0=0, count=400000000)
+    face(q)
     expect(q.fs.get(path) == b'0' and path + '.tmp' not in q.fs, 'a failed state-file rename preserves the previous record')
     fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0); q.windows = {}; q.bound = {}
     expect(q.open() == 0 and q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
@@ -1254,8 +1272,8 @@ def text_tests(ctx):
     expect(face(m) == ('lyrics',) * 3 and m.word(f2 + O['FONT_GET_GLYPH']) == TG, 'the idle-opened page: its first look sets the face and installs the gamma on the lyrics font')
     from stb_raster import StbFont
     font = StbFont(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/fonts/default.ttf'))
-    wide = 'VOL 100 | WAVE | 23:59'
-    expect(font.width(wide, A.TEXT['status']['px']) <= A.TEXT['status']['w'], f'"{wide}" fits the {A.TEXT["status"]["w"]} px status label')
+    wide = A.status_text(100, 'WAVE 32/384', '23:59', 20)
+    expect(font.width(wide, A.TEXT['status']['px']) <= A.TEXT['status']['w'], f'"{wide}" fits the {A.TEXT["status"]["w"]} px status label ({font.width(wide, A.TEXT["status"]["px"])} px)')
     bold = StbFont(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/fonts/lyrics.ttf'))
     sample = 'The quick brown fox jumps over the lazy dog, ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789'
     wb, wr = bold.width(sample, A.TEXT['title']['px']), font.width(sample, A.TEXT['title']['px'])
@@ -1457,6 +1475,363 @@ def auto_tests(ctx):
     expect(m.needle(0)['lit'] and m.needle(1)['lit'], 'and a peak at -0.04 dBFS (digital full scale) lights them at any reference')
 
 
+# =============================================================================================================================================================
+# Each entry once: the beat (patch/vupage.c vp_take, vp_beat; docs/modules/vu.md "Beat")
+VPF = {k: float(v) for k, v in re.findall(r'#define (VP_BEAT_\w+) ([0-9.e+-]+)', open(os.path.join(ROOT, 'patch', 'vupage.c'), encoding='utf-8').read())}
+DUR = 20000   # the beat tests' entries: 20 ms (the player's are 10 ms and up)
+
+
+def f32(x): return struct.unpack('<f', struct.pack('<f', x))[0]   # a value as the record carries it
+
+
+def beat_ref(es):
+    """The beat written out (docs/modules/vu.md "Beat"): the due_us of each entry of es that is a beat, the record's float32 values read as the page reads them."""
+    K, R, F = VPF['VP_BEAT_K'], VPF['VP_BEAT_R'], VPF['VP_BEAT_F']
+    MEAN, AVG, LONG, GAP, WARM = (O[k] for k in ('VU_BEAT_MEAN_MS', 'VU_BEAT_AVG_MS', 'VU_BEAT_LT_MS', 'VU_BEAT_GAP_MS', 'VU_BEAT_WARM_MS'))
+    mean = var = avg = lt = prev = 0.0; on = 0; last = -10 ** 18; out = []
+    for e in es:
+        p = max(f32(e['sq'][c]) / e['frames'] for c in (0, 1)); ms = e['dur'] * 0.001
+        if p > 1e-5:
+            d = p - mean; a = 1.0 if ms >= MEAN else ms / MEAN
+            if on >= WARM and p > prev and d > 0 and d * d >= K * K * var and p >= R * avg and p >= F * lt and e['due'] - last >= GAP * 1000:
+                out.append(e['due']); last = e['due']
+            if not on: mean = avg = lt = p; d = 0.0
+            mean += a * d; var = (1 - a) * (var + a * d * d); var = 0.0 if var < 1e-30 else var
+            avg += (p - avg) * (1.0 if ms >= AVG else ms / AVG); lt += (p - lt) * (1.0 if ms >= LONG else ms / LONG)
+            if on < WARM: on += e['dur'] // 1000 if e['dur'] >= 1000 else 1
+        prev = p
+    return out
+
+
+def kicks(t0, secs, every=500000, bed=0.05, kick=(0.3, 0.2, 0.12), flam=None):
+    """A kick drum over a bed: every `every` us three entries falling from `kick`, the bed between; flam: a second kick that many entries after each."""
+    es = []
+    for i in range(int(secs * 1e6 // DUR)):
+        k = i * DUR % every // DUR
+        lv = kick[k] if k < len(kick) else kick[0] if k == flam else bed
+        es.append(entry(t0 + i * DUR, DUR, (lv, lv * 0.9), (min(1.0, lv * 2), min(1.0, lv * 1.8))))
+    return es
+
+
+def steady(t0, secs, lv=0.1, dur=DUR):
+    return [entry(t0 + i * dur, dur, (lv, lv), (lv * 1.4, lv * 1.4)) for i in range(int(secs * 1e6 // dur))]
+
+
+def stream(m, es, secs, ms=33, ahead=100000, rate=48000):
+    """The player writing the stream es while the page looks every ms for secs: before each look the record holds the last VU_RING entries due by then plus `ahead` (the output's delay).
+    [(the look's clock, the beats it flashed (tl_vu_hit calls), the status line it set or None)]."""
+    import bisect
+    dues, out = [e['due'] for e in es], []
+    m.feed = None
+    for _ in range(int(round(secs * 1000 / ms))):
+        t = m.mono_us + ms * 1000; j = bisect.bisect_right(dues, t + ahead)
+        m.vufile = bytearray(record(es[max(0, j - RING):j], t, rate=rate))
+        m.tick(ms)
+        st = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['vu_status']]
+        out.append((t, sum(1 for c in m.calls if c[0] == 'tl_vu_hit'), st[-1] if st else None))
+    return out
+
+
+def looks_of(res, dues):
+    """The looks that take the entries due at dues (the first look at or after each), once each: where the page should flash."""
+    ts = [t for t, _, _ in res]
+    return sorted({next(t for t in ts if t >= d) for d in dues if d <= ts[-1]})
+
+
+def beat_tests(ctx):
+    """The VU Light's beat (patch/vupage.c vp_beat): from the entries' power, each entry once, as the reference detector finds it; no beat from a steady level or a swell."""
+    expect = ctx.expect
+
+    def run(es_of, secs, ms=33, dark=False, style=None):
+        m = machine()
+        if style is not None: m.fs[TLDEFS['TL_VU_STYLE_FILE']] = f'{style}\n'.encode()
+        assert m.open() == 0
+        m.timers = []; m.first(); m.unkick()
+        if dark: m.screen(False)
+        m.watch[PSYMS['tl_vu_hit']] = 'tl_vu_hit'
+        es = es_of(m.mono_us + 1000)
+        return es, stream(m, es, secs, ms)
+
+    def hits(res): return [t for t, h, _ in res if h]
+    es, res = run(lambda t0: kicks(t0, 8), 8.2)
+    ref = beat_ref(es)
+    expect(len(ref) == 13 and ref[0] - es[0]['due'] == O['VU_BEAT_WARM_MS'] * 1000, f'the reference: a kick every 500 ms is a beat once 1.5 s of signal is in ({len(ref)} beats)')
+    expect(hits(res) == looks_of(res, ref) and all(h == 1 for _, h, _ in res if h), f'lit, a look every 33 ms: the page flashes at the look that takes each beat, once ({len(hits(res))} of {len(ref)})')
+    es, res = run(lambda t0: steady(t0, 8), 8.2)
+    expect(not hits(res) and not beat_ref(es), 'a steady level: no beat (the needle moves, nothing flashes)')
+    es, res = run(lambda t0: [entry(t0 + i * DUR, DUR, (0.05 * 10 ** (6 * i / 400 / 20),) * 2) for i in range(400)], 8.2)
+    expect(not hits(res) and not beat_ref(es), 'a swell of 6 dB over 8 s: no beat')
+    es, res = run(lambda t0: kicks(t0, 8, flam=3), 8.2)
+    expect(hits(res) == looks_of(res, beat_ref(es)) and len(beat_ref(es)) == 13, f'a flam (a second kick 60 ms after each): one beat a kick ({len(hits(res))})')
+    es, res = run(lambda t0: kicks(t0, 1.4), 1.6)
+    expect(not hits(res), 'the first 1.5 s of signal: no beat (the statistics settle)')
+    es, res = run(lambda t0: kicks(t0, 4) + kicks(t0 + 6000000, 4), 10.2)
+    expect(hits(res) == looks_of(res, beat_ref(es)) and len(beat_ref(es)) == 13, f'2 s of silence between: the statistics wait, the kicks after it are beats at once ({len(hits(res))})')
+    es, res = run(lambda t0: kicks(t0, 8), 8.2, ms=50, dark=True, style=4)
+    expect(hits(res) == looks_of(res, beat_ref(es)) and len(hits(res)) == 13, f'screen off, Peak Flash: a look every 50 ms takes the beats too ({len(hits(res))})')
+    # a look that came late takes what is audible and passes over what ended VU_TAKE_AGE_MS before it: three seconds of kicks, then the bed with one kick at 3.3 s
+    def late(stall_ms):
+        m = opened(); m.watch[PSYMS['tl_vu_hit']] = 'tl_vu_hit'
+        t0 = m.mono_us + 1000
+        es = kicks(t0, 3) + steady(t0 + 3000000, 0.3, lv=0.05) + kicks(t0 + 3300000, 2.7, every=10 ** 12)
+        res = stream(m, es, 3.0)
+        m.mono_us += stall_ms * 1000; m.mock_ms += stall_ms   # the loop stalls
+        return es, t0, [t - t0 for t, h, _ in res + stream(m, es, 2.0) if h]
+    es, t0, on_time = late(0)
+    expect([d - t0 for d in beat_ref(es)][-1] == 3300000 and any(3300000 <= t < 3400000 for t in on_time), f'on time: the lone kick at 3.3 s flashes ({[t / 1e6 for t in on_time]})')
+    es, t0, late_ = late(1200)
+    expect(late_ and not any(t >= 3000000 for t in late_), f'a look 1.2 s late: that kick ended long before it, so it is passed over, no flash ({[t / 1e6 for t in late_]})')
+    # a ring left from an earlier watch: what ended long ago is only marked taken (taken, its 64 s would have settled the statistics and the kicks of the first 1.5 s would flash)
+    m = machine(); assert m.open() == 0
+    m.timers = []; m.first(); m.unkick(); m.watch[PSYMS['tl_vu_hit']] = 'tl_vu_hit'
+    t = m.mono_us
+    m.vufile = bytearray(record([entry(t - 70000000 + i * 1000000, 1000000, (0.05, 0.05), (0.1, 0.1)) for i in range(RING)], t)); m.tick(100)
+    res = stream(m, kicks(m.mono_us + 1000, 1.4), 1.4)
+    expect(not hits(res), f'a ring of 64 s that ended a while ago: none of it is taken, the first 1.5 s of kicks still settle ({len(hits(res))} flashes)')
+
+
+# =============================================================================================================================================================
+# The DR tag (patch/drtag.c dr_tag; docs/modules/vu.md "DR"): files laid out here as the taggers write them
+def le32(n): return struct.pack('<I', n)
+def syncsafe(n): return bytes([n >> 21 & 0x7f, n >> 14 & 0x7f, n >> 7 & 0x7f, n & 0x7f])
+
+
+def vorbis(fields, vendor=b'reference libFLAC 1.4.3 20230623'):
+    """A Vorbis comment (FLAC's VORBIS_COMMENT block; an Ogg comment packet after its magic): the vendor, the count, each field's length and NAME=value."""
+    out = le32(len(vendor)) + vendor + le32(len(fields))
+    for f in fields:
+        f = f.encode() if isinstance(f, str) else f
+        out += le32(len(f)) + f
+    return out
+
+
+def flac(fields, before=(), head=b''):
+    """A FLAC file after head (an ID3v2 tag): STREAMINFO, the blocks before (type, data), the VORBIS_COMMENT block (fields None: none), a frame."""
+    blocks = [(0, bytes(34))] + list(before) + ([] if fields is None else [(4, vorbis(fields))])
+    out = head + b'fLaC'
+    for i, (k, d) in enumerate(blocks): out += bytes([k | (0x80 if i == len(blocks) - 1 else 0)]) + len(d).to_bytes(3, 'big') + d
+    return out + b'\xff\xf8' + bytes(2000)
+
+
+def frame(fid, body, ver=4, flags=0):
+    """An ID3v2 frame: 2.2 a 3-character id and a 24-bit size, 2.3 a 32-bit size, 2.4 a synchsafe one; flags its second flag byte."""
+    if ver == 2: return fid[:3] + len(body).to_bytes(3, 'big') + body
+    return fid + (syncsafe(len(body)) if ver == 4 else len(body).to_bytes(4, 'big')) + bytes([0, flags]) + body
+
+
+def txxx(desc, val, enc=3, ver=4, flags=0, order='le'):
+    """A TXXX frame (2.2: TXX) in text encoding enc: 0 Latin-1, 1 UTF-16 each string after its byte order mark (order), 2 UTF-16BE, 3 UTF-8."""
+    if enc == 1:
+        bom, codec = (b'\xff\xfe', 'utf-16-le') if order == 'le' else (b'\xfe\xff', 'utf-16-be')
+        body = bom + desc.encode(codec) + b'\0\0' + bom + val.encode(codec)
+    elif enc == 2: body = desc.encode('utf-16-be') + b'\0\0' + val.encode('utf-16-be')
+    else: body = desc.encode('latin-1' if enc == 0 else 'utf-8') + b'\0' + val.encode('latin-1' if enc == 0 else 'utf-8')
+    return frame(b'TXX' if ver == 2 else b'TXXX', bytes([enc]) + body, ver, flags)
+
+
+def id3(frames, ver=4, pad=200, flags=0, ext=b''):
+    """An ID3v2 tag: the header (its size synchsafe), the extended header ext as given, the frames, the padding."""
+    body = ext + b''.join(frames) + bytes(pad)
+    return b'ID3' + bytes([ver, 0, flags]) + syncsafe(len(body)) + body
+
+
+def unsync(b):
+    """ID3v2 unsynchronisation: a 0 after each 0xff that comes before 0xe0 or more, a 0, or the end."""
+    out = bytearray()
+    for i, c in enumerate(b):
+        out.append(c)
+        if c == 0xff and (i + 1 == len(b) or b[i + 1] >= 0xe0 or b[i + 1] == 0): out.append(0)
+    return bytes(out)
+
+
+def ape(items, v1=False):
+    """An APEv2 tag (the items, the footer) for the end of a file, an ID3v1 tag after it when v1; each item (key, value[, flags])."""
+    body = b''
+    for k, v, *fl in items:
+        v = v.encode() if isinstance(v, str) else v
+        body += le32(len(v)) + le32(fl[0] if fl else 0) + k.encode() + b'\0' + v
+    return body + b'APETAGEX' + struct.pack('<IIII', 2000, len(body) + 32, len(items), 0) + bytes(8) + (b'TAG' + bytes(125) if v1 else b'')
+
+
+def mpeg(): return b'\xff\xfb\x90\x64' + bytes(3000)   # MPEG audio
+def box(k, d): return struct.pack('>I', 8 + len(d)) + k + d
+
+
+def m4a(items, full=True, big=False):
+    """An M4A file that is not 'fast start': ftyp, mdat (big: a 64-bit size), moov / udta / meta (full: version and flags first) / ilst with a title and the freeform items (name, value)."""
+    ilst = box(b'\xa9nam', box(b'data', struct.pack('>II', 1, 0) + b'Title'))
+    for name, val in items:
+        ilst += box(b'----', box(b'mean', bytes(4) + b'com.apple.iTunes') + box(b'name', bytes(4) + name.encode()) + box(b'data', struct.pack('>II', 1, 0) + val.encode()))
+    meta = box(b'meta', (bytes(4) if full else b'') + box(b'hdlr', bytes(8) + b'mdirappl' + bytes(9)) + box(b'ilst', ilst))
+    mdat = struct.pack('>I', 1) + b'mdat' + struct.pack('>Q', 16 + 3000) + bytes(3000) if big else box(b'mdat', bytes(3000))
+    return box(b'ftyp', b'M4A ' + bytes(4) + b'M4A mp42isom') + mdat + box(b'moov', box(b'mvhd', bytes(100)) + box(b'udta', meta))
+
+
+def ogg(packets, per_page=255):
+    """An Ogg stream as libogg lays it out: the first packet alone on the first page, the others laced over pages of at most per_page lacing values (a page that goes on with a packet says so),
+    then a page of audio."""
+    def page(lacing, data, cont, seq): return b'OggS' + bytes([0, int(cont) | (0 if seq else 2)]) + bytes(8) + le32(0x4d31) + le32(seq) + bytes(4) + bytes([len(lacing)]) + bytes(lacing) + data
+    def lace(p): return [255] * (len(p) // 255) + [len(p) % 255]
+    out, segs = page(lace(packets[0]), packets[0], False, 0), []
+    for p in packets[1:]:
+        o = 0
+        for v in lace(p): segs.append((v, p[o:o + v])); o += v
+    cont, seq = False, 1
+    for i in range(0, len(segs), per_page):
+        pg = segs[i:i + per_page]
+        out += page([v for v, _ in pg], b''.join(d for _, d in pg), cont, seq)
+        cont, seq = pg[-1][0] == 255, seq + 1
+    return out + page([200], bytes(200), False, seq)
+
+
+def ogg_vorbis(fields, per_page=255): return ogg([b'\x01vorbis' + bytes(23), b'\x03vorbis' + vorbis(fields) + b'\x01', b'\x05vorbis' + bytes(300)], per_page)
+def ogg_opus(fields, per_page=255): return ogg([b'OpusHead' + bytes(11), b'OpusTags' + vorbis(fields)], per_page)
+
+
+def ogg_flac(fields):
+    c = vorbis(fields)
+    return ogg([b'\x7fFLAC\x01\x00\x00\x01fLaC\x00' + (34).to_bytes(3, 'big') + bytes(34), b'\x84' + len(c).to_bytes(3, 'big') + c])
+
+
+def chunks(cs, size):
+    """Chunks (id, data), each padded to an even size; size(n) packs a chunk's size."""
+    return b''.join(cid + size(len(d)) + d + (b'\0' if len(d) & 1 else b'') for cid, d in cs)
+
+
+def wav(cs): b = chunks(cs, le32); return b'RIFF' + le32(4 + len(b)) + b'WAVE' + b
+def aiff(cs): b = chunks(cs, lambda n: struct.pack('>I', n)); return b'FORM' + struct.pack('>I', 4 + len(b)) + b'AIFF' + b
+def dff(cs): b = chunks(cs, lambda n: struct.pack('>Q', n)); return b'FRM8' + struct.pack('>Q', 4 + len(b)) + b'DSD ' + b
+
+
+def dsf(tag):
+    """A DSF file: the DSD chunk (its size, the file's, the metadata's offset, 0 for none), fmt, data, the ID3v2 tag."""
+    fmt, data = b'fmt ' + struct.pack('<Q', 52) + bytes(40), b'data' + struct.pack('<Q', 12 + 4096) + bytes(4096)
+    at = 28 + len(fmt) + len(data)
+    return b'DSD ' + struct.pack('<QQQ', 28, at + len(tag), at if tag else 0) + fmt + data + tag
+
+
+def dr_tests(ctx):
+    """The DR on the status line: the playing file's DR tag as foobar2000's DR Meter writes it (patch/drtag.c dr_tag), read once a track; nothing is measured."""
+    expect = ctx.expect
+    import random
+    import time as _t
+    t = machine(playing=False)
+    where = '/mnt/mmc/Music/t'
+
+    def tag(data):
+        """dr_tag of a file holding data (None: no file); each descriptor it opened is closed again."""
+        t.fs.pop(where, None)
+        if data is not None: t.fs[where] = data
+        r = t.call(PSYMS['dr_tag'], a0=t.cstr(where), count=200000000)
+        assert not any(f[0] == where for f in t.fds.values()), 'a descriptor left open'
+        return r - (1 << 32) if r & 0x80000000 else r
+
+    def reads(): return sum(1 for c in t.calls if c[0] == 'read')
+    # FLAC: the names and the values
+    expect(tag(flac(['TITLE=Song', 'DYNAMIC RANGE=9', 'ARTIST=X'])) == 9, 'FLAC: DYNAMIC RANGE in the VORBIS_COMMENT block')
+    expect(tag(flac(['DYNAMIC RANGE=9'], before=[(6, bytes(1 << 20)), (1, bytes(8192))])) == 9 and reads() <= 3, f'a 1 MB picture and padding before it: passed over, not read ({reads()} reads of 2 KB)')
+    expect(tag(flac(['ALBUM DYNAMIC RANGE=11'])) == 11, 'only ALBUM DYNAMIC RANGE: the album\'s')
+    expect(tag(flac(['ALBUM DYNAMIC RANGE=11', 'DYNAMIC RANGE=8'])) == 8, 'both: the track\'s, whichever comes first')
+    expect(tag(flac(['TITLE=Song'])) == -1 and tag(flac(None)) == -1, 'no such field, or no VORBIS_COMMENT block: -1')
+    expect(all(tag(flac([f'{n}=7'])) == 7 for n in ('dynamic range', 'DYNAMICRANGE', 'Dynamic_Range', 'DR', 'dr')), 'the name in any case, without its space or with an underscore, or DR')
+    expect(all(tag(flac([f'{n}=12'])) == 12 for n in ('album dynamic range', 'ALBUM_DYNAMIC_RANGE', 'ALBUMDYNAMICRANGE', 'Album DR')), 'the album\'s alike')
+    expect(all(tag(flac([f'{n}=7'])) == -1 for n in ('DYNAMIC RANGE X', 'DRX', 'ADR', 'DYNAMIC', 'REPLAYGAIN_TRACK_GAIN')), 'other names are not it')
+    values = {'9': 9, 'DR9': 9, 'DR 12': 12, ' 9 ': 9, 'dr10': 10, '9.6': 10, '9.4': 9, '9,5': 10, '09': 9, '0': 0, '99': 99, '9 dB': 9,
+              '': -1, 'n/a': -1, '-': -1, 'DR': -1, 'DR -': -1, '.5': -1, '100': -1}
+    got = {v: tag(flac([f'DYNAMIC RANGE={v}'])) for v in values}
+    expect(got == values, f'the values: blanks, an optional DR, the number rounded at its first decimal; 100 or more is not one ({ {v: g for v, g in got.items() if g != values[v]} })')
+    expect(tag(flac(['DYNAMIC RANGE=n/a', 'DYNAMIC RANGE=10'])) == 10, 'a field without a number: the next one counts')
+    expect(tag(flac(['DYNAMIC RANGE=8'], head=id3([frame(b'TIT2', b'\x03Song')]))) == 8, 'an ID3v2 tag before fLaC is passed')
+    expect(tag(flac(['DYNAMIC RANGE=8'], head=id3([txxx('DYNAMIC RANGE', '6')]))) == 6, 'and a DR in it is read first')
+    # ID3v2 (MP3): TXXX in each version and text encoding, past a picture
+    for ver, enc, order in ((4, 3, 'le'), (4, 0, 'le'), (4, 1, 'le'), (4, 2, 'le'), (3, 1, 'le'), (3, 1, 'be'), (3, 0, 'le'), (2, 1, 'le'), (2, 0, 'le')):
+        fs = [frame(b'TT2' if ver == 2 else b'TIT2', b'\x00Song', ver), frame(b'PIC' if ver == 2 else b'APIC', b'\x00' + bytes(100000), ver), txxx('DYNAMIC RANGE', '10', enc, ver, order=order)]
+        got = tag(id3(fs, ver) + mpeg())
+        expect(got == 10 and reads() <= 3, f'ID3v2.{ver}, text encoding {enc} ({order}): TXXX DYNAMIC RANGE past a 100 KB picture ({got}, {reads()} reads)')
+    expect(tag(id3([txxx('ALBUM DYNAMIC RANGE', '7', 1, 3)], 3) + mpeg()) == 7, 'ID3v2.3: the album\'s alone')
+    expect(tag(id3([txxx('DYNAMIC RANGE', '10', 3, 3)], 3, flags=0x40, ext=struct.pack('>IHI', 6, 0, 0)) + mpeg()) == 10, 'ID3v2.3 with an extended header')
+    expect(tag(id3([txxx('DYNAMIC RANGE', '10')], flags=0x40, ext=syncsafe(6) + b'\x01\x00') + mpeg()) == 10, 'ID3v2.4 with an extended header')
+    body = b'\x01\xff\xfe' + 'DYNAMIC RANGE'.encode('utf-16-le') + b'\0\0\xff\xfe' + '11'.encode('utf-16-le')
+    expect(unsync(body) != body and tag(id3([frame(b'TXXX', syncsafe(len(body)) + unsync(body), 4, 0x03)]) + mpeg()) == 11, 'ID3v2.4: an unsynchronised TXXX with a data length')
+    expect(tag(id3([frame(b'TXXX', b'\x41' + txxx('DYNAMIC RANGE', '10', 3, 3)[10:], 3, 0x20)], 3) + mpeg()) == 10, 'ID3v2.3: a TXXX with a group byte')
+    expect(tag(id3([txxx('DYNAMIC RANGE', '10', 3, 3, flags=0x80)], 3) + mpeg()) == -1, 'a compressed frame is passed over')
+    expect(tag(id3([txxx('DYNAMIC RANGE', '10', 3, 3)], 3, flags=0x80) + mpeg()) == -1, 'as is a 2.3 tag unsynchronised as a whole')
+    expect(tag(b'ID3\x03\x00\x00' + syncsafe(100) + b'TXXX\xff\xff\xff\xf0\x00\x00' + bytes(90) + mpeg()) == -1, 'a frame larger than its tag: the frames stop there')
+    # APEv2 (WavPack, Monkey's Audio, Musepack, MP3)
+    expect(tag(mpeg() + ape([('Title', 'Song'), ('DYNAMIC RANGE', '12')], v1=True)) == 12, 'APEv2 before an ID3v1 tag')
+    expect(tag(b'wvpk' + bytes(3000) + ape([('Album Dynamic Range', '13')])) == 13, 'APEv2 alone: the album\'s')
+    expect(tag(mpeg() + ape([('Cover Art (Front)', b'x' * 5000, 2), ('DYNAMIC RANGE', '12', 2)])) == -1, 'binary items are not text')
+    expect(tag(id3([frame(b'TIT2', b'\x03Song')]) + mpeg() + ape([('DYNAMIC RANGE', '12')])) == 12, 'an MP3 with ID3v2 first and APEv2 at the end: both looked at')
+    expect(tag(id3([txxx('DYNAMIC RANGE', '9')]) + mpeg() + ape([('DYNAMIC RANGE', '12')])) == 9, 'the ID3v2 tag first')
+    # MP4 (M4A, ALAC)
+    expect(tag(m4a([('DYNAMIC RANGE', '13')])) == 13, 'M4A: a freeform item, moov after mdat')
+    expect(tag(m4a([('iTunNORM', ' 0000'), ('ALBUM DYNAMIC RANGE', '10')], big=True)) == 10, 'past an mdat with a 64-bit size: the album\'s')
+    expect(tag(m4a([('DYNAMIC RANGE', '13')], full=False)) == 13, 'a meta box without version and flags (QuickTime)')
+    expect(tag(m4a([])) == -1, 'none: -1')
+    # Ogg: the comment packet across pages
+    fields = ['TITLE=Song', 'ARTIST=' + 'Someone with a long name ' * 6, 'DYNAMIC RANGE=9', 'ALBUM DYNAMIC RANGE=8']
+    expect(tag(ogg_vorbis(fields)) == 9, 'Ogg Vorbis: the comment packet on the second page')
+    expect(tag(ogg_vorbis(fields, per_page=1)) == 9, 'its fields across pages of one lacing value (255 bytes): read on over the pages')
+    expect(tag(ogg_opus(['METADATA_BLOCK_PICTURE=' + 'A' * 300000] + fields)) == 9 and reads() <= 12, f'Opus: a 300 KB picture first, passed over by the pages\' lacing ({reads()} reads)')
+    expect(tag(ogg_flac(fields)) == 9, 'Ogg FLAC')
+    expect(tag(ogg_vorbis(['ALBUM DYNAMIC RANGE=8'])) == 8, 'the album\'s alone')
+    # the tag inside WAV, AIFF, DFF and DSF
+    t3 = id3([txxx('DYNAMIC RANGE', '9', 1, 3)], 3)
+    expect(tag(wav([(b'fmt ', bytes(16)), (b'data', bytes(4001)), (b'id3 ', t3)])) == 9, 'WAV: the id3 chunk after an odd-sized data chunk (padded)')
+    expect(tag(wav([(b'fmt ', bytes(16)), (b'LIST', b'INFO' + bytes(40)), (b'data', bytes(4000)), (b'ID3 ', t3)])) == 9, 'WAV: or ID3')
+    expect(tag(aiff([(b'COMM', bytes(18)), (b'SSND', bytes(4001)), (b'ID3 ', t3)])) == 9, 'AIFF: the ID3 chunk')
+    expect(tag(dff([(b'FVER', bytes(4)), (b'PROP', b'SND ' + bytes(20)), (b'DSD ', bytes(4097)), (b'ID3 ', t3)])) == 9, 'DFF: the ID3 chunk')
+    expect(tag(dsf(t3)) == 9 and tag(dsf(b'')) == -1, 'DSF: the tag at the metadata offset; none at 0')
+    # what cannot be read
+    expect(tag(None) == -1, 'no file: -1')
+    t.fail.add(('read', where)); got = tag(flac(['DYNAMIC RANGE=9'])); t.fail.discard(('read', where))
+    expect(got == -1, 'a read error: -1')
+    expect(tag(b'') == -1 and tag(b'fLa') == -1 and tag(bytes(5000)) == -1, 'an empty, short or unknown file: -1')
+    files = [flac(['DYNAMIC RANGE=9']), id3([txxx('DYNAMIC RANGE', '9', 1, 3)], 3) + mpeg(), m4a([('DYNAMIC RANGE', '9')]), ogg_vorbis(fields, per_page=1),
+             wav([(b'data', bytes(100)), (b'id3 ', t3)]), dsf(t3), mpeg() + ape([('DYNAMIC RANGE', '9')], v1=True)]
+    rnd, bad = random.Random(7), []
+    for f in files:
+        for cut in sorted({rnd.randrange(len(f)) for _ in range(12)}):
+            if tag(f[:cut]) not in (-1, 9): bad.append(('cut', len(f), cut))
+        for _ in range(12):
+            g = bytearray(f); at = rnd.randrange(len(g) - 4); g[at:at + 4] = rnd.choice((b'\xff\xff\xff\xff', b'\x7f\x7f\x7f\x7f', bytes(4), b'\x00\x00\x01\x00'))
+            if not -1 <= tag(bytes(g)) <= 99: bad.append(('poke', len(f), at))
+    expect(not bad, f'files cut short or with sizes changed: -1 or a DR, always back, every descriptor closed ({bad[:4]})')
+    # the page: the playing file's tag, read once a track
+    tm = _t.gmtime(t.wall + t.tz); clock = f'{tm.tm_hour:02d}:{tm.tm_min:02d}'
+    def line(dr=None): return A.status_text(42, 'FLAC 16/44.1', clock, dr)
+    song = '/mnt/mmc/m/midnight.flac'
+
+    def page(data, path=song):
+        m = machine(path=path)
+        if data is not None: m.fs[path] = data
+        assert m.open() == 0
+        m.timers = []; m.calls_all = list(m.calls); m.first(); m.calls_all += m.calls
+        return m
+
+    def ticks(m, n):
+        for _ in range(n): m.tick(100); m.calls_all += m.calls
+
+    def songs(m): return [c[1] for c in m.calls_all if c[0] == 'open' and c[1].startswith('/mnt/mmc/m/')]
+    m = page(flac(['DYNAMIC RANGE=9']))
+    expect(m.text_of('vu_status') == line(9), f'open: the playing file\'s DR on the status line ({m.text_of("vu_status")})')
+    ticks(m, 5)
+    expect(songs(m) == [song], f'read once, at the first look, not at every look ({songs(m)})')
+    m.status = 3; ticks(m, 2); m.status = 2; ticks(m, 2)
+    expect(songs(m) == [song] and m.text_of('vu_status') == line(9), 'paused and playing on: not read again, still shown')
+    other = '/mnt/mmc/m/other.flac'; m.fs[other] = flac(['ALBUM DYNAMIC RANGE=12'])
+    m.play([m.record(title='Other', artist='X', path=other, name='other.flac')], 0); ticks(m, 3)
+    expect(songs(m) == [song, other] and m.text_of('vu_status') == line(12), f'another track: its own tag (the album\'s here), read once ({m.text_of("vu_status")})')
+    plain = '/mnt/mmc/m/plain.flac'; m.fs[plain] = flac(['TITLE=Plain'])
+    m.play([m.record(title='Plain', artist='X', path=plain, name='plain.flac')], 0); ticks(m, 2)
+    expect(m.text_of('vu_status') == line(), f'a file without the tag: no DR on the line ({m.text_of("vu_status")})')
+    url = 'http://nd.local:4533/rest/stream?id=7&u=me&t=token&s=salt'
+    m.play([m.record(title='Streamed', artist='X', path=url, name='Streamed')], 0); ticks(m, 2)
+    expect(not any(c[0] == 'open' and c[1].startswith('http') for c in m.calls_all) and m.text_of('vu_status') == line(), 'a streamed track: its address is never opened, no DR')
+    m = page(None)
+    expect(m.text_of('vu_status') == line(), f'the file missing: no DR ({m.text_of("vu_status")})')
+
+
 def preview_tests(ctx):
     """The emulated frames: out/preview/vu-emu-playing.png and vu-emu-paused.png, with the labels' text as the AWTK labels draw it."""
     expect = ctx.expect
@@ -1472,6 +1847,7 @@ def preview_tests(ctx):
 
 
 SECTIONS = [layout_tests, wanted_tests, float_tests, exact_tests, native_tests, none_tests, timing_tests, merge_tests, art_tests,
-            page_tests, level_tests, step_tests, kick_tests, lamp_tests, pixel_tests, motion_tests, touch_tests, view_memory_tests, text_tests, life_tests, auto_tests, preview_tests]
+            page_tests, level_tests, step_tests, kick_tests, lamp_tests, pixel_tests, motion_tests, touch_tests, view_memory_tests, text_tests, life_tests, auto_tests, beat_tests, dr_tests,
+            preview_tests]
 
 
