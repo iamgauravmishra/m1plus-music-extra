@@ -30,6 +30,8 @@ static struct {
         volume_brightness, reminders, vu_enabled, volume_seen, volume_high, battery_seen, battery_level, output_pending;
     unsigned timer, period, poll_at, pause_at, last, elapsed, vu_quiet_at, focus_key;
     unsigned alert_at, battery_at, battery_next;
+    unsigned
+        preview_at; /* a theme just chosen with nothing playing (tl_preview): shown until TL_PREVIEW_MS after this, 0 none */
     unsigned mix; /* the rate's colour in the theme's palette, 0xRRGGBB, each channel 0 .. 100 */
     unsigned random, flame, warm, candle_mode, candle_next; /* Candle's calm, gust, ember and recovery state */
     int vu_style_cache, vu_peak; /* the saved VU style + 1 (0 unread); the PEAK lamp's brightness (tl_vu_peak) */
@@ -40,41 +42,10 @@ static struct {
 
 /* A palette is ten colours (red, green, blue; the three add up to about 100), one per rate band. */
 static const unsigned tl_limits[9] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 1411199};
-static const unsigned char tl_palettes[3][10][3] = {/* Reference, Lighthouse */
-                                                    {{65, 10, 25},
-                                                     {50, 10, 40},
-                                                     {30, 10, 60},
-                                                     {10, 20, 70},
-                                                     {10, 35, 55},
-                                                     {10, 50, 40},
-                                                     {10, 65, 25},
-                                                     {15, 75, 10},
-                                                     {10, 80, 10},
-                                                     {0, 100, 0}},
-                                                    /* Gentle Breathe */
-                                                    {{70, 5, 25},
-                                                     {55, 5, 40},
-                                                     {40, 5, 55},
-                                                     {25, 5, 70},
-                                                     {10, 15, 75},
-                                                     {5, 30, 65},
-                                                     {5, 50, 45},
-                                                     {5, 65, 30},
-                                                     {5, 75, 20},
-                                                     {5, 85, 10}},
-                                                    /* Heartbeat */
-                                                    {{55, 20, 25},
-                                                     {45, 20, 35},
-                                                     {35, 20, 45},
-                                                     {25, 25, 50},
-                                                     {20, 35, 45},
-                                                     {20, 45, 35},
-                                                     {25, 50, 25},
-                                                     {30, 50, 20},
-                                                     {35, 45, 20},
-                                                     {40, 40, 20}}};
-static const unsigned char tl_palette_of[TL_THEMES] = {0, 1, 2, 0, 0, 0, 0, 0,
-                                                       0, 0, 0, 0, 0, 0, 0}; /* ambient themes have their own colours */
+static const unsigned char tl_palette[10][3] = {
+    /* one palette for every Sample Rate theme, so a colour always means the same rate */
+    {65, 10, 25}, {50, 10, 40}, {30, 10, 60}, {10, 20, 70}, {10, 35, 55},
+    {10, 50, 40}, {10, 65, 25}, {15, 75, 10}, {10, 80, 10}, {0, 100, 0}};
 
 /* ---- the setting ---- */
 
@@ -333,26 +304,35 @@ static unsigned tl_colour(unsigned rate) {
     const unsigned char *c;
     unsigned band = 0;
     while (band < 9 && rate > tl_limits[band]) ++band;
-    c = tl_palettes[tl_palette_of[tl_setting() - 1]][band];
+    c = tl_palette[band];
     return tl_rgb(c[0], c[1], c[2]);
 }
 
-/* An sRGB byte as linear light, 0 .. 10000: a cubic fit of the sRGB curve (within 0.3 % of it at every byte). */
-static unsigned tl_linear(unsigned v) {
-    double c = v / 255.0;
-    return (unsigned)(c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878) * 10000.0 + 0.5);
-}
+/* Each accent as the lamp shows it, each channel 0 .. 100, by the saved index (tools/palette.py ACCENTS; a retired one is read as its twin, so its row is never
+ * used): set by eye on the device, not computed from the screen colour. On this lamp equal red and green make yellow (the volume reminder's), and blue is the
+ * strongest channel, so Neutral's white has blue turned down. */
+static const unsigned char tl_accent_led[PAL_ACCENTS][3] = {
+    {100, 100, 55}, /* Neutral: white */
+    {100, 0, 0}, /* Red */
+    {100, 18, 0}, /* Orange */
+    {4, 100, 15}, /* Green */
+    {7, 77, 100}, /* Teal */
+    {59, 12, 100}, /* Purple */
+    {100, 69, 25}, /* Champagne */
+    {7, 35, 100}, /* Blue */
+    {100, 13, 29}, /* Pink */
+    {100, 100, 0}, /* Yellow: the volume reminder's */
+    {7, 77, 100}, /* (Cyan: Teal) */
+    {12, 100, 53}, /* Mint */
+    {100, 0, 0}, /* (Coral: Red) */
+    {59, 12, 100}, /* (Violet: Purple) */
+};
 
-/* The saved accent as the lamp's colour, each channel 0 .. 100 and the brightest 100. The accent's bytes are sRGB (gamma encoded) and the lamp's levels are
- * linear light, so each channel is made linear before the scale: without that every accent washes out on the lamp and Orange turns yellow. The lamp's own
- * primaries are not calibrated. */
+/* The saved accent as the lamp's colour (tl_accent_led), each channel 0 .. 100. */
 static unsigned tl_accent(void) {
-    unsigned c = pal_accent_color(pal_accent_saved());
-    unsigned r = tl_linear(c & 255u), g = tl_linear((c >> 8) & 255u), b = tl_linear((c >> 16) & 255u);
-    unsigned max = r > g ? r : g;
-    if (b > max) max = b;
-    if (!max) return 0;
-    return tl_rgb((r * 100u + max / 2u) / max, (g * 100u + max / 2u) / max, (b * 100u + max / 2u) / max);
+    int i = pal_accent_saved();
+    const unsigned char *c = tl_accent_led[i >= 0 && i < PAL_ACCENTS ? i : 0];
+    return tl_rgb(c[0], c[1], c[2]);
 }
 
 static unsigned tl_custom_colour(void) { return tl_custom() == 1 ? tl_rgb(100, 0, 0) : tl_accent(); }
@@ -578,6 +558,16 @@ static void tl_poll(unsigned now) {
         rate = tl_track_rate();
     } else if (status != 3)
         tl.focus_key = 0;
+    if (rate || tl_custom())
+        tl.preview_at = 0; /* a track plays: the preview gives way */
+    else if (tl.preview_at) {
+        if (now - tl.preview_at >= TL_PREVIEW_MS) {
+            tl.preview_at = 0;
+            tl_release();
+            return;
+        }
+        rate = 44100; /* the theme as a 44.1 kHz track shows it */
+    }
     if (rate) {
         if (!tl_custom()) tl.mix = tl_colour(rate);
         tl.mode = TL_PLAY;
@@ -689,14 +679,39 @@ int tl_led(void) {
     return disp_led() == 1 ? TL_LED_GREEN : disp_led() == 2 ? TL_LED_BLUE : TL_LED_OFF;
 }
 
+/* A choice just made: ask the player and draw now, as the timer's next tick would. */
+static void tl_now(void) {
+    unsigned now = (unsigned)time_now_ms();
+    tl.poll_at = now;
+    tl_poll(now);
+    tl_draw(now);
+    tl.last = now;
+}
+
+/* A theme just chosen: shown at once; with nothing playing, for TL_PREVIEW_MS (as a 44.1 kHz track), then the lamp is stock's again. The timer
+ * starts at the theme's pace (an idle-paced one is replaced), so a moving theme moves during the preview. */
+static void tl_preview(void) {
+    unsigned now = (unsigned)time_now_ms();
+    tl.preview_at = now ? now : 1;
+    tl.elapsed = 0;
+    if (tl.vu_active) return; /* the VU page owns the lamp */
+    tl_now();
+    if (tl.timer) m1_timer_stop(&tl.timer);
+    tl.period = tl_period(now);
+    tl.timer = timer_add(tl_tick, (void *)0, tl.period);
+}
+
 int tl_led_set(int mode) {
     if (mode == TL_LED_DYNAMIC) {
-        if (tl_custom_save(0) != 0 || (!tl_setting() && tl_save(1 + TL_REFERENCE) != 0)) return -1;
-        return disp_led_set(0);
+        if (tl_custom_save(0) != 0 || (!tl_setting() && tl_save(1 + TL_REFERENCE) != 0) || disp_led_set(0) != 0)
+            return -1;
+        tl_preview(); /* a playing track's colour at once; with nothing playing, a 1 s preview of the theme */
+        return 0;
     }
     if (mode == TL_LED_RED || mode == TL_LED_ACCENT) {
-        if (tl_save(0) != 0 || tl_custom_save(mode == TL_LED_RED ? 1 : 2) != 0) return -1;
-        return disp_led_set(0);
+        if (tl_save(0) != 0 || tl_custom_save(mode == TL_LED_RED ? 1 : 2) != 0 || disp_led_set(0) != 0) return -1;
+        tl_now(); /* the colour at once: stock's reset has just darkened the lamp, and the timer would show it only on its next poll (a blink) */
+        return 0;
     }
     if (mode < TL_LED_OFF || mode > TL_LED_BLUE || tl_save(0) != 0 || tl_custom_save(0) != 0) return -1;
     tl_release(); /* (the timer ends on its next tick) */
@@ -712,8 +727,8 @@ int tl_theme_set(int theme) {
     if (theme < 0 || theme >= TL_THEMES || tl_theme_twin(theme) != theme || tl_custom_save(0) != 0 ||
         tl_save(theme + 1) != 0)
         return -1;
-    tl.elapsed = 0;
     tl.focus_key = 0;
+    tl_preview();
     return 0;
 }
 

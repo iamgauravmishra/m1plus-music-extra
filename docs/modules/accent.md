@@ -36,7 +36,7 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
 ## Accents
 
 **Neutral is the default and looks as it always did; no default is ever blue.** The accents:
-Red `#FF453A`, Orange `#FF9F0A`, Green `#30D158`, Teal `#40C8E0`, Purple `#BF5AF2`, Champagne
+Red `#FF0000`, Orange `#FF7A00`, Green `#30D158`, Teal `#40C8E0`, Purple `#BF5AF2`, Champagne
 `#C8A96A`, Blue `#4D9FFF`, Pink `#FF6492`, Yellow `#FFD65A`, Mint `#53DCA6` (retired: Cyan
 `#39CFE8`, Coral `#FF7465`, Violet `#9775FA`). Neutral swatches and fills use `#EEEEEC`.
 

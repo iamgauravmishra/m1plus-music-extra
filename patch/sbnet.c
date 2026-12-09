@@ -452,6 +452,8 @@ int sbn_url(char *out, unsigned cap, sbn_server_t srv, const char *method, const
 int sbn_get(sbn_server_t srv, const char *view, const char *id, const char *extra, sbn_sink_t *sink) {
     char url[1024];
     sbn_sink_reset(sink);
+    sink->clip = sbn_eq(view, sbn_len(view), "getPlaylist") ||
+                 sbn_eq(view, sbn_len(view), "getStarred2"); /* (no paging: keep the first rows) */
     if (sbn_url(url, sizeof url, srv, view, id, extra)) return SBN_E_URL;
     return sbn_http(url, sink, 180L, (const char *)0);
 }
@@ -527,6 +529,17 @@ static unsigned sbn_write(char *ptr, unsigned size, unsigned nmemb, void *ctx) {
         }
         return net_file_write(&s->file, ptr, n); /* (the reserve is asked again after every MiB) */
     }
+    if (s->clip &&
+        n >= SBN_RESPONSE_MAX -
+                 s->used) { /* the body will not fit: keep what does (less room to close it), then stop the transfer */
+        unsigned limit = SBN_RESPONSE_MAX - SBN_CLIP_ROOM - 1;
+        if (!sbn_room(s, SBN_RESPONSE_MAX)) return 0;
+        if (s->used < limit) memcpy(s->data + s->used, ptr, limit - s->used);
+        s->used = limit;
+        s->data[s->used] = 0;
+        s->clipped = 1;
+        return 0;
+    }
     if (n >= SBN_RESPONSE_MAX - s->used || !sbn_room(s, s->used + n + 1)) return 0;
     memcpy(s->data + s->used, ptr, n);
     s->used += n;
@@ -556,6 +569,40 @@ static unsigned sbn_header(char *ptr, unsigned size, unsigned nmemb, void *ctx) 
     if (end == 1 && sink->audio) sink->headers_ok = sbn_download_headers_valid(sink);
     return n;
 }
+/* A clipped body (sbn_write): cut back to just after the last complete value inside an array (a row) and closed with the brackets of every level then open, so it is complete
+ * JSON with the rows before the cut. 1 done, 0 when no row was complete (or the nesting is past sbn_skip's). */
+static int sbn_json_close(sbn_sink_t *s) {
+    char open[64], kept[64];
+    unsigned depth = 0, kept_depth = 0, keep = 0, i;
+    int quote = 0, esc = 0;
+    for (i = 0; i < s->used; ++i) {
+        char c = s->data[i];
+        if (quote) {
+            if (esc)
+                esc = 0;
+            else if (c == '\\')
+                esc = 1;
+            else if (c == '"')
+                quote = 0;
+            continue;
+        }
+        if (c == '"')
+            quote = 1;
+        else if (c == '{' || c == '[') {
+            if (depth >= sizeof open) return 0;
+            open[depth++] = c;
+        } else if ((c == '}' || c == ']') && depth) {
+            if (--depth && open[depth - 1] == '[') /* a row of an array is complete */
+                keep = i + 1, kept_depth = depth, memcpy(kept, open, depth);
+        }
+    }
+    if (!keep) return 0;
+    s->used = keep;
+    while (kept_depth) s->data[s->used++] = kept[--kept_depth] == '[' ? ']' : '}';
+    s->data[s->used] = 0;
+    return 1;
+}
+
 int sbn_http(const char *url, sbn_sink_t *sink, long timeout, const char *range) {
     net_req_t r;
     int rc;
@@ -576,6 +623,9 @@ int sbn_http(const char *url, sbn_sink_t *sink, long timeout, const char *range)
     if (sink->audio && sink->resume_offset && net_if_range(if_range, sizeof if_range, if_range_list, sink->resume_etag))
         r.headers = if_range_list;
     rc = net_perform(&r);
+    if (sink->clipped && rc != NET_NOHANDLE &&
+        r.http == 200) /* (the write that stopped it is the clip, not an error) */
+        rc = sbn_json_close(sink) ? 0 : rc;
     sink->curl_result = rc;
     sink->http_status = r.http;
     if (rc == NET_NOHANDLE) return SBN_E_INIT;

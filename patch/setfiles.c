@@ -120,6 +120,7 @@ static const struct sf_file sf_files[] = {
     {NPTIP_FILE, K_CHAR},
     {LSHOME_FILE, K_CHAR},
     {POCKET_FAV_FILE, K_CHAR},
+    {VU_VIEW_FILE, K_CHAR},
 };
 #define SF_FILES (sizeof sf_files / sizeof sf_files[0])
 #define SF_SETTING 5 /* the first setting file's row: the rows before it (guard files, folder) are never deleted */

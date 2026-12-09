@@ -2557,9 +2557,8 @@ TEXT.update([
 
 TEXT['Showing the first 10,000 songs'] = {loc: 'Showing the first 10,000 songs' for loc in LOCALES}
 for _label in ('Peak Lamp', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', 'Unable to open VU Meter', 'VU Light Style', 'Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Cyan', 'Mint', 'Coral', 'Violet', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', 'Violet ramp and sudden blackout', 'Neon glow with brief white flashes', 'Red to white in shortening bounces', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Pink', 'Yellow', 'Follow Accent',
-               'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness at volume 75 and above.',
-               'Yellow above volume 75; amber at battery 20, 10 and 5 percent.',
-               'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.',
+               'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.',
+               'Lights to the music while the VU page is open; reminders wait.',
                'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse',
                'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file',
                'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light',

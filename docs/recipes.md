@@ -42,7 +42,7 @@ Precedent: Now Playing > Keep Screen On (`git show 27bbf6d`).
 6. A visual preference joins Settings Backup: append a record to `backup_settings` in
    `patch/settingsbackup.c`, bump `BACKUP_MAGIC`, keep the last format in `backup_formats`.
 7. Tests: the feature's module test, `settings/layout_tests`, `i18n`.
-8. Docs: [settings](modules/settings.md) "Persisted choices", the module doc, `docs/settings-guide.md`.
+8. Docs: [persisted choices](modules/persisted.md), the module doc, `docs/settings-guide.md`.
 
 ## Value row and picker page
 

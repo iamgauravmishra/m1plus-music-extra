@@ -102,7 +102,7 @@ def run(ctx):
     expect(open(png, 'rb').read() == open(os.path.join(mod_icons.PNG, statusbar.LO_IMAGE + '.png'), 'rb').read() and statusbar.LO_IMAGE in mod_icons.pod_names(), 'the image is added from the committed PNG')
     im = Image.open(png).convert('RGBA')
     import status_art
-    expect(im.size == (statusbar.LO_W, 16) and status_art.AMBER[:3] == (0xFF, 0xD6, 0x0A) != (0xFF, 0x9F, 0x0A), 'a 26 x 16 canvas, amber #FFD60A (not Accent Orange #FF9F0A)')
+    expect(im.size == (statusbar.LO_W, 16) and status_art.AMBER[:3] == (0xFF, 0xD6, 0x0A) != (0xFF, 0x9F, 0x0A), 'a 26 x 16 canvas, amber #FFD60A (not the signal-path amber #FF9F0A)')
     px = im.load(); x0, y0, x1, y1 = im.getchannel('A').getbbox(); mx = (x0 + x1) // 2
     expect(y1 - y0 == status_art.GLYPH_H and y0 == (im.height - status_art.GLYPH_H) // 2 and abs(x0 + x1 - im.width) <= 1,
            f'a {status_art.GLYPH_H} px pill (the other status marks\' height), centred in the canvas')

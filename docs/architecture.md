@@ -48,6 +48,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Album page](modules/album-page.md) | Own album page and playback actions |
 | [Artists](modules/artists.md) | Artists, Album Artists, Genres, Composers, split |
 | [Songs](modules/songs.md) | A-Z sections, rail, sort, selection |
+| [Playlist header](modules/playlist-header.md) | A playlist's song list header |
 | [Favourite star](modules/favset.md) | Favourites set, the star after a favourite's title |
 | [Recently Added](modules/recent-albums.md) | Newest songs and albums |
 | [Recently Played](modules/recent.md) | History file, covers, shelf |
@@ -106,6 +107,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Audiobooks](modules/audiobooks.md) | Book model, LibriVox find and download |
 | [Radio](modules/radio.md) | Stations, directory, hciplayer playback |
 | [Subsonic](modules/subsonic.md) | Remote library, streaming, downloads |
+| [Navidrome folders](modules/subsonic-folders.md) | The server's folder browsing |
 | [Wi-Fi](modules/wifi.md) | hostap 2.12, own Wi-Fi page |
 | [Wi-Fi Transfer](modules/wifi-transfer.md) | Web server, api.cgi, thttpd limits |
 | [Update Library](modules/libupdate.md) | Own page, scan time record, scan-finish hook |
@@ -116,13 +118,15 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 
 | Module | Contents |
 |---|---|
-| [Settings](modules/settings.md) | Pages and persisted choices |
+| [Settings](modules/settings.md) | Pages, cards, Settings Backup |
+| [Persisted choices](modules/persisted.md) | Every saved setting file and its values |
 | [Display](modules/display.md) | Brightness, timeout, LED Light |
 | [Buttons and Power](modules/keyspower.md) | Own Buttons & Power page |
 | [Language](modules/language.md) | Own language page |
 | [Date and Time](modules/datetime.md) | Auto time, UTC RTC, 43 time zones |
 | [Sleep Timer](modules/sleeptimer.md) | Own Sleep Timer page |
 | [Pull-down](modules/pulldown.md) | Control Center tiles and order |
+| [Pull-down pages](modules/pulldown-pages.md) | Its two pages and swipes |
 | [Charge Limit](modules/charging.md) | Charging pauses at 80-95 % |
 | [Battery art](modules/battery.md) | Battery outline and fill |
 | [Battery History](modules/batthist.md) | Opt-in 24 h recorder of battery level and use, and its own page of charts under Battery |

@@ -583,7 +583,7 @@ def accent_map_tests(ctx):
     """pal_map and the hooks with every accent: the C against tools/palette.py; the role colours, and nothing else, change."""
     expect = ctx.expect
     expect(L.ACCENTS == ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne', 'blue', 'pink', 'yellow', 'cyan', 'mint', 'coral', 'violet') and O['ACC_COUNT'] == 14, 'seven accents in index order after Neutral')
-    expect([L.ACCENT_RGB[a] for a in L.ACCENTS[1:]] == [(0xff, 0x45, 0x3a), (0xff, 0x9f, 0x0a), (0x30, 0xd1, 0x58), (0x40, 0xc8, 0xe0), (0xbf, 0x5a, 0xf2), (0xc8, 0xa9, 0x6a), (0x4d, 0x9f, 0xff), (0xff, 0x64, 0x92), (0xff, 0xd6, 0x5a), (0x39, 0xcf, 0xe8), (0x53, 0xdc, 0xa6), (0xff, 0x74, 0x65), (0x97, 0x75, 0xfa)], 'the user-approved values')
+    expect([L.ACCENT_RGB[a] for a in L.ACCENTS[1:]] == [(0xff, 0x00, 0x00), (0xff, 0x7a, 0x00), (0x30, 0xd1, 0x58), (0x40, 0xc8, 0xe0), (0xbf, 0x5a, 0xf2), (0xc8, 0xa9, 0x6a), (0x4d, 0x9f, 0xff), (0xff, 0x64, 0x92), (0xff, 0xd6, 0x5a), (0x39, 0xcf, 0xe8), (0x53, 0xdc, 0xa6), (0xff, 0x74, 0x65), (0x97, 0x75, 0xfa)], 'the user-approved values')
     expect(L.ROLE_PRESS_ROW == 0x333334 and L.ROLE_PROGRESS == 0xfffffe and O['LIST_PRESS'] == word(rgba(L.ROLE_PRESS_ROW)), 'the role colours: a pressed row #333334 (LIST_PRESS), the progress fill #FFFFFE')
     pal_map = lambda m, c: m.call(PSYMS['pal_map'], a0=c, count=20000)
     bad = []
@@ -598,7 +598,7 @@ def accent_map_tests(ctx):
     for ac in L.ACCENTS[1:]:
         r, a = L.row_press(ac), L.ACCENT_RGB[ac]
         expect(L.map_colour((0x33, 0x33, 0x34, 255), 'black', ac) == r + (255,) and L.map_colour((255, 255, 254, 0xeb), 'black', ac) == a + (0xeb,), f'{ac}: row {r}, progress {a} (alpha kept)')
-    expect(L.map_colour((0x33, 0x33, 0x34, 255), 'black', 'red') == (56, 15, 13, 255), 'Red: mix(black, #FF453A, 22 %) is #380F0D')
+    expect(L.map_colour((0x33, 0x33, 0x34, 255), 'black', 'red') == (56, 0, 0, 255), 'Red: mix(black, #FF0000, 22 %) is #380000')
     expect(all(L.map_colour(px(c), 'black', 'neutral') == px(c) for c in ROLE_WORDS + NEAR_WORDS), 'Neutral maps nothing')
     # Black + Neutral: every path is stock's, the palette is not even active
     m = LM(hook=True)
@@ -787,7 +787,7 @@ def accent_setting_tests(ctx):
     n = LM(acc=m.fs[ACCENT_FILE], hook=True)
     expect(saved(n) == 5 and eff(n) == 5 and n.color(n.style(color=ROLE_WORDS[0])) == word(L.map_colour(px(ROLE_WORDS[0]), 'black', 'purple')) and n.call(PSYMS['pal_accent_color'], a0=5, count=2000) == word(rgba(0xbf5af2)),
            'a saved accent is the accent of the next boot')
-    expect([m.call(PSYMS['pal_accent_color'], a0=i, count=2000) for i in (0, 1, 6, 14, 0xffffffff)] == [0xffeceeee, 0xff3a45ff, 0xff6aa9c8, 0xffeceeee, 0xffeceeee], 'pal_accent_color: opaque swatch words, Neutral and out-of-range give #EEEEEC')
+    expect([m.call(PSYMS['pal_accent_color'], a0=i, count=2000) for i in (0, 1, 6, 14, 0xffffffff)] == [0xffeceeee, 0xff0000ff, 0xff6aa9c8, 0xffeceeee, 0xffeceeee], 'pal_accent_color: opaque swatch words, Neutral and out-of-range give #EEEEEC')
     expect(m.call(PSYMS['pal_fill'], count=2000) == word(rgba(0xbf5af2)) and LM(hook=True).call(PSYMS['pal_fill'], count=2000) == 0xffeceeee, 'pal_fill: the accent, or Neutral\'s #EEEEEC')
     # the tick: the kill switch appears while an accent is on
     m = LM(acc=b'2\n', hook=True)
@@ -946,8 +946,8 @@ def tinted_tests(ctx):
     from PIL import Image
     expect(L.WASH == 12 == O['ACC_WASH'] and L.DARK == 0x40 == O['ACC_DARK'] and L.BACKGROUNDS == ('black', 'tinted', 'light'), 'the wash is 12 % of the accent on dark neutrals (<= #404040); backgrounds black, tinted, light')
     blacks = {a: L.map_colour((0, 0, 0, 255), 'tinted', a)[:3] for a in L.ACCENTS}
-    expect(blacks['neutral'] == (0, 0, 0) and blacks['teal'] == (0x08, 0x18, 0x1B) and blacks['red'] == (0x1F, 0x08, 0x07) and blacks['purple'] == (0x17, 0x0B, 0x1D) and blacks['champagne'] == (0x18, 0x14, 0x0D),
-           'the page black: Neutral #000000 (Black), Teal #08181B, Red #1F0807, Purple #170B1D, Champagne #18140D')
+    expect(blacks['neutral'] == (0, 0, 0) and blacks['teal'] == (0x08, 0x18, 0x1B) and blacks['red'] == (0x1F, 0x00, 0x00) and blacks['purple'] == (0x17, 0x0B, 0x1D) and blacks['champagne'] == (0x18, 0x14, 0x0D),
+           'the page black: Neutral #000000 (Black), Teal #08181B, Red #1F0000, Purple #170B1D, Champagne #18140D')
     expect(L.row_press('teal', 'tinted') == L.mix_tint(blacks['teal'], L.ACCENT_RGB['teal']) and L.card_press('red', 'tinted') == L.mix_tint(L.wash(L.CARD, 'red'), L.ACCENT_RGB['red']),
            'the pressed role tint is mix(tinted surface, accent, 22 %)')
     expect(L.wash((0x8c, 0x8c, 0x8c), 'red') == (0x8c,) * 3 and L.wash((0x41, 0x41, 0x41), 'red') == (0x41,) * 3 and L.wash((0x40, 0x40, 0x40), 'red') != (0x40,) * 3 and L.wash((0x20, 0x20, 0x40), 'red') == (0x20, 0x20, 0x40)

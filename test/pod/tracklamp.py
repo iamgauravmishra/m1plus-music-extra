@@ -79,12 +79,14 @@ def lamp(m):
     return (r, g, b)
 
 
-def follow(rgb):
-    """Follow Accent's lamp levels for an accent's sRGB bytes (patch/tracklamp.c tl_accent): each channel made linear (the cubic fit, in 1/10000), scaled so the
-    brightest is 100, then to the lamp's levels."""
-    lin = [int(c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878) * 10000.0 + 0.5) for c in (v / 255.0 for v in rgb)]
-    top = max(lin)
-    return tuple((LEVEL * ((v * 100 + top // 2) // top) + 50) // 100 for v in lin)
+# Follow Accent's colours as set by eye on the device (patch/tracklamp.c tl_accent_led), each channel 0 .. 100, by accent name
+ACCENT_LED = {'neutral': (100, 100, 55), 'red': (100, 0, 0), 'orange': (100, 18, 0), 'green': (4, 100, 15), 'teal': (7, 77, 100), 'purple': (59, 12, 100),
+              'champagne': (100, 69, 25), 'blue': (7, 35, 100), 'pink': (100, 13, 29), 'yellow': (100, 100, 0), 'mint': (12, 100, 53)}
+
+
+def follow(name):
+    """Follow Accent's lamp levels for an accent (its tl_accent_led row at full brightness)."""
+    return tuple((LEVEL * v * 100 + 5000) // 10000 for v in ACCENT_LED[name])
 
 
 def names(m): return [c[0] for c in m.log]
@@ -228,16 +230,17 @@ def colour_tests(ctx):
     m = machine(saved=None)
     m.fs[DEFS['TL_CUSTOM']] = b'2\n'
     m.fs['/mnt/data/m1plus/appearance-accent'] = b'4\n'
-    want = follow(palette.ACCENT_RGB['teal'])
-    expect(run(m, 1000) == [want], f'Follow Accent maps the UI colour (sRGB) to linear lamp levels, the brightest channel full ({want})')
-    for index, name in enumerate(palette.ACCENTS[1:], 1):
+    want = follow('teal')
+    expect(run(m, 1000) == [want], f'Follow Accent shows the accent\'s lamp colour, set by eye ({want})')
+    for index, name in enumerate(palette.ACCENTS):
         m = machine(saved=None)
         m.fs[DEFS['TL_CUSTOM']] = b'2\n'
         m.fs['/mnt/data/m1plus/appearance-accent'] = f'{index}\n'.encode()
         shown = palette.ACCENTS[pod_pages.ACCENT_RETIRED.get(index, index)]
-        want = follow(palette.ACCENT_RGB[shown])
-        expect(run(m, 1000) == [want], f'Follow Accent shows {name} in linear light{"" if shown == name else f" (retired: as {shown})"} ({want})')
-    expect(follow(palette.ACCENT_RGB['orange']) == (17, 6, 0), 'Orange stays orange on the lamp (green about a third of red), not the yellow the sRGB bytes gave (17, 11, 1)')
+        want = follow(shown)
+        expect(run(m, 1000) == [want], f'Follow Accent shows {name}{"" if shown == name else f" (retired: as {shown})"} ({want})')
+    expect((follow('neutral'), follow('red'), follow('orange'), follow('yellow')) == ((17, 17, 9), (17, 0, 0), (17, 3, 0), (17, 17, 0)),
+           'Neutral is white (blue turned down: it is the lamp\'s strongest), Red pure red, Orange a deep orange, Yellow the volume reminder\'s (full red and green)')
     m = machine(saved=None, status=0)
     m.fs[DEFS['TL_CUSTOM']] = b'1\n'
     run(m, 1000)
@@ -307,14 +310,14 @@ def theme_tests(ctx):
 
     m, w = play(BREATHE, 8500)
     expect(m.periods == [POLL, FAST] and names(m).count('access') in range(8500 // POLL - 2, 8500 // POLL + 1), f'Gentle Breathe: the timer turns to {FAST} ms; the player is still asked every {POLL} ms ({m.periods})')
-    expect(max(w) == (12, 1, 4) and min(w) == (2, 0, 1) and smooth(w) and len(w) > 30, f'two 4 s breaths between 15 % and the full colour of 44.1 kHz in its palette, a level at a time ({min(w)} .. {max(w)}, {len(w)} writes)')
+    expect(max(w) == (11, 2, 4) and min(w) == (2, 0, 1) and smooth(w) and len(w) > 30, f'two 4 s breaths between 15 % and the full colour of 44.1 kHz in Reference\'s palette (one palette for every rate theme), a level at a time ({min(w)} .. {max(w)}, {len(w)} writes)')
     reds = [p[0] for p in w]
     turns = sum(1 for a, b, c in zip(reds, reds[1:], reds[2:]) if (b - a) * (c - b) < 0)
     expect(turns in (3, 4), f'it rises and falls twice in 8 s ({turns} turns)')
     m, w = play(BREATHE, 4500, rate=192000)
-    expect(max(w, key=sum) == (1, 5, 11), f'192 kHz in its palette ({max(w, key=sum)})')
+    expect(max(w, key=sum) == (2, 9, 7), f'192 kHz as Reference shows it ({max(w, key=sum)})')
     m, w = play(HEARTBEAT, 3400)
-    full, dark = (9, 3, 4), (0, 0, 0)
+    full, dark = (11, 2, 4), (0, 0, 0)
     expect(m.periods == [POLL, FAST] and w.count(full) == 2 and dark in w and all(sum(p) <= sum(full) for p in w), f'Heartbeat: two beats in 3.2 s reach the full colour, dark between them ({w.count(full)} full)')
     soft = max(sum(p) for i, p in enumerate(w) if 0 < i < len(w) - 1 and sum(w[i - 1]) < sum(p) > sum(w[i + 1]) and p != full)
     expect(sum(full) * 5 // 10 <= soft <= sum(full) * 8 // 10, f'and a softer second beat ({soft} of {sum(full)})')
@@ -358,11 +361,16 @@ def theme_tests(ctx):
     m, w = play(REFERENCE, 1000)
     expect(w == [(11, 2, 4)] and m.periods == [POLL], f'Reference: steady, at the poll\'s pace ({m.periods})')
     expect(m.call(PSYMS['tl_theme_set'], a0=OCEAN, count=4000000) == 0 and m.fs[FILE] == b'6\n', 'Wave is chosen')
+    added = [c[2] for c in m.calls if c[0] == 'timer_add']
+    first = lamp(m)
+    m.timer = [added[-1], m.clock + added[-1]] if added else None
     w = run(m, 1000)
-    expect(m.periods == [FAST] and w[0][0] >= 15 and w[0][2] == 0 and smooth(w), f'the next tick draws it from its start and the timer turns fast ({w[:2]}, {m.periods})')
+    expect(added == [FAST] and first[0] >= 15 and first[2] == 0 and smooth([first] + w) and len(w) >= 3, f'the choice draws it from its start at once and the timer turns fast ({first}, {w[:2]}, {added})')
     m.call(PSYMS['tl_theme_set'], a0=REFERENCE, count=4000000)
+    added = [c[2] for c in m.calls if c[0] == 'timer_add']
+    m.timer = [added[-1], m.clock + added[-1]] if added else None
     w = run(m, 1000)
-    expect(w == [(11, 2, 4)] and m.periods == [POLL], 'back to Reference: the rate\'s colour, the slow pace')
+    expect(lamp(m) == (11, 2, 4) and w == [] and added == [POLL], f'back to Reference: the rate\'s colour at once, the slow pace ({w}, {added})')
 
 
 def pause_tests(ctx):
@@ -483,7 +491,7 @@ def setting_tests(ctx):
     expect(lay == [('Hdr', 'Ambient'), 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Sawtooth', 'Glitch', 'Pendulum', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
            f'two headed cards: nine ambient themes (Tube Glow and Polyrhythm retired), then four sample-rate themes ({lay})')
     led = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in P.LED_PAGE.layout]
-    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Full brightness at volume 75 and above.', 'Lighting Reminders', 'Yellow above volume 75; amber at battery 20, 10 and 5 percent.', 'VU Light', 'VU Light Style', 'Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
+    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Lighting Reminders', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.', 'VU Light', 'VU Light Style', 'Lights to the music while the VU page is open; reminders wait.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
     expect(all(not isinstance(x, P.Row) or P.row_kind(x) != 'switch' for x in T.layout), 'the Theme page remains a simple picker')
     expect(FILE == '/mnt/data/m1plus/led-dynamic' and 'led-dynamic' in P.SETTING_FILES, 'the Dynamic selection file is listed on Settings Files')
     import pod_i18n
@@ -509,7 +517,32 @@ def setting_tests(ctx):
     r, saves = led_set(m, 5)
     expect(r == 0 and m.fs[FILE] == b'1\n' and FILE + '.tmp' not in m.fs and m.byte(LED) == 0 and saves[0] == ('write_int_config', 0, 'SYSSET', 'ATMOSPHERELEDMODE') and saves[1][0] == 'reset_atmosphereled_rgb',
            f'Dynamic from Blue: the file is 1 (Reference), stock\'s mode goes Off the way stock\'s page sets it ({saves})')
-    expect(run(m, 2 * POLL) == [(11, 2, 4)], 'and the lamp shows the rate within two polls')
+    expect(lamp(m) == (11, 2, 4) and run(m, 2 * POLL) == [], 'and the lamp shows the rate at once, not on the next poll')
+
+    # the 1 s preview: a theme chosen with nothing playing shows on the lamp (as 44.1 kHz), then the lamp is stock's again
+    def timers(m):   # the timer the call added (tl_preview), as run() keeps one
+        for c in m.calls:
+            if c[0] == 'timer_add': m.timer = [c[2], m.clock + c[2]]
+    m = machine(saved=None, status=0); m.u.mem_write(LED, b'\2')
+    r, _ = led_set(m, 5); timers(m)
+    expect(r == 0 and lamp(m) == (11, 2, 4), f'Dynamic with nothing playing: Reference\'s 44.1 kHz colour at once ({lamp(m)})')
+    w = run(m, 700)
+    expect(lamp(m) == (11, 2, 4) and w == [], 'it holds for the preview')
+    w = run(m, 800)
+    expect(lamp(m) == (0, 0, 0) and w == [(0, 0, 0)], f'then the lamp is stock\'s again, dark on battery ({w})')
+    m = machine(saved=b'1\n', status=0)
+    run(m, 1000)
+    r = m.call(PSYMS['tl_theme_set'], a0=4, count=4000000); timers(m)
+    first, pace = lamp(m), m.timer and m.timer[0]
+    w = run(m, 800)
+    expect(r == 0 and first != (0, 0, 0) and len(w) >= 3 and pace == FAST, f'a theme chosen with nothing playing: Candle flickers on the lamp at the fast pace ({first}, {len(w)} writes, {pace})')
+    w = run(m, 700)
+    expect(lamp(m) == (0, 0, 0) and w and w[-1] == (0, 0, 0), 'and ends after 1 s')
+    m = machine(saved=b'1\n')
+    run(m, 1000)
+    m.call(PSYMS['tl_theme_set'], a0=1, count=4000000); timers(m)
+    w = run(m, 3000)
+    expect(lamp(m) != (0, 0, 0) and (0, 0, 0) not in w, 'with a track playing the theme simply stays')
     m = dm(b'5\n')
     r, saves = led_set(m, 5)
     expect(r == 0 and m.fs[FILE] == b'5\n' and not saves and not any(c[0] == 'open' and c[1] == FILE + '.tmp' for c in m.calls), 'Dynamic while on: the theme stays, nothing written')
@@ -570,6 +603,13 @@ def setting_tests(ctx):
 
     m = page(P.LED_PAGE_INDEX, len(P.LED_PAGE.rows), b'0\n')
     expect(checks(m, 6) == [1, 0, 0, 0, 0, 0], 'the LED Light picker with the setting off: Off is checked')
+    rows = [r.action for r in P.LED_PAGE.rows]
+    vb, rm = rows.index(P.ACT_RGBVOLUME), rows.index(P.ACT_RGBREMINDERS)
+    expect(row_state(m, vb)[1] == 0 and row_state(m, rm)[1] == 0 and row_state(m, rows.index(P.ACT_RGBVU))[1] is None,
+           'with Off, Volume Brightness and Lighting Reminders are dimmed and take no tap (they act only on Red, Follow Accent and Dynamic); VU Light stays')
+    m.click('pod_row1')
+    live = (row_state(m, vb)[1], row_state(m, rm)[1], checks(m, 6))
+    expect(live == (1, 1, [0, 1, 0, 0, 0, 0]) and m.call(PSYMS['tl_led'], count=400000) == 1, f'Red: both are live again, Red has the check ({live})')
     m.click('pod_row5')
     expect(m.fs[FILE] == b'1\n' and ('window_open', T.key) in m.calls, 'a tap on Dynamic enables Reference and opens the Theme page directly')
     m = page(P.RGB_THEME_PAGE_INDEX, len(T.rows), b'1\n')

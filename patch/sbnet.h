@@ -9,7 +9,10 @@
 #include "netfile.h"
 
 #define SBN_RESPONSE_MAX \
-    (4u << 20) /* the most a sink's body buffer holds (NUL included); a larger response fails the transfer */
+    (4u \
+     << 20) /* the most a sink's body buffer holds (NUL included); a larger response fails the transfer, or is clipped (sink->clip) */
+#define SBN_CLIP_ROOM \
+    64 /* bytes a clipped body keeps free for the brackets that close it (sbn_json_close; the nesting sbn_skip allows) */
 #define SBN_RESPONSE_START (64u * 1024) /* its first size; it doubles when the body needs more */
 #define SBN_E_INIT (-2) /* sbn_http: no curl handle or no sink, nothing was sent and no hook ran */
 #define SBN_IDENTITY \
@@ -56,6 +59,9 @@ typedef struct {
     long http_status;
     long long content_length;
     long long resume_offset; /* where a resumed download continues: sbn_download sets it, the progress hook reads it */
+    /* An unpaged list (getPlaylist, getStarred2; sbn_get sets clip): a body over SBN_RESPONSE_MAX keeps its first rows instead of failing. The transfer stops there and the body is cut
+     * back to its last complete row and closed (clipped set), so it parses as a shorter answer. */
+    int clip, clipped;
     /* An audio file transfer only (sbn_download sets audio): a body is written only after the headers say it is the audio we asked for, and a resumed one only if its strong ETag still
      * identifies the saved .part file (patch/sbnet.c). */
     int audio, headers_ok, body_started, resume_saved;

@@ -497,8 +497,10 @@ class VUM(Machine):
         elif name == 'get_playtimeandlength':
             if self.pt: self.setword(a0, self.pt[0]); self.setword(a1, self.pt[1])
             ret = 1 if self.pt else 0
-        elif name == 'widget_get_text':
-            ret = self.alloc(4 * len(self.volume) + 4); self.u.mem_write(ret, struct.pack(f'<{len(self.volume) + 1}I', *map(ord, self.volume), 0))
+        elif name == 'widget_get_text':   # a label the page set: its text (the landscape text reads the labels); any other widget: the volume label's
+            set_ = [c[2] for c in getattr(self, 'calls_all', []) + self.calls if c[0] == 'widget_set_text_utf8' and c[1] == a0]
+            t = set_[-1] if set_ and isinstance(set_[-1], str) else self.volume
+            ret = self.alloc(4 * len(t) + 4); self.u.mem_write(ret, struct.pack(f'<{len(t) + 1}I', *map(ord, t), 0))
         elif name == 'widget_invalidate_force':
             self.rects.append(tuple(struct.unpack('<4i', self.u.mem_read(a1, 16))) if a1 else None)
         if ret is None: return super()._hook(u, address, size, _)
@@ -703,7 +705,7 @@ def page_tests(ctx):
     for n in ('vu_base', 'vu_keys_olive', 'vu_hood_glass'):
         m = machine(); m.images[n] = (10, 10, bytes(400))
         expect(m.open() == 0 and len(m.bitmaps) == 5 and m.face() == (0, 0), f'a bad {n} (another face\'s) is not read at open: the default face opens')
-    m = machine(); m.fs['/tmp/m1plus-vu-view'] = b'2'; m.images['vu_keys_olive'] = (10, 10, bytes(400))
+    m = machine(); m.fs['/mnt/data/m1plus/vu-view'] = b'2\n'; m.images['vu_keys_olive'] = (10, 10, bytes(400))
     expect(m.open() == 0 and len(m.bitmaps) == 5 and m.face() == (0, 0) and m.props.get((m.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
            'the saved face (Field Olive) with a bad picture: the page opens on the default face, its replacement freed')
     # a stale mark and the boot
@@ -1213,46 +1215,45 @@ def touch_tests(ctx):
 
 def view_memory_tests(ctx):
     expect = ctx.expect
-    path = '/tmp/m1plus-vu-view'
+    path = '/mnt/data/m1plus/vu-view'
     q = opened(status=3); q.cmds = []
     q.gesture((150, 120), (169, 120))
     expect(path not in q.fs and not q.cmds, 'a single tap, even one that moves a little, saves nothing')
     face(q)
-    expect(q.fs.get(path) == b'1' and not q.cmds, 'a face change saves the face (Cream, 1) in tmpfs')
+    expect(q.fs.get(path) == b'1\n' and not q.cmds, 'a face change saves the face (Cream, 1)')
     q.call(PSYMS['vp_toggle'], a0=K_HOLD, count=400000000)
-    expect(q.fs.get(path) == b'9' and q.face() == (1, 1), 'the peak-hold key saves the drag pointer off (8)')
+    expect(q.fs.get(path) == b'9\n' and q.face() == (1, 1), 'the peak-hold key saves the drag pointer off (8)')
     q.mock_ms += 1000; q.gesture((150, 120), (150, 120)); q.mock_ms += 450; q.gesture((215, 120), (215, 120))
-    expect(q.fs.get(path) == b'=' and len(q.bitmaps) == 6 and not q.cmds,
+    expect(q.fs.get(path) == b'=\n' and len(q.bitmaps) == 6 and not q.cmds,
            'a slower double tap with finger movement saves landscape (4) too, without changing playback')
     fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
     q.windows = {}; q.bound = {}
     expect(q.open() == 0 and len(q.bitmaps) == 6 and q.props.get((q.widgets['vu_title'], 'visible')) == 0 and ink(q) == '#1A1A1C' and q.face() == (1, 1),
            'closing and reopening the page restores Cream, landscape, the drag pointer off')
-    restarted = machine(status=3); restarted.fs[path] = b'='; restarted.call(PSYMS['vupage_boot'], count=100000)
-    expect(restarted.fs.get(path) == b'=' and restarted.open() == 0 and len(restarted.bitmaps) == 6
+    restarted = machine(status=3); restarted.fs[path] = b'=\n'; restarted.call(PSYMS['vupage_boot'], count=100000)
+    expect(restarted.fs.get(path) == b'=\n' and restarted.open() == 0 and len(restarted.bitmaps) == 6
            and restarted.props.get((restarted.widgets['vu_title'], 'visible')) == 0,
-           'an interface restart retains the tmpfs view state')
+           'a restart (the file is on the data partition) keeps the view')
     for value in range(16):
         n = machine(status=3); n.fs[path] = bytes([48 + value])
         expect(n.open() == 0 and len(n.bitmaps) == 5 + (value >> 2 & 1) and n.face() == (value & 3, value >> 3) and ink(n) == hexrgb(A.FACE_ART[A.FACES[value & 3]]['text'][0]),
                f'view state {value} restores the face, the orientation and the drag pointer')
     fresh = machine(status=3)
     expect(fresh.open() == 0 and len(fresh.bitmaps) == 5 and path not in fresh.fs and fresh.face() == (0, 0),
-           'a reboot with an empty tmpfs starts in the default view: Blue, portrait, the drag pointer on')
+           'no saved view: the default, Blue, portrait, the drag pointer on')
     for bad in (b'@', b'/', b'x'):
         invalid = machine(status=3); invalid.fs[path] = bad
         expect(invalid.open() == 0 and len(invalid.bitmaps) == 5 and invalid.face() == (0, 0), f'an invalid view record {bad!r} safely uses the default')
     q = opened(status=3); q.gesture((150, 120), (180, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
     expect(len(q.bitmaps) == 5 and path not in q.fs, 'a swipe is not mistaken for a tap: the tap after it is a first tap')
-    q = opened(status=3); q.fs[path] = b'0'; q.fail.add(('rename', path))
+    q = opened(status=3); q.fs[path] = b'0\n'; q.fail.add(('rename', path))
     face(q)
-    expect(q.fs.get(path) == b'0' and path + '.tmp' not in q.fs, 'a failed state-file rename preserves the previous record')
+    expect(q.fs.get(path) == b'0\n' and path + '.tmp' not in q.fs, 'a failed state-file rename preserves the previous record')
     fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0); q.windows = {}; q.bound = {}
     expect(q.open() == 0 and ink(q) == '#1A1A1C' and q.face() == (1, 0),
-           'even if the tmpfs write fails, the current interface process remembers the choice (Cream)')
-    fstab = open(os.path.join(WORK, 'rootfs/etc/fstab')).read()
-    expect(any(len(p := line.split()) >= 3 and p[:3] == ['tmpfs', '/tmp', 'tmpfs'] for line in fstab.splitlines()),
-           'the stock /tmp mount is tmpfs, so view choices do not survive a full reboot')
+           'even if the write fails, the current interface process remembers the choice (Cream)')
+    import pod_pages as P
+    expect('vu-view' in P.SETTING_FILES, 'the view file is listed on Settings Files (and so Reset All Settings clears it)')
 
 
 def top_tests(ctx):
@@ -2023,6 +2024,16 @@ def preview_tests(ctx):
     dump(p, 'paused', dict(f, playing=False, vu=[None, None], peak=[False, False]))
     ok = os.path.getsize(os.path.join(OUT, 'vu-emu-playing.png')) > 20000 and os.path.getsize(os.path.join(OUT, 'vu-emu-paused.png')) > 20000
     expect(ok, 'out/preview/vu-emu-playing.png and vu-emu-paused.png written')
+    # landscape draws its own text (vp_land_text): the emulator gives it the built font's real glyphs
+    from stb_raster import StbFont
+    q = opened(title='Midnight City', artist='M83', pos=79, length=243); q.stb_font = StbFont(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/fonts/default.ttf'))
+    q.signal(0.17, 0.12, 0.99, 0.4); settle(q, 150, 10)
+    q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    settle(q, 20, 10); q.paint()
+    land = q.frame().convert('RGB').rotate(90, expand=True)
+    land.save(os.path.join(OUT, 'vu-emu-landscape.png'))
+    title = land.crop((16, 190, 464, 218)).convert('L').getextrema()
+    expect(land.size == (480, 320) and title[1] - title[0] > 100, f'out/preview/vu-emu-landscape.png written, its title line drawn ({land.size}, {title})')
 
 
 SECTIONS = [layout_tests, wanted_tests, float_tests, exact_tests, native_tests, none_tests, timing_tests, merge_tests, art_tests,

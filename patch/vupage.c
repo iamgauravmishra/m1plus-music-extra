@@ -39,8 +39,6 @@ enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_FACE, K_ROTATE, K_HOLD
 #define VP_DOUBLE_MS 500u
 #define VP_DOUBLE_PX 72
 #define VP_TAP_PX 24
-#define VP_VIEW_FILE "/tmp/m1plus-vu-view"
-#define VP_VIEW_TMP "/tmp/m1plus-vu-view.tmp"
 #define VP_LAND_MS 50u /* up to 20 fps, with only changed regions recomposed */
 #define VP_LED_FAST_MS 50u /* the dark tick for a VU Light style that flashes (vp_led_ms) */
 #define VP_LAND_TOP_DX \
@@ -193,10 +191,10 @@ static void vp_watch(int on);
 static int vp_view_value __attribute__((section(".scratch")));
 static int vp_view_loaded __attribute__((section(".scratch")));
 
-/* The view: one character, '0' + (the face | landscape << 2 | the drag pointer off << 3). /tmp is a stock tmpfs: survives a UI restart but clears at a full reboot. */
+/* The view: one character, '0' + (the face | landscape << 2 | the drag pointer off << 3), in VU_VIEW_FILE: kept across restarts and in Settings Backup. */
 static int vp_view_load(void) {
     if (!vp_view_loaded) {
-        int c = set_read(VP_VIEW_FILE, '0') - '0';
+        int c = set_read(VU_VIEW_FILE, '0') - '0';
         vp_view_value = c >= 0 && c <= 15 && (c & 3) < VU_FACES ? c : 0;
         vp_view_loaded = 1;
     }
@@ -204,17 +202,14 @@ static int vp_view_load(void) {
 }
 
 static void vp_view_save(void) {
-    int fd, ok;
-    char c;
+    char text[3];
     if (vu.restoring) return;
     vp_view_value = vu.face | (!!vu.land << 2) | (!!vu.nohold << 3);
     vp_view_loaded = 1;
-    c = (char)('0' + vp_view_value);
-    fd = open(VP_VIEW_TMP, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0) return; /* the current process still remembers it */
-    ok = write(fd, &c, 1) == 1;
-    if (close(fd) != 0) ok = 0;
-    if (!ok || rename(VP_VIEW_TMP, VP_VIEW_FILE) != 0) unlink(VP_VIEW_TMP);
+    text[0] = (char)('0' + vp_view_value), text[1] = '\n', text[2] = 0;
+    home_write_atomic(
+        VU_VIEW_FILE,
+        text); /* (a failed write: the current process still remembers it, the file keeps the last view) */
 }
 
 /* ---------------------------------------------------------------------------
@@ -582,15 +577,21 @@ __attribute__((noinline)) void vp_needle(int m, double a, const int *c, int drag
         }
         xa = lo <= c[0] ? c[0] : lo >= c[2] ? c[2] : (int)lo;
         xb = hi >= c[2] ? c[2] : hi < c[0] ? c[0] : (int)hi + 1;
-        for (x = xa; x < xb; ++x) {
-            double dx = x + 0.5 - VU_PIV_X, t = dx * ux + dy * uy, d = dx * cs + dy * sn, t2 = t - ts, d2 = d - ds,
-                   al = 0, cov = 0;
+        double dx0 = xa + 0.5 - VU_PIV_X, t = dx0 * ux + dy * uy,
+               d = dx0 * cs +
+                   dy * sn; /* along and across the needle at x + 0.5, stepped by a column (the tick's budget) */
+        for (x = xa; x < xb; ++x, t += ux, d += cs) {
+            double t2 = t - ts, d2 = d - ds, al = 0, cov = 0;
             if (!drag && t2 > VU_R0 - 9.1 && t2 < VU_R1 + 9.1) { /* the shadow: the needle's shape moved, blurred */
                 double tc = t2 < VU_R0 ? VU_R0 : t2 > VU_R1 ? VU_R1 : t2, hw = vp_hw(tc, h0, h1);
                 if ((d2 < 0 ? -d2 : d2) < hw + 8.0) {
-                    int lat = vp_phi(hw - d2) + vp_phi(hw + d2) - 65535,
-                        en = vp_phi(t2 - VU_R0) + vp_phi(VU_R1 - t2) - 65535;
-                    if (lat > 0 && en > 0) al = (double)lat * en * (VP_SHADOW_ALPHA / 65535.0 / 65535.0);
+                    int lat = vp_phi(hw - d2) + vp_phi(hw + d2) - 65535, en;
+                    if (lat > 0) {
+                        /* (both ends 8 or more away: vp_phi's 65535 each, so the sum without the lookups) */
+                        en = t2 - VU_R0 >= 8.0 && VU_R1 - t2 >= 8.0 ? 65535
+                                                                    : vp_phi(t2 - VU_R0) + vp_phi(VU_R1 - t2) - 65535;
+                        if (en > 0) al = (double)lat * en * (VP_SHADOW_ALPHA / 65535.0 / 65535.0);
+                    }
                 }
             }
             if (t > VU_R0 - 1 && t < VU_R1 + 1) { /* the needle: coverage of its edge and both ends */

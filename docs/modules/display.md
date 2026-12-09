@@ -7,7 +7,7 @@ Settings > Display (`m1plus_display`) replaces stock's Display list and its four
 cards page: the brightness slider; **Screen Timeout** and **Lock Screen** (a link to
 [lockscreen](lockscreen.md)); **Screen Rotation**; and **LED Light**. No row opens a stock page.
 Every state is stock's own and nothing of ours is saved, except the Dynamic LED setting. The
-persisted values are in [settings](settings.md) "Persisted choices". Stock's pages stay under All
+persisted values are in [persisted choices](persisted.md). Stock's pages stay under All
 System Settings and show the same state.
 
 Each row repeats what stock's page handlers do, in the same order (value stored, then saved, then
@@ -33,15 +33,24 @@ handlers call: store the mode, `write_int_config`, `reset_atmosphereled_rgb`. Bl
 step here (stock: the switch, then the colour). Red and Follow Accent are ours (`led-custom`: `1` Red,
 `2` Follow Accent), drawn by the Sample Rate timer (below) with stock's mode at 0.
 
-**Follow Accent** shows the saved accent ([accent](accent.md)). The accent's bytes are sRGB (gamma
-encoded) and the lamp's levels are linear light, so each channel is made linear first (`tl_linear`, a
-cubic fit of the sRGB curve, within 0.3 %), then scaled so the brightest channel is full: Orange shows
-as (17, 6, 0) of 18 levels, not the washed-out yellow (17, 11, 1) of the plain bytes. The lamp's own
-primaries are not calibrated.
+**Follow Accent** shows the saved accent ([accent](accent.md)) in the lamp's own colour for it, set by
+eye on the device (`tl_accent_led`, each channel 0 .. 100), not computed from the screen colour: this
+lamp's blue is its strongest channel and equal red and green already look yellow. Neutral is white
+(17, 17, 9) of 18 levels, Red (17, 0, 0), Orange (17, 3, 0), Yellow the volume reminder's (17, 17, 0).
+A retired accent shows as its twin.
+
+Choosing Red, Follow Accent or Dynamic draws the lamp in the same call (`tl_now`): stock's mode reset
+has just darkened it, and waiting for the timer's next poll showed as a blink. Choosing Dynamic or a
+Theme with nothing playing shows the theme for 1 s (`TL_PREVIEW_MS`, as a 44.1 kHz track would), then
+the lamp is stock's again.
+
+**Volume Brightness** and **Lighting Reminders** act only on our lamps (Red, Follow Accent, Dynamic),
+so they are dimmed and take no tap while Off, Green or Blue is chosen. One note under them covers both;
+**VU Light** and its style have a one-line note of their own.
 
 **Follow Screen** is stock's switch `[SYSSET] LEDFOLLOWSCREEN`, in a card of its own under the
 choices with the note "The light is off while the screen is off". It stays usable while the lamp is
-off (stock hides it then). The Theme row (below) is the page's last item.
+off (stock hides it then).
 
 ## Screen Timeout
 
@@ -71,8 +80,7 @@ shows the playing track's sample rate as a colour. It began as a pull request by
 - Choosing it saves the setting and sets stock's lamp mode to 0, so stock lights nothing of its
   own. It opens no page. Choosing Off, Green or Blue saves `0`, lets the lamp go and then does what
   the stock choice does.
-- While Dynamic is chosen, a **Theme** row (value row) appears in its own card below Follow Screen.
-  It opens the picker `m1plus_rgbtheme`: check rows in two cards, Ambient above Sample Rate, each
+- A tap on Dynamic (also when it is already chosen) opens the Theme picker `m1plus_rgbtheme`: check rows in two cards, Ambient above Sample Rate, each
   with its one-line note (`pod_pages.RGB_NOTES`, the table below).
 - Tube Glow and Polyrhythm are no longer offered (near twins): a saved one reads as Candle or
   Sawtooth (`tl_theme_twin`, `pod_pages.RGB_RETIRED`) and the picker refuses them; the saved numbers
@@ -122,9 +130,10 @@ is not full, dark otherwise. While a track plays the theme wins over stock's red
 | | Glitch | Neon glow with brief white flashes |
 | | Pendulum | Red to white in shortening bounces |
 
-A palette has ten colours, one per rate band (44.1, 48, 88.2, 96, 176.4, 192, 352.8, 384 kHz, up to
-1411.199 kHz, above). Palette 0 runs from red-pink at 44.1 kHz through blue at 96 kHz to green at
-the highest rates. A theme's clock stands still while paused.
+The four Sample Rate themes share one palette (`tl_palette`), so a colour means the same rate in
+each; they differ only in movement. It has ten colours, one per rate band (44.1, 48, 88.2, 96, 176.4,
+192, 352.8, 384 kHz, up to 1411.199 kHz, above), from red-pink at 44.1 kHz through blue at 96 kHz to
+green at the highest rates. A theme's clock stands still while paused.
 
 ## Limits
 

@@ -155,7 +155,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   Search hides it and a tap on the search bar brings it back.
 - **Language** lists the 13 languages in their own writing. A choice switches the player and returns
   to Home.
-- **Back Up Settings** saves appearance, library views, other visual preferences, LED Light (mode, theme, options and VU Light style), the Home sections' order, the Listening Stats card and Podcasts Auto-Delete Played to the SD card. A setting it cannot read is skipped and left as it is on restore. Older backups still restore.
+- **Back Up Settings** saves appearance, library views, other visual preferences, LED Light (mode, theme, options and VU Light style), the Home sections' order, the Listening Stats card, Podcasts Auto-Delete Played and the VU Meter's face, peak-hold pointer and orientation to the SD card. A setting it cannot read is skipped and left as it is on restore. Older backups still restore.
   **Restore Settings** loads those preferences from the card. Confirm the restore and restart the player.
 
 ### Display
@@ -166,11 +166,13 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   1 MB, then choose one under Wallpaper.
 - **Screen Rotation** turns the screen upside down and keeps the choice after a restart.
 - **LED Light**: Off, Red, Green, Blue, Follow Accent or Dynamic; **Follow Screen** turns it off
-  with the screen. Follow Accent shows your accent colour, matched to how it looks on screen.
-  Dynamic follows the music with thirteen themes: Reference shows sample rate as colour; Gentle
-  Breathe, Heartbeat and Lighthouse animate it, while the Ambient themes (Candle, Ocean Wave,
+  with the screen. Follow Accent shows your accent colour, tuned by eye to look the same on the
+  light (Neutral is white). Choosing a Dynamic theme while nothing plays shows it on the light for
+  a second. Dynamic follows the music with thirteen themes: Reference shows sample rate as colour;
+  Gentle Breathe, Heartbeat and Lighthouse use the same colours with their own movement, while the Ambient themes (Candle, Ocean Wave,
   Forest, Nebula, Focus, Ember Fade, Sawtooth, Glitch, Pendulum) use their own colours. The light
-  fades on pause and replaces the charging light during playback.
+  fades on pause and replaces the charging light during playback. **Volume Brightness** and
+  **Lighting Reminders** work with Red, Follow Accent and Dynamic, and are greyed out otherwise.
 - **VU Light** lights the lamp to the VU Meter page while it is in front; **VU Light Style** offers
   seventeen styles, including **Peak Lamp**, which flashes red with the page's PEAK lamps.
 

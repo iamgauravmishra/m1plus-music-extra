@@ -10,7 +10,7 @@
 #include "tracklamp.h"
 
 #define BACKUP_FILE CARD_DIR "/settings-backup"
-#define BACKUP_MAGIC "M1SB3"
+#define BACKUP_MAGIC "M1SB4"
 #define BACKUP_MISSING 255u /* the file was absent: restore removes it (the default comes back) */
 #define BACKUP_KEEP \
     254u /* not saved (unreadable when the backup was made, or a record the backup predates): restore leaves it */
@@ -28,7 +28,7 @@ typedef struct {
 /* The Home sections' orders (SECTIONS_FILE, patch/menu.c sc_save writes all three letters). */
 static const char *const backup_orders[] = {"drl", "dlr", "rdl", "rld", "ldr", "lrd"};
 
-/* Records in file order. Format 2 is format 1's records followed by the LED Light ones, format 3 format 2's followed by three Home and Podcasts ones;
+/* Records in file order. Format 2 is format 1's records followed by the LED Light ones, format 3 format 2's followed by three Home and Podcasts ones, format 4 format 3's followed by the VU view;
  * never reorder, only append. */
 static const backup_setting_t backup_settings[] = {
     {BG_FILE, "0123", 0, 0, 0},
@@ -74,6 +74,8 @@ static const backup_setting_t backup_settings[] = {
     {SECTIONS_FILE, (const char *)0, sizeof backup_orders / sizeof backup_orders[0], 0, backup_orders},
     {LSHOME_FILE, "01", 0, 0, 0},
     {PCDEL_FILE, "01", 0, 0, 0},
+    /* Format 4: the VU page's face, orientation and drag pointer (docs/modules/vu.md). */
+    {VU_VIEW_FILE, VU_VIEW_CHOICES, 0, 0, 0},
 };
 
 #define BACKUP_COUNT (sizeof backup_settings / sizeof backup_settings[0])
@@ -81,12 +83,12 @@ static const backup_setting_t backup_settings[] = {
 #define BACKUP_SIZE (BACKUP_HEAD + BACKUP_COUNT + 4)
 #define HEAD_AT(i) (BACKUP_HEAD + (i))
 
-/* The formats read, and their record counts. Temporary: M1SB2 (1.14.0 .. 1.18.0) and M1SB1 (1.13.2), read so an older backup still restores; the records it
- * predates stay as they are. */
+/* The formats read, and their record counts. Temporary: M1SB3 (1.19.0), M1SB2 (1.14.0 .. 1.18.0) and M1SB1 (1.13.2), read so an older backup still restores; the
+ * records it predates stay as they are. */
 static const struct {
     char magic[sizeof BACKUP_MAGIC];
     unsigned char count;
-} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB2", 38}, {"M1SB1", 33}};
+} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB3", 41}, {"M1SB2", 38}, {"M1SB1", 33}};
 
 static int backup_accepts(const backup_setting_t *setting, unsigned v) {
     const char *p = setting->choices;

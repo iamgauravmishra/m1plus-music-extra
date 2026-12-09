@@ -33,10 +33,10 @@ Two small keys at the top right, in the face's artist colour: the **peak-hold ke
 mark, at (272, 13); faded while the drag pointer is off) turns the drag pointer on or off, and the
 **face key** (a half disc, at (298, 13)) shows the next face. A double tap elsewhere changes
 orientation; a single tap does nothing. The face, the drag pointer and the orientation are stored in
-`/tmp/m1plus-vu-view` (one character: `'0'` + face, + 4 in landscape, + 8 with the drag pointer off),
-a volatile tmpfs file, and are restored after reopening the page or restarting the interface. A full
-reboot clears the choice (Blue, drag pointer on, portrait). A saved face whose pictures cannot be loaded
-opens as Blue.
+`/mnt/data/m1plus/vu-view` (`VU_VIEW_FILE`; one character: `'0'` + face, + 4 in landscape, + 8 with
+the drag pointer off), kept across restarts and reboots, saved by Settings Backup and listed on Settings
+Files. Without it the page opens Blue, drag pointer on, portrait. A saved face whose pictures cannot be
+loaded opens as Blue.
 
 **Drag pointer** (peak hold): a thin pointer in the face's mark colour behind the needle. The needle
 pushes it up; it holds `VU_MARK_HOLD_MS` (1 s) after the last push, then glides back to the needle with

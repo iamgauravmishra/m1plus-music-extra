@@ -128,7 +128,7 @@ on peaks, and the reference level adjusts to the music.
   (the default), **Cream** (bead-blasted silver like the M1 Plus body), **Field Olive** and **Black
   Glass**. The left one turns the **peak-hold pointer** on or off: a thin red pointer that the needle
   pushes up, holds for a second, then glides back down. The page remembers both, and the
-  orientation, until the player restarts.
+  orientation, across restarts, and Back Up Settings saves them.
 - A tap on the top strip does not open Volume on this page or on Vinyl, so the top keys are safe to
   use.
 - The needles rest at the start of the scale while paused and do not move for DSD.

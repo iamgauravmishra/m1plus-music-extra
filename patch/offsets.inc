@@ -1995,8 +1995,8 @@
 #define ACC_MINT 0x53dca6
 #define ACC_CORAL 0xff7465
 #define ACC_VIOLET 0x9775fa
-#define ACC_RED 0xff453a
-#define ACC_ORANGE 0xff9f0a
+#define ACC_RED 0xff0000
+#define ACC_ORANGE 0xff7a00
 #define ACC_GREEN 0x30d158
 #define ACC_TEAL 0x40c8e0
 #define ACC_PURPLE 0xbf5af2

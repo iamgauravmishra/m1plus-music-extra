@@ -46,7 +46,11 @@
 #define TL_FADE_MS 500 /* a pause: down to a fifth in this time ... */
 #define TL_PAUSE_MS 2500 /* ... and the lamp is let go this long after the pause */
 #define TL_GONE 4 /* polls without a track before a playing lamp is let go (the gap between two tracks) */
+#define TL_PREVIEW_MS 1000 /* a theme chosen with nothing playing shows on the lamp this long (as 44.1 kHz) */
 #define TL_VU_STYLE_FILE "/mnt/data/m1plus/led-vu-style"
+#define VU_VIEW_FILE \
+    "/mnt/data/m1plus/vu-view" /* the VU page's view (patch/vupage.c vp_view_save): '0' + face, + 4 landscape, + 8 drag pointer off */
+#define VU_VIEW_CHOICES "0123456789:;<=>?" /* every value of it (four faces) */
 #define TL_VU_STYLES \
     20 /* by saved number (tools/pod_pages.py VU_LIGHT_STYLES); 5, 11 and 13 are retired and read as 6, 16 and 3 */
 #define TL_VU_PEAK_LAMP 19 /* Peak Lamp: the VU page's PEAK lamp (tl_vu_peak) */

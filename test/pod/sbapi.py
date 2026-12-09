@@ -1658,6 +1658,26 @@ def big(ctx):
     expect(state(m, K['SYNC']) == (ST['OK'], 0) and rows and len(rows) == 1500 and rows[1499][0] == 't1499', f'a sync with 1500 favourites keeps them all ({len(rows or [])})')
     out = m.alloc(8)
     expect(call(m, 'sba_starred_tracks', out) == 1500, 'and the Favorites list reads them all')
+    # getPlaylist and getStarred2 have no paging: one over 4 MiB keeps its first rows (cut back to the last whole row and closed) instead of failing
+    huge = ok_json(playlist={'id': 'p1', 'name': 'Big', 'entry': entries(6000, 'x' * 640)})
+    expect(len(huge) > CAP + 500000, f'the fixture playlist is well over 4 MiB ({len(huge)} bytes)')
+    site = Site(getPlaylist={'body': huge, 'chunk': 65536})
+    m = machine(site=site)
+    run_one(m, 'sba_fetch_playlist', 'p1')
+    rows = read_rows(m, f'{ND}/pl/p1.idx', 'track')
+    expect(state(m, K['PLAYLIST'], 'p1') == (ST['OK'], 0) and rows and len(rows) == 3000 and rows[2999][0] == 't2999', f'a 6000-track playlist over 4 MiB opens with its first 3000 tracks ({len(rows or [])} rows)')
+    star = ok_json(starred2={'album': [{'id': 'a3', 'name': 'Album 3'}], 'song': entries(6000, 'x' * 640)})
+    site = Site(getAlbumList2={'body': ok_json(albumList2={'album': []})}, getArtists={'body': ok_json(artists={'index': []})}, getPlaylists={'body': ok_json(playlists={'playlist': []})},
+                getStarred2={'body': star, 'chunk': 65536}, search3={'body': songs_json([])})
+    m = machine(site=site)
+    m.wall = 1800000000
+    run_one(m, 'sba_sync')
+    rows = read_rows(m, f'{ND}/starred.idx', 'track')
+    expect(state(m, K['SYNC']) == (ST['OK'], 0) and rows and len(rows) == 3000 and rows[0][0] == 't0', f'favourites over 4 MiB: the sync keeps the first 3000 ({len(rows or [])})')
+    site = Site(getAlbum={'body': ok_json(album={'id': 'al1', 'name': 'A', 'song': entries(6000, 'x' * 640)}), 'chunk': 65536})
+    m = machine(site=site)
+    run_one(m, 'sba_fetch_album', 'al1')
+    expect(state(m, K['ALBUM'], 'al1')[0] == ST['FAIL'], 'only the unpaged lists are clipped: an album over 4 MiB still fails')
 
 
 def relogin(m):

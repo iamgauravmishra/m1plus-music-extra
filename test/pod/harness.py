@@ -825,6 +825,8 @@ class Machine:
         elif name == 'widget_prepare_text_style':
             self.calls.append(('widget_prepare_text_style', a0))
             self.cur_style = next((n for n, h in self.widgets.items() if h == a0), '')
+            if a1 and self.stb_font is not None and a1 == self.canvas and not self.canvas_mem:   # a real font (stb_font): the paint canvas takes it (the VU page's landscape text)
+                self.setword(a1 + O['CANVAS_FONT'], self.font_mem)
             if a1 and a1 == self.canvas_mem:   # the canvas takes the widget's font and size (canvas_t @0x34 / @0xc)
                 wname = next((n for n, h in self.widgets.items() if h == a0), '')
                 size = {'label_album': 22, 'label_artist': 18, 'label_row_title': 21, 'label_row_sub': 18, 'cf_count': 13}.get(wname, 16)
@@ -833,7 +835,11 @@ class Machine:
                 self.setword(a1 + O['CANVAS_FONT'], self.font_mem)
                 self.u.mem_write(a1 + O['CANVAS_FONT_SIZE'], struct.pack('<H', size))
         elif name == 'font_get_vmetrics':   # the 8 byte struct through the hidden pointer in $a0: ascent, descent, line gap
-            self.u.mem_write(a0, struct.pack('<hhi', a2 - 4, -4, 2)); ret = a0
+            if self.stb_font is not None:
+                f = self.stb_font; asc = f.baseline(a2)
+                self.u.mem_write(a0, struct.pack('<hhi', asc, asc - a2, 0)); ret = a0
+            else:
+                self.u.mem_write(a0, struct.pack('<hhi', a2 - 4, -4, 2)); ret = a0
         elif name == 'glyph_cache_lookup':   # stock's cache of the stb font (test/pod/textgamma.py fills self.glyph_cache): 0 with the glyph_t copied to a3 on a hit, else a miss
             self.calls.append(('glyph_cache_lookup', a1, a2))
             hdr = self.glyph_cache.get((a1, a2))
@@ -849,10 +855,15 @@ class Machine:
                 hdr = struct.pack('<hhHHHBBI', 0, -2, w, h, 5, 0, 0, data)
             self.glyph_cache[(a1, a2)] = hdr; self.u.mem_write(a3, hdr); ret = 0
         elif name == 'font_get_glyph':
-            # a block of full alpha per char: 8 px advance (16 for CJK and the ellipsis), 6 (12) wide, 3/4 of the size high
+            # a block of full alpha per char: 8 px advance (16 for CJK and the ellipsis), 6 (12) wide, 3/4 of the size high; with stb_font set, the real glyph (tools/stb_raster.py)
             wide = a1 >= 0x2e80 or a1 == 0x2026
             self.glyphs.append((a1, a2))
             if a1 == 0xfffd: ret = 0x10   # RET_NOT_FOUND-like: the font has no such glyph
+            elif self.stb_font is not None:
+                f = self.stb_font; g = f.glyph(chr(a1)); x0, y0, w, h, rows = f.bitmap(g, a2)
+                raw = bytes(min(255, int(v)) for r in rows for v in r[:w]) if w and h else b''
+                data = self.malloc(max(1, len(raw))); self.u.mem_write(data, raw or b'\0')
+                self.u.mem_write(a3, struct.pack('<hhHHHBBI', x0, y0, w, h, f.step(g, a2), 0, 0, data if raw else 0))
             else:
                 w, h = (12 if wide else 6), a2 * 3 // 4
                 data = self.malloc(w * h); self.u.mem_write(data, bytes([255]) * (w * h))
@@ -1723,6 +1734,7 @@ class Machine:
     bitmap_ok = True
     canvas_mem = 0            # a canvas in emulated memory (landscape reads its font); font_mem: the font it points at
     font_mem = 0x7000f000
+    stb_font = None           # a tools/stb_raster.StbFont: font_get_glyph and font_get_vmetrics give its real glyphs (the VU page's landscape text in out/preview)
     glyphs = ()               # (char, size) of every font_get_glyph call
     widget_on_fail = frozenset()   # events whose widget_on registration is refused (returns 0)
     timer_modify_fail = False
