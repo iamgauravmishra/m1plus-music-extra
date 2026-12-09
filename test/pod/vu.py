@@ -331,13 +331,13 @@ def art_tests(ctx):
     expect(A.PIVOTS == ((160, 211), (160, 373)) and A.R0 == 20 and A.R1 == 151 and A.SCALE_R == 139, 'pivots (160, 211) and (160, 373), the needle drawn over radius 20 .. 151')
     deg = math.degrees
     expect(abs(A.frac(3) - 1) < 1e-12 and abs(A.frac(0) - 10 ** -0.15) < 1e-12 and abs(A.frac(-20) - 0.0708) < 1e-4, 'the law 10^(VU/20) / 10^(3/20): +3 VU is full sweep, 0 VU 70.8 %, -20 VU 7.1 %')
-    expect(abs(deg(A.angle(3)) - 46) < 1e-9 and abs(deg(A.angle(0)) - (-46 + 2 * 46 * 0.7079)) < 0.01 and abs(deg(A.angle(99)) - (-46 + 1.03 * 92)) < 1e-9 and abs(deg(A.angle(None)) + 48.5) < 1e-9,
-           'the sweep is +-46 degrees, +3 VU at the end, 3 % past it at most, the rest 2.5 degrees before the start')
+    expect(abs(deg(A.angle(3)) - 46) < 1e-9 and abs(deg(A.angle(0)) - (-46 + 2 * 46 * 0.7079)) < 0.01 and abs(deg(A.angle(99)) - (-46 + 1.03 * 92)) < 1e-9 and abs(deg(A.angle(None)) + 46) < 1e-9
+           and abs(deg(A.REST) + 48.5) < 1e-9, 'the sweep is +-46 degrees, +3 VU at the end, 3 % past it at most; parked at its start, the stop 2.5 degrees before it')
     # the dirty rectangles
     res = True
     for m in (0, 1):
         w = wins[m]
-        for a in (A.REST, A.angle(-20), A.angle(0), A.angle(3), A.angle(99)):
+        for a in (A.REST, A.PARK, A.angle(-20), A.angle(0), A.angle(3), A.angle(99)):
             r = A.needle_rect(m, a)
             res = res and w[0] <= r[0] < r[2] <= w[2] and w[1] <= r[1] < r[3] <= w[3]
         r0, r1, u = A.needle_rect(m, A.angle(-5)), A.needle_rect(m, A.angle(1)), A.move_rect(m, A.angle(-5), A.angle(1))
@@ -352,10 +352,13 @@ def art_tests(ctx):
     expect(c[0] < 0x80, f'the needle is dark on its axis (r 100: {c})')
     # the pictures
     imgs = A.images()
-    expect({n: im.size for n, im in imgs.items()} == {'vu_base': (320, 480), 'vu_base_blue': (320, 480), 'vu_hood': (84, 18), 'vu_lamp': (33, 31), 'vu_keys': (286, 58), 'vu_keys_blue': (286, 58)} and tuple(imgs) == A.NAMES, 'the six pictures and their sizes')
-    expect(imgs['vu_base'].getchannel('A').getextrema() == (255, 255) and imgs['vu_keys'].getchannel('A').getextrema() == (255, 255), 'the base and the key sheet are opaque')
-    hood, lamp = imgs['vu_hood'].getchannel('A'), imgs['vu_lamp'].getchannel('A')
-    expect(hood.getextrema()[1] == 255 and hood.getpixel((0, 0)) == 0 and lamp.getextrema()[1] == 255 and lamp.getpixel((0, 0)) == 0, 'the hood and the lamp are shaped: transparent at the corners, opaque inside')
+    size = dict(base=(320, 480), keys=(286, 58), hood=(84, 18))
+    want = {A.FACE_ART[f][k]: s for f in A.FACES for k, s in size.items()} | {'vu_lamp': (33, 31)}
+    expect(A.FACES == ('blue', 'cream', 'olive', 'glass') and {n: im.size for n, im in imgs.items()} == want and tuple(imgs) == A.NAMES and len(A.NAMES) == 13,
+           'four faces (Blue the default), each a base, a key sheet and a hood, and the one lamp: 13 pictures and their sizes')
+    expect(all(imgs[A.FACE_ART[f][k]].getchannel('A').getextrema() == (255, 255) for f in A.FACES for k in ('base', 'keys')), 'every base and key sheet is opaque')
+    shaped = [imgs[A.FACE_ART[f]['hood']].getchannel('A') for f in A.FACES] + [imgs['vu_lamp'].getchannel('A')]
+    expect(all(a.getextrema()[1] == 255 and a.getpixel((0, 0)) == 0 for a in shaped), 'the hoods and the lamp are shaped: transparent at the corners, opaque inside')
     same = all(ImageChops.difference(asset_image(n), im).getbbox(alpha_only=False) is None for n, im in imgs.items())
     expect(same, 'the built pictures hold the generator\'s pixels')
 
@@ -369,8 +372,9 @@ WIN = 0x24200000
 SYSBAR = pod.DATA['SYSTEM_BAR'][0]
 OUT = os.path.join(ROOT, 'out', 'preview')
 LABELS = ('vu_title', 'vu_artist', 'vu_times', 'vu_status')
-K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_SKIN, K_ROTATE = range(8)
-OFF_M, SIZE_M = 136, 72   # patch/vupage.c: the offset of vu.m[] in the page's state, and sizeof(vp_meter): x, v, tgt, ad (doubles), drawn, r[4], lit, lvl, lvl_drawn, until
+K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_FACE, K_ROTATE, K_HOLD = range(9)
+OFF_M, SIZE_M = 136, 112  # patch/vupage.c: the offset of vu.m[] in the page's state, and sizeof(vp_meter): x, v, tgt, ad (doubles), drawn, r[4], lit, lvl, lvl_drawn, until, (pad), mk, mkd (doubles), hold, mk_drawn, mr[4]
+OFF_FACE = 2516           # vu.face, vu.nohold; vu.output just before them
 FULL = 10 ** (-11 / 20)   # the rms at +3 VU with the reference pinned at -14 dBFS rms (the default of every test but the auto level's: VUM.pin)
 FS = 10 ** (-0.1 / 20)    # the PEAK lamp always lights from here, -0.1 dBFS (digital full scale)
 REF0, REF_MIN, REF_MAX = -12.0, -24.0, -6.0   # the reference (dBFS rms at 0 VU): the start value on page open and the clamps
@@ -539,7 +543,8 @@ class VUM(Machine):
         return list(self.blits)
 
     def frame(self):
-        data, w, h = [v for v in self.bitmaps.values() if v[1:] == (320, 480)][-1]
+        """The picture shown: the landscape image while there is one (vu.output), else the portrait frame (vu.frame)."""
+        data, w, h = self.bitmaps[self.word(PSYMS['vu'] + OFF_FACE - 4) or self.word(PSYMS['vu'] + 24)]
         return Image.frombytes('RGBA', (w, h), bytes(self.u.mem_read(data, w * h * 4)))
 
     def needle(self, i):
@@ -547,7 +552,12 @@ class VUM(Machine):
         x, v, tgt, ad = struct.unpack('<4d', bytes(self.u.mem_read(at, 32)))
         drawn, *r = struct.unpack('<5i', bytes(self.u.mem_read(at + 32, 20)))
         lit, lvl, lvl_drawn = struct.unpack('<3i', bytes(self.u.mem_read(at + 52, 12)))
-        return dict(x=x, v=v, tgt=tgt, ad=ad, drawn=drawn, r=tuple(r), lit=lit, lvl=lvl, lvl_drawn=lvl_drawn)
+        mk, mkd, hold, mk_drawn, *mr = struct.unpack('<2d6i', bytes(self.u.mem_read(at + 72, 40)))
+        return dict(x=x, v=v, tgt=tgt, ad=ad, drawn=drawn, r=tuple(r), lit=lit, lvl=lvl, lvl_drawn=lvl_drawn, mk=mk, mkd=mkd, hold=hold, mk_drawn=mk_drawn, mr=tuple(mr))
+
+    def face(self):
+        """(vu.face, vu.nohold)."""
+        return struct.unpack('<2i', bytes(self.u.mem_read(PSYMS['vu'] + OFF_FACE, 8)))
 
     def unkick(self):
         """The needles' opening kick taken away (speed 0), so a test can start from a still needle."""
@@ -590,13 +600,26 @@ def opened(settle=False, kick=False, **kw):
 
 
 _REF = {}
-def reference(vu, peak=(False, False), playing=True):
-    """tools/vu_art.py compose (the generator's own pictures, the reference needle) for needles at the levels vu (dB; None: parked) and lamps lit as peak says."""
-    key = (tuple(vu), tuple(peak), playing)
+def reference(vu, peak=(False, False), playing=True, mark=(None, None), face='blue', hold=True, drawn=None):
+    """tools/vu_art.py compose (the generator's own pictures, the reference needle) for needles at the levels vu (dB; None: parked), lamps lit as peak says, drag pointers at
+    mark (dB; None: not shown), the face and the peak-hold key's state. drawn: a page whose needles and drag pointers are drawn where it drew them (vu and mark unused)."""
+    at = None if drawn is None else (tuple(drawn.needle(i)['ad'] for i in (0, 1)), tuple(drawn.needle(i)['mkd'] if drawn.needle(i)['mk_drawn'] else None for i in (0, 1)))
+    key = (tuple(vu), tuple(peak), playing, tuple(mark), face, hold, at)
     if key not in _REF:
         if 'imgs' not in _REF: _REF['imgs'] = A.images()
-        _REF[key] = A.compose(dict(playing=playing, vu=list(vu), peak=list(peak)), _REF['imgs'])
+        f = dict(playing=playing, vu=list(vu), peak=list(peak), mark=list(mark), face=face, hold=hold)
+        if at: f.update(at=at[0], mark_at=at[1])
+        _REF[key] = A.compose(f, _REF['imgs'])
     return _REF[key]
+
+
+def marks(m):
+    """The drag pointers as the page drew them, as levels in VU for reference (None: not drawn)."""
+    out = []
+    for i in (0, 1):
+        n = m.needle(i); f = (n['mkd'] + A.SWEEP) / (2 * A.SWEEP)
+        out.append(3 + 20 * math.log10(f) if n['mk_drawn'] and f > 0 else None)
+    return tuple(out)
 
 
 def vu_of(rms, ref=-14.0): return 20 * math.log10(rms) - ref
@@ -674,9 +697,15 @@ def page_tests(ctx):
                      ('no memory', lambda m: setattr(m, 'bitmap_ok', False))):
         m = machine(); mk(m)
         expect(m.open() == 0xffffffff and m.vufile is None and len(m.bitmaps) == 0 and 'timer_add' not in m.names(), f'{what}: -1, no mark, nothing allocated')
-    for n in (n for n in A.NAMES if n not in ('vu_base_blue', 'vu_keys_blue')):
+    for n in ('vu_base_blue', 'vu_keys_blue', 'vu_hood_blue', 'vu_lamp'):
         m = machine(); m.images[n] = (10, 10, bytes(400))
         expect(m.open() == 0xffffffff and m.vufile is None and len(m.bitmaps) == 0 and 'navigator_back' in m.names(), f'{n} of another size is refused, every bitmap freed, no mark')
+    for n in ('vu_base', 'vu_keys_olive', 'vu_hood_glass'):
+        m = machine(); m.images[n] = (10, 10, bytes(400))
+        expect(m.open() == 0 and len(m.bitmaps) == 5 and m.face() == (0, 0), f'a bad {n} (another face\'s) is not read at open: the default face opens')
+    m = machine(); m.fs['/tmp/m1plus-vu-view'] = b'2'; m.images['vu_keys_olive'] = (10, 10, bytes(400))
+    expect(m.open() == 0 and len(m.bitmaps) == 5 and m.face() == (0, 0) and m.props.get((m.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
+           'the saved face (Field Olive) with a bad picture: the page opens on the default face, its replacement freed')
     # a stale mark and the boot
     m = machine(); m.vufile = bytearray(record([entry(1, 1)], 2)); m.call(PSYMS['vupage_boot'], count=100000)
     expect(m.vufile is None and ('unlink', VU) in m.calls, 'demo start: a mark (and record) left by an earlier run is unlinked')
@@ -716,7 +745,7 @@ def level_tests(ctx):
         settle(m, 150, 10)
         if after: after(m)
         n = m.needle(0)
-        expect(up and abs(n['x'] - A.REST) < 1e-6 and abs(m.needle(1)['x'] - A.REST) < 1e-6 and n['tgt'] == A.REST, f'{what}: the needles fall back to the rest ({deg(A.REST):.1f} degrees, {deg(n["x"]):.2f})')
+        expect(up and abs(n['x'] - A.PARK) < 1e-6 and abs(m.needle(1)['x'] - A.PARK) < 1e-6 and n['tgt'] == A.PARK, f'{what}: the needles fall back to park ({deg(A.PARK):.1f} degrees, {deg(n["x"]):.2f})')
         return m
     parked('the player writes nothing more (paused, stopped, no new block)', lambda m: m.signal(None))
     parked('rate 0 (DSD, a special format)', lambda m: (m.signal(None), setattr(m, 'vufile', bytearray(record([entry(m.mono_us - 50000, 100000, (0.3, 0.3))], m.mono_us, rate=0, ch=0))), setattr(m, 'mono_us', m.mono_us)))
@@ -726,9 +755,9 @@ def level_tests(ctx):
     parked('a stalled record: now_us older than VU_STALL_MS although its entry still covers now', lambda m: (m.signal(None), setattr(m, 'vufile', bytearray(record([entry(m.mono_us - 50000, 3000000, (0.3, 0.3))], m.mono_us - 600000)))))
     m = opened(); m.signal(0.3); settle(m, 30, 10); m.status = 3
     m.tick(10)
-    expect(m.needle(0)['tgt'] == A.REST, 'a known paused player: parked at once, with a fresh record')
+    expect(m.needle(0)['tgt'] == A.PARK, 'a known paused player: parked at once, with a fresh record')
     settle(m, 150, 10)
-    expect(abs(m.needle(0)['x'] - A.REST) < 1e-6, 'and the needles fall there')
+    expect(abs(m.needle(0)['x'] - A.PARK) < 1e-6, 'and the needles fall there')
     m.status = 2; m.tick(10); m.tick(10)
     expect(abs(m.needle(0)['tgt'] - ang(0.3)) < 1e-5, 'resumed: the needle follows the record again')
     # a torn read keeps what the page knew: seq != seq_end on every read
@@ -741,14 +770,14 @@ def level_tests(ctx):
     expect(m.log.count(('clock_gettime', 1)) >= 1 and all(c[1] == 1 for c in m.log if c[0] == 'clock_gettime'), 'CLOCK_MONOTONIC (1) is the clock asked')
     # nothing playing: the record is not even opened
     m = opened(playing=False, status=3); m.signal(0.3); m.tick(50)
-    expect(m.needle(0)['tgt'] == A.REST, 'nothing playing: parked')
+    expect(m.needle(0)['tgt'] == A.PARK, 'nothing playing: parked')
 
 
 def step_tests(ctx):
     """The needle's step response."""
     expect = ctx.expect
     m = opened(); m.signal(0.2818); m.tick(1)
-    x0, tg = A.REST, ang(0.2818)
+    x0, tg = A.PARK, ang(0.2818)
     fr = []
     for i in range(1, 100): m.tick(10); fr.append((m.needle(0)['x'] - x0) / (tg - x0))
     t99 = next(i for i, f in enumerate(fr) if f >= 0.99) + 1
@@ -765,53 +794,61 @@ def step_tests(ctx):
     c = opened(); c.signal(0.1995); c.tick(1000)
     d = opened(); d.signal(0.1995); d.tick(O['VN_DT_MAX'])
     expect(abs(c.needle(0)['x'] - d.needle(0)['x']) < 1e-9, f'a tick after a stall moves things as VN_DT_MAX ({O["VN_DT_MAX"]} ms) would')
-    # no signal: the same model back to the rest
+    # no signal: the same model back to park
     m = opened(); m.signal(0.2818); settle(m, 150, 10)
     m.signal(None); m.vufile = bytearray(MAGIC); m.tick(1)   # (the record stops at once: the entries of the last block would still cover 50 ms)
     x1 = m.needle(0)['x']; fr = []
-    for i in range(1, 100): m.tick(10); fr.append((m.needle(0)['x'] - x1) / (A.REST - x1))
+    for i in range(1, 100): m.tick(10); fr.append((m.needle(0)['x'] - x1) / (A.PARK - x1))
     t99 = next(i for i, f in enumerate(fr) if f >= 0.99) + 1
-    expect(280 <= t99 * 10 + 1 <= 330 and max(fr) < 1.02, f'falling to the rest takes the same {t99 * 10 + 1} ms to 99 %')
+    expect(280 <= t99 * 10 + 1 <= 330 and max(fr) < 1.02, f'falling to park takes the same {t99 * 10 + 1} ms to 99 %')
     # a long silence: no denormals (the tail lands), the state stands still
     settle(m, 20, 100)
     n = m.needle(0)
-    expect(n['x'] == A.REST and n['v'] == 0.0, 'parked: the needle is at the rest exactly, speed 0 (never a denormal tail)')
+    expect(n['x'] == A.PARK and n['v'] == 0.0, 'parked: the needle is at park exactly, speed 0 (never a denormal tail)')
 
 
 def kick_tests(ctx):
     """The needles' swing when the page opens: a kick of VP_KICK through the ballistics."""
     expect = ctx.expect
-    K = 13.62
+    K = 12.15
     wd = 14.05 * math.sqrt(1 - 0.826 ** 2); tp = math.atan2(wd, 0.826 * 14.05) / wd
-    want = math.radians(-46 + 10 ** (-13 / 20) * 92) - A.REST   # the -10 VU mark above the rest
-    expect(abs(K * math.exp(-0.826 * 14.05 * tp) * math.sin(wd * tp) / wd - want) < 0.001 and abs(tp - 0.0756) < 0.0005, f'VP_KICK {K}: the peak of the damped swing is the -10 VU mark ({math.degrees(want):.1f} degrees above the rest) at {tp * 1000:.0f} ms')
+    want = math.radians(-46 + 10 ** (-13 / 20) * 92) - A.PARK   # the -10 VU mark above park
+    expect(abs(K * math.exp(-0.826 * 14.05 * tp) * math.sin(wd * tp) / wd - want) < 0.001 and abs(tp - 0.0756) < 0.0005, f'VP_KICK {K}: the peak of the damped swing is the -10 VU mark ({math.degrees(want):.1f} degrees above park) at {tp * 1000:.0f} ms')
     for path in ('open', 'open_idle'):
         m = machine(status=3); m.signal(None)
         expect(getattr(m, path)() == 0, f'{path} opens')
         m.timers = []; m.first()
         n = [m.needle(0), m.needle(1)]
-        expect(all(q['x'] == A.REST and abs(q['v'] - K) < 1e-9 for q in n), f'{path}: both needles at the rest with the kick speed {K} rad/s')
+        expect(all(q['x'] == A.PARK and q['mk'] == A.PARK and abs(q['v'] - K) < 1e-9 for q in n), f'{path}: both needles (and drag pointers) parked, the needles with the kick speed {K} rad/s')
         xs, drawn = [], []
-        for _ in range(100):
+        for i in range(150):
             m.tick(10); xs.append(m.needle(0)['x']); drawn.append(m.needle(1)['ad'])
+            if i == 99: held = m.needle(0)
         peak = max(xs); at = (xs.index(peak) + 1) * 10
-        expect(abs(peak - A.REST - want) < 0.01 and 70 <= at <= 80, f'{path}: no signal: the needle peaks {math.degrees(peak - A.REST):.1f} degrees above the rest (the -10 VU mark: {math.degrees(want):.1f}) at {at} ms')
-        back = next(i for i, x in enumerate(xs) if i > 10 and x == A.REST) * 10 + 10
-        expect(back <= 700 and min(xs) >= A.REST and min(drawn) >= A.REST and all(x == A.REST for x in xs[back // 10:]), f'{path}: back at the rest at {back} ms (within 700), never under it, still afterwards')
+        expect(abs(peak - A.PARK - want) < 0.01 and 70 <= at <= 80, f'{path}: no signal: the needle peaks {math.degrees(peak - A.PARK):.1f} degrees above park (the -10 VU mark: {math.degrees(want):.1f}) at {at} ms')
+        back = next(i for i, x in enumerate(xs) if i > 10 and x == A.PARK) * 10 + 10
+        expect(back <= 1100 and min(xs) >= A.REST and min(drawn) >= A.REST and all(x == A.PARK for x in xs[back // 10:]), f'{path}: back at park at {back} ms (within 1100), never under the stop, still afterwards')
         q = m.needle(0)
-        expect(q['v'] == 0.0 and q['ad'] == A.REST and q['r'] == tuple(A.needle_rect(0, A.REST)), f'{path}: drawn at the rest, speed 0 (no denormal tail)')
-        expect(m.needle(1)['x'] == A.REST, f'{path}: both meters swing')
+        expect(q['v'] == 0.0 and q['ad'] == A.PARK and q['r'] == tuple(A.needle_rect(0, A.PARK)), f'{path}: drawn at park, speed 0 (no denormal tail)')
+        expect(m.needle(1)['x'] == A.PARK, f'{path}: both meters swing')
+        expect(0 <= held['mk'] - peak < 0.003 and held['mk_drawn'] and abs(held['mkd'] - held['mk']) < A.SWEEP / 900, f'{path}: the drag pointer stands at the kick\'s peak a second on ({math.degrees(held["mk"] - A.PARK):.2f} degrees above park), drawn')
+        for _ in range(100): m.tick(10)
+        q = m.needle(0)
+        expect(q['mk'] == q['x'] == A.PARK and not q['mk_drawn'], f'{path}: then it glides down and lands on the needle, no longer drawn')
     # the kick is in the ballistics, not an animation: the speed halves the rise to a signal
     a, b = opened(kick=True), opened()
     for q in (a, b): q.signal(0.2818); q.tick(30)
     expect(a.needle(0)['x'] > b.needle(0)['x'] + 0.05, 'with a signal the kick joins the level: it rises faster than from standing')
     for _ in range(200): a.tick(10); b.tick(10)
     expect(abs(a.needle(0)['x'] - b.needle(0)['x']) < 0.001 and abs(a.needle(0)['x'] - ang(0.2818)) < 0.005, 'and ends on the same level')
-    # the rest as the clamp: a needle falling past it stops on it
+    # the stop as the clamp: a fall overshoots park a little, never past the stop; one flung down stops on it
     m = opened(); m.signal(0.2818); settle(m, 100, 10); m.signal(None); m.vufile = bytearray(MAGIC)
     xs = []
-    for _ in range(100): m.tick(10); xs.append(m.needle(0)['x'])
-    expect(min(xs) >= A.REST and xs[-1] == A.REST, 'a fall to the rest never goes under it')
+    for _ in range(150): m.tick(10); xs.append(m.needle(0)['x'])
+    expect(A.REST < min(xs) < A.PARK and xs[-1] == A.PARK, f'a fall to park overshoots it by {math.degrees(A.PARK - min(xs)):.2f} degrees, never to the stop, and settles on park')
+    m = opened(); m.u.mem_write(PSYMS['vu'] + OFF_M + 8, struct.pack('<d', -20.0)); xs = []
+    for _ in range(150): m.tick(10); xs.append(m.needle(0)['x'])
+    expect(0 <= min(xs) - A.REST < 1e-3 and xs[-1] == A.PARK, f'a needle flung down stops on the stop (-48.5 degrees; {math.degrees(min(xs)):.3f} at the first look) and comes back to park')
 
 
 def lamp_tests(ctx):
@@ -836,7 +873,7 @@ def lamp_tests(ctx):
     expect(m.mock_ms - t_lit == 400 and not m.needle(0)['lit'], 'the hold ends after 400 ms (VU_HOLD_MS)')
     m.tick(60)
     mid = m.frame().getpixel((lamp0[0] + 16, lamp0[1] + 16))
-    base = asset_image('vu_base').getpixel((lamp0[0] + 16, lamp0[1] + 16))
+    base = asset_image('vu_base_blue').getpixel((lamp0[0] + 16, lamp0[1] + 16))
     lit_px = reference([vu_of(0.1, -20.0)] * 2, (True, False)).getpixel((lamp0[0] + 16, lamp0[1] + 16))
     expect(0 < m.needle(0)['lvl'] < 255 and mid != base and mid != lit_px, f'the hold is over: the lamp fades, not out and not lit (level {m.needle(0)["lvl"]}, centre {mid[:3]} between {base[:3]} and {lit_px[:3]})')
     m.tick(O['VU_GLOW_MS'])
@@ -904,7 +941,7 @@ def pixel_tests(ctx):
         # (the needle is drawn at the angle the model has reached, which is the target once settled)
         vu = [vu_of(v) if v > 0 else -200 for v in (left, right)]
         peak = tuple(p >= FS or p >= lamp_at(-14.0) for p in pk)   # (ref pinned at -14: lit from -6 dBFS, 0.501, or at full scale)
-        ref = reference(vu, peak)
+        ref = reference(vu, peak, drawn=m)
         top, big = compare(m.frame(), ref)
         results.append((top, big))
         expect(n[0]['lit'] == int(peak[0]) and top <= TOL_MAX and big <= TOL_MANY, f'rms {left} / {right}: the page against vu_art.compose: largest channel difference {top}, {big} channels over 2 (tolerance {TOL_MAX} / {TOL_MANY})')
@@ -922,11 +959,11 @@ def pixel_tests(ctx):
     a.signal(0.1995, 0.1995, 0.2, 0.2)
     for _ in range(120): a.tick(20)
     b.signal(0.1995, 0.1995, 0.2, 0.2)
-    for _ in range(60): b.tick(20)
+    for _ in range(120): b.tick(20)
     same = ImageChops.difference(a.frame().convert('RGB'), b.frame().convert('RGB')).getbbox()
     expect(same is None and a.needle(0)['drawn'] and not a.needle(0)['lit'], f'after a long walk (needles, lamps on and off) the frame is exactly the frame drawn from scratch ({same})')
-    # confinement: a tick changes pixels only inside what it invalidates, and the rectangles are the old and new needle's (vu_art.move_rect)
-    m = opened(); m.signal(0.05, 0.05); settle(m, 150, 10)
+    # confinement: a tick changes pixels only inside what it invalidates, and the rectangles are the old and new needle's (vu_art.move_rect; the drag pointer off here)
+    m = opened(); m.signal(0.05, 0.05); settle(m, 150, 10); m.call(PSYMS['vp_toggle'], a0=K_HOLD, count=400000000)
     ok, rects_ok, n_rect = True, True, 0
     for level in (0.12, 0.2, 0.08, 0.25):
         m.signal(level, level * 0.7)
@@ -953,9 +990,9 @@ def pixel_tests(ctx):
     n = m.needle(0)
     expect(n['r'] == tuple(A.needle_rect(0, n['ad'])), f'the rectangle the page keeps for a needle is vu_art.needle_rect ({n["r"]})')
     m3 = opened()
-    expect(m3.needle(0)['r'] == tuple(A.needle_rect(0, A.REST)) and m3.needle(1)['r'] == tuple(A.needle_rect(1, A.REST)), 'the first look: the needles at the rest, their rectangles vu_art.needle_rect')
-    # a change below what shows is not drawn
-    m = opened(); m.signal(0.1995); settle(m, 150, 10)
+    expect(m3.needle(0)['r'] == tuple(A.needle_rect(0, A.PARK)) and m3.needle(1)['r'] == tuple(A.needle_rect(1, A.PARK)), 'the first look: the needles parked, their rectangles vu_art.needle_rect')
+    # a change below what shows is not drawn (the drag pointer landed first)
+    m = opened(); m.signal(0.1995); settle(m, 300, 10)
     m.signal(0.1995 + 0.00004); m.tick(10); m.tick(10)
     expect(m.rects == [] and 0 < abs(m.needle(0)['x'] - m.needle(0)['ad']) < 0.0008, 'an angle that changes by less than 0.05 degrees is not redrawn while it moves')
     n = 0
@@ -964,7 +1001,7 @@ def pixel_tests(ctx):
     m.signal(0.1995 + 0.01); m.tick(50)
     expect(len(m.rects) >= 1, 'a visible one is')
     # steady state: nothing is drawn or invalidated
-    m = opened(); m.signal(0.1995, 0.1995, 0.2, 0.2); settle(m, 150, 10); m.tick(50); m.tick(50)
+    m = opened(); m.signal(0.1995, 0.1995, 0.2, 0.2); settle(m, 300, 10); m.tick(50); m.tick(50)
     expect(m.rects == [], 'a steady signal: nothing invalidated')
 
 
@@ -990,11 +1027,11 @@ def motion_tests(ctx):
     # the tick the page asks for: 33 ms while a needle or lamp moves or the player plays, VN_IDLE_MS at rest
     m = opened(status=3, kick=True); mods = []
     expect(('timer_add', PSYMS['vp_tick'], O['VU_TICK_MS']) in m.calls_all and O['VU_TICK_MS'] == 33, 'a kicked needle asks for the 33 ms tick')
-    for _ in range(80): m.tick(10); mods += [c for c in m.calls if c[0] == 'timer_modify']
-    expect(mods == [('timer_modify', 0x777, O['VN_IDLE_MS'])] and O['VN_IDLE_MS'] == 500, f'at rest again it slows to VN_IDLE_MS ({mods})')
+    for _ in range(200): m.tick(10); mods += [c for c in m.calls if c[0] == 'timer_modify']
+    expect(mods == [('timer_modify', 0x777, O['VN_IDLE_MS'])] and O['VN_IDLE_MS'] == 500, f'at rest again (the drag pointer landed too) it slows to VN_IDLE_MS ({mods})')
     m = opened(); m.signal(0.1); m.tick(33); m.tick(33)
     m.signal(None); m.vufile = bytearray(MAGIC); m.status = 3; mods = []
-    for _ in range(40): m.tick(33); mods += [c[2] for c in m.calls if c[0] == 'timer_modify']
+    for _ in range(80): m.tick(33); mods += [c[2] for c in m.calls if c[0] == 'timer_modify']
     expect(mods == [O['VN_IDLE_MS']], f'a needle that returns to the rest and a lamp that is out: one change, to the idle interval ({mods})')
     # the full sweep: rest to +3 VU in one 100 ms tick, the biggest rectangle
     m = opened(); m.count(); m.signal(0.2818); m.tick(100); sweep = m.icount
@@ -1005,7 +1042,13 @@ def motion_tests(ctx):
     expect(m.icount < 2000000, f'the first full draw (hoods, lamps and both needles composed): {m.icount} instructions')
 
 
-def face(q): q.call(PSYMS['vp_toggle'], a0=K_SKIN, count=400000000)   # the other face (no touch changes it: a single tap does nothing)
+def face(q): q.call(PSYMS['vp_toggle'], a0=K_FACE, count=400000000)   # the next face, as the face key does
+
+
+def ink(q, name='vu_title'): return q.props.get((q.widgets[name], 'style:normal:text_color'))
+
+
+def hexrgb(rgb): return '#%02X%02X%02X' % rgb
 
 
 def touch_tests(ctx):
@@ -1017,7 +1060,7 @@ def touch_tests(ctx):
     m.cmds = []; calls = m.gesture((16, 12), (160, 300))
     expect('navigator_back' not in names(calls) and not m.cmds, 'began on the chevron, lifted elsewhere: nothing')
     m.ptr('down', 246, 449, 3000)
-    ref = asset_image('vu_keys')
+    ref = asset_image('vu_keys_blue')
     held = m.frame().crop((223, 420, 269, 478)).convert('RGB')
     cell = ref.crop((A.KEY_CELLS[('play', 2)], 0, A.KEY_CELLS[('play', 2)] + 46, 58)).convert('RGB')
     expect(held.tobytes() == cell.tobytes() and m.rects == [(223, 420, 46, 58)], f'the play key held: drawn pressed from vu_keys, only its cell invalidated ({m.rects})')
@@ -1050,13 +1093,16 @@ def touch_tests(ctx):
     m2.call(PSYMS['vp_on_touch'], a0=0, a1=e, count=100000)
     expect(not m2.cmds and 'navigator_back' not in m2.names(), 'no page: a touch handler left behind does nothing')
     q = opened(status=3)
-    q.cmds = []; face(q)
-    expect(not q.cmds and len(q.bitmaps) == 5 and q.frame().getpixel((100, 80)) == asset_image('vu_base_blue').getpixel((100, 80)),
-           'the face change loads the blue face without changing playback or leaking the old face')
-    expect(q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE', 'blue face uses light text on the black metal')
+    expect(q.face() == (0, 0) and ink(q) == '#EEEEEE' and q.frame().getpixel((100, 80)) == asset_image('vu_base_blue').getpixel((100, 80)), 'the page opens on Blue, light text on the black metal')
+    for i, f in enumerate(A.FACES[1:] + A.FACES[:1]):
+        art = A.FACE_ART[f]; q.cmds = []; face(q)
+        expect(not q.cmds and len(q.bitmaps) == 5 and q.face() == ((i + 1) % 4, 0) and q.frame().getpixel((100, 80)) == asset_image(art['base']).getpixel((100, 80))
+               and (ink(q), ink(q, 'vu_artist'), ink(q, 'vu_times'), ink(q, 'vu_status')) == tuple(hexrgb(art['text'][k]) for k in (0, 1, 2, 2)),
+               f'face key press {i + 1}: {f}, its base and its label colours, playback untouched, the old face freed')
+    top, big = compare(q.frame(), reference([None, None], playing=False), A.TOP_BOX)
+    expect(top <= TOL_MAX and big <= TOL_MANY, f'the top keys are vu_art.draw_top_keys\' ({top}, {big})')
     q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
-    expect(len(q.bitmaps) == 6 and not q.cmds and 'bitmap_destroy' not in q.names()
-           and q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
+    expect(len(q.bitmaps) == 6 and not q.cmds and 'bitmap_destroy' not in q.names() and ink(q) == '#EEEEEE',
            'a double tap rotates without changing playback or the face')
     ev = q.paint_event(); q.blits = []; q.count()
     q.call(PSYMS['vp_on_paint'], a0=0, a1=ev, count=100000000)
@@ -1086,16 +1132,16 @@ def touch_tests(ctx):
     expect(q.frame().tobytes() == incremental, 'needle changes accumulated between paints match a complete redraw')
     q.status = 3; q.tick(100)
     q.cmds = []; face(q)
-    expect(not q.cmds and len(q.bitmaps) == 6, 'a face change in landscape keeps the landscape and never touches playback')
-    expect(q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#1A1A1C', 'the original face restores its dark text')
+    expect(not q.cmds and len(q.bitmaps) == 6 and q.face() == (1, 0), 'a face change in landscape keeps the landscape and never touches playback')
+    expect(ink(q) == '#1A1A1C', 'Cream brings its dark text')
     q.gesture((200, 200), (200, 200)); q.mock_ms += 150; q.gesture((200, 200), (200, 200))
     expect(not q.cmds and len(q.bitmaps) == 5, 'returning to portrait frees the landscape bitmap without changing playback')
     q.calls = []; fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
     expect(len(q.bitmaps) == 0 and q.vufile is None, 'closing after face and rotation changes frees every bitmap and removes the mark')
-    q = opened(status=3); q.images['vu_base_blue'] = (10, 10, bytes(400)); q.cmds = []; face(q)
-    expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'a bad blue asset leaves the original page usable')
-    q = opened(status=3); q.images['vu_keys_blue'] = (10, 10, bytes(400)); q.cmds = []; face(q)
-    expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'bad blue controls leave the original face usable without leaking its replacement')
+    for n in ('vu_base', 'vu_keys', 'vu_hood'):
+        q = opened(status=3); q.images[n] = (10, 10, bytes(400)); q.cmds = []; before = q.frame().tobytes(); face(q)
+        expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None and q.face() == (0, 0) and ink(q) == '#EEEEEE' and q.frame().tobytes() == before,
+               f'a bad {n} (the next face\'s): the face shown stays, unchanged, its replacements freed')
     q.bitmap_ok = False; q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
     expect(len(q.bitmaps) == 5 and not q.cmds and q.vufile is not None, 'an allocation failure leaves portrait mode usable')
     q = opened(status=3); q.gesture((150, 120), (150, 120)); q.calls = []
@@ -1172,40 +1218,173 @@ def view_memory_tests(ctx):
     q.gesture((150, 120), (169, 120))
     expect(path not in q.fs and not q.cmds, 'a single tap, even one that moves a little, saves nothing')
     face(q)
-    expect(q.fs.get(path) == b'1' and not q.cmds, 'a face change saves the blue face in tmpfs')
+    expect(q.fs.get(path) == b'1' and not q.cmds, 'a face change saves the face (Cream, 1) in tmpfs')
+    q.call(PSYMS['vp_toggle'], a0=K_HOLD, count=400000000)
+    expect(q.fs.get(path) == b'9' and q.face() == (1, 1), 'the peak-hold key saves the drag pointer off (8)')
     q.mock_ms += 1000; q.gesture((150, 120), (150, 120)); q.mock_ms += 450; q.gesture((215, 120), (215, 120))
-    expect(q.fs.get(path) == b'3' and len(q.bitmaps) == 6 and not q.cmds,
-           'a slower double tap with finger movement saves blue landscape without changing playback')
+    expect(q.fs.get(path) == b'=' and len(q.bitmaps) == 6 and not q.cmds,
+           'a slower double tap with finger movement saves landscape (4) too, without changing playback')
     fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
     q.windows = {}; q.bound = {}
-    expect(q.open() == 0 and len(q.bitmaps) == 6 and q.props.get((q.widgets['vu_title'], 'visible')) == 0
-           and q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
-           'closing and reopening the page restores blue landscape')
-    restarted = machine(status=3); restarted.fs[path] = b'3'; restarted.call(PSYMS['vupage_boot'], count=100000)
-    expect(restarted.fs.get(path) == b'3' and restarted.open() == 0 and len(restarted.bitmaps) == 6
+    expect(q.open() == 0 and len(q.bitmaps) == 6 and q.props.get((q.widgets['vu_title'], 'visible')) == 0 and ink(q) == '#1A1A1C' and q.face() == (1, 1),
+           'closing and reopening the page restores Cream, landscape, the drag pointer off')
+    restarted = machine(status=3); restarted.fs[path] = b'='; restarted.call(PSYMS['vupage_boot'], count=100000)
+    expect(restarted.fs.get(path) == b'=' and restarted.open() == 0 and len(restarted.bitmaps) == 6
            and restarted.props.get((restarted.widgets['vu_title'], 'visible')) == 0,
            'an interface restart retains the tmpfs view state')
-    for value in range(4):
-        n = machine(status=3); n.fs[path] = str(value).encode()
-        expect(n.open() == 0 and len(n.bitmaps) == 5 + (value >> 1)
-               and (n.props.get((n.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE') == bool(value & 1),
-               f'view state {value} restores the selected orientation and face')
+    for value in range(16):
+        n = machine(status=3); n.fs[path] = bytes([48 + value])
+        expect(n.open() == 0 and len(n.bitmaps) == 5 + (value >> 2 & 1) and n.face() == (value & 3, value >> 3) and ink(n) == hexrgb(A.FACE_ART[A.FACES[value & 3]]['text'][0]),
+               f'view state {value} restores the face, the orientation and the drag pointer')
     fresh = machine(status=3)
-    expect(fresh.open() == 0 and len(fresh.bitmaps) == 5 and path not in fresh.fs,
-           'a reboot with an empty tmpfs starts in the original portrait view')
-    invalid = machine(status=3); invalid.fs[path] = b'9'
-    expect(invalid.open() == 0 and len(invalid.bitmaps) == 5, 'an invalid view record safely uses the default')
+    expect(fresh.open() == 0 and len(fresh.bitmaps) == 5 and path not in fresh.fs and fresh.face() == (0, 0),
+           'a reboot with an empty tmpfs starts in the default view: Blue, portrait, the drag pointer on')
+    for bad in (b'@', b'/', b'x'):
+        invalid = machine(status=3); invalid.fs[path] = bad
+        expect(invalid.open() == 0 and len(invalid.bitmaps) == 5 and invalid.face() == (0, 0), f'an invalid view record {bad!r} safely uses the default')
     q = opened(status=3); q.gesture((150, 120), (180, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
     expect(len(q.bitmaps) == 5 and path not in q.fs, 'a swipe is not mistaken for a tap: the tap after it is a first tap')
     q = opened(status=3); q.fs[path] = b'0'; q.fail.add(('rename', path))
     face(q)
     expect(q.fs.get(path) == b'0' and path + '.tmp' not in q.fs, 'a failed state-file rename preserves the previous record')
     fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0); q.windows = {}; q.bound = {}
-    expect(q.open() == 0 and q.props.get((q.widgets['vu_title'], 'style:normal:text_color')) == '#EEEEEE',
-           'even if the tmpfs write fails, the current interface process remembers the choice')
+    expect(q.open() == 0 and ink(q) == '#1A1A1C' and q.face() == (1, 0),
+           'even if the tmpfs write fails, the current interface process remembers the choice (Cream)')
     fstab = open(os.path.join(WORK, 'rootfs/etc/fstab')).read()
     expect(any(len(p := line.split()) >= 3 and p[:3] == ['tmpfs', '/tmp', 'tmpfs'] for line in fstab.splitlines()),
            'the stock /tmp mount is tmpfs, so view choices do not survive a full reboot')
+
+
+def top_tests(ctx):
+    """The two top keys (vp_hit, vp_top_keys): where they are touched in portrait and landscape, what they change, how they are drawn; the Volume panel's status bar tap
+    stays shut while the page is in front (vupage_front)."""
+    expect = ctx.expect
+    q = opened(status=3); q.cmds = []
+    hits = [q.call(PSYMS['vp_hit'], a0=x, a1=y, count=100000) for x, y in ((259, 0), (284, 26), (285, 0), (310, 26), (258, 10), (311, 10), (272, 27), (16, 12))]
+    expect(hits == [K_HOLD, K_HOLD, K_FACE, K_FACE, K_BODY, K_BODY, K_BODY, K_CLOSE], f'portrait: peak hold over x 259 .. 284, face over 285 .. 310, above y 27; the chevron is still the chevron ({hits})')
+    q.gesture((298, 13), (299, 14))
+    expect(q.face() == (1, 0) and not q.cmds and q.rects and q.rects[-1] == (0, 0, 320, 480), f'a tap on the face key: the next face, the whole page invalidated ({q.rects})')
+    q.gesture((272, 13), (272, 13))
+    expect(q.face() == (1, 1) and not q.cmds and q.rects == [(261, 2, 48, 22)], f'a tap on the peak-hold key: the drag pointer off, only the top keys invalidated ({q.rects})')
+    top, big = compare(q.frame(), reference([None, None], playing=False, face='cream', hold=False), A.TOP_BOX)
+    expect(top <= TOL_MAX and big <= TOL_MANY, f'drawn as vu_art.draw_top_keys draws them, the peak-hold key faint ({top}, {big})')
+    q.gesture((272, 13), (160, 240))
+    expect(q.face() == (1, 1), 'a tap that leaves the key changes nothing')
+    q.gesture((272, 13), (272, 13))
+    top, big = compare(q.frame(), reference([None, None], playing=False, face='cream'), A.TOP_BOX)
+    expect(q.face() == (1, 0) and top <= TOL_MAX and big <= TOL_MANY, f'on again: the key at full ink ({top}, {big})')
+    # landscape: the same keys VP_LAND_TOP_DX further right, over the landscape's own plate
+    q = opened(status=3); q.gesture((150, 120), (150, 120)); q.mock_ms += 150; q.gesture((150, 120), (150, 120))
+    q.call(PSYMS['vp_on_paint'], a0=0, a1=q.paint_event(), count=100000000)
+    hits = [q.call(PSYMS['vp_hit'], a0=319 - y, a1=x, count=100000) for x, y in ((419, 0), (444, 26), (445, 0), (470, 26), (418, 10), (432, 27))]
+    expect(hits == [K_HOLD, K_HOLD, K_FACE, K_FACE, K_BODY, K_BODY], f'landscape: peak hold over x 419 .. 444, face over 445 .. 470, above y 27 ({hits})')
+    out, base = q.frame(), asset_image('vu_base_blue').convert('RGB')
+    key = A.FACE_ART['blue']['text'][1]; bad = 0
+    for y in range(A.TOP_BOX[1], A.TOP_BOX[3]):
+        for x in range(A.TOP_BOX[0], A.TOP_BOX[2]):
+            X = x + 160; bg = base.getpixel((X * 320 // 480, 350 + y % 70))
+            a = max(A.top_cov(x, y, 'mark'), A.top_cov(x, y, 'face'))
+            want = tuple(int(c + (k - c) * a + 0.5) for c, k in zip(bg, key)) if a > 0 else bg
+            bad += max(abs(g - w) for g, w in zip(out.getpixel((319 - y, X))[:3], want)) > 1
+    expect(bad == 0, f'drawn over the landscape plate with no seam: every pixel of the box is the plate with the keys\' ink over it ({bad} differ)')
+    # the landscape plate is the portrait band of rows 350 .. 419 mirrored down (no step every 70 rows), and the keys and the chevron sit on it with no box of the
+    # portrait's plate round them (vp_land_lift); Field Olive's wrinkles mix at the edges, where the texture hides it
+    def plate(base, X, y): r = y % 140; return base.getpixel((X * 320 // 480, 350 + (r if r < 70 else 139 - r)))
+    for f, edge_max in zip(A.FACES, (0, 6, 30, 0)):
+        ql = opened(status=3)
+        for _ in range(A.FACES.index(f)): face(ql)
+        ql.gesture((150, 120), (150, 120)); ql.mock_ms += 150; ql.gesture((150, 120), (150, 120))
+        ql.call(PSYMS['vp_on_paint'], a0=0, a1=ql.paint_event(), count=100000000)
+        lo, lb = ql.frame(), asset_image(A.FACE_ART[f]['base']).convert('RGB')
+        diff = lambda X, y: max(abs(a - b) for a, b in zip(lo.getpixel((319 - y, X))[:3], plate(lb, X, y)))
+        edges = [(X, y) for X in range(167, 313) for y in (254, 309)] + [(X, y) for y in range(254, 310) for X in (167, 312)] + [(X, 23) for X in range(32)] + [(31, y) for y in range(24)]
+        rest = [(X, y) for X in range(0, 480, 3) for y in range(0, 320, 3) if not (10 <= X < 470 and 42 <= y < 160) and not (167 <= X < 313 and 254 <= y < 310)
+                and not (X < 32 and y < 24) and not (419 <= X < 471 and y < 27)]
+        expect(max(diff(*p) for p in edges) <= edge_max and max(diff(*p) for p in rest) == 0,
+               f'{f} landscape: the mirrored plate everywhere, the keys and chevron with no box round them ({max(diff(*p) for p in edges)})')
+    q.gesture((306, 458), (306, 458))
+    expect(q.face() == (1, 0) and len(q.bitmaps) == 6, 'a tap on the landscape face key: the next face, still landscape')
+    q.gesture((306, 432), (306, 432))
+    expect(q.face() == (1, 1), 'and on its peak-hold key: the drag pointer off')
+    # the status bar tap: nothing while the page is in front
+    q = opened(status=3); front = lambda: q.call(PSYMS['vupage_front'], count=100000)
+    a = front(); fn, cx = q.bound[(WIN, EVT_BG)]; q.call(fn, a0=cx, a1=0); b = front()
+    fn, cx = q.bound[(WIN, EVT_FG)]; q.call(fn, a0=cx, a1=0); c = front()
+    fn, cx = q.bound[(WIN, EVT_DESTROY)]; q.call(fn, a0=cx, a1=0)
+    expect((a, b, c, front()) == (1, 0, 1, 0), f'vupage_front: 1 while the page is open and in front, 0 covered or closed ({a, b, c})')
+
+
+def mark_tests(ctx):
+    """The drag pointer (vp_step, vp_meter_draw): pushed up by the needle, held VU_MARK_HOLD_MS after the last push, then gliding down to it with VU_MARK_TAU_MS; drawn as
+    vu_art.compose draws it, its rectangles invalidated with the needle's; hidden by the peak-hold key."""
+    expect = ctx.expect
+    HOLD, TAU = O['VU_MARK_HOLD_MS'], O['VU_MARK_TAU_MS']
+    expect((HOLD, TAU) == (1000, 160), 'VU_MARK_HOLD_MS 1000, VU_MARK_TAU_MS 160')
+    m = opened(); m.signal(0.2818, 0.05); settle(m, 300, 10)
+    n = m.needle(0)
+    expect(n['mk'] == n['x'] and not n['mk_drawn'] and m.needle(1)['mk'] == m.needle(1)['x'], 'a steady level: the drag pointer lies on the needle (it rode up with it), not drawn')
+    hi = n['x']; m.signal(0.02, 0.05); xs, mks = [], []
+    for _ in range(100): m.tick(10); xs.append(m.needle(0)['x']); mks.append(m.needle(0)['mk'])
+    n = m.needle(0)
+    expect(all(k == hi for k in mks) and xs[-1] < hi - 0.5 and n['mk_drawn'] and abs(n['mkd'] - hi) < 1e-12, f'a drop: it holds where the needle was for {HOLD} ms after the last push, drawn there')
+    got = m.frame(); ref = reference([vu_of(0.02), vu_of(0.05)], drawn=m)
+    top, big = compare(got, ref)
+    expect(marks(m)[1] is None and top <= TOL_MAX and big <= TOL_MANY, f'the frame with it is vu_art.compose\'s (only the left one shows; {top}, {big})')
+    gaps, ok = [], True
+    for _ in range(30):
+        before = m.frame(); old = m.needle(0); m.tick(10); new = m.needle(0)
+        gaps.append(new['mk'] - new['x'])
+        dimg = ImageChops.difference(before.convert('RGB'), m.frame().convert('RGB'))
+        for r in m.rects: ImageDraw.Draw(dimg).rectangle((r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1), fill=(0, 0, 0))
+        ok = ok and dimg.getbbox() is None
+        if old['mk_drawn'] and new['mkd'] != old['mkd']:
+            u = A.move_rect(0, old['mkd'], new['mkd']) if new['mk_drawn'] else A.needle_rect(0, old['mkd'])
+            ok = ok and any(r[0] <= u[0] and r[1] <= u[1] and r[0] + r[2] >= u[2] and r[1] + r[3] >= u[3] for r in m.rects)
+    ratio = (1 - 1 / TAU) ** 10
+    glide = [b / a for a, b in zip(gaps, gaps[1:]) if a > 0 and b > 0]
+    expect(glide and all(abs(g - ratio) < 1e-3 for g in glide), f'then it glides down: the gap shrinks by {ratio:.4f} every 10 ms (tau {TAU} ms; {glide[:3]})')
+    settle(m, 100, 10)
+    expect(m.needle(0)['mk'] == m.needle(0)['x'] and not m.needle(0)['mk_drawn'], 'and lands on the needle, no longer drawn')
+    expect(ok, 'each tick changes pixels only inside what it invalidates, and the pointer\'s old and new rectangles are in it')
+    # pushed higher before the hold ends: it rides up and holds from that push
+    m.signal(0.2818, 0.05); settle(m, 300, 10); m.signal(0.02, 0.05); settle(m, 60, 10)
+    m.signal(0.4, 0.05); settle(m, 30, 10)
+    m.signal(0.02, 0.05); settle(m, 10, 10); peak = m.needle(0)['mk']; settle(m, 80, 10)
+    expect(peak > hi and m.needle(0)['mk'] == peak and m.needle(0)['mk_drawn'], f'a higher push 600 ms into the hold: it rides up ({math.degrees(peak - hi):.2f} degrees) and holds a full second from there')
+    # off: hidden at once, the needle alone; on again: where it is now
+    m.call(PSYMS['vp_toggle'], a0=K_HOLD, count=400000000)
+    top, big = compare(m.frame(), reference([vu_of(0.02), vu_of(0.05)], hold=False, drawn=m))
+    expect(not m.needle(0)['mk_drawn'] and top <= TOL_MAX and big <= TOL_MANY, f'the peak-hold key off: the pointer is gone from the frame at once ({top}, {big})')
+    m.call(PSYMS['vp_toggle'], a0=K_HOLD, count=400000000)
+    top, big = compare(m.frame(), reference([vu_of(0.02), vu_of(0.05)], drawn=m))
+    expect(m.needle(0)['mk_drawn'] and top <= TOL_MAX and big <= TOL_MANY, f'on again: drawn where it stands ({top}, {big})')
+    # every face draws it in its own colour
+    for f in A.FACES[1:]:
+        face(m)
+        top, big = compare(m.frame(), reference([vu_of(0.02), vu_of(0.05)], face=f, drawn=m))
+        expect(m.needle(0)['mk_drawn'] and top <= TOL_MAX and big <= TOL_MANY, f'{f}: the needle, the pointer and the top keys in its colours ({top}, {big})')
+
+
+def peak_lamp_tests(ctx):
+    """The VU Light's Peak Lamp (TL_VU_PEAK_LAMP): the page hands the PEAK lamp (the brighter meter's, held and fading) to the light at every look, lit or dark, and looks every
+    VP_LED_FAST_MS in the dark so a hold of VU_HOLD_MS is seen."""
+    expect = ctx.expect
+    def run(dark):
+        m = machine(pin=-20.0); m.fs[TLDEFS['TL_VU_STYLE_FILE']] = b'19\n'
+        assert m.open() == 0
+        m.timers = []; m.first(); m.unkick()
+        if dark: m.screen(False)
+        m.watch[PSYMS['tl_vu_peak']] = 'tl_vu_peak'
+        m.signal(0.1, 0.1, 0.95, 0.2); m.tick(50)
+        lit = [c[1] for c in m.calls if c[0] == 'tl_vu_peak']
+        m.signal(0.1, 0.1, 0.2, 0.2); fade = []
+        for _ in range(14): m.tick(50); fade += [c[1] for c in m.calls if c[0] == 'tl_vu_peak']
+        return m, lit, fade
+    for dark in (False, True):
+        m, lit, fade = run(dark)
+        expect(lit == [255] and fade[:7] == [255] * 7 and fade[-1] == 0 and fade == sorted(fade, reverse=True) and any(0 < v < 255 for v in fade),
+               f'{"dark" if dark else "lit"}: the light gets the lamp at every look: 255 held {O["VU_HOLD_MS"]} ms, then its fade to 0 ({fade})')
+    expect(m.word(PSYMS['vu'] + 48) == 50 and O['VU_LED_DARK_MS'] == 250, 'in the dark Peak Lamp is looked at every 50 ms, not every VU_LED_DARK_MS')
 
 
 def text_tests(ctx):
@@ -1847,7 +2026,7 @@ def preview_tests(ctx):
 
 
 SECTIONS = [layout_tests, wanted_tests, float_tests, exact_tests, native_tests, none_tests, timing_tests, merge_tests, art_tests,
-            page_tests, level_tests, step_tests, kick_tests, lamp_tests, pixel_tests, motion_tests, touch_tests, view_memory_tests, text_tests, life_tests, auto_tests, beat_tests, dr_tests,
+            page_tests, level_tests, step_tests, kick_tests, lamp_tests, pixel_tests, motion_tests, touch_tests, view_memory_tests, top_tests, mark_tests, peak_lamp_tests, text_tests, life_tests, auto_tests, beat_tests, dr_tests,
             preview_tests]
 
 

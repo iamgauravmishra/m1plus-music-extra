@@ -26,11 +26,18 @@ pull-down's.
 
 ## LED Light and Follow Screen
 
-**LED Light** is stock's lamp mode `[SYSSET] ATMOSPHERELEDMODE`: 0 off, 1 green, 2 blue. Stock
-labels mode 1 orange, but the lamp is green, so the picker says Green. A value row and the picker
-`m1plus_ledlight` (Off, Green, Blue; Dynamic below) call what stock's handlers call: store the mode,
-`write_int_config`, `reset_atmosphereled_rgb`. Blue from off is one step here (stock: the switch,
-then the colour).
+**LED Light** offers Off, Red, Green, Blue, Follow Accent and Dynamic (the picker `m1plus_ledlight`).
+Off, Green and Blue are stock's lamp mode `[SYSSET] ATMOSPHERELEDMODE`: 0 off, 1 green, 2 blue. Stock
+labels mode 1 orange, but the lamp is green, so the picker says Green. Those rows call what stock's
+handlers call: store the mode, `write_int_config`, `reset_atmosphereled_rgb`. Blue from off is one
+step here (stock: the switch, then the colour). Red and Follow Accent are ours (`led-custom`: `1` Red,
+`2` Follow Accent), drawn by the Sample Rate timer (below) with stock's mode at 0.
+
+**Follow Accent** shows the saved accent ([accent](accent.md)). The accent's bytes are sRGB (gamma
+encoded) and the lamp's levels are linear light, so each channel is made linear first (`tl_linear`, a
+cubic fit of the sRGB curve, within 0.3 %), then scaled so the brightest channel is full: Orange shows
+as (17, 6, 0) of 18 levels, not the washed-out yellow (17, 11, 1) of the plain bytes. The lamp's own
+primaries are not calibrated.
 
 **Follow Screen** is stock's switch `[SYSSET] LEDFOLLOWSCREEN`, in a card of its own under the
 choices with the note "The light is off while the screen is off". It stays usable while the lamp is
@@ -59,18 +66,18 @@ our short key `Screen Rotation` (stock's Spanish text does not fit the switch ro
 
 ## Sample Rate
 
-A fourth LED Light choice, shown as **Dynamic** (two of its themes do not show the rate). The lamp
+The last LED Light choice, shown as **Dynamic** (its Ambient themes do not show the rate). The lamp
 shows the playing track's sample rate as a colour. It began as a pull request by Gaurav Mishra (PR #5).
 - Choosing it saves the setting and sets stock's lamp mode to 0, so stock lights nothing of its
   own. It opens no page. Choosing Off, Green or Blue saves `0`, lets the lamp go and then does what
   the stock choice does.
 - While Dynamic is chosen, a **Theme** row (value row) appears in its own card below Follow Screen.
-  It opens the picker `m1plus_rgbtheme`: six check rows in two cards, Ambient (Candle, Wave) above
-  Sample Rate. A two-line note above the first card describes the chosen theme's palette: "Red to
-  blue to green as the sample rate rises" (Reference, Gentle Breathe, Lighthouse), "Rose to
-  lavender to lime as the sample rate rises" (Heartbeat), "Warm amber, the same for every file"
-  (Candle), "All colors in turn, the same for every file" (Wave).
-- The setting file is `led-dynamic` ([settings](settings.md)): `0` or missing is off, `1` .. `6` is
+  It opens the picker `m1plus_rgbtheme`: check rows in two cards, Ambient above Sample Rate, each
+  with its one-line note (`pod_pages.RGB_NOTES`, the table below).
+- Tube Glow and Polyrhythm are no longer offered (near twins): a saved one reads as Candle or
+  Sawtooth (`tl_theme_twin`, `pod_pages.RGB_RETIRED`) and the picker refuses them; the saved numbers
+  stay.
+- The setting file is `led-dynamic` ([settings](settings.md)): `0` or missing is off, `1` .. `15` is
   on with that theme.
 - **Opt-in:** with the setting off the feature costs one compare of a cached int on the hook's
   path: no file, no timer, no lamp write.
@@ -99,14 +106,21 @@ is not full, dark otherwise. While a track plays the theme wins over stock's red
 
 **Themes** (default Reference):
 
-| Theme | Colour | Movement |
+| Card | Theme | Note |
 |---|---|---|
-| Reference | the rate's colour, palette 0 | none |
-| Gentle Breathe | the rate's colour, palette 1 | 4 s: eased brightness rise and fall between 15 % and full |
-| Heartbeat | the rate's colour, palette 2 | 1.6 s: a beat, a softer one (65 %), 0.9 s dark |
-| Lighthouse | the rate's colour, palette 0 | 6 s: a 2 s rise to 65 %, a 0.2 s flash to full, a 2.8 s fall, 1 s dark |
-| Candle | warm amber, the same for every file | brightness (55 .. 100 %) and warmth drift towards random targets |
-| Wave | six colours around a wheel, the same for every file | 12 s a turn, full brightness |
+| Sample Rate | Reference | Red to blue to green as the sample rate rises |
+| | Gentle Breathe | Rate colours with a gentle brightness pulse |
+| | Heartbeat | Rate colours with a warm double pulse |
+| | Lighthouse | Rate colours with a slow beacon sweep |
+| Ambient | Candle | Warm candlelight, the same for every file |
+| | Ocean Wave | A smooth full-spectrum colour cycle |
+| | Forest | Slow green canopy with warm dappled light |
+| | Nebula | Ultra-slow purple, blue and pink drift |
+| | Focus | Cool daylight slowly shifts to warm amber |
+| | Ember Fade | White-hot to ember red, then violet |
+| | Sawtooth | Violet ramp and sudden blackout |
+| | Glitch | Neon glow with brief white flashes |
+| | Pendulum | Red to white in shortening bounces |
 
 A palette has ten colours, one per rate band (44.1, 48, 88.2, 96, 176.4, 192, 352.8, 384 kHz, up to
 1411.199 kHz, above). Palette 0 runs from red-pink at 44.1 kHz through blue at 96 kHz to green at

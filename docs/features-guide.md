@@ -124,7 +124,14 @@ on peaks, and the reference level adjusts to the music.
 
 - Use the keys to pause, resume or skip, and the top-left chevron to close. Double-tap the meters to
   turn the view sideways; a single tap does nothing.
-- The needles rest while paused and do not move for DSD.
+- The two small keys at the top right change the look. The right one cycles four faces: **Blue**
+  (the default), **Cream** (bead-blasted silver like the M1 Plus body), **Field Olive** and **Black
+  Glass**. The left one turns the **peak-hold pointer** on or off: a thin red pointer that the needle
+  pushes up, holds for a second, then glides back down. The page remembers both, and the
+  orientation, until the player restarts.
+- A tap on the top strip does not open Volume on this page or on Vinyl, so the top keys are safe to
+  use.
+- The needles rest at the start of the scale while paused and do not move for DSD.
 - The top line shows the track's dynamic range, such as **DR 9**, when the file's tags carry it
   (foobar2000's DR Meter writes it as DYNAMIC RANGE or ALBUM DYNAMIC RANGE). Streamed tracks show none.
 

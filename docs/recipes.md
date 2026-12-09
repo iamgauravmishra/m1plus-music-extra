@@ -20,12 +20,8 @@ Symbols, not line numbers: `grep -n` for them.
 | Payload entry points called across files, hook functions; stock offsets and shared C constants | `patch/entries.h`; `patch/offsets.inc` |
 | Settings Files list (every persisted file) | `patch/setfiles.c` |
 | Emulator harness and its stubbed stock calls | `test/pod/harness.py` |
-| Settings layout tests, the full page list | `test/pod/settings.py` |
-| Settings previews (`STATE` dict) | `tools/preview/preview_settings.py` |
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
-| Stock-to-stock address map between two firmware builds | `tools/stockmap.py` |
 | Multi-select on a list page (`m1_sel_*`); drag to reorder in an Edit mode (`m1_lift_*`) | `patch/selmode.c`, `patch/lift.c`; [select mode](modules/selmode.md) |
-| Module doc index | [architecture](architecture.md) |
 
 `uv run python -I tools/check.py --list` lists every test section; run the ones named below.
 
@@ -43,8 +39,10 @@ Precedent: Now Playing > Keep Screen On (`git show 27bbf6d`).
    feature's `.c` file with `home_write_atomic` or `home_set_digit` (temp file, then rename).
 4. `patch/setfiles.c`: add `{<X>_FILE, K_CHAR}` and bump the count in the comment.
 5. `tools/pod_i18n.py`: `_t(...)` for the label and any note; `tools/mod_icons.py`: the row icon.
-6. Tests: the feature's module test, `settings/layout_tests`, `i18n`.
-7. Docs: [settings](modules/settings.md) "Persisted choices", the module doc, `docs/settings-guide.md`.
+6. A visual preference joins Settings Backup: append a record to `backup_settings` in
+   `patch/settingsbackup.c`, bump `BACKUP_MAGIC`, keep the last format in `backup_formats`.
+7. Tests: the feature's module test, `settings/layout_tests`, `i18n`.
+8. Docs: [settings](modules/settings.md) "Persisted choices", the module doc, `docs/settings-guide.md`.
 
 ## Value row and picker page
 
@@ -53,6 +51,8 @@ Precedent: Lyrics Text Size (`ACT_LYRSIZE`, `ACT_LYRSIZESET`).
 - The value row's `ACT_` goes into `VALUE_ACTIONS` and `VALUE_INIT`; the picker's rows use a second
   `ACT_..SET` in `CHECK_ACTIONS`. The picker is its own `Page` (next recipe).
 - `patch/m1plus.c`: add the pick definition that `pick_set_of` finds, and the value text.
+- Retiring a choice: keep its number, read it as a kept twin (temporary), refuse it when set and
+  leave it out of the picker (precedent `ACCENT_RETIRED`, `pal_twin`).
 
 ## Own page (a new settings page)
 
@@ -93,7 +93,7 @@ to stock.
 1. `tools/pod_pins.py`: add `<X>_SITE = 0x...` and `<X>_PINS`: the site word, its delay slot, the
    instructions the hook relies on, and the prologue of every stock function it calls, each as
    `(addr, word, reason)`. Read words with `uv run python -I tools/stock.py addr ADDR [LEN]`
-   (also `sym`, `callers`, `strings`; it finds the stock tree from a worktree too).
+   (also `sym`, `callers`, `strings`).
 2. `tools/pod.py`:
    - `<X>_PINS` into the `check_pins(...)` sum in `patch_demo`.
    - The `struct.pack_into(... jal(ps['<fn>'], <X>_SITE))`.
@@ -135,8 +135,8 @@ Precedent: `tools/mod_bluealsa.py` (call-site hooks and a C payload in `bluealsa
    it, then update the base steps and `DEMO_SHA` in `tools/mod_space.py`.
 2. `tools/stockmap.py inventory`, `apply --write`, `verify`; `residual` lists the sites inside
    functions stock rewrote, which need reading.
-3. The map cannot see these (each bit us): literals in the address range that are not addresses
-   (colours; review every rewritten literal outside the verified pin tables), assembly text in `tools/pod.py`
+3. The map misses (each bit us): literals in the address range that are not addresses
+   (colours: review rewritten literals outside the pin tables), assembly text in `tools/pod.py`
    stubs (gp-relative offsets), stand-alone words (tool edits, displaced words, test
    expectations), GOT offsets poked by hand in test fixtures, jump tables relative to `$gp`, fake
    memory images sized for the old binary, machine-code blobs.

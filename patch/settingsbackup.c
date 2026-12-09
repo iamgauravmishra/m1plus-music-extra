@@ -10,71 +10,83 @@
 #include "tracklamp.h"
 
 #define BACKUP_FILE CARD_DIR "/settings-backup"
-#define BACKUP_MAGIC "M1SB2"
-#define BACKUP_MAGIC_V1 \
-    "M1SB1" /* temporary: the last released format (1.13.2), read so an older backup still restores */
+#define BACKUP_MAGIC "M1SB3"
 #define BACKUP_MISSING 255u /* the file was absent: restore removes it (the default comes back) */
 #define BACKUP_KEEP \
     254u /* not saved (unreadable when the backup was made, or a record the backup predates): restore leaves it */
 #define BACKUP_ENOENT 2
 
-/* One record. choices: the one character the file holds. No choices: a decimal number below max (one or two digits), or with
- * bits set, that many '0' / '1' digits stored as a bit mask (the first digit highest). No path: stock's lamp mode byte. */
+/* One record. choices: the one character the file holds. texts: the file holds one of these max texts, stored as its index. Neither: a decimal number below max
+ * (one or two digits), or with bits set, that many '0' / '1' digits stored as a bit mask (the first digit highest). No path: stock's lamp mode byte. */
 typedef struct {
     const char *path;
     const char *choices;
     unsigned char max, bits;
+    const char *const *texts;
 } backup_setting_t;
 
-/* Records in file order. Format 2 is format 1's records followed by the LED Light ones; never reorder, only append. */
+/* The Home sections' orders (SECTIONS_FILE, patch/menu.c sc_save writes all three letters). */
+static const char *const backup_orders[] = {"drl", "dlr", "rdl", "rld", "ldr", "lrd"};
+
+/* Records in file order. Format 2 is format 1's records followed by the LED Light ones, format 3 format 2's followed by three Home and Podcasts ones;
+ * never reorder, only append. */
 static const backup_setting_t backup_settings[] = {
-    {BG_FILE, "0123", 0, 0},
-    {ACCENT_FILE, (const char *)0, PAL_ACCENTS, 0},
-    {IP_THEME_FILE, "01", 0, 0},
-    {AZRAIL_FILE, "01", 0, 0},
-    {AZHEAD_FILE, "01", 0, 0},
-    {PDLABELS_FILE, "01", 0, 0},
-    {LK_LAYOUT_FILE, "01", 0, 0},
-    {SWAPKEYS_FILE, "01", 0, 0},
-    {SEEKKEYS_FILE, "01", 0, 0},
-    {VOLTAP_FILE, "01", 0, 0},
-    {POCKET_FAV_FILE, "01", 0, 0},
-    {ALBUMS_FILE, "01", 0, 0},
-    {ALBUMS_COLS_FILE, "234", 0, 0},
-    {ALBUMS_SORT_FILE, "0123abcd", 0, 0},
-    {ARTISTS_SORT_FILE, "0a", 0, 0},
-    {GENRES_SORT_FILE, "0a", 0, 0},
-    {COMPOSERS_SORT_FILE, "0a", 0, 0},
-    {SONGS_SORT_FILE, "0a", 0, 0},
-    {FOLDERS_SORT_FILE, "012abc", 0, 0},
-    {PLAYLISTS_FILE, "01", 0, 0},
-    {PLAYLISTS_SORT_FILE, "0123abcd", 0, 0},
-    {RECENTADD_VIEW_FILE, "01", 0, 0},
-    {LANDSCAPE_FILE, "01", 0, 0},
-    {CFSTART_FILE, "012", 0, 0},
-    {CFBAR_FILE, "01", 0, 0},
-    {SHELF_FILE, "01", 0, 0},
-    {DAILY_SET_FILE, "01", 0, 0},
-    {TAPETHEME_FILE, "0123", 0, 0},
-    {VINYLREC_FILE, "01", 0, 0},
-    {VINYLTHEME_FILE, "01", 0, 0},
-    {LYRSIZE_FILE, "012", 0, 0},
-    {NPPOS_FILE, "012", 0, 0},
-    {NPSHRINK_FILE, "01", 0, 0},
-    /* Format 2: LED Light (docs/modules/display.md). Stock's lamp mode comes last, so its byte is set after the files. */
-    {TL_FILE, (const char *)0, TL_THEMES + 1, 0},
-    {TL_CUSTOM, "012", 0, 0},
-    {TL_OPTIONS, (const char *)0, 8, 3},
-    {TL_VU_STYLE_FILE, (const char *)0, TL_VU_STYLES, 0},
-    {(const char *)0, "012", 0, 0},
+    {BG_FILE, "0123", 0, 0, 0},
+    {ACCENT_FILE, (const char *)0, PAL_ACCENTS, 0, 0},
+    {IP_THEME_FILE, "01", 0, 0, 0},
+    {AZRAIL_FILE, "01", 0, 0, 0},
+    {AZHEAD_FILE, "01", 0, 0, 0},
+    {PDLABELS_FILE, "01", 0, 0, 0},
+    {LK_LAYOUT_FILE, "01", 0, 0, 0},
+    {SWAPKEYS_FILE, "01", 0, 0, 0},
+    {SEEKKEYS_FILE, "01", 0, 0, 0},
+    {VOLTAP_FILE, "01", 0, 0, 0},
+    {POCKET_FAV_FILE, "01", 0, 0, 0},
+    {ALBUMS_FILE, "01", 0, 0, 0},
+    {ALBUMS_COLS_FILE, "234", 0, 0, 0},
+    {ALBUMS_SORT_FILE, "0123abcd", 0, 0, 0},
+    {ARTISTS_SORT_FILE, "0a", 0, 0, 0},
+    {GENRES_SORT_FILE, "0a", 0, 0, 0},
+    {COMPOSERS_SORT_FILE, "0a", 0, 0, 0},
+    {SONGS_SORT_FILE, "0a", 0, 0, 0},
+    {FOLDERS_SORT_FILE, "012abc", 0, 0, 0},
+    {PLAYLISTS_FILE, "01", 0, 0, 0},
+    {PLAYLISTS_SORT_FILE, "0123abcd", 0, 0, 0},
+    {RECENTADD_VIEW_FILE, "01", 0, 0, 0},
+    {LANDSCAPE_FILE, "01", 0, 0, 0},
+    {CFSTART_FILE, "012", 0, 0, 0},
+    {CFBAR_FILE, "01", 0, 0, 0},
+    {SHELF_FILE, "01", 0, 0, 0},
+    {DAILY_SET_FILE, "01", 0, 0, 0},
+    {TAPETHEME_FILE, "0123", 0, 0, 0},
+    {VINYLREC_FILE, "01", 0, 0, 0},
+    {VINYLTHEME_FILE, "01", 0, 0, 0},
+    {LYRSIZE_FILE, "012", 0, 0, 0},
+    {NPPOS_FILE, "012", 0, 0, 0},
+    {NPSHRINK_FILE, "01", 0, 0, 0},
+    /* Format 2: LED Light (docs/modules/display.md). Stock's lamp mode comes after the LED Light files, so its byte is set after them. */
+    {TL_FILE, (const char *)0, TL_THEMES + 1, 0, 0},
+    {TL_CUSTOM, "012", 0, 0, 0},
+    {TL_OPTIONS, (const char *)0, 8, 3, 0},
+    {TL_VU_STYLE_FILE, (const char *)0, TL_VU_STYLES, 0, 0},
+    {(const char *)0, "012", 0, 0, 0},
+    /* Format 3: the Home sections' order and the Listening Stats card (Settings > Home Screen > Sections), Auto-Delete Played (Podcasts). */
+    {SECTIONS_FILE, (const char *)0, sizeof backup_orders / sizeof backup_orders[0], 0, backup_orders},
+    {LSHOME_FILE, "01", 0, 0, 0},
+    {PCDEL_FILE, "01", 0, 0, 0},
 };
 
 #define BACKUP_COUNT (sizeof backup_settings / sizeof backup_settings[0])
-#define BACKUP_COUNT_V1 33u
 #define BACKUP_HEAD (sizeof(BACKUP_MAGIC) - 1)
 #define BACKUP_SIZE (BACKUP_HEAD + BACKUP_COUNT + 4)
-#define BACKUP_SIZE_V1 (BACKUP_HEAD + BACKUP_COUNT_V1 + 4)
 #define HEAD_AT(i) (BACKUP_HEAD + (i))
+
+/* The formats read, and their record counts. Temporary: M1SB2 (1.14.0 .. 1.18.0) and M1SB1 (1.13.2), read so an older backup still restores; the records it
+ * predates stay as they are. */
+static const struct {
+    char magic[sizeof BACKUP_MAGIC];
+    unsigned char count;
+} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB2", 38}, {"M1SB1", 33}};
 
 static int backup_accepts(const backup_setting_t *setting, unsigned v) {
     const char *p = setting->choices;
@@ -99,6 +111,13 @@ static int backup_choice(const backup_setting_t *setting) {
     if (setting->choices) {
         if (n != 1) return -1;
         v = (unsigned char)buf[0];
+    } else if (setting->texts) {
+        for (v = 0; v < setting->max; ++v) {
+            const char *t = setting->texts[v];
+            for (k = 0; k < n && t[k] && t[k] == buf[k]; ++k) {
+            }
+            if (k == n && !t[n]) break;
+        }
     } else if (setting->bits) {
         /* Temporary: the LED options record before VU Light had two digits; its missing third digit (VU Light) was on. */
         int legacy = n == (int)setting->bits - 1;
@@ -152,23 +171,22 @@ static int backup_magic(const unsigned char *buf, const char *magic) {
     return 1;
 }
 
-/* 1 for a complete validated backup, 0 when absent, -1 when unreadable or invalid. A format 1 backup leaves the later records
+/* 1 for a complete validated backup, 0 when absent, -1 when unreadable or invalid. An earlier format's backup leaves the later records
  * BACKUP_KEEP. */
 static int backup_read(unsigned char *values) {
     unsigned char buf[BACKUP_SIZE + 1];
-    unsigned i, sum, size, count;
+    unsigned i, sum, size, count, f;
     int fd, n;
     if (!m1_card_mounted()) return -1;
     fd = open(BACKUP_FILE, O_RDONLY, 0);
     if (fd < 0) return *__errno_location() == BACKUP_ENOENT ? 0 : -1;
     n = read(fd, buf, sizeof buf);
     if (close(fd) || n < (int)BACKUP_HEAD) return -1;
-    if (backup_magic(buf, BACKUP_MAGIC))
-        size = BACKUP_SIZE, count = BACKUP_COUNT;
-    else if (backup_magic(buf, BACKUP_MAGIC_V1))
-        size = BACKUP_SIZE_V1, count = BACKUP_COUNT_V1;
-    else
-        return -1;
+    for (f = 0; f < sizeof backup_formats / sizeof backup_formats[0] && !backup_magic(buf, backup_formats[f].magic);
+         ++f) {
+    }
+    if (f == sizeof backup_formats / sizeof backup_formats[0]) return -1;
+    count = backup_formats[f].count, size = BACKUP_HEAD + count + 4;
     if (n != (int)size) return -1;
     sum = backup_sum(buf, size);
     for (i = 0; i < 4; ++i)
@@ -192,7 +210,9 @@ static int backup_apply(unsigned i, unsigned v) {
         text[0] = (char)v;
         text[1] = '\n';
         text[2] = 0;
-    } else if (setting->bits) {
+    } else if (setting->texts)
+        snprintf(text, sizeof text, "%s\n", setting->texts[v]);
+    else if (setting->bits) {
         for (k = 0; k < setting->bits; ++k) text[k] = (char)('0' + ((v >> (setting->bits - 1 - k)) & 1));
         text[k] = '\n';
         text[k + 1] = 0;

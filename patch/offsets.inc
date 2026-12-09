@@ -1943,8 +1943,23 @@
 #define VU_LAMP_Y 144
 #define VU_LAMP_W 33
 #define VU_LAMP_H 31
+#define VU_FACES 4                /* the faces the face key cycles: blue, cream, olive, glass (tools/vu_art.py FACES) */
+#define VU_TOP_Y 13               /* the two top keys' centres (tools/vu_art.py draw_top_keys): peak hold, then face */
+#define VU_TOP_MARK_X 272
+#define VU_TOP_FACE_X 298
+#define VU_TOP_R 9                /* their rings' radius */
+#define VU_TOP_X0 261             /* the rectangle they are drawn in, restored from the base first */
+#define VU_TOP_Y0 2
+#define VU_TOP_X1 309
+#define VU_TOP_Y1 24
+#define VU_TOP_HIT_X0 259         /* their touch areas: peak hold [X0, MID), face [MID, X1), above HIT_Y1 */
+#define VU_TOP_HIT_MID 285
+#define VU_TOP_HIT_X1 311
+#define VU_TOP_HIT_Y1 27
 #define VU_HOLD_MS 400           /* a PEAK lamp stays lit this long after the last peak */
 #define VU_GLOW_MS 180            /* a PEAK lamp fades out over this long after its hold */
+#define VU_MARK_HOLD_MS 1000      /* the drag pointer holds this long after the needle last pushed it */
+#define VU_MARK_TAU_MS 160        /* then glides down to the needle with this time constant */
 #define VU_LED_DARK_MS 250        /* lamp metering while the screen is dark */
 #define VU_TICK_MS 33             /* the page timer while a needle or a lamp moves (30 fps; at rest it is VN_IDLE_MS) */
 #define VU_STALL_MS 500           /* a record that has not been written for this long (no new block) is no signal */

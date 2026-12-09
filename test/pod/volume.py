@@ -321,6 +321,15 @@ def open_tests(ctx):
         m = VM(stack); m.fs['/mnt/data/m1plus/volume-tap'] = b'0\n'
         m.tap()
         expect(not m.seen('window_open', 'switch_to', 'window_close') and len(m.seen('nav_ctx')) == nav and m.names_() == list(stack), f'with Tap for Volume off the tap opens nothing over {stack}, stock only for its own strip ({m.calls})')
+    # the VU Meter or Vinyl page in front: the tap opens nothing (their top strip holds their own keys); behind another page, the tap opens ours
+    for sym, fg in (('vu', 52), ('vn', 68)):
+        m = VM(('home_page', 'playing_page'))
+        m.setword(PSYMS[sym], 0x1000); m.setword(PSYMS[sym] + fg, 1)
+        m.tap()
+        expect(not m.seen('window_open', 'switch_to', 'nav_ctx', 'window_close') and m.names_() == ['home_page', 'playing_page'], f'with the {sym} page in front the tap opens nothing ({m.calls})')
+        m.setword(PSYMS[sym] + fg, 0)
+        m.tap()
+        expect(m.seen('window_open') == [('window_open', ASSET)] and m.names_() == ['home_page', 'playing_page', NAME], f'with the {sym} page behind another the tap opens ours ({m.calls})')
     for val in (b'1\n', b'2\n', b'x\n'):
         m = VM(('home_page',)); m.fs['/mnt/data/m1plus/volume-tap'] = val; m.tap()
         expect(m.names_() == ['home_page', NAME], f'with the file {val!r} the page opens: only 0 turns it off')

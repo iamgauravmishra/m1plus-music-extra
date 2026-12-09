@@ -6,18 +6,21 @@
  * window: the touch target, painted by this file in its own EVT_AFTER_PAINT) and the text as ordinary labels over it. Like the Vinyl page it has no hook, no widget per thing drawn, one page-scoped
  * timer set in place with timer_modify, and nothing at boot but vupage_boot (the stale mark).
  *
- *   picture   a 320 x 480 RGBA frame this file owns, composed from tools/vu_art.py's pictures: vu_base (faceplate, both dials without needles, hoods, unlit PEAK lamps, print, keys at rest),
- *             the needles and their shadows (drawn here at run time: vp_needle is tools/vu_art.py draw_needle), vu_hood over each needle's root, vu_lamp for a lit PEAK lamp, vu_keys. A
- *             change restores its rectangle from vu_base, draws it again and invalidates only that rectangle.
+ *   picture   a 320 x 480 RGBA frame this file owns, composed from tools/vu_art.py's pictures of the face shown (vp_faces): its base (faceplate, both dials without needles, hoods, unlit
+ *             PEAK lamps, print, keys at rest), the needles and their shadows and the drag pointers (drawn here at run time: vp_needle is tools/vu_art.py draw_needle), its hood over
+ *             each needle's root, vu_lamp for a lit PEAK lamp, its keys, and the two top keys (vp_top_keys is draw_top_keys). A change restores its rectangle from the base, draws it
+ *             again and invalidates only that rectangle.
+ *   drag      the peak-hold pointer: the needle pushes it up, it holds VU_MARK_HOLD_MS after the last push, then glides down to the needle (vp_step); the peak-hold key hides it.
  *   levels    the page creates the mark (VU_FILE with VU_MAGIC) while it is in front and the screen is lit and removes it when the screen goes dark, another window covers it or it closes: the player's level tap (patch/vu.c) measures only while it is there and keeps
  *             the record in the same file. Each tick reads it whole (a read is kept when seq == seq_end), takes the entries audible since the last tick (their due_us and dur_us against
  *             CLOCK_MONOTONIC) and turns their rms into the needle's target (the law of tools/vu_art.py, linear in the voltage; 0 VU is the page's automatic reference level vp_lv.lt, see vp_level). Nothing audible (rate 0, a record
- *             that stopped being written, a player that is not playing): the target is the rest position.
+ *             that stopped being written, a player that is not playing): the target is the parked position (VP_PARK).
  *   needle    a second-order model (VP_OMEGA, VP_ZETA: 99 % of a step in about 300 ms, about 1 % overshoot) stepped by the real elapsed time, in 1 ms steps, capped at VN_DT_MAX.
  *   lamp      PEAK lights when a block's peak is at or above ref + 8 dB (VP_G11) or at digital full scale (VP_PEAK_FS), and stays VU_HOLD_MS after the last such block.
  *   taken     each look also takes every entry once, as it becomes audible (vp_take): the beat the VU Light's hit-driven styles flash on (vp_beat).
  *   DR        the status line's DR is the playing file's tag (dr_tag, patch/drtag.c), read once a track; a stream has none.
- *   touch     the chevron closes, the keys play / pause and skip, a double tap rotates the view; a single tap does nothing (the face is the saved one, vp_view_save).
+ *   touch     the chevron closes, the keys play / pause and skip, the face key shows the next face, the peak-hold key turns the drag pointer on or off, a double tap rotates the
+ *             view; a single tap does nothing. The face, the drag pointer and the orientation are kept (vp_view_save).
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -32,17 +35,26 @@
 #include "vu.h"
 #include "tracklamp.h"
 
-enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_SKIN, K_ROTATE };
+enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_FACE, K_ROTATE, K_HOLD };
 #define VP_DOUBLE_MS 500u
 #define VP_DOUBLE_PX 72
 #define VP_TAP_PX 24
 #define VP_VIEW_FILE "/tmp/m1plus-vu-view"
 #define VP_VIEW_TMP "/tmp/m1plus-vu-view.tmp"
 #define VP_LAND_MS 50u /* up to 20 fps, with only changed regions recomposed */
+#define VP_LED_FAST_MS 50u /* the dark tick for a VU Light style that flashes (vp_led_ms) */
+#define VP_LAND_TOP_DX \
+    160 /* landscape: the top keys lie this much further right (as far from the right edge as in portrait) */
+#define VP_LIFT_LO \
+    6 /* landscape keys and chevron (vp_land_lift): a pixel this close to its row's portrait plate takes the landscape's, */
+#define VP_LIFT_HI 30 /* one this far is copied */
 
 #define VP_DEG 0.017453292519943295
 #define VP_SWEEP (46 * VP_DEG) /* the scale's half sweep (tools/vu_art.py SWEEP) */
-#define VP_REST (-(46 + 2.5) * VP_DEG) /* the parked needle (tools/vu_art.py REST) */
+#define VP_PARK \
+    (-VP_SWEEP) /* the parked needle: the scale's zero, where a passive meter rests (tools/vu_art.py PARK) */
+#define VP_REST \
+    (-(46 + 2.5) * VP_DEG) /* the needle's stop: an overshoot below the scale ends on it (tools/vu_art.py REST) */
 /* The automatic reference ("someone set the record level", docs/modules/vu.md). 0 VU is the reference ref (dBFS rms), one value for both channels; the page follows the long-term level lt (power of the
  * louder channel's rms) so that ref = lt + 3 dB: the long-term average sits 3 dB below 0 VU. Everything is kept in the power domain (no log, no pow): ref power = lt * VP_G3, the rms at +3 VU = sqrt(lt) * VP_G3. */
 #define VP_G3 1.9952623149688795 /* 10^(3/10): 3 dB in power (also 3 dB in amplitude: 10^(3/20) squared) */
@@ -61,11 +73,23 @@ enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_SKIN, K_ROTATE };
     0.9885530946569389 /* 10^(-0.1/20): the PEAK lamp always lights from this peak, -0.1 dBFS (digital full scale) */
 #define VP_OMEGA 14.05 /* the needle's natural frequency (rad/s) and damping: 99 % in 300 ms, 0.9 % overshoot */
 #define VP_ZETA 0.826
-/* The kick when the page opens: each needle starts at the rest with this speed (rad/s) and runs through the ballistics, like a meter that is powered up. With the target at the rest,
- * x = REST + v0 / wd * exp(-z w t) sin(wd t), wd = w sqrt(1 - z^2) = 7.92: the peak lies at t = atan(wd / (z w)) / wd = 76 ms and is v0 * 0.02960 rad. 13.62 gives 0.4031 rad, 23.1 degrees: the -10 VU mark
- * (angle -25.4 degrees). The needle crosses the rest again at pi / wd = 397 ms (vp_step holds it there). */
-#define VP_KICK 13.62
+/* The kick when the page opens: each needle starts parked with this speed (rad/s) and runs through the ballistics, like a meter that is powered up. With the target parked,
+ * x = PARK + v0 / wd * exp(-z w t) sin(wd t), wd = w sqrt(1 - z^2) = 7.92: the peak lies at t = atan(wd / (z w)) / wd = 76 ms and is v0 * 0.02960 rad. 12.15 gives 0.3596 rad, 20.6 degrees: the -10 VU mark
+ * (angle -25.4 degrees). The rebound below the park (about 0.2 degrees) stays above the stop. */
+#define VP_KICK 12.15
 #define VP_SEE 0.0008 /* a needle is drawn again when it moved this much (rad: 0.12 px at the tip) */
+/* The drag pointer (tools/vu_art.py MARK_*): its half widths at the root and the tip and its opacity; it follows the needle down by VP_MARK_K a ms (1 / VU_MARK_TAU_MS); it is
+ * shown while VP_MARK_SHOW above the needle, and while it glides it lands on the needle VP_MARK_SNAP close. */
+#define VP_MARK_HW0 0.75
+#define VP_MARK_HW1 0.35
+#define VP_MARK_ALPHA 0.92
+#define VP_MARK_K (1.0 / VU_MARK_TAU_MS)
+#define VP_MARK_SHOW (0.006 * VP_SWEEP)
+#define VP_MARK_SNAP (0.004 * VP_SWEEP)
+/* The top keys (tools/vu_art.py TOP_*): the rings' half width, the face key's disc, the peak-hold key's opacity while the drag pointer is off. */
+#define VP_TOP_HW 0.75
+#define VP_TOP_DISC 5
+#define VP_TOP_OFF 0.35
 /* The beat (vp_beat): an entry's power this many standard deviations above its mean, this much above its short average and at least this part of its programme level. */
 #define VP_BEAT_K 1.5
 #define VP_BEAT_R 1.3
@@ -92,7 +116,43 @@ typedef struct {
     int lit, lvl,
         lvl_drawn; /* the PEAK lamp: held lit now; its brightness now and as drawn (0 .. 255; 255 while lit, falling to 0 over VU_GLOW_MS after) */
     unsigned until; /* time_now_ms at which a lit lamp goes out and starts to fade */
+    double mk, mkd; /* the drag pointer's angle, and as drawn */
+    int hold, mk_drawn,
+        mr[4]; /* ms it still holds before it glides; it is on the frame, and the rectangle it was drawn in */
 } vp_meter;
+
+/* The faces, in the face key's order (tools/vu_art.py FACES, FACE_ART; the first is the default): the pictures, the labels' colours (title, artist, then times and status), the
+ * needle's, the drag pointer's and the top keys' colours (0xBBGGRR, as the frame's words) and the landscape text's (0xAABBGGRR). */
+static const struct {
+    const char *base, *keys, *hood, *ink[3];
+    unsigned needle, mark, key, land;
+} vp_faces[VU_FACES] = {
+    {"vu_base_blue",
+     "vu_keys_blue",
+     "vu_hood_blue",
+     {"#EEEEEE", "#C8C8CC", "#A8A8AE"},
+     0x101316,
+     0x1c26c2,
+     0xccc8c8,
+     0xffeeeeee},
+    {"vu_base", "vu_keys", "vu_hood", {"#1A1A1C", "#3C3C40", "#4E4E52"}, 0x101316, 0x1c26c2, 0x403c3c, 0xff1c1a1a},
+    {"vu_base_olive",
+     "vu_keys_olive",
+     "vu_hood_olive",
+     {"#EEECE4", "#CFCDC2", "#B0AEA2"},
+     0xeaf2f4,
+     0x405cff,
+     0xc2cdcf,
+     0xffe4ecee},
+    {"vu_base_glass",
+     "vu_keys_glass",
+     "vu_hood_glass",
+     {"#F3E6D0", "#C9B79A", "#A8977C"},
+     0xd8f0ff,
+     0x2a4eff,
+     0x9ab7c9,
+     0xffd0e6f3},
+};
 
 static struct {
     void *win, *view, *title, *artist, *times, *status;
@@ -117,7 +177,8 @@ static struct {
     int watch; /* the mark file exists (vp_watch) */
     int dark_hold; /* the page was in front when the screen went dark */
     void *output; /* landscape presentation, allocated only on demand */
-    int blue, land, land_ready, land_text_dirty, land_key_dirty, restoring;
+    int face, nohold; /* the face shown (vp_faces); the drag pointer is off */
+    int land, land_ready, land_text_dirty, land_key_dirty, land_top_dirty, restoring;
     int land_cached, land_retry;
     int land_meter_dirty[2][4]; /* source-frame rectangles, accumulated until painted */
     unsigned tap_at; /* the armed tap's UP (time_now_ms) */
@@ -132,11 +193,11 @@ static void vp_watch(int on);
 static int vp_view_value __attribute__((section(".scratch")));
 static int vp_view_loaded __attribute__((section(".scratch")));
 
-/* /tmp is a stock tmpfs: survives a UI restart but clears at a full reboot. */
+/* The view: one character, '0' + (the face | landscape << 2 | the drag pointer off << 3). /tmp is a stock tmpfs: survives a UI restart but clears at a full reboot. */
 static int vp_view_load(void) {
     if (!vp_view_loaded) {
         int c = set_read(VP_VIEW_FILE, '0') - '0';
-        vp_view_value = c >= 0 && c <= 3 ? c : 0;
+        vp_view_value = c >= 0 && c <= 15 && (c & 3) < VU_FACES ? c : 0;
         vp_view_loaded = 1;
     }
     return vp_view_value;
@@ -146,7 +207,7 @@ static void vp_view_save(void) {
     int fd, ok;
     char c;
     if (vu.restoring) return;
-    vp_view_value = !!vu.blue | (!!vu.land << 1);
+    vp_view_value = vu.face | (!!vu.land << 2) | (!!vu.nohold << 3);
     vp_view_loaded = 1;
     c = (char)('0' + vp_view_value);
     fd = open(VP_VIEW_TMP, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -304,19 +365,25 @@ static double vp_angle(double rms, double full) {
 }
 
 /* The needle model, x'' = w^2 (target - x) - 2 z w x', in 1 ms steps (semi-implicit Euler: its step response is the 300 ms / 1 % of VP_OMEGA and VP_ZETA). A needle that has all but arrived
- * lands on the target, so the tail never decays into denormals. */
+ * lands on the target, so the tail never decays into denormals. The drag pointer rides the same steps: the needle pushes it up, it holds VU_MARK_HOLD_MS after the last push, then
+ * follows the needle down by VP_MARK_K a ms and lands on it once VP_MARK_SNAP close. */
 static void vp_step(vp_meter *m, int ms) {
     int i;
     double e;
     for (i = 0; i < ms; ++i) {
         m->v += 0.001 * (VP_OMEGA * VP_OMEGA * (m->tgt - m->x) - 2 * VP_ZETA * VP_OMEGA * m->v);
         m->x += 0.001 * m->v;
-        if (m->x < VP_REST)
-            m->x = VP_REST,
-            m->v = 0; /* the rest is the stop: the kick's rebound (and any overshoot of a fall) ends on it */
+        if (m->x < VP_REST) m->x = VP_REST, m->v = 0; /* the stop: an overshoot of a fall ends on it */
+        if (m->x >= m->mk)
+            m->mk = m->x, m->hold = VU_MARK_HOLD_MS;
+        else if (m->hold)
+            --m->hold;
+        else
+            m->mk += (m->x - m->mk) * VP_MARK_K;
     }
     e = m->tgt - m->x;
     if (__builtin_fabs(e) < 2e-5 && __builtin_fabs(m->v) < 1e-4) m->x = m->tgt, m->v = 0;
+    if (!m->hold && m->mk - m->x < VP_MARK_SNAP) m->mk = m->x;
 }
 
 /* ---------------------------------------------------------------------------
@@ -375,6 +442,64 @@ static struct {
     unsigned *f, *base, *hood, *lamp;
 } vl __attribute__((section(".scratch")));
 
+/* A colour (0xBBGGRR) over a frame word by cov (0 .. 1), each channel rounded (tools/vu_art.py's arithmetic). */
+static unsigned vp_ink(unsigned p, unsigned c, double cov) {
+    double r = p & 255, g = p >> 8 & 255, b = p >> 16 & 255;
+    r += ((double)(c & 255) - r) * cov, g += ((double)(c >> 8 & 255) - g) * cov,
+        b += ((double)(c >> 16 & 255) - b) * cov;
+    return 0xff000000u | (unsigned)(r + 0.5) | (unsigned)(g + 0.5) << 8 | (unsigned)(b + 0.5) << 16;
+}
+
+static double vp_clamp(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+/* The coverage of pixel (x, y) by a top key (tools/vu_art.py top_cov): its ring, then the face key's left half disc or the peak-hold key's two strokes (a needle and a mark,
+ * butt ends); the largest. */
+static double vp_top_cov(int x, int y, int face) {
+    static const short lines[2][4] = {{272, 18, 276, 8}, {268, 8, 271, 8}}; /* tools/vu_art.py TOP_LINES */
+    double px = x + 0.5, py = y + 0.5 - VU_TOP_Y, cx = face ? VU_TOP_FACE_X : VU_TOP_MARK_X, r, cov, c;
+    int i;
+    px -= cx;
+    r = sqrt(px * px + py * py);
+    cov = vp_clamp(VP_TOP_HW + 0.5 - __builtin_fabs(r - VU_TOP_R));
+    if (face) {
+        c = vp_clamp(VP_TOP_DISC + 0.5 - r) * vp_clamp(cx - x);
+        return c > cov ? c : cov;
+    }
+    for (i = 0; i < 2; ++i) {
+        double x0 = lines[i][0], y0 = lines[i][1], dx = lines[i][2] - x0, dy = lines[i][3] - y0,
+               ln = sqrt(dx * dx + dy * dy), ux = dx / ln, uy = dy / ln;
+        double qx = x + 0.5 - x0, qy = y + 0.5 - y0, t = qx * ux + qy * uy, d = qy * ux - qx * uy;
+        c = vp_clamp(VP_TOP_HW + 0.5 - __builtin_fabs(d)) * vp_clamp(t + 0.5) * vp_clamp(ln - t + 0.5);
+        if (c > cov) cov = c;
+    }
+    return cov;
+}
+
+/* The top keys (tools/vu_art.py draw_top_keys): VU_TOP_* restored from the base and both keys drawn in the face's key colour, the peak-hold key faint while the drag pointer is off;
+ * marked to invalidate. */
+static void vp_top_ink(unsigned *p, unsigned under, int x, int y) { /* pixel (x, y) of the box, over under */
+    double a = vp_top_cov(x, y, 0) * (vu.nohold ? VP_TOP_OFF : 1.0), b = vp_top_cov(x, y, 1);
+    if (b > a) a = b;
+    *p = a > 0 ? vp_ink(under, vp_faces[vu.face].key, a) : under;
+}
+
+static void vp_top_keys(void) {
+    unsigned *f = (unsigned *)bitmap_lock_buffer_for_write(vu.frame),
+             *base = (unsigned *)bitmap_lock_buffer_for_read(vu.base);
+    int x, y;
+    if (f && base) {
+        for (y = VU_TOP_Y0; y < VU_TOP_Y1; ++y)
+            for (x = VU_TOP_X0; x < VU_TOP_X1; ++x) vp_top_ink(&f[y * VN_W + x], base[y * VN_W + x], x, y);
+        if (vu.land)
+            vu.land_top_dirty = 1,
+            vp_land_dirty(VU_TOP_X0 + VP_LAND_TOP_DX, VU_TOP_Y0, VU_TOP_X1 - VU_TOP_X0, VU_TOP_Y1 - VU_TOP_Y0);
+        else
+            vp_dirty(VU_TOP_X0, VU_TOP_Y0, VU_TOP_X1, VU_TOP_Y1);
+    }
+    if (f) bitmap_unlock_buffer(vu.frame);
+    if (base) bitmap_unlock_buffer(vu.base);
+}
+
 static int vp_lock(void) {
     vl.f = (unsigned *)bitmap_lock_buffer_for_write(vu.frame);
     vl.base = (unsigned *)bitmap_lock_buffer_for_read(vu.base);
@@ -425,31 +550,43 @@ static int vp_phi(double u) { /* the shadow's edge, 0 .. 65535 */
     return u < 0 ? 65535 - p : p;
 }
 
-static double vp_hw(double t) {
-    return 1.1 + (0.5 - 1.1) * (t - VU_R0) / (VU_R1 - VU_R0);
-} /* the needle's half width at radius t */
+static double vp_hw(double t, double h0, double h1) {
+    return h0 + (h1 - h0) * (t - VU_R0) / (VU_R1 - VU_R0);
+} /* a half width at radius t, h0 at the root and h1 at the tip */
 
 /* Meter m's needle and its shadow at angle a over the frame, inside c (x0, y0, x1, y1): tools/vu_art.py draw_needle, pixel for pixel in its arithmetic (coverage of the needle, the shadow
- * from the gaussian's edge table). Only the columns of a row that the needle or its shadow can reach are looked at. */
-__attribute__((noinline)) void vp_needle(int m, double a, const int *c) {
+ * from the gaussian's edge table), in the face's needle colour. drag: the drag pointer instead (thinner, no shadow, its colour at VP_MARK_ALPHA). Only the columns of a row that the
+ * needle or its shadow can reach are looked at. */
+__attribute__((noinline)) void vp_needle(int m, double a, const int *c, int drag) {
     double ux = sin(a), uy = -cos(a), cs = -uy, sn = ux, py = VU_PIV_Y + m * VU_METER_DY;
+    double h0 = drag ? VP_MARK_HW0 : 1.1, h1 = drag ? VP_MARK_HW1 : 0.5, alpha = drag ? VP_MARK_ALPHA : 1.0;
+    unsigned ink = drag ? vp_faces[vu.face].mark : vp_faces[vu.face].needle;
     double ts = VU_SH_DX * ux + VU_SH_DY * uy, ds = VU_SH_DX * cs + VU_SH_DY * sn;
-    int x, y;
-    for (y = c[1]; y < c[3]; ++y) {
+    int x, y, y0 = c[1], y1 = c[3];
+    if (drag) { /* only the rows of its own length (radius VU_R0 .. VU_R1, a pixel more, two of margin) */
+        int top = (int)(py + (VU_R1 + 1) * uy) - 2, bottom = (int)(py + (VU_R0 - 1) * uy) + 3;
+        if (top > y0) y0 = top;
+        if (bottom < y1) y1 = bottom;
+    }
+    for (y = y0; y < y1; ++y) {
         double dy = y + 0.5 - py, lo = (-2.7 - dy * sn) / cs, hi = (2.7 - dy * sn) / cs, lo2, hi2;
         unsigned *row = vl.f + y * VN_W;
         int xa, xb;
-        lo2 = VU_SH_DX + (-6.5 - (dy - VU_SH_DY) * sn) / cs, hi2 = VU_SH_DX + (6.5 - (dy - VU_SH_DY) * sn) / cs;
-        if (lo2 < lo) lo = lo2;
-        if (hi2 > hi) hi = hi2;
-        lo += VU_PIV_X - 1.5, hi += VU_PIV_X - 0.5 + 2; /* x + 0.5 = VU_PIV_X + dx */
+        if (drag) /* only its own columns: |d| < VP_MARK_HW0 + 0.5 */
+            lo = (-1.3 - dy * sn) / cs + VU_PIV_X - 0.5, hi = (1.3 - dy * sn) / cs + VU_PIV_X - 0.5;
+        else { /* the shadow's columns too */
+            lo2 = VU_SH_DX + (-6.5 - (dy - VU_SH_DY) * sn) / cs, hi2 = VU_SH_DX + (6.5 - (dy - VU_SH_DY) * sn) / cs;
+            if (lo2 < lo) lo = lo2;
+            if (hi2 > hi) hi = hi2;
+            lo += VU_PIV_X - 1.5, hi += VU_PIV_X - 0.5 + 2; /* x + 0.5 = VU_PIV_X + dx */
+        }
         xa = lo <= c[0] ? c[0] : lo >= c[2] ? c[2] : (int)lo;
         xb = hi >= c[2] ? c[2] : hi < c[0] ? c[0] : (int)hi + 1;
         for (x = xa; x < xb; ++x) {
             double dx = x + 0.5 - VU_PIV_X, t = dx * ux + dy * uy, d = dx * cs + dy * sn, t2 = t - ts, d2 = d - ds,
                    al = 0, cov = 0;
-            if (t2 > VU_R0 - 9.1 && t2 < VU_R1 + 9.1) { /* the shadow: the needle's shape moved, blurred */
-                double tc = t2 < VU_R0 ? VU_R0 : t2 > VU_R1 ? VU_R1 : t2, hw = vp_hw(tc);
+            if (!drag && t2 > VU_R0 - 9.1 && t2 < VU_R1 + 9.1) { /* the shadow: the needle's shape moved, blurred */
+                double tc = t2 < VU_R0 ? VU_R0 : t2 > VU_R1 ? VU_R1 : t2, hw = vp_hw(tc, h0, h1);
                 if ((d2 < 0 ? -d2 : d2) < hw + 8.0) {
                     int lat = vp_phi(hw - d2) + vp_phi(hw + d2) - 65535,
                         en = vp_phi(t2 - VU_R0) + vp_phi(VU_R1 - t2) - 65535;
@@ -457,14 +594,16 @@ __attribute__((noinline)) void vp_needle(int m, double a, const int *c) {
                 }
             }
             if (t > VU_R0 - 1 && t < VU_R1 + 1) { /* the needle: coverage of its edge and both ends */
-                double w = vp_hw(t) + 0.5 - (d < 0 ? -d : d), e0 = t - VU_R0 + 0.5, e1 = VU_R1 - t + 0.5;
-                if (w > 0 && e0 > 0 && e1 > 0) cov = (w > 1 ? 1 : w) * (e0 > 1 ? 1 : e0) * (e1 > 1 ? 1 : e1);
+                double w = vp_hw(t, h0, h1) + 0.5 - (d < 0 ? -d : d), e0 = t - VU_R0 + 0.5, e1 = VU_R1 - t + 0.5;
+                if (w > 0 && e0 > 0 && e1 > 0) cov = (w > 1 ? 1 : w) * (e0 > 1 ? 1 : e0) * (e1 > 1 ? 1 : e1) * alpha;
             }
             if (al > 0.002 || cov > 0) {
                 unsigned p = row[x];
                 double r = p & 255, g = p >> 8 & 255, b = p >> 16 & 255;
                 if (al > 0.002) r *= 1 - al, g *= 1 - al, b *= 1 - al;
-                if (cov > 0) r += (0x16 - r) * cov, g += (0x13 - g) * cov, b += (0x10 - b) * cov;
+                if (cov > 0)
+                    r += ((double)(ink & 255) - r) * cov, g += ((double)(ink >> 8 & 255) - g) * cov,
+                        b += ((double)(ink >> 16 & 255) - b) * cov;
                 row[x] = 0xff000000u | (unsigned)(r + 0.5) | (unsigned)(g + 0.5) << 8 | (unsigned)(b + 0.5) << 16;
             }
         }
@@ -500,14 +639,27 @@ static int vp_needle_moved(const vp_meter *vm) {
     return !vm->drawn || __builtin_fabs(vm->x - vm->ad) >= VP_SEE || (!vm->v && vm->x != vm->ad);
 }
 
-static int vp_meter_changed(const vp_meter *vm) { return vp_needle_moved(vm) || vm->lvl != vm->lvl_drawn; }
+/* The drag pointer is shown (it is on and stands VP_MARK_SHOW above the needle); it is to be drawn again (shown or hidden since, or moved visibly). */
+static int vp_mark_shown(const vp_meter *vm) { return !vu.nohold && vm->mk - vm->x > VP_MARK_SHOW; }
+
+static int vp_mark_moved(const vp_meter *vm) {
+    int shown = vp_mark_shown(vm);
+    return shown != vm->mk_drawn || (shown && __builtin_fabs(vm->mk - vm->mkd) >= VP_SEE);
+}
+
+static int vp_meter_changed(const vp_meter *vm) {
+    return vp_needle_moved(vm) || vm->lvl != vm->lvl_drawn || vp_mark_moved(vm);
+}
 
 static void vp_meter_draw(int m, int force) {
     vp_meter *vm = &vu.m[m];
-    int moved = force || vp_needle_moved(vm), lamp = force || vm->lvl != vm->lvl_drawn;
-    int d[4] = {0, 0, 0, 0}, nr[4], lr[4], hr[4], c[4], y;
-    double a = moved ? vm->x : vm->ad;
-    if (!moved && !lamp) return;
+    int moved = force || vp_needle_moved(vm), lamp = force || vm->lvl != vm->lvl_drawn,
+        mark = force || vp_mark_moved(vm);
+    int shown = mark ? vp_mark_shown(vm) : vm->mk_drawn, d[4] = {0, 0, 0, 0}, nr[4], lr[4], hr[4], mr[4], c[4], y;
+    double a = moved ? vm->x : vm->ad, ma = mark ? vm->mk : vm->mkd;
+    if (!moved && !lamp && !mark) return;
+    memcpy(mr, vm->mr, 16);
+    if (mark && shown) vp_rect(m, ma, mr);
     lr[0] = VU_LAMP_X, lr[1] = VU_LAMP_Y + m * VU_METER_DY, lr[2] = lr[0] + VU_LAMP_W, lr[3] = lr[1] + VU_LAMP_H;
     hr[0] = VU_HOOD_X, hr[1] = VU_HOOD_Y + m * VU_METER_DY, hr[2] = hr[0] + VU_HOOD_W, hr[3] = hr[1] + VU_HOOD_H;
     vp_rect(m, a, nr);
@@ -516,16 +668,27 @@ static void vp_meter_draw(int m, int force) {
         if (vm->drawn) vp_union(d, vm->r);
     }
     if (lamp) vp_union(d, lr);
+    if (mark) {
+        if (shown) vp_union(d, mr);
+        if (vm->mk_drawn) vp_union(d, vm->mr);
+    }
     if (force) vp_union(d, hr);
     for (y = d[1]; y < d[3]; ++y)
         memcpy(vl.f + y * VN_W + d[0], vl.base + y * VN_W + d[0], (unsigned)(d[2] - d[0]) * 4);
     if (vm->lvl) vp_over(vl.lamp, lr[0], lr[1], VU_LAMP_W, VU_LAMP_H, d, vm->lvl);
+    if (shown) {
+        c[0] = mr[0] > d[0] ? mr[0] : d[0], c[1] = mr[1] > d[1] ? mr[1] : d[1];
+        c[2] = mr[2] < d[2] ? mr[2] : d[2], c[3] = mr[3] < d[3] ? mr[3] : d[3];
+        if (c[2] > c[0] && c[3] > c[1]) vp_needle(m, ma, c, 1);
+    }
     c[0] = nr[0] > d[0] ? nr[0] : d[0], c[1] = nr[1] > d[1] ? nr[1] : d[1];
     c[2] = nr[2] < d[2] ? nr[2] : d[2], c[3] = nr[3] < d[3] ? nr[3] : d[3];
-    if (c[2] > c[0] && c[3] > c[1]) vp_needle(m, a, c);
+    if (c[2] > c[0] && c[3] > c[1]) vp_needle(m, a, c, 0);
     vp_over(vl.hood, hr[0], hr[1], VU_HOOD_W, VU_HOOD_H, d, 255);
     vm->ad = a, vm->drawn = 1, vm->lvl_drawn = vm->lvl;
+    vm->mkd = ma, vm->mk_drawn = shown;
     memcpy(vm->r, nr, 16);
+    memcpy(vm->mr, mr, 16);
     if (vu.land) {
         int r[4];
         vp_union(vu.land_meter_dirty[m], d);
@@ -638,17 +801,46 @@ static void vp_land_text(unsigned *f, void *font, void *label, int x, int y, int
                     unsigned a = g.data[row * g.w + col];
                     if (a && gx >= x && gx < x + room && gy >= y && gy < y + (int)px + 6) {
                         unsigned *p = vp_land_pixel(f, gx, gy);
-                        *p = m1_mix(*p, vu.blue ? 0xffeeeeeeu : 0xff1c1a1au, a);
+                        *p = m1_mix(*p, vp_faces[vu.face].land, a);
                     }
                 }
         pen += g.advance + 1;
     }
 }
 
+/* The landscape's plate at (x, y): the portrait plate's band of rows 350 .. 419, stretched across and mirrored down (a wrap would show a step every 70 rows where
+ * the plate's light changes from top to bottom). */
+static unsigned vp_land_plate(const unsigned *in, int x, int y) {
+    int r = y % 140;
+    return in[(350 + (r < 70 ? r : 139 - r)) * VN_W + x * VN_W / 480];
+}
+
 static void vp_land_clean(unsigned *out, const unsigned *in, int x, int y, int w, int h) {
     int i, j;
     for (j = y; j < y + h; ++j)
-        for (i = x; i < x + w; ++i) *vp_land_pixel(out, i, j) = in[(350 + j % 70) * VN_W + i * VN_W / 480];
+        for (i = x; i < x + w; ++i) *vp_land_pixel(out, i, j) = vp_land_plate(in, i, j);
+}
+
+/* The portrait's w x h at (sx, sy) to the landscape's (x, y) without the portrait plate around it: a pixel close to its row's plate (the average of the four pixels
+ * at ex, ex + 2, ex + 4, ex + 6 of the same portrait row, plate beside the box) takes the landscape's plate, one far from it (a key, the chevron) is copied, and
+ * those between are mixed (their soft shadows), so no box of the other plate shows round them. */
+static void vp_land_lift(unsigned *out, const unsigned *in, int x, int y, int w, int h, int sx, int sy, int ex) {
+    int i, j, k, c;
+    for (j = 0; j < h; ++j) {
+        const unsigned *row = in + (sy + j) * VN_W;
+        unsigned est[3] = {0, 0, 0};
+        for (k = 0; k < 8; k += 2)
+            for (c = 0; c < 3; ++c) est[c] += (row[ex + k] >> (8 * c)) & 255;
+        for (i = 0; i < w; ++i) {
+            unsigned p = row[sx + i], d = 0, a;
+            for (c = 0; c < 3; ++c) {
+                int e = (int)((p >> (8 * c)) & 255) - (int)((est[c] + 2) >> 2);
+                if ((unsigned)(e < 0 ? -e : e) > d) d = (unsigned)(e < 0 ? -e : e);
+            }
+            a = d <= VP_LIFT_LO ? 0 : d >= VP_LIFT_HI ? 255 : (d - VP_LIFT_LO) * 255 / (VP_LIFT_HI - VP_LIFT_LO);
+            *vp_land_pixel(out, x + i, y + j) = m1_mix(vp_land_plate(in, x + i, y + j), p, a);
+        }
+    }
 }
 
 static void vp_land_paint(void *canvas) {
@@ -659,10 +851,10 @@ static void vp_land_paint(void *canvas) {
     if (out && in) {
         if (!vu.land_ready) {
             vp_land_clean(out, in, 0, 0, 480, 320);
-            vp_land_copy(out, in, 0, 0, 32, 24, 0, 0, 32, 24, (const int *)0);
+            vp_land_lift(out, in, 0, 0, 32, 24, 0, 0, 34);
             vu.land_ready = 1;
             vu.land_text_dirty = VP_TEXT_ALL;
-            vu.land_key_dirty = 1;
+            vu.land_key_dirty = vu.land_top_dirty = 1;
             vu.land_meter_dirty[0][0] = 12, vu.land_meter_dirty[0][1] = 26;
             vu.land_meter_dirty[0][2] = 308, vu.land_meter_dirty[0][3] = 180;
             vu.land_meter_dirty[1][0] = 12, vu.land_meter_dirty[1][1] = 188;
@@ -681,8 +873,18 @@ static void vp_land_paint(void *canvas) {
             memset(vu.land_meter_dirty[1], 0, sizeof vu.land_meter_dirty[1]);
         }
         if (vu.land_key_dirty) {
-            vp_land_copy(out, in, 167, 254, 146, 56, 174, 420, 146, 56, (const int *)0);
+            vp_land_lift(out, in, 167, 254, 146, 56, 174, 420, 164);
             vu.land_key_dirty = 0;
+        }
+        if (vu.land_top_dirty) { /* the top keys over the landscape's own plate (no seam): VP_LAND_TOP_DX right of where they are in portrait */
+            int x, y;
+            vp_land_clean(out, in, VU_TOP_X0 + VP_LAND_TOP_DX, VU_TOP_Y0, VU_TOP_X1 - VU_TOP_X0, VU_TOP_Y1 - VU_TOP_Y0);
+            for (y = VU_TOP_Y0; y < VU_TOP_Y1; ++y)
+                for (x = VU_TOP_X0; x < VU_TOP_X1; ++x) {
+                    unsigned *p = vp_land_pixel(out, x + VP_LAND_TOP_DX, y);
+                    vp_top_ink(p, *p, x, y);
+                }
+            vu.land_top_dirty = 0;
         }
         if (vu.land_text_dirty) {
             widget_prepare_text_style(vu.title, canvas);
@@ -769,7 +971,8 @@ static int vp_moving(void) {
     if (vu.playing) return 1;
     for (i = 0; i < 2; ++i) {
         const vp_meter *m = &vu.m[i];
-        if (m->lit || m->lvl || __builtin_fabs(m->tgt - m->x) > 1e-4 || __builtin_fabs(m->v) > 1e-3 || m->x != m->ad)
+        if (m->lit || m->lvl || __builtin_fabs(m->tgt - m->x) > 1e-4 || __builtin_fabs(m->v) > 1e-3 || m->x != m->ad ||
+            (!vu.nohold && m->mk != m->x))
             return 1;
     }
     return 0;
@@ -783,8 +986,25 @@ static double vp_lamp_level(const vp_meter *m) {
     return f <= 0.0 ? 0.0 : f >= 1.0 ? 1.0 : f;
 }
 
+/* Meter i's PEAK lamp at now: lit by a fresh block's peak (lamp above), held VU_HOLD_MS after the last, then its afterglow, linear in alpha over VU_GLOW_MS. Lit or dark alike, so
+ * the Peak Lamp style shows the same lamp. */
+static void vp_peak(int i, int fresh, unsigned now) {
+    vp_meter *m = &vu.m[i];
+    if (fresh && (vu.pk[i] >= VP_PEAK_FS || vu.pk[i] * vu.pk[i] >= vp_lv.lt * VP_G11))
+        m->lit = 1, m->until = now + VU_HOLD_MS;
+    else if (m->lit && (int)(now - m->until) >= 0)
+        m->lit = 0;
+    if (m->lit)
+        m->lvl = 255;
+    else if (m->lvl) {
+        int el = (int)(now - m->until);
+        m->lvl = el >= VU_GLOW_MS ? 0 : 255 * (VU_GLOW_MS - el) / VU_GLOW_MS;
+    }
+}
+
 static void vp_lamp_show(void) {
     if (vp_in.beat) vp_in.beat = 0, tl_vu_hit();
+    tl_vu_peak(vu.m[0].lvl > vu.m[1].lvl ? vu.m[0].lvl : vu.m[1].lvl);
     tl_vu_levels(vp_lamp_level(&vu.m[0]), vp_lamp_level(&vu.m[1]));
 }
 
@@ -865,17 +1085,8 @@ static void vp_update(int force) {
     full = sqrt(vp_lv.lt) * VP_G3;
     for (i = 0; i < 2; ++i) {
         vp_meter *m = &vu.m[i];
-        m->tgt = vu.sig ? vp_angle(vu.rms[i], full) : VP_REST;
-        if (fresh && (vu.pk[i] >= VP_PEAK_FS || vu.pk[i] * vu.pk[i] >= vp_lv.lt * VP_G11))
-            m->lit = 1, m->until = now + VU_HOLD_MS;
-        else if (m->lit && (int)(now - m->until) >= 0)
-            m->lit = 0;
-        if (m->lit)
-            m->lvl = 255;
-        else if (m->lvl) { /* the afterglow: linear in alpha over VU_GLOW_MS from the end of the hold */
-            int el = (int)(now - m->until);
-            m->lvl = el >= VU_GLOW_MS ? 0 : 255 * (VU_GLOW_MS - el) / VU_GLOW_MS;
-        }
+        m->tgt = vu.sig ? vp_angle(vu.rms[i], full) : VP_PARK;
+        vp_peak(i, fresh, now);
         vp_step(m, (int)dt);
     }
     if (fresh) {
@@ -902,11 +1113,14 @@ static void vp_update(int force) {
 /* ---------------------------------------------------------------------------
  * The timer, the window's events
  */
+/* The dark tick for the VU Light style: VP_LED_FAST_MS for the styles that flash on a beat or a peak (a quarter second would miss them), else VU_LED_DARK_MS. */
+static unsigned vp_led_ms(void) {
+    int s = tl_vu_style();
+    return s == 3 || s == 4 || s == 7 || s == 8 || s == 17 || s == TL_VU_PEAK_LAMP ? VP_LED_FAST_MS : VU_LED_DARK_MS;
+}
+
 static unsigned vp_want_ms(void) {
-    return !m1_screen_lit() ? (tl_vu_enabled() && (tl_vu_style() == 3 || tl_vu_style() == 4 || tl_vu_style() == 7 ||
-                                                   tl_vu_style() == 8 || tl_vu_style() == 13 || tl_vu_style() == 17)
-                                   ? 50u
-                                   : VU_LED_DARK_MS)
+    return !m1_screen_lit() ? (tl_vu_enabled() ? vp_led_ms() : VU_LED_DARK_MS)
            : vp_moving()    ? (vu.land ? VP_LAND_MS : VU_TICK_MS)
                             : VN_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/vinyl.md "Timer and idle power") */
@@ -931,7 +1145,8 @@ static void vp_led_dark_tick(void) {
         vu.sig = 0, vu.t_prev = 0;
     full = sqrt(vp_lv.lt) * VP_G3;
     for (i = 0; i < 2; ++i) {
-        vu.m[i].tgt = vu.sig ? vp_angle(vu.rms[i], full) : VP_REST;
+        vu.m[i].tgt = vu.sig ? vp_angle(vu.rms[i], full) : VP_PARK;
+        vp_peak(i, fresh, now);
         vp_step(&vu.m[i], (int)dt);
     }
     if (fresh) {
@@ -973,12 +1188,7 @@ static int vp_first(const void *timer) {
     vp_watch(m1_screen_lit() || tl_vu_enabled());
     if (!m1_screen_lit() || vu.dark_hold) { /* no painting while the screen is dark */
         if (tl_vu_enabled()) vp_led_dark_tick();
-        vu.timer = timer_add(vp_first, (void *)0,
-                             tl_vu_enabled() ? ((tl_vu_style() == 3 || tl_vu_style() == 4 || tl_vu_style() == 7 ||
-                                                 tl_vu_style() == 8 || tl_vu_style() == 13 || tl_vu_style() == 17)
-                                                    ? 50u
-                                                    : VU_LED_DARK_MS)
-                                             : POD_DARK_MS);
+        vu.timer = timer_add(vp_first, (void *)0, tl_vu_enabled() ? vp_led_ms() : POD_DARK_MS);
         return RET_OK;
     }
     vp_update(1);
@@ -1069,14 +1279,55 @@ __attribute__((noinline)) int vp_hit(int x, int y) {
         int px = x;
         x = y, y = VN_W - 1 - px;
         if (x >= 0 && x < VN_CLOSE_X1 && y >= 0 && y < VN_CLOSE_Y1) return K_CLOSE;
+        if (y >= 0 && y < VU_TOP_HIT_Y1 && x >= VU_TOP_HIT_X0 + VP_LAND_TOP_DX && x < VU_TOP_HIT_X1 + VP_LAND_TOP_DX)
+            return x < VU_TOP_HIT_MID + VP_LAND_TOP_DX ? K_HOLD : K_FACE;
         if (y >= 254 && y < 310 && x >= 167 && x < 313) return x < 213 ? K_PREV : x < 259 ? K_PLAY : K_NEXT;
         return x >= 0 && x < 480 && y >= 0 && y < 320 ? K_BODY : K_NONE;
     }
     if (x >= 0 && x < VN_CLOSE_X1 && y >= 0 && y < VN_CLOSE_Y1) return K_CLOSE;
+    if (y >= 0 && y < VU_TOP_HIT_Y1 && x >= VU_TOP_HIT_X0 && x < VU_TOP_HIT_X1)
+        return x < VU_TOP_HIT_MID ? K_HOLD : K_FACE;
     if (y >= VN_BAND_Y0 && y < VN_H && x >= VN_PREV_X0 && x < VN_NEXT_X1)
         return x < VN_PLAY_X0 ? K_PREV : x < VN_NEXT_X0 ? K_PLAY : K_NEXT;
     if (x >= 0 && x < VN_W && y >= 0 && y < VN_H) return K_BODY;
     return K_NONE;
+}
+
+/* Face f's pictures (vp_faces) in place of the shown ones, the frame restored from its base: 1, or 0 when one could not be read (nothing is changed). */
+static int vp_face_load(int f) {
+    void *base = m1_asset_rgba(vu.win, vp_faces[f].base, VN_W, VN_H, 0);
+    void *keys = m1_asset_rgba(vu.win, vp_faces[f].keys, VN_KEYS_W, VN_BAND_Y1 - VN_BAND_Y0, 0);
+    void *hood = m1_asset_rgba(vu.win, vp_faces[f].hood, VU_HOOD_W, VU_HOOD_H, 0);
+    unsigned *fr =
+        base && keys && hood && vu.frame ? (unsigned *)bitmap_lock_buffer_for_write(vu.frame) : (unsigned *)0;
+    const unsigned *b = fr ? (const unsigned *)bitmap_lock_buffer_for_read(base) : (const unsigned *)0;
+    if (b) {
+        memcpy(fr, b, (unsigned)VN_W * VN_H * 4);
+        bitmap_unlock_buffer(base);
+    }
+    if (fr) bitmap_unlock_buffer(vu.frame);
+    if (!b) {
+        if (base) bitmap_destroy(base);
+        if (keys) bitmap_destroy(keys);
+        if (hood) bitmap_destroy(hood);
+        return 0;
+    }
+    if (vu.base) bitmap_destroy(vu.base);
+    if (vu.keys) bitmap_destroy(vu.keys);
+    if (vu.hood) bitmap_destroy(vu.hood);
+    vu.base = base, vu.keys = keys, vu.hood = hood, vu.face = f;
+    vu.m[0].mk_drawn = vu.m[1].mk_drawn = 0; /* the frame is the bare base again */
+    return 1;
+}
+
+/* The labels in the face's colours: the title, the artist, then the times and the status. */
+static void vp_labels(void) {
+    void *labels[4] = {vu.title, vu.artist, vu.times, vu.status};
+    static const char *const props[3] = {"style:normal:text_color", "style:disable:text_color",
+                                         "style:focused:text_color"};
+    int i, j;
+    for (i = 0; i < 4; ++i)
+        for (j = 0; j < 3; ++j) widget_set_prop_str(labels[i], props[j], vp_faces[vu.face].ink[i < 2 ? i : 2]);
 }
 
 static void vp_toggle(int key) {
@@ -1094,47 +1345,21 @@ static void vp_toggle(int key) {
         }
         vu.land_ready = vu.land_cached = vu.land_retry = 0;
         for (i = 0; i < 4; ++i) widget_set_visible(labels[i], !vu.land, 0), widget_set_sensitive(labels[i], 0);
-    } else {
-        void *base = m1_asset_rgba(vu.win, vu.blue ? "vu_base" : "vu_base_blue", VN_W, VN_H, 0);
-        void *keys = m1_asset_rgba(vu.win, vu.blue ? "vu_keys" : "vu_keys_blue", VN_KEYS_W, VN_BAND_Y1 - VN_BAND_Y0, 0);
-        void *labels[4] = {vu.title, vu.artist, vu.times, vu.status};
-        static const char *const props[3] = {"style:normal:text_color", "style:disable:text_color",
-                                             "style:focused:text_color"};
-        unsigned *f;
-        const unsigned *b;
-        int i, j;
-        if (!base || !keys) {
-            if (base) bitmap_destroy(base);
-            if (keys) bitmap_destroy(keys);
-            return;
-        }
-        f = (unsigned *)bitmap_lock_buffer_for_write(vu.frame);
-        b = (const unsigned *)bitmap_lock_buffer_for_read(base);
-        if (f && b) memcpy(f, b, (unsigned)VN_W * VN_H * 4);
-        if (f) bitmap_unlock_buffer(vu.frame);
-        if (b) bitmap_unlock_buffer(base);
-        if (!f || !b) {
-            bitmap_destroy(base);
-            bitmap_destroy(keys);
-            return;
-        }
-        bitmap_destroy(vu.base);
-        bitmap_destroy(vu.keys);
-        vu.base = base;
-        vu.keys = keys;
-        vu.blue = !vu.blue;
-        for (i = 0; i < 4; ++i)
-            for (j = 0; j < 3; ++j)
-                widget_set_prop_str(labels[i], props[j],
-                                    vu.blue  ? "#EEEEEE"
-                                    : i == 0 ? "#1A1A1C"
-                                    : i == 1 ? "#3C3C40"
-                                             : "#4E4E52");
+    } else if (key == K_FACE) {
+        if (!vp_face_load((vu.face + 1) % VU_FACES))
+            return; /* a picture that could not be read: the face shown stays */
+        vp_labels();
+        vp_top_keys();
         vu.land_ready = 0;
         vp_update(1);
+    } else {
+        vu.nohold = !vu.nohold;
+        vp_top_keys();
+        vp_update(0);
+        vp_retime();
     }
     vp_view_save();
-    vp_dirty(0, 0, VN_W, VN_H);
+    if (key != K_HOLD) vp_dirty(0, 0, VN_W, VN_H);
     vp_flush();
 }
 
@@ -1165,6 +1390,10 @@ static int vp_on_touch(void *ctx, void *e) {
         if (hit != down) return RET_OK;
         if (down == K_CLOSE) {
             m1_back_down();
+            return RET_OK;
+        }
+        if (down == K_FACE || down == K_HOLD) {
+            vp_toggle(down);
             return RET_OK;
         }
         if (down == K_BODY && ((dx < 0 ? -dx : dx) >= VP_TAP_PX || (dy < 0 ? -dy : dy) >= VP_TAP_PX)) return RET_OK;
@@ -1227,7 +1456,7 @@ int vu_lamp_open(void) {
     memset(&vp_in, 0, sizeof vp_in);
     vp_lv.lt = VP_LT0;
     vp_lv.peg = vp_lv.fast = 0;
-    for (i = 0; i < 2; ++i) vu.m[i].x = vu.m[i].tgt = VP_REST;
+    for (i = 0; i < 2; ++i) vu.m[i].x = vu.m[i].tgt = vu.m[i].mk = VP_PARK;
     vp_mark();
     tl_vu_begin();
     vu_lamp_borrowed = 1;
@@ -1274,32 +1503,20 @@ int vupage_open(void) {
     vu.times = widget_lookup(vu.win, "vu_times", 1);
     vu.status = widget_lookup(vu.win, "vu_status", 1);
     if (vu.view && vu.title && vu.artist && vu.times && vu.status) {
-        unsigned *f;
-        vu.base = m1_asset_rgba(vu.win, "vu_base", VN_W, VN_H, 0);
-        vu.keys = m1_asset_rgba(vu.win, "vu_keys", VN_KEYS_W, VN_BAND_Y1 - VN_BAND_Y0, 0);
-        vu.hood = m1_asset_rgba(vu.win, "vu_hood", VU_HOOD_W, VU_HOOD_H, 0);
         vu.lamp = m1_asset_rgba(vu.win, "vu_lamp", VU_LAMP_W, VU_LAMP_H, 0);
         vu.frame = bitmap_create_ex(VN_W, VN_H, VN_W * 4, BITMAP_RGBA8888);
-        f = vu.frame && vu.base && vu.keys && vu.hood && vu.lamp ? (unsigned *)bitmap_lock_buffer_for_write(vu.frame)
-                                                                 : (unsigned *)0;
-        if (f) {
-            const unsigned *b = (const unsigned *)bitmap_lock_buffer_for_read(vu.base);
-            if (b) {
-                memcpy(f, b, (unsigned)VN_W * VN_H * 4);
-                bitmap_unlock_buffer(vu.base);
-            }
-            bitmap_unlock_buffer(vu.frame);
-            if (!b) f = (unsigned *)0;
-        }
-        if (f) {
+        /* the saved face, or the default when its pictures could not be read */
+        if (vu.lamp && vu.frame && (vp_face_load(saved & 3) || (saved & 3 && vp_face_load(0)))) {
             int i;
             vu.fg = 1;
             vu.key = ~0u;
             vu.playkey = -1;
-            for (i = 0; i < 2; ++i) vu.m[i].x = vu.m[i].tgt = VP_REST, vu.m[i].v = VP_KICK;
+            for (i = 0; i < 2; ++i) vu.m[i].x = vu.m[i].tgt = vu.m[i].mk = VP_PARK, vu.m[i].v = VP_KICK;
+            vu.nohold = saved >> 3 & 1;
+            vp_labels();
+            vp_top_keys();
             vu.restoring = 1;
-            if (saved & 1) vp_toggle(K_SKIN);
-            if (saved & 2) vp_toggle(K_ROTATE);
+            if (saved & 4) vp_toggle(K_ROTATE);
             vu.restoring = 0;
             widget_on(vu.win, EVT_WINDOW_TO_BG, vp_on_background, vu.win);
             widget_on(vu.win, EVT_WINDOW_TO_FG, vp_on_foreground, vu.win);
@@ -1319,6 +1536,9 @@ int vupage_open(void) {
     memset(&vu, 0, sizeof vu);
     return -1;
 }
+
+/* The page is open and in front (patch/volume.c: no Volume panel from the status bar tap over it, where its top keys are). */
+int vupage_front(void) { return vu.win && vu.fg; }
 
 /* Open for Now Playing's idle timer: as vupage_open, and a tap on the page then closes it like the chevron. A page that is already open is left as it is, flag included. */
 int vupage_open_idle(void) {

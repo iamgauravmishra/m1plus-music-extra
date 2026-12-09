@@ -40,9 +40,11 @@ VU Meter Mode displays two responsive analog needle meters that track the live a
 
 <!-- shots: vu-meter | VU Meter Mode: two needle meters with PEAK lamps. -->
 
-- Use the on-screen keys to pause, resume or skip, or tap above the keys to pause/resume (when opened automatically by Idle Display, tapping above the keys closes VU Meter Mode instead).
+- Use the on-screen keys to pause, resume or skip, and double-tap the meters to turn the view sideways.
 - Tap the top-left chevron to close.
-- The needles rest while paused and do not move during DSD playback.
+- The two small keys at the top right change the look. The right one cycles four faces: **Blue** (the default), **Cream** (bead-blasted silver like the M1 Plus body), **Field Olive** and **Black Glass**. The left one turns the **peak-hold pointer** on or off: a thin red pointer the needle pushes up, which holds for a second and then glides back down. Both choices and the orientation are remembered until the player restarts.
+- A tap on the top strip does not open Volume here or in Vinyl Mode, so the top keys are safe to use.
+- The needles rest at the start of the scale while paused and do not move during DSD playback.
 
 ## Lyrics Mode
 

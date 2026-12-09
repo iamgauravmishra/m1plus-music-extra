@@ -32,7 +32,7 @@ static struct {
     unsigned alert_at, battery_at, battery_next;
     unsigned mix; /* the rate's colour in the theme's palette, 0xRRGGBB, each channel 0 .. 100 */
     unsigned random, flame, warm, candle_mode, candle_next; /* Candle's calm, gust, ember and recovery state */
-    int vu_style_cache;
+    int vu_style_cache, vu_peak; /* the saved VU style + 1 (0 unread); the PEAK lamp's brightness (tl_vu_peak) */
     unsigned vu_attack_at, vu_peak_at,
         vu_last; /* the last beat (tl_vu_hit) for the hit-driven styles; the last level's time */
     unsigned vu_motion, vu_motion_at, vu_hold, vu_hold_at, vu_slow;
@@ -78,6 +78,12 @@ static const unsigned char tl_palette_of[TL_THEMES] = {0, 1, 2, 0, 0, 0, 0, 0,
 
 /* ---- the setting ---- */
 
+/* Temporary (saved before 1.19.0): a retired theme or VU style reads as its twin, the one the page still offers. */
+static int tl_theme_twin(int theme) {
+    return theme == TL_TUBE ? TL_CANDLE : theme == TL_POLYRHYTHM ? TL_SAWTOOTH : theme;
+}
+static int tl_vu_twin(int style) { return style == 5 ? 6 : style == 11 ? 16 : style == 13 ? 3 : style; }
+
 static int tl_setting(void) {
     if (!tl.setting) {
         char text[4] = {0};
@@ -86,7 +92,7 @@ static int tl_setting(void) {
         n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
         if (fd >= 0) close(fd);
         for (i = 0; i < n && text[i] >= '0' && text[i] <= '9'; ++i) value = value * 10 + text[i] - '0';
-        tl.setting = (i && value >= 1 && value <= TL_THEMES ? value : 0) + 1;
+        tl.setting = (i && value >= 1 && value <= TL_THEMES ? tl_theme_twin(value - 1) + 1 : 0) + 1;
     }
     return tl.setting - 1;
 }
@@ -174,13 +180,14 @@ int tl_vu_style(void) {
         n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
         if (fd >= 0) close(fd);
         for (i = 0; i < n && text[i] >= '0' && text[i] <= '9'; ++i) value = value * 10 + text[i] - '0';
-        tl.vu_style_cache = (i && (i == n || (i + 1 == n && text[i] == '\n')) && value < TL_VU_STYLES ? value : 0) + 1;
+        tl.vu_style_cache =
+            (i && (i == n || (i + 1 == n && text[i] == '\n')) && value < TL_VU_STYLES ? tl_vu_twin(value) : 0) + 1;
     }
     return tl.vu_style_cache - 1;
 }
 int tl_vu_style_set(int style) {
     char text[5];
-    if (style < 0 || style >= TL_VU_STYLES) return -1;
+    if (style < 0 || style >= TL_VU_STYLES || tl_vu_twin(style) != style) return -1;
     snprintf(text, sizeof text, "%d\n", style);
     if (home_write_atomic(TL_VU_STYLE_FILE, text) != 0) return -1;
     tl.vu_style_cache = style + 1;
@@ -330,31 +337,31 @@ static unsigned tl_colour(unsigned rate) {
     return tl_rgb(c[0], c[1], c[2]);
 }
 
-static unsigned tl_custom_colour(void) {
+/* An sRGB byte as linear light, 0 .. 10000: a cubic fit of the sRGB curve (within 0.3 % of it at every byte). */
+static unsigned tl_linear(unsigned v) {
+    double c = v / 255.0;
+    return (unsigned)(c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878) * 10000.0 + 0.5);
+}
+
+/* The saved accent as the lamp's colour, each channel 0 .. 100 and the brightest 100. The accent's bytes are sRGB (gamma encoded) and the lamp's levels are
+ * linear light, so each channel is made linear before the scale: without that every accent washes out on the lamp and Orange turns yellow. The lamp's own
+ * primaries are not calibrated. */
+static unsigned tl_accent(void) {
     unsigned c = pal_accent_color(pal_accent_saved());
-    unsigned r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
+    unsigned r = tl_linear(c & 255u), g = tl_linear((c >> 8) & 255u), b = tl_linear((c >> 16) & 255u);
     unsigned max = r > g ? r : g;
-    if (tl_custom() == 1) return tl_rgb(100, 0, 0);
     if (b > max) max = b;
     if (!max) return 0;
-    /* Use the available lamp range while preserving channel ratios. Physical
-     * LED and display primaries differ, so this is not color calibration. */
     return tl_rgb((r * 100u + max / 2u) / max, (g * 100u + max / 2u) / max, (b * 100u + max / 2u) / max);
 }
+
+static unsigned tl_custom_colour(void) { return tl_custom() == 1 ? tl_rgb(100, 0, 0) : tl_accent(); }
 
 /* ---- the themes ---- */
 
 static unsigned tl_smooth(unsigned position, unsigned duration) { /* 0 .. 1000, eased */
     unsigned t = position * 1000u / duration;
     return t * t * (3000u - 2u * t) / 1000000u;
-}
-
-/* A 16-point sine wave with linear interpolation, scaled to 0..1000. */
-static unsigned tl_sine(unsigned elapsed, unsigned period) {
-    static const unsigned short wave[17] = {500, 691, 854, 962, 1000, 962, 854, 691, 500,
-                                            309, 146, 38,  0,   38,   146, 309, 500};
-    unsigned p = (elapsed % period) * 16u, i = p / period, f = p % period;
-    return (wave[i] * (period - f) + wave[i + 1u] * f) / period;
 }
 
 /* Mix packed 0..100 channel colours without ever touching audio data. */
@@ -477,11 +484,6 @@ static unsigned tl_frame(unsigned *scale) {
         if (part >= 4) part = 3;
         return tl_blend(ember[part], ember[part + 1u], tl_smooth(t % 22500u, 22500), 1000);
     }
-    case TL_TUBE: {
-        /* A valve warms up slowly, then holds a steady deep amber. */
-        *scale = t < 5000u ? 25u + tl_smooth(t, 5000u) * 50u / 1000u : 75u;
-        return tl_rgb(100, 14, 0);
-    }
     case TL_SAWTOOTH:
         phase = t % 2200u;
         if (phase >= 2000u) {
@@ -490,10 +492,6 @@ static unsigned tl_frame(unsigned *scale) {
         }
         *scale = 10u + phase * 90u / 2000u;
         return tl_blend(tl_rgb(24, 0, 60), tl_rgb(100, 0, 65), phase, 2000u);
-    case TL_POLYRHYTHM: {
-        unsigned a = tl_sine(t, 3000u), b = tl_sine(t, 4000u);
-        return tl_rgb(12u + a * 88u / 1000u, 0, 12u + b * 88u / 1000u);
-    }
     case TL_GLITCH: { /* deterministic pseudo-random clusters, 50 ms flashes */
         unsigned cycle = t / 5000u, slot = t % 5000u;
         unsigned seed = cycle * 1664525u + 1013904223u;
@@ -632,7 +630,7 @@ static unsigned tl_period(unsigned now) {
         return tl.cue ? TL_POLL_MS : TL_IDLE_MS;
     if (tl.mode == TL_PLAY)
         return theme == TL_REFERENCE || theme == TL_FOREST || theme == TL_NEBULA || theme == TL_FOCUS ||
-                       theme == TL_EMBER || theme == TL_TUBE
+                       theme == TL_EMBER
                    ? TL_POLL_MS
                    : TL_FAST_MS;
     return tl.mode == TL_PAUSE && now - tl.pause_at < TL_FADE_MS ? TL_FAST_MS : TL_POLL_MS;
@@ -711,7 +709,9 @@ int tl_led_set(int mode) {
 int tl_theme(void) { return tl_setting() ? tl_setting() - 1 : 0; }
 
 int tl_theme_set(int theme) {
-    if (theme < 0 || theme >= TL_THEMES || tl_custom_save(0) != 0 || tl_save(theme + 1) != 0) return -1;
+    if (theme < 0 || theme >= TL_THEMES || tl_theme_twin(theme) != theme || tl_custom_save(0) != 0 ||
+        tl_save(theme + 1) != 0)
+        return -1;
     tl.elapsed = 0;
     tl.focus_key = 0;
     return 0;
@@ -727,18 +727,24 @@ void tl_vu_begin(void) {
     tl.vu_level = -1;
     tl.vu_attack_at = tl.vu_peak_at = 0;
     tl.vu_motion = tl.vu_motion_at = tl.vu_hold = tl.vu_hold_at = tl.vu_slow = 0;
+    tl.vu_peak = 0;
     tl.vu_last = (unsigned)time_now_ms();
     tl.vu_charge_fallback = -1;
     tl.vu_quiet_at = (unsigned)time_now_ms();
 }
 
-/* A beat in the stream (patch/vupage.c vp_beat: the entries' power, not the needle, whose 300 ms ballistics smooth a hit away): Percussive, Peak Flash, Spotlight, Firefly, Double Echo and
+/* A beat in the stream (patch/vupage.c vp_beat: the entries' power, not the needle, whose 300 ms ballistics smooth a hit away): Percussive, Peak Flash, Spotlight, Firefly and
  * Heartbeat Accent flash from it; the next tl_vu_levels draws the flash. */
 void tl_vu_hit(void) {
     unsigned now;
     if (!tl.vu_active) return;
     now = (unsigned)time_now_ms();
     tl.vu_attack_at = tl.vu_peak_at = now | !now;
+}
+
+/* The page's PEAK lamp (patch/vupage.c vp_peak: 255 while held lit, then its fade over VU_GLOW_MS), the brighter meter's; the next tl_vu_levels shows it in Peak Lamp. */
+void tl_vu_peak(int level) {
+    if (tl.vu_active) tl.vu_peak = level < 0 ? 0 : level > 255 ? 255 : level;
 }
 
 void tl_vu_levels(double left, double right) {
@@ -780,12 +786,9 @@ void tl_vu_levels(double left, double right) {
             unsigned red = level > 12u ? (level - 12u) * TL_LEVEL / 4u : 0;
             tl_output(red, green, 3u + level * 14u / 16u);
         } else if (style == 2) { /* selected accent at meter brightness */
-            unsigned c = pal_accent_color(pal_accent_saved());
-            unsigned r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
-            unsigned max = r > g ? r : g;
-            if (b > max) max = b;
-            if (max)
-                tl_output((r * level + max / 2u) / max, (g * level + max / 2u) / max, (b * level + max / 2u) / max);
+            unsigned c = tl_accent();
+            tl_output(((c >> 16) * level + 50u) / 100u, (((c >> 8) & 255u) * level + 50u) / 100u,
+                      ((c & 255u) * level + 50u) / 100u);
         } else if (style == 3) { /* 150 ms stepped exponential decay over blue */
             unsigned age = tl.vu_attack_at ? now - tl.vu_attack_at : 150u;
             unsigned glow = age < 50u ? 17u : age < 100u ? 11u : age < 150u ? 6u : 0u;
@@ -804,10 +807,8 @@ void tl_vu_levels(double left, double right) {
                     unsigned fall = dt * (style == 14 ? 10u : style == 12 ? 18u : 12u);
                     tl.vu_motion = fall >= tl.vu_motion - target ? target : tl.vu_motion - fall;
                 }
-            } else if (style == 5 || style == 11 || style == 16) {
-                unsigned period = style == 16 ? 4000u : style == 5 ? 350u : 600u;
-                if (dt > period) dt = period;
-                tl.vu_motion = (tl.vu_motion * (period - dt) + target * dt) / period;
+            } else if (style == 16) { /* four seconds (dt is at most one) */
+                tl.vu_motion = (tl.vu_motion * (4000u - dt) + target * dt) / 4000u;
             } else
                 tl.vu_motion = target;
             if (target >= tl.vu_hold || !tl.vu_hold_at)
@@ -821,10 +822,6 @@ void tl_vu_levels(double left, double right) {
             red = green = blue = 0;
             age = tl.vu_attack_at ? now - tl.vu_attack_at : 9999u;
             switch (style) {
-            case 5: /* Vinyl Lounge: warm amber, softly following music */
-                red = brightness;
-                green = brightness * 5u / 16u;
-                break;
             case 6: /* Afterglow: warm peak trails */
                 red = brightness;
                 green = brightness * 6u / 16u;
@@ -851,20 +848,10 @@ void tl_vu_levels(double left, double right) {
                 green = brightness * (4u + level / 2u) / 16u;
                 red = level > 12u ? (level - 12u) * 3u : 0u;
                 break;
-            case 11: /* Soft Chase */
-                red = brightness * 4u / 16u;
-                green = brightness * 8u / 16u;
-                blue = brightness;
-                break;
             case 12: /* Snap & Melt */
                 red = brightness;
                 green = brightness / 3u;
                 blue = brightness / 2u;
-                break;
-            case 13: /* Double Echo: two softer repeats after a transient */
-                brightness = age < 100u ? 16u : age >= 200u && age < 300u ? 10u : age >= 400u && age < 500u ? 5u : 1u;
-                red = brightness / 2u;
-                blue = brightness;
                 break;
             case 14: /* Peak Hold */
                 brightness = (tl.vu_hold + 500u) / 1000u;
@@ -884,13 +871,9 @@ void tl_vu_levels(double left, double right) {
             case 17: /* Heartbeat Accent: two differently sized beats */
                 brightness = age < 120u ? 16u : age >= 230u && age < 350u ? 9u : 1u;
                 {
-                    unsigned c = pal_accent_color(pal_accent_saved());
-                    unsigned r = c & 255u, g = (c >> 8) & 255u, b = (c >> 16) & 255u;
-                    unsigned max = r > g ? r : g;
-                    if (b > max) max = b;
-                    if (max)
-                        red = (r * brightness + max / 2u) / max, green = (g * brightness + max / 2u) / max,
-                        blue = (b * brightness + max / 2u) / max;
+                    unsigned c = tl_accent();
+                    red = ((c >> 16) * brightness + 50u) / 100u, green = (((c >> 8) & 255u) * brightness + 50u) / 100u,
+                    blue = ((c & 255u) * brightness + 50u) / 100u;
                 }
                 break;
             case 18: /* Gate */
@@ -898,6 +881,12 @@ void tl_vu_levels(double left, double right) {
                 green = level >= 6u ? 6u : 0u;
                 blue = level >= 6u ? 3u : 0u;
                 break;
+            case TL_VU_PEAK_LAMP: { /* Peak Lamp: full red with the page's PEAK lamp (its hold and fade), a dim white glow on the needle between peaks */
+                unsigned glow = level / 4u, lit = (unsigned)tl.vu_peak;
+                red = glow + (16u - glow) * lit / 255u;
+                green = blue = glow * (255u - lit) / 255u;
+                break;
+            }
             }
             tl_output(red, green, blue);
         }

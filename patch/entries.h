@@ -106,6 +106,7 @@ int tape_lossless(const char *fmt); /* 1 for a lossless format name ("FLAC", "WA
 /* patch/vinyl.c */
 int vinyl_open(void);
 int vinyl_open_idle(void); /* the same for Vinyl Mode (a tap on the record closes) */
+int vinyl_front(void); /* 1 while the Vinyl page is the window in front (the status bar's Volume tap leaves it alone) */
 int vinyl_record(void); /* the saved record colour, 0 Black (the default) .. VN_RECS - 1 */
 int vinyl_record_set(int rec); /* choose it, saved atomically; the colour or -1 */
 int vinyl_theme(void); /* the saved plinth theme, 0 Graphite (the default), 1 White */
@@ -117,6 +118,7 @@ int dr_tag(const char *path); /* a file's DR tag, 0 .. 99 (DYNAMIC RANGE, else A
 /* patch/vupage.c (docs/modules/vu.md) */
 int vupage_open(void); /* the VU Meter page: 0 once it is up (or already open), -1 when it could not open */
 int vupage_open_idle(void); /* the same for Now Playing's idle timer */
+int vupage_front(void); /* 1 while the VU page is the window in front (the status bar's Volume tap leaves it alone) */
 void vupage_on_dark(void);
 void vupage_on_wake(void);
 void vu_lamp_close(void);

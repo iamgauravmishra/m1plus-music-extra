@@ -1865,7 +1865,8 @@ def build_vu_page(page):
             styled(lab, (st,), 'text_align_v', 'middle')
         root.children.append(lab)
     title = hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))
-    for st in ('normal', 'disable', 'focused'): styled(title, (st,), 'text_color', SURFACE_RGB)   # hidden; contrast scan uses the default light background
+    for st in ('normal', 'disable', 'focused'):   # never seen; the build's contrast scan reads it against the window's background, the default face's dark plate
+        styled(title, (st,), 'text_color', '#%02X%02X%02X' % vu_art.TEXT['title']['rgb'])
     root.children.append(title)
     return root
 

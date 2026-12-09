@@ -159,7 +159,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `albums-sort` | Albums order | one character: `0` Title, `1` Artist, `2` Recently Added, `3` Year, or `a` .. `d` for the same order reversed; missing/other Artist, not reversed ([albums](albums.md#album-order-and-initial-selection)) |
 | `albums-cols` | Albums grid size | `3` or `4` covers a row; missing/other 2 ([albums](albums.md)) |
 | `albums-view` | Albums view | `0` list; missing/other grid |
-| `appearance-accent` | Accent | one digit, the index 0 Neutral (default) .. 6 Champagne; missing/other Neutral ([accent](accent.md)) |
+| `appearance-accent` | Accent | 0 Neutral (default) .. 13; retired 10, 12, 13 read as their twins; missing/other Neutral ([accent](accent.md)) |
 | `appearance-background` | Background | `0` Black (default), `1` Tinted; missing/other Black ([accent](accent.md)) |
 | `appearance-headers` | Section Headers | `0` off; missing/other on (the default); the section letters and pinned header of the A-Z lists, the rows close up when off |
 | `appearance-index-rail` | Index Rail | `0` off; missing/other on (the default) ([artists](artists.md)) |
@@ -242,7 +242,7 @@ page opens and written the way stock's handlers write them.
 | Display > brightness slider | `[SYSSET] LIGHTNESS` (the word `lightness`) | 0 .. 100, written by stock's own slider handlers ([display](display.md)) |
 | Display > Screen Timeout | `[SYSSET] LIGHTTIME` (the word `backlighttime_mode`) | 0 never, 1 15 s, 2 30 s, 3 1 min, 4 5 min ([display](display.md)) |
 | Display > LED Light | `[SYSSET] ATMOSPHERELEDMODE` (the byte `atmosphereled_mode`) | 0 off, 1 green, 2 blue ([display](display.md)) |
-| Display > LED Light > Dynamic, and its theme | `/mnt/data/m1plus/led-dynamic` | `0` or missing: off; `1` .. `6`: on (stock's lamp mode is then 0) with the theme Reference, Gentle Breathe, Heartbeat, Lighthouse, Candle or Wave ([display](display.md) "Sample Rate") |
+| Display > LED Light > Dynamic, and its theme | `/mnt/data/m1plus/led-dynamic` | `0` or missing: off; `1` .. `15`: on (stock's lamp mode is then 0) with that theme; retired 11, 13 read as their twins ([display](display.md) "Sample Rate") |
 | Display > LED Light > Follow Screen | `[SYSSET] LEDFOLLOWSCREEN` (the byte `ledfollowscreen_flag`) | 1 on, 0 off ([display](display.md)) |
 | Display > Screen Rotation | `[SYSSET] ROTATEMODE` (the word `rotate_mode`) | 0 = 0 degrees, 1 = 180 degrees ([display](display.md) "Screen Rotation") |
 | Buttons & Power > Car Mode | `[SYSSET] CARMODE` (the byte `car_mode`) | 1 on, 0 off ([keyspower](keyspower.md) "Car Mode") |
@@ -339,15 +339,16 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 Settings > General (`m1plus_general`) groups **About** and **Software Update**, **Date & Time** and
 **Language**, then **Back Up Settings** and **Restore Settings**. **All System
 Settings** (stock's whole list, the fallback to every stock page) is on the Settings root, in the last
-card above Developer. Firmware Update, Regulatory, Format Storage and Reset are reachable only through it:
-they are rarely used, and Software Update gets the top-level spot next to About.
+card above Developer. Firmware Update, Regulatory, Format Storage and Reset are reachable only through it
+(rarely used; Software Update sits next to About).
 
 **Back Up Settings** replaces `.m1plus/settings-backup` on a mounted SD card after confirmation.
-The snapshot (`M1SB2`) covers appearance, library views, visual preferences and LED Light (four files, then
-stock's lamp byte). An unreadable setting is saved as "keep" (254) and left alone. **Restore Settings**
-checks every entry against an allowlist and asks first; an absent preference restores its default, then a
-restart. Credentials, music, audio, charging and power settings are excluded. Records are only appended; the
-loader also reads `M1SB1` (temporary).
+`M1SB3` (41 records): appearance, library views, visual preferences, LED Light (four files, then stock's
+lamp byte), the Home sections' order (an index of the six), Listening Stats card, Auto-Delete Played.
+Unreadable: saved as "keep" (254), left alone. **Restore Settings** checks each entry against an
+allowlist and asks; an absent preference restores its default; then restart. No credentials, music,
+audio, charging or power settings. Records are only appended; `M1SB2` (38) and `M1SB1` (33) still load
+(temporary).
 
 - **USB Mode and SyncLink** are direct rows on other pages: USB Mode above USB Volume on
   Playback Settings, SyncLink the first row of Network Services'

@@ -203,6 +203,11 @@ static int pal_day(void) {
     return tm && tm[2] >= LIGHT_FROM && tm[2] < LIGHT_UNTIL;
 }
 
+/* Temporary (saved before 1.19.0): a retired accent reads as its twin, the one the picker still offers (Cyan as Teal, Coral as Red, Violet as Purple). */
+static int pal_twin(int index) {
+    return index == PAL_CYAN ? PAL_TEAL : index == PAL_CORAL ? PAL_RED : index == PAL_VIOLET ? PAL_PURPLE : index;
+}
+
 /* The saved accent: one digit 0 .. ACC_COUNT - 1 (set_read: "x" or "x\n"), else Neutral. */
 static int pal_read_accent(void) {
     char text[5] = {0};
@@ -211,7 +216,7 @@ static int pal_read_accent(void) {
     n = read(fd, text, sizeof text - 1);
     close(fd);
     for (i = 0; i < n && text[i] >= '0' && text[i] <= '9'; ++i) value = value * 10 + text[i] - '0';
-    return i && (i == n || (i + 1 == n && text[i] == '\n')) && value < ACC_COUNT ? value : 0;
+    return i && (i == n || (i + 1 == n && text[i] == '\n')) && value < ACC_COUNT ? pal_twin(value) : 0;
 }
 
 /* What the settings, the kill switch and the bad-boot note (an earlier boot failed: stock until re-enabled) say now: sets the effective background (pal.on) and accent (pal.acc_on),
@@ -290,7 +295,7 @@ int pal_accent_saved(void) {
 
 /* The accent setting: saved atomically first (a failed save changes nothing), then applied at once: the cached images were tinted (or not) when they were decoded. */
 int pal_accent_set(int index) {
-    if (index < 0 || index >= ACC_COUNT) return -1;
+    if (index < 0 || index >= ACC_COUNT || pal_twin(index) != index) return -1;
     if (!pal.read) pal_load();
     char text[5];
     snprintf(text, sizeof text, "%d\n", index);

@@ -742,6 +742,8 @@ static void vn_release(void) { /* the touch is over (or never was): a key held i
     if (was && vn.frame) vn_key(was), vn_flush();
 }
 
+int vinyl_front(void) { return vn.win && vn.fg; }
+
 static int vn_on_background(void *ctx, void *e) {
     (void)e;
     if (!vn.win || ctx != vn.win) return RET_OK;

@@ -1237,7 +1237,8 @@ BG_VALUES = ('Black', 'Tinted')   # the value the Background row shows for the s
 # Settings > Appearance > Accent (docs/modules/accent.md): the picker, one row per accent with its round swatch where a row's glyph goes (the image pod_sw<arg>, tools/mod_icons.py) and a check on the
 # chosen one. The choice applies at once (patch/palette.c pal_accent_set). ACCENT_VALUES is tools/palette.py ACCENTS in the saved order, as the names the rows show.
 ACCENT_VALUES = ('Neutral', 'Red', 'Orange', 'Green', 'Teal', 'Purple', 'Champagne', 'Blue', 'Pink', 'Yellow', 'Cyan', 'Mint', 'Coral', 'Violet')
-ACCENT_PAGE = Page('m1plus_accent', 'm1plus_accent_page', 'Accent', layout=[Row(n, ACT_ACCENTSET, i) for i, n in enumerate(ACCENT_VALUES)])
+ACCENT_RETIRED = {10: 4, 12: 1, 13: 5}   # not offered: a saved Cyan, Coral or Violet reads as Teal, Red or Purple (patch/palette.c pal_twin); the numbers stay
+ACCENT_PAGE = Page('m1plus_accent', 'm1plus_accent_page', 'Accent', layout=[Row(n, ACT_ACCENTSET, i) for i, n in enumerate(ACCENT_VALUES) if i not in ACCENT_RETIRED])
 
 # Settings > Appearance > Lock Screen (patch/lockscreen.c, docs/modules/lockscreen.md): it replaces stock's systemset/screensaver_page (the Display page's Lock Screen row opens this page, tools/pod.py LOCKROW).
 # Four cards: Enable (stock's lock screen switch); Wallpaper (our picker) and Show Time (stock's clock switch; our own short label, as the page already says Lock Screen); Player Style (a value row, its picker); and
@@ -1344,13 +1345,18 @@ LED_VALUES = ('Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic')
 LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Note('The light is off while the screen is off'), Row('Volume Brightness', ACT_RGBVOLUME), Note('Full brightness at volume 75 and above.', lines=2), Row('Lighting Reminders', ACT_RGBREMINDERS), Note('Yellow above volume 75; amber at battery 20, 10 and 5 percent.', lines=2), Row('VU Light', ACT_RGBVU), Row('VU Light Style', ACT_VUSTYLE, page_index('m1plus_vulightstyle')), Note('Reminders work with Red, Accent and Dynamic. VU Light pauses reminders while active.', lines=3)])
 # LED Light > Dynamic (patch/tracklamp.c, docs/modules/display.md "Sample Rate"): the theme, a check on the chosen one, in two cards, Ambient above Sample Rate (a row's argument is its theme, not its place). The Sample Rate card's four show the playing track's sample rate as a colour
 # (steady, or moving in brightness; the note above the cards describes the chosen theme's colours); the Ambient card's two are colours of their own. The themes are numbered patch/tracklamp.h's TL_REFERENCE .. TL_OCEAN (Reference, the default, is 0).
-VU_LIGHT_STYLES = ('Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate')
-VU_LIGHT_STYLE_PAGE = Page('m1plus_vulightstyle', 'm1plus_vulightstyle_page', 'VU Light Style', layout=[Row(n, ACT_VUSTYLESET, i) for i, n in enumerate(VU_LIGHT_STYLES)])
+# VU Light Style (patch/tracklamp.c tl_vu_levels): the styles by saved number (patch/tracklamp.h TL_VU_STYLES); the picker's rows in VU_LIGHT_ORDER (Peak Lamp, the newest, beside Peak Hold). VU_LIGHT_RETIRED are not
+# offered: a saved one reads as its twin (tl_vu_twin), the numbers stay.
+VU_LIGHT_STYLES = ('Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', 'Peak Lamp')
+VU_LIGHT_RETIRED = {5: 6, 11: 16, 13: 3}   # Vinyl Lounge as Afterglow, Soft Chase as Slow Swell, Double Echo as Percussive
+VU_LIGHT_ORDER = (0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 14, 19, 15, 16, 17, 18)
+VU_LIGHT_STYLE_PAGE = Page('m1plus_vulightstyle', 'm1plus_vulightstyle_page', 'VU Light Style', layout=[Row(VU_LIGHT_STYLES[i], ACT_VUSTYLESET, i) for i in VU_LIGHT_ORDER])
 RGB_THEMES = ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum')
+RGB_RETIRED = {10: 4, 12: 11}   # not offered: a saved Tube Glow or Polyrhythm reads as Candle or Sawtooth (patch/tracklamp.c tl_theme_twin); the numbers stay
 RGB_RATE_THEMES = 4
 RGB_NOTES = ('Red to blue to green as the sample rate rises', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet', 'Steady deep amber after a slow warm-up', 'Violet ramp and sudden blackout', 'Overlapping purple and pink waves', 'Neon glow with brief white flashes', 'Red to white in shortening bounces')
 RGB_THEME_PAGE = Page('m1plus_rgbtheme', 'm1plus_rgbtheme_page', 'Theme', layout=
-    [Hdr('Ambient')] + [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in range(4, len(RGB_THEMES))]
+    [Hdr('Ambient')] + [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in range(4, len(RGB_THEMES)) if i not in RGB_RETIRED]
     + [Hdr('Sample Rate')] + [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in range(4)])
 LIGHTTIME_PAGE = Page('m1plus_lighttime', 'm1plus_lighttime_page', 'Screen Timeout', layout=[Row(v, ACT_LIGHTSET, i) for i, v in enumerate(LIGHTTIME_VALUES)])
 # Settings > Buttons & Power (patch/keyspower.c, docs/modules/keyspower.md): Button Lock (a value row and its picker, stock's switch and three choices merged: Off, or one of the three modes) with its note,

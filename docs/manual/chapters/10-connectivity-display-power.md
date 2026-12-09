@@ -45,17 +45,18 @@ Open **Settings → Display** to adjust screen and LED behaviour:
 - **Brightness & Screen Timeout:** Choose **Never**, **15 s**, **30 s**, **1 min** or **5 min**.
 - **Lock Screen:** Enable the lock screen, choose **Large Cover** or **Mini Player**, show the clock and pick a custom wallpaper from `lockscreenimage/` (see [Home Screen & Control Center](02-home-and-control-center.md#lock-screen)).
 - **Screen Rotation:** Flip the display 180° upside down (remembered across restarts).
-- **LED Light:** Choose **Off**, **Green**, **Blue** or **Dynamic**, and toggle **Follow Screen** to turn the LED off whenever the screen sleeps. **Dynamic** reacts to playing music with six themes: **Reference** (colour by sample rate), **Gentle Breathe**, **Heartbeat**, **Lighthouse**, **Candle** and **Wave**. The LED fades on pause and replaces the charging indicator during playback.
+- **LED Light:** Choose **Off**, **Red**, **Green**, **Blue**, **Follow Accent** or **Dynamic**, and toggle **Follow Screen** to turn the LED off whenever the screen sleeps. **Follow Accent** shows your accent colour, matched to how it looks on screen. **Dynamic** reacts to playing music with thirteen themes: **Reference** (colour by sample rate), **Gentle Breathe**, **Heartbeat** and **Lighthouse** animate the rate colour, while the Ambient themes (**Candle**, **Ocean Wave**, **Forest**, **Nebula**, **Focus**, **Ember Fade**, **Sawtooth**, **Glitch**, **Pendulum**) use their own colours. The LED fades on pause and replaces the charging indicator during playback.
+- **VU Light:** Lights the LED to the VU Meter page while it is in front. **VU Light Style** offers seventeen styles, including **Peak Lamp**, which flashes red with the page's PEAK lamps.
 
 ## Appearance and boot logo
 
 Open **Settings → Appearance**:
 
 - **Background:** Choose **Black** (pure OLED-style black) or **Tinted** (washes dark greys with your chosen accent colour).
-- **Accent:** Choose **Neutral**, **Red**, **Orange**, **Green**, **Teal**, **Purple** or **Champagne**. Applies immediately across menus, active controls and the lock screen clock.
+- **Accent:** Choose **Neutral**, **Red**, **Orange**, **Green**, **Teal**, **Purple**, **Champagne**, **Blue**, **Pink**, **Yellow** or **Mint**. Applies immediately across menus, active controls and the lock screen clock. A **Cyan**, **Coral** or **Violet** chosen in an earlier version shows as **Teal**, **Red** or **Purple**.
 - **Control Center & Control Labels:** Customize your pull-down tiles and their labels.
 
-<!-- shots: appearance, accent-picker, led-settings:Dynamic LED Themes | From left: Appearance settings, the seven Accent colour choices, and Dynamic LED Light themes. -->
+<!-- shots: appearance, accent-picker, led-settings:Dynamic LED Themes | From left: Appearance settings, the Accent colour choices, and Dynamic LED Light themes. -->
 
 ### Custom boot logo
 

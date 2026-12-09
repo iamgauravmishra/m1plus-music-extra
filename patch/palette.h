@@ -10,7 +10,8 @@ enum {
     PAL_LIGHT = 1,
     PAL_TINTED = 2
 }; /* the effective background (Tinted needs an accent: Tinted + Neutral is Black) */
-/* The accent: the saved index (appearance-accent), in the order of tools/palette.py ACCENTS and the picker. Neutral is stock's colours. */
+/* The accent: the saved index (appearance-accent), in the order of tools/palette.py ACCENTS. Neutral is stock's colours. Cyan, Coral and Violet are retired: the
+ * picker no longer offers them and a saved one reads as Teal, Red and Purple (patch/palette.c pal_twin); their numbers stay so the others keep theirs. */
 enum {
     PAL_NEUTRAL = 0,
     PAL_RED,
@@ -43,7 +44,7 @@ unsigned pal_map(unsigned c);
 int pal_light(void);
 
 /* The accent setting (the picker's, phase 3). pal_accent_set(i) saves the index atomically (/mnt/data/m1plus/appearance-accent), applies it at once (cached images dropped, the tinted
- * pages and the screen repainted) and returns i, or -1 (an index outside 0 .. PAL_ACCENTS - 1, or a failed save: the saved one is unchanged). pal_accent_saved() is the saved index
+ * pages and the screen repainted) and returns i, or -1 (an index outside 0 .. PAL_ACCENTS - 1, a retired one, or a failed save: the saved one is unchanged). pal_accent_saved() is the saved index
  * (what the picker checks; pal_accent() is the effective one, Neutral under the kill switch or the bad-boot note). pal_accent_color(i) is accent i as an opaque color_t word for
  * swatches (Neutral: today's #EEEEEC fill); pal_fill() the colour of the fills now (the effective accent's, or Neutral's). Pages that bake the fill into a bitmap when they open ask it. */
 int pal_accent_saved(void);

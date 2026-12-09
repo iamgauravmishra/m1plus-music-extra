@@ -2,7 +2,7 @@
  * The test parses the #defines in this file, so a change cannot leave the mocks behind. */
 #pragma once
 
-#define TL_FILE "/mnt/data/m1plus/led-dynamic" /* "0" or missing: off; "1" .. "10": on, the theme below + 1 */
+#define TL_FILE "/mnt/data/m1plus/led-dynamic" /* "0" or missing: off; "1" .. "15": on, the theme below + 1 */
 #define TL_TMP "/mnt/data/m1plus/led-dynamic.tmp"
 #define TL_OPTIONS \
     "/mnt/data/m1plus/led-dynamic-options" /* volume brightness, reminders, VU lamp: "101\\n" by default */
@@ -12,7 +12,8 @@
 #define TL_LAMP "/sys/class/led_ktd2026/led_config_rgb" /* the lamp: the decimal number red << 16 | green << 8 | blue */
 #define TL_UAC "/sys/class/uac2/uac2_samprate" /* USB DAC mode: the rate the host chose */
 
-/* The themes, in the order of the Sample Rate page's rows (tools/pod_pages.py RGB_THEMES). The first four show the rate's colour. */
+/* The themes, by saved number (tools/pod_pages.py RGB_THEMES). The first four show the rate's colour. TL_TUBE and TL_POLYRHYTHM are retired: the page no
+ * longer offers them and a saved one reads as its twin (TL_CANDLE, TL_SAWTOOTH); the numbers stay so the others keep theirs. */
 #define TL_REFERENCE 0
 #define TL_BREATHE 1
 #define TL_HEARTBEAT 2
@@ -46,7 +47,9 @@
 #define TL_PAUSE_MS 2500 /* ... and the lamp is let go this long after the pause */
 #define TL_GONE 4 /* polls without a track before a playing lamp is let go (the gap between two tracks) */
 #define TL_VU_STYLE_FILE "/mnt/data/m1plus/led-vu-style"
-#define TL_VU_STYLES 19
+#define TL_VU_STYLES \
+    20 /* by saved number (tools/pod_pages.py VU_LIGHT_STYLES); 5, 11 and 13 are retired and read as 6, 16 and 3 */
+#define TL_VU_PEAK_LAMP 19 /* Peak Lamp: the VU page's PEAK lamp (tl_vu_peak) */
 #define TL_VU_CHARGE_FALLBACK_MS 800 /* quiet VU time before stock-style charging red appears */
 
 int tl_play_status(void); /* the hook */
@@ -66,4 +69,6 @@ int tl_vu_enabled_set(int enabled);
 void tl_vu_begin(void);
 void tl_vu_levels(double left, double right);
 void tl_vu_hit(void); /* a beat in the stream: the hit-driven styles flash */
+void tl_vu_peak(
+    int level); /* the PEAK lamp's brightness, 0 .. 255 (the brighter meter's), before tl_vu_levels: Peak Lamp shows it */
 void tl_vu_end(void);

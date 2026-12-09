@@ -65,7 +65,8 @@ the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)),
   `navigator_to_with_context` runs when ours will not open, and when stock's own volume dialog is the
   window in front (its strip keeps stock's behaviour). The Tap for Volume switch (Settings > Buttons &
   Power, `volume-tap`, default on, read at each tap) off makes the tap do nothing, unless stock's
-  strip is in front.
+  strip is in front. The tap also does nothing while the VU Meter or Vinyl page is in front
+  (`vupage_front`, `vinyl_front`): their top strip holds their own keys ([vu](vu.md), [vinyl](vinyl.md)).
 - **Keys:** the hardware volume keys keep working on the page: a wrapper on the window's
   `EVT_KEY_UP` runs stock's key handler (`RET_STOP` when it stepped).
 - **Refresh:** `volume_showpage` is set to 2, then stock's refresh (`0x47e0c4`) runs, then our number,

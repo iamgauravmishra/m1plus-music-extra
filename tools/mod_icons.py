@@ -179,7 +179,8 @@ CARD_TALL = 60   # the Presets page's rows (tools/pod_settings.py LIB_ROW_H): th
 CARD_TALL_IMAGES = [f'pod_cdl_{p}{d}' for p in CARD_PIECES for d in ('', '_down')]
 # The Accent picker's swatches (docs/modules/accent.md): a round disc of accent i (tools/palette.py ACCENTS' order; Neutral is today's #EEEEEC fill) where a row's glyph goes, SWATCH_PX in the glyph's canvas.
 SWATCH_PX = 20
-SWATCHES = [f'pod_sw{i}' for i in range(14)]
+SWATCH_IDS = tuple(i for i in range(14) if i not in (10, 12, 13))   # the accents the picker offers (tools/pod_pages.py ACCENT_RETIRED are not)
+SWATCHES = [f'pod_sw{i}' for i in SWATCH_IDS]
 CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + SWATCHES + ['pod_sl_thumb', 'pod_xf_dots']
 # Find Cover & Lyrics' empty and failed states (docs/modules/onlineart.md): a muted grey glyph, ES_PX px, stroke 2, over the state's title (tools/pod_ui.py oa_es_icon; patch/onlineart.c names them)
 ES_ICONS = {'pod_es_timer': 'timer', 'pod_es_music': 'music', 'pod_es_image': 'image', 'pod_es_wifi': 'wifi-off', 'pod_es_calendar': 'calendar', 'pod_es_lock': 'lock', 'pod_es_plug': 'plug',
@@ -905,7 +906,7 @@ def generate_all(sizes):
     name, w, h, rgb = CARD_CHEVRON
     f[name] = pod_chevron(rgb)
     f[CARD_CHECK[0]] = glyph_fit('check', CARD_CHECK[1], CARD_CHECK[1])
-    for i, n in enumerate(SWATCHES): f[n] = swatch(i)
+    for i, n in zip(SWATCH_IDS, SWATCHES): f[n] = swatch(i)
     f[SLIDER_THUMB[0]] = slider_thumb()
     f[XF_DOTS[0]] = xf_dots()
     f['pod_vol_track'], f['pod_vol_fill'], f['pod_vol_ink'] = vol_capsule(VOLBAR_TRACK), vol_capsule(WHITE), vol_ink()

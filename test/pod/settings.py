@@ -388,7 +388,7 @@ def backup_tests(ctx):
     m.confirm_yes = True
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB2') and ('rename', backup + '.tmp', backup) in m.calls
+    expect(saved.startswith(b'M1SB3') and ('rename', backup + '.tmp', backup) in m.calls
            and toasts(m) == ['Settings backup saved to SD'], 'backup commits atomically through the General row')
     m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
     m.fs[backup] = saved[:-1]
@@ -425,28 +425,37 @@ class LampMachine(Machine):
 
 
 def backup_led_tests(ctx):
-    """Format 2 adds LED Light (the files and stock's lamp byte), skips an unreadable setting, and still restores a format 1 backup."""
+    """Format 2 adds LED Light (the files and stock's lamp byte), format 3 the Home sections' order, the Listening Stats card and Auto-Delete Played;
+    an unreadable setting is skipped, and format 2 and format 1 backups still restore."""
     expect = ctx.expect
     m = settings_page_machine(pod_pages.GENERAL_PAGE, cls=LampMachine)
     m.confirm_yes = True
     backup, prefix = '/mnt/mmc/.m1plus/settings-backup', '/mnt/data/m1plus/'
     background = prefix + 'appearance-background'
     dyn, custom, opts, vu = [prefix + n for n in ('led-dynamic', 'led-custom', 'led-dynamic-options', 'led-vu-style')]
+    order, stats, pcdel = [prefix + n for n in ('home-sections', 'home-listening-stats', 'podcast-delete-played')]
     lamp = pod.DATA['LED_MODE'][0]
-    m.fs.update({background: b'1\n', dyn: b'4\n', opts: b'10\n', vu: b'12\n'})
+    m.fs.update({background: b'1\n', dyn: b'4\n', opts: b'10\n', vu: b'12\n', order: b'rld\n', stats: b'0\n'})
     m.u.mem_write(lamp, b'\x00')
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
     body = saved[5:-4]
-    expect(saved.startswith(b'M1SB2') and len(body) == 38 and toasts(m) == ['Settings backup saved to SD']
-           and list(body[33:]) == [4, 255, 0b101, 12, ord('0')],
+    expect(saved.startswith(b'M1SB3') and len(body) == 41 and toasts(m) == ['Settings backup saved to SD']
+           and list(body[33:38]) == [4, 255, 0b101, 12, ord('0')],
            'format 2 saves the theme, no custom mode, the options (an old two-digit record reads VU Light on), the VU style and the lamp byte')
-    m.fs.update({dyn: b'0\n', custom: b'2\n', opts: b'000\n', vu: b'3\n'})
+    expect(list(body[38:]) == [3, ord('0'), 255], 'format 3 saves the sections\' order by its index, the Listening Stats card and an absent Auto-Delete Played')
+    m.fs.update({dyn: b'0\n', custom: b'2\n', opts: b'000\n', vu: b'3\n', order: b'drl\n', stats: b'1\n', pcdel: b'1\n'})
     m.u.mem_write(lamp, b'\x01')
     m.click('pod_row5')
     expect(m.fs[dyn] == b'4\n' and custom not in m.fs and m.fs[opts] == b'101\n' and m.fs[vu] == b'12\n'
            and m.u.mem_read(lamp, 1)[0] == 0 and any(c[0] == 'write_int_config' for c in m.calls)
            and toasts(m) == ['Settings restored. Restart to apply.'], 'restore puts back every LED Light file and stock\'s lamp mode')
+    expect(m.fs[order] == b'rld\n' and m.fs[stats] == b'0\n' and pcdel not in m.fs, 'restore writes the sections\' order text and removes an Auto-Delete Played the backup did not have')
+    m.fs[order] = b'rrl\n'
+    m.click('pod_row4')
+    expect(m.fs.get(backup, b'')[5 + 38] == 254 and toasts(m) == ['Backup saved. Some settings could not be read and were skipped.'],
+           'an order that is not one of the six is skipped')
+    m.fs[order] = b'rld\n'
     m.fs[background] = b'9\n'
     m.click('pod_row4')
     skipped = m.fs.get(backup, b'')
@@ -455,14 +464,23 @@ def backup_led_tests(ctx):
     m.fs[background] = b'2\n'
     m.click('pod_row5')
     expect(m.fs[background] == b'2\n' and toasts(m) == ['Settings restored. Restart to apply.'], 'a skipped setting is left as it is on restore')
-    v1 = b'M1SB1' + bytes([ord('1')]) + body[1:33]
-    h = 2166136261
-    for c in v1: h = ((h ^ c) * 16777619) & 0xffffffff
-    m.fs[backup] = v1 + struct.pack('<I', h)
+    def sign(data):
+        h = 2166136261
+        for c in data: h = ((h ^ c) * 16777619) & 0xffffffff
+        return data + struct.pack('<I', h)
+    m.fs[backup] = sign(b'M1SB2' + bytes([ord('1')]) + body[1:38])
+    m.fs.update({background: b'0\n', dyn: b'7\n', order: b'ldr\n', stats: b'1\n'})
+    m.click('pod_row5')
+    expect(m.fs[background] == b'1\n' and m.fs[dyn] == b'4\n' and m.fs[order] == b'ldr\n' and m.fs[stats] == b'1\n'
+           and toasts(m) == ['Settings restored. Restart to apply.'], 'a format 2 backup still restores LED Light and leaves the format 3 settings alone')
+    m.fs[backup] = sign(b'M1SB1' + bytes([ord('1')]) + body[1:33])
     m.fs.update({background: b'0\n', dyn: b'7\n'})
     m.click('pod_row5')
     expect(m.fs[background] == b'1\n' and m.fs[dyn] == b'7\n' and toasts(m) == ['Settings restored. Restart to apply.'],
            'a format 1 backup still restores its settings and leaves LED Light alone')
+    m.fs[backup] = sign(b'M1SB3' + body[:38] + bytes([6, ord('0'), 255]))
+    m.click('pod_row5')
+    expect(toasts(m) == ['Cannot read settings backup'], 'a format 3 backup with an order index past the six is refused')
 
 
 SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests]

@@ -19,12 +19,16 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
 
 | File (`/mnt/data/m1plus/`) | Values |
 |---|---|
-| `appearance-accent` | one digit 0..6 (Neutral, Red, Orange, Green, Teal, Purple, Champagne); anything else or missing is Neutral |
+| `appearance-accent` | 0..13 (Neutral, Red, Orange, Green, Teal, Purple, Champagne, Blue, Pink, Yellow, Cyan, Mint, Coral, Violet); a retired one reads as its twin; anything else or missing is Neutral |
 | `appearance-background` | `0` Black, `1` Tinted, `2` Light, `3` Light Auto; others Black |
 
-- The Accent picker `m1plus_accent` has one check row per accent with a round swatch (`pod_sw<i>`;
-  Neutral `#EEEEEC`). A tap calls `pal_accent_set`: saved atomically, applied at once. A failed save
-  changes nothing. The swatches are never flipped or tinted.
+- The Accent picker `m1plus_accent` has one check row per offered accent with a round swatch
+  (`pod_sw<i>`, `mod_icons.SWATCH_IDS`; Neutral `#EEEEEC`). A tap calls `pal_accent_set`: saved
+  atomically, applied at once. A failed save changes nothing. The swatches are never flipped or tinted.
+- **Retired accents** (`pod_pages.ACCENT_RETIRED`, `pal_twin`): Cyan, Coral and Violet were near twins
+  of Teal, Red and Purple. The picker no longer offers them, `pal_accent_set` refuses them, and a saved
+  one reads as its twin (temporary, for values saved before 1.19.0); the other accents keep their
+  numbers. Their swatches are not shipped.
 - The Background picker `m1plus_background` offers Black and Tinted. Light is reachable only by
   editing the file.
 - Both files are written through `home_write_atomic`.
@@ -33,7 +37,8 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
 
 **Neutral is the default and looks as it always did; no default is ever blue.** The accents:
 Red `#FF453A`, Orange `#FF9F0A`, Green `#30D158`, Teal `#40C8E0`, Purple `#BF5AF2`, Champagne
-`#C8A96A`. Neutral swatches and fills use `#EEEEEC`.
+`#C8A96A`, Blue `#4D9FFF`, Pink `#FF6492`, Yellow `#FFD65A`, Mint `#53DCA6` (retired: Cyan
+`#39CFE8`, Coral `#FF7465`, Violet `#9775FA`). Neutral swatches and fills use `#EEEEEC`.
 
 | Role | With an accent |
 |---|---|

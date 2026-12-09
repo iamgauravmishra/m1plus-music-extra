@@ -11,19 +11,47 @@ setting, no hook, no pinned stock word beyond the player tap's.
 
 ## Look
 
-Cream dials in a brushed aluminium faceplate, lit softly by three bulbs above, a black needle with a
-shadow, a PEAK lamp per meter, a small black hood per dial, and the Vinyl page's
-chevron, status line, text lines and round keys (its 'white' key theme). The dials carry no mirror arc, no
-percent scale, no dust and no screws. The status line reads `VOL 42 | FLAC 24/96 | DR 9 | 21:07`: the format text is
+Two dials lit softly by three bulbs above, a needle with a shadow, a drag pointer, a PEAK lamp per
+meter, a small hood per dial, and the Vinyl page's chevron, status line, text lines and round keys. The
+dials carry no mirror arc, no percent scale, no dust and no screws. Four faces (`vu_art.FACES`, in the
+face key's order), each with its own faceplate, dials, hood, keys, needle and drag pointer colours and
+text colours:
+
+| Face | Look |
+| --- | --- |
+| **Blue** (default) | the cream dials tinted blue in black brushed metal, graphite keys, a dark needle (the dial is lit bright) |
+| **Cream** | cream dials in bead-blasted silver with diamond-cut chamfers round the meters (the M1 Plus's own finish), white keys |
+| **Field Olive** | black dials with white print in olive wrinkle paint, a white needle |
+| **Black Glass** | dark dials lit amber behind a black glass front, amber print, a warm white needle |
+
+The status line reads `VOL 42 | FLAC 24/96 | DR 9 | 21:07`: the format text is
 the cassette's (`tape_format`, one `mclGetInfo` a second: `FLAC 24/96`, `DSD64`, `MP3 320`, the extension
 alone until the player reports a new stream); `DR` is the dynamic range the file's tags carry (**DR** below),
 left out when they carry none. **0 VU is an automatic reference level** that follows the programme (below), starting at -12 dBFS rms.
 
-A double tap changes orientation; a single tap does nothing. The page has two faces, the original cream
-one and a blue face on black metal, and no touch changes between them (possible improvement: a key for it).
-The last face and orientation are stored in `/tmp/m1plus-vu-view`, a volatile tmpfs file, and are
-restored after reopening the page or restarting the interface. A full reboot clears the choice.
-Both faces share the same meter levels and needle law. Landscape uses a separate bitmap allocated on
+Two small keys at the top right, in the face's artist colour: the **peak-hold key** (a needle and a
+mark, at (272, 13); faded while the drag pointer is off) turns the drag pointer on or off, and the
+**face key** (a half disc, at (298, 13)) shows the next face. A double tap elsewhere changes
+orientation; a single tap does nothing. The face, the drag pointer and the orientation are stored in
+`/tmp/m1plus-vu-view` (one character: `'0'` + face, + 4 in landscape, + 8 with the drag pointer off),
+a volatile tmpfs file, and are restored after reopening the page or restarting the interface. A full
+reboot clears the choice (Blue, drag pointer on, portrait). A saved face whose pictures cannot be loaded
+opens as Blue.
+
+**Drag pointer** (peak hold): a thin pointer in the face's mark colour behind the needle. The needle
+pushes it up; it holds `VU_MARK_HOLD_MS` (1 s) after the last push, then glides back to the needle with
+`VU_MARK_TAU_MS` (160 ms). It is drawn only while it stands above the needle.
+
+**Park and stop:** with nothing playing the needles park at the scale's zero, `PARK` (-46 degrees),
+where a passive meter rests. `REST` (-48.5 degrees) is only the stop that ends an overshoot.
+
+While this page (or Vinyl) is in front, a tap on the top strip does not open Volume (`vupage_front`,
+[volume](volume.md)): the strip holds the page's own keys.
+
+All faces share the same meter levels and needle law. Landscape's plate is the portrait plate's rows
+350 .. 419, stretched across and mirrored down (`vp_land_plate`); the keys and the chevron are lifted
+onto it without the portrait plate round them (`vp_land_lift`: a pixel near its row's plate takes the
+landscape plate, a far one is copied, those between are mixed). Landscape uses a separate bitmap allocated on
 demand and its meter updates at up to 20 frames per second. The landscape background is cached; only
 the changed portions of the meters and controls are recomposed, and text is repainted when it changes.
 Leaving the page frees that bitmap. Neither
@@ -33,13 +61,17 @@ appearance reads or changes the audio stream. The back and playback buttons keep
 
 Settings > Display > LED Light > **VU Light** enables the wheel lamp while the VU page is in front;
 **VU Light Style** selects Classic Zones, Ocean Pulse, Accent Pulse, Percussive, Peak Flash,
-Vinyl Lounge, Afterglow, Spotlight, Firefly, Analog Redline, Glacier Trail, Soft Chase, Snap & Melt,
-Double Echo, Peak Hold, Shimmer, Slow Swell, Heartbeat Accent or Gate. Classic Zones remains the default.
-Styles use the louder channel's read-only, smoothed meter level and do not identify instruments or
-prove clipping. Percussive, Peak Flash, Spotlight, Firefly, Double Echo and Heartbeat Accent flash on a
+Afterglow, Spotlight, Firefly, Analog Redline, Glacier Trail, Snap & Melt, Peak Hold, Peak Lamp,
+Shimmer, Slow Swell, Heartbeat Accent or Gate (`pod_pages.VU_LIGHT_ORDER`). Classic Zones remains the
+default. **Peak Lamp** follows the page's PEAK lamp: full red while it is lit (its hold and fade,
+`tl_vu_peak`), a dim white glow on the level between peaks. Vinyl Lounge, Soft Chase and Double Echo are
+no longer offered: a saved one reads as Afterglow, Slow Swell or Percussive (`VU_LIGHT_RETIRED`); the
+saved numbers stay. Styles use the louder channel's read-only, smoothed meter level and do not identify
+instruments or prove clipping. Percussive, Peak Flash, Spotlight, Firefly and Heartbeat Accent flash on a
 beat found in the stream's own levels (**Beat** below, `tl_vu_hit`), not in the needle, whose 300 ms
 swing smooths a drum hit away. The previous lamp mode returns when the page closes. If VU Light is enabled when the
-screen is locked on this page, the lamp can continue responding without painting the screen. While
+screen is locked on this page, the lamp can continue responding without painting the screen: every
+`VU_LED_DARK_MS` (250 ms), or every 50 ms for the styles that flash and Peak Lamp (`vp_led_ms`). While
 charging with no level, stock charging red returns after the quiet interval. DSD and unsupported
 formats have no level reading. The choice is saved in `led-vu-style`; invalid settings use Classic.
 
@@ -99,10 +131,13 @@ Drawn at 3x and reduced; `images()` makes the pictures, `tools/mod_icons.py` ins
 
 | Picture | Holds |
 | --- | --- |
-| `vu_base` 320 x 480 opaque | faceplate, both dials without needles, hoods, unlit PEAK lamps, the dial print, keys at rest (play glyph), chevron |
-| `vu_hood` 84 x 18 | the hood, alpha its mask; the same over each dial; drawn over the needle's root |
-| `vu_lamp` 33 x 31 | the lit PEAK lamp and its glow (premultiplied-reduced alpha); the same over each dial |
-| `vu_keys` 286 x 58 | the key band cells, same `KEY_CELLS` / `KEY_COLS` / `BAND_Y` as `vinyl_keys`: play with the pause glyph (shown while playing), play and previous / next pressed |
+| `vu_base*` 320 x 480 opaque | per face (`vu_base_blue`, `vu_base` for Cream, `vu_base_olive`, `vu_base_glass`): faceplate, both dials without needles, hoods, unlit PEAK lamps, the dial print, keys at rest (play glyph), chevron; no top keys |
+| `vu_hood*` 84 x 18 | per face: the hood, alpha its mask; the same over each dial; drawn over the needle's root |
+| `vu_lamp` 33 x 31 | the lit PEAK lamp and its glow (premultiplied-reduced alpha); the same over each dial and face |
+| `vu_keys*` 286 x 58 | per face: the key band cells, same `KEY_CELLS` / `KEY_COLS` / `BAND_Y` as `vinyl_keys`: play with the pause glyph (shown while playing), play and previous / next pressed |
+
+The needle, the drag pointer and the two top keys are drawn at run time (`draw_needle` and
+`draw_top_keys` are the references).
 
 - **Print:** numerals, -, +, VU, LEFT, RIGHT, PEAK are drawn at 1x on the reduced base with Jost
   (OFL, `assets/vu/`: `Jost-Medium-vu.ttf`, and `Jost-Bold-vu.ttf` for the major numerals, VU,
@@ -110,29 +145,32 @@ Drawn at 3x and reduced; `images()` makes the pictures, `tools/mod_icons.py` ins
   characters, used at build time only and not installed) through `tools/stb_raster.py`, AWTK's own rasteriser: integer px, no
   system font.
 - **Text labels** are the page's, not in the base: `vu_art.TEXT` (title 22 px, artist 15, times 12,
-  status 10; x, line middle y, width), colours of the Vinyl 'white' theme. The title is drawn once: in the
+  status 10; x, line middle y, width), Blue's colours; each face's are in `FACE_ART` (`text`). The title is drawn once: in the
   bold `lyrics` face when all its code points are in `lyrics.ttf`, else in the default font
   (`ly_title_face`, [vinyl](vinyl.md) "Title face"); `text` draws it that way.
 - **Layout constants** (all in `vu_art.py`): `BOXES`, `WINDOWS` (286 x 144 dials at (17, 31) and (17,
   193): what a needle is clipped to), `PIVOTS` (160, 211) and (160, 373), `R0` / `R1` (20 / 151: the
   radius range drawn), `HW_ROOT` / `HW_TIP` (half widths 1.1 / 0.5), `SHADOW_*` (offset (4, 5), sigma 1.6,
-  alpha 120), `SWEEP` 46 degrees, `REST` (-48.5 degrees), `HOOD_RECT` / `HOOD_AT`, `LAMP_RECT` /
-  `LAMP_AT` (meter 1 is `METER_DY` 162 lower), `KEYS`, `KEY_Y`, `CHEVRON`, `CLOSE_RECT` (the Vinyl
-  page's).
+  alpha 120), `SWEEP` 46 degrees, `PARK` (-46 degrees), `REST` (-48.5 degrees), `MARK_*` (the drag
+  pointer: half widths 0.75 / 0.35, opacity 0.92, hold and glide), `TOP_*` (the top keys: centres,
+  radius, `TOP_BOX` drawn in, `TOP_HIT` touched in, split at x 285), `HOOD_RECT` / `HOOD_AT`,
+  `LAMP_RECT` / `LAMP_AT` (meter 1 is `METER_DY` 162 lower), `KEYS`, `KEY_Y`, `CHEVRON`, `CLOSE_RECT`
+  (the Vinyl page's). The `TOP_*` and `MARK_*` numbers are `VU_TOP_*` and `VU_MARK_*` in `offsets.inc`.
 - **Law:** angle = -SWEEP + min(1.03, `10^(VU/20) / 10^(3/20)`) * 2 SWEEP, -20 .. +3 VU (`frac`, `angle`).
 - **Reference needle:** `draw_needle` (analytic coverage per pixel, an erf-blurred shadow offset by (4,
   5), clipped to the window; the geometry is in the module docstring), `needle_rect(m, a)` the dirty
   rectangle of one angle, `move_rect(m, a0, a1)` the union for a move. `compose(f)` is the page as the
-  build composes it: base, pause glyph while playing, per meter the lit lamp, the needle, then the hood;
-  `design` adds the text.
+  build composes it: the face's base, pause glyph while playing, the top keys, per meter the lit lamp,
+  the drag pointer, the needle, then the hood; `design` adds the text.
 
 ## The page (`patch/vupage.c`)
 
 The Vinyl page's structure (`vp_*` for `vn_*`): page asset `m1plus_vu` (`pod_pages.VU_PAGE`,
 `build_vu_page`: the window, `vu_view`, labels `vu_title`, `vu_artist`, `vu_times`,
-`vu_status` from `vu_art.TEXT`, window background the faceplate colour), five bitmaps (frame, `vu_base`,
-`vu_keys`, `vu_hood`, `vu_lamp`), one view that takes DOWN, UP and ABORT and paints the frame, one timer
-(`vp_first` after `VN_FIRST_MS`, then `vp_tick` at `VU_TICK_MS` (33 ms, 30 fps) while anything moves (the player plays, a needle is not at its target or at rest, a lamp is lit or fading), `VN_IDLE_MS` at rest, `POD_DARK_MS` with
+`vu_status` from `vu_art.TEXT`, window background the faceplate colour), the frame, `vu_lamp` and the
+shown face's base, keys and hood (`vp_faces`, loaded by `vp_face_load`: the face key frees the old
+set once the next one has loaded; a set that will not load leaves the face as it was), one view that takes DOWN, UP and ABORT and paints the frame, one timer
+(`vp_first` after `VN_FIRST_MS`, then `vp_tick` at `VU_TICK_MS` (33 ms, 30 fps) while anything moves (the player plays, a needle is not at its target, a drag pointer is above its needle, a lamp is lit or fading), `VN_IDLE_MS` at rest, `POD_DARK_MS` with
 the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS` is not used. Key band, chevron rectangle, tap distance,
 `VN_DT_MAX` and the key cells are the Vinyl page's `VN_*`. The page is in `PAGE_ORDER` just before
 `m1plus_general`; no row holds its index: the payload opens it by name.
@@ -155,12 +193,12 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
   squares and frames are added, so a tick takes the rms of everything that played since the last one;
   the peak is the largest. No signal also when `rate == 0`, when `now_us` is older than `VU_STALL_MS`
   (500 ms: no new block), and at once when the player is not playing (`mclGetPlayStatus() != 2`). No
-  signal: every needle's target is `REST`.
+  signal: every needle's target is `PARK`.
 - **RMS convention.** rms = `sqrt(sumsq / frames)` per channel, on the player's output. A full-scale
   sine is -3 dBFS rms = +11 VU, so it pegs the needle at its stop (3 % past +3 VU). The deflection
   follows the voltage, so the needle angle is linear in the rms: `-SWEEP + min(1.03, rms / full) * 2
   SWEEP`, `full` the rms at +3 VU (`vu_art.angle` with 0 VU at the reference). A silent block gives
-  `-SWEEP` (-46 degrees), not the parked rest (-48.5).
+  `-SWEEP` (-46 degrees), the same as `PARK`.
 - **Automatic level** (`vp_level`, state `vp_lv`: `lt`, `peg`, `fast`). The reference `ref` (dBFS rms that
   reads 0 VU) is one value for both channels, so the L/R relation is kept. It follows the programme so
   that the long-term average sits 3 dB below 0 VU: `ref = lt + 3 dB`, `lt` the slow average of the
@@ -183,11 +221,17 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
   0.826, integrated in 1 ms steps by the real elapsed time (capped at `VN_DT_MAX`): 99 % of a step at
   about 300 ms, 0.9 % overshoot. A needle that has all but arrived (error < 2e-5 rad, speed < 1e-4) lands
   on the target and stops, so the tail never decays into denormals (they trap on the MIPS FPU). A needle never goes below `REST`: the step stops it there with speed 0.
-  **Kick on open:** `vupage_open` (and so `vupage_open_idle`) starts each needle at `REST` with the speed `VP_KICK` (13.62 rad/s), and the same ballistics do the rest, like a meter that is powered up. With the target at `REST` the swing is `v0 / wd * exp(-z w t) sin(wd t)`, `wd` = 7.92: it peaks at 76 ms, 23.1 degrees above `REST`, the -10 VU mark (-25.4 degrees), crosses `REST` again at 397 ms (where the stop holds it) and is drawn still then. With a signal the kick only joins the rise to the level.
+  **Kick on open:** `vupage_open` (and so `vupage_open_idle`) starts each needle at `PARK` with the speed `VP_KICK` (12.15 rad/s), and the same ballistics do the rest, like a meter that is powered up. With the target at `PARK` the swing is `v0 / wd * exp(-z w t) sin(wd t)`, `wd` = 7.92: it peaks at 76 ms, 20.6 degrees above `PARK`, the -10 VU mark (-25.4 degrees), crosses `PARK` again at 397 ms, rebounds about 0.2 degrees below it (above the stop) and lands on it at about 1 s. The drag pointer keeps the kick's peak for its hold, then glides down. With a signal the kick only joins the rise to the level.
+- **Drag pointer** (`mk`, `hold` per meter, in `vp_step`): each 1 ms step, a needle at or above it pushes
+  it up and restarts `hold` (`VU_MARK_HOLD_MS`); once the hold has run out it follows the needle down by
+  `VP_MARK_K` (1 / `VU_MARK_TAU_MS`) of the gap a ms and lands on it within `VP_MARK_SNAP`. It is drawn
+  (`vp_needle` with `drag`: no shadow, only the rows between the radii and the columns the thin shape
+  reaches) while it is `VP_MARK_SHOW` above the needle and the peak-hold key has it on, after the lamp
+  and before the needle; its old and new rectangles join the meter's dirty rectangle.
   Doubles, `sin`, `cos` and `sqrt` come from the libc imports `peq.c` already uses.
 - **PEAK lamp.** Lit when an entry's peak is at least `ref` + 8 dB (8 dB above 0 VU: `peak^2 >= lt *
   VP_G11`), and always at `VP_PEAK_FS` (-0.1 dBFS, digital full scale); stays fully lit `VU_HOLD_MS` (400 ms) after the
-  last such entry, each peak restarting the hold, then fades out over `VU_GLOW_MS` (180 ms), linear in alpha (`lvl` 255 .. 0, `vu_lamp` composited with its alpha scaled); a peak during the fade relights it fully at once. The lamp rectangle is redrawn only when `lvl` changes, and at the end of the fade it is `vu_base` exactly. With `ref` at its -6 ceiling the relative rule is +2
+  last such entry, each peak restarting the hold, then fades out over `VU_GLOW_MS` (180 ms), linear in alpha (`lvl` 255 .. 0, `vu_lamp` composited with its alpha scaled); a peak during the fade relights it fully at once. The lamp rectangle is redrawn only when `lvl` changes, and at the end of the fade it is the face's base exactly. With `ref` at its -6 ceiling the relative rule is +2
   dBFS, out of reach: only full scale lights the lamp there. The numbers come from running the level
   model over four real tracks in 50 ms blocks: + 14 dB with a 1 s hold lit the lamp 0 to 2 % of the time
   on three of them (under one flash a minute); + 8 dB with 400 ms lights it 7 to 30 % (3 to 20 flashes a
@@ -224,7 +268,7 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
   shadow's gaussian edge from a 129-entry table (`vp_phi_t`), 16.16 fixed point, doubles for the rest;
   only the columns of a row the needle or its shadow can reach are visited. `vp_rect` is `needle_rect`.
   A meter whose needle moved by `VP_SEE` (0.0008 rad, 0.12 px at the tip) or came to rest, or whose lamp
-  level changed, restores its rectangle (old and new needle, the lamp's) from `vu_base`, draws the lamp when
+  level changed, restores its rectangle (old and new needle and drag pointer, the lamp's) from the face's base, draws the lamp when
   lit, the needle, then `vu_hood` over what each touches, and invalidates that rectangle (one per
   meter, never the union of both). The first look also draws the hoods, so the frame is always
   `vu_art.compose`.
@@ -233,9 +277,17 @@ the screen off and then nothing is read or drawn). The Vinyl page's `VN_PLAY_MS`
   within `VP_DOUBLE_MS`, 500 ms, and `VP_DOUBLE_PX`, 72 px, of the first's up) rotates the view; a single
   tap, a drag, an abort or leaving the touch's target does nothing, also on a page `vupage_open_idle`
   opened; no MOVE handler, no grab, no timer.
+- **Top keys** (`vp_top_keys`, `vp_hit`): an up in `VU_TOP_HIT_*` (x 259 .. 311, y under 27; landscape
+  160 px further right) is the peak-hold key left of x 285 and the face key right of it. The face key
+  loads the next face (`vp_face_load`), sets the labels' colours from the face's ink (`vp_labels`) and
+  draws the whole page again; the peak-hold key flips `vu.nohold` and redraws only the keys and the
+  meters. Both save the view (`vp_view_save`). The keys are inked over the base in the face's artist
+  colour; in landscape over the landscape plate (`vp_land_paint`).
+- **Front** (`vupage_front`): the page is open and in front; the Volume tap hook leaves the top strip to
+  the page ([volume](volume.md)).
 - **Cost budget:** 1.5 M instructions per 33 ms tick (the Vinyl page's is 2.3 M per 50 ms). Both needles
-  sweeping with a lamp changing 1.39 M at the worst (1.26 M typical), a tick with nothing to draw 3 k, the
-  first full draw 1.1 M. The page's pixels match `vu_art.compose` within 2 per channel.
+  sweeping with their drag pointers and a lamp changing 1.47 M at the worst, a tick with nothing to draw
+  3 k. The page's pixels match `vu_art.compose` within 2 per channel.
 
 ## Wiring
 

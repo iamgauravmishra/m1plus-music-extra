@@ -805,7 +805,7 @@ static void value_text(void *label, int kind) {
                                              "Peak Flash",    "Vinyl Lounge",     "Afterglow",     "Spotlight",
                                              "Firefly",       "Analog Redline",   "Glacier Trail", "Soft Chase",
                                              "Snap & Melt",   "Double Echo",      "Peak Hold",     "Shimmer",
-                                             "Slow Swell",    "Heartbeat Accent", "Gate"};
+                                             "Slow Swell",    "Heartbeat Accent", "Gate",          "Peak Lamp"};
         key = styles[tl_vu_style()];
     } else if (kind == VK_RGBTHEME) {
         static const char *const theme[] = {"Reference",  "Gentle Breathe", "Heartbeat",  "Lighthouse", "Candle",

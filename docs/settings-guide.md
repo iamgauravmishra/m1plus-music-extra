@@ -155,7 +155,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   Search hides it and a tap on the search bar brings it back.
 - **Language** lists the 13 languages in their own writing. A choice switches the player and returns
   to Home.
-- **Back Up Settings** saves appearance, library views, other visual preferences and LED Light (mode, theme, options and VU Light style) to the SD card. A setting it cannot read is skipped and left as it is on restore.
+- **Back Up Settings** saves appearance, library views, other visual preferences, LED Light (mode, theme, options and VU Light style), the Home sections' order, the Listening Stats card and Podcasts Auto-Delete Played to the SD card. A setting it cannot read is skipped and left as it is on restore. Older backups still restore.
   **Restore Settings** loads those preferences from the card. Confirm the restore and restart the player.
 
 ### Display
@@ -165,15 +165,20 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   put up to five JPG or PNG pictures in `lockscreenimage` on the card, each 320 × 480 and under
   1 MB, then choose one under Wallpaper.
 - **Screen Rotation** turns the screen upside down and keeps the choice after a restart.
-- **LED Light**: Off, Green, Blue or Dynamic; **Follow Screen** turns it off with the screen.
-  Dynamic follows the music and offers six themes. Reference shows sample rate as colour; Gentle
-  Breathe, Heartbeat and Lighthouse animate it, while Candle and Wave use their own colours. The
-  light fades on pause and replaces the charging light during playback.
+- **LED Light**: Off, Red, Green, Blue, Follow Accent or Dynamic; **Follow Screen** turns it off
+  with the screen. Follow Accent shows your accent colour, matched to how it looks on screen.
+  Dynamic follows the music with thirteen themes: Reference shows sample rate as colour; Gentle
+  Breathe, Heartbeat and Lighthouse animate it, while the Ambient themes (Candle, Ocean Wave,
+  Forest, Nebula, Focus, Ember Fade, Sawtooth, Glitch, Pendulum) use their own colours. The light
+  fades on pause and replaces the charging light during playback.
+- **VU Light** lights the lamp to the VU Meter page while it is in front; **VU Light Style** offers
+  seventeen styles, including **Peak Lamp**, which flashes red with the page's PEAK lamps.
 
 ### Appearance
 
 **Background** is Black or Tinted; Tinted washes the dark greys with the chosen accent. **Accent**
-chooses Neutral, Red, Orange, Green, Teal, Purple or Champagne and applies at once. **Control Center**
+chooses Neutral, Red, Orange, Green, Teal, Purple, Champagne, Blue, Pink, Yellow or Mint and applies
+at once (a Cyan, Coral or Violet chosen before shows as Teal, Red or Purple). **Control Center**
 customizes the pull-down tiles, and **Control Labels** toggles the text under them; see
 [Home Screen and Control Center](#home-screen-and-control-center).
 

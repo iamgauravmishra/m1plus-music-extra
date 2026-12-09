@@ -774,7 +774,7 @@ def wallpaper_tests(ctx):
             m = WP([A, B, C], chosen=B); m.fs['/mnt/data/m1plus/appearance-accent'] = b'%d\n' % idx
             if kill: m.fs['/mnt/mmc/m1plus-off'] = b''
             m.open()
-            want = '#EEEEEC' if kill else '#%02X%02X%02X' % PAL.ACCENT_RGB[ac]
+            want = '#EEEEEC' if kill else '#%02X%02X%02X' % PAL.ACCENT_RGB[PAL.ACCENTS[pod_pages.ACCENT_RETIRED.get(idx, idx)]]   # a retired accent shows its twin
             expect(m.border(2) == want and [m.border(i) for i in (0, 1, 3)] == ['#00000000'] * 3, f'accent {ac}{" (kill switch)" if kill else ""}: the chosen picture\'s border is {want} ({m.border(2)})')
     rets, got = [], {}
     for _ in range(3):
@@ -976,7 +976,7 @@ def date_tests(ctx):
         by = {v: k for k, v in m.w.items()}
         return [(by.get(w), n, c) for w, n, c in m.styles if by.get(w) in (CLOCK, DATE)]
     for idx, ac in enumerate(PAL.ACCENTS[1:], 1):
-        r, g, b = PAL.ACCENT_RGB[ac]; word = 0xff << 24 | b << 16 | g << 8 | r
+        r, g, b = PAL.ACCENT_RGB[PAL.ACCENTS[pod_pages.ACCENT_RETIRED.get(idx, idx)]]; word = 0xff << 24 | b << 16 | g << 8 | r   # a retired accent shows its twin
         got = tinted(idx)
         expect(sorted(got) == sorted([(CLOCK, 'normal:text_color', word), (DATE, 'normal:text_color', word)]), f'accent {ac}: the clock and the date are #{r:02X}{g:02X}{b:02X} ({got})')
     expect(not tinted(None) and not tinted(0) and not tinted(1, kill=True), 'Neutral (saved or missing) and the kill switch: the clock and the date keep the asset\'s colour')
