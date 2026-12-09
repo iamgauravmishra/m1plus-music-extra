@@ -1,5 +1,5 @@
-/* M1+ Music Presets page (patch/peqlib.c, docs/modules/peq.md "Presets page"): Download from AutoEq, then the card's preset files,
- * the AutoEq ones first and the others under On Card.
+/* M1+ Music All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): the search field, Download from AutoEq and New Preset, then the card's preset files
+ * in one A-Z list.
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  */
@@ -20,6 +20,8 @@ int peqlib_open(void);
 
 /* patch/m1plus.c open_page: the page's window is up. Fills it from the card; a page that is not our asset is left as it is. */
 void peqlib_opened(void *win);
+/* patch/m1plus.c open_page: the New Preset page (Empty Preset, Copy 10-Band EQ) is up. */
+void peqnew_opened(void *win);
 
 /* patch/peq_ui.c: the Equalizer page's switch, 10-Band EQ and presets. */
 void peq_opened(void *win);

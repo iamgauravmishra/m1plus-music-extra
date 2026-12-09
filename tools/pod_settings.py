@@ -140,8 +140,8 @@ def peq_pieces(n):
 
 
 def peqp_pieces(n):
-    """The card pieces of the preset page's band card (n bands), in row order: what patch/peqpage.c sets (the preamp row is a single card of its own, the Rename / Delete card two rows under the bands)."""
-    return pieces(pod_pages.peqp_items(n))[1:-2]
+    """The card pieces of the preset page's band card (n bands, then Add Band), in row order: what patch/peqpage.c sets (Use This Preset and the preamp row are single cards of their own, the Rename / Delete card two rows under the card)."""
+    return pieces(pod_pages.peqp_items(n))[2:-2]
 
 
 def piece_images(piece, tall=False):
@@ -186,7 +186,6 @@ def label_box(kind, has_icon):
     """(x, w) of a row's label, card relative: from TEXT_X (PAD without a glyph) to the accessory, the value's box or the right ink edge."""
     x = TEXT_X if has_icon else CM + PAD
     if kind == 'info': return x, info_box()[0] - VALUE_LABEL_GAP - x
-    if kind == 'preamp': return x, band_right() - PREAMP_W - VALUE_LABEL_GAP - x
     if kind == 'band': return x, band_right() - BAND_GAIN_W - BAND_GAIN_GAP - x
     if kind == 'preset': return x, accessory('check')[0] - 8 - x
     if kind == 'lib': return x, chevron_left() - 8 - x

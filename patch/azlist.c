@@ -30,7 +30,7 @@ int az_rank_of(int c) {
     return c >= 'A' && c <= 'Z' ? c - 'A' + 1 : 0;
 }
 
-unsigned char az_rank_letter(int r) { return r > 0 ? (unsigned char)('A' + r - 1) : '#'; }
+static unsigned char az_rank_letter(int r) { return r > 0 ? (unsigned char)('A' + r - 1) : '#'; }
 
 void az_flip_letters(az_t *az) {
     int i;
@@ -344,7 +344,7 @@ void az_paint_heads(az_t *az, void *canvas) {
 /* ---------------------------------------------------------------------------
  * The rail
  */
-void az_redraw_rail(const az_t *az) { widget_invalidate_force(az->rail, (void *)0); }
+static void az_redraw_rail(const az_t *az) { widget_invalidate_force(az->rail, (void *)0); }
 
 /* The rail's plan (the stock page's index shows A F K P U Z with two dots between: an image, search_icon.png): the letters it draws, as section numbers in sec[],
  * and how many (the return). At most SG_RAIL_ITEMS items fit: the sections' own letters when there are that few, else every k-th section (k from 2 up, until the

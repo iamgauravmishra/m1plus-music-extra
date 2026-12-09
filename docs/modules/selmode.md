@@ -37,7 +37,7 @@ two marks, the chrome widgets.
 | `m1_sel_free(s)` | bits (when ours) and marks |
 | `m1_sel_reset(s, count)` | new list: own bits, nothing marked, `nmark` recounted through `can` (call after the list the predicate reads is set); 0 without memory |
 | `m1_sel_bind(s, bits, count)` | the same on a borrowed fixed vector (never freed) |
-| `m1_sel_clear`, `m1_sel_is`, `m1_sel_every` | |
+| `m1_sel_clear`, `m1_sel_is` | |
 | `m1_sel_toggle(s, i)` | flips a markable row; 1 when it did |
 | `m1_sel_toggle_all(s)` | all markable rows, unless all are: then none |
 | `m1_sel_enter(s, on, off_end)` | clears, back icon x / back, Select All and the bar shown, the title's end `SG_SELALL_X` (off: `off_end`), then `m1_sel_head` |

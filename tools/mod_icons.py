@@ -150,10 +150,10 @@ CARD_GLYPH_PX, CARD_CHEVRON, CARD_CHECK = 20, ('pod_chev', 10, 16, (0x8A,) * 3),
 CARD_GLYPHS = {'Wi-Fi': 'wifi', 'Bluetooth': 'bluetooth', 'Home Screen': 'house', 'Library': 'disc-3', 'Now Playing': 'audio-lines',
                'EQ': 'sliders-vertical', 'Playback Settings': 'headphones', 'Play Mode': 'repeat', 'Gapless': 'infinity', 'Crossfade': 'audio-lines', 'Resume': 'history', 'Folder Skip': 'folder', 'Gain': '+gain-high', 'ReplayGain': 'scale', 'Digital Filter': 'waves', 'DSD Output Mode': 'audio-lines', 'USB Volume': 'monitor-speaker', 'Digital Output': 'cable', 'Folder Album Cover': 'image', 'Max Volume': 'gauge', 'Default Volume': 'volume-1', 'Channel Balance': 'sliders-horizontal', 'Mono Audio': 'volume', 'Crossfeed': 'headphones', 'Volume Memory': 'memory-stick', 'Volume & Sound': 'volume-2', 'Output': 'monitor-speaker', 'Display': 'sun', 'Buttons & Power': 'power', 'Button Lock': 'lock-keyhole', 'Tap to Wake': 'pointer', 'Auto-Standby': 'moon', 'Auto-Shutdown': 'power', 'Screen Timeout': 'timer', 'LED Light': 'lightbulb', 'Appearance': 'palette', 'General': 'settings', 'Accent': 'palette', 'Background': '+contrast',
                'Control Center': 'layout-grid', 'Control Labels': 'a-large-small', 'Lock Screen': 'lock', 'Wallpaper': 'image', 'Enable': 'lock', 'Show Time': 'clock', 'Player Style': 'square-play', 'Custom Wallpaper': 'info',
-               'Keyboards': '+keyboard', 'About': 'info', 'All System Settings': 'settings', 'Developer': 'code', 'Main Menu': 'list-checks', 'Extras': 'ellipsis',
+               'About': 'info', 'All System Settings': 'settings', 'Developer': 'code', 'Main Menu': 'list-checks', 'Extras': 'ellipsis',
                'Sections': 'layout-panel-top', 'Regenerate Daily Mix': 'refresh-cw', 'Update Library': 'refresh-cw',
                'Landscape': 'rotate-cw-square', 'Cover Flow': '+coverflow', 'Volume Buttons': 'volume-2', 'Start At': 'list-start', 'Slider': 'move-horizontal', 'Rebuild Covers': 'image-up', 'Rebuild Artist Photos': 'mic-vocal', 'Display Mode': 'smartphone', 'Idle Display': 'timer', 'Lyrics Text Size': 'a-large-small', 'Center Info': 'info', 'Cover Shrink': 'fullscreen', 'Keep Screen On': 'sun', 'Swap Prev / Next': 'skip-forward', 'Hold to Seek': 'move-horizontal', 'Tap for Volume': 'volume-2', 'Theme': '+cassette-tape', 'Record': '+turntable', 'Base': 'palette', 'Boot to M1+ Music': 'power', 'Open Shanling Home': '@shanling', 'Equalizer': 'sliders-vertical',
-               'Screenshot': 'camera', 'Clear Cover Cache': 'trash', 'Clear Track Durations': 'trash', 'Delete Unsupported Files': 'trash', 'Reset All Settings': 'rotate-ccw', 'Cache': 'hard-drive','Settings Files': 'file-cog', 'Card Script': 'memory-stick', 'Download from AutoEq': 'download', 'Podcast Discover': 'compass', 'Auto-Delete Played': 'trash', 'Podcasts': 'podcast', 'Scrobbling': 'list-music', 'ListenBrainz': '+musicbrainz:filled', 'Upload Scrobbles': 'upload', 'Last.fm': '+lastdotfm:filled', 'Auto Upload': 'clock', 'English': 'languages', 'French (AZERTY)': 'languages', 'Chinese (Pinyin)': 'languages', 'Battery Percentage': 'battery-charging', 'Battery': 'battery-full', 'Charge Limit': 'battery-medium', 'Battery History': 'history', 'Listening Stats': 'history', 'View Stats': 'chart-column',
+               'Screenshot': 'camera', 'Clear Cover Cache': 'trash', 'Clear Track Durations': 'trash', 'Delete Unsupported Files': 'trash', 'Reset All Settings': 'rotate-ccw', 'Cache': 'hard-drive','Settings Files': 'file-cog', 'Card Script': 'memory-stick', 'Download from AutoEq': 'download', 'New Preset': 'plus', 'Search Presets': 'search', 'Clear Search': 'x', 'Empty Preset': 'circle-plus', 'Copy 10-Band EQ': 'sliders-vertical', 'Add Band': 'plus', 'Podcast Discover': 'compass', 'Auto-Delete Played': 'trash', 'Podcasts': 'podcast', 'Scrobbling': 'list-music', 'ListenBrainz': '+musicbrainz:filled', 'Upload Scrobbles': 'upload', 'Last.fm': '+lastdotfm:filled', 'Auto Upload': 'clock', 'English': 'languages', 'French (AZERTY)': 'languages', 'Chinese (Pinyin)': 'languages', 'Battery Percentage': 'battery-charging', 'Battery': 'battery-full', 'Charge Limit': 'battery-medium', 'Battery History': 'history', 'Listening Stats': 'history', 'View Stats': 'chart-column',
                'Split Artists': 'mic-vocal', 'Split Genres': 'guitar', 'Index Rail': 'list', 'Section Headers': 'list-start', 'Continue Playing': 'skip-forward', 'Screen Rotation': 'rotate-ccw-square', 'Car Mode': 'car'}
 CARD_GLYPHS.update({'Network Services': 'network', 'AirPlay': 'airplay', 'DLNA': '+dlna:filled', 'Wi-Fi Transfer': 'folder-sync'})   # Settings > Network Services (docs/modules/wifi-transfer.md)
 CARD_GLYPHS['Language'] = 'languages'   # Settings > General > Language (the glyph of the Keyboards page's rows too)
@@ -177,11 +177,15 @@ CARD_PIECES = ('single', 'top', 'mid', 'bot')
 CARD_PIECE_IMAGES = [f'pod_cd_{p}{d}' for p in CARD_PIECES for d in ('', '_down')]
 CARD_TALL = 60   # the Presets page's rows (tools/pod_settings.py LIB_ROW_H): the same pieces, CARD_TALL high, pod_cdl_<piece>[_down]
 CARD_TALL_IMAGES = [f'pod_cdl_{p}{d}' for p in CARD_PIECES for d in ('', '_down')]
+CARD_NARROW = 14   # the All Presets page's rows (patch/peqlib.c): the tall pieces with the card's right edge this much further in (x 296: the A-Z rail's letters at x 310 stay clear), pod_cdn_<piece>[_down]
+CARD_NARROW_IMAGES = [f'pod_cdn_{p}{d}' for p in CARD_PIECES for d in ('', '_down')]
+CARD_NARROW_SHORT = ('single', 'top', 'bot')   # the All Presets page's search field and its Download / New Preset card: the 52 px pieces, narrowed as the rows, pod_cds_<piece>[_down] (no middle: no card of three)
+CARD_NARROW_SHORT_IMAGES = [f'pod_cds_{p}{d}' for p in CARD_NARROW_SHORT for d in ('', '_down')]
 # The Accent picker's swatches (docs/modules/accent.md): a round disc of accent i (tools/palette.py ACCENTS' order; Neutral is today's #EEEEEC fill) where a row's glyph goes, SWATCH_PX in the glyph's canvas.
 SWATCH_PX = 20
 SWATCH_IDS = tuple(i for i in range(14) if i not in (10, 12, 13))   # the accents the picker offers (tools/pod_pages.py ACCENT_RETIRED are not)
 SWATCHES = [f'pod_sw{i}' for i in SWATCH_IDS]
-CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + SWATCHES + ['pod_sl_thumb', 'pod_xf_dots']
+CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + CARD_NARROW_IMAGES + CARD_NARROW_SHORT_IMAGES + SWATCHES + ['pod_sl_thumb', 'pod_xf_dots']
 # Find Cover & Lyrics' empty and failed states (docs/modules/onlineart.md): a muted grey glyph, ES_PX px, stroke 2, over the state's title (tools/pod_ui.py oa_es_icon; patch/onlineart.c names them)
 ES_ICONS = {'pod_es_timer': 'timer', 'pod_es_music': 'music', 'pod_es_image': 'image', 'pod_es_wifi': 'wifi-off', 'pod_es_calendar': 'calendar', 'pod_es_lock': 'lock', 'pod_es_plug': 'plug',
             'pod_es_info': 'info', 'pod_es_card': 'memory-stick', 'pod_es_drive': 'hard-drive', 'pod_es_download': 'download', 'pod_es_check': 'badge-check'}
@@ -660,10 +664,11 @@ def bare_icon(g, canvas):
     gi = badge(g[6:]) if is_badge(g) else shanling_mark() if g == SHANLING else glyph(g, BARE_PX, 'bare')
     c = Image.new('RGBA', (canvas, canvas), WHITE + (0,)); c.alpha_composite(gi, ((canvas - gi.width) // 2, (canvas - gi.height) // 2)); return c
 
-def card_piece(piece, lit=False, ss=8, tall=False):
-    """One row's slice of a card: single (all four corners rounded), top (the upper two), mid (none) or bot (the lower two), anti-aliased, transparent outside the card; tall: CARD_TALL high."""
+def card_piece(piece, lit=False, ss=8, tall=False, narrow=False):
+    """One row's slice of a card: single (all four corners rounded), top (the upper two), mid (none) or bot (the lower two), anti-aliased, transparent outside the card; tall: CARD_TALL high;
+    narrow: the card CARD_NARROW px shorter on the right."""
     from PIL import Image, ImageDraw
-    c = CARD_PIECE; w, h, x0, cw, r = c['ROW_W'], CARD_TALL if tall else c['ROW_H'], c['CARD_X'], c['CARD_W'], c['CARD_R']
+    c = CARD_PIECE; w, h, x0, cw, r = c['ROW_W'], CARD_TALL if tall else c['ROW_H'], c['CARD_X'], c['CARD_W'] - (CARD_NARROW if narrow else 0), c['CARD_R']
     big = Image.new('L', (w * ss, h * ss), 0); d = ImageDraw.Draw(big)
     box = (x0 * ss, 0, (x0 + cw) * ss - 1, h * ss - 1)
     rounded = {'single': (True, True, True, True), 'top': (True, True, False, False), 'mid': (False,) * 4, 'bot': (False, False, True, True)}[piece]
@@ -937,6 +942,8 @@ def generate_all(sizes):
     for p in CARD_PIECES:
         f[f'pod_cd_{p}'] = card_piece(p); f[f'pod_cd_{p}_down'] = card_piece(p, True)
         f[f'pod_cdl_{p}'] = card_piece(p, tall=True); f[f'pod_cdl_{p}_down'] = card_piece(p, True, tall=True)
+        f[f'pod_cdn_{p}'] = card_piece(p, tall=True, narrow=True); f[f'pod_cdn_{p}_down'] = card_piece(p, True, tall=True, narrow=True)
+    for p in CARD_NARROW_SHORT: f[f'pod_cds_{p}'] = card_piece(p, narrow=True); f[f'pod_cds_{p}_down'] = card_piece(p, True, narrow=True)
     for n, g in PL_MENU_ICONS: f[n] = glyph(g, PL_MENU_PX, 'bare')
     for n, g in RM_MENU_ICONS: f[n] = glyph(g, BARE_PX, 'bare')
     for n, g in RM_DL_ICONS: f[n] = glyph(g, BARE_PX, 'bare')
@@ -984,9 +991,9 @@ def ah_tint_alpha(y):
 # most SG_INK px; Delete's is red-ish) and the tick of the sort card's current order (14 px). White except Delete's; no pressed variants (the pills are flat).
 DARK_GLYPH = (0x14, 0x14, 0x14)
 WT_QR_DROP = 0   # tools/pod_settings.py PILL_DROP: wt_qr is 14 x (14 + 2 x WT_QR_DROP), the glyph at the top
-SONGS_IMAGES = {'sg_play': ('play:filled', WHITE, 14, 16), 'sg_shuffle': ('shuffle', WHITE, 16, 16), 'sg_repeat': ('repeat', WHITE, 16, 16), 'sg_repeat1': ('repeat-1', WHITE, 16, 16), 'sg_listplus': ('list-plus', WHITE, 16, 16),
+SONGS_IMAGES = {'sg_play': ('play:filled', WHITE, 14, 16), 'sg_shuffle': ('shuffle', WHITE, 16, 16), 'sg_repeat': ('repeat', WHITE, 16, 16), 'sg_repeat1': ('repeat-1', WHITE, 16, 16),
                 'sg_shuffle_on': ('shuffle', DARK_GLYPH, 16, 16), 'sg_repeat_on': ('repeat', DARK_GLYPH, 16, 16), 'sg_repeat1_on': ('repeat-1', DARK_GLYPH, 16, 16),   # the Queue page's lit buttons (#C8C8C8): a near black glyph
-                'sg_trash': ('trash', (0xFF, 0x6B, 0x6B), 16, 16), 'sg_tick': ('+check', WHITE, 14, 14),
+                'sg_tick': ('+check', WHITE, 14, 14),
                 'wt_qr': ('qr-code', (0xFF, 0xFF, 0xFF), 16, 16),   # the Wi-Fi Transfer page's Show / Hide QR Code pill (tools/pod_ui.py cards_qrpill): the label's white, the flat pills' glyph size
                 'pod_ic_vslist': ('list', WHITE, None, 20), 'pod_ic_vsgrid': ('layout-grid', WHITE, None, 20), 'pod_ic_vssearch': ('search', WHITE, None, 20), 'pod_ic_vsselect': ('T:circle-check', WHITE, None, 20),
                 'pod_ic_vsartist': ('mic-vocal', WHITE, None, 20), 'pod_ic_vsalbumartist': ('user-star', WHITE, None, 20),
@@ -1119,7 +1126,7 @@ PC_ATLAS = 'pc_atlas'
 PC_SHEET_ICONS = (('pc_ic_import', 'file-input', WHITE), ('pc_ic_speed', 'circle-gauge', WHITE), ('pc_ic_refresh', 'refresh-cw', WHITE), ('pc_ic_select', 'list-checks', WHITE), ('pc_ic_check', '+check', WHITE),
                   ('pc_ic_unsub', 'x', PA_RED), ('pc_ic_down', 'arrow-down', WHITE), ('pc_ic_trash', 'trash', WHITE), ('pod_ic_trash_red', 'trash', PA_RED), ('pc_ic_undo', 'rotate-ccw', WHITE),
                   ('pod_ic_export', 'file-output', WHITE), ('pod_ic_save', 'bookmark', WHITE), ('pod_ic_order', 'arrow-down-wide-narrow', WHITE), ('pod_ic_filter', 'list-filter', WHITE), ('pod_ic_pause', 'pause', WHITE), ('pod_ic_play', 'play', WHITE), ('pod_ic_cancel', 'x', WHITE),
-                  ('pod_ic_rd_add', 'plus', WHITE), ('pod_ic_rd_remove', 'minus', WHITE), ('pod_ic_rd_import', 'import', WHITE), ('pod_ic_rd_link', 'link', WHITE))   # the Radio sheets: Add to / Remove from Stations and Station Info (Now Playing), Import from Card (Stations; the red pod_ic_trash_red is the destructive rows' trash: Delete Book, Delete Played Episodes, Clear Recently Played)   # (pod_ic_ names: the images the stock pages' digest test ignores, test/pod/navbars.py NEW_IMAGES; a new pc_ image would change test/navbars-stock.sha256 in every branch)
+                  ('pod_ic_rd_add', 'plus', WHITE), ('pod_ic_rd_remove', 'minus', WHITE))   # the Radio sheets: Add to / Remove from Stations and Station Info (Now Playing; the red pod_ic_trash_red is the destructive rows' trash: Delete Book, Delete Played Episodes, Clear Recently Played)   # (pod_ic_ names: the images the stock pages' digest test ignores, test/pod/navbars.py NEW_IMAGES; a new pc_ image would change test/navbars-stock.sha256 in every branch)
 PC_SHEET_PX = BARE_PX   # the sheets' glyphs: the size of the track rows' menu's and of Now Playing's More sheet's own rows (24 px)
 PC_SHEETS = (('pc_sheet1', 50), ('pc_sheet2', 100), ('pc_sheet3', 150), ('pc_sheet4', 200), ('pc_sheet5', 250), ('pc_sheet6', 300), ('pc_sheet7', 350), ('pc_sheet8', 400))   # the sheets' glass for 1..8 rows (one family for every bottom sheet: the Podcasts and Radio sheets, the track rows' menu's pc_sheet5, Now Playing's More sheet's pc_sheet6)
 PC_GLYPHS = ('arrow-down', 'download', 'chevron-right', 'file-input', 'podcast', 'compass', 'file-output', 'plus', 'minus', 'import', 'list-filter')                                 # the Lucide glyph the set adds to the sources (the download symbol of the pill, the badge and the sheet)

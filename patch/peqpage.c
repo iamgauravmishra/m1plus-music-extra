@@ -1,10 +1,11 @@
-/* M1+ Music preset page: a preset's frequency response, preamp and bands, read only (docs/modules/peq.md "Preset page").
+/* M1+ Music preset page: a preset's frequency response, Use This Preset, its preamp and bands (docs/modules/peq.md "Preset page").
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * Opened by a row of the Presets page (patch/peqlib.c): peqpage_show parses the file of the card's EQ folder (the Equalizer's own parser, so the page shows exactly the bands the
- * player has) and opens ui/m1plus_peqpage.bin through patch/m1plus.c open_page, which calls peqpage_opened. A cards page (docs/modules/settings.md): the graph card, the Preamp row, a Bands header and one
- * two-line row per band, a note under them when the parser skipped lines, and the Delete Preset card (its confirm, then peq_delete and back). Nothing here runs a timer or hooks anything.
+ * Opened by a row of All Presets (patch/peqlib.c): peqpage_show parses the file of the card's EQ folder (the Equalizer's own parser, so the page shows exactly the bands the
+ * player has) and opens ui/m1plus_peqpage.bin through patch/m1plus.c open_page, which calls peqpage_opened. A cards page (docs/modules/settings.md): the graph card, Use This Preset ("Playing" and a check
+ * while it plays), the Preamp row (its page: From File or 0 .. -12 dB), a Bands header and one two-line row per band with Add Band last, a note under them (the band count, the lines the parser skipped),
+ * and the Rename / Delete Preset card (its confirm, then peq_delete and back). Back and Now Playing ask first while the preset is edited (the band page's dialog). Nothing here runs a timer or hooks anything.
  *
  * The graph is drawn once, as the page opens: peq_compile at 48 kHz, peq_response of the left channel (no preamp) at one frequency per pixel column (GR_PW of them, 20 Hz .. 20 kHz, GR_DECADE per decade),
  * the dB range 12, 18 or 24 (the first that holds the curve; a curve past 24 is clamped), then one GR_W x GR_H bitmap, the card baked into it (its rounded corners in the alpha, the grid, the faint fill
@@ -26,6 +27,7 @@
 
 #define PP_N PEQ_BANDS
 #define PP_RATE 48000
+#define PA_ROWS (PEQ_GAIN_MAX + 2) /* the Preamp page's rows: From File, then 0 .. -12 dB */
 #define MINUS "\xe2\x88\x92" /* U+2212: the sign of a cut */
 #define DOT " \xc2\xb7 "
 #define GR_GREY_CARD TB_CARD_GREY /* #1C1C1E (its blue: tb_cpx) */
@@ -46,7 +48,10 @@ static struct {
 } pre __attribute__((section(".scratch")));
 
 static struct {
-    void *win, *graph, *top, *bot, *note, *note_t, *del, *ren, *gap, *title;
+    void *win, *graph, *top, *bot, *note, *note_t, *del, *ren, *title, *use, *use_l, *use_check, *add;
+    void *dscrim, *dcard, *dname, *ditem[4]; /* the unsaved-changes dialog */
+    int dlg,
+        leave; /* the dialog is up; the way out it was asked for: 1 Back, 2 Now Playing (kept while the Save As name entry is up) */
     void *row[PP_N + 1], *label[PP_N + 1], *value[PP_N + 1], *sub[PP_N + 1], *hair[PP_N + 1];
     char piece[PP_N + 1], shown[PP_N + 1], file[PEQ_NAME]; /* the preset's file name (Save, Rename, Delete Preset) */
     peq_graph
@@ -440,14 +445,42 @@ static unsigned pg_clean(char *out, const char *text) {
 /* ---------------------------------------------------------------------------
  * The page
  */
-/* The rows and the graph from the working preset (the page opening, and each time it is back in front after the band page). */
+/* Whether the working preset is what plays: the record names this file and stock's Equalizer is on. */
+static int pg_playing(void) {
+    peq_state s;
+    return *(volatile unsigned char *)EQ_FLAG && peq_state_load(&s) && s.mode == PEQ_FILE && !strcmp(s.name, pg.file);
+}
+
+/* The note under the band card: "8 of 64 bands", and the lines the parser skipped (their count is the file's: a Save writes none of them back). */
+static void pg_note(void) {
+    char text[200], count[64], skip[120];
+    m1_fmt(count, sizeof count, TR("%d of 64 bands"), pg.work.count);
+    if (pg.skipped) {
+        m1_fmt(skip, sizeof skip,
+               TR(pg.skipped == 1 ? "%d line not supported was skipped." : "%d lines not supported were skipped."),
+               (int)pg.skipped);
+        snprintf(text, sizeof text, "%s. %s", count, skip);
+    } else
+        snprintf(text, sizeof text, "%s", count);
+    widget_set_text_utf8(pg.note_t, text);
+}
+
+/* The rows and the graph from the working preset (the page opening, and each time it is back in front after the band page or the Preamp page): Use This Preset, the preamp, a row a band (the
+ * card's top piece, then middle ones: Add Band closes it; the rows past the count hidden), Add Band dimmed at PEQ_BANDS, the note. */
 static void pg_fill(void) {
-    int i, n = pg.work.count;
+    int i, n = pg.work.count, on = pg_playing(), full = n >= PP_N;
     char text[96];
+    widget_set_tr_text(pg.use_l, on ? "Playing" : "Use This Preset");
+    widget_set_visible(pg.use_check, on, 0);
     pp_preamp(text, sizeof text, &pg.work);
     widget_set_text_utf8(pg.value[0], text);
+    for (i = n + 1; i <= PP_N; i++)
+        if (pg.shown[i]) m1_show(pg.row[i], 0), pg.shown[i] = 0;
+    widget_set_opacity(pg.add, full ? PQ_ROW_DIM : 255);
+    widget_set_sensitive(pg.add, !full);
+    pg_note();
     for (i = 1; i <= n; i++) {
-        int piece = n == 1 ? 0 : i == 1 ? 1 : i == n ? 3 : 2;
+        int piece = i == 1 ? 1 : 2;
         pp_freq(text, sizeof text, pg.work.bands[i - 1].frequency);
         widget_set_text_utf8(pg.label[i], text);
         pp_gain(text, sizeof text, pg.work.bands[i - 1].gain, 1);
@@ -455,26 +488,13 @@ static void pg_fill(void) {
         pp_line(text, sizeof text, &pg.work.bands[i - 1]);
         widget_set_text_utf8(pg.sub[i], text);
         peq_piece_set(pg.row[i], &pg.piece[i], piece, 0);
-        if (pg.hair[i]) widget_set_visible(pg.hair[i], i < n, 0);
+        if (pg.hair[i]) widget_set_visible(pg.hair[i], 1, 0);
         if (!pg.shown[i]) m1_show(pg.row[i], 1), pg.shown[i] = 1;
     }
     peq_graph_curve(&pg.g, &pg.work);
     peq_graph_scale(&pg.g, pg.top, pg.bot);
     peq_graph_draw(&pg.g); /* none (no memory): the card stays empty, the rows are there */
     widget_invalidate_force(pg.graph, (void *)0);
-}
-
-/* The note about skipped lines (their count is the file's: a Save writes none of them back), the gap before the Rename / Delete card when there is none. */
-static void pg_note(void) {
-    char text[96];
-    if (pg.skipped) {
-        m1_fmt(text, sizeof text,
-               TR(pg.skipped == 1 ? "%d line not supported was skipped." : "%d lines not supported were skipped."),
-               (int)pg.skipped);
-        widget_set_text_utf8(pg.note_t, text);
-    }
-    widget_set_visible(pg.note, pg.skipped != 0, 0);
-    if (pg.gap) widget_set_visible(pg.gap, pg.skipped == 0, 0);
 }
 
 /* The title: the file's name without its .txt. */
@@ -498,12 +518,18 @@ static int pg_on_destroy(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* Back in front (the band page was open, or the keyboard): the rows again from the working preset. */
+/* Back in front (the band page was open, the Preamp page, or the keyboard): the rows again from the working preset; after the dialog's Save As New the page leaves when the new file was
+ * written, else it stays. */
+static void pg_leave(void);
 static int pg_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (!pg.win) return RET_OK;
     pg_fill();
+    if (pg.leave && pg_same(&pg.work, &pg.saved))
+        pg_leave();
+    else
+        pg.leave = 0;
     return RET_OK;
 }
 
@@ -710,8 +736,118 @@ static int pg_on_rename(void *ctx, void *e) {
 
 /* A band row opens the band page on that band. */
 static int pg_on_band(void *ctx, void *e) {
+    int k = (int)(long)ctx;
     (void)e;
-    if (pg.win) peqband_open((int)(long)ctx);
+    if (pg.win && k < pg.work.count) peqband_open(k);
+    return RET_OK;
+}
+
+/* Use This Preset: the working preset plays (the record, stock's Equalizer turned on, the history: peqpage_commit(1)); "Playing" then. */
+static int pg_on_use(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (!pg.win || pg_playing()) return RET_OK;
+    peqpage_commit(1);
+    pg_fill();
+    return RET_OK;
+}
+
+/* Add Band: a flat Peak band at 1 kHz, Q 1, for both channels, after the others; it plays (as a band edit does) and its band page opens. */
+static int pg_on_add(void *ctx, void *e) {
+    peq_band *b;
+    (void)ctx;
+    (void)e;
+    if (!pg.win || pg.work.count >= PP_N) return RET_OK;
+    b = &pg.work.bands[pg.work.count++];
+    memset(b, 0, sizeof *b);
+    b->enabled = 1, b->type = 0, b->frequency = 1000, b->gain = 0, b->q = 1;
+    peqpage_commit(1);
+    pg_fill();
+    peqband_open(pg.work.count - 1);
+    return RET_OK;
+}
+
+/* Delete Band (the band page, after its confirm): band k leaves the working preset (one always stays), which plays as an edit does. 1 when it was removed. */
+int peqpage_delete_band(int k) {
+    int i;
+    if (!pg.win || pg.work.count < 2 || k < 0 || k >= pg.work.count) return 0;
+    for (i = k; i + 1 < pg.work.count; ++i) pg.work.bands[i] = pg.work.bands[i + 1];
+    --pg.work.count;
+    peqpage_commit(1);
+    return 1;
+}
+
+static int pg_on_preamp(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (pg.win) pod_open_ppreamp();
+    return RET_OK;
+}
+
+/* ---------------------------------------------------------------------------
+ * Leaving with edits not saved: the band page's dialog (Save / Save As New... / Don't Save / Cancel), here for Back and Now Playing too (a Preamp pick, Add or Delete Band end here)
+ */
+static void pg_dialog(int on) {
+    pg.dlg = on;
+    m1_scrim(pg.dscrim, on);
+    m1_show(pg.dcard, on);
+}
+
+static void pg_leave(void) {
+    int how = pg.leave;
+    pg.leave = 0;
+    if (how == 2)
+        m1_open_now_playing();
+    else
+        navigator_back();
+}
+
+static void pg_ask(int how) {
+    char name[PEQ_NAME];
+    pg.leave = how;
+    if (!pg.win || !pg.dcard || pg.dlg || pg_same(&pg.work, &pg.saved)) {
+        pg_leave();
+        return;
+    }
+    peq_shown(name, sizeof name, pg.file);
+    widget_set_text_utf8(pg.dname, name);
+    pg_dialog(1);
+}
+
+static int pg_on_back(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    pg_ask(1);
+    return RET_OK;
+}
+
+static int pg_on_player(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    pg_ask(2);
+    return RET_OK;
+}
+
+/* The dialog's buttons: 0 Save, 1 Save As New (the name entry; the page leaves when it comes back with the preset saved), 2 Don't Save, 3 Cancel (the scrim too). */
+static int pg_on_item(void *ctx, void *e) {
+    int k = (int)(long)ctx;
+    (void)e;
+    if (!pg.win || !pg.dlg) return RET_OK;
+    pg_dialog(0);
+    if (k == 0) {
+        if (peqpage_save())
+            pg_leave();
+        else
+            pg.leave = 0;
+    } else if (k == 1)
+        peqpage_saveas();
+    else if (k == 2) {
+        if (peqpage_revert())
+            pg_leave();
+        else
+            pg.leave = 0;
+    } else
+        pg.leave = 0;
     return RET_OK;
 }
 
@@ -769,6 +905,8 @@ void peqpage_opened(void *win) {
     int i;
     char name[24];
     peq_state st;
+    m1_bind(win, "btn_return", pg_on_back, (void *)0); /* (m1plus.c open_page leaves these two to this page) */
+    m1_bind(win, "btn_backtoplayer", pg_on_player, (void *)0);
     if (!pre.ok) return;
     memset(&pg, 0, sizeof pg);
     memcpy(pg.file, pre.file, sizeof pg.file);
@@ -797,9 +935,25 @@ void peqpage_opened(void *win) {
     pg.del = widget_lookup(win, name, 1);
     snprintf(name, sizeof name, "pod_row%d", PP_N + 2);
     pg.ren = widget_lookup(win, name, 1);
-    pg.gap =
-        widget_lookup(win, "pod_gap1", 1); /* the space before the Rename / Delete card (hidden while the note shows) */
-    if (!pg.graph || !pg.top || !pg.bot || !pg.note || !pg.note_t || !pg.title || !pg.del || !pg.ren) goto bad;
+    snprintf(name, sizeof name, "pod_row%d", PP_N + 3); /* Use This Preset, its label and check */
+    pg.use = widget_lookup(win, name, 1);
+    snprintf(name, sizeof name, "pod_label%d", PP_N + 3);
+    pg.use_l = widget_lookup(win, name, 1);
+    snprintf(name, sizeof name, "pod_check%d", PP_N + 3);
+    pg.use_check = widget_lookup(win, name, 1);
+    snprintf(name, sizeof name, "pod_row%d", PP_N + 4); /* Add Band */
+    pg.add = widget_lookup(win, name, 1);
+    pg.dscrim = widget_lookup(win, "pq_scrim", 1);
+    pg.dcard = widget_lookup(win, "pq_card", 1);
+    pg.dname = widget_lookup(win, "pq_name", 1);
+    for (i = 0; i < 4; ++i) {
+        snprintf(name, sizeof name, "pq_item%d", i);
+        pg.ditem[i] = widget_lookup(win, name, 1);
+        if (!pg.ditem[i]) goto bad;
+    }
+    if (!pg.graph || !pg.top || !pg.bot || !pg.note || !pg.note_t || !pg.title || !pg.del || !pg.ren || !pg.use ||
+        !pg.use_l || !pg.use_check || !pg.add || !pg.dscrim || !pg.dcard || !pg.dname)
+        goto bad;
     pg.saved = pre.p;
     pg_compact(&pg.saved);
     pg.work = pg.saved;
@@ -814,16 +968,82 @@ void peqpage_opened(void *win) {
     pg.win = win;
     memset(&pre, 0, sizeof pre);
     pg_title();
-    pg_note();
     pg_fill();
     widget_on(pg.graph, EVT_BEFORE_PAINT, pg_on_paint, (void *)0);
     widget_on(pg.del, EVT_CLICK, pg_on_delete, (void *)0);
     widget_on(pg.ren, EVT_CLICK, pg_on_rename, (void *)0);
-    for (i = 1; i <= pg.work.count; i++) widget_on(pg.row[i], EVT_CLICK, pg_on_band, (void *)(long)(i - 1));
+    widget_on(pg.use, EVT_CLICK, pg_on_use, (void *)0);
+    widget_on(pg.add, EVT_CLICK, pg_on_add, (void *)0);
+    widget_on(pg.row[0], EVT_CLICK, pg_on_preamp, (void *)0);
+    for (i = 1; i <= PP_N; i++) widget_on(pg.row[i], EVT_CLICK, pg_on_band, (void *)(long)(i - 1));
+    for (i = 0; i < 4; ++i) widget_on(pg.ditem[i], EVT_CLICK, pg_on_item, (void *)(long)i);
+    widget_on(pg.dscrim, EVT_CLICK, pg_on_item, (void *)3L);
     widget_on(win, EVT_WINDOW_TO_FG, pg_on_fg, (void *)0);
     widget_on(win, EVT_DESTROY, pg_on_destroy, (void *)0);
     return;
 bad: /* an asset that is not ours */
     memset(&pg, 0, sizeof pg);
     memset(&pre, 0, sizeof pre);
+}
+
+/* ---------------------------------------------------------------------------
+ * The Preamp page: From File (the file's own preamp: its "Auto" or its number, in grey), then 0 dB .. -12 dB; a tap sets the working preset's preamp (it plays, as a band edit does) and goes back
+ */
+static struct {
+    void *win, *row[PA_ROWS], *check[PA_ROWS];
+} pa __attribute__((section(".scratch")));
+
+static int pa_on_pick(void *ctx, void *e) {
+    int k = (int)(long)ctx;
+    (void)e;
+    if (!pa.win || !pg.win) return RET_OK;
+    if (k) {
+        pg.work.automatic = 2;
+        pg.work.preamp = (float)-(k - 1);
+    } else
+        pg.work.automatic = pg.saved.automatic, pg.work.preamp = pg.saved.preamp;
+    peqpage_commit(1);
+    navigator_back();
+    return RET_OK;
+}
+
+static int pa_on_destroy(void *ctx, void *e) {
+    (void)e;
+    if (ctx == pa.win) memset(&pa, 0, sizeof pa);
+    return RET_OK;
+}
+
+void ppreamp_opened(void *win) {
+    int i, file;
+    char name[24], text[48];
+    void *v0 = widget_lookup(win, "pod_value0", 1);
+    memset(&pa, 0, sizeof pa);
+    if (!pg.win || !v0) return;
+    for (i = 0; i < PA_ROWS; ++i) {
+        snprintf(name, sizeof name, "pod_row%d", i);
+        pa.row[i] = widget_lookup(win, name, 1);
+        snprintf(name, sizeof name, "pod_check%d", i);
+        pa.check[i] = widget_lookup(win, name, 1);
+        if (!pa.row[i] || !pa.check[i]) {
+            memset(&pa, 0, sizeof pa);
+            return;
+        }
+    }
+    pp_preamp(text, sizeof text, &pg.saved);
+    widget_set_text_utf8(v0, text);
+    file = pg.work.automatic == pg.saved.automatic && (pg.work.automatic != 2 || pg.work.preamp == pg.saved.preamp);
+    for (i = 0; i < PA_ROWS; ++i) {
+        if (i) {
+            char num[24];
+            m1_fmt(num, sizeof num, TR("%d dB"), i - 1);
+            snprintf(text, sizeof text, "%s%s", i > 1 ? MINUS : "", num);
+            snprintf(name, sizeof name, "pod_label%d", i);
+            widget_set_text_utf8(widget_lookup(win, name, 1), text);
+        }
+        widget_set_visible(pa.check[i], i ? !file && pg.work.automatic == 2 && pg.work.preamp == (float)-(i - 1) : file,
+                           0);
+        widget_on(pa.row[i], EVT_CLICK, pa_on_pick, (void *)(long)i);
+    }
+    pa.win = win;
+    widget_on(win, EVT_DESTROY, pa_on_destroy, win);
 }

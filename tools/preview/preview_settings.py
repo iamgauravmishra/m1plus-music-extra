@@ -252,8 +252,8 @@ def draw_cover(s, im, c, y, ink, img, chosen, name_on=False):
 
 
 def VOLUME_STATES(tr):
-    """The Volume page's three samples: 42 with Max 80; 6 with Max 80 (the glyph split at the fill's edge, the tick); Bluetooth at 64 (no Max, no tick). Max Volume 80, Equalizer Off."""
-    rows = {'pod_value0': '80', 'pod_value1': tr('Off')}
+    """The Volume page's three samples: 42 with Max 80; 6 with Max 80 (the glyph split at the fill's edge, the tick); Bluetooth at 64 (no Max, no tick). Gain Low, Max Volume 80, Channel Balance L3, Equalizer Off."""
+    rows = {'pod_value0': tr('Low'), 'pod_value1': '80', 'pod_value2': 'L3', 'pod_value3': tr('Off')}
     return [{'volnum': '42', 'volinfo': tr('Headphones') + ' \u00b7 ' + tr('Max') + ' 80', 'vol': 42, 'vmax': 80, 'values': rows},
             {'volnum': '6', 'volinfo': tr('Headphones') + ' \u00b7 ' + tr('Max') + ' 80', 'vol': 6, 'vmax': 80, 'values': rows},
             {'volnum': '64', 'volinfo': tr('Bluetooth'), 'vol': 64, 'vmax': None, 'values': rows}]
@@ -550,12 +550,15 @@ def draw_row(s, im, d, row, y, values, switches, shown, ink=lambda c: c, img=Non
     for c in row.children:
         if c.type == 'image':
             if c.name.startswith('pod_check') and c.name not in shown: continue
+            if c.name == 'pod_clear' and c.get('visible') == 'false' and c.name not in shown: continue   # a search field's clear mark: shown only with a query
             name = c.get('image')
             if c.name.startswith('pod_switch'): name = 'sset_on' if switches.get(c.name) else 'sset_off'
             g = img(name)
             im.alpha_composite(g, (c.x, y + c.y))
         elif c.name == 'pod_hair':
             d.rectangle((c.x, y + c.y, c.x + c.w - 1, y + c.y), fill=ink(rgb(style(c, 'bg_color'))))
+        elif c.name.startswith('pod_ph') and c.get('visible') != 'false':   # a search field's grey placeholder (the query empty)
+            px = int(style(c, 'font_size', ST.VALUE_PX)); s.text(im, c.x, y + c.y + c.h / 2, s.clip(s.shown(c), px, c.w), px, ink(rgb(style(c, 'text_color', ST.GREY))))
     sub = next((c for c in row.children if c.name.startswith('pod_sub')), None)   # a two line row (the Presets page's files): the name on the first line, the grey line under it
     own = values.get(label.name + '.color') or style(label, 'text_color')   # a label with a colour of its own (the red Sign Out; a page's state may grey it as the payload does)
     s.text(im, label.x, y + (label.y + label.h / 2 if sub else row.h / 2), s.clip(values.get(label.name + '.text') or s.shown(label), int(style(label, 'font_size', 21)), lab_w), int(style(label, 'font_size', 21)), ink(rgb(own) if own else (255, 255, 255)))
@@ -901,8 +904,8 @@ def main():
         theme = lambda note, at: {'shown': {f'pod_check{at}'}, 'texts': {'pod_note0_t': note}}
         sheet([('LED Light, Dynamic', draw_page(t, 'm1plus_ledlight', state=led)),
                ('Theme: Reference', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Red to blue to green as the sample rate rises', 2))),
-               ('Theme: Heartbeat', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Rose to lavender to lime as the sample rate rises', 4))),
-               ('Theme: Candle', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Warm amber, the same for every file', 0)))], os.path.join(os.path.dirname(out), 'rgb', f'rgb-{tag}.png'))
+               ('Theme: Heartbeat', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Rate colours with a warm double pulse', 4))),
+               ('Theme: Candle', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Warm candlelight, the same for every file', 0)))], os.path.join(os.path.dirname(out), 'rgb', f'rgb-{tag}.png'))
     # The pages of the second stock-settings round (docs/modules/settings.md): System list, Sleep Timer (off, running), Language, Display, Buttons & Power, Date & Time and its pickers (out/preview/stock2/)
     dim = {'pod_label2.color': '#606060', 'pod_label3.color': '#606060'}   # Set Automatically on: Date and Time dimmed (approximate grey)
     on = {'values': {'pod_value1': 'Auckland', 'pod_value2': '2026-11-15', 'pod_value3': '14:05', **dim}, 'switches': {'pod_switch0': True, 'pod_switch4': True}}

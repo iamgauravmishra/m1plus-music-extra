@@ -3,7 +3,8 @@
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
  * The page picks what hciplayer's equalizer plays (patch/peq_player.c): the 10-Band EQ (ten gains of one curve, Flat, a
- * genre of stock's table or Custom, and a preamp: the state record, patch/peq.c) or an APO / AutoEQ preset from /mnt/mmc/EQ. A tap on a preset parses the file
+ * genre of stock's table or Custom, and a preamp: the state record, patch/peq.c) or an APO / AutoEQ preset from /mnt/mmc/EQ: the picker lists the
+ * PQ_RECENT presets used last (PEQ_RECENT); All Presets (patch/peqlib.c) has every file. A tap on a preset parses the file
  * (patch/peq.c), writes the state record and, as stock's own switch handler does (on_eqswitch_onclick 0x49e1b0), turns
  * stock's Equalizer on if it was off and calls set_equalizer_value: its mcl-seteq makes the player add the equalizer or
  * send it the gains again, which is when the filter rereads the record, so the curve changes while the track plays (a
@@ -22,7 +23,8 @@
 #include "peqout.h"
 #include "home.h"
 
-#define PQ_N (PQ_FIRST + PQ_ROWS) /* the 10-Band EQ link row; the Presets link row is PQ_N + 1 */
+#define PQ_N (PQ_FIRST + PQ_RECENT) /* the 10-Band EQ link row; the All Presets link row is PQ_N + 1 */
+#define PQ_KEEP 8 /* the history's length: a deleted or moved preset leaves PQ_RECENT behind it */
 #define PQ_DNAME 11 /* struct dirent (32-bit, MIPS o32): d_name at 11 (patch/pcmodel.c PM_DNAME) */
 #define PQ_PATH (sizeof(PEQ_DIR) + PEQ_NAME + 1)
 
@@ -31,7 +33,7 @@ static struct {
         *lib_value; /* gap: the space before the bottom card (hidden while the hint shows); curve_value: the picker row's grey curve name; tb: the 10-Band EQ link row and its curve name; lib: the Presets link row and its count */
     void *row[PQ_N], *check[PQ_N], *label[PQ_N], *hair[PQ_N];
     char piece[PQ_N]; /* the card piece a row shows: 1 + PQ_SINGLE.., 0 while the asset's own */
-    char name[PQ_ROWS][PEQ_NAME]; /* the preset files, sorted */
+    char name[PQ_RECENT][PEQ_NAME]; /* the presets used last that are on the card, the latest first */
     int n, total; /* the rows shown; every .txt file on the card */
     peq_state st;
 } pq __attribute__((section(".scratch")));
@@ -69,7 +71,80 @@ int peq_list(char (*names)[PEQ_NAME], int max, int *total) {
     return n;
 }
 
-static void pq_scan(void) { pq.n = peq_list(pq.name, PQ_ROWS, &pq.total); }
+/* The last preset the history was written with: a band drag commits every 150 ms, and the file is written only when its head changes. */
+static char pq_head[PEQ_NAME] __attribute__((section(".scratch")));
+
+static int pq_on_card(const char *file) {
+    char path[PQ_PATH];
+    if (strlen(file) >= PEQ_NAME) return 0;
+    snprintf(path, sizeof path, "%s/%s", PEQ_DIR, file);
+    return access(path, F_OK) == 0;
+}
+
+/* The history's names (PEQ_RECENT, at most PQ_KEEP, valid preset names only, no repeats) into out; the count. */
+static int pq_recent_read(char (*out)[PEQ_NAME]) {
+    unsigned len, k;
+    char *buf = m1_read_file(PEQ_RECENT, PQ_KEEP * PEQ_NAME, &len), *p, *e;
+    int n = 0, i;
+    for (p = buf; buf && *p && n < PQ_KEEP; p = *e ? e + 1 : e) {
+        for (e = p; *e && *e != '\n'; ++e) {
+        }
+        k = (unsigned)(e - p);
+        if (!k || k >= PEQ_NAME) continue;
+        memcpy(out[n], p, k);
+        out[n][k] = 0;
+        for (i = 0; i < n && strcmp(out[i], out[n]); ++i) {
+        }
+        if (i == n && pq_is_preset(out[n])) ++n;
+    }
+    free(buf);
+    return n;
+}
+
+/* The history rewritten: head first (none: 0), then the names it had less head, with from renamed to (to 0: dropped), at most PQ_KEEP. A failed write is silent: only the order is lost. */
+static void pq_recent_set(const char *head, const char *from, const char *to) {
+    char old[PQ_KEEP][PEQ_NAME], text[PQ_KEEP * PEQ_NAME + 1];
+    int n = pq_recent_read(old), i, k = 0;
+    unsigned o = 0;
+    for (i = -1; i < n && k < PQ_KEEP; ++i) {
+        const char *s = i < 0 ? head : old[i];
+        if (!s || !s[0] || (i >= 0 && head && !strcmp(s, head))) continue;
+        if (from && !strcmp(s, from)) {
+            if (!to || (head && !strcmp(to, head))) continue;
+            s = to;
+        }
+        o += (unsigned)snprintf(text + o, sizeof text - o, "%s\n", s);
+        ++k;
+    }
+    text[o] = 0;
+    home_write_atomic(PEQ_RECENT, text);
+    memset(pq_head, 0, sizeof pq_head);
+}
+
+/* A preset that plays now heads the history (every commit of a preset: a tap here or on All Presets, Use This Preset, a download's Tap to use, a band edit, Save As). */
+static void peq_recent_push(const char *file) {
+    if (!file[0] || strlen(file) >= PEQ_NAME || !strcmp(pq_head, file)) return;
+    pq_recent_set(file, (const char *)0, (const char *)0);
+    memcpy(pq_head, file, strlen(file) + 1);
+}
+
+/* The picker's presets: the history's that are on the card, at most max; the file that plays, when it is not among them, first (an output's own record, or a record from before
+ * the history). */
+static int pq_recent(char (*out)[PEQ_NAME], int max, const char *playing) {
+    char all[PQ_KEEP][PEQ_NAME];
+    int n = pq_recent_read(all), i, k = 0, have = 0;
+    for (i = 0; i < n; ++i) have |= playing && !strcmp(all[i], playing);
+    if (playing && playing[0] && !have && pq_is_preset(playing) && pq_on_card(playing))
+        memcpy(out[k++], playing, strlen(playing) + 1);
+    for (i = 0; i < n && k < max; ++i)
+        if (pq_on_card(all[i])) memcpy(out[k++], all[i], PEQ_NAME);
+    return k;
+}
+
+static void pq_scan(void) {
+    peq_list((char (*)[PEQ_NAME])0, 0, &pq.total);
+    pq.n = pq.total ? pq_recent(pq.name, PQ_RECENT, pq.st.mode == PEQ_FILE ? pq.st.name : (const char *)0) : 0;
+}
 
 /* The switch and the checks as the flag and the record are: 10-Band EQ, or the row of the file that plays (none when that file
  * is gone from the card: the record still plays it). */
@@ -87,8 +162,8 @@ static void pq_marks(void) {
 }
 
 /* A row's piece of a card: 0 single, 1 top, 2 middle, 3 bottom (tools/pod_settings.py pieces), for every state a tap can show (the pressed one is the lit
- * twin). The style is the widget's own, made mutable by the stock setter. cache: the row's byte, so a piece is set once. tall: a 60 px row (the Presets
- * page's files, pod_cdl_*), else 52 px. The preset page's rows use it too. */
+ * twin). The style is the widget's own, made mutable by the stock setter. cache: the row's byte, so a piece is set once. tall: 1 a 60 px row (pod_cdl_*), 2 a 60 px row
+ * of the narrow card (All Presets' files, pod_cdn_*), else 52 px. The preset page's rows use it too. */
 void peq_piece_set(void *row, char *cache, int piece, int tall) {
     static const char *const prop[5] = {"style:normal:bg_image", "style:over:bg_image", "style:pressed:bg_image",
                                         "style:focused:bg_image", "style:disable:bg_image"};
@@ -97,11 +172,20 @@ void peq_piece_set(void *row, char *cache, int piece, int tall) {
     static const char *const tall_up[4] = {"pod_cdl_single", "pod_cdl_top", "pod_cdl_mid", "pod_cdl_bot"};
     static const char *const tall_down[4] = {"pod_cdl_single_down", "pod_cdl_top_down", "pod_cdl_mid_down",
                                              "pod_cdl_bot_down"};
+    static const char *const nar_up[4] = {"pod_cdn_single", "pod_cdn_top", "pod_cdn_mid", "pod_cdn_bot"};
+    static const char *const nar_down[4] = {"pod_cdn_single_down", "pod_cdn_top_down", "pod_cdn_mid_down",
+                                            "pod_cdn_bot_down"};
     int s;
     if (*cache == piece + 1) return;
     *cache = (char)(piece + 1);
     for (s = 0; s < 5; s++)
-        widget_set_prop_str(row, prop[s], s == 2 ? (tall ? tall_down : down)[piece] : (tall ? tall_up : up)[piece]);
+        widget_set_prop_str(row, prop[s],
+                            s == 2 ? (tall == 2 ? nar_down
+                                      : tall    ? tall_down
+                                                : down)[piece]
+                                   : (tall == 2 ? nar_up
+                                      : tall    ? tall_up
+                                                : up)[piece]);
 }
 
 static void pq_piece(int i, int piece) { peq_piece_set(pq.row[i], &pq.piece[i], piece, 0); }
@@ -138,12 +222,12 @@ int peq_playing_name(char *buf, unsigned size) {
     return 1;
 }
 
-/* The picker card: 10-Band EQ and the preset rows the card has, named (the others hidden: the list's layouter skips them and
+/* The picker card: 10-Band EQ and the recent presets' rows, named (the others hidden: the list's layouter skips them and
  * stacks the rest). The card's top row is a top piece, the last a bottom piece with no hairline, the rows between middle pieces;
- * 10-Band EQ alone is a single piece, with the hint (a note) under it. The column's height is the layouter's own (the asset's
+ * 10-Band EQ alone is a single piece, with the hint (a note) under it while the card has no preset at all. The column's height is the layouter's own (the asset's
  * model, tools/pod_settings.py), set now so a list that got shorter is not left scrolled past its end. */
 static void pq_layout(void) {
-    int i, n = pq.n, vh = n ? POD_PEQ_BASE + n * POD_ROW_H : POD_PEQ_NONE, max;
+    int i, n = pq.n, vh = pq.total ? POD_PEQ_BASE + n * POD_ROW_H : POD_PEQ_NONE, max;
     for (i = 1; i < PQ_N; i++) {
         int p = i - 1, on = i == 1 || i - PQ_FIRST < n;
         if (i >= PQ_FIRST) {
@@ -162,17 +246,18 @@ static void pq_layout(void) {
     max = vh - widget_get_prop_int(pq.sv, "h", 0);
     if (max < 0) max = 0;
     if (widget_get_prop_int(pq.sv, "yoffset", 0) > max) widget_set_prop_int(pq.sv, "yoffset", max);
-    if (pq.note) widget_set_visible(pq.note, !n, 0);
+    if (pq.note) widget_set_visible(pq.note, !pq.total, 0);
     if (pq.out_t)
         widget_set_tr_text(pq.out_t, peqout_key(peqout_current())); /* the output this page edits (patch/peqout.c) */
     if (pq.curve_value) widget_set_tr_text(pq.curve_value, peq_curve_key(pq.st.curve));
     if (pq.tb_value) widget_set_tr_text(pq.tb_value, peq_curve_key(pq.st.curve));
-    if (pq.gap) widget_set_visible(pq.gap, n != 0, 0); /* the hint is the space under the picker card with no preset */
+    if (pq.gap)
+        widget_set_visible(pq.gap, pq.total != 0, 0); /* the hint is the space under the picker card with no preset */
     if (pq.lib_value) {
         char count[12];
         snprintf(
             count, sizeof count, "%d",
-            pq.total); /* the Presets link's grey count: every file on the card (both lists keep at most PQ_ROWS) */
+            pq.total); /* the All Presets link's grey count: every file on the card (its list keeps at most PQ_ROWS) */
         widget_set_text_utf8(pq.lib_value, count);
     }
     pq_marks();
@@ -202,6 +287,7 @@ static int pq_commit(const peq_state *s) {
         peq_state_load(&pq.st);
     } else {
         pq.st = *s;
+        if (s->mode == PEQ_FILE) peq_recent_push(s->name);
         if (*(volatile unsigned char *)EQ_FLAG)
             set_equalizer_value(*(volatile int *)EQ_MODE);
         else
@@ -219,6 +305,7 @@ int peq_record(const peq_state *s) {
         peq_state_load(&pq.st);
     } else {
         pq.st = *s;
+        if (s->mode == PEQ_FILE) peq_recent_push(s->name);
         if (*(volatile unsigned char *)EQ_FLAG) set_equalizer_value(*(volatile int *)EQ_MODE);
     }
     pq_marks();
@@ -230,6 +317,7 @@ void peq_renamed(const char *from, const char *to) {
     peq_state s;
     if (strlen(to) >= PEQ_NAME) return;
     if (!peqout_renamed(from, to)) pod_toast(TR("Not saved"));
+    pq_recent_set((const char *)0, from, to);
     if (!peq_state_load(&s) || s.mode != PEQ_FILE || strcmp(s.name, from)) return;
     memset(s.name, 0, sizeof s.name);
     memcpy(s.name, to, strlen(to) + 1);
@@ -269,7 +357,7 @@ int peq_select(const char *file) {
     return pq_commit(&s);
 }
 
-/* A tap on a preset's row selects the preset: the row has no chevron (the Preset page is opened from the Presets page). */
+/* A tap on a preset's row selects the preset: the row has no chevron (the Preset page is opened from All Presets). */
 static int pq_on_preset(void *ctx, void *e) {
     int k = (int)(long)ctx - PQ_FIRST;
     (void)e;
@@ -289,7 +377,7 @@ static int pq_on_tenband(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The Presets link's row opens its page (patch/peqlib.c). */
+/* The All Presets link's row opens its page (patch/peqlib.c). */
 static int pq_on_presets(void *ctx, void *e) {
     (void)ctx;
     (void)e;
@@ -307,6 +395,7 @@ int peq_delete(const char *file) {
     snprintf(path, sizeof path, "%s/%s", PEQ_DIR, file);
     if (unlink(path) != 0) return 0;
     if (!peqout_deleted(file)) pod_toast(TR("Not saved")); /* the other outputs' slots must not bring the file back */
+    pq_recent_set((const char *)0, file, (const char *)0);
     if (peq_state_load(&s) && s.mode == PEQ_FILE && !strcmp(s.name, file)) {
         s.mode = PEQ_TENBAND_MODE;
         memset(s.name, 0, sizeof s.name);
@@ -389,7 +478,7 @@ void peq_opened(void *win) {
     pq.tb_row = widget_lookup(win, name, 1);
     snprintf(name, sizeof name, "pod_value%d", PQ_N);
     pq.tb_value = widget_lookup(win, name, 1);
-    snprintf(name, sizeof name, "pod_row%d", PQ_N + 1); /* ... and the Presets link row and its count */
+    snprintf(name, sizeof name, "pod_row%d", PQ_N + 1); /* ... and the All Presets link row and its count */
     pq.lib_row = widget_lookup(win, name, 1);
     snprintf(name, sizeof name, "pod_value%d", PQ_N + 1);
     pq.lib_value = widget_lookup(win, name, 1);

@@ -65,7 +65,6 @@ int azhead_toggle(void);
 
 /* The rank of a character in the sections: 0 "#" (a digit, '*', anything else), 1..26 'A'..'Z' (either case). */
 int az_rank_of(int c);
-unsigned char az_rank_letter(int rank); /* the letter a rank shows */
 /* The Z-A mirror: Z is rank 0 .. A rank 25 and "#" last (26), so the ranks still rise down the list. */
 static inline int az_flip_rank(int k) { return k ? 26 - k : 26; }
 void az_flip_letters(
@@ -116,7 +115,6 @@ void az_rail_event(az_t *az, void *e); /* DOWN grabs, MOVE sets the letter, UP /
 void az_rail_end(az_t *az);
 void az_make_disc(az_t *az);
 void az_free(az_t *az); /* the disc */
-void az_redraw_rail(const az_t *az);
 
 /* The UTF-8 text on label w cut with an ellipsis to the label's width (wide chars, at most SG_NAME_MAX looked at); 1 when it was cut. */
 int az_fit(void *w, const char *text);

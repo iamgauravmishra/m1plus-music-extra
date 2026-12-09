@@ -432,9 +432,9 @@ def file_tests(ctx):
     day0 = day_of(WALL)
     good = mix_file()
     expect(X.parse_mix(good) == (day0, 0x1234abcd, 0x0badf00d, 0, 25, TONES, [b'Radiohead', 'Björk'.encode(), b'Air'], [p.encode() for p in PATHS], MADE), 'the model reads its own file')
-    old = mix_file(made=None)
-    expect(X.parse_mix(old) == X.parse_mix(good)[:8] + (0,) and old.startswith(b'M1X2\n') and b'\t0\t25\n' in old, 'an M1X2 file (no made time) is still read: made 0')
     mh = b'%08x' % MADE
+    old = good.replace(b'M1X3', b'M1X2').replace(b'\t' + mh + b'\n', b'\n')
+    expect(X.parse_mix(old) is None and X.parse_mix(mix_file(made=None)) == X.parse_mix(good)[:8] + (0,), 'an old M1X2 file (no made time) is no mix; a made time of 0 reads as 0')
     expect(good.startswith(b'M1X3\n') and good.count(b'\n') == 4 + 25 and good.split(b'\n')[0:1] == [b'M1X3'] and b'\t0\t25\t' + mh + b'\n' in good and b'.m3u' not in good.lower(), 'M1X3, the header (made time last), the tones, the names, then 25 paths one a line; the paths are plain lines, no playlist syntax')
     p255, p256 = '/' + 'a' * 254, '/' + 'a' * 255
     corpus = [good,

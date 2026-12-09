@@ -27,8 +27,6 @@
 
 int btsync_dispatch(
     int vol, unsigned ra); /* the hook's body (public so that the test calls it with the return addresses it wants) */
-int btsync_disp(int h); /* the headset level 0..127 as stock's 0..100 */
-int btsync_hs(int d); /* stock's 0..100 as a headset level */
 int btsync_on(void); /* Sync Volume (BTSYNC_FILE): 1 on (the default), 0 off */
 int btsync_toggle(void); /* flip it and apply it now; the new state, or -1 when it could not be saved */
 void btsync_tick(int killed); /* from bp_capacity (patch/battery.c) every status bar tick */

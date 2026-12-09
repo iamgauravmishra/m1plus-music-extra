@@ -29,9 +29,12 @@ int peq_commit(const peq_state *s);
 /* patch/peq_ui.c: a curve's name as a translation key (Flat, Pop, ... Custom). */
 const char *peq_curve_key(int curve);
 
-/* The slider card's touch maths (tests read them): the column (0..9) under a card-relative x, clamped; the half-decibel step (-24..24, 0.5 dB each) of a card-relative y, clamped. */
+/* The slider card's touch maths (tests read them): the column (0..9) under a card-relative x, clamped; the half-decibel step (-24..24, 0.5 dB each) a drag of dy px leaves a band at that was at step s0, clamped. */
 int tenband_col(int x);
-int tenband_step(int y);
+int tenband_drag_step(int s0, int dy);
+
+/* patch/volume.c vol_key_open: a volume key (+1 up, -1 down) moves the band picked on the editor in front; 1 when it did (no volume step). */
+int tenband_volkey(int dir);
 
 /* The bitmap helpers the band page (patch/peqband.c) shares: the coverage of pixel (x, y) in a w x h rounded rectangle of radius r; a w x h RGBA bitmap whose pixel is fn's (null with no memory); a pixel of a grey and an alpha. */
 double tb_cover(int x, int y, int w, int h, double r);

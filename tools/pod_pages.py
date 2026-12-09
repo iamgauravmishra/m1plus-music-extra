@@ -104,6 +104,12 @@ ACT_PEQ_PAUTO = 72    # ... and the Preamp page's Auto row (the cut Auto makes n
 ACT_PEQ_PVAL = 73     # ... and its 0 dB .. -12 dB rows (the payload writes their text)
 ACT_PEQ_DELETE = 66   # the Preset page's Delete Preset row: red, no glyph, no chevron (confirms, then unlinks the file: patch/peqpage.c, patch/peq_ui.c peq_delete)
 ACT_PEQ_RENAME = 75   # the Preset page's Rename Preset row (white, plain: no glyph, no chevron), above Delete Preset in one card
+ACT_PEQ_SEARCH = 271  # the All Presets page's search field (a single card: the glyph, the query or the grey placeholder, a clear mark; opens the keyboard: patch/peqlib.c)
+ACT_PEQ_NEW = 272     # the All Presets page's New Preset row, under Download from AutoEq (the name sheet, then Empty or Copy 10-Band: patch/peqlib.c)
+ACT_PEQ_USE = 273     # the preset page's Use This Preset row (a blue plain label; "Playing" and a check while it plays: patch/peqpage.c)
+ACT_PEQ_ADDBAND = 274  # the preset page's Add Band row under the band rows (a blue plus and label; dimmed at 64 bands)
+ACT_PEQ_DELBAND = 275  # the band page's Delete Band row (red, plain; dimmed with one band left)
+ACT_PEQ_NEWKIND = 276  # the New Preset page's rows (arg 0 Empty Preset, 1 Copy 10-Band EQ; a glyph and a chevron): the name entry, then the new file (patch/peqlib.c)
 ACT_LOCKON = 79   # switch row (Settings > Lock Screen > Enable): stock's lock screen switch, the byte screensaver_mode saved as [SYSSET] SCREENSAVER (patch/lockscreen.c lk_enabled_toggle)
 ACT_LOCKSET = 88  # picker row (Lock Screen): choose the layout (arg 0 Large Cover, 1 Mini Player); a check shows on the chosen row; it applies the next time the lock screen opens (patch/lockscreen.c lk_layout_set)
 ACT_VOLKEYS = 89  # switch row (Settings > Library > Cover Flow): Volume Buttons, off by default; on, the volume keys step our Cover Flow shelf (patch/coverflow.c cf_volkey)
@@ -240,8 +246,8 @@ SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO,
 SWITCH_ACTIONS += (ACT_POCKET_FAV,)
 NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
 VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_CFSTART, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_TAPWAKE, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE, ACT_NPPOS, ACT_VUSTYLE)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
-CHECK_ACTIONS = (ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_CFSTARTSET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_TAPWAKESET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_SLEEPSET, ACT_NPPOSSET, ACT_VUSTYLESET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
-ACTION_ACTIONS = NO_CHEVRON_ACTIONS + (ACT_LUNOW, ACT_SHOT, ACT_REBUILD, ACT_AREBUILD, ACT_CLEARCACHE, ACT_CLEARDUR, ACT_SFDELALL, ACT_RESETALL, ACT_GRID, ACT_NDACT, ACT_SCROBUP, ACT_SETTINGS_BACKUP)   # rows that act in place on a settings page: no chevron
+CHECK_ACTIONS = (ACT_PEQ_USE, ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_CFSTARTSET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_TAPWAKESET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_SLEEPSET, ACT_NPPOSSET, ACT_VUSTYLESET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
+ACTION_ACTIONS = NO_CHEVRON_ACTIONS + (ACT_PEQ_SEARCH, ACT_PEQ_ADDBAND, ACT_LUNOW, ACT_SHOT, ACT_REBUILD, ACT_AREBUILD, ACT_CLEARCACHE, ACT_CLEARDUR, ACT_SFDELALL, ACT_RESETALL, ACT_GRID, ACT_NDACT, ACT_SCROBUP, ACT_SETTINGS_BACKUP)   # rows that act in place on a settings page: no chevron
 VALUE_INIT = {ACT_ASPAGE: 'Off', ACT_GSPAGE: 'Off', ACT_PCDIR: 'Apple Podcasts', ACT_CTHEME: 'Normal', ACT_VREC: 'Black', ACT_VTHEME: 'Graphite', ACT_BG: 'Black', ACT_ACCENT: 'Neutral', ACT_REGION: 'Automatic', ACT_CHGLIM: '100%', ACT_BHPAGE: 'Off', ACT_LOCKSTYLE: 'Large Cover', ACT_IDLE: 'Album Cover', ACT_LYRSIZE: 'Large', ACT_CFSTART: 'Playing Album', ACT_NEXTALBUM: 'Off', ACT_NDVALUE: '', ACT_LIGHT: '30s', ACT_LED: 'Off', ACT_KEYLOCK: 'Off', ACT_TAPWAKE: 'Off', ACT_SHUTDOWN: 'Off', ACT_LB: 'Not Set', ACT_LF: 'Not Set', ACT_SCROBPAGE: 'Off', ACT_PLAYMODE: 'Repeat All', ACT_MEMPLAY: 'Location', ACT_GAIN: 'Low', ACT_REPLAYGAIN: 'Off', ACT_DSD: 'D2P', ACT_USBVOL: 'Variable', ACT_MAXVOL: '100', ACT_BOOTVOL: 'Memory', ACT_BALANCE: '0', ACT_RGBROW: 'Reference', ACT_VUSTYLE: 'Classic Zones', ACT_XFEED: 'Off', ACT_XFADE: 'Off', ACT_NPPOS: 'Off'}   # what the asset's value label says before the payload sets it
 VALUE_ACTIONS += (ACT_LANG,)
 CHECK_ACTIONS += (ACT_LANGSET, ACT_BTCODECSET)
@@ -281,7 +287,7 @@ class Row:
         self.sub, self.value = sub, value   # the preset page's Edited row: its static grey line and grey value (a band row's are the payload's)
 
 
-WIDE_VALUE_ACTIONS = (ACT_PEQ_TCURVE, ACT_PEQ_TPREAMP)   # value rows of the 10-Band editor: the grey value has PREAMP_W (tools/pod_settings.py) so that "Auto · −12.0 dB" and Классическая fit
+WIDE_VALUE_ACTIONS = (ACT_PEQ_TCURVE, ACT_PEQ_TPREAMP, ACT_PEQ_PREAMP)   # value rows of the 10-Band editor: the grey value has PREAMP_W (tools/pod_settings.py) so that "Auto · −12.0 dB" and Классическая fit
 
 
 def row_kind(row):
@@ -289,11 +295,10 @@ def row_kind(row):
     the editor's 'wvalue' (a wide grey value and the chevron) and 'plain' (a white label alone), the Equalizer page's 'preset' (a check), the Presets page's 'lib' (two lines and a chevron, 60 px) and 'delete' (a red label), the preset page's 'preamp' (a grey value, no touch) and 'band' (two lines, no touch)."""
     if row.action in SWITCH_ACTIONS: return 'switch'
     if row.action == ACT_PEQ_PRESET: return 'preset'
-    if row.action == ACT_PEQ_PREAMP: return 'preamp'
     if row.action in (ACT_PEQ_BAND,): return 'band'
     if row.action == ACT_PEQ_LIB: return 'lib'
     if row.action == ACT_RGBTHEME: return 'theme'
-    if row.action in (ACT_PEQ_DELETE,): return 'delete'
+    if row.action in (ACT_PEQ_DELETE, ACT_PEQ_DELBAND): return 'delete'
     if row.action in (ACT_PEQ_TRESET, ACT_PEQ_RENAME, ACT_PEQ_TSAVE): return 'plain'
     if row.action in WIDE_VALUE_ACTIONS: return 'wvalue'
     if row.action in VALUE_ACTIONS or (row.action == ACT_STOCK and STOCK_PAGES[row.arg][1]): return 'value'
@@ -571,6 +576,8 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_listens',
     'm1plus_lsrank',
     'm1plus_sections',
+    'm1plus_peqnew',   # All Presets > New Preset (patch/peqlib.c)
+    'm1plus_ppreamp',   # a preset page's Preamp (patch/peqpage.c)
 ]
 _PAGE_NUMBER = {k: i for i, k in enumerate(PAGE_ORDER)}
 assert len(_PAGE_NUMBER) == len(PAGE_ORDER), 'PAGE_ORDER lists a page key twice: ' + ', '.join(sorted({k for k in PAGE_ORDER if PAGE_ORDER.count(k) > 1}))
@@ -647,6 +654,8 @@ TENCURVE_PAGE_INDEX = page_index('m1plus_tencurve')
 TENPREAMP_PAGE_INDEX = page_index('m1plus_tenpreamp')
 AUTOEQ_PAGE_INDEX = page_index('m1plus_autoeq')
 PEQBAND_PAGE_INDEX = page_index('m1plus_peqband')   # the band page
+PEQNEW_PAGE_INDEX = page_index('m1plus_peqnew')   # New Preset
+PPREAMP_PAGE_INDEX = page_index('m1plus_ppreamp')   # a preset's Preamp
 BATTERY_PAGE_INDEX = page_index('m1plus_battery')   # Settings > Battery, then its Charge Limit picker
 CHGLIMIT_PAGE_INDEX = page_index('m1plus_chargelimit')
 BATTHIST_PAGE_INDEX = page_index('m1plus_batthist')   # Settings > Battery > Battery History
@@ -872,7 +881,7 @@ ABOUT_PAGE = Page('m1plus_about', 'm1plus_about_page', 'About', layout=[
 # Settings > Developer > Cache (patch/homecover.c, docs/modules/homecover.md "Cache page"): the Covers card holds the cache folder's counts (INFO_CC_*: homecover_stat reads each, an ellipsis until counted), the build's Status and Clear Cover Cache;
 # the Track Durations card holds Measured Tracks (INFO_DUR: dur_stat, patch/durations.c) and Clear Track Durations.
 INFO_CC_ALBUMS, INFO_CC_COVERS, INFO_CC_NOART, INFO_CC_MISSING, INFO_CC_OLD, INFO_CC_SIZE, INFO_CC_STATUS = range(8, 15)   # (acts.h also names INFO_CC = INFO_CC_ALBUMS: 8 + the index homecover_stat takes)
-INFO_DUR = INFO_CC_STATUS + 83  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
+INFO_DUR = INFO_CC_STATUS + 84  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
 INFO_APHOTOS, INFO_ANONE = INFO_DUR + 1, INFO_DUR + 2   # patch/m1plus.c: the Artist Photos card's counts (homecover_stat 7, 8)
 INFO_LBACCT = INFO_DUR + 3   # patch/m1plus.c: the ListenBrainz page's Account row (patch/scrobpage.c lb_account_text)
 INFO_LFACCT = INFO_DUR + 4   # ... and the Last.fm page's
@@ -910,7 +919,7 @@ SETTING_FILES = ('albums-view', 'albums-cols', 'albums-sort', 'artists-sort', 'g
                  'appearance-accent', 'appearance-background', 'lockscreen-layout', 'appearance-index-rail', 'appearance-headers', 'home-recent-albums', 'home-daily-mix', 'home-sections', 'home-menu', 'pulldown-tiles', 'keyboard-pinyin', 'keyboard-french', 'keyboard-english', 'keyboard-last', 'podcast-online-search', 'podcast-region', 'podcast-delete-played',
                  'battery-percentage', 'battery-charge-limit', 'battery-history', 'playback-shuffle', 'playback-eq', 'playback-next-album', 'scrobbling', 'scrobble-auto', 'search-history', 'radio-view', 'radio-recent', 'covers-rebuild', 'artists-rebuild', 'wifi-networks', 'podcast-directory', 'led-dynamic', 'led-vu-style', 'playback-mono', 'playback-crossfeed', 'library-artist-split', 'buttons-swap', 'volume-tap', 'listening-history', 'library-genre-split', 'pulldown-labels', 'playback-crossfade', 'playback-crossfade-auto', 'double-tap-wake', 'buttons-seek', 'bluetooth-sync-volume', 'nowplaying-tip', 'home-listening-stats')
 GUARD_FILES = ('m1plus-start', 'm1plus-run', 'm1plus-bad', 'm1plus-off')
-SETTING_FILES += ('buttons-pocket-favorite', 'vu-view')
+SETTING_FILES += ('buttons-pocket-favorite', 'vu-view', 'eq-recent')
 # The files older builds left behind (patch/setfiles.c sf_retired, the same order; each with its .tmp sibling). Unsupported Files counts and lists them and
 # Delete Unsupported Files removes them. A renamed setting's old name goes here, never a guard file or a setting above (tests: unsupported_tests).
 RETIRED_FILES = ('/mnt/data/m1plus-albums', '/mnt/data/m1plus-playlists', '/mnt/data/m1plus-cfsort', '/mnt/data/m1plus-landscape', '/mnt/data/m1plus-tapetheme',
@@ -1462,7 +1471,7 @@ PSUSB_PAGE = Page('m1plus_psusb', 'm1plus_psusb_page', 'USB Volume', layout=[Row
 # Channel Balance's buttons say L and R: a step toward the left or the right). Default Volume: the Volume Memory switch, then the same two cards, dimmed and inert while the switch is on (stock hides its slider view).
 PSMAXVOL_PAGE = Page('m1plus_psmaxvol', 'm1plus_psmaxvol_page', 'Max Volume', layout=[VolCard('maxvol', 'value'), GAP, VolCard('maxvol', 'slider')])
 PSBOOTVOL_PAGE = Page('m1plus_psbootvol', 'm1plus_psbootvol_page', 'Default Volume', layout=[Row('Volume Memory', ACT_BOOTMEM), GAP, VolCard('bootvol', 'value'), GAP, VolCard('bootvol', 'slider')])
-VOLUME_PAGE = Page('m1plus_volume', 'm1plus_volume_page', 'Volume', layout=[VolumeCard(), Row('Max Volume', ACT_MAXVOL, PSMAXVOL_PAGE_INDEX), Row('Equalizer', ACT_PEQ, PEQ_PAGE_INDEX), Row('Volume & Sound', ACT_PAGE, PSVOLUME_PAGE_INDEX)])   # (the item holds a gap under the card; the rows are the second card: patch/volume.c volpage_go)
+VOLUME_PAGE = Page('m1plus_volume', 'm1plus_volume_page', 'Volume', layout=[VolumeCard(), Row('Gain', ACT_GAIN, PSGAIN_PAGE_INDEX), Row('Max Volume', ACT_MAXVOL, PSMAXVOL_PAGE_INDEX), Row('Channel Balance', ACT_BALANCE, PSBAL_PAGE_INDEX), Row('Equalizer', ACT_PEQ, PEQ_PAGE_INDEX), Row('Volume & Sound', ACT_PAGE, PSVOLUME_PAGE_INDEX)])   # (the item holds a gap under the card; the rows are the second card: patch/volume.c volpage_go)
 PSBAL_PAGE = Page('m1plus_psbal', 'm1plus_psbal_page', 'Channel Balance', layout=[VolCard('balance', 'value'), GAP, VolCard('balance', 'slider')])
 # Settings > Library > Podcasts (docs/modules/settings.md, docs/modules/podcasts.md): the Podcast Discover and Auto-Delete Played switches in the first card, with its note; Directory (dimmed and inert while Discover is off) and Podcast Region in the next,
 # and the note under it. (Not PODCASTS, the Podcasts browser: this is the settings page.)
@@ -1518,68 +1527,87 @@ BTDEVICE_PAGE = Page('m1plus_btdevice', 'm1plus_btdevice_page', 'Bluetooth', kin
 # The search inside one show (patch/pcfind.c, docs/modules/podcasts.md "Search inside a show"): the Search page's field and keyboard over a list of one show's episodes; opened by the Show page's search button, no menu row.
 PCFIND_PAGE = Page('m1plus_pcfind', 'm1plus_pcfind_page', 'Search Episodes', kind='pcfind')
 
-# Settings > Playback > EQ (patch/peq_ui.c, docs/modules/peq.md): stock's Equalizer switch, the 10-Band EQ (our ten-band curve; its curve's name in grey before the check) and a row per APO / AutoEQ preset in
-# /mnt/mmc/EQ, the one that plays checked. A cards page whose rows the payload binds itself (so kind 'peq', no exported rows): the switch in a card of its own, then a card of 10-Band EQ and
-# one row per preset (the asset has PQ_ROWS, named and shown by the payload, which also sets each shown row's card piece: peq_items(n) is what it shows), or, with no preset, 10-Band EQ
-# alone and the hint as a note under it. The bottom card has two link rows, 10-Band EQ (a grey curve name) and Presets (a grey count).
-PEQ_ROWS = 64    # patch/offsets.inc PQ_ROWS (tools/pod_ui.py asserts it)
+# Settings > Playback > EQ (patch/peq_ui.c, docs/modules/peq.md): stock's Equalizer switch, the 10-Band EQ (our ten-band curve; its curve's name in grey before the check) and a row per APO / AutoEQ preset
+# used last (the history, the latest first), the one that plays checked. A cards page whose rows the payload binds itself (so kind 'peq', no exported rows): the switch in a card of its own, then a card of 10-Band EQ and
+# one row per recent preset (the asset has PQ_RECENT, named and shown by the payload, which also sets each shown row's card piece: peq_items(n) is what it shows), or, with no preset on the card, 10-Band EQ
+# alone and the hint as a note under it. The bottom card has two link rows, Edit 10-Band EQ (a grey curve name) and All Presets (a grey count).
+PEQ_ROWS = 64    # patch/offsets.inc PQ_ROWS (tools/pod_ui.py asserts it): the All Presets page's rows
+PEQ_RECENT = 4   # patch/offsets.inc PQ_RECENT: the Equalizer page's preset rows
 PEQ_SWITCH, PEQ_TENBAND_PICK, PEQ_PRESET = Row('Equalizer', ACT_PEQ_SWITCH), Row('10-Band EQ', ACT_PEQ_PICK), Row('', ACT_PEQ_PRESET)   # the preset rows have no text in the asset
 PEQ_OUTPUT = Note('For Headphones')   # under the switch card: the output this page edits (patch/peqout.c: the payload sets "For Line Out" / "For USB DAC" at run time); the asset's text is the headphone one
 PEQ_HINT = Note('Download headphone presets in Presets, or copy APO .txt files into EQ on the card.', lines=3)
 DSD_NOTE = Note('EQ is not applied to DSD.')   # the grey note at the end of the Equalizer page and the 10-Band editor
 PEQ_TENBAND = Row('Edit 10-Band EQ', ACT_PEQ_TENBAND)   # the bottom card under the picker: this link row (the grey curve name, the chevron: the editor) ...
-PEQ_PRESETS = Row('Presets', ACT_PEQ_PRESETS)   # ... and this one (a grey count, the chevron: the Presets page)
+PEQ_PRESETS = Row('All Presets', ACT_PEQ_PRESETS)   # ... and this one (a grey count, the chevron: the All Presets page)
 
 
-def peq_items(n):
-    """The page's layout while the card has n presets (what the payload leaves visible): the switch, the picker (10-Band EQ and the presets, or 10-Band EQ and the hint), the bottom card (10-Band EQ, Presets)."""
-    return [PEQ_SWITCH, PEQ_OUTPUT, PEQ_TENBAND_PICK] + [PEQ_PRESET] * n + ([PEQ_HINT] if n == 0 else [GAP]) + [PEQ_TENBAND, PEQ_PRESETS, DSD_NOTE]
+def peq_items(n, files=None):
+    """The page's layout with n recent presets shown (what the payload leaves visible): the switch, the picker (10-Band EQ and the presets), the hint while the card has no preset file (files 0; None: n), the bottom card (10-Band EQ, All Presets)."""
+    hint = (n == 0) if files is None else files == 0
+    return [PEQ_SWITCH, PEQ_OUTPUT, PEQ_TENBAND_PICK] + [PEQ_PRESET] * n + ([PEQ_HINT] if hint else [GAP]) + [PEQ_TENBAND, PEQ_PRESETS, DSD_NOTE]
 
 
 PEQ_PAGE = Page('m1plus_peq', 'm1plus_peq_page', 'Equalizer', kind='peq')
-PEQ_PAGE.layout = [PEQ_SWITCH, PEQ_OUTPUT, PEQ_TENBAND_PICK] + [PEQ_PRESET] * PEQ_ROWS + [PEQ_HINT, GAP, PEQ_TENBAND, PEQ_PRESETS, DSD_NOTE]   # the asset: every row, the hint, then the bottom card (the payload hides the hint or the gap before it, whichever the card does not need)
+PEQ_PAGE.layout = [PEQ_SWITCH, PEQ_OUTPUT, PEQ_TENBAND_PICK] + [PEQ_PRESET] * PEQ_RECENT + [PEQ_HINT, GAP, PEQ_TENBAND, PEQ_PRESETS, DSD_NOTE]   # the asset: every row, the hint, then the bottom card (the payload hides the hint or the gap before it, whichever the card does not need)
 
-# The Presets page (patch/peqlib.c, docs/modules/peq.md "Presets page"): Download from AutoEq (a card of its own), then a header AutoEq over the stamped files and a header On Card over the
-# others, each file one 60 px row in a card. The asset has PEQ_ROWS slots for each section (the payload names, shows and sets the card pieces of as many as there are; the headers stay hidden
-# while their section is empty). Rows are numbered in this order, so slot s is row 1 + s: the AutoEq slots first, then the On Card slots.
-PEQLIB_DOWNLOAD = Row('Download from AutoEq', ACT_PEQ_AUTOEQ)
-PEQLIB_AUTOEQ, PEQLIB_CARD = Hdr('AutoEq'), Hdr('On Card')
+# The All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): the search field (a card of its own), Download from AutoEq and New Preset (one card), then every preset file in one
+# A-Z list: a letter header where a letter starts ("#" first: names that start with no letter), each file a 60 px row (the name, a grey line, the check while it plays, a divider and the chevron
+# zone) on narrow card pieces that leave the A-Z rail's column clear. The asset has PEQ_ROWS slots, each a header and a row (the payload names and shows as many as there are, sets the pieces and
+# the letters). Rows are numbered in order: 0 the field, 1 Download, 2 New Preset, 3 + s slot s; header s is pod_sec<s>.
+PEQLIB_SEARCH = Row('Search Presets', ACT_PEQ_SEARCH)   # row 0: the field (the label is the query; the grey placeholder pod_ph0 while it is empty)
+PEQLIB_DOWNLOAD = Row('Download from AutoEq', ACT_PEQ_AUTOEQ)   # row 1
+PEQLIB_NEW = Row('New Preset', ACT_PEQ_NEW)   # row 2, in the card of Download from AutoEq
+PEQLIB_LETTER = Hdr('#')   # a slot's letter header (the payload sets the letter; shown where a letter starts)
 PEQLIB_ROW = Row('', ACT_PEQ_LIB)
+PEQLIB_NONE = Note('No presets match.')   # under the field while a search finds nothing
 
 
-def peqlib_items(n_ae=PEQ_ROWS, n_card=PEQ_ROWS):
-    """The Presets page's layout: n_ae stamped files, n_card others (what the payload leaves visible; a section with none has no header)."""
-    return [PEQLIB_DOWNLOAD, PEQLIB_AUTOEQ] + [PEQLIB_ROW] * n_ae + [PEQLIB_CARD] + [PEQLIB_ROW] * n_card
+def peqlib_items(letters=(), search=False):
+    """The All Presets page's layout (what the payload leaves visible): letters, one per file in name order (its section's letter, '#' for a name that starts with no letter A-Z);
+    search: a query is set (the Download / New Preset card and the gap before it hide; no file: the No presets match note)."""
+    out = [PEQLIB_SEARCH] + ([] if search else [GAP, PEQLIB_DOWNLOAD, PEQLIB_NEW])
+    for i, c in enumerate(letters):
+        if i == 0 or letters[i - 1] != c: out.append(PEQLIB_LETTER)
+        out.append(PEQLIB_ROW)
+    return out + ([PEQLIB_NONE] if search and not letters else [])
 
 
-PEQLIB_PAGE = Page('m1plus_peqlib', 'm1plus_peqlib_page', 'Presets', kind='peqlib')
+PEQLIB_PAGE = Page('m1plus_peqlib', 'm1plus_peqlib_page', 'All Presets', kind='peqlib')
 # The AutoEq download page (patch/autoeq.c, docs/modules/peq.md): Radio's search level's top (the glass Back, the title, the field under the bar), over the AutoEq list; opened from the Presets page's row, no menu row.
 AUTOEQ_PAGE = Page('m1plus_autoeq', 'm1plus_autoeq_page', 'AutoEq', kind='autoeq')
-PEQLIB_PAGE.layout = peqlib_items()   # the asset: every slot
+# New Preset (patch/peqlib.c peqnew_opened): what the preset starts from, then the name entry. Rows 0 Empty Preset, 1 Copy 10-Band EQ (the grey curve name, pod_value1).
+PEQNEW_PAGE = Page('m1plus_peqnew', 'm1plus_peqnew_page', 'New Preset', kind='tencurve')
+PEQNEW_PAGE.layout = [Row('Empty Preset', ACT_PEQ_NEWKIND, 0), Row('Copy 10-Band EQ', ACT_PEQ_NEWKIND, 1), Note('An empty preset has one flat band at 1 kHz. Add bands and set them on its page.', lines=3)]
+PEQLIB_PAGE.layout = [PEQLIB_SEARCH, GAP, PEQLIB_DOWNLOAD, PEQLIB_NEW] + [PEQLIB_LETTER, PEQLIB_ROW] * PEQ_ROWS + [PEQLIB_NONE]   # the asset: every slot a header and a row (the payload shows a header where a letter starts)
 
-# The preset page (patch/peqpage.c, docs/modules/peq.md "Preset page"): a preset's frequency response, its preamp and its bands, read only. A cards page the payload fills (kind 'peqpage', no exported
-# rows): the graph card, the preamp row (a card of its own), a Bands header and PEQ_BANDS band rows in one card (the asset has them all, hidden; the payload names and shows as many as the preset has and sets
-# each shown row's card piece), and the note under the card when the parser skipped lines (hidden otherwise).
+# The preset page (patch/peqpage.c, docs/modules/peq.md "Preset page"): a preset's frequency response, Use This Preset, its preamp and its bands. A cards page the payload fills (kind 'peqpage', no exported
+# rows): the graph card, the Use This Preset row (a card of its own: "Playing" and a check while it plays), the preamp row (a card of its own: a grey value, the chevron: the Preamp page), a Bands header and PEQ_BANDS band rows
+# in one card with Add Band last (the asset has them all, hidden; the payload names and shows as many as the preset has and sets each shown row's card piece), the note under the card ("8 of 64 bands", and the lines the
+# parser skipped), then Rename and Delete. The unsaved-changes dialog is the band page's (Back and Now Playing ask while the preset is edited).
 PEQP_ROWS = 64   # patch/peq.h PEQ_BANDS (tools/pod_ui.py asserts it)
 PEQP_PREAMP, PEQP_BAND, PEQP_HDR = Row('Preamp', ACT_PEQ_PREAMP), Row('', ACT_PEQ_BAND), Hdr('Bands')
-PEQP_NOTE = Note('%d lines not supported were skipped.', lines=2)
+PEQP_NOTE = Note('%d of 64 bands', lines=2)   # always shown (the payload writes it, with the skipped lines' sentence when the parser left some out)
 PEQP_DELETE = Row('Delete Preset', ACT_PEQ_DELETE)   # row PEQP_ROWS + 1: the last of the card of Rename and Delete under the bands and the note, always shown
 PEQP_RENAME = Row('Rename Preset', ACT_PEQ_RENAME, rid=PEQP_ROWS + 2)   # above Delete Preset in the same card, always shown
+PEQP_USE = Row('Use This Preset', ACT_PEQ_USE, rid=PEQP_ROWS + 3)   # under the graph, a card of its own (the payload writes "Playing" while it plays)
+PEQP_ADD = Row('Add Band', ACT_PEQ_ADDBAND, rid=PEQP_ROWS + 4)   # the band card's last row, always shown (dimmed at 64 bands)
 
 
-def peqp_items(n, skipped=False):
-    """The preset page's layout with n bands (what the payload leaves visible); skipped: the note under the card shows (the space before the Rename / Delete card, which is last), else a gap."""
-    return [GRAPH, GAP, PEQP_PREAMP, PEQP_HDR] + [PEQP_BAND] * n + ([PEQP_NOTE] if skipped else [GAP]) + [PEQP_RENAME, PEQP_DELETE]
+def peqp_items(n):
+    """The preset page's layout with n bands (what the payload leaves visible)."""
+    return [GRAPH, GAP, PEQP_USE, GAP, PEQP_PREAMP, PEQP_HDR] + [PEQP_BAND] * n + [PEQP_ADD, PEQP_NOTE, PEQP_RENAME, PEQP_DELETE]
 
 
 PEQP_PAGE = Page('m1plus_peqpage', 'm1plus_peqpage_page', 'Equalizer', kind='peqpage')
-PEQP_PAGE.layout = [GRAPH, GAP, PEQP_PREAMP, PEQP_HDR] + [PEQP_BAND] * PEQP_ROWS + [PEQP_NOTE, GAP, PEQP_RENAME, PEQP_DELETE]   # the asset: every band row, the note, then the Rename / Delete card (the payload hides the note or the gap before it, whichever the page does not need)
+PEQP_PAGE.layout = peqp_items(PEQP_ROWS)   # the asset: every band row
 
 # The band page (patch/peqband.c, docs/modules/peq.md "Preset editing"): one band of the preset page, opened by a band row: the graph card with a ring on the band, the Peak / Low shelf / High shelf control, a card of three
 # horizontal sliders (Frequency, Gain, Q: a tap on a value types it) and a hint. The navbar has Previous and Next band under the title "Band N". No rows: the payload binds the views by name.
 PEQBAND_HINT = Note('Tap a value to type it exactly.')
+PEQBAND_DELETE = Row('Delete Band', ACT_PEQ_DELBAND)   # pod_row0: red, plain (asks first; dimmed with one band left)
+PEQBAND_LAST = Note('A preset keeps at least one band.', lines=2)   # pod_note1 under it, shown only with one band left
 PEQBAND_PAGE = Page('m1plus_peqband', 'm1plus_peqband_page', 'Equalizer', kind='peqband')   # (the title is the payload's: Band N)
-PEQBAND_PAGE.layout = [GRAPH, SEGMENT, HSLIDERS, PEQBAND_HINT]
+PEQBAND_PAGE.layout = [GRAPH, SEGMENT, HSLIDERS, PEQBAND_HINT, PEQBAND_DELETE, PEQBAND_LAST]
 BAND_SEG_KEYS = ('Peak', 'Low shelf', 'High shelf')   # the control's three labels, in the order of peq_band.type 0 .. 2 (the preset page's keys: the Peak / Low shelf / High shelf forms)
 BAND_ROW_KEYS = ('Frequency', 'Gain', 'Q')            # the sliders' labels (Q is the same everywhere)
 
@@ -1599,6 +1627,9 @@ TENCURVE_PAGE.layout = [Row(n, ACT_PEQ_CPICK, i) for i, n in enumerate(TENCURVE_
 TENPREAMP_STEPS = 13   # patch/peq.h PEQ_GAIN_MAX + 1: 0 .. -12 dB
 TENPREAMP_PAGE = Page('m1plus_tenpreamp', 'm1plus_tenpreamp_page', 'Preamp', kind='tenpreamp')
 TENPREAMP_PAGE.layout = [Row('Auto', ACT_PEQ_PAUTO), Note('Auto reduces the level to help prevent distortion from EQ boosts.', lines=2)] + [Row('', ACT_PEQ_PVAL, n) for n in range(TENPREAMP_STEPS)]   # the note's space is the gap between the cards
+# A preset's Preamp page (patch/peqpage.c ppreamp_opened): the same page with From File (the file's own preamp in grey) in place of Auto; row 1 + n is -n dB.
+PPREAMP_PAGE = Page('m1plus_ppreamp', 'm1plus_ppreamp_page', 'Preamp', kind='tenpreamp')
+PPREAMP_PAGE.layout = [Row('From File', ACT_PEQ_PAUTO), Note('The level the preset file asks for. Or set your own:', lines=2)] + [Row('', ACT_PEQ_PVAL, n) for n in range(TENPREAMP_STEPS)]
 
 # The Navidrome root page (patch/ndroot.c, tools/pod_nd.py): the menu rows, the Server row, the footer and the shared empty state. It binds its own rows, so it is not a cards page (no rows for patch/m1plus.c).
 NDROOT_PAGE = Page('m1plus_ndroot', 'm1plus_ndroot_page', 'Subsonic', kind='ndroot')

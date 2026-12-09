@@ -82,7 +82,7 @@ PM_SPEED = {'scrlabel1': ((48, 8, 60, 20), (48, 8, 96, 20)),          # Playback
             'img_1_25x': ((172, 0, 36, 50), (188, 0, 36, 50)),        # note under them may use the whole row
             'img_1_5x': ((222, 0, 36, 50), (228, 0, 36, 50)),
             'img_2x': ((272, 0, 36, 50), (268, 0, 36, 50))}
-PM_SHEET = 'pc_sheet5'                               # the glass image of page 2 (320 x 250, five rows, top corners r 18; tools/mod_icons.py GLASS_SHEET); the payload sets the one the page needs (pc_sheet5 page 1, pc_sheet6 page 2, pc_sheet4 the Display Mode page) on the dialog's first child, the insensitive image pod_glass
+PM_SHEET = 'pc_sheet5'                               # the glass image of page 2 (320 x 250, five rows: back, Speed, A-B repeat, Cover & Lyrics, Delete; top corners r 18; tools/mod_icons.py GLASS_SHEET); the payload sets the one the page needs (pc_sheet5 page 1, pc_sheet6 page 2, pc_sheet4 the Display Mode page) on the dialog's first child, the insensitive image pod_glass
 PM_GLASS = 'pod_glass'
 PM_PRESSED, PM_HAIR = '#FFFFFD10', '#FFFFFF22'      # the rows over it: transparent, pressed 6 % white (palette.ROLE_SHEET_PRESS, one blue level off so an accent maps it; a 20 % band, as the album page's, takes the red under 3:1), hairline 13 % white
 PM_RED = '#FF6B6B'                                 # the Delete label: >= 4.5:1 on the glass at rest (test/pod/playmore.py; a label in a pressed row stays in its normal state)

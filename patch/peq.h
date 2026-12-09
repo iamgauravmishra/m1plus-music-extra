@@ -29,6 +29,8 @@
 #define PEQ_STATE \
     "/mnt/data/m1plus/playback-eq" /* the state record in the settings folder, demo writes it whole (tmp, fsync, rename; makes the folder when missing) */
 #define PEQ_STATE_DIR "/mnt/data/m1plus"
+#define PEQ_RECENT \
+    "/mnt/data/m1plus/eq-recent" /* the presets used last, one file name a line, the latest first (patch/peq_ui.c peq_recent_push); a missing file is no history */
 #define PEQ_MAGIC "M1PEQ03" /* 8 bytes with its NUL */
 #define PEQ_DIR "/mnt/mmc/EQ" /* the APO / AutoEQ presets the page lists */
 #define PEQ_KILL "/mnt/mmc/m1plus-off" /* the payload's kill switch: the player's filter passes audio through */

@@ -327,7 +327,7 @@ static int pd_find(void *w) {
     return -1;
 }
 
-void *pd_front_window(void) {
+static void *pd_front_window(void) { /* the window in front, or NULL */
     void *wm = window_manager();
     return wm ? window_manager_get_top_window(wm) : (void *)0;
 }

@@ -3,14 +3,14 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * The sheet is as high as its page's rows (page 1: PM_PAGE_N = 5 x 50 = 250 px, page 2: PM_PAGE2_N = 6 x 50 = 300 px, the Display Mode page: PM_PAGE_MODE_N = 6 x 50 = 300 px) and sits on the bottom of the screen; the page
+ * The sheet is as high as its page's rows (page 1: PM_PAGE_N = 6 x 50 = 300 px, page 2: PM_PAGE2_N = 5 x 50 = 250 px, the Display Mode page: PM_PAGE_MODE_N = 6 x 50 = 300 px) and sits on the bottom of the screen; the page
  * above it is dimmed by the asset's own dialog highlight (highlight="default(alpha=..)", the AWTK dialog highlighter the window
  * manager sets up when the dialog opens). The glass is the dialog's first child, an insensitive image (pod_glass) that gets the page's own picture and height
  * (pc_sheet3 to pc_sheet6): never a crop of a taller one. Page 1 (when it opens): Look up album (listitem4), Look up artist (5), Add to playlist
- * (2), Display Mode (pod_mode: a chevron at its right) and "More" (pod_more, a row the asset adds, hidden until now; a chevron
+ * (2), Sleep Timer (pod_sleep: our Sleep Timer page), Display Mode (pod_mode: a chevron at its right) and "More" (pod_more, a row the asset adds, hidden until now; a chevron
  * at its right). A tap on Display Mode switches to the Display Mode page: the header row "< Display Mode" (pod_back; a tap returns to page 1), Cassette Mode (pod_tape: it opens the landscape cassette page, patch/tape.c), Vinyl Mode
  * (pod_vinyl: the turntable page, patch/vinyl.c), VU Meter Mode (pod_vu: the needle meters, patch/vupage.c) and Lyrics Mode (pod_lyr: the full-screen lyrics page, patch/idlelyrics.c; dimmed for a track without lyrics).
- * A tap on More switches to page 2: the same header row reading "< More" (a tap returns to page 1), Playback speed (1), Sleep Timer (pod_sleep: a link to the stock Power page), A-B repeat (0), Find Cover & Lyrics (pod_art) and
+ * A tap on More switches to page 2: the same header row reading "< More" (a tap returns to page 1), Playback speed (1), A-B repeat (0), Find Cover & Lyrics (pod_art) and
  * Delete (6, its label red in the asset). For a podcast episode or an audiobook part, Speed and Sleep Timer move to page 1 and page 2 is the
  * back header, A-B repeat and Delete (no Find Cover & Lyrics). Online search (3) is never shown. A switch only hides one row set and shows the other and sets the sheet to the page's height;
  * there is no slide. A tap above the sheet closes it: that is the stock handler's (pointer y < dialog y), which works unchanged with the new y.
@@ -74,9 +74,9 @@
 
 /* what each page shows, top to bottom, as indices into pm.row[]; the sheet is as high as its page's rows (PM_PAGE_N, PM_PAGE2_N) */
 static const unsigned char pm_page[5][PM_PAGE_MAX] = {
-    {4, 5, 2, PM_MODE, PM_MORE}, /* Look up album, Look up artist, Add to playlist, Display Mode, More */
-    {PM_BACK, 1, PM_SLEEP, 0, PM_ART,
-     6}, /* the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete */
+    {4, 5, 2, PM_SLEEP, PM_MODE,
+     PM_MORE}, /* Look up album, Look up artist, Add to playlist, Sleep Timer, Display Mode, More */
+    {PM_BACK, 1, 0, PM_ART, 6}, /* the back header, Playback speed, A-B repeat, Find Cover & Lyrics, Delete */
     {PM_GOEP, 1, PM_SLEEP,
      0}, /* page 1 of a podcast episode: Go to Podcasts, Playback speed, Sleep Timer, A-B repeat (the rows that mean nothing for an episode are hidden; no More page, so no Delete) */
     {PM_BACK, PM_TAPE, PM_VINYL, PM_VU, PM_LYR,
@@ -86,7 +86,7 @@ static const unsigned char pm_page[5][PM_PAGE_MAX] = {
 };
 static const unsigned char pm_rows[5] = {PM_PAGE_N, PM_PAGE2_N, PM_PAGE_EP_N, PM_PAGE_MODE_N, PM_PAGE_BOOK_N};
 static const char *const pm_glass[5] = {
-    "pc_sheet5", "pc_sheet6", "pc_sheet4", "pc_sheet6",
+    "pc_sheet6", "pc_sheet5", "pc_sheet4", "pc_sheet6",
     "pc_sheet4"}; /* each set's own picture, as high as its rows (the bottom sheets' one family of panes, tools/mod_icons.py PC_SHEETS) */
 
 static struct {
@@ -301,7 +301,7 @@ static int pm_on_art(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* Sleep Timer (the row is pod_sleep, page 2; page 1 for an episode or part): our Sleep Timer page (m1plus_sleeptimer, patch/sleeptimer.c) over Now Playing. A page of ours keeps one window: an opened one in the stack is brought to the front (m1_restack_window; stock's
+/* Sleep Timer (the row is pod_sleep, page 1): our Sleep Timer page (m1plus_sleeptimer, patch/sleeptimer.c) over Now Playing. A page of ours keeps one window: an opened one in the stack is brought to the front (m1_restack_window; stock's
  * restack delivers EVT_WINDOW_TO_FG, which refreshes our page's checks), else it is opened afresh. The page FIRST, the sheet closed once it is up (a window below the top one); a page that cannot open leaves the sheet.
  * Its top-right Now Playing button restacks the player over it, which a later tap here reuses; a plain Back closes it and returns to Now Playing. */
 static int pm_on_sleep(void *ctx, void *e) {

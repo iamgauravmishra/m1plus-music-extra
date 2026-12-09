@@ -83,12 +83,12 @@ static const backup_setting_t backup_settings[] = {
 #define BACKUP_SIZE (BACKUP_HEAD + BACKUP_COUNT + 4)
 #define HEAD_AT(i) (BACKUP_HEAD + (i))
 
-/* The formats read, and their record counts. Temporary: M1SB3 (1.19.0), M1SB2 (1.14.0 .. 1.18.0) and M1SB1 (1.13.2), read so an older backup still restores; the
- * records it predates stay as they are. */
+/* The formats read, and their record counts. Temporary: M1SB3 (1.19.0), read so the last released backup still restores; the record it predates (the VU
+ * view) stays as it is. */
 static const struct {
     char magic[sizeof BACKUP_MAGIC];
     unsigned char count;
-} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB3", 41}, {"M1SB2", 38}, {"M1SB1", 33}};
+} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB3", 41}};
 
 static int backup_accepts(const backup_setting_t *setting, unsigned v) {
     const char *p = setting->choices;

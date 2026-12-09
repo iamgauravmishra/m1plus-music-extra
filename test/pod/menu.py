@@ -623,8 +623,8 @@ def settings_tests(ctx):
     SC, sec_row = P.SECTIONS_PAGE, next(r for r in P.HOMESET_PAGE.rows if r.label == 'Sections')
     sec = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui', SC.key + '.bin'), 'rb').read())
     sec_rows = [c for c in sec.find('pod_scrollview').children if c.name.startswith('pod_row')]
-    expect(P.PAGES[P.SECTIONS_PAGE_INDEX] is SC and (sec_row.action, sec_row.arg) == (P.ACT_PAGE, P.SECTIONS_PAGE_INDEX) and P.PAGE_ORDER[-1] == SC.key and SC.kind == 'sections' and SC.rows == [] and SC.title == 'Sections',
-           'the Home Screen page\'s Sections row opens the page, the last in PAGE_ORDER')
+    expect(P.PAGES[P.SECTIONS_PAGE_INDEX] is SC and (sec_row.action, sec_row.arg) == (P.ACT_PAGE, P.SECTIONS_PAGE_INDEX) and SC.key in P.PAGE_ORDER and SC.kind == 'sections' and SC.rows == [] and SC.title == 'Sections',
+           'the Home Screen page\'s Sections row opens the page')
     expect([r.name for r in sec_rows] == ['pod_row0', 'pod_row1', 'pod_row2'] and [pod_i18n.shown_english(next(c for c in r.children if c.type == 'hscroll_label')) for r in sec_rows] == P.SECTIONS_ROWS == ['Daily Mix', 'Recent Albums', 'Listening Stats']
            and [next(c for c in r.children if c.name == 'pod_icon').get('image') for r in sec_rows] == ['pod_ic_shuffle', 'pod_ic_recent', 'pod_ic_lsstats']
            and all(r.find(f'pod_mark{i}').get('image') == 'selected' and r.find(f'pod_handle{i}').get('image') == 'sg_cfghandle' and r.find(f'pod_dim{i}') is not None for i, r in enumerate(sec_rows)),

@@ -1172,7 +1172,7 @@ def asset_tests(ctx):
     xx = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
     from PIL import Image
     expect(all(os.path.exists(os.path.join(xx, n + '.png')) and Image.open(os.path.join(xx, n + '.png')).size == (24, 24) for n in ICONS), 'the glyphs the rows draw are in the tree, 24 x 24')
-    expect(all(os.path.exists(os.path.join(xx, n + '.png')) for n in ('pod_ic_radio', 'pod_ic_rd_art', 'pod_ic_rd_add', 'pod_ic_rd_remove', 'pod_ic_rd_import', 'pod_ic_rd_stations', 'np_fav', 'np_unfav', 'np_unfav_down')) and not any(os.path.exists(os.path.join(xx, n + '.png')) for n in ('pod_ic_rd_fav', 'pod_ic_rd_unfav')), 'and the menu glyph, the art glyph, the sheet glyphs (plus, minus, import), the Stations row glyph; no star glyph is left')
+    expect(all(os.path.exists(os.path.join(xx, n + '.png')) for n in ('pod_ic_radio', 'pod_ic_rd_art', 'pod_ic_rd_add', 'pod_ic_rd_remove', 'pod_ic_rd_stations', 'np_fav', 'np_unfav', 'np_unfav_down')) and not any(os.path.exists(os.path.join(xx, n + '.png')) for n in ('pod_ic_rd_fav', 'pod_ic_rd_unfav')), 'and the menu glyph, the art glyph, the sheet glyphs (plus, minus), the Stations row glyph; no star glyph is left')
     np = ui('m1plus_radionp'); g = np.find
     expect(all(g(n) is not None for n in NP_WIDGETS + ('rn_art', 'rn_art_ic', 'img_np_tint', 'label_title')), 'every widget the Now Playing page looks up is in the asset')
     import mod_nowplaying as NP

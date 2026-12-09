@@ -400,6 +400,8 @@ static int open_shared(int page) {
         pd_open_page("m1plus_psgain_page", pod_open_psgain, 0);
     else if (page == POD_PSMAXVOL_PAGE)
         pd_open_page("m1plus_psmaxvol_page", pod_open_psmaxvol, 0);
+    else if (page == POD_PSBAL_PAGE)
+        pd_open_page("m1plus_psbal_page", pod_open_psbal, 0);
     else if (page == POD_PEQ_PAGE)
         pd_open_page("m1plus_peq_page", pod_open_peq, 0);
     else if (page == POD_PSVOLUME_PAGE)
@@ -1223,8 +1225,9 @@ static int open_page(int index, int as_home) {
             }
         }
     if (index == POD_CACHE_PAGE) dur_stat_open(); /* the track table's header, read once as the page opens */
-    if (index !=
-        POD_PEQBAND_PAGE) { /* the band page asks about unsaved changes first: it binds both itself (patch/peqband.c) */
+    if (index != POD_PEQBAND_PAGE &&
+        index !=
+            POD_PEQP_PAGE) { /* the band and preset pages ask about unsaved changes first: they bind both themselves (patch/peqband.c, patch/peqpage.c) */
         m1_bind(win, "btn_return", m1_on_back, (void *)0);
         m1_bind(win, "btn_backtoplayer", m1_on_player, (void *)0);
     }
@@ -1306,6 +1309,10 @@ static int open_page(int index, int as_home) {
         tenpreamp_opened(win);
     else if (index == POD_PEQBAND_PAGE)
         peqband_opened(win);
+    else if (index == POD_PEQNEW_PAGE)
+        peqnew_opened(win);
+    else if (index == POD_PPREAMP_PAGE)
+        ppreamp_opened(win);
     else if (index == POD_DISPLAY_PAGE)
         disp_opened(win); /* the brightness card: stock's slider handlers */
     else if (index == POD_SCROBBLING_PAGE || index == POD_LB_PAGE || index == POD_LF_PAGE)
@@ -1372,6 +1379,7 @@ int pod_open_plcover(void) { return open_page(POD_PLCOVER_PAGE, 0); }
 /* The Gain picker, Max Volume and Volume & Sound, for open_shared and the Volume page's rows (patch/volume.c volpage_go): the normal instance, with Back. */
 int pod_open_psgain(void) { return open_page(POD_PSGAIN_PAGE, 0); }
 int pod_open_psmaxvol(void) { return open_page(POD_PSMAXVOL_PAGE, 0); }
+int pod_open_psbal(void) { return open_page(POD_PSBAL_PAGE, 0); }
 int pod_open_psvolume(void) { return open_page(POD_PSVOLUME_PAGE, 0); }
 
 /* The Audio Codec picker, for the Bluetooth page's codec row (patch/btpage.c): the normal instance, with Back. */
@@ -1387,6 +1395,8 @@ int pod_open_peqband(void) { return open_page(POD_PEQBAND_PAGE, 0); }
 
 /* The Presets page, for the Equalizer page's Presets card (patch/peqlib.c): the normal instance, with Back. */
 int pod_open_peqlib(void) { return open_page(POD_PEQLIB_PAGE, 0); }
+int pod_open_peqnew(void) { return open_page(POD_PEQNEW_PAGE, 0); }
+int pod_open_ppreamp(void) { return open_page(POD_PPREAMP_PAGE, 0); }
 
 /* Recovery: while the boot guard's bad note exists the grid has no M1+ Music icon (it is boot-created), so the
  * Tidal icon (id 1) opens the menu (normal instance, with Back) to reach Settings > Developer > Boot to M1+ Music (Settings is

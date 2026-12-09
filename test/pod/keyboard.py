@@ -219,7 +219,7 @@ def base_tests(ctx):
     def neutral(c): return len(c) < 7 or max(int(c[i:i + 2], 16) for i in (1, 3, 5)) - min(int(c[i:i + 2], 16) for i in (1, 3, 5)) <= 6   # the design's greys lean 2 to 5 levels to blue (#6E6E73, #8E8E93, #E5E5EA)
     colours = [(w.name, k, v) for w in t.walk() if w.name.startswith('kb_') for k, v in w.props if k.endswith(('bg_color', 'text_color', 'border_color')) and v.startswith('#')]
     expect(colours and all(neutral(v) for _, _, v in colours), f'no accent colour anywhere: white and grey only ({[c for c in colours if not neutral(c[2])]})')
-    for n in ('qk_shift', 'qk_shifton', 'qk_delete', 'qk_mag', 'qk_clear', 'pod_ci_keyboard'):
+    for n in ('qk_shift', 'qk_shifton', 'qk_delete', 'qk_mag', 'qk_clear'):
         im = asset_image(n)
         px = [im.getpixel((x, y)) for x in range(im.width) for y in range(im.height) if im.getpixel((x, y))[3] > 40]
         expect(px and all(neutral('#%02x%02x%02x' % p[:3]) for p in px), f'{n}.png is grey and white only')

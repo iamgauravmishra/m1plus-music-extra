@@ -244,8 +244,8 @@ lamp byte), the Home sections' order (an index of the six), Listening Stats card
 VU page's view.
 Unreadable: saved as "keep" (254), left alone. **Restore Settings** checks each entry against an
 allowlist and asks; an absent preference restores its default; then restart. No credentials, music,
-audio, charging or power settings. Records are only appended; `M1SB3` (41), `M1SB2` (38) and `M1SB1` (33)
-still load (temporary).
+audio, charging or power settings. Records are only appended; `M1SB3` (41, the last
+released format) still loads (temporary); older backups are refused.
 
 - **USB Mode and SyncLink** are direct rows on other pages: USB Mode above USB Volume on
   Playback Settings, SyncLink the first row of Network Services'

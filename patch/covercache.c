@@ -145,10 +145,12 @@ void cc_box(const unsigned char *data, unsigned w, unsigned h, unsigned stride, 
 }
 
 /* cc_box for a picture of a person (the artist pictures, pv_square's rule): a landscape picture is cut at the centre of its width, a portrait one a third of the extra height from the top. */
+#ifndef CF_HOST /* (its one caller is the payload's decoder below; the host tests build without it) */
 static void cc_box_top(const unsigned char *data, unsigned w, unsigned h, unsigned stride, const unsigned char *at,
                        unsigned size, unsigned *out) {
     cc_box_cut(data, w, h, stride, at, size, out, 3);
 }
+#endif
 
 typedef struct {
     unsigned *out, size, tw, ox, oy, ty;

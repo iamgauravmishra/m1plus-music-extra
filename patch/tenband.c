@@ -8,15 +8,20 @@
  * record, a 20 ms ramp). An edit makes the 10-Band EQ the mode that plays (a preset file that played is left; the Equalizer page's check follows).
  *
  * The sliders are one view (pod_sliders, TB_H high, the list's width) painted in its EVT_BEFORE_PAINT: the card bitmap with the ten tracks baked in (made once), a thumb bitmap blitted per column at the band's gain, and, while a column
- * is dragged, a white pill bitmap behind its value; the ten values above and the ten frequencies under the columns are labels (children, painted over). The touch: a DOWN on the card takes the column under the finger (TB_COL_W wide, clamped
- * to the first and last) for the whole gesture and sets that band to the finger's height at once, each MOVE sets it again, a step is 0.5 dB (2 px), the range +-12 dB (TB_SPAN px) clamped. The gesture is the view's alone: DOWN
+ * is dragged or picked, a white pill bitmap behind its value; the ten values above and the ten frequencies under the columns are labels (children, painted over). The touch: a DOWN on the card takes the column under the finger (TB_COL_W wide,
+ * clamped to the first and last) for the whole gesture and leaves the band where it is; once the finger has moved TB_SLOP px up or down, the band follows the move from where it was, TB_DRAG_PX px a 0.5 dB step (tenband_drag_step: fine,
+ * never a jump to the finger), the range +-12 dB clamped. A gesture that never moved is a tap: it picks the band (its column lit as a dragged one; a tap on the picked band lets it go). The gesture is the view's alone: DOWN
  * grabs the touch at the window (widget_grab(win, view), as the A-Z rail of patch/azlist.c does), so the moves and the release reach the view wherever the finger goes and the page's scroll_view, which would otherwise read a vertical
  * drag as a scroll of the page, never sees them; as a second guard the scroll_view's yslidable is turned off for the gesture and back on at its end (the view's UP, ABORT and the window coming to the front). A touch outside the card
  * (the 10 px beside it) does nothing. The rest of the page scrolls as any cards page does.
  *
  * Cost of a drag: a step that changes the value sets the band, moves the thumb and the value label (cheap). The graph (peq_compile + 249 responses + one 300 x 170 bitmap) is made again at most every TB_GRAPH_MS, and the record is
  * saved and the player told at most every TB_SEND_MS (the player reads the record file on each gain command, so the sound follows; a save is the tmp file, fsync and rename), and once more at the gesture's end. Event times are
- * the pointer events' own (milliseconds). Nothing here runs a timer, a hook or anything at boot.
+ * the pointer events' own (milliseconds). Nothing here runs at boot.
+ *
+ * A picked band: the panel at the bottom of the page (tb_pick: tools/pod_ui.py tenband_pick) shows its value and frequency between big - and + buttons (0.5 dB a press; held, again after TB_REP_FIRST ms, then every TB_REP_MS),
+ * and the hardware volume keys move it instead of the volume (patch/volume.c vol_key_open asks tenband_volkey first). The pick goes with a tap on the band again, a touch anywhere but the slider card and the panel, the page leaving
+ * the front, or TB_PICK_MS without a touch or a key (then the message "Volume buttons are volume again"). The two timers (the idle one, the hold repeat) run only while a band is picked.
  *
  * The Curve page (a check on the current curve) and the Preamp page (Auto with its current cut in grey, then 0 dB .. -12 dB) save and go back on a tap. Reset on Custom asks first (the stock confirm "Reset 10-Band EQ?").
  */
@@ -48,6 +53,10 @@ static struct {
         slide; /* drag: the column being dragged, -1 none; slide: yslidable before the gesture */
     int graph_due;
     int replaced; /* a drag has switched playback from a preset file to the 10-Band EQ (the message waits for the release) */
+    int y0, s0, moved; /* the gesture: the DOWN's card y, the band's step then, whether it has moved past TB_SLOP */
+    int pick, rep_dir; /* the picked band, -1 none; the held button's direction (-1, +1), 0 none */
+    unsigned pick_timer, rep_timer; /* the idle timer of a pick; the hold repeat */
+    void *pk, *pk_minus, *pk_plus, *pk_val, *pk_freq, *pk_hint; /* the pick panel */
 } tb __attribute__((section(".scratch")));
 
 static struct {
@@ -92,19 +101,21 @@ static void tb_preamp_text(char *out, unsigned size, const peq_state *s) {
         tb_cut_text(out, size, s->preamp);
 }
 
-/* The column under a card-relative x (the first and the last take what is beside them), the half-decibel step of a card-relative y (+- STEP_MAX, the track's ends and past them clamp): 2 px a step, 0 at the track's middle. */
+/* The column under a card-relative x (the first and the last take what is beside them). */
 __attribute__((used, retain)) /* the tests call it; the page's own calls may inline it */
 int tenband_col(int x) {
     int c = x < TB_X0 ? -1 : (x - TB_X0) / TB_COL_W;
     return c < 0 ? 0 : c > TB_COLS - 1 ? TB_COLS - 1 : c;
 }
 
-__attribute__((used, retain)) int tenband_step(int y) {
-    int s = (TB_Y0 + TB_SPAN / 2 - y) /
-            (TB_PX_DB /
-             2); /* (truncated toward zero: 0 dB takes the three pixels around the middle, each other step two) */
+/* The step a drag leaves the band at: from s0 (its step at the DOWN), dy px down (negative: up) at TB_DRAG_PX px a step, rounded to the nearest, clamped to +- STEP_MAX. */
+__attribute__((used, retain)) int tenband_drag_step(int s0, int dy) {
+    int d = dy >= 0 ? (dy + TB_DRAG_PX / 2) / TB_DRAG_PX : -((-dy + TB_DRAG_PX / 2) / TB_DRAG_PX), s = s0 - d;
     return s < -STEP_MAX ? -STEP_MAX : s > STEP_MAX ? STEP_MAX : s;
 }
+
+/* A gain's half-decibel step (the gains are on the grid: 0.5 dB). */
+static int tb_step_of(float g) { return (int)(g * 2 + (g < 0 ? -0.5f : 0.5f)); }
 
 static int tb_center_x(int c) {
     return TB_X0 + c * TB_COL_W + TB_COL_W / 2;
@@ -198,6 +209,8 @@ static int tb_on_paint(void *ctx, void *e) {
                      tb_thumb_y(tb.st.gain[c]));
     if (tb.pill && tb.drag >= 0)
         peq_blit(canvas, tb.pill, TB_PILL_W, TB_PILL_H, TB_CARD_X + tb_center_x(tb.drag) - TB_PILL_W / 2, TB_VAL_Y);
+    if (tb.pill && tb.pick >= 0 && tb.pick != tb.drag)
+        peq_blit(canvas, tb.pill, TB_PILL_W, TB_PILL_H, TB_CARD_X + tb_center_x(tb.pick) - TB_PILL_W / 2, TB_VAL_Y);
     return RET_OK;
 }
 
@@ -291,17 +304,18 @@ static void tb_region(int c) {
 
 static unsigned tb_time(void *e) { return (unsigned)I(e, 8); }
 
-static void tb_follow(void *e) {
-    int pt[2], c = tb.drag, moved;
-    unsigned now = tb_time(e);
-    pt[0] = I(e, PE_X), pt[1] = I(e, PE_Y);
-    widget_to_local(tb.view, pt);
-    moved = tb_set(c, tenband_step(pt[1]));
-    if (!moved) return;
+static void tb_pick_show(void);
+static void tb_pick_bump(void);
+static void tb_flush(void);
+
+/* A step of band c (the drag's, a button's or a volume key's) is shown, saved and sent: the value label and the thumb at once, the graph at most every TB_GRAPH_MS and the record at most every TB_SEND_MS of event time
+ * (now: a pointer event's milliseconds; 0 with no event: both at once). */
+static void tb_changed(int c, unsigned now) {
     if (tb.st.mode == PEQ_FILE && tb.st.name[0])
         tb.replaced = 1; /* this move switches to the 10-Band EQ (tb_commit below) */
     tb.dirty = 1;
     tb_value_label(c);
+    if (c == tb.pick) tb_pick_show();
     widget_invalidate_force(tb.view, (void *)0);
     if (!tb.sent || now - (unsigned)tb.last_graph >= TB_GRAPH_MS)
         tb.last_graph = (int)now, tb_graph();
@@ -314,25 +328,54 @@ static void tb_follow(void *e) {
     }
 }
 
-static void tb_end(void) {
+/* A MOVE (or the UP) of the gesture: nothing until the finger has gone TB_SLOP px up or down, then the band from its step at the DOWN. */
+static void tb_follow(void *e) {
+    int pt[2], c = tb.drag, dy;
+    pt[0] = I(e, PE_X), pt[1] = I(e, PE_Y);
+    widget_to_local(tb.view, pt);
+    dy = pt[1] - tb.y0;
+    if (!tb.moved && dy < TB_SLOP && dy > -TB_SLOP) return;
+    if (!tb.moved) {
+        tb.moved = 1;
+        tb_region(c);
+        widget_invalidate_force(tb.view, (void *)0); /* the pill */
+    }
+    if (tb.pick >= 0) tb_pick_bump();
+    if (tb_set(c, tenband_drag_step(tb.s0, dy))) tb_changed(c, tb_time(e));
+}
+
+/* A column's value and frequency labels: lit (black on the pill, the frequency white) while it is dragged or picked, else grey. */
+static void tb_lit(int c) {
+    int on = c == tb.drag || c == tb.pick;
+    if (c < 0) return;
+    peq_label_colors(tb.vlab[c], on ? "#000000" : TB_GREY_VAL);
+    peq_label_colors(tb.flab[c], on ? "#FFFFFF" : TB_GREY_VAL);
+}
+
+static void tb_pick_set(int c);
+
+/* The gesture's end; tap: whether it never moved (a tap picks the band, or lets the picked one go). */
+static void tb_finish(int tap) {
     int c = tb.drag;
     if (c < 0) return;
     tb.drag = -1;
     widget_ungrab(tb.win, tb.view);
     tb_slide(1);
-    peq_label_colors(tb.vlab[c], TB_GREY_VAL);
-    peq_label_colors(tb.flab[c], TB_GREY_VAL);
+    tb_lit(c);
     if (tb.dirty) tb_commit(); /* the last step, saved */
     tb.dirty = 0;
     if (tb.graph_due) tb_graph();
     tb_rows(); /* the Preamp row's Auto cut follows the gains */
-    tb_region(-1);
+    tb_region(tb.pick);
+    if (tap) tb_pick_set(c == tb.pick ? -1 : c);
     widget_invalidate_force(tb.view, (void *)0);
     if (tb.replaced) { /* the stock message box would take the touch if it opened mid-drag, so it waits for the release: once per switch, and only when the save took (a failed one reloaded the file) */
         if (tb.st.mode == PEQ_TENBAND_MODE) pod_toast(TR("Switched to 10-Band EQ"));
         tb.replaced = 0;
     }
 }
+
+static void tb_end(void) { tb_finish(0); }
 
 static int tb_on_down(void *ctx, void *e) {
     int pt[2], c;
@@ -346,13 +389,11 @@ static int tb_on_down(void *ctx, void *e) {
     if (peq_state_load(&tb.st))
         tb_refresh(); /* a touch edits the record of the output playing now (a notify may not have reached the page yet) */
     tb.drag = c, tb.dirty = tb.sent = 0;
+    tb.y0 = pt[1], tb.s0 = tb_step_of(tb.st.gain[c]), tb.moved = 0;
     widget_grab(tb.win, tb.view);
     tb_slide(0);
-    tb_region(c);
-    peq_label_colors(tb.vlab[c], "#000000"); /* the value on the pill, the frequency white */
-    peq_label_colors(tb.flab[c], "#FFFFFF");
-    tb_follow(e);
-    widget_invalidate_force(tb.view, (void *)0); /* the pill, even when the band did not move */
+    tb_lit(c); /* the value on the pill, the frequency white */
+    widget_invalidate_force(tb.view, (void *)0);
     return RET_OK;
 }
 
@@ -365,7 +406,7 @@ static int tb_on_move(void *ctx, void *e) {
 static int tb_on_up(void *ctx, void *e) {
     (void)ctx;
     if (e && tb.win && tb.drag >= 0) tb_follow(e); /* the release position counts */
-    tb_end();
+    tb_finish(!tb.moved);
     return RET_OK;
 }
 
@@ -374,6 +415,162 @@ static int tb_on_abort(void *ctx, void *e) {
     (void)e;
     if (tb.win) tb_end();
     return RET_OK;
+}
+
+/* ---------------------------------------------------------------------------
+ * The picked band: the panel, the buttons, the volume keys, the idle timer
+ */
+static const char *const tb_freq_name[TB_COLS] = {"31 Hz", "63 Hz", "125 Hz", "250 Hz", "500 Hz",
+                                                  "1 kHz", "2 kHz", "4 kHz",  "8 kHz",  "16 kHz"};
+
+/* The panel's texts: "+2.5 dB", the band's frequency, "Volume buttons: 1 kHz". */
+static void tb_pick_show(void) {
+    char text[64];
+    int g10, a;
+    float g;
+    if (tb.pick < 0) return;
+    g = tb.st.gain[tb.pick];
+    g10 = (int)(g * 10 + (g < 0 ? -0.5f : 0.5f)), a = g10 < 0 ? -g10 : g10;
+    snprintf(text, sizeof text, "%s%d.%d dB", g10 < 0 ? MINUS : g10 > 0 ? "+" : "", a / 10, a % 10);
+    widget_set_text_utf8(tb.pk_val, text);
+    widget_set_text_utf8(tb.pk_freq, tb_freq_name[tb.pick]);
+    snprintf(text, sizeof text, TR("Volume buttons: %s"), tb_freq_name[tb.pick]);
+    widget_set_text_utf8(tb.pk_hint, text);
+}
+
+static int tb_pick_idle(const void *unused) {
+    (void)unused;
+    tb.pick_timer = 0;
+    if (tb.win && tb.pick >= 0) {
+        tb_pick_set(-1);
+        pod_toast(TR("Volume buttons are volume again"));
+    }
+    return RET_REMOVE;
+}
+
+/* A touch or a key on the pick: its TB_PICK_MS start again. */
+static void tb_pick_bump(void) {
+    m1_timer_stop(&tb.pick_timer);
+    if (tb.pick >= 0) tb.pick_timer = timer_add(tb_pick_idle, (void *)0, TB_PICK_MS);
+}
+
+/* The slider card's bottom above the panel: the page scrolls up by what the panel covers (as far as the column goes). */
+static void tb_pick_scroll(void) {
+    int v[2] = {0, 0}, w[2] = {0, 0}, over, y, max;
+    widget_to_local(tb.view, v); /* minus the card's screen position */
+    widget_to_local(tb.pk, w); /* minus the panel's */
+    over = (-v[1] + TB_H + TB_PICK_GAP) - -w[1];
+    if (over <= 0) return;
+    y = widget_get_prop_int(tb.sv, "yoffset", 0) + over;
+    max = widget_get_prop_int(tb.sv, "virtual_h", 0) - widget_get_prop_int(tb.sv, "h", 0);
+    widget_set_prop_int(tb.sv, "yoffset", y < max ? y : max > 0 ? max : 0);
+}
+
+/* Band c picked (-1: none): the column lit, the panel shown or hidden, the idle timer, the hold repeat stopped (its last step sent). */
+static void tb_pick_set(int c) {
+    int old = tb.pick;
+    m1_timer_stop(&tb.rep_timer);
+    tb.rep_dir = 0;
+    tb_flush();
+    tb.pick = c;
+    if (old >= 0) tb_lit(old);
+    if (c >= 0) tb_lit(c);
+    m1_show(tb.pk, c >= 0);
+    if (c >= 0) {
+        tb_pick_show();
+        tb_pick_scroll();
+    }
+    tb_region(c);
+    tb_pick_bump();
+    if (c < 0) m1_timer_stop(&tb.pick_timer);
+    widget_invalidate_force(tb.view, (void *)0);
+}
+
+/* What a run of steps left unsaved, saved and sent (the 10-Band EQ message when it switched from a preset file). */
+static void tb_flush(void) {
+    if (tb.dirty) {
+        tb.dirty = 0;
+        tb_commit();
+        tb_rows(); /* the Preamp row's Auto cut follows the gains */
+    }
+    if (tb.replaced) {
+        if (tb.st.mode == PEQ_TENBAND_MODE) pod_toast(TR("Switched to 10-Band EQ"));
+        tb.replaced = 0;
+    }
+}
+
+/* The picked band one step up (+1) or down (-1): the value, the thumb and the graph at once; send: saved and sent too (a press, a key), else at most every second step of a hold (TB_REP_MS apart) and on the release. */
+static void tb_nudge(int dir, int send) {
+    int c = tb.pick;
+    if (!tb.win || c < 0) return;
+    tb_pick_bump();
+    if (tb_set(c, tenband_drag_step(tb_step_of(tb.st.gain[c]), -dir * TB_DRAG_PX))) {
+        if (tb.st.mode == PEQ_FILE && tb.st.name[0]) tb.replaced = 1;
+        tb.dirty = 1;
+        tb_value_label(c);
+        tb_pick_show();
+        tb_graph();
+        widget_invalidate_force(tb.view, (void *)0);
+    }
+    if (send) tb_flush();
+}
+
+/* The hold: a step every TB_REP_MS after the first TB_REP_FIRST ms (a new timer each time: the one that fired ends). */
+static int tb_rep_tick(const void *unused) {
+    (void)unused;
+    tb.rep_timer = 0;
+    if (!tb.win || tb.pick < 0 || !tb.rep_dir) return RET_REMOVE;
+    tb_nudge(tb.rep_dir, ++tb.sent & 1);
+    tb.rep_timer = timer_add(tb_rep_tick, (void *)0, TB_REP_MS);
+    return RET_REMOVE;
+}
+
+/* - and +: a step on the press, then the repeat while held; the release (or the gesture's abort) stops it and sends the last step. */
+static int tb_on_btn_down(void *ctx, void *e) {
+    (void)e;
+    if (!tb.win || tb.pick < 0) return RET_OK;
+    m1_timer_stop(&tb.rep_timer);
+    tb.rep_dir = (int)(long)ctx, tb.sent = 0;
+    tb_nudge(tb.rep_dir, 1);
+    tb.rep_timer = timer_add(tb_rep_tick, (void *)0, TB_REP_FIRST);
+    return RET_OK;
+}
+
+static int tb_on_btn_up(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    m1_timer_stop(&tb.rep_timer);
+    tb.rep_dir = 0;
+    if (tb.win) tb_flush();
+    return RET_OK;
+}
+
+/* Every touch on the page, before its widgets: one outside the slider card and the panel lets the pick go; one inside keeps it (its idle starts again). */
+static int tb_on_any_down(void *ctx, void *e) {
+    int pt[2];
+    (void)ctx;
+    if (!e || !tb.win || tb.pick < 0) return RET_OK;
+    pt[0] = I(e, PE_X), pt[1] = I(e, PE_Y);
+    widget_to_local(tb.view, pt);
+    if (pt[0] >= TB_CARD_X && pt[0] < TB_CARD_X + TB_W && pt[1] >= 0 && pt[1] < TB_H) {
+        tb_pick_bump();
+        return RET_OK;
+    }
+    pt[0] = I(e, PE_X), pt[1] = I(e, PE_Y);
+    widget_to_local(tb.pk, pt);
+    if (pt[1] >= 0)
+        tb_pick_bump();
+    else
+        tb_pick_set(-1);
+    return RET_OK;
+}
+
+/* patch/volume.c vol_key_open: a volume key (dir +1 up, -1 down) over the editor in front with a band picked moves the band; 1 when it did (no volume step, no HUD). */
+int tenband_volkey(int dir) {
+    void *wm = window_manager();
+    if (!tb.win || tb.pick < 0 || !wm || window_manager_get_top_window(wm) != tb.win) return 0;
+    tb_nudge(dir, 1);
+    return 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -445,6 +642,14 @@ static int tb_on_fg(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* Out of the front (the Curve or Preamp page, the keyboard, Now Playing): the pick goes. */
+static int tb_on_bg(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (tb.win && tb.pick >= 0) tb_pick_set(-1);
+    return RET_OK;
+}
+
 /* The output changed under the open editor (peqout_sync with notify): the new output's record is shown and edited, not the old one's copy. */
 void tenband_output_changed(void) {
     if (!tb.win) return;
@@ -455,6 +660,8 @@ void tenband_output_changed(void) {
 /* The editor's bitmaps and graph go, the state is cleared. */
 static void tb_release(void) {
     if (tb.win && tb.drag >= 0) tb_slide(1);
+    m1_timer_stop(&tb.pick_timer);
+    m1_timer_stop(&tb.rep_timer);
     if (tb.card) bitmap_destroy(tb.card);
     if (tb.thumb) bitmap_destroy(tb.thumb);
     if (tb.pill) bitmap_destroy(tb.pill);
@@ -498,6 +705,12 @@ void tenband_opened(void *win) {
     tb.reset_row = widget_lookup(win, "pod_row2", 1);
     tb.save_row = widget_lookup(win, "pod_row3", 1);
     tb.region = widget_lookup(win, "pod_region", 1);
+    tb.pk = widget_lookup(win, "tb_pick", 1);
+    tb.pk_minus = widget_lookup(win, "tb_minus", 1);
+    tb.pk_plus = widget_lookup(win, "tb_plus", 1);
+    tb.pk_val = widget_lookup(win, "tb_pval", 1);
+    tb.pk_freq = widget_lookup(win, "tb_pfreq", 1);
+    tb.pk_hint = widget_lookup(win, "tb_phint", 1);
     for (c = 0; c < TB_COLS; ++c) {
         snprintf(name, sizeof name, "pod_sl_v%d", c);
         tb.vlab[c] = widget_lookup(win, name, 1);
@@ -506,9 +719,11 @@ void tenband_opened(void *win) {
         if (!tb.vlab[c] || !tb.flab[c]) goto bad;
     }
     if (!tb.graph || !tb.gtop || !tb.gbot || !tb.view || !tb.sv || !tb.curve_row || !tb.curve_val || !tb.pre_row ||
-        !tb.pre_val || !tb.reset_row || !tb.save_row || !tb.region)
+        !tb.pre_val || !tb.reset_row || !tb.save_row || !tb.region || !tb.pk || !tb.pk_minus || !tb.pk_plus ||
+        !tb.pk_val || !tb.pk_freq || !tb.pk_hint)
         goto bad;
     tb.drag = -1;
+    tb.pick = -1;
     tb.slide = 1;
     peq_state_load(&tb.st);
     tb.card = tb_make(TB_W, TB_H, tb_card_px);
@@ -527,7 +742,15 @@ void tenband_opened(void *win) {
     widget_on(tb.pre_row, EVT_CLICK, tb_on_preamp, (void *)0);
     widget_on(tb.reset_row, EVT_CLICK, tb_on_reset, (void *)0);
     widget_on(tb.save_row, EVT_CLICK, tb_on_save, (void *)0);
+    widget_on(tb.pk_minus, EVT_POINTER_DOWN, tb_on_btn_down, (void *)-1L);
+    widget_on(tb.pk_plus, EVT_POINTER_DOWN, tb_on_btn_down, (void *)1L);
+    widget_on(tb.pk_minus, EVT_POINTER_UP, tb_on_btn_up, (void *)0);
+    widget_on(tb.pk_plus, EVT_POINTER_UP, tb_on_btn_up, (void *)0);
+    widget_on(tb.pk_minus, EVT_POINTER_ABORT, tb_on_btn_up, (void *)0);
+    widget_on(tb.pk_plus, EVT_POINTER_ABORT, tb_on_btn_up, (void *)0);
+    widget_on(win, EVT_POINTER_DOWN_BEFORE, tb_on_any_down, (void *)0);
     widget_on(win, EVT_WINDOW_TO_FG, tb_on_fg, (void *)0);
+    widget_on(win, EVT_WINDOW_TO_BG, tb_on_bg, (void *)0);
     widget_on(win, EVT_DESTROY, tb_on_destroy, win);
     return;
 bad: /* an asset that is not ours */

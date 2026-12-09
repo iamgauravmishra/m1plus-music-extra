@@ -46,13 +46,15 @@ the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)),
     px from the bar's left end, split at the fill's edge: dark over the fill, white over the track.
   - The value is `volume`, or `btsource_volume` on Bluetooth. Every refresh invalidates the bar.
   - A failed decode leaves the bar unpainted (nothing leaks).
-- **Second card** (10 px under the first): the generic Settings rows Max Volume (value: the
-  number; opens the Max Volume slider page), Equalizer (value: the current EQ name, Off) and Volume
-  & Sound (no value). Their values refresh on `EVT_WINDOW_TO_FG`
+- **Second card** (10 px under the first): the generic Settings rows Gain (value: Low / High;
+  dimmed and inert while Line Out is on, as in Settings), Max Volume (value: the number; opens the
+  Max Volume slider page), Channel Balance (value: the balance; opens its slider page), Equalizer
+  (value: the current EQ name, Off) and Volume & Sound (no value). The list scrolls when the five rows
+  pass the screen's foot. Their values refresh on `EVT_WINDOW_TO_FG`
   (`page_refresh`). A tap runs `volpage_go` (from `on_row`, `patch/m1plus.c`), which opens the
   target through `pd_open_page` (`patch/pulldown.c`): in front, left alone; in the stack, the windows
   it opened are closed and it is restacked; else it is opened. A page of ours keeps one window.
-  The Settings rows for Gain, Max Volume, Equalizer and Volume & Sound (`open_shared`, `patch/m1plus.c`), the
+  The Settings rows for Gain, Max Volume, Channel Balance, Equalizer and Volume & Sound (`open_shared`, `patch/m1plus.c`), the
   Control Center Equalizer tile and the status bar tap take the same helper, so a picker opened
   from any route is never doubled. What a page "opened" is recorded, not inferred from the stack
   (opener table, [pulldown](pulldown.md)): a window above or below it that another route opened is
@@ -89,6 +91,9 @@ it does not read the kill switch (its fallback is stock's call).
   `volume_dialog`, and the HUD can be made. Anything else, or any failure, is stock's call with the
   pinned string `0x74df08` and ctx 1, decided before the step so a fallback never steps. Our Volume
   page and Cover Flow (Volume Buttons on) stop their keys first, so no HUD shows there.
+- **10-Band pick:** while the 10-Band editor is in front with a band picked, the hook asks
+  `tenband_volkey` first: the key steps that band 0.5 dB and nothing else happens (no volume step,
+  no HUD; [peq](peq.md)).
 - **HUD:** `pod_volhud`, a `VH_W` x `VH_H` (304 x 42) insensitive view, the last child of the top main
   window at screen (8, 34), exactly over the navbar row (the window's own x / y are subtracted: it
   sits under the 30 px status bar), painted in its own `EVT_BEFORE_PAINT` (`vh_paint`) like the page's bar: the capsule track
@@ -122,7 +127,7 @@ Stock state read or written only by stock's handlers: `volume` `0x98119c`, `btso
 `headset_output` `0xa0a130`, `dacoff_time` `0x98116c`; saves `PLAYSET VOLUME` / `BTVOLUME`. The
 page's only own write is `volume_showpage` `0x980e20`. The bar's constants are `VB_*` in
 `patch/offsets.inc` (checked against `tools/mod_icons.py`); the second card's rows are
-`POD_PAGES[POD_VOLUME_PAGE].rows` (Max Volume, Equalizer, Volume & Sound).
+`POD_PAGES[POD_VOLUME_PAGE].rows` (Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound).
 
 ## Constraints
 

@@ -63,8 +63,7 @@ rrggbb rrggbb [rrggbb [rrggbb]]\n                 (2..4 tones)
 - Day is days since 1970-01-01 of the local calendar day. Seed is `day * 2654435761 ^ regen *
   0x85EBCA6B` (never 0). `regen` counts how often today's mix was made again. Songs are 10..25.
   Made is the commit time, seconds since 1970 (the Updated line).
-- **Old `M1X2` files** (no made time, the header ends after `<songs>`) are still read, with made 0.
-  The next mix replaces the file; `dm_load` and the day branch of `dp_updated` keep the M1X2 read.
+- Any other magic (an old `M1X2` file too) is no mix; the next mix replaces it.
 - At most `DM_FILE_MAX` 8192 bytes. Any deviation is "no mix": the section stays hidden.
 
 **`art`** (`MIX_ART_FILE`): `M1XA`, width, height (u16), art seed (u32), FNV-1a of the pixels
@@ -307,7 +306,7 @@ description's capitals 16.
 - **Updated line:** the made time against the clock, worded like the Podcasts dates (`pc_when`):
   `Updated just now` within a minute either way, `Updated 5m ago` / `3h ago` / `2d ago` under a
   week, else `Updated Oct 23` (`Oct 23, 2025` in another year; also for a made time over a minute
-  ahead of the clock). An M1X2 file falls back to its day against today (`dm_today`): `Updated
+  ahead of the clock). A made time of 0 falls back to its day against today (`dm_today`): `Updated
   today`, `Updated yesterday`, else `Updated 2026-10-26`. Keys: `Updated today`, `Updated
   yesterday`, `Updated just now`, `Updated %s` (shared with the Podcasts captions), `Play`, and
   the description line. While the page is in front a timer (`dp_on_age`) fires just past the

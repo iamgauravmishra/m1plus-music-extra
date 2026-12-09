@@ -321,7 +321,7 @@ static struct {
     unsigned t0;
     /* the mix as the file holds it */
     unsigned day, seed, aseed, regen, count;
-    unsigned made; /* when the mix was made (seconds since 1970); 0 for an M1X2 file */
+    unsigned made; /* when the mix was made (seconds since 1970); 0: not known */
     unsigned tone[4], ntone;
     char name[DM_MAX_NAMES][DM_NAME];
     unsigned nname;
@@ -463,9 +463,8 @@ static int dm_load(void) {
     const char *ps;
     if (n < 6 || n > DM_FILE_MAX) return 0;
     stop = buf + n;
-    /* M1X3; M1X2 (no made time) is still read until the next mix replaces it; that read can go later */
     for (k = 0; k < 5; ++k)
-        if (buf[k] != "M1X3\n"[k] && (k != 3 || buf[k] != '2')) return 0;
+        if (buf[k] != "M1X3\n"[k]) return 0;
     if (stop[-1] != '\n') return 0;
     p += 5;
     day = dm_dec(&p, stop, '\t');
@@ -474,11 +473,10 @@ static int dm_load(void) {
     if (!dm_hex(p, 8, &aseed) || p[8] != '\t') return 0;
     p += 9;
     regen = dm_dec(&p, stop, '\t');
-    count = dm_dec(&p, stop, buf[3] == '3' ? '\t' : '\n');
-    if (buf[3] == '3') { /* the made time: eight hex digits, a newline after */
-        if (stop - p < 9 || !dm_hex(p, 8, &made) || p[8] != '\n') return 0;
-        p += 9;
-    }
+    count = dm_dec(&p, stop, '\t');
+    if (stop - p < 9 || !dm_hex(p, 8, &made) || p[8] != '\n')
+        return 0; /* the made time: eight hex digits, a newline after */
+    p += 9;
     if (regen < 0 || regen > 255 || count < MIX_MIN_SONGS || count > MIX_SONGS) return 0;
     for (;;) { /* 2..4 tones of six hex digits, a space between, a newline after */
         if (nt == 4 || stop - p < 7 || !dm_hex(p, 6, &v)) return 0;
@@ -2177,8 +2175,7 @@ static void dp_civil(unsigned days, int *y, int *m, int *d) {
 }
 
 /* "Updated just now" / "Updated 5m ago" / "Updated 3h ago" / "Updated 2d ago" / "Updated Oct 23": the made time against now, as the Podcasts dates say it (pc_when).
- * An M1X2 file has no made time: "Updated today" / "Updated yesterday" / "Updated 2026-10-26", its day against the local day (a clock that is not set, or went back, says today);
- * that branch goes with the M1X2 read in dm_load. */
+ * A made time of 0 (not known): "Updated today" / "Updated yesterday" / "Updated 2026-10-26", its day against the local day (a clock that is not set, or went back, says today). */
 static unsigned dp_updated(char *out, unsigned size) {
     unsigned today = dm_today(), gone = today > dp.day ? today - dp.day : 0, now = (unsigned)time((long *)0);
     char date[48];
@@ -2245,8 +2242,8 @@ static void dp_layout(void *canvas) {
     dp.laid = 1;
 }
 
-/* The Updated line goes on ageing while the page is in front: the timer fires just past the age's next whole minute (once a minute for an M1X2 file or a made
- * time ahead of the clock) and the header is laid out and redrawn only when the line would read otherwise. Stopped while the window is at the back. */
+/* The Updated line goes on ageing while the page is in front: the timer fires just past the age's next whole minute (once a minute for a made time of 0 or one
+ * ahead of the clock) and the header is laid out and redrawn only when the line would read otherwise. Stopped while the window is at the back. */
 static int dp_on_age(const void *unused);
 
 static void dp_age_arm(void) {

@@ -37,9 +37,9 @@ static struct {
     long last; /* time() of the last tick that ran */
 } bsy __attribute__((section(".scratch")));
 
-int btsync_disp(int h) { return (h * 100 + BSY_MAX / 2) / BSY_MAX; }
+static int btsync_disp(int h) { return (h * 100 + BSY_MAX / 2) / BSY_MAX; }
 
-int btsync_hs(int d) { return (d * BSY_MAX + 50) / 100; }
+static int btsync_hs(int d) { return (d * BSY_MAX + 50) / 100; }
 
 int btsync_on(void) {
     if (!bsy.setting) bsy.setting = set_read(BTSYNC_FILE, '1') != '0' ? 2 : 1;

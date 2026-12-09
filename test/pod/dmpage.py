@@ -10,7 +10,7 @@ library, playlist table and canvas mocked. The checks:
   paint        the header and the songs at the top and scrolled, in window coordinates, nothing decoded in paint
   loader       one cover a tick, none while the list moves, the ring
   touch        a row plays the mix from that song, Shuffle, Play, drags, aborts, a song missing on the card, the playlist gone or renamed
-  texts        13 languages: every line fits, the description in two lines at most, the Updated line (its age, an M1X2 file's day, ageing while open)
+  texts        13 languages: every line fits, the description in two lines at most, the Updated line (its age, a made-0 file's day, ageing while open)
   free         destroy frees everything and a second open works
 
 Each section (SECTIONS) is a task of its own and shares nothing with the others: the fixture functions (uniq_songs, page12, opened) build a new machine for every caller."""
@@ -118,7 +118,7 @@ class PG(dm_t.DM):
     # ---- the world: a library, a playlist of ours with `n` songs, a mix file, favourites
     def world(self, songs, n=12, fav=(), order=None, tones=None, names=('Radiohead', 'Björk', 'Air'), aseed=0x0badf00d, covers=(), day=None, made=-30):
         """The library is `songs`; the mix is n of them (order: their indices, default the first n) and is the mix file's paths. made: the mix's made time against the
-        clock (an int, seconds; default 30 s ago), or None for an old M1X2 file without one."""
+        clock (an int, seconds; default 30 s ago), or None for a made time of 0 (not known)."""
         stock_world(self, songs, {}, (), set(fav))
         order = list(range(n)) if order is None else list(order)
         self.library, self.order = songs, order
@@ -860,8 +860,8 @@ def text_tests(ctx):
     t.calls.clear(); t.fire_page_window(EVT_FG)
     expect([c[1] for c in t.calls if c[0] == 'timer_add'] == [PSYMS['dp_on_age']], 'in front again it is armed again')
     t = PG(); t.world(uniq, 12, made=None); t.boot(); t.bitmap_ok = False; t.card_tap()
-    expect([c[1:] for c in t.calls_all if c[0] == 'timer_add' and c[1] == PSYMS['dp_on_age']] == [(PSYMS['dp_on_age'], 60000)], 'an M1X2 file (no made time): once a minute')
-    # an M1X2 file (no made time; read until the next mix replaces it): the day against today
+    expect([c[1:] for c in t.calls_all if c[0] == 'timer_add' and c[1] == PSYMS['dp_on_age']] == [(PSYMS['dp_on_age'], 60000)], 'a made time of 0: once a minute')
+    # a made time of 0 (not known): the day against today
     today = mt.wall // 86400
     iso = lambda d: (datetime.date(1970, 1, 1) + datetime.timedelta(days=d)).isoformat()
     for delta, want_ in ((0, 'Updated today'), (1, 'Updated yesterday'), (2, f'Updated {iso(today - 2)}'), (40, f'Updated {iso(today - 40)}'), (400, f'Updated {iso(today - 400)}'), (-3, 'Updated today')):

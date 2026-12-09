@@ -53,7 +53,7 @@ def peqpage(s, title, bands, preamp, skipped=0):
             im.alpha_composite(s.img(c.get('style:normal:bg_image')), (0, y))
             for t in c.children:
                 if t.name == 'pod_hair': d.rectangle((t.x, y + t.y, t.x + t.w - 1, y + t.y), fill=PS.rgb(PS.style(t, 'bg_color')))
-                elif t.type == 'image' and t.name == 'pod_chevron':
+                elif t.type == 'image' and t.name in ('pod_chevron', 'pod_icon') and t.get('visible') != 'false':   # (pod_icon: the Add Band row's glyph)
                     im.alpha_composite(s.img(t.get('image')), (t.x, y + t.y))
                 elif t.type == 'hscroll_label':
                     px = int(PS.style(t, 'font_size', 21))

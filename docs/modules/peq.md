@@ -84,20 +84,29 @@ reads the parsed record.
 
 ## Presets
 
-### Presets page (`patch/peqlib.c`)
+### All Presets page (`patch/peqlib.c`)
 
-Opened from the Equalizer page's Presets row. A cards page with:
+Opened from the Equalizer page's **All Presets** row. A cards page with:
 
-- **Download from AutoEq** (own card, below).
-- **AutoEq** section: files whose first line is `# AutoEq: <path>` or `# AutoEq edited: <path>`,
-  each a two-line row (name, `Source · Kind`, the source shown percent-decoded) with a chevron. Both
-  section headers are hidden while empty.
-- **On Card** section: every other `.txt` in `/mnt/mmc/EQ`, grey line "On card".
+- **Search field** (a card of its own): a tap opens the keyboard; a query keeps the files whose name
+  holds it (any case), hides the card below and the rail, and shows "No presets match." when none
+  does. The clear mark empties it.
+- **Download from AutoEq** and **New Preset** (one card).
+- Every `.txt` in `/mnt/mmc/EQ` in one A-Z list: names that start with no letter first under "#",
+  then a letter header where a letter starts, each letter's rows one card. A row is the name, a grey
+  line (`Source · Kind` for a file with an AutoEq stamp, the source percent-decoded; "On card" for
+  the rest), a check while it plays, a divider and a chevron. The A-Z rail of
+  [Songs](songs.md) sits at the right; every card on the page ends 14 px early (`LB_NARROW`, the
+  narrow `pod_cdn_*` and `pod_cds_*` pieces) so the rail's column stays clear.
+- A tap on a row's name plays the preset (as on the Equalizer page); a tap in its chevron zone
+  (the card's last 46 px, `LB_OPEN_W`) opens its Preset page.
+- **New Preset:** a page with **Empty Preset** (one flat Peak band at 1 kHz) and **Copy 10-Band EQ**
+  (the ten gains and the preamp), then the name entry; the new file opens on its Preset page.
 
-A tap opens the Preset page. The card is read again when the page comes back to the front. At most
-64 files are listed (`PQ_ROWS`, one constant mirrored in `tools/pod_pages.py`; every row is a
-widget baked into the asset, so the cap costs asset size). The Equalizer's Presets count is every
-`.txt` on the card, so it can be larger.
+The card is read again when the page comes back to the front. At most 64 files are listed
+(`PQ_ROWS`, one constant mirrored in `tools/pod_pages.py`; every row is a widget baked into the
+asset, so the cap costs asset size). The Equalizer's All Presets count is every `.txt` on the card,
+so it can be larger.
 
 ### AutoEq download (`patch/autoeq.c`)
 
@@ -137,21 +146,23 @@ source, and the grey line says which. The request layer and job slot are in
 ### Preset page (`patch/peqpage.c`)
 
 Opened by a file row. It parses the file first ("Cannot read this preset" if it no longer
-parses). The page shows the preset's graph card, a **Preamp** row, a **Bands** header, one two-line
-row per band that plays (frequency; type and Q, with L or R for a one-side band; gain at the
-right), a note "N lines not supported were skipped." when the parser skipped lines, **Rename
-Preset** and **Delete Preset**. The title is the file name without `.txt`.
+parses). The page shows the preset's graph card, **Use This Preset** ("Playing" and a check while
+it plays), a **Preamp** row, a **Bands** header, one two-line row per band that plays (frequency;
+type and Q, with L or R for a one-side band; gain at the right) and **Add Band**, a note with the
+band count ("8 of 64 bands") and "N lines not supported were skipped." when the parser skipped
+lines, then **Rename Preset** and **Delete Preset**. The title is the file name without `.txt`.
 
 - **Graph:** one bitmap painted before the view's labels. It plots the left channel's response at
   48 kHz without the preamp and balance, 20 Hz - 20 kHz. The scale is +-12 dB, widening to +-18 and
   +-24 when the curve passes it.
 - **Row text:** frequency `N Hz` / `N kHz`; grey line "Peak · Q 1.41", "Low shelf · Q 0.7", "High
   shelf · Q 0.7", with " · L" or " · R" for one side; gain `+4.8 dB`, `−2.4 dB`, `0.0 dB`.
+- **Use This Preset:** plays the preset as a tap on the Equalizer page does.
 - **Preamp row:** the file's `Preamp:` with its sign, or `Auto · -6.0 dB`, the cut the player makes
-  at 48 kHz. It is read-only.
+  at 48 kHz. Its page offers **From File** and `0 dB` .. `-12 dB`; a pick is an edit of the preset.
 - A filter that parsed but is OFF has no row (the page shows what the engine has).
 - **Delete Preset** (red, with the stock confirm "Delete Preset?") unlinks the file and returns to
-  the Presets page. If it is the preset that plays,
+  All Presets. If it is the preset that plays,
   the record goes back to the 10-Band EQ and stock's Equalizer is switched off. Failure: "Failed To
   Delete Preset".
 
@@ -167,6 +178,10 @@ file again and drops unsaved edits.
   navbar capsule and wrap. Band edits play at once through the 10-Band editor's path (record saved
   and the gain command sent at most every 150 ms while dragging, and at the release). The first
   edit of a preset that was not playing makes it the preset that plays.
+- **Add Band** adds a flat Peak band at 1 kHz, Q 1, after the others (dimmed at 64) and opens its
+  band page. **Delete Band** (the band page, after "Delete Band N?") removes it and returns to the
+  preset page; a preset keeps at least one band. Both are edits: they play at once and leaving asks
+  "Save Changes?".
 - **Number keypad:** a tap on a row's name or value opens a bottom sheet with a value field and keys
   (minus for Gain, Hz / kHz for Frequency) and a grey "Range ..." line. **Done** applies the number
   clamped to the engine's range (Frequency 20 Hz - 20 kHz, Gain -24 to +24 dB, Q 0.1 - 10; the
@@ -195,17 +210,25 @@ curves as presets. Stock's own `af_equalizer` is not used. The state is in the r
 
 - **Equalizer page:** the picker's first row is **10-Band EQ** with the curve name in grey
   (`Rock`, `Custom`); a tap only picks it. The bottom card holds **Edit 10-Band EQ** (opens the
-  editor) and **Presets**.
+  editor) and **All Presets**.
 - **Editor** (title "10-Band EQ"): a **Curve** row, the graph card (preamp left out), a region line,
   a card of **ten vertical sliders** (+-12 dB, 0.5 dB steps, value above each, frequency under it),
   then **Preamp** and **Reset**, and **Save as Preset** under them.
-- **Sliders:** a drag anywhere in a column moves that band. While dragging, the value shows in a
-  white pill and the region line names the band's region (`Sub bass · rumble`, `Mid bass · punch
+- **Sliders:** a drag anywhere in a column moves that band from where it is: once the finger has
+  moved 5 px (`TB_SLOP`), every 8 px (`TB_DRAG_PX`) is a 0.5 dB step, so the band never jumps to the
+  finger. While dragging, the value shows in a white pill and the region line names the band's region (`Sub bass · rumble`, `Mid bass · punch
   and warmth`, `Lower mids · body and fullness`, `Upper mids · shouty if too much`, `Treble ·
   detail and sparkle`, `Air · openness`). The sound follows in steps of 150 ms, and the record is
   saved when the drag ends. A
   slider move on a built-in curve copies it into **Custom**, silently overwriting the previous one.
   The view takes the window's grab so the page does not scroll under the finger.
+- **Fine-tune panel:** a tap on a column picks the band (lit as a dragged one) and shows a panel at
+  the bottom of the page: big − and + keys (0.5 dB a press; held, again after 450 ms, then every
+  90 ms, the sound following every second step and at the release), the band's value and frequency,
+  and "Volume buttons: 2 kHz". While it shows, the hardware volume keys step the band instead of the
+  volume, with no volume HUD ([volume](volume.md)). The page scrolls so the slider card clears the
+  panel. The pick ends with a tap on the band again, a touch outside the slider card and the panel,
+  the page leaving the front, or 5 s without a touch or a key ("Volume buttons are volume again").
 - **Curve page:** Flat, Pop, Rock, Dance, Blues, Metal, Vocal, Classical, Jazz, Custom; a tap picks
   and goes back. The genre gains are stock's own table copied into the payload (checked against
   the `demo` binary by `parser_tests`); Flat is zero; Custom is the user's.
@@ -262,11 +285,12 @@ and stock's All Playback Settings > Equalizer open it. It is a [Settings cards](
 neutral white and grey.
 
 - **Card 1:** the Equalizer switch (stock's own handler) and the grey output line.
-- **Card 2:** the picker: **10-Band EQ**, then every APO / AutoEq `.txt` in `/mnt/mmc/EQ` sorted by
-  name (at most 64). A check marks what plays. With no files, a hint says where they go ("Download headphone presets in Presets, or copy APO .txt files into EQ on the card."). Preset
+- **Card 2:** the picker: **10-Band EQ**, then the four presets used last that are still on the
+  card, the latest first (`PQ_RECENT`; the history is `/mnt/data/m1plus/eq-recent`, one file name a
+  line, written when a preset is picked here or on All Presets). A check marks what plays. With no files, a hint says where they go ("Download headphone presets in Presets, or copy APO .txt files into EQ on the card."). Preset
   rows have no chevron: a tap anywhere selects. Rows are shown and hidden at run time, with the
   card's pieces (top, middle, bottom, single) set to match.
-- **Card 3:** **Edit 10-Band EQ** (curve name) and **Presets** (file count).
+- **Card 3:** **Edit 10-Band EQ** (curve name) and **All Presets** (file count).
 - The page ends with the DSD note.
 - **A tap on a preset** parses it, saves the record, turns stock's Equalizer on if it was off, and
   the new curve plays within a block (a 20 ms ramp). A failed save says "Not saved" and keeps the
@@ -278,7 +302,6 @@ neutral white and grey.
 ## Limits
 
 - One preset file cap of 64 in the lists; 64 bands per preset.
-- Preamp on the preset page is read-only.
-- No band add or remove; a Save drops lines the parser skipped.
+- A Save drops lines the parser skipped.
 - The preset page shows a stale record as edited if the file changed on a computer; not handled.
 - No per-device USB profile.

@@ -5,7 +5,7 @@
  * Stock opens its volume dialog (dialog/volume_dialog, modal) when the status bar's top strip is tapped (on_wm_tsup_fun 0x4cdb7c, `navigator_to_with_context(name, 2)` at 0x4cdc04). That call becomes vol_tap_open
  * (tools/pod.py VOLUME_SITE, payload hook 33, tap only, never on the boot path): our page is left alone when it is in front, brought to the front (its sub-pages closed) when it is in the stack, opened when it is
  * not, and stock's own call is made when it will not open or when stock's volume dialog is the window in front (its strip, opened by a volume key when the HUD cannot show, keeps stock's behaviour).
- * The hardware volume keys have their own HUD instead of stock's strip (payload hook 46, the Key HUD at the end of this file).
+ * The hardware volume keys have their own HUD instead of stock's strip (payload hook 46, the Key HUD at the end of this file); while a band is picked on the 10-Band editor in front they move that band (patch/tenband.c tenband_volkey).
  *
  * The page holds the dialog's widgets by stock's names (vol_label, vol_slider, btn_dec, btn_add) and stock's own handlers are bound to them with the window as their context, as stock's dialog init binds them
  * (VOLUME_PINS): the slider's EVT_VALUE_CHANGING, the two buttons' EVT_CLICK, the window's EVT_KEY_UP (the hardware volume keys; the key handler is wrapped). The steps, the Max Volume cap, the Bluetooth volume,
@@ -28,6 +28,7 @@
 #include "i18n.h"
 #include "peqout.h"
 #include "entries.h"
+#include "tenband.h"
 
 #define volume_word (*(volatile int *)G_VOLUME)
 #define bt_volume (*(volatile int *)BT_VOLUME)
@@ -261,15 +262,18 @@ void volpage_opened(void *win) {
     widget_on(win, EVT_WINDOW_TO_FG, (void *)vp_fg, win);
 }
 
-/* The second card's rows (k: 0 Max Volume, 1 Equalizer, 2 Volume & Sound; the generic row handler of patch/m1plus.c calls this for the Volume page's rows): the target page by its window, as the pull-down's tiles do: in the stack, its
- * sub-pages are closed and it is restacked; else it is opened. */
+/* The second card's rows (k: 0 Gain, 1 Max Volume, 2 Channel Balance, 3 Equalizer, 4 Volume & Sound; the generic row handler of patch/m1plus.c calls this for the Volume page's rows): the target page by its window, as the
+ * pull-down's tiles do: in the stack, its sub-pages are closed and it is restacked; else it is opened. */
 void volpage_go(int k) {
-    if (k == 0)
-        pd_open_page("m1plus_psmaxvol_page", pod_open_psmaxvol, 0);
-    else if (k == 1)
-        pd_open_page("m1plus_peq_page", pod_open_peq, 0);
-    else if (k == 2)
-        pd_open_page("m1plus_psvolume_page", pod_open_psvolume, 0);
+    static const struct {
+        const char *win;
+        int (*open)(void);
+    } go[] = {{"m1plus_psgain_page", pod_open_psgain},
+              {"m1plus_psmaxvol_page", pod_open_psmaxvol},
+              {"m1plus_psbal_page", pod_open_psbal},
+              {"m1plus_peq_page", pod_open_peq},
+              {"m1plus_psvolume_page", pod_open_psvolume}};
+    if (k >= 0 && k < (int)(sizeof go / sizeof go[0])) pd_open_page(go[k].win, go[k].open, 0);
 }
 
 static int vp_top_is(const char *name) {
@@ -408,6 +412,8 @@ int vol_key_open(void *event, int ctx) {
     if (!wm || (key != KEY_VOL_UP && key != KEY_VOL_DOWN)) return vh_stock(ctx);
     win = window_manager_get_top_main_window(wm);
     if (!win || window_manager_get_top_window(wm) != win) return vh_stock(ctx);
+    if (tenband_volkey(key == KEY_VOL_UP ? 1 : -1))
+        return RET_OK; /* a band picked on the 10-Band editor in front takes the key: no volume step */
     if (vh.view && vh.win != win) {
         void *old =
             vh.view; /* a HUD on another window: destroyed here (the window manager's key handler, not one of its own callbacks); vh_gone first so the state is clear whatever the destroy does */

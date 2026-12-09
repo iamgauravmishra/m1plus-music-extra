@@ -40,7 +40,8 @@ PRESS_SURFACES = {ROLE_PRESS_ROW: (0, 0, 0), ROLE_PRESS_PILL: PILL, ROLE_PRESS_Q
 KEEP = ('tape_', 'ipod_', 'np_shadow', 'lk_card', 'dm_disc', 'pod_sw')
 # Images of ours that are plates, cards and gradients rather than glyphs, flipped whole (every neutral pixel): the Settings cards, the bottom sheets, the mini player's glass pane, and the
 # black fades over a page (the navbar's, the tint under Now Playing / the album page, the lyrics scrim), which become paper fades.
-WHOLE = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade', 'np_tint', 'np_scrim', 'ah_tint')
+WHOLE = ('pod_cd', 'pc_sheet',   # ('pod_cd': every card piece, pod_cd_*, the tall pod_cdl_*, the narrow pod_cdn_* and pod_cds_*: one prefix keeps the hook's name lists short)
+         'mb_glass', 'nb_fade', 'np_tint', 'np_scrim', 'ah_tint')
 # The fades over a cover-tinted page (Now Playing, the album page): they stay black on the Tinted background, as the pages' cover tones do. The other WHOLE images are surfaces the Tinted background tints.
 COVER_FADES = ('np_tint', 'np_scrim', 'ah_tint')
 TINT_SURFACE = tuple(n for n in WHOLE if n not in COVER_FADES)
@@ -77,13 +78,13 @@ ACCENTS = ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne', '
 ACCENT_RGB = {a: tuple(C['ACC_' + a.upper()].to_bytes(3, 'big')) for a in ACCENTS[1:]}
 NEUTRAL_FILL = (0xEE, 0xEE, 0xEC)   # what the swatch of Neutral shows: today's #EEEEEC fill
 
-# Images the accent tints, by exact name (patch/palette.c pal_accent_image; pod.py writes the lists into stock.h as ACCENT_FILL / ACCENT_SWITCH / ACCENT_PRESS / ACCENT_DISC). FILL: slider and progress fills
+# Images the accent tints, by exact name (patch/palette.c pal_accent_image; pod.py writes the lists into stock.h as ACCENT_FILL / ACCENT_SWITCH / ACCENT_DISC; PRESS is a rule there, patch/palette.c is_press). FILL: slider and progress fills
 # (the pull-down's volume and brightness, the volume page, the other progress bars, the CD ring, the date selector's edge), the picker check and the playing wave: single-colour art whose
 # pixels run from the dark track (ACC_TRACK_R) to the fill (ACC_FILL_R) and go to the accent by how light they are. SWITCH: the on switch (track #EEEEEC to the accent, knob #141414 to white).
-# PRESS: the settings card's pressed pieces, mix(card, accent, ACC_TINT %). Pressed rows' glyphs have no twin image of their own: nothing to tint.
+# PRESS: the settings card's pressed pieces, every pod_cd*_down image (the hook matches the name's shape, not this list), mix(card, accent, ACC_TINT %). Pressed rows' glyphs have no twin image of their own: nothing to tint.
 ACCENT_FILL = ('vol_progress', 'volume_fg', 'drop_fg', 'eq_plan', 'other_progress', 'cdprogress_bar', 'datetime_back', 'pod_check', 'np_row_playing')
 ACCENT_SWITCH = ('sset_on',)
-ACCENT_PRESS = tuple(f'pod_cd_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cdl_{p}_down' for p in ('single', 'top', 'mid', 'bot'))
+ACCENT_PRESS = tuple(f'pod_cd_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cdl_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cdn_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cds_{p}_down' for p in ('single', 'top', 'bot'))
 # DISC: the pull-down's ON tiles, a filled white disc with a #141414 glyph (or a glyph cut out of the disc): white to the accent, the dark glyph stays dark (ACC_KNOB_R), a pixel between moves by its lightness.
 ACCENT_DISC = ('drop_wifiopen', 'drop_btopen', 'drop_keylockopen', 'drop_eqopen', 'drop_usbaudio', 'drop_usbdac', 'drop_usbstorage', 'drop_playsetdown', 'drop_syssetdown', 'drop_highgain', 'drop_lo', 'drop_sleepopen', 'drop_equalizeropen', 'drop_airplayopen', 'drop_dlnaopen',
                'drop_cc_pm_one', 'drop_cc_pm_shuffle', 'drop_cc_pm_all', 'drop_cc_eq_on', 'drop_cc_sleep_on', 'drop_cc_speed_on', 'drop_cc_station_on')

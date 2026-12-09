@@ -16,8 +16,8 @@ KEY_UP_, KEY_DOWN_, RET_STOP_ = 0xdc, 0xdd, 0xb
 TIMER_CB, ADD_TIMER, SLIDER_INTERNAL = 0x47e090, 0x66ce78, 0x635770   # stock's auto-close callback, widget_add_timer, slider_set_value_internal (the cap's pull-back)
 MINE = {'window_manager_get_top_window', 'window_manager_switch_to', 'window_open', 'window_close', 'navigator_to_with_context', 'widget_is_window_opened', 'widget_on', 'widget_get_prop', 'widget_set_prop', 'value_uint32',
         'timer_count', 'timer_modify', 'widget_remove_timer', 'v_add_timer', 'v_slider_internal', 'window_manager_get_top_main_window'}
-WIDGETS = ('btn_return', 'btn_backtoplayer', 'vol_label', 'pod_volnum', 'pod_volinfo', 'vol_slider', 'btn_add', 'btn_dec', 'pod_volbar', 'pod_row0', 'pod_row1', 'pod_row2', 'pod_value0', 'pod_value1', 'navigationbar_view', 'pod_listview')
-PAGES_OF = {'m1plus_volume': 'm1plus_volume_page', 'm1plus_psgain': 'm1plus_psgain_page', 'm1plus_psmaxvol': 'm1plus_psmaxvol_page', 'm1plus_peq': 'm1plus_peq_page', 'm1plus_psvolume': 'm1plus_psvolume_page', 'm1plus_settings': 'm1plus_settings_page', 'm1plus_sleeptimer': 'm1plus_sleeptimer_page', 'm1plus_playset': 'm1plus_playset_page', 'm1plus_autoeq': 'm1plus_autoeq_page'}   # the assets the page's rows open, and their windows
+WIDGETS = ('btn_return', 'btn_backtoplayer', 'vol_label', 'pod_volnum', 'pod_volinfo', 'vol_slider', 'btn_add', 'btn_dec', 'pod_volbar', 'pod_row0', 'pod_row1', 'pod_row2', 'pod_row3', 'pod_row4', 'pod_value0', 'pod_value1', 'pod_value2', 'pod_value3', 'navigationbar_view', 'pod_listview')
+PAGES_OF = {'m1plus_volume': 'm1plus_volume_page', 'm1plus_psgain': 'm1plus_psgain_page', 'm1plus_psmaxvol': 'm1plus_psmaxvol_page', 'm1plus_psbal': 'm1plus_psbal_page', 'm1plus_peq': 'm1plus_peq_page', 'm1plus_psvolume': 'm1plus_psvolume_page', 'm1plus_settings': 'm1plus_settings_page', 'm1plus_sleeptimer': 'm1plus_sleeptimer_page', 'm1plus_playset': 'm1plus_playset_page', 'm1plus_autoeq': 'm1plus_autoeq_page'}   # the assets the page's rows open, and their windows
 IMG = os.path.join('rootfs', 'release/assets/default/raw/images/xx')   # (under WORK)
 UI = os.path.join('rootfs', 'release/assets/default/raw/ui/m1plus_volume.bin')
 
@@ -510,25 +510,27 @@ def bar_tests(ctx):
 
 
 def row_tests(ctx):
-    """The second card: Max Volume, Equalizer and Volume & Sound open their pages once, with their values."""
+    """The second card: Gain, Max Volume, Channel Balance, Equalizer and Volume & Sound open their pages once, with their values."""
     expect = ctx.expect
     t = awtk_ui.parse(open(os.path.join(WORK, UI), 'rb').read())
-    card, rows = t.find('pod_volume'), [t.find(f'pod_row{i}') for i in range(3)]
-    expect(all(r is not None and r.type == 'list_item' for r in rows) and t.find('pod_row3') is None, 'three rows, pod_row0 .. pod_row2')
+    card, rows = t.find('pod_volume'), [t.find(f'pod_row{i}') for i in range(5)]
+    expect(all(r is not None and r.type == 'list_item' for r in rows) and t.find('pod_row5') is None, 'five rows, pod_row0 .. pod_row4')
     labs = [next(c for c in r.children if c.name == f'pod_label{i}') for i, r in enumerate(rows)]
-    expect([l.get('tr_text') for l in labs] == ['Max Volume', 'Equalizer', 'Volume & Sound'] and [r.h for r in rows] == [52] * 3 and rows[0].y == card.y + card.h == 178 + card.y and rows[1].y == rows[0].y + 52 and rows[2].y == rows[1].y + 52,
-           'Max Volume, Equalizer, Volume & Sound, 52 px each, in one card 10 px under the volume card')
+    expect([l.get('tr_text') for l in labs] == ['Gain', 'Max Volume', 'Channel Balance', 'Equalizer', 'Volume & Sound'] and [r.h for r in rows] == [52] * 5 and rows[0].y == card.y + card.h == 178 + card.y and all(rows[i].y == rows[i - 1].y + 52 for i in range(1, 5)),
+           'Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound, 52 px each, in one card 10 px under the volume card')
     imgs = [next(c for c in r.children if c.type == 'image' and (c.get('image') or '').startswith('pod_ci_')).get('image') for r in rows]
-    expect(imgs == ['pod_ci_gauge', 'pod_ci_sliders_vertical', 'pod_ci_volume_2'] and [r.get('style:normal:bg_image') for r in rows] == ['pod_cd_top', 'pod_cd_mid', 'pod_cd_bot'], f'the glyphs are the Settings rows\' (Max Volume a gauge, Volume & Sound a speaker) and the Equalizer row\'s ({imgs}); a top, a mid and a bottom piece')
-    expect(t.find('pod_value0') is not None and t.find('pod_value1') is not None and t.find('pod_value2') is None, 'Max Volume and Equalizer show a value, Volume & Sound none')
+    ps = awtk_ui.parse(open(os.path.join(WORK, UI.replace('m1plus_volume', 'm1plus_psvolume')), 'rb').read())
+    psimg = {next(c for c in r.children if c.name.startswith('pod_label')).get('tr_text'): next(c for c in r.children if c.type == 'image' and (c.get('image') or '').startswith('pod_ci_')).get('image') for r in ps.walk() if r.type == 'list_item' and any(c.type == 'image' and (c.get('image') or '').startswith('pod_ci_') for c in r.children)}
+    expect(imgs == [psimg['Gain'], 'pod_ci_gauge', psimg['Channel Balance'], 'pod_ci_sliders_vertical', 'pod_ci_volume_2'] and [r.get('style:normal:bg_image') for r in rows] == ['pod_cd_top'] + ['pod_cd_mid'] * 3 + ['pod_cd_bot'], f'the glyphs are the Settings rows\' (Gain and Channel Balance as on Volume & Sound, Max Volume a gauge, Volume & Sound a speaker) and the Equalizer row\'s ({imgs}); a top, three mid and a bottom piece')
+    expect(all(t.find(f'pod_value{i}') is not None for i in range(4)) and t.find('pod_value4') is None, 'Gain, Max Volume, Channel Balance and Equalizer show a value, Volume & Sound none')
     # the values
     m = page(); m.setword(MAXV, 80); m.calls = []; m.dispatch(m.win, EVT_FG)
-    expect(m.txt('pod_value0')[-1:] == ['80'] and m.txt('pod_value1')[-1:] == [m.tr('Off')], f'back in front: Max Volume 80 and the Equalizer Off ({m.txt("pod_value0")}, {m.txt("pod_value1")})')
-    expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive') and c[1] == m.widgets['pod_row0']], 'the Max Volume row is never dimmed (no Line Out rule)')
+    expect(m.txt('pod_value1')[-1:] == ['80'] and m.txt('pod_value3')[-1:] == [m.tr('Off')] and m.txt('pod_value0') and m.txt('pod_value2'), f'back in front: Gain and Balance shown, Max Volume 80 and the Equalizer Off ({m.txt("pod_value0")}, {m.txt("pod_value1")}, {m.txt("pod_value2")}, {m.txt("pod_value3")})')
+    expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive') and c[1] == m.widgets['pod_row1']], 'the Max Volume row is never dimmed (no Line Out rule)')
     m.setword(D['EQ_FLAG'][0], 1); m.calls = []; m.dispatch(m.win, EVT_FG)
-    expect(m.txt('pod_value1')[-1:] != [m.tr('Off')] and m.txt('pod_value1'), f'back in front: the Equalizer row follows the equalizer ({m.txt("pod_value1")})')
+    expect(m.txt('pod_value3')[-1:] != [m.tr('Off')] and m.txt('pod_value3'), f'back in front: the Equalizer row follows the equalizer ({m.txt("pod_value3")})')
     # each row opens its page once
-    for k, asset in enumerate(('m1plus_psmaxvol', 'm1plus_peq', 'm1plus_psvolume')):
+    for k, asset in enumerate(('m1plus_psgain', 'm1plus_psmaxvol', 'm1plus_psbal', 'm1plus_peq', 'm1plus_psvolume')):
         win = PAGES_OF[asset]
         m = page(('home_page',)); m.calls = []; m.dispatch(m.widgets[f'pod_row{k}'], EVT_CLICK_)
         expect(m.seen('window_open') == [('window_open', asset)] and m.names_() == ['home_page', NAME, win], f'row {k} opens {asset} over the page ({m.seen("window_open")}, {m.names_()})')
@@ -537,7 +539,7 @@ def row_tests(ctx):
         m.dispatch(m.widgets[f'pod_row{k}'], EVT_CLICK_)
         expect(not m.seen('window_open', 'window_close') and m.names_() == ['home_page', NAME, win], f'row {k} with {asset} already in the stack: it is restacked in front of our page, never opened twice, nothing closed ({m.calls[:5]}, {m.names_()})')
         # its own sub-page directly above it is closed, our page stays
-        m = VM(('home_page', win)); m.push('m1plus_psvolume_page' if k != 2 else 'm1plus_peqlib_page', win); m.tap(); m.calls = []
+        m = VM(('home_page', win)); m.push('m1plus_psvolume_page' if k != 4 else 'm1plus_peqlib_page', win); m.tap(); m.calls = []
         m.dispatch(m.widgets[f'pod_row{k}'], EVT_CLICK_)
         expect(m.closed and NAME not in m.closed and m.names_().count(win) == 1 and m.names_()[-1] == win and NAME in m.names_(), f'row {k}: a sub-page left above {asset} is closed, our page is not ({m.closed}, {m.names_()})')
         # under the player (a window that leaves settings): the target is brought to the front, the player and our page stay below it
@@ -548,7 +550,7 @@ def row_tests(ctx):
 
     # the Settings route (Playback > Volume & Sound > Gain, Max Volume, Equalizer, Volume & Sound) shares the one window
     import pod_pages
-    for act_, idx, asset in ((pod_pages.ACT_GAIN, pod_pages.PSGAIN_PAGE_INDEX, 'm1plus_psgain'), (pod_pages.ACT_MAXVOL, pod_pages.PSMAXVOL_PAGE_INDEX, 'm1plus_psmaxvol'), (pod_pages.ACT_PEQ, pod_pages.PEQ_PAGE_INDEX, 'm1plus_peq'), (pod_pages.ACT_PAGE, pod_pages.PSVOLUME_PAGE_INDEX, 'm1plus_psvolume')):
+    for act_, idx, asset in ((pod_pages.ACT_GAIN, pod_pages.PSGAIN_PAGE_INDEX, 'm1plus_psgain'), (pod_pages.ACT_MAXVOL, pod_pages.PSMAXVOL_PAGE_INDEX, 'm1plus_psmaxvol'), (pod_pages.ACT_BALANCE, pod_pages.PSBAL_PAGE_INDEX, 'm1plus_psbal'), (pod_pages.ACT_PEQ, pod_pages.PEQ_PAGE_INDEX, 'm1plus_peq'), (pod_pages.ACT_PAGE, pod_pages.PSVOLUME_PAGE_INDEX, 'm1plus_psvolume')):
         win = PAGES_OF[asset]
         def settings_row(m):
             row = m.alloc(12); m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, act_); m.setword(row + 8, idx)
@@ -577,14 +579,14 @@ def route_tests(ctx):
     m = VM(('home_page', PEQ)); m.tap(); m.tile_eq()
     expect(not m.closed and m.names_() == ['home_page', NAME, PEQ], f'EQ > status bar tap > EQ tile: the Equalizer is restacked and Volume stays under it ({m.closed}, {m.names_()})')
     # a row's page is Volume's sub-page: the status bar tap closes it, even with other windows above it
-    m = page(('home_page',)); m.calls = []; m.dispatch(m.widgets['pod_row0'], EVT_CLICK_)
+    m = page(('home_page',)); m.calls = []; m.dispatch(m.widgets['pod_row1'], EVT_CLICK_)
     m.push('m1plus_playset_page'); m.tap()
     expect(m.closed == ['m1plus_psmaxvol_page'] and m.names_() == ['home_page', 'm1plus_playset_page', NAME], f'Volume > Max Volume row > Playback over it > status bar tap: only Max Volume (opened by Volume) is closed ({m.closed}, {m.names_()})')
     # the Settings tile (pd_open_own, which closes what is above its page) keeps a Volume page the status bar opened over it, and closes what Settings opened
     m = VM(('home_page', 'm1plus_settings_page')); m.push('m1plus_display_page', 'm1plus_settings_page'); m.tap(); m.tile_eq(9)
     expect(m.closed == ['m1plus_display_page'] and m.names_() == ['home_page', NAME, 'm1plus_settings_page'], f'Settings > Display > status bar Volume > Settings tile: Display (Settings\' own) is closed, Volume stays ({m.closed}, {m.names_()})')
     # Volume's Equalizer row, the player over it, then the tile: the one Equalizer window comes to the front, Volume stays
-    m = page(('home_page',)); m.dispatch(m.widgets['pod_row1'], EVT_CLICK_); m.push('playing_page'); m.tile_eq()
+    m = page(('home_page',)); m.dispatch(m.widgets['pod_row3'], EVT_CLICK_); m.push('playing_page'); m.tile_eq()
     expect(not m.closed and m.names_() == ['home_page', NAME, 'playing_page', PEQ], f'Volume > Equalizer row > player > tile: one Equalizer window, in front, nothing closed ({m.closed}, {m.names_()})')
     # the Playback tile over Volume, through the real routes (pd_open_settings, then the Volume & Sound row): neither Settings page is Volume's
     import pod_pages

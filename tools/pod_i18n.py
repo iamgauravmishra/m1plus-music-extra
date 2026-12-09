@@ -908,23 +908,12 @@ TEXT = dict([
        'Respiración suave', 'Respiro lieve', 'หายใจแผ่วเบา', 'Łagodny oddech', 'Мягкое дыхание', 'М’яке дихання'),
     _t('Candle', '烛光', '燭光', 'キャンドル', '촛불', 'Bougie', 'Kerze',
        'Vela', 'Candela', 'เทียน', 'Świeca', 'Свеча', 'Свічка'),
-    _t('Wave', '波浪', '波浪', '波', '파도', 'Vague', 'Welle',
-       'Ola', 'Onda', 'คลื่น', 'Fala', 'Волна', 'Хвиля'),
     _t('The light is off while the screen is off', '屏幕熄灭时灯也熄灭', '螢幕熄滅時燈也熄滅', '画面が消えると消灯します', '화면이 꺼지면 조명도 꺼집니다',
        "La lumière s'éteint avec l'écran", 'Licht aus, solange der Bildschirm aus ist', 'La luz se apaga con la pantalla', 'La luce si spegne con lo schermo',
        'ไฟดับเมื่อหน้าจอดับ', 'Światło gaśnie razem z ekranem', 'Свет гаснет вместе с экраном', 'Світло гасне разом з екраном'),
     _t('Red to blue to green as the sample rate rises', '随采样率升高：红到蓝再到绿', '隨取樣率升高：紅到藍再到綠', 'サンプルレートが上がると赤から青、緑へ', '샘플레이트가 높을수록 빨강, 파랑, 초록',
        'Du rouge au bleu au vert selon la fréquence', 'Rot, Blau, Grün mit steigender Abtastrate', 'Rojo, azul, verde al subir la frecuencia', 'Rosso, blu, verde al salire della frequenza',
        'สีแดง น้ำเงิน เขียว ตามอัตราสุ่มที่สูงขึ้น', 'Czerwony, niebieski, zielony wraz z próbkowaniem', 'Красный, синий, зелёный с ростом частоты', 'Червоний, синій, зелений зі зростанням частоти'),
-    _t('Rose to lavender to lime as the sample rate rises', '随采样率升高：玫红到淡紫再到青柠', '隨取樣率升高：玫紅到淡紫再到青檸', 'サンプルレートが上がるとローズ、ラベンダー、ライムへ', '샘플레이트가 높을수록 장미, 라벤더, 라임',
-       'De rose à lavande à citron vert selon la fréquence', 'Rosé, Lavendel, Limette mit steigender Abtastrate', 'Rosa, lavanda, lima al subir la frecuencia', 'Rosa, lavanda, lime al salire della frequenza',
-       'สีกุหลาบ ลาเวนเดอร์ เขียวมะนาว ตามอัตราสุ่มที่สูงขึ้น', 'Róż, lawenda, limonka wraz z próbkowaniem', 'Розовый, лавандовый, лайм с ростом частоты', 'Рожевий, лавандовий, лайм зі зростанням частоти'),
-    _t('Warm amber, the same for every file', '暖琥珀色，所有文件相同', '暖琥珀色，所有檔案相同', '温かなアンバー、全ファイル共通', '따뜻한 호박색, 모든 파일 동일',
-       'Ambre chaud, identique pour tous les fichiers', 'Warmes Bernstein, für jede Datei gleich', 'Ámbar cálido, igual en todos los archivos', 'Ambra calda, uguale per ogni file',
-       'สีอำพันอบอุ่น เหมือนกันทุกไฟล์', 'Ciepły bursztyn, taki sam dla każdego pliku', 'Тёплый янтарь, одинаков для всех файлов', 'Теплий бурштин, однаково для всіх файлів'),
-    _t('All colors in turn, the same for every file', '所有颜色轮流，所有文件相同', '所有顏色輪流，所有檔案相同', '全色が順番に、全ファイル共通', '모든 색이 차례로, 모든 파일 동일',
-       'Toutes les couleurs à tour de rôle, pour tous', 'Alle Farben nacheinander, für jede Datei gleich', 'Todos los colores en orden, igual para todos', 'Tutti i colori a turno, uguale per ogni file',
-       'ทุกสีสลับกัน เหมือนกันทุกไฟล์', 'Wszystkie kolory po kolei, dla każdego pliku', 'Все цвета по очереди, для всех файлов', 'Усі кольори по черзі, для всіх файлів'),
     _t('Heartbeat', '心跳', '心跳', '鼓動', '심장 박동', 'Battement', 'Herzschlag',
        'Latido', 'Battito', 'จังหวะหัวใจ', 'Bicie serca', 'Пульс', 'Пульс'),
     _t('Lighthouse', '灯塔', '燈塔', '灯台', '등대', 'Phare', 'Leuchtturm',
@@ -1869,7 +1858,7 @@ TEXT = dict([
        '%s y más', '%s e altri', '%s และอื่นๆ', '%s i inni', '%s и другие', '%s та інші'),
     _t('%s, %s', *('%s、%s', '%s、%s', '%s、%s') + ('%s, %s',) * 9),
     # The Daily Mix page (patch/dailymix.c dp_*, docs/modules/dailymix.md "The page"): the Updated line under the subtitle ("Updated just now", else "Updated <age or date>" with
-    # the Podcasts dates, pc_when; an old M1X2 mix file: today, yesterday, else the ISO date), the white pill's text, and the description under the buttons (two lines of 288 px at 15 px in every language).
+    # the Podcasts dates, pc_when; a made time of 0: today, yesterday, else the ISO date), the white pill's text, and the description under the buttons (two lines of 288 px at 15 px in every language).
     # A native-speaker pass is wanted.
     _t('Updated today', '今天更新', '今天更新', '今日更新', '오늘 업데이트됨', 'Mis à jour aujourd\'hui', 'Heute aktualisiert',
        'Actualizado hoy', 'Aggiornato oggi', 'อัปเดตวันนี้', 'Zaktualizowano dzisiaj', 'Обновлено сегодня', 'Оновлено сьогодні'),
@@ -2123,15 +2112,31 @@ TEXT = dict([
        'ข้าม %d บรรทัดที่ไม่รองรับ', 'Pominięto nieobsługiwane wiersze: %d.', 'Пропущено неподдерживаемых строк: %d.', 'Пропущено непідтримуваних рядків: %d.'),
     # The AutoEq download (patch/autoeq.c, docs/modules/peq.md "AutoEq download"): the Presets page's card, the list's progress, a result's progress and its states, the kind of headphone.
     # A native-speaker pass is wanted.
-    # The Presets page (patch/peqlib.c, patch/peqpage.c, docs/modules/peq.md "Presets page"): its title and section headers, the grey line of a file on the card, the Preset page's delete row and its confirm, and the failed delete.
-    _t('Presets', '预设', '預設', 'プリセット', '프리셋', 'Préréglages', 'Voreinstellungen', 'Preajustes', 'Preset', 'พรีเซ็ต', 'Presety', 'Пресеты', 'Пресети'),
+    # The Presets page (patch/peqlib.c, patch/peqpage.c, docs/modules/peq.md "All Presets page"): its title and section headers, the grey line of a file on the card, the Preset page's delete row and its confirm, and the failed delete.
+    _t('All Presets', '全部预设', '全部預設', 'プリセット一覧', '모든 프리셋', 'Tous les presets', 'Alle Presets', 'Todos los presets', 'Tutti i preset', 'พรีเซ็ตทั้งหมด', 'Lista presetów', 'Все пресеты', 'Усі пресети'),
+    _t('Search Presets', '搜索预设', '搜尋預設', 'プリセットを検索', '프리셋 검색', 'Chercher un preset', 'Presets suchen', 'Buscar preajustes', 'Cerca preset', 'ค้นหาพรีเซ็ต', 'Szukaj presetów', 'Поиск пресетов', 'Пошук пресетів'),
+    _t('New Preset', '新建预设', '新增預設', '新規プリセット', '새 프리셋', 'Nouveau préréglage', 'Neue Voreinstellung', 'Nuevo preajuste', 'Nuovo preset', 'พรีเซ็ตใหม่', 'Nowy preset', 'Новый пресет', 'Новий пресет'),
+    _t('No presets match.', '没有匹配的预设。', '沒有符合的預設。', '一致するプリセットはありません。', '일치하는 프리셋이 없습니다.', 'Aucun préréglage ne correspond.', 'Keine passende Voreinstellung.', 'Ningún preajuste coincide.', 'Nessun preset corrisponde.', 'ไม่มีพรีเซ็ตที่ตรงกัน', 'Brak pasujących presetów.', 'Нет подходящих пресетов.', 'Немає відповідних пресетів.'),
+    _t('Empty Preset', '空白预设', '空白預設', '空のプリセット', '빈 프리셋', 'Préréglage vide', 'Leere Voreinstellung', 'Preajuste vacío', 'Preset vuoto', 'พรีเซ็ตว่าง', 'Pusty preset', 'Пустой пресет', 'Порожній пресет'),
+    _t('Copy 10-Band EQ', '复制 10 段均衡器', '複製 10 段等化器', '10バンドEQをコピー', '10밴드 EQ 복사', 'Copier l’EQ 10 bandes', '10-Band-EQ kopieren', 'Copiar EQ de 10 bandas', 'Copia EQ a 10 bande', 'คัดลอก EQ 10 แบนด์', 'Kopiuj EQ 10-pasmowy', 'Из 10-полосного EQ', 'З 10-смугового EQ'),
+    _t('An empty preset has one flat band at 1 kHz. Add bands and set them on its page.', '空白预设只有一个位于 1 kHz 的平直频段。可在其页面添加并调整频段。', '空白預設只有一個位於 1 kHz 的平直頻段。可在其頁面新增並調整頻段。', '空のプリセットには 1 kHz のフラットなバンドが1つあります。そのページでバンドを追加・調整します。', '빈 프리셋에는 1 kHz의 평탄한 밴드 하나가 있습니다. 해당 페이지에서 밴드를 추가하고 설정하세요.', 'Un préréglage vide a une bande plate à 1 kHz. Ajoutez et réglez les bandes sur sa page.', 'Eine leere Voreinstellung hat ein flaches Band bei 1 kHz. Bänder auf ihrer Seite hinzufügen und einstellen.', 'Un preajuste vacío tiene una banda plana en 1 kHz. Añade y ajusta bandas en su página.', 'Un preset vuoto ha una banda piatta a 1 kHz. Aggiungi e regola le bande nella sua pagina.', 'พรีเซ็ตว่างมีหนึ่งแบนด์แบบราบที่ 1 kHz เพิ่มและตั้งค่าแบนด์ได้ในหน้าของพรีเซ็ต', 'Pusty preset ma jedno płaskie pasmo przy 1 kHz. Dodaj i ustaw pasma na jego stronie.', 'Пустой пресет содержит одну ровную полосу на 1 кГц. Добавляйте и настраивайте полосы на его странице.', 'Порожній пресет має одну рівну смугу на 1 кГц. Додавайте й налаштовуйте смуги на його сторінці.'),
+    _t('My Preset', '我的预设', '我的預設', 'マイプリセット', '내 프리셋', 'Mon préréglage', 'Meine Voreinstellung', 'Mi preajuste', 'Il mio preset', 'พรีเซ็ตของฉัน', 'Mój preset', 'Мой пресет', 'Мій пресет'),
+    _t('From File', '来自文件', '來自檔案', 'ファイルから', '파일에서', 'Du fichier', 'Aus Datei', 'Del archivo', 'Dal file', 'จากไฟล์', 'Z pliku', 'Из файла', 'З файлу'),
+    _t('The level the preset file asks for. Or set your own:', '使用预设文件要求的电平，或自行设置：', '使用預設檔案要求的電平，或自行設定：', 'プリセットファイルが指定するレベル。または自分で設定：', '프리셋 파일이 지정한 레벨. 또는 직접 설정:', 'Le niveau demandé par le fichier. Ou réglez le vôtre :', 'Der Pegel aus der Datei. Oder selbst einstellen:', 'El nivel que pide el archivo. O elige el tuyo:', 'Il livello richiesto dal file. Oppure impostalo tu:', 'ระดับที่ไฟล์พรีเซ็ตกำหนด หรือตั้งเอง:', 'Poziom z pliku presetu. Lub ustaw własny:', 'Уровень из файла пресета. Или задайте свой:', 'Рівень із файлу пресета. Або задайте свій:'),
+    _t('Use This Preset', '使用此预设', '使用此預設', 'このプリセットを使用', '이 프리셋 사용', 'Utiliser ce préréglage', 'Als EQ verwenden', 'Usar este preajuste', 'Usa questo preset', 'ใช้พรีเซ็ตนี้', 'Użyj tego presetu', 'Использовать пресет', 'Використати пресет'),
+    _t('Add Band', '添加频段', '新增頻段', 'バンドを追加', '밴드 추가', 'Ajouter une bande', 'Band hinzufügen', 'Añadir banda', 'Aggiungi banda', 'เพิ่มแบนด์', 'Dodaj pasmo', 'Добавить полосу', 'Додати смугу'),
+    _t('%d of 64 bands', '%d / 64 个频段', '%d / 64 個頻段', '%d / 64 バンド', '%d / 64 밴드', '%d bandes sur 64', '%d von 64 Bändern', '%d de 64 bandas', '%d di 64 bande', '%d จาก 64 แบนด์', '%d z 64 pasm', '%d из 64 полос', '%d із 64 смуг'),
+    _t('Delete Band', '删除频段', '刪除頻段', 'バンドを削除', '밴드 삭제', 'Supprimer la bande', 'Band löschen', 'Eliminar banda', 'Elimina banda', 'ลบแบนด์', 'Usuń pasmo', 'Удалить полосу', 'Видалити смугу'),
+    _t('Delete Band %d?', '删除频段 %d？', '刪除頻段 %d？', 'バンド %d を削除しますか？', '밴드 %d을(를) 삭제할까요?', 'Supprimer la bande %d ?', 'Band %d löschen?', '¿Eliminar la banda %d?', 'Eliminare la banda %d?', 'ลบแบนด์ %d?', 'Usunąć pasmo %d?', 'Удалить полосу %d?', 'Видалити смугу %d?'),
+    _t('A preset keeps at least one band.', '预设至少保留一个频段。', '預設至少保留一個頻段。', 'プリセットには少なくとも1つのバンドが必要です。', '프리셋에는 밴드가 하나 이상 있어야 합니다.', 'Un préréglage garde au moins une bande.', 'Eine Voreinstellung behält mindestens ein Band.', 'Un preajuste conserva al menos una banda.', 'Un preset mantiene almeno una banda.', 'พรีเซ็ตต้องมีอย่างน้อยหนึ่งแบนด์', 'Preset ma co najmniej jedno pasmo.', 'В пресете остаётся хотя бы одна полоса.', 'У пресеті лишається щонайменше одна смуга.'),
+    _t('Volume buttons: %s', '音量键：%s', '音量鍵：%s', '音量ボタン：%s', '볼륨 버튼: %s', 'Boutons de volume : %s', 'Lautstärketasten: %s', 'Botones de volumen: %s', 'Tasti volume: %s', 'ปุ่มระดับเสียง: %s', 'Przyciski głośności: %s', 'Кнопки громкости: %s', 'Кнопки гучності: %s'),
+    _t('Volume buttons are volume again', '音量键已恢复为音量', '音量鍵已恢復為音量', '音量ボタンは音量に戻りました', '볼륨 버튼이 다시 볼륨을 조절합니다', 'Les boutons règlent de nouveau le volume', 'Lautstärketasten regeln wieder die Lautstärke', 'Los botones vuelven a controlar el volumen', 'I tasti regolano di nuovo il volume', 'ปุ่มกลับมาปรับระดับเสียงแล้ว', 'Przyciski znów regulują głośność', 'Кнопки снова регулируют громкость', 'Кнопки знову регулюють гучність'),
     _t('AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq', 'AutoEq'),
-    _t('On Card', '在存储卡上', '在記憶卡上', 'カード内', '카드 내', 'Sur la carte', 'Auf Karte', 'En la tarjeta', 'Sulla scheda', 'ในการ์ด', 'Na karcie', 'На карте', 'На карті'),
     _t('On card', '在存储卡上', '在記憶卡上', 'カード内', '카드 내', 'Sur la carte', 'Auf Karte', 'En la tarjeta', 'Sulla scheda', 'ในการ์ด', 'Na karcie', 'На карте', 'На карті'),
     _t('Delete Preset', '删除预设', '刪除預設', 'プリセットを削除', '프리셋 삭제', 'Supprimer le préréglage', 'Preset löschen', 'Eliminar preajuste', 'Elimina preset', 'ลบพรีเซ็ต', 'Usuń ustawienie', 'Удалить пресет', 'Видалити пресет'),
     _t('Delete Preset?', '删除预设？', '刪除預設？', 'プリセットを削除しますか？', '프리셋을 삭제할까요?', 'Supprimer le préréglage ?', 'Preset löschen?', '¿Eliminar preajuste?', 'Eliminare il preset?', 'ลบพรีเซ็ตนี้ไหม?', 'Usunąć ustawienie?', 'Удалить пресет?', 'Видалити пресет?'),
     _t('Failed To Delete Preset', '无法删除预设', '無法刪除預設', 'プリセットを削除できませんでした', '프리셋을 삭제하지 못했습니다', 'Impossible de supprimer le préréglage', 'Preset konnte nicht gelöscht werden', 'No se pudo eliminar el preajuste', 'Impossibile eliminare il preset', 'ไม่สามารถลบพรีเซ็ตได้', 'Nie udało się usunąć ustawienia', 'Не удалось удалить пресет', 'Не вдалося видалити пресет'),
-    _t('Download from AutoEq', '从 AutoEq 下载', '從 AutoEq 下載', 'AutoEq からダウンロード', 'AutoEq에서 다운로드', 'Obtenir depuis AutoEq', 'Von AutoEq laden',
+    _t('Download from AutoEq', '从 AutoEq 下载', '從 AutoEq 下載', 'AutoEq から取得', 'AutoEq에서 다운로드', 'Obtenir depuis AutoEq', 'Von AutoEq laden',
        'Descargar de AutoEq', 'Scarica da AutoEq', 'ดาวน์โหลดจาก AutoEq', 'Pobierz z AutoEq', 'Скачать из AutoEq', 'Завантажити з AutoEq'),
     _t('Downloading List…', '正在下载列表…', '正在下載清單…', 'リストをダウンロード中…', '목록 다운로드 중…', 'Téléchargement de la liste…', 'Liste wird geladen…',
        'Descargando lista…', 'Download elenco…', 'กำลังดาวน์โหลดรายการ…', 'Pobieranie listy…', 'Загрузка списка…', 'Завантаження списку…'),
@@ -2239,7 +2244,7 @@ TEXT.update([
     _t('%dh ago', '%d小时前', '%d小時前', '%d時間前', '%d시간 전', 'il y a %d h', 'vor %d Std.', 'hace %d h', '%d h fa', '%d ชั่วโมงที่แล้ว', '%d godz. temu', '%d ч назад', '%d год тому'),
     _t('%dd ago', '%d天前', '%d天前', '%d日前', '%d일 전', 'il y a %d j', 'vor %d T.', 'hace %d d', '%d g fa', '%d วันที่แล้ว', '%d dn. temu', '%d дн. назад', '%d дн. тому'),
 ])
-DATE_KEYS = _MONTH_KEYS + LS_MONTH_KEYS + (', %d', '%dm ago', '%dh ago', '%dd ago', 'Refreshing %d/%d…', 'Part %d of %d', 'Exported %d show', 'Exported %d shows', 'Band %d', 'Updating library… %d/%d', 'Loading covers… %d/%d', 'Loading artist images… %d/%d', 'Scrobbles sent: %d', 'Card error, %d sent', 'Upload failed, %d sent')   # keys with a %d that do not start with it (the tables test, test/pod/i18n.py)
+DATE_KEYS = _MONTH_KEYS + LS_MONTH_KEYS + (', %d', '%dm ago', '%dh ago', '%dd ago', 'Refreshing %d/%d…', 'Part %d of %d', 'Exported %d show', 'Exported %d shows', 'Band %d', 'Delete Band %d?', 'Updating library… %d/%d', 'Loading covers… %d/%d', 'Loading artist images… %d/%d', 'Scrobbles sent: %d', 'Card error, %d sent', 'Upload failed, %d sent')   # keys with a %d that do not start with it (the tables test, test/pod/i18n.py)
 # The Navidrome Server page (patch/ndserver.c, tools/pod_ndserver.py): the row labels (the keyboard's titles and placeholders too), the two confirmations and the toasts. "Navidrome" stays as it is.
 TEXT.update([
     _t('Server', '服务器', '伺服器', 'サーバー', '서버', 'Serveur', 'Server', 'Servidor', 'Server', 'เซิร์ฟเวอร์', 'Serwer', 'Сервер', 'Сервер'),
@@ -2565,9 +2570,6 @@ for _label in ('Peak Lamp', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly',
                'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber',
                'White-hot to ember red, then violet'):
     TEXT[_label] = {loc: _label for loc in LOCALES}
-for _unused in ('All colors in turn, the same for every file', 'Rose to lavender to lime as the sample rate rises',
-                'Warm amber, the same for every file', 'Wave'):
-    TEXT.pop(_unused, None)
 
 LIBRARY_VIEW_KEYS = ('Saved Views', 'Edit Saved View', 'New Saved View', 'View Songs', 'Decade', 'Play History',
                'Save View', 'Delete View', 'Any', 'FLAC', 'WAV', 'DSD', 'M4A', 'AIFF', 'MP3', 'Other',
@@ -2590,7 +2592,7 @@ def english(key):
 
 
 import pod_pages
-BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES) + pod_pages.LIGHTTIME_VALUES[1:] + pod_pages.SHUTDOWN_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; the time zones' English names and the date pickers' numbers)
+BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA', '#') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES) + pod_pages.LIGHTTIME_VALUES[1:] + pod_pages.SHUTDOWN_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; '#' the All Presets letter header the payload rewrites; the time zones' English names and the date pickers' numbers)
 
 
 def key_for(english):

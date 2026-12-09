@@ -670,8 +670,8 @@ def sheet_widgets(prefix, sheet_rows, tallest):
     return scrim, card
 
 
-PQ_FIRST, PQ_ROWS = OFFSETS['PQ_FIRST'], OFFSETS['PQ_ROWS']
-assert PQ_ROWS == pod_pages.PEQ_ROWS and PQ_FIRST == 2
+PQ_FIRST, PQ_ROWS, PQ_RECENT = OFFSETS['PQ_FIRST'], OFFSETS['PQ_ROWS'], OFFSETS['PQ_RECENT']
+assert PQ_ROWS == pod_pages.PEQ_ROWS and PQ_RECENT == pod_pages.PEQ_RECENT and PQ_FIRST == 2
 
 
 PEQP_ROWS = OFFSETS['GR_BANDS']
@@ -715,6 +715,49 @@ def peq_dialog():
             styled(b, (st,), 'border_color', PL_HAIR)
         card.children.append(b)
     return scrim, card
+
+
+TBP_BTN_W, TBP_BTN_H, TBP_BTN_R, TBP_BTN_PX, TBP_PAD = 56, 44, 12, 26, 12   # the 10-Band editor's pick panel (patch/tenband.c): - / + buttons, the value between them, the hint under
+TBP_VAL_PX, TBP_FREQ_PX, TBP_HINT_PX = 24, 13, 12
+TBP_RULE_RGB = '#2E2E31'
+
+
+def tenband_pick():
+    """The 10-Band editor's pick panel (patch/tenband.c, docs/modules/peq.md "10-Band EQ"): a TB_PICK_H bar across the bottom of the window (a SURFACE fill under a 1 px rule) with a big - and + button (tb_minus, tb_plus:
+    the keypad's key greys, a press steps the picked band 0.5 dB, held it repeats), the band's value (tb_pval, 24 px white) and frequency (tb_pfreq, 13 px grey) between them, and the hint "Volume buttons: <band>" (tb_phint, 12 px grey)
+    under them. Hidden AND insensitive until the payload picks a band."""
+    h, y = OFFSETS['TB_PICK_H'], OFFSETS['TB_PICK_Y']
+    assert y == CLIENT_H - h
+    bar = hidden(Widget('view', 0, y, SCREEN_W, h, [('name', 'tb_pick')]))
+    for st in STATES:
+        styled(bar, (st,), 'bg_color', SURFACE_RGB)
+        styled(bar, (st,), 'border', 'top')
+        styled(bar, (st,), 'border_width', '1')
+        styled(bar, (st,), 'border_color', TBP_RULE_RGB)
+
+    def text(name, x, ty, w, th, px, rgb):
+        lab = Widget('hscroll_label', x, ty, w, th, [('name', name), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+        for st in ('normal', 'disable', 'focused'):
+            styled(lab, (st,), 'font_size', str(px))
+            styled(lab, (st,), 'text_color', rgb)
+            styled(lab, (st,), 'text_align_h', 'center')
+            styled(lab, (st,), 'text_align_v', 'middle')
+        return lab
+    for name, x, glyph in (('tb_minus', TBP_PAD, '\u2212'), ('tb_plus', SCREEN_W - TBP_PAD - TBP_BTN_W, '+')):
+        b = Widget('button', x, 8, TBP_BTN_W, TBP_BTN_H, [('name', name), ('enable', 'true'), ('text', glyph)])
+        for st in STATES:
+            styled(b, (st,), 'bg_color', PK.KB_KEY_DOWN if st == 'pressed' else PK.KB_KEY)
+            styled(b, (st,), 'text_color', INK_RGB)
+            styled(b, (st,), 'font_size', str(TBP_BTN_PX))
+            styled(b, (st,), 'border_width', '0')
+            styled(b, (st,), 'round_radius', str(TBP_BTN_R))
+        bar.children.append(b)
+    mid_x = TBP_PAD + TBP_BTN_W + 8
+    mid_w = SCREEN_W - 2 * mid_x
+    bar.children.append(text('tb_pval', mid_x, 8, mid_w, 28, TBP_VAL_PX, INK_RGB))
+    bar.children.append(text('tb_pfreq', mid_x, 36, mid_w, 16, TBP_FREQ_PX, PLACEHOLDER_RGB))
+    bar.children.append(text('tb_phint', TBP_PAD, 8 + TBP_BTN_H + 6, SCREEN_W - 2 * TBP_PAD, 20, TBP_HINT_PX, PLACEHOLDER_RGB))
+    return bar
 
 
 BK_H, BK_GLASS = 320, 'bk_glass'                              # the number keypad sheet (patch/peqband.c): its height, the sheet's glass (tools/mod_icons.py GLASS_BANDKEYPAD)
@@ -801,19 +844,22 @@ def band_keypad():
 
 
 def build_peqpage_page(page):
-    """The preset page (patch/peqpage.c, docs/modules/peq.md "Preset page", "Preset editing"): a cards page (build_cards_page, page.layout). pod_graph is the graph card, pod_row0 the preamp row (pod_value0), pod_row1 .. the band
-    rows (pod_label<i> the frequency, pod_value<i> the gain, pod_sub<i> the grey line, a chevron: a tap opens the band page); the band rows and the note (pod_note0) start hidden and insensitive.
-    The Delete Preset row (pod_row<PEQP_ROWS + 1>) and Rename Preset above it (pod_row<PEQP_ROWS + 2>) are always shown: one card with a touch each (patch/peqpage.c)."""
+    """The preset page (patch/peqpage.c, docs/modules/peq.md "Preset page", "Preset editing"): a cards page (build_cards_page, page.layout). pod_graph is the graph card, pod_row<PEQP_ROWS + 3> Use This Preset (its check),
+    pod_row0 the preamp row (pod_value0, the chevron: the Preamp page), pod_row1 .. the band rows (pod_label<i> the frequency, pod_value<i> the gain, pod_sub<i> the grey line, a chevron: a tap opens the band page; they start hidden and
+    insensitive), Add Band (pod_row<PEQP_ROWS + 4>) last in their card, the note pod_note0 (the band count). The Delete Preset row (pod_row<PEQP_ROWS + 1>) and Rename Preset above it (pod_row<PEQP_ROWS + 2>) are one card.
+    The unsaved-changes dialog (peq_dialog) is last, as on the band page."""
     root = build_cards_page(page)
     sv = next(w for w in root.walk() if w.name == 'pod_scrollview')
     for c in sv.children:
-        if c.name == 'pod_note0' or (c.name.startswith('pod_row') and 1 <= int(c.name[7:]) <= PEQP_ROWS): hidden(c)
+        if c.name.startswith('pod_row') and 1 <= int(c.name[7:]) <= PEQP_ROWS: hidden(c)
+    root.children.extend(peq_dialog())   # the unsaved-changes dialog (the band page's): above the list and the navbar
     return root
 
 
 def build_peqband_page(page):
     """The band page (patch/peqband.c, docs/modules/peq.md "Preset editing"): a cards page (build_cards_page, page.layout) whose navbar is the glass capsule [Previous band | Next band | Now Playing] (btn_bprev, btn_bnext); the title is the payload's ("Band 4"). The unsaved-changes dialog (peq_dialog) is last, above the list and the navbar."""
     root = build_cards_page(page)
+    hidden(next(w for w in root.walk() if w.name == 'pod_note1'))   # A preset keeps at least one band: the payload shows it with one band left
     nb = root.children[0]
     nb.children[0].w = NAV_CF_X - NAV_TITLE_X
     for c in nb.children:
@@ -831,25 +877,81 @@ def build_peqband_page(page):
 
 def build_peq_page(page):
     """Settings > Playback > EQ (patch/peq_ui.c, docs/modules/peq.md): a cards page (build_cards_page, page.layout). pod_row0 is the Equalizer switch (pod_switch0) in a card
-    of its own, pod_row1 10-Band EQ (its grey curve name pod_value1) and PQ_ROWS preset rows (pod_label<i>, no text in the asset) one card, a check pod_check<i> on each. The preset rows and the hint
+    of its own, pod_row1 10-Band EQ (its grey curve name pod_value1) and PQ_RECENT preset rows (pod_label<i>, no text in the asset) one card, a check pod_check<i> on each. The preset rows and the hint
     (pod_note1, a wrapping label) start hidden and insensitive; the payload shows as many rows as the card has presets, or the hint, and sets each row's card piece and hairline.
     pod_note0 under the switch card is the grey output line ("For Headphones", the payload sets the text, pod_note0_t), always shown.
-    The bottom card (after the gap pod_gap0, which the payload hides while the hint shows) is always there: the 10-Band EQ link row (pod_row<PQ_FIRST + PQ_ROWS>, its curve name pod_value<that row>) and the Presets link row (the next one, its count pod_value<that row>)."""
+    The bottom card (after the gap pod_gap0, which the payload hides while the hint shows) is always there: the 10-Band EQ link row (pod_row<PQ_FIRST + PQ_RECENT>, its curve name pod_value<that row>) and the All Presets link row (the next one, its count pod_value<that row>)."""
     root = build_cards_page(page)
     sv = next(w for w in root.walk() if w.name == 'pod_scrollview')
     for c in sv.children:
-        if c.name == 'pod_note1' or (c.name.startswith('pod_row') and PQ_FIRST <= int(c.name[7:]) < PQ_FIRST + PQ_ROWS): hidden(c)
+        if c.name == 'pod_note1' or (c.name.startswith('pod_row') and PQ_FIRST <= int(c.name[7:]) < PQ_FIRST + PQ_RECENT): hidden(c)
     return root
 
 
+LB_NARROW, LB_OPEN_W, LB_DIV_Y = 14, 46, 12   # the All Presets rows (patch/offsets.inc LB_*): the card ends 14 px further in (mod_icons.CARD_NARROW), the chevron zone is the card's last 46 px (a divider at its left edge, 12 px clear above and below)
+
+
+def peqlib_slot(row):
+    """An All Presets slot row (cards_row's 'lib' row, made over): the narrow pieces, the chevron moved in with the card's edge, the check (hidden) on the name's line before the divider, the name ending before the check and the grey line before the divider, the hairline to the card's edge."""
+    import pod_settings as ST
+    from mod_icons import CARD_CHECK, CARD_NARROW
+    assert CARD_NARROW == LB_NARROW == OFFSETS['LB_NARROW'] and LB_OPEN_W == OFFSETS['LB_OPEN_W']
+    right = ST.CM + ST.CARD_W - LB_NARROW
+    div_x = right - LB_OPEN_W
+    n = row.name[7:]
+    for st in ('normal', 'over', 'pressed', 'focused', 'disable'): styled(row, (st,), 'bg_image', ('pod_cdn_top_down' if st == 'pressed' else 'pod_cdn_top'))
+    for c in row.children:
+        if c.name == 'pod_chevron': c.x -= LB_NARROW
+        elif c.name == 'pod_hair': c.w = right - c.x
+    cx, cy, cw, chh = ST.accessory('check', ST.LIB_ROW_H)
+    check_x = div_x - 8 - cw
+    cy = ST.LIB_TITLE_Y + (ST.LIB_TITLE_H - chh) // 2   # on the name's line: the grey line under it runs on to the divider
+    for c in row.children:
+        if c.name == f'pod_label{n}': c.w = check_x - 8 - c.x; c.props = [(k, v) for k, v in c.props if k != 'sensitive'] + [('sensitive', 'false')]
+        elif c.name == f'pod_sub{n}': c.w = div_x - 8 - c.x
+    div = Widget('view', div_x, LB_DIV_Y, 1, ST.LIB_ROW_H - 2 * LB_DIV_Y, [('name', 'pod_div'), ('sensitive', 'false')])
+    for st in STATES: styled(div, (st,), 'bg_color', ST.CARD_HAIR_RGB)
+    row.children += [hidden(Widget('image', check_x, cy, cw, chh, [('name', f'pod_check{n}'), ('image', CARD_CHECK[0]), ('draw_type', 'icon')])), div]
+    return row
+
+
 def build_peqlib_page(page):
-    """The Presets page (patch/peqlib.c, docs/modules/peq.md "Presets page"): a cards page (build_cards_page, page.layout). pod_row0 is the Download from AutoEq row; the two section
-    headers (pod_sec0 AutoEq, pod_sec1 On Card) and the file rows (pod_row1 .. pod_row<2 * PQ_ROWS>: pod_label<i> the name, pod_sub<i> the grey line, a chevron) start hidden and insensitive,
-    and the payload shows what the card has, with its pieces and hairlines."""
+    """The All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): a cards page (build_cards_page, page.layout) with the A-Z furniture of patch/azlist.c (the hidden styles, the rail, the bubble).
+    pod_row0 is the search field: the glyph, the query (pod_label0, empty in the asset), the grey placeholder pod_ph0 and the clear mark pod_clear (hidden). pod_row1 Download from AutoEq and pod_row2 New Preset
+    are one card. The slots (pod_sec<s>, the letter header, and pod_row<3 + s>: pod_label the name, pod_sub the grey line, pod_check, the divider, the chevron; narrow pieces) and the note pod_note0
+    (No presets match.) start hidden and insensitive; the payload shows what the card has, with the letters, pieces and hairlines."""
+    import pod_settings as ST
+    from mod_icons import CARD_GLYPHS, card_name
     root = build_cards_page(page)
     sv = next(w for w in root.walk() if w.name == 'pod_scrollview')
     for c in sv.children:
-        if c.name in ('pod_sec0', 'pod_sec1') or (c.name.startswith('pod_row') and int(c.name[7:]) >= 1): hidden(c)
+        if c.name.startswith('pod_sec') or c.name == 'pod_note0' or (c.name.startswith('pod_row') and int(c.name[7:]) >= 3): hidden(c)
+        if c.name.startswith('pod_row') and int(c.name[7:]) >= 3: peqlib_slot(c)
+        if c.name.startswith('pod_sec'): next(k for k in c.children if k.name == c.name + '_t').props = [(k_, v) for k_, v in next(k for k in c.children if k.name == c.name + '_t').props if k_ not in ('tr_text', 'text')] + [('text', '')]
+    field = next(c for c in sv.children if c.name == 'pod_row0')
+    lab = next(c for c in field.children if c.name == 'pod_label0')
+    ph = Widget('hscroll_label', lab.x, lab.y, lab.w, lab.h, [('name', 'pod_ph0'), pod_i18n.text_prop('Search Presets'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(ph, (st,), 'font_size', str(ST.VALUE_PX))
+        styled(ph, (st,), 'text_color', ST.GREY)
+        styled(ph, (st,), 'text_align_h', 'left')
+        styled(ph, (st,), 'text_align_v', 'middle')
+    lab.props = [(k, v) for k, v in lab.props if k not in ('tr_text', 'text', 'sensitive')] + [('text', ''), ('sensitive', 'false')]
+    ax, ay, aw, ah = ST.accessory('check')
+    lab.w = ax - 8 - lab.x
+    clear = hidden(Widget('image', ax, ay, aw, ah, [('name', 'pod_clear'), ('image', card_name(CARD_GLYPHS['Clear Search'])), ('draw_type', 'icon')]))
+    field.children += [ph, clear]
+    right = ST.CM + ST.CARD_W - LB_NARROW   # the field and the top card end where the rows do: the A-Z rail's column stays clear down the whole page
+    for i in range(3):
+        row = next(c for c in sv.children if c.name == f'pod_row{i}')
+        for st in ('normal', 'over', 'pressed', 'focused', 'disable'): styled(row, (st,), 'bg_image', row.get(f'style:{st}:bg_image').replace('pod_cd_', 'pod_cds_'))
+        for c in row.children:
+            if c.name in ('pod_chevron', 'pod_clear'): c.x -= LB_NARROW
+            elif c.name == 'pod_hair': c.w = right - c.x
+            elif c.name.startswith('pod_label'): c.w -= LB_NARROW   # (the query's label ends 8 px before the clear mark, the others before the chevron)
+    ph.w = lab.w
+    root.children.extend(azlist_labels())
+    root.children.extend(azlist_rail())
     return root
 
 
@@ -2184,10 +2286,10 @@ def cards_row(i, row, piece, last, icon=True):
     from mod_icons import CARD_GLYPHS, card_name, CARD_CHEVRON, CARD_CHECK
     kind = pod_pages.row_kind(row)
     swatch = row.action == pod_pages.ACT_ACCENTSET   # the Accent picker's rows show the accent's round swatch where a glyph goes (never tinted: docs/modules/accent.md)
-    has_icon = swatch or (icon and kind not in ('check', 'info', 'preset', 'preamp', 'band', 'lib', 'delete', 'plain', 'wvalue') and row.action not in (pod_pages.ACT_CCLIST, pod_pages.ACT_SFOLD, pod_pages.ACT_REGION, pod_pages.ACT_PCDIR, pod_pages.ACT_RGBROW, pod_pages.ACT_LEDFOLLOW, *pod_pages.ASSEP_ACTIONS, *pod_pages.GSSEP_ACTIONS, *pod_pages.NOGLYPH_ACTIONS, pod_pages.ACT_PEQ_PRESETS, pod_pages.ACT_PEQ_TENBAND))   # (the Cache counts, Unsupported Files, the Podcast Region row, LED Light's Theme and Follow Screen rows and the Presets count have no glyph, like the rows around them)
+    has_icon = swatch or (icon and kind not in ('check', 'info', 'preset', 'band', 'lib', 'delete', 'plain', 'wvalue') and row.action not in (pod_pages.ACT_CCLIST, pod_pages.ACT_SFOLD, pod_pages.ACT_REGION, pod_pages.ACT_PCDIR, pod_pages.ACT_RGBROW, pod_pages.ACT_LEDFOLLOW, *pod_pages.ASSEP_ACTIONS, *pod_pages.GSSEP_ACTIONS, *pod_pages.NOGLYPH_ACTIONS, pod_pages.ACT_PEQ_PRESETS, pod_pages.ACT_PEQ_TENBAND))   # (the Cache counts, Unsupported Files, the Podcast Region row, LED Light's Theme and Follow Screen rows and the Presets count have no glyph, like the rows around them)
     if row.action in (pod_pages.ACT_RGBVOLUME, pod_pages.ACT_RGBREMINDERS, pod_pages.ACT_RGBVU, pod_pages.ACT_RGBTHEME): has_icon = False
     h = ST.row_h(row)
-    item = Widget('list_item', 0, 0, ST.LIST_W, h, [('name', f'pod_row{i}'), ('style', 'list_item_style')] + ([('sensitive', 'false')] if kind in ('info', 'preamp') and row.action != pod_pages.ACT_SFDEL else []))
+    item = Widget('list_item', 0, 0, ST.LIST_W, h, [('name', f'pod_row{i}'), ('style', 'list_item_style')] + ([('sensitive', 'false')] if kind == 'info' and row.action != pod_pages.ACT_SFDEL else []))
     normal, down = ST.piece_images(piece, h != ST.ROW_H)
     for st in ('normal', 'over', 'pressed', 'focused', 'disable'):
         styled(item, (st,), 'bg_color', '#00000000')
@@ -2207,7 +2309,7 @@ def cards_row(i, row, piece, last, icon=True):
         ('name', f'pod_label{i}'), ('style', 'srlabel_leftwhite21_style'), pod_i18n.text_prop(row.label) if row.label else ('text', ''),('only_parent_focus', 'true'), ('ellipses', 'true'), ('yoyo', 'true'), ('loop', 'true')]))
     if two_lines:
         for st in ('normal', 'disable', 'focused'): styled(item.children[-1], (st,), 'font_size', str(ST.BAND_TITLE_PX))
-    if kind in ('preamp', 'band'): item.children[-1].set('sensitive', 'false')   # (a label takes no touch: the row does, or for the Preamp row nothing does)
+    if kind == 'band': item.children[-1].set('sensitive', 'false')   # (a label takes no touch: the row does, or for the Preamp row nothing does)
     if kind == 'delete' or row.action in (pod_pages.ACT_SFDELALL, pod_pages.ACT_RESETALL):   # the destructive row: its label in the red of the Songs trash (PA_RED)
         for st in ('normal', 'disable', 'focused'): styled(item.children[-1], (st,), 'text_color', PS_SHEET_RED)
     if kind in ('lib', 'theme'):
@@ -2229,14 +2331,6 @@ def cards_row(i, row, piece, last, icon=True):
                 styled(wd, (st,), 'text_align_h', al)
                 styled(wd, (st,), 'text_align_v', 'middle')
         item.children += [gain, sub]
-    if kind == 'preamp':   # a grey value, right aligned at the card's ink edge, no chevron: the row takes no touch
-        val = Widget('hscroll_label', ST.band_right() - ST.PREAMP_W, 0, ST.PREAMP_W, ST.ROW_H, [('name', f'pod_value{i}'), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
-        for st in ('normal', 'disable', 'focused'):
-            styled(val, (st,), 'font_size', str(ST.VALUE_PX))
-            styled(val, (st,), 'text_color', ST.GREY)
-            styled(val, (st,), 'text_align_h', 'right')
-            styled(val, (st,), 'text_align_v', 'middle')
-        item.children.append(val)
     if curve:
         vx, vw = ST.curve_box()
         val = Widget('hscroll_label', vx, 0, vw, ST.ROW_H, [('name', f'pod_value{i}'), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
@@ -3921,8 +4015,12 @@ def build_page(page):
         return build_peqband_page(page)
     if page.kind == 'peqlib':
         return build_peqlib_page(page)
-    if page.kind in ('tenband', 'tencurve', 'tenpreamp'):
-        return build_cards_page(page)   # (the payload binds the rows by name: patch/tenband.c; the Preamp page's rows have no text in the asset)
+    if page.kind == 'tenband':
+        root = build_cards_page(page)   # (the payload binds the rows by name: patch/tenband.c)
+        root.children.append(tenband_pick())
+        return root
+    if page.kind in ('tencurve', 'tenpreamp'):
+        return build_cards_page(page)   # (the Preamp page's rows have no text in the asset)
     if page.kind == 'books':
         return build_books_page(page)
     if page.kind == 'playlists':

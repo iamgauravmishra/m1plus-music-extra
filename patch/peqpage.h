@@ -92,6 +92,10 @@ int peq_record(const peq_state *s);
 void peq_renamed(const char *from, const char *to);
 /* patch/peqband.c: a band row of the preset page opens the band page on band (0-based); 1 once it is opening. */
 int peqband_open(int band);
+/* Delete Band (patch/peqband.c, after its confirm): band k (0-based) leaves the working preset, which plays; one band always stays. 1 when it was removed. */
+int peqpage_delete_band(int k);
+/* patch/m1plus.c open_page: a preset page's Preamp page is up (From File, 0 .. -12 dB); it edits the open preset page's working preset. */
+void ppreamp_opened(void *win);
 /* patch/m1plus.c open_page: the band page's window is up; fills itself from the preset page's working preset (a page that is not our asset is left as it is). */
 void peqband_opened(void *win);
 int pod_open_peqband(void);

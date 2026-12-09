@@ -56,7 +56,6 @@ static const char cover_names[] =
 static const char fill_names[] =
     ACCENT_FILL; /* the images the accent tints (tools/palette.py ACCENT_*): fills, the switch on, the pressed card pieces */
 static const char switch_names[] = ACCENT_SWITCH;
-static const char press_names[] = ACCENT_PRESS;
 static const char disc_names[] = ACCENT_DISC;
 static const char glyph_names[] =
     ACCENT_GLYPH; /* the M1+ Music rows' glyphs, tinted at decode (all but the two tiles) */
@@ -535,6 +534,16 @@ static void light_image(const char *name, void *bitmap) {
     bitmap_unlock_buffer(bitmap);
 }
 
+/* A card piece's pressed twin, pod_cd*_down (tools/palette.py ACCENT_PRESS is every such image): a rule, cheaper through the hook than a list of their names. */
+static int is_press(const char *s) {
+    const char *p = "pod_cd", *e;
+    for (; *p; ++p, ++s)
+        if (*s != *p) return 0;
+    for (e = s; *e; ++e) {
+    }
+    return e - s >= 8 && !strcmp(e - 5, "_down"); /* (a piece's name between: _top, n_single, ...) */
+}
+
 /* An exact name from a NUL-ended list. */
 static int in_names(const char *s, const char *list) {
     for (; *list; ++list) {
@@ -687,7 +696,7 @@ static void pal_image(const char *name, void *bitmap) {
             kind = 0;
         else if (in_names(name, switch_names))
             kind = 1;
-        else if (in_names(name, press_names))
+        else if (is_press(name))
             kind = 2;
         else if (in_names(name, disc_names))
             kind = 3;

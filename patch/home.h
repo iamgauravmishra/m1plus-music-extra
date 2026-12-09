@@ -269,6 +269,8 @@ extern int
 pod_open_psgain(void); /* patch/m1plus.c: open_page(POD_PSGAIN_PAGE), the Gain picker; 0 once its window is up */
 extern int pod_open_psmaxvol(
     void); /* patch/m1plus.c: open_page(POD_PSMAXVOL_PAGE), the Max Volume slider page; 0 once its window is up */
+extern int pod_open_psbal(
+    void); /* patch/m1plus.c: open_page(POD_PSBAL_PAGE), the Channel Balance slider page; 0 once its window is up */
 extern int
 pod_open_psvolume(void); /* patch/m1plus.c: open_page(POD_PSVOLUME_PAGE), Volume & Sound; 0 once its window is up */
 extern int
@@ -284,6 +286,8 @@ extern int pod_open_btcodec(
     void); /* patch/m1plus.c: open_page(POD_BTCODEC_PAGE), the Audio Codec picker; 0 once its window is up */
 extern int pod_open_playset(void); /* patch/m1plus.c: open_page(POD_PLAYSET_PAGE); 0 once its window is up */
 extern int pod_open_peqlib(void); /* patch/m1plus.c: open_page(POD_PEQLIB_PAGE) */
+extern int pod_open_peqnew(void); /* patch/m1plus.c: open_page(POD_PEQNEW_PAGE), All Presets > New Preset */
+extern int pod_open_ppreamp(void); /* patch/m1plus.c: open_page(POD_PPREAMP_PAGE), a preset page's Preamp */
 extern int pod_open_peqpage(void); /* patch/m1plus.c: open_page(POD_PEQP_PAGE) */
 extern int pod_confirm_code(
     const char

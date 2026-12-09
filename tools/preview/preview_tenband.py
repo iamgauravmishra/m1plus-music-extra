@@ -14,6 +14,8 @@ import awtk_ui, build, peq_graph as G, preview_icons as PI, preview_settings as 
 RAW, W, NAV, SCREEN = PI.RAW, PS.W, PS.NAV, PS.SCREEN
 ROCK = [-2, 0, 2, 4, -2, -2, 0, 0, 4, 4]
 GRAPHIC_F = (31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+FREQ = ('31 Hz', '63 Hz', '125 Hz', '250 Hz', '500 Hz', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '16 kHz')   # patch/tenband.c tb_freq_name: the pick panel's frequency
+O = PI.offsets()
 GREY = (0x8A,) * 3
 ACC = None   # an accent's (r, g, b): the thumbs and the graph's curve take it (tools/preview/preview_accent.py sets it)
 
@@ -106,6 +108,30 @@ def preamp_page(s, checked, auto):
     return content(s, root, {'pod_value0': auto}, shown={f'pod_check{checked}'})
 
 
+def pick_screen(s, gains, col, c):
+    """Band c picked by a tap (patch/tenband.c tb_pick_set): the column scrolled so the slider card clears the panel by TB_PICK_GAP (tb_pick_scroll, never past the end), the panel over the
+    window's bottom: its fill and top rule, the two keys, the band's value and frequency, the volume buttons hint."""
+    root = tree(s, P.TENBAND_PAGE)
+    sv = next(w for w in root.walk() if w.name == 'pod_scrollview')
+    kids = [k for k in sv.children if k.get('visible') != 'false']
+    card_y = sum(k.h for k in kids[:[k.name for k in kids].index('pod_sliders')])
+    pk = root.find('tb_pick')
+    off = max(0, card_y + TB.H + O['TB_PICK_GAP'] - (pk.y - NAV))
+    im = screen(s, '10-Band EQ', col, off).convert('RGBA'); d = ImageDraw.Draw(im)
+    d.rectangle((0, pk.y, W - 1, pk.y + pk.h - 1), fill=PS.rgb(pk.get('style:normal:bg_color')))
+    d.line((0, pk.y, W - 1, pk.y), fill=PS.rgb(pk.get('style:normal:border_color')))
+    g = gains[c]; g10 = round(g * 10); a = abs(g10)
+    texts = {'tb_pval': f"{G.MINUS if g10 < 0 else '+' if g10 > 0 else ''}{a // 10}.{a % 10} dB", 'tb_pfreq': FREQ[c], 'tb_phint': s.strings.get('Volume buttons: %s', 'Volume buttons: %s').replace('%s', FREQ[c])}
+    for k in pk.children:
+        x, y = k.x, pk.y + k.y
+        if k.type == 'button':
+            d.rounded_rectangle((x, y, x + k.w - 1, y + k.h - 1), int(k.get('style:normal:round_radius')), fill=PS.rgb(k.get('style:normal:bg_color')))
+            s.text(im, x + k.w / 2, y + k.h / 2, k.get('text'), int(k.get('style:normal:font_size')), PS.rgb(k.get('style:normal:text_color')), 'm')
+        else:
+            s.text(im, x + k.w / 2, y + k.h / 2, texts[k.name], int(PS.style(k, 'font_size')), PS.rgb(PS.style(k, 'text_color')), 'm')
+    return im.convert('RGB')
+
+
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     out_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(build.ROOT, 'out', 'preview', 'tenband.png')
@@ -115,7 +141,7 @@ def main():
     panels = [('10-Band EQ: Rock', screen(s, '10-Band EQ', rest)),
               ('scrolled: Preamp and Reset', screen(s, '10-Band EQ', rest, -1)),
               ('dragging 2k to +5 (Custom)', screen(s, '10-Band EQ', editor(s, custom, 'Custom', 'Auto · −5.6 dB', drag=6))),
-              ('after Reset: Flat', screen(s, '10-Band EQ', editor(s, [0] * 10, 'Flat', 'Auto · 0.0 dB'))),
+              ('a tap on 2k: the fine-tune panel', pick_screen(s, custom, editor(s, custom, 'Custom', 'Auto · −5.6 dB', drag=6), 6)),
               ('Curve', screen(s, 'Curve', curve_page(s, 2))),
               ('Curve, scrolled to the end', screen(s, 'Curve', curve_page(s, 9), -1)),
               ('Preamp', screen(s, 'Preamp', preamp_page(s, 0, '−5.0 dB'))),

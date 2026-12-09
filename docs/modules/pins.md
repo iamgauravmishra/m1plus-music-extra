@@ -136,7 +136,7 @@ Up) **Pin Playlist** / **Unpin Playlist** (`pod_ic_vspin` / `pod_ic_vsunpin`). `
 words and glyph at each open; `sg_pin` takes the mosaic keys from the list the page holds
 (`grid_mosaic_keys`). The Playlists page's row long press (`pl_on_hold`: the playlist sheet, Play, Shuffle | Pin Playlist /
 Unpin Playlist, Add to Playlist | Play Next, Play After; [playlists](playlists.md)) is another entry; it pins with the page's mosaic keys and
-runs the other rows through `pins_playlist_act(id, name, act)` (Play and Shuffle are `pins_play_playlist(id, name, shuffle)`).
+runs the other rows through `pins_playlist_act(id, name, act)` (Play and Shuffle are `pn_play_playlist`).
 
 ## Checks against the library
 
@@ -160,7 +160,7 @@ A missing widget, refused registration, no timer or no memory leaves the plain m
 - **Albums long press** (`patch/albums.c`, `al_on_hold`, library page only, grid and list): a press held `RM_LONG_MS` on an
   album (not the All Songs tile, not "Unknown Album") opens the album sheet (`rowmenu_open_album` on `rowmenu_bind_album`'s
   widgets, `row_menu(album=True)`): **Play**, **Shuffle** | **Pin Album** / **Unpin Album** (by `pins_has_album`), **Add to Playlist** |
-  **Play Next**, **Play After**. A row goes to `pins_album_act(album, ckey, path, act)`: `pins_play_album`, the pin, `pins_queue_album`,
+  **Play Next**, **Play After**. A row goes to `pins_album_act(album, ckey, path, act)`: `pn_play_album`, the pin, `pn_queue_album`,
   or for Add to Playlist `pn_add_album`: the album's tracks (`pn_album_tracks`, into `*pdeq_showlist`), every one marked, `picker_open`
   (our picker over the page; "Not found" without the album, "Adding Failed" when the picker cannot open).
   The hold clears the press, so the release opens nothing; a drift of `SC_DRAG_PX`, an abort or an early release cancels it.

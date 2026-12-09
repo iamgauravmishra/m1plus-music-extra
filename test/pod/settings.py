@@ -469,20 +469,15 @@ def backup_led_tests(ctx):
         h = 2166136261
         for c in data: h = ((h ^ c) * 16777619) & 0xffffffff
         return data + struct.pack('<I', h)
-    m.fs[backup] = sign(b'M1SB2' + bytes([ord('1')]) + body[1:38])
-    m.fs.update({background: b'0\n', dyn: b'7\n', order: b'ldr\n', stats: b'1\n'})
-    m.click('pod_row5')
-    expect(m.fs[background] == b'1\n' and m.fs[dyn] == b'4\n' and m.fs[order] == b'ldr\n' and m.fs[stats] == b'1\n'
-           and toasts(m) == ['Settings restored. Restart to apply.'], 'a format 2 backup still restores LED Light and leaves the format 3 settings alone')
     m.fs[backup] = sign(b'M1SB3' + bytes([ord('1')]) + body[1:41])
     m.fs.update({background: b'0\n', view: b'2\n'})
     m.click('pod_row5')
     expect(m.fs[background] == b'1\n' and m.fs[view] == b'2\n' and toasts(m) == ['Settings restored. Restart to apply.'], 'a format 3 (1.19.0) backup still restores and leaves the VU view alone')
-    m.fs[backup] = sign(b'M1SB1' + bytes([ord('1')]) + body[1:33])
-    m.fs.update({background: b'0\n', dyn: b'7\n'})
-    m.click('pod_row5')
-    expect(m.fs[background] == b'1\n' and m.fs[dyn] == b'7\n' and toasts(m) == ['Settings restored. Restart to apply.'],
-           'a format 1 backup still restores its settings and leaves LED Light alone')
+    for old, n in ((b'M1SB2', 38), (b'M1SB1', 33)):
+        m.fs[backup] = sign(old + bytes([ord('1')]) + body[1:n])
+        m.fs.update({background: b'0\n'})
+        m.click('pod_row5')
+        expect(m.fs[background] == b'0\n' and toasts(m) == ['Cannot read settings backup'], f'a {old.decode()} backup (before 1.19.0) is refused and changes nothing')
     m.fs[backup] = sign(b'M1SB3' + body[:38] + bytes([6, ord('0'), 255]))
     m.click('pod_row5')
     expect(toasts(m) == ['Cannot read settings backup'], 'a format 3 backup with an order index past the six is refused')

@@ -9,6 +9,7 @@ MINUS = '−'
 W, H, CARD_X, R, COLS, COL_W, X0, Y0, SPAN, PX_DB, TRACK_W = 300, 170, 10, 12, 10, 29, 5, 40, 96, 4, 4
 THUMB_W, THUMB_H, VAL_Y, VAL_H, FREQ_Y, FREQ_H, PILL_W, PILL_H, LABEL_W, LABEL_PX = 24, 13, 10, 18, 145, 18, 34, 18, 36, 11
 STEP_MAX = 24
+DRAG_PX, SLOP = 8, 5   # patch/offsets.inc TB_DRAG_PX, TB_SLOP: a drag moves its band 8 px a 0.5 dB step, once past 5 px
 GREY_CARD, GREY_TRACK, GREY_THUMB, GREY_LINE = 28, 62, 242, 196
 
 
@@ -21,16 +22,10 @@ def col(x):
     return max(0, min(COLS - 1, c))
 
 
-def step(y):
-    """The half-decibel step of a card-relative y, truncated toward zero, clamped (tenband_step)."""
-    h = Y0 + SPAN // 2 - y
-    s = int(h / (PX_DB // 2))
-    return max(-STEP_MAX, min(STEP_MAX, s))
-
-
-def y_of_step(s):
-    """The card-relative y where the finger is for a step (the thumb's centre)."""
-    return Y0 + SPAN // 2 - s * (PX_DB // 2)
+def drag_step(s0, dy):
+    """The step a drag of dy px (down positive) leaves a band at that was at step s0: DRAG_PX px a step, rounded to the nearest, clamped (tenband_drag_step)."""
+    d = (dy + DRAG_PX // 2) // DRAG_PX if dy >= 0 else -((-dy + DRAG_PX // 2) // DRAG_PX)
+    return max(-STEP_MAX, min(STEP_MAX, s0 - d))
 
 
 def thumb_y(g):

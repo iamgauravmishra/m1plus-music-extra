@@ -29,7 +29,8 @@
 #define BD_Q_MAX 10.0
 
 static struct {
-    void *win, *sv, *graph, *gtop, *gbot, *seg, *hsl, *title;
+    void *win, *sv, *graph, *gtop, *gbot, *seg, *hsl, *title, *del,
+        *last; /* del: Delete Band; last: its note with one band left */
     void *seg_l[3], *hs_v[BD_ROWS];
     void *dscrim, *dcard, *dname, *ditem[4]; /* the unsaved-changes dialog */
     void *segbg, *pill, *card, *fill, *thumb, *ring; /* bitmaps (none: no memory) */
@@ -232,8 +233,19 @@ static void bd_title(void) {
     widget_set_text_utf8(bd.title, text);
 }
 
+/* Delete Band: dimmed and inert with one band left, and the note under it says why. */
+static void bd_delete_state(void) {
+    peq_preset *p = peqpage_work();
+    int one = !p || p->count < 2;
+    if (!bd.del) return;
+    widget_set_opacity(bd.del, one ? PQ_ROW_DIM : 255);
+    widget_set_sensitive(bd.del, !one);
+    if (bd.last) m1_show(bd.last, one);
+}
+
 /* Everything from the working preset's band. */
 static void bd_refresh(void) {
+    bd_delete_state();
     bd_title();
     bd_texts();
     bd_graph();
@@ -548,6 +560,30 @@ static int bd_on_prev(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* Delete Band: the stock confirm ("Delete Band 3? 1 kHz · Peak · +3.0 dB"); Yes removes it from the working preset (it plays, as an edit does) and goes back to the preset page,
+ * whose Back asks about the unsaved change. */
+static int bd_on_delete(void *ctx, void *e) {
+    peq_preset *p = peqpage_work();
+    char ask[160], head[48], f[24], g[24];
+    const peq_band *b;
+    (void)ctx;
+    (void)e;
+    if (!bd.win || !p || p->count < 2 || bd.band >= p->count) return RET_OK;
+    if (bd.drag >= 0) bd_end();
+    b = &p->bands[bd.band];
+    m1_fmt(head, sizeof head, TR("Delete Band %d?"), bd.band + 1);
+    pp_freq(f, sizeof f, b->frequency);
+    pp_gain(g, sizeof g, b->gain, 1);
+    snprintf(ask, sizeof ask, "%s %s \xc2\xb7 %s \xc2\xb7 %s", head, f,
+             TR(b->type == 1   ? "Low shelf"
+                : b->type == 2 ? "High shelf"
+                               : "Peak"),
+             g);
+    if (!peq_ask(ask)) return RET_OK;
+    if (peqpage_delete_band(bd.band)) navigator_back();
+    return RET_OK;
+}
+
 static int bd_on_next(void *ctx, void *e) {
     (void)ctx;
     (void)e;
@@ -724,6 +760,8 @@ void peqband_opened(void *win) {
         if (!bd.kk[k]) goto bad;
     }
     if (!bd.graph || !bd.gtop || !bd.gbot || !bd.seg || !bd.hsl || !bd.sv || !bd.title) goto bad;
+    bd.del = widget_lookup(win, "pod_row0", 1);
+    bd.last = widget_lookup(win, "pod_note1", 1);
     bd.band = pend_band, bd.n = p->count;
     bd.drag = bd.down_row = -1;
     bd.slide = 1;
@@ -756,6 +794,7 @@ void peqband_opened(void *win) {
     widget_on(bd.kdone, EVT_CLICK, bd_on_kdone, (void *)0);
     widget_on(bd.kcancel, EVT_CLICK, bd_on_kcancel, (void *)0);
     widget_on(bd.kscrim, EVT_CLICK, bd_on_kcancel, (void *)0);
+    if (bd.del) widget_on(bd.del, EVT_CLICK, bd_on_delete, (void *)0);
     m1_bind(win, "btn_bprev", bd_on_prev, (void *)0);
     m1_bind(win, "btn_bnext", bd_on_next, (void *)0);
     widget_on(win, EVT_WINDOW_TO_FG, bd_on_fg, (void *)0);

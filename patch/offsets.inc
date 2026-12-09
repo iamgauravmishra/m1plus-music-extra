@@ -1061,10 +1061,10 @@
  * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr and pod_vu. The payload shows PM_PAGE_N rows (page 1),
  * PM_PAGE2_N (page 2) or PM_PAGE_MODE_N (the Display Mode page) at a time and puts the sheet, as high as they are, on the bottom of the 480 px screen (the stock 130 + 350 ends there too). */
 #define PM_ROW_H 50
-#define PM_PAGE_N 5               /* page 1's rows (Look up album, Look up artist, Add to playlist, Display Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
+#define PM_PAGE_N 6               /* page 1's rows (Look up album, Look up artist, Add to playlist, Sleep Timer, Display Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
 #define PM_PAGE_EP_N 4            /* page 1 of a podcast episode (Go to Podcasts, Speed, Sleep Timer, A-B repeat) */
 #define PM_PAGE_BOOK_N 4          /* page 1 of an audiobook part (Display Mode, Speed, Sleep Timer, A-B repeat) */
-#define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete) */
+#define PM_PAGE2_N 5              /* page 2's rows (the back header, Speed, A-B repeat, Find Cover & Lyrics, Delete) */
 #define PM_PAGE_MODE_N 6          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode, Signal Path) */
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480
@@ -1783,6 +1783,7 @@
 #define PQ_TOP 52
 #define PQ_BOTTOM 16
 #define PQ_DIM 0x99000000u
+#define PQ_ROW_DIM 153 /* 60 %: Add Band at 64 bands, Delete Band with one band left (the dimmed rows value) */
 #define PQ_SUB_MIN 150
 
 /* The Tape page (patch/tape.c, docs/modules/tape.md; tools/tape_art.py draws the images from the same numbers, test/pod/tape.py checks them). The page is LANDSCAPE, 480 x 320: the
@@ -2064,10 +2065,15 @@
 #define VS_SUB_Y 25
 #define VS_SUB_H 22
 
-/* The Equalizer page (patch/peq_ui.c, tools/pod_ui.py build_peq_page, docs/modules/peq.md): rows pod_row0 (the switch, pod_switch0), pod_row1 (Graphic EQ)
- * and PQ_ROWS preset rows from pod_row2, each with its label pod_label<i> and, from row 1, the picker check pod_check<i>; a cards page (docs/modules/settings.md). */
+/* The Equalizer page (patch/peq_ui.c, tools/pod_ui.py build_peq_page, docs/modules/peq.md): rows pod_row0 (the switch, pod_switch0), pod_row1 (10-Band EQ)
+ * and PQ_RECENT preset rows from pod_row2, each with its label pod_label<i> and, from row 1, the picker check pod_check<i>; a cards page (docs/modules/settings.md). */
 #define PQ_FIRST 2                /* the first preset row */
-#define PQ_ROWS 64                /* preset rows: the files of /mnt/mmc/EQ the page lists, sorted by name (the Equalizer page; the Presets page has PQ_ROWS per section) */
+#define PQ_RECENT 4               /* the Equalizer page's preset rows: the presets used last (PEQ_RECENT), the latest first */
+#define PQ_ROWS 64                /* the preset files a list keeps: the All Presets page's rows, the preset limit (/mnt/mmc/EQ) */
+#define LB_NARROW 14              /* the All Presets rows (patch/peqlib.c, tools/pod_ui.py peqlib_slot): the card's right edge this far in from the others' (x 296) ... */
+#define LB_OPEN_W 46              /* ... and its last LB_OPEN_W px the chevron zone: a tap there opens the preset's page, elsewhere plays it */
+#define LB_OPEN_X (310 - LB_NARROW - LB_OPEN_W) /* the zone's left edge in the row (the divider) */
+#define LB_CLEAR_X 256            /* the search field's clear mark: a tap right of this x empties the query */
 /* The preset page (patch/peqpage.c, tools/pod_ui.py build_peqpage_page / cards_graph, tools/pod_settings.py, docs/modules/peq.md "Preset page"): a cards page; pod_graph is the graph card, a transparent
  * view GRAPH_H = GR_H high whose EVT_BEFORE_PAINT blits a GR_W x GR_H bitmap (the card baked in: #1C1C1E, GR_CARD_R corners in the alpha, the grid and the curve) at x GR_CARD_X; pod_row0 the preamp row
  * (pod_value0), pod_row1 .. GR_BANDS the band rows (pod_label<i> the frequency, pod_value<i> the gain, pod_sub<i> the grey line). The plot is GR_PW columns from card x GR_PX0, GR_DECADE per decade
@@ -2106,6 +2112,16 @@
 #define TB_PILL_H 18
 #define TB_LABEL_W 36 /* a value or frequency label: wider than its column (a value like -11.5 at TB_LABEL_PX), centred on it; the labels never take a touch */
 #define TB_LABEL_PX 11
+/* The touch (patch/tenband.c): a drag moves its band TB_DRAG_PX px a 0.5 dB step from where it was, once past TB_SLOP px; a tap picks the band. The pick panel (tb_pick, tools/pod_ui.py tenband_pick) is TB_PICK_H high at the window's
+ * bottom (y TB_PICK_Y: the 450 px client less the panel); picking scrolls the slider card to TB_PICK_GAP px above it. Its - / + repeat after TB_REP_FIRST ms, every TB_REP_MS; the pick goes after TB_PICK_MS without a touch or a key. */
+#define TB_DRAG_PX 8
+#define TB_SLOP 5
+#define TB_PICK_H 86
+#define TB_PICK_Y 364
+#define TB_PICK_GAP 8
+#define TB_PICK_MS 5000
+#define TB_REP_FIRST 450
+#define TB_REP_MS 90
 /* The band page (patch/peqband.c, tools/pod_ui.py cards_segment / cards_hsliders, docs/modules/peq.md "Preset editing"). pod_seg is a view BD_SEG_ITEM_H high holding the Peak / Low shelf / High shelf control: its EVT_BEFORE_PAINT blits a BD_SEG_W x BD_SEG_H
  * bitmap (the container #1C1C1E, BD_SEG_R corners) at x BD_CARD_X, y BD_SEG_Y, then the selected segment's pill (BD_SEG_PILL_W x BD_SEG_PILL_H, BD_SEG_PAD in); pod_seg_l<k> are the three labels. pod_hsl is a view BD_HSL_H high: a BD_HSL_W x BD_HSL_H card bitmap with the
  * BD_ROWS rows' tracks (BD_TRACK_W px from card x BD_TRACK_X, BD_TRACK_H thick, centred BD_TRACK_Y into each BD_ROW_H row) baked in, a white fill from the left end to the thumb and a BD_THUMB round thumb; pod_hs_n<r> (name) and pod_hs_v<r> (value) are the row's labels in its top BD_TEXT_H px,

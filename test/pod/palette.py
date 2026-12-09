@@ -736,7 +736,7 @@ def accent_image_tests(ctx):
     m.call(PSYMS['m1plus_image_add'], a0=1, a1=0, a2=b, count=40000)
     m.call(PSYMS['m1plus_image_add'], a0=1, a1=m.cstr('pod_check'), a2=0, count=40000)
     expect('bitmap_lock_buffer_for_write' not in [c[0] for c in m.calls], 'a bitmap that is not 32 bit, a null name and a null bitmap are left alone')
-    # the cost of the hook on a name it does not tint (4250: page 2's seven lit discs ~4100; the Equalizer's tall card pieces pod_cdl_* joined the lists, ~3500; the AirPlay and DLNA lit tiles ~3650; the lit Sleep Timer tile ~3700; the navbar's glass buttons, by prefix, ~4280)
+    # the cost of the hook on a name it does not tint (4250: page 2's seven lit discs ~4100; the Equalizer's tall card pieces pod_cdl_* joined the lists, ~3500; the AirPlay and DLNA lit tiles ~3650; the lit Sleep Timer tile ~3700; the navbar's glass buttons, by prefix, ~4280; the pressed card pieces by a rule in place of their names, ~3800)
     m = LM(acc=b'1\n').count()
     n0 = m.icount; m.image('np_play', 2, 2, [(0, 0, 0, 0)] * 4); c = m.icount - n0
     expect(c < 4400, f'an image the accent does not tint costs {c} instructions through the hook (the name lists)')
@@ -859,9 +859,13 @@ def roles_tests(ctx):
     expect(L.map_colour((0x33, 0x33, 0x33, 255), 'black', 'red') == (0x33, 0x33, 0x33, 255) and L.map_colour((0x2c, 0x2c, 0x2e, 255), 'black', 'red') == (0x2c, 0x2c, 0x2e, 255), 'hairlines, tracks, pills and tiles (#333333) and the old pressed card colour stay')
     # the generated header
     stock_h = open(os.path.join(BUILD, 'stock.h')).read()
-    for macro, lst in (('ACCENT_FILL', L.ACCENT_FILL), ('ACCENT_SWITCH', L.ACCENT_SWITCH), ('ACCENT_PRESS', L.ACCENT_PRESS), ('ACCENT_DISC', L.ACCENT_DISC), ('ACCENT_GLYPH', L.ACCENT_GLYPH), ('ACCENT_GLYPH_NOT', L.ACCENT_GLYPH_NOT), ('ACCENT_TILE', L.ACCENT_TILE), ('ACCENT_GLYPH_STOCK', L.ACCENT_GLYPH_STOCK), ('ACCENT_NAV', L.ACCENT_NAV)):
+    for macro, lst in (('ACCENT_FILL', L.ACCENT_FILL), ('ACCENT_SWITCH', L.ACCENT_SWITCH), ('ACCENT_DISC', L.ACCENT_DISC), ('ACCENT_GLYPH', L.ACCENT_GLYPH), ('ACCENT_GLYPH_NOT', L.ACCENT_GLYPH_NOT), ('ACCENT_TILE', L.ACCENT_TILE), ('ACCENT_GLYPH_STOCK', L.ACCENT_GLYPH_STOCK), ('ACCENT_NAV', L.ACCENT_NAV)):
         line = next((l for l in stock_h.splitlines() if l.startswith(f'#define {macro} ')), '')
         expect(line == f'#define {macro} "' + ''.join(n + '\\0' for n in lst) + '"', f'{macro} in the generated header is tools/palette.py\'s list')
+    import mod_icons
+    rule = sorted(n for n in mod_icons.CARD_IMAGES if n.startswith('pod_cd') and n.endswith('_down'))   # patch/palette.c is_press: the rule in place of a name list
+    expect(rule == sorted(L.ACCENT_PRESS) and not [n for n in os.listdir(mod_icons.PNG) if n.startswith('pod_cd') and n[:-4] not in mod_icons.CARD_IMAGES] and '#define ACCENT_PRESS ' not in stock_h,
+           f'ACCENT_PRESS is every pod_cd*_down image (the hook\'s rule), every pod_cd* image is a card piece ({set(rule) ^ set(L.ACCENT_PRESS)})')
 
 
 def accent_picker_tests(ctx):
@@ -1007,7 +1011,7 @@ def tinted_tests(ctx):
     d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
     names = sorted(f[:-4] for f in os.listdir(d) if f.endswith('.png'))
     surf = [n for n in names if n.startswith(L.TINT_SURFACE)]
-    expect(L.TINT_SURFACE == ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade') and len(surf) >= 8 and not [n for n in surf if n.startswith(L.KEEP)], f'{len(surf)} surface images in the tree, none in KEEP')
+    expect(L.TINT_SURFACE == ('pod_cd', 'pc_sheet', 'mb_glass', 'nb_fade') and len(surf) >= 8 and not [n for n in surf if n.startswith(L.KEEP)], f'{len(surf)} surface images in the tree, none in KEEP')
     stock_h = open(os.path.join(BUILD, 'stock.h')).read()
     line = next((l for l in stock_h.splitlines() if l.startswith('#define TINT_SURFACE ')), '')
     expect(line == '#define TINT_SURFACE "' + ''.join(n + '\\0' for n in L.TINT_SURFACE) + '"', 'TINT_SURFACE in the generated header is the model\'s list')

@@ -90,7 +90,7 @@ int m1_sel_toggle(m1_sel_t *s, int i) {
     return 1;
 }
 
-int m1_sel_every(const m1_sel_t *s) { return s->nmark && s->nsel >= s->nmark; }
+static int m1_sel_every(const m1_sel_t *s) { return s->nmark && s->nsel >= s->nmark; }
 
 void m1_sel_move(m1_sel_t *s, int from, int to) {
     unsigned char *b = s->bits;
