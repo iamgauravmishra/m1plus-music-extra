@@ -127,7 +127,7 @@ only lays out and calls the control layer. It touches no Bluetooth word.
   `EVT_WINDOW_TO_FG` reads everything again. `bs_close()` runs on Back, Now Playing, to-background, close
   and destroy. A window, asset or timer that will not start returns -1 and the caller opens stock's page.
 - **Audio Codec picker.** Generic check rows (`pick_tab`), eight rows in stock's order (`btcoding` 0..7);
-  `ACT_BTCODECSET` 166. `bp_codec_set(c)` = `bs_init_guard()`, `bs_codec_set(c)`; the check moves only
+  `ACT_BTCODECSET` 184. `bp_codec_set(c)` = `bs_init_guard()`, `bs_codec_set(c)`; the check moves only
   when `bs_codec() == c` (a cancelled reconnect question, a running connect or the guard leave it). The
   LDAC rows use our short keys (stock's do not fit in some languages); the others are stock's `btcode_*`.
 - **Entries.** Settings > Bluetooth stays the `ACT_STOCK` row (value On / Off); `m1plus.c` calls

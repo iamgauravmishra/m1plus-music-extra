@@ -174,7 +174,7 @@ the Directory and Region rows and the note "Search words go to the chosen direct
   and Discover and the search level cannot be opened (a page in front with the switch off is sent
   back to the Shows level). The Shows "..." has no Search row. A tap saves first and only then
   changes the switch.
-- **Auto-Delete Played** (`ACT_PCDEL` 229, file `/mnt/data/m1plus/podcast-delete-played`, `1` is on,
+- **Auto-Delete Played** (`ACT_PCDEL` 234, file `/mnt/data/m1plus/podcast-delete-played`, `1` is on,
   a missing file or anything else is **off**; `pcdel_setting` / `pcdel_toggle`): see "Playback, resume
   and speed". The label is short because the row has a glyph and a switch; the Downloads sheet's manual
   **Delete Played Episodes** is a different action. A tap saves first and only then changes the switch.

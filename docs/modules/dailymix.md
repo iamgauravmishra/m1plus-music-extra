@@ -1,7 +1,7 @@
 # Daily Mix
 
 **Sources:** `patch/dailymix.c`, `patch/menu.c` (`menu_daily`), `tools/pod_ui.py` (`daily()`,
-`build_dailymix_page`), `tools/pod_pages.py` (`ACT_DAILY`, `ACT_REGEN`), `tools/mod_icons.py`
+`build_dailymix_page`), `tools/pod_pages.py` (`ACT_REGEN`), `tools/mod_icons.py`
 (`DAILY`), models `tools/pod_dailymix.py` and `tools/pod_mix.py`, constants `DM_*`, `MIX_*`, `DP_*`
 in `offsets.inc`, texts in `pod_i18n.py`.
 

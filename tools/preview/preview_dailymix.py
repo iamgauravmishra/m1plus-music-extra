@@ -73,7 +73,7 @@ def section_image(s, tones, seed=SEED, loc='en_US', names=ARTISTS, busy=False):
 
 
 def settings_page(s, loc='en_US'):
-    """Settings > Home Screen as the build has it (tools/preview/preview_settings.py draws the built asset): Recent Albums and Daily Mix switches in one card, Regenerate Daily Mix (an action row) in another."""
+    """Settings > Home Screen as the build has it (tools/preview/preview_settings.py draws the built asset): the Main Menu, Sections and Extras links, then Regenerate Daily Mix (an action row) in a card of its own."""
     return PS.draw_page(s, 'm1plus_homeset').convert('RGB')
 
 
