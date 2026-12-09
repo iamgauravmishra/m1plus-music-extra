@@ -9,6 +9,7 @@ scroll_view and pointer code) with the stock library, playlist table, clock and 
   art           the generator in C against pod_dailymix.art, pixel for pixel (RGB565 file and bitmap with its blended corners), over palettes and seeds
   mix           the whole job on a library: the picks against pod_mix.select, the constraints, the playlist written with the stock calls (header, songs, ids),
                 yesterday's playlist removed, the files, the card; Regenerate; every failure leaving yesterday's mix; the cost in instructions
+  variety       the slots, eight days of different mixes, the mix before left out (and taken again by a thin library), songs added lately
   text          the title and artists lines in 13 languages against the Python wrap
   touch         the card opens the playlist's songs, the disc plays them, a rename and a reused id
   menu          the section in the list: order, heights, hidden / shown, the shelf below it, the scroll position
@@ -61,15 +62,17 @@ class DM(recent.ST):
         self.dlab = [self.widget(self.zv, 0, 0, 10, 10, self.daily) for _ in range(2)]
         for lab in self.dlab: self.u.mem_write(lab + 0x24, struct.pack('<H', 0x1))
         self.kids(self.daily, [self.dhead, self.busy, self.card, self.disc] + self.dlab)
-        self.kids(sv, self.rows + [self.daily, self.shelf, self.pad])
-        self.widgets.update({'pod_daily': self.daily, 'pod_dm_head': self.dhead, 'pod_dm_busy': self.busy, 'pod_dm_card': self.card, 'pod_dm_play': self.disc,
+        self.week = self.widget(self.zv, 0, 0, U.SH_W, O['LHC_SEC_H'], sv)       # the Listening Stats card's section (patch/lspage.c): hidden and insensitive, the asset's
+        self.u.mem_write(self.week + 0x24, struct.pack('<H', 0x1))
+        self.kids(sv, self.rows + [self.daily, self.shelf, self.week, self.pad])
+        self.widgets.update({'pod_lsweek': self.week, 'pod_daily': self.daily, 'pod_dm_head': self.dhead, 'pod_dm_busy': self.busy, 'pod_dm_card': self.card, 'pod_dm_play': self.disc,
                              'pod_dm_title': self.dlab[0], 'pod_dm_sub': self.dlab[1]})
         self.arrange(); self.relayout()
         self.stock_songlist = True
 
     def stack(self):
         arr = self.word(self.sv + 0x58); elms = self.word(arr + 8)
-        names = {self.daily: 'daily', self.shelf: 'shelf', self.pad: 'pad'}
+        names = {self.daily: 'daily', self.shelf: 'shelf', self.week: 'week', self.pad: 'pad'}
         return [names.get(c, self.rows.index(c) if c in self.rows else hex(c)) for c in (self.word(elms + 4 * i) for i in range(self.word(arr)))]
 
     def up(self): return self.is_shown(self.daily)
@@ -135,7 +138,7 @@ def history(songs, rnd, played=0.6, recent_n=40, fav_n=12):
 
 
 def model(songs, plays, recent_, fav):
-    return [dict(path=s['path'], artist=s['artist'], album=s['album'], plays=plays.get(i, 0), recpos=recent_.index(i) if i in recent_ else None, fav=i in fav) for i, s in enumerate(songs)]
+    return [dict(path=s['path'], artist=s['artist'], album=s['album'], plays=plays.get(i, 0), recpos=recent_.index(i) if i in recent_ else None, fav=i in fav, added=s.get('added', 0)) for i, s in enumerate(songs)]
 
 
 def stock_world(m, songs, plays=None, recent_=(), fav=(), present=True):
@@ -143,6 +146,7 @@ def stock_world(m, songs, plays=None, recent_=(), fav=(), present=True):
     plays = plays or {}
     def rec(s, i):
         r = m.record(album=s['album'], artist=s['artist'], path=s['path'], title=s['title'], name=s['name'], rid=i + 1)
+        if s.get('added'): m.setword(r + O['REC_TIME_CREATE'], s['added'])   # (songtable.time_create)
         if s.get('cue'): m.setword(r + O['REC_CUE_START'], s['cue'])   # (a track of a CUE image: the songs that share a path differ by this)
         return r
     recs = [rec(s, i) for i, s in enumerate(songs)]
@@ -176,11 +180,14 @@ def put_tones(m, songs, picks, mdl):
     return found
 
 
-def expect_mix(m, songs, plays, recent_, fav, day, regen, tz=0, tones=None):
-    """The model's mix for the library: (picks, seed, aseed, names, tones)."""
+def hashes(paths): return {X.cc_fnv(p) for p in paths}
+
+
+def expect_mix(m, songs, plays, recent_, fav, day, regen, tz=0, tones=None, prev=(), now=0):
+    """The model's mix for the library: (picks, seed, aseed, names, tones). prev: the paths of the mix before; now: the job's time (it matters to songs with an added time)."""
     mdl = model(songs, plays, recent_, fav)
     seed = X.seed_for(day, regen)
-    picks = X.select(mdl, seed)
+    picks = X.select(mdl, seed, hashes(prev), now)
     return mdl, picks, seed, X.art_seed(seed, mdl[picks[0]]['path']) if picks else 0
 
 
@@ -272,7 +279,9 @@ def geometry_tests(ctx):
     expect(O['DM_X'] == O['GRID_MARGIN'] and O['DM_TOP'] == O['SH_TOP'] and O['DM_W'] == 2 * O['GRID_COVER'] + O['GRID_GAP'] and O['DM_SEC_H'] == O['DM_TOP'] + O['DM_H'] + O['DM_BOTTOM'],
            'the payload\'s card is the shelf\'s extent')
     expect(X.SONGS == 25 and X.MIN_SONGS <= X.SONGS and X.PER_ARTIST == 2 and X.PER_ALBUM == 2 and X.MAX_NAMES == D.DM_MAX_NAMES and (X.W, X.H) == (W, H)
-           and O['DM_NAME'] == 96 and X.ART_HEAD == 16 and X.JITTER & (X.JITTER - 1) == 0, 'pod_mix.py reads the mix constants from offsets.inc (about 25 songs, 2 per artist and per album)')
+           and O['DM_NAME'] == 96 and X.ART_HEAD == 16 and X.TARGETS[2] < X.SONGS and all(X.SLOTS)
+           and (X.PLAYS_CAP + X.W_BASE) * X.FAV_X < 65536 and (X.W_BASE + X.lg16(X.ARTIST_CAP)) * X.NEW_X < 65536,
+           'pod_mix.py reads the mix constants from offsets.inc (about 25 songs, 2 per artist and per album; every slot has songs and the last one too; the weights fit 16 bits)')
     expect(O['DM_START_MS'] > 5000 == O['RC_RESOLVE_MS'] or O['DM_START_MS'] > O['RC_RESOLVE_MS'], 'a mix is made only after the boot guard\'s 5 s window (RC_RESOLVE_MS) has passed since the menu opened')
     src = open(os.path.join(ROOT, 'patch', 'dailymix.c')).read()
     stock_pl = ('addPlayList', 'deletePlaylist', 'getPlayListMaxId', 'checkPlayListExist', 'deleteAllMusicByPlaylist', 'PL_MARK', 'allmusic_page', 'CLASS_PLAYLIST', 'NAV_TITLE', 'PDEQ_PLAYLIST')
@@ -335,20 +344,23 @@ def text_tests(ctx):
     expect(not missing, f'every character of the texts has ink in the font ({missing})')
     homeset, rows = homeset_rows(raw)
     lab_w = lambda r: next(w for w in r.children if w.type == 'hscroll_label').w
-    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(5)] and lab_w(rows[1]) == lab_w(rows[0]), 'Settings > Home Screen has five rows (Regenerate Daily Mix the last); the Daily Mix switch row has the Recent Albums row\'s label box')
-    sw_room, act_room = lab_w(rows[1]), lab_w(rows[4])
+    secs = awtk_ui.parse(open(os.path.join(raw, 'ui', 'm1plus_sections.bin'), 'rb').read())
+    sec_rows = [w for w in secs.find('pod_scrollview').children if w.type == 'list_item']
+    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(4)] and [r.name for r in sec_rows] == ['pod_row0', 'pod_row1', 'pod_row2'] and lab_w(sec_rows[1]) == lab_w(sec_rows[0]) == lab_w(sec_rows[2]),
+           'Settings > Home Screen has four rows (Regenerate Daily Mix the last); the Sections page has the rows Daily Mix, Recent Albums and Listening Stats with one label box')
+    sw_room, act_room = lab_w(sec_rows[0]), lab_w(rows[3])
     over = []
     for l in D.LOCALES:
         if width(D.tr(l, 'Made for You'), D.DM_HEAD_PX) > D.DM_HEAD_W - 4: over.append((l, 'header'))
         if any(width(t, D.DM_TITLE_PX) > D.DM_TITLE_W for t in D.title_lines(D.tr(l, 'Daily Mix'))): over.append((l, 'title'))
-        if width(D.tr(l, 'Daily Mix'), 21) > sw_room: over.append((l, 'switch row'))
+        if width(D.tr(l, 'Daily Mix'), 21) > sw_room: over.append((l, 'sections row'))
         if width(D.tr(l, 'Regenerate Daily Mix'), 21) > act_room: over.append((l, 'action row'))
         lines = D.artist_lines(lambda t: width(t, D.DM_SUB_PX), ['Radiohead', 'Björk', 'Air', 'Portishead'], l)
         if not (1 <= len(lines) <= D.DM_SUB_LINES and all(width(t, D.DM_SUB_PX) <= D.DM_SUB_W for t in lines)): over.append((l, 'artists'))
         long_names = ['Rimsky-Korsakov Philharmonic Orchestra of Saint Petersburg', 'Beethoven', 'Bach']
         lines = D.artist_lines(lambda t: width(t, D.DM_SUB_PX), long_names, l)
         if not (1 <= len(lines) <= D.DM_SUB_LINES and all(width(t, D.DM_SUB_PX) <= D.DM_SUB_W for t in lines)): over.append((l, 'long artists'))
-    expect(not over, f'header, title lines, both Home Screen rows ({sw_room} / {act_room} px) and the artist lines fit in all 13 languages ({over})')
+    expect(not over, f'header, title lines, the Sections row and the Home Screen\'s action row ({sw_room} / {act_room} px) and the artist lines fit in all 13 languages ({over})')
     expect(D.title_lines('Daily Mix') == ['Daily', 'Mix'] and D.title_lines('Tagesmix') == ['Tagesmix'], 'the title splits at its first space')
     expect(D.artist_lines(lambda t: len(t) * 6, ['Radiohead', 'Björk', 'Air', 'Portishead'], 'en_US') == ['Radiohead, Björk, Air and more'], 'at most three names, as "A, B, C and more"')
     expect(D.join_names('zh_CN', ['甲', '乙', '丙']) == '甲、乙、丙' and D.join_names('en_US', ['a', 'b']) == 'a, b' and D.join_names('en_US', ['a']) == 'a', 'the names are joined by the locale\'s template')
@@ -363,7 +375,7 @@ def asset_tests(ctx):
     sv_n = menu.find('pod_scrollview')
     sec = sv_n.find('pod_daily')
     kids = [c.name for c in sv_n.children]
-    expect(kids[-3:] == ['pod_daily', 'pod_shelf', 'pod_pad'], f'the section sits after the rows and before the shelf ({kids[-4:]})')
+    expect(kids[-4:] == ['pod_daily', 'pod_shelf', 'pod_lsweek', 'pod_pad'], f'the section sits after the rows and before the shelf ({kids[-4:]})')
     expect(sec.type == 'view' and (sec.x, sec.y, sec.w, sec.h) == (0, 0, U.SH_W, D.DM_SEC_H) and sec.get('visible') == 'false' and sec.get('sensitive') == 'false',
            'pod_daily is a 310 x 272 view, hidden and insensitive in the asset')
     expect([c.name for c in sec.children] == ['pod_dm_head', 'pod_dm_busy', 'pod_dm_card', 'pod_dm_play', 'pod_dm_title', 'pod_dm_sub'], 'its children: the header, the busy mark, the card, the disc, the two style labels')
@@ -391,11 +403,11 @@ def asset_tests(ctx):
                f'{n}.png: the 48 px glass disc (pressed={pressed}) with the white play glyph in the middle, the committed file')
     expect(set(n for n in ('dm_disc', 'dm_disc_down') if os.path.exists(os.path.join(mod_icons.PNG, n + '.png'))) == {'dm_disc', 'dm_disc_down'}
            and {'dm_disc', 'dm_disc_down'} <= set(mod_icons.pod_names()), 'the disc images are committed and added by the build')
-    regen_row, daily_row = rows[4], rows[1]
-    expect(not [w for w in regen_row.children if w.type == 'image' and w.name != 'pod_icon'] and any(w.name == 'pod_switch1' for w in daily_row.children) and not any(w.name.startswith('pod_switch') for w in regen_row.children)
-           and homeset.find('pod_note2') is not None and homeset.find('pod_note2').get('sensitive') == 'false' and homeset.find('pod_row4').get('style:normal:bg_image') == 'pod_cd_single',
-           'Regenerate Daily Mix is an action row without a chevron or a switch, in a card of its own (a single piece) and note (pod_note2) at the end of the page, the payload hides with it; Daily Mix has the switch pod_switch1')
-    expect(pod_pages.ACT_DAILY in pod_pages.SWITCH_ACTIONS and pod_pages.ACT_REGEN in pod_pages.NO_CHEVRON_ACTIONS and pod_pages.ACT_REGEN not in pod_pages.SWITCH_ACTIONS,
+    regen_row = rows[3]
+    expect(not [w for w in regen_row.children if w.type == 'image' and w.name != 'pod_icon'] and not any(w.name.startswith('pod_switch') for r in rows for w in r.walk())
+           and homeset.find('pod_note3') is not None and homeset.find('pod_note3').get('sensitive') == 'false' and homeset.find('pod_row3').get('style:normal:bg_image') == 'pod_cd_single',
+           'Regenerate Daily Mix is an action row without a chevron or a switch, in a card of its own (a single piece) and note (pod_note3) at the end of the page, the payload hides with it; the page has no switch')
+    expect(pod_pages.ACT_REGEN in pod_pages.NO_CHEVRON_ACTIONS and pod_pages.ACT_REGEN not in pod_pages.SWITCH_ACTIONS,
            'the rows\' kinds in tools/pod_pages.py')
 
 
@@ -573,10 +585,10 @@ def job_tests(ctx):
     expect('timer_add' in m.names(), 'Regenerate Daily Mix: the next time the Home menu is in front a timer starts the job')
     m.clock += 1000
     m.ticks(limit=600)
-    mdl1, picks1, seed1, aseed1 = expect_mix(None, songs, plays, rec_, fav, day, 1)
+    mdl1, picks1, seed1, aseed1 = expect_mix(None, songs, plays, rec_, fav, day, 1, prev=[mdl[i]['path'] for i in picks])
     pm = X.parse_mix(m.fs[MIX])
-    expect(pm and pm[1] == seed1 and pm[3] == 1 and pm[1] != X.seed_for(day, 0) and mix_paths(m) == [mdl1[i]['path'] for i in picks1] and picks1 != picks,
-           'regeneration (asked twice): seed of (day, 1), regen count 1, the model\'s other picks, the file replaced')
+    expect(pm and pm[1] == seed1 and pm[3] == 1 and pm[1] != X.seed_for(day, 0) and mix_paths(m) == [mdl1[i]['path'] for i in picks1] and not set(picks1) & set(picks),
+           'regeneration (asked twice): seed of (day, 1), regen count 1, the model\'s picks without any song of the mix it replaces, the file replaced')
     m.call(PSYMS['dm_tick'], a0=0, count=2000000)
     expect('timer_add' not in m.names(), 'and nothing more is asked of the next tick')
     m = fresh(wd, setting=b'0\n'); m.call(PSYMS['dm_tick'], a0=0, count=2000000)   # (the one-shot of the start, which arms nothing with the card off)
@@ -624,6 +636,63 @@ def library_tests(ctx):
     thin([dict(path=f'/mnt/mmc/T/{i % 3}/{i % 6}/{i}.flac', artist=f'Trio {i % 3}', album=f'LP {i % 6}', title=f'T{i}', name=f'{i}.flac') for i in range(300)],
          '300 songs of 3 artists (2 per artist would give 6)', 25)
     thin([dict(path=f'/mnt/mmc/U/{i % 30}/{i}.flac', artist='', album='', title=f'T{i}', name=f'{i}.flac') for i in range(300)], '300 untagged songs in 30 folders', 2)
+
+
+def variety_tests(ctx):
+    """The slots, the mix before and the songs added lately."""
+    expect = ctx.expect
+    wd = world(); songs, plays, rec_, fav, day, mdl, picks, seed, aseed = wd
+    # ---- the day's variates are independent from path to path and from day to day (measured against the mathematics, not against a second copy of
+    # the code: a word that is linear in (path ^ seed) passes every model comparison and still ties two paths together on every day)
+    ph = [X.cc_fnv(f'/mnt/mmc/Music/{i:03d}.flac') for i in range(100)]
+    seeds = [X.seed_for(day + d, 0) for d in range(2000)]
+    duel = [sum(X.expo(s, ph[i]) < 4 * X.expo(s, ph[i + 1]) for s in seeds) / 20 for i in range(0, 100, 2)]
+    duel += [sum(X.expo(s, h) < 4 * X.expo(s, l) for s in range(1, 20001)) / 200 for h, l in ((ph[58], ph[46]), (ph[46], ph[58]))]
+    expect(all(74 <= v <= 88 for v in duel), f'a song of four times the weight wins about four draws of five against any other, over the days and over '
+           f'consecutive seeds ({min(duel):.1f}..{max(duel):.1f} %, 80 expected)')
+    co = {}
+    for s in seeds:
+        top = sorted(range(100), key=lambda i: (X.expo(s, ph[i]), i))[:25]
+        for a in top:
+            for b in top:
+                if a < b: co[a, b] = co.get((a, b), 0) + 1
+    cov = [co.get((a, b), 0) for a in range(100) for b in range(a + 1, 100)]
+    expect(70 <= min(cov) and max(cov) <= 180, f'of 100 equal songs no two come together more or less often than chance: every pair is in the first 25 '
+           f'on {min(cov)}..{max(cov)} of 2000 days (121 expected)')
+    lone = [sum(1 for s in seeds if X.expo(s, h) <= 106) for h in ph]           # the word's top octave, mantissa from 150 / 256 up: 106 words of 512
+    expect(all(330 <= v <= 500 for v in lone), f'a song\'s variate is 106 or less on 106 days of 512 ({min(lone)}..{max(lone)} of 2000, 414 expected)')
+    # ---- the slots: favourites and songs to hear again are played ones, the new ones never played
+    kind = lambda i: 'new' if not mdl[i]['plays'] else 'recent' if mdl[i]['recpos'] is not None else 'played'
+    kinds = [kind(i) for i in picks]
+    expect(len(picks) == 25 and kinds.count('new') >= X.SLOTS[2] and kinds.count('played') >= X.SLOTS[1] and len(kinds) - kinds.count('new') >= X.SLOTS[0] + X.SLOTS[1],
+           f'the world\'s mix has every slot: {X.SLOTS[0]} favourites, {X.SLOTS[1]} played songs outside the last 100, {X.SLOTS[2]} never played, the rest any ({sorted(kinds)})')
+    days = [set(X.select(mdl, X.seed_for(day + d, 0))) for d in range(8)]
+    expect(all(len(a & b) <= 12 for a, b in zip(days, days[1:])) and len(set().union(*days)) >= 100,
+           f'eight days draw eight different mixes even without the mix before ({[len(a & b) for a, b in zip(days, days[1:])]} songs shared by neighbours, {len(set().union(*days))} songs in all)')
+    # ---- the mix before (yesterday's here: today's model picks) is left out of the new one
+    ypaths = [mdl[i]['path'] for i in picks]
+    m = fresh(wd, mixfile=X.dump_mix(day - 1, 5, 6, 0, [(1, 2, 3), (4, 5, 6)], ['Old'], ypaths)); run_job(m)
+    p2 = X.select(mdl, seed, hashes(ypaths))
+    expect(mix_paths(m) == [mdl[i]['path'] for i in p2] and len(p2) == 25 and not set(p2) & set(picks), 'a mix on the card: the new one is the model\'s without any of its songs')
+    # ---- ... unless the library is too thin: the last step of the limits takes them again
+    small = small_library()
+    msmall = model(small, {}, [], set())
+    y = [small[i]['path'] for i in X.select(msmall, X.seed_for(day - 1, 0))]
+    m = fresh(wd, songs_=small, plays_={}, rec__=(), fav_=(), mixfile=X.dump_mix(day - 1, 5, 6, 0, [(1, 2, 3), (4, 5, 6)], ['Old'], y)); run_job(m)
+    p3 = X.select(msmall, seed, hashes(y))
+    expect(len(y) == 25 and mix_paths(m) == [small[i]['path'] for i in p3] and len(p3) == 25 and set(mix_paths(m)) & set(y),
+           f'{X.MIN_LIB} songs and a mix of 25 on the card: still 25 songs, the model\'s, some of them again ({len(set(mix_paths(m)) & set(y))})')
+    # ---- songs added in the last MIX_NEW_DAYS days weigh more among the never played (songtable.time_create against the job's clock; none or a later time: no more)
+    late = {i for i, s in enumerate(songs) if i not in plays and i % 3 == 0}
+    songs_a = [dict(s, added=WALL - 5 * 86400 if i in late else WALL + 86400 if i % 7 == 0 else WALL - X.NEW_DAYS * 86400 if i % 7 == 1 else WALL - 400 * 86400 if i % 7 < 5 else 0) for i, s in enumerate(songs)]
+    m = fresh(wd, songs_=songs_a); run_job(m)
+    mdl_a = model(songs_a, plays, rec_, fav)
+    p4 = X.select(mdl_a, seed, (), WALL)
+    w_new = X.weights(dict(mdl_a[min(late)], added=WALL - 1), 0, WALL)[2]
+    expect(late and mix_paths(m) == [mdl_a[i]['path'] for i in p4] and p4 != picks, f'{len(late)} never played songs added five days ago: the model\'s mix for the job\'s clock, another one than without the times')
+    expect(w_new == X.NEW_X * X.weights(dict(mdl_a[min(late)], added=WALL - X.NEW_DAYS * 86400), 0, WALL)[2] == X.NEW_X * X.weights(dict(mdl_a[min(late)], added=WALL + 1), 0, WALL)[2]
+           == X.NEW_X * X.weights(dict(mdl_a[min(late)], added=0), 0, WALL)[2] == X.NEW_X * X.W_BASE,
+           f'the weight of a new song: {X.NEW_X} times inside the {X.NEW_DAYS} days, once at the edge, for a later time and for none')
 
 
 def clock_tests(ctx):
@@ -919,6 +988,29 @@ def menu_tests(ctx):
     expect(not mw.up() and mw.y_of(mw.shelf) == rows_h and mw.yoff() == min(300, mw.vh() - 430), 'the switch off (the menu in front again): the section is hidden, the shelf moves up, the list keeps its place (clamped)')
     mw.fs[SET] = b'1\n'; mw.fire(EVT_FG)
     expect(mw.up() and mw.y_of(mw.shelf) == rows_h + D.DM_SEC_H, 'the switch on again: the section is back')
+    # Settings > Home Screen > Sections: the order file puts the shelf first (the first row of the page is the first section)
+    mw.fs['/mnt/data/m1plus/home-sections'] = b'r\n'; mw.arrange(); mw.relayout()
+    st = mw.stack()
+    expect(st.index('shelf') + 1 == st.index('daily') and st[-1] == 'pad' and mw.y_of(mw.shelf) == rows_h and sy(mw) == rows_h + recent.SH_H1 and mw.y_of(mw.pad) == rows_h + recent.SH_H1 + D.DM_SEC_H
+           and mw.vh() == rows_h + recent.SH_H1 + D.DM_SEC_H + O['MB_PAD'], 'Recent Albums first: the shelf under the rows, the Daily Mix section under it, the spacer last')
+    mw.fs['/mnt/data/m1plus/home-sections'] = b'x\n'; mw.arrange(); mw.relayout()
+    expect(mw.stack().index('daily') + 1 == mw.stack().index('shelf') and mw.y_of(mw.shelf) == rows_h + D.DM_SEC_H, 'any other content of the order file is the default: Daily Mix first')
+    # the Listening Stats card is the third section: shown, it follows the shelf by default and the order file places it
+    WK, SEC = O['LHC_SEC_H'], '/mnt/data/m1plus/home-sections'
+    mw.u.mem_write(mw.week + 0x24, struct.pack('<H', 0xd))
+    cases = ((None, ['daily', 'shelf', 'week']), (b'l\n', ['week', 'daily', 'shelf']), (b'rld\n', ['shelf', 'week', 'daily']), (b'r\n', ['shelf', 'daily', 'week']), (b'ldr\n', ['week', 'daily', 'shelf']), (b'x\n', ['daily', 'shelf', 'week']))
+    for content, want in cases:
+        if content is None: mw.fs.pop(SEC, None)
+        else: mw.fs[SEC] = content
+        mw.arrange(); mw.relayout()
+        st, hs = mw.stack(), {'daily': D.DM_SEC_H, 'shelf': recent.SH_H1, 'week': WK}
+        ys, y = {}, rows_h
+        for n in want: ys[n] = y; y += hs[n]
+        secs = [n for n in st if isinstance(n, str)]
+        expect(secs == want + ['pad'] and all(mw.y_of(getattr(mw, n)) == ys[n] for n in want) and mw.y_of(mw.pad) == y and mw.vh() == y + O['MB_PAD'],
+               f'order file {content!r}: the sections {want} under the rows, each at the sum of the heights before it, the spacer last and the virtual height the sum ({secs})')
+    mw.fs.pop(SEC, None); mw.u.mem_write(mw.week + 0x24, struct.pack('<H', 0x1)); mw.arrange(); mw.relayout()
+    expect(mw.stack()[-1] == 'pad' and mw.y_of(mw.pad) == rows_h + D.DM_SEC_H + recent.SH_H1 and mw.vh() == rows_h + D.DM_SEC_H + recent.SH_H1 + O['MB_PAD'], 'the card off: it adds no height')
     # hit tests: a touch on the section's header or the gap falls to the section; a row above stays reachable
     mw.scroll_to(300); mw.relayout()
     hx, hy = mw.abs_pos(mw.daily)
@@ -992,4 +1084,4 @@ def exclusion_tests(ctx):
     expect(state() == 0xffffffff and set_mode(2) == 0 and m.fs[excluded] == b'bad', 'a damaged exclusion file is preserved')
 
 
-SECTIONS = [geometry_tests, generator_tests, text_tests, asset_tests, setting_tests, file_tests, art_tests, job_tests, library_tests, clock_tests, cap_tests, failure_tests, card_tests, interrupt_tests, draw_tests, touch_tests, menu_tests, fallback_tests, preview_tests, exclusion_tests]
+SECTIONS = [geometry_tests, generator_tests, text_tests, asset_tests, setting_tests, file_tests, art_tests, job_tests, library_tests, variety_tests, clock_tests, cap_tests, failure_tests, card_tests, interrupt_tests, draw_tests, touch_tests, menu_tests, fallback_tests, preview_tests, exclusion_tests]

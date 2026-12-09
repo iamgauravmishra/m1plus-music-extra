@@ -35,7 +35,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Languages](modules/i18n.md) | Translation tables, keys, width checks |
 | [List gestures](modules/gestures.md) | Drag cancellation, stopping coasting lists |
 | [Keyboard](modules/keyboard.md) | Own QWERTY page, Pinyin layer |
-| [Tidal keyboard](modules/tidalkb.md) | Keyboard in stock Tidal search |
+| [Tidal keyboard](modules/tidalkb.md) | Keyboard in stock Tidal search; Genres error guard |
 
 ### Library and browsing
 
@@ -91,7 +91,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Playback settings](modules/playset.md) | Grouped Playback Settings page |
 | [Volume page](modules/volume.md) | Status bar tap's own Volume page |
 | [Scrobbling](modules/scrobble.md) | Card log, ListenBrainz and Last.fm upload |
-| [Listening Stats](modules/listens.md) | Local songs' listens and seconds heard, monthly files on the card |
+| [Listening Stats](modules/listens.md) | Local songs' listens and seconds heard, monthly files on the card; the week / month page |
 | [Queue History](modules/qhist.md) | Play log of local songs on the card, loader and Clear for the Queue page |
 | [Card script runner](modules/cardrun.md) | Card script runner, Card Script page |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |

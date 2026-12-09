@@ -227,14 +227,14 @@ def shelf_image(s, albums):
 SHELF_ALBUMS = [('Kind of Blue', 'Miles Davis', (70, 110, 190)), ('Music Has the Right to Children', 'Boards of Canada', None), ('Homogenic', 'Björk', (190, 90, 120)),
                 ('Dummy', 'Portishead', (150, 120, 70)), ('Kid A', 'Radiohead', (60, 140, 150)), ('Mezzanine', 'Massive Attack', (110, 90, 130))]
 
-def shelf_scroll(s, shelf=None, daily=None):
+def shelf_scroll(s, shelf=None, daily=None, week=None):
     """minibar_page's scroll at the end of the Home list with these sections (the content less the 430 px view)."""
     import pod_ui as U
-    parts = ([daily.height] if daily is not None else []) + ([shelf_image(s, *shelf).height] if shelf is not None else [])
+    parts = ([daily.height] if daily is not None else []) + ([shelf_image(s, *shelf).height] if shelf is not None else []) + ([week.height] if week is not None else [])
     return (len(P.DEFAULT_MENU) + 1) * U.ROW_H + sum(parts) + U.MB_PAD - 430
 
 
-def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None):
+def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None, week=None):
     """The menu as the Home instance with the mini player bar (patch/minibar.c) for a playing track: the list runs to the window bottom,
     scrolled by `scroll` px (the default menu is 6 rows and MB_PAD of padding: shorter than the 430 px, nothing to scroll), under the translucent glass pill
     (the tree's own mb_glass.png composited as the device blends it), the cover (rgb: its colour, None: the placeholder) with rounded
@@ -243,17 +243,17 @@ def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf
     nrows = len(P.DEFAULT_MENU) + 1   # the default menu's rows and Extras
     base = menu_page(s, None, home=True).convert('RGBA')
     im = Image.new('RGBA', base.size, (0, 0, 0, 255))
-    if shelf is None and daily is None:
+    if shelf is None and daily is None and week is None:
         im.paste(base.crop((0, 10 + scroll, 320, 440)), (0, 10))
     else:   # the Recently Played shelf (shelf: (albums,)) follows the last row (Settings) in the list's content and scrolls with it; scroll=None: to the end.
-        # daily: the Daily Mix section (tools/preview/preview_dailymix.py section_image, docs/modules/dailymix.md) between the rows and the shelf
-        parts = ([daily] if daily is not None else []) + ([shelf_image(s, *shelf)] if shelf is not None else [])
+        # daily: the Daily Mix section (tools/preview/preview_dailymix.py section_image, docs/modules/dailymix.md) between the rows and the shelf; week: the Listening Stats card's section after the shelf
+        parts = ([daily] if daily is not None else []) + ([shelf_image(s, *shelf)] if shelf is not None else []) + ([week] if week is not None else [])
         bottom = Image.new('RGBA', (320, sum(p.height for p in parts)), (0, 0, 0, 255))
         py = 0
         for p in parts: bottom.paste(p, (0, py)); py += p.height
         content = Image.new('RGBA', (320, nrows * U.ROW_H + bottom.height + U.MB_PAD + 430), (0, 0, 0, 255))
         content.paste(base.crop((0, 10, 320, 10 + nrows * U.ROW_H)), (0, 0)); content.paste(bottom, (0, nrows * U.ROW_H))
-        if scroll is None: scroll = shelf_scroll(s, shelf, daily)
+        if scroll is None: scroll = shelf_scroll(s, shelf, daily, week)
         im.paste(content.crop((0, scroll, 320, scroll + 430)), (0, 10))
     import preview_minibar
     art = PI.sample_cover(rgb, U.MB_ART)
@@ -270,28 +270,37 @@ def extras_names(shown):
     return [f'pod_hdr{key}' if kind == 'hdr' else f'pod_row{key}' for kind, key in shown]
 
 def extrascfg_page(s, data):
-    """Settings > Extras: the items the menu does not show, in the Extras order, a switch on when Extras lists the item."""
+    """Settings > Extras: the items the menu does not show, in the Extras order, a mark on (and no veil) when Extras lists the item."""
     ids, off = P.parse_menu_full(data)
     shown = P.extras_display(ids, off, cfg=True)[0]
-    return PI.pod_page(s, 'm1plus_extrascfg', 9, order=extras_names(shown),
-                       switches={f'pod_switch{key}': key not in off for kind, key in shown if kind == 'row'}).convert('RGB')
+    rows = [key for kind, key in shown if kind == 'row']
+    return PI.pod_page(s, 'm1plus_extrascfg', 9, order=extras_names(shown), marks={f'pod_mark{key}': key not in off for key in rows},
+                       show={f'pod_dim{key}' for key in rows if key in off}).convert('RGB')
 
-def mainmenu_page(s, data, first=0):
-    """The Main Menu page: the shown items in order (an arrow on each but the first), then the hidden ones, switches as saved;
-    first: the row the list is scrolled to (10: the last nine rows)."""
+def mainmenu_rows(ids):
+    """(the widget names top to bottom as patch/menu.c cm_layout stacks them, the names of the hidden rows): On Home, the shown items, In Extras, the others."""
+    rest = [i for i in range(len(P.ITEMS)) if i not in ids]
+    return ['pod_hdr0'] + [f'pod_row{i}' for i in ids] + ['pod_hdr1'] + [f'pod_row{i}' for i in rest], rest
+
+def mainmenu_page(s, data, first=0, **kw):
+    """The Main Menu page: the shown items in order (mark on, a handle) under On Home, then the hidden ones (mark off, a veil, no handle) under In Extras, as saved;
+    first: the item the list is scrolled to (the page draws its children from that one)."""
     ids, _ = P.parse_menu_full(data)
-    order = ids + [i for i in range(len(P.ITEMS)) if i not in ids]
-    return PI.pod_page(s, 'm1plus_mainmenu', 9, first=first, order=[f'pod_row{i}' for i in order],
-                       switches={f'pod_switch{i}': i in ids for i in range(len(P.ITEMS))},
-                       arrows={f'pod_up{i}' for i in ids[1:]}).convert('RGB')
+    order, rest = mainmenu_rows(ids)
+    return PI.pod_page(s, 'm1plus_mainmenu', 9, first=first, order=order, marks={f'pod_mark{i}': i in ids for i in range(len(P.ITEMS))},
+                       show={f'pod_dim{i}' for i in rest}, hide={f'pod_handle{i}' for i in rest}, **kw).convert('RGB')
+
+def sections_page(s, first=(0, 1, 2), on=(0, 1, 2)):
+    """Settings > Home Screen > Sections: the three rows in order (`first`: the ids, 0 Daily Mix, 1 Recent Albums, 2 Listening Stats), every one with its handle, the mark on for the ids in `on`, the others under a veil."""
+    return PI.pod_page(s, 'm1plus_sections', 9, order=['pod_hdr0'] + [f'pod_row{i}' for i in first], marks={f'pod_mark{i}': i in on for i in (0, 1, 2)},
+                       show={f'pod_dim{i}' for i in (0, 1, 2) if i not in on}).convert('RGB')
 
 def pulldown_page(s, data):
-    """Settings > Appearance > Control Center: the shown tiles in order (an arrow on each but the first), then the hidden ones, switches as saved."""
+    """Settings > Appearance > Control Center: the shown tiles in order (mark on, a handle) under Included Controls, then the hidden ones (mark off, a veil, no handle) under More Controls, as saved."""
     ids = P.parse_pulldown(data)
-    order = ids + [i for i in range(len(P.PULLDOWN_TILES)) if i not in ids]
-    return PI.pod_page(s, 'm1plus_pulldown', 8, order=[f'pod_row{i}' for i in order],
-                       switches={f'pod_switch{i}': i in ids for i in range(len(P.PULLDOWN_TILES))},
-                       arrows={f'pod_up{i}' for i in ids[1:]}).convert('RGB')
+    rest = [i for i in range(len(P.PULLDOWN_TILES)) if i not in ids]
+    return PI.pod_page(s, 'm1plus_pulldown', 8, order=['pod_hdr0'] + [f'pod_row{i}' for i in ids] + ['pod_hdr1'] + [f'pod_row{i}' for i in rest],
+                       marks={f'pod_mark{i}': i in ids for i in range(len(P.PULLDOWN_TILES))}, show={f'pod_dim{i}' for i in rest}, hide={f'pod_handle{i}' for i in rest}).convert('RGB')
 
 def shot_bars(work):
     """The status bar while a Screenshot is pending (the camera shown, Wi-Fi and a connected Bluetooth lit), with the 12 h and the 24 h

@@ -393,6 +393,15 @@ int pcsearch_toggle(void) {
     return next;
 }
 
+/* Settings > Library > Podcasts > Auto-Delete Played: "1" = on, anything else or no file = off (the default). Read by pc_autodel (patch/pcmodel.c) at a track change. */
+int pcdel_setting(void) { return set_read(PCDEL_FILE, '0') == '1'; }
+
+int pcdel_toggle(void) {
+    int next = !pcdel_setting();
+    if (home_write_atomic(PCDEL_FILE, next ? "1\n" : "0\n") != 0) return -1;
+    return next;
+}
+
 static int pg_off(void) { return grid_sv_off(pg.sv); }
 static void pg_redraw(void) { grid_sv_redraw(pg.sv); }
 static int pg_arch_tap(void);
@@ -1836,9 +1845,7 @@ static void pg_paint_dls(void *canvas) {
         if (!pg.select)
             GRID_PRESS_FILL(canvas, pg.win, pg.press, pg.ord[r] + 1,
                             az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS));
-        if (pg.select)
-            m1_sel_paint(&pg.msel, canvas, r, y, PC_ROW_H, PG_W, LIST_ART_X + (SG_SEL_COL - 6 - SG_MARK) / 2,
-                         GRID_VIEW_H);
+        if (pg.select) m1_sel_paint(&pg.msel, canvas, r, y, PC_ROW_H, PG_W, SG_MARK_X, GRID_VIEW_H);
         grid_blit(canvas, &pg.g, t, LIST_ART_X + shift, y + LIST_ART_Y, GRID_VIEW_H);
         az_fill(canvas, 0, y + PC_ROW_H - 1, y + PC_ROW_H, PG_W, LIST_HAIR);
     }
@@ -1894,7 +1901,7 @@ static void pg_paint_disc(void *canvas) {
     if (n) pg_paint_text_at(canvas, pg.st[ST_META], w, n, PP_LINE_X, PDL_LINE_Y - off, PG_W - 2 * PP_LINE_X, PP_LINE_H);
     len[0] = pg_wide(lw[0], 48, TR("Shows")), len[1] = pg_wide(lw[1], 48, TR("Episodes"));
     label[0] = lw[0], label[1] = lw[1];
-    m1_segmented(canvas, GRID_VIEW_H, DC_SEG_X, DC_SEG_Y - off, DC_SEG_W, DC_SEG_H, 2, pg.dtab, pg.st[ST_LATEST],
+    m1_segmented(canvas, GRID_VIEW_H, DC_SEG_X, DC_SEG_Y - off, DC_SEG_W, DC_SEG_H, 2, pg.dtab, pg.st[ST_LATESTW],
                  pg.st[ST_LATESTW], label, len);
     pg_span(&r0, &r1);
     if (r1 < r0) return;

@@ -16,8 +16,8 @@ settings-file table and the stock pages we open; a page with its own doc is a po
 | top | Wi-Fi | our Wi-Fi page | [wifi](wifi.md) |
 | | Bluetooth | our Bluetooth page | [bluetooth](bluetooth.md) |
 | | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md) |
-| | Home Screen | Recent Albums, Daily Mix, Main Menu / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
-| | Library | [Update Library](libupdate.md), Rebuild rows, Split Artists, Split Genres, List Navigation, Folders, Cover Flow, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
+| | Home Screen | Main Menu / Sections / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
+| | Library | [Update Library](libupdate.md), Split Artists, Split Genres, List Navigation, Folders, Cover Flow, Listening Stats, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
 | | Now Playing | Display Mode (Keep Screen On, Cassette Theme, Vinyl Record / Base), Idle Display, Lyrics Text Size, Cover Shrink, Center Info | [tape](tape.md), [bigcover](bigcover.md) |
 | **Playback** | EQ | our Equalizer page | [peq](peq.md) |
 | | Playback Settings | our hub `m1plus_playset` (modes) with sub-pages `m1plus_psvolume` (Volume & Sound) and `m1plus_psoutput` (Output) | [playset](playset.md), [crossfade](crossfade.md), [nextalbum](nextalbum.md) |
@@ -83,19 +83,15 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 
 ## Page notes
 
-- **Home Screen.** The Recent Albums and Daily Mix switches (note "Shown on Home below the menu"), then
-  the Main Menu and Extras links under a **Menu** header with one note, then **Regenerate Daily Mix** in a card of its
-  own (its note is `pod_note2`). It requests a new seed
-  (toast "New mix when Home opens"; Home rebuilds when next foregrounded). The row and its note are hidden
-  (`regen_show`) while no mix can be made: Daily Mix off, or a library under `MIX_MIN_LIB`. Shelf and mix
-  visibility are reread when returning to Home.
+- **Home Screen.** Main Menu, Sections (the three sections, on or off, in order) and Extras links (Edit-mode pages,
+  [menu](menu.md)), then **Regenerate Daily Mix** in a card of its own: it requests a new seed (toast "New mix when
+  Home opens"). The row and its note are hidden (`regen_show`) while no mix can be made: Daily Mix off, or a library
+  under `MIX_MIN_LIB`; `page_refresh` follows Daily Mix when the page is back in front.
 - **Battery.** First row **Battery Percentage** (switch, off by default, `battpct_toggle`), note "The exact
   charge beside the battery icon". The status bar reads the payload's cached flag ([battery](battery.md)).
   Then Charge Limit ([charging](charging.md)).
-  Then **Battery History**, a value row (On or Off, chevron; `ACT_BHPAGE`) like Charge Limit, opening its own page: the
-  switch (`ACT_BATTHIST`, `bh_toggle`), its note (two items, one per state) and, while it is on, the card and
-  the charts ([batthist](batthist.md) "History page": hidden items the payload shows, names `pod_sec0..2`,
-  `pod_note0..3`, `pod_hist0..2`).
+  Then **Battery History**, a value row (On or Off; `ACT_BHPAGE`) opening its page: the switch (`ACT_BATTHIST`,
+  `bh_toggle`), its note and, while on, the card and charts ([batthist](batthist.md) "History page").
 - **Library.**
   - Update Library (a link row: [libupdate](libupdate.md)).
   - **Tags:** one card of two value rows, **Split Artists** and **Split Genres** (On / Off), each opening
@@ -106,9 +102,10 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
     `coverflow_start`), **Slider** (`coverflow_bar`) and **Volume Buttons** (`coverflow_volkeys`) with its note.
   - Last card: **Podcasts** (link row, no value) and **Scrobbling** (value row On / Off, opens
     [scrobble](scrobble.md#settings)).
-  - The album order is set on the Albums and Cover Flow "..." cards ([albums](albums.md)), not here.
+  - The album order is set on the Albums and Cover Flow "..." cards ([albums](albums.md)).
 - **Library > Podcasts** (`m1plus_podcastsettings`): Podcast Discover switch (on by default; off hides the
-  Discover row and the search level), Podcast Directory (Apple Podcasts or Podcast Index) and Podcast
+  Discover row and the search level) and Auto-Delete Played switch (off by default; note "Removes a
+  downloaded episode after it has finished.") in the first card, Podcast Directory (Apple Podcasts or Podcast Index) and Podcast
   Region (Automatic and 34 storefronts; serves Discover's charts, which are always Apple's, and the Apple
   search, not Podcast Index) with the note
   "Search words go to the chosen directory." Directory and Region are dimmed and take no tap while Discover
@@ -118,18 +115,16 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   (ACT 174 + k for `M1_SPLIT_*` bit k; labels are the separators, untranslated; default on for `;` `/`
   `&` `feat.`), and a wrapping note ("A track tagged A & B or A feat. B appears under each name in
   Artists. Names in artist-exceptions.txt on the card are never split."). While the switch is off the ten
-  rows are dimmed and insensitive. A toggle saves first and changes only when the save worked. The file
-  stores the mask even when off, so the separators survive off / on; turning the last separator off while on
-  leaves the switch on and splits nothing. Artists, Search and Now Playing read the setting when they open,
+  rows are dimmed and insensitive. A toggle saves first and changes only when the save worked (the file keeps
+  the mask while off: `library-artist-split` below). Artists, Search and Now Playing read the setting when they open,
   so an already open Artists page keeps its rows. Rules: [artists](artists.md).
-- **Library > Split Genres** (`m1plus_genresplit`, last in `PAGE_ORDER`, ACT 197..): the same page for the
+- **Library > Split Genres** (`m1plus_genresplit`, ACT 197..): the same page for the
   Genres list: the **Split Genres** switch (ACT 198, off by default), **Separators** and five switch rows
   `;` `/` `&` `,` `+` (ACT 199 + k for bit k: 0-3 and 7; **default on for `;` alone**), and the note "A track tagged Rock; Pop appears under each
   name in Genres. Names in genre-exceptions.txt on the card are never split." Dimming, saving and the
   mask kept when off are as for Split Artists. Rules: [artists](artists.md#split-genres).
 - **Library > Scrobbling** and its ListenBrainz and Last.fm pages: [scrobble](scrobble.md#settings).
-  The account pages are read-only; the accounts live in `scrobble.ini` on the card, not in the settings
-  folder.
+  The account pages are read-only; the accounts live in the card's `scrobble.ini`, not the settings folder.
 - **Now Playing.** In order: **Display Mode**, its own subpage (`m1plus_dispmode`) with **Keep Screen On**,
   then under the Cassette Mode header **Theme** (Normal / Chrome / Metal / Auto, picker with the note
   "Applies the next time Cassette Mode opens"; [tape](tape.md)) and under the Vinyl Mode header **Record**
@@ -182,6 +177,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `coverflow-slider` | Cover Flow Slider | `0` no row of ticks on the main page; missing/other shown (the default) ([coverflow](coverflow.md) "Scrubber") |
 | `folders-sort` | Folders order | `0` Name, `1` Date Modified, `2` Type, or `a` `b` `c` for the same order reversed; missing/other Name A-Z; one order for every level ([folders](folders.md)) |
 | `home-daily-mix` | Daily Mix | `0` off; missing/other on ([dailymix](dailymix.md)) |
+| `home-sections` | Home sections order | letters `d` `r` `l` in order, the rest follow; default `drl` ([menu](menu.md) "Sections page") |
+| `home-listening-stats` | Home Screen > Sections > Listening Stats | `0` off; missing/other on (the Listening Stats card, [Listening Stats](listens.md#home-card)) |
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
 | `buttons-swap` | Swap Prev / Next | `1` on; missing/other off (the default) ([keyspower](keyspower.md) "Swap Prev / Next") |
 | `buttons-seek` | Hold to Seek | `0` off; missing/other on (the default) ([keyspower](keyspower.md) "Hold to Seek") |
@@ -195,7 +192,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `keyboard-english` | English keyboard | `0` off; missing/other on ([keyboard](keyboard.md)) |
 | `keyboard-last` | The layer the language key last chose | `0` English, `1` Chinese, `2` French; missing/other: the first keyboard on ([keyboard](keyboard.md)) |
 | `library-genre-split` | Split Genres | The same format as `library-artist-split`; `1` is on with the semicolon alone ([artists](artists.md) "Split Genres") |
-| `library-artist-split` | Split Artists | `0` or missing: off (the default); `1`: on with the default separators (`;` `/` `&` `feat.`); `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
+| `library-artist-split` | Split Artists | `0` or missing: off (the default); `1`: on with the default separators (`;` `/` `&` `feat.`); `m<n>`: on with that `M1_SPLIT_*` mask (bit k = the page's k-th separator; `m0` splits nothing); `o<n>`: off, keeping the mask for the next on; anything else off ([artists](artists.md) "Split index") |
 | `lockscreen-layout` | Lock Screen > Player Style | `1` Mini Player; missing/other Large Cover (the default); applies the next time the lock screen opens ([lockscreen](lockscreen.md)) |
 | `nowplaying-idle` | Idle Display | `1` Cassette, `2` Vinyl, `3` Lyrics; missing/other Album Cover (Off is stock's Cover mode byte) ([bigcover](bigcover.md) "Idle view") |
 | `nowplaying-position` | Center Info | `1` Track Position, `2` Audio Quality; missing/other Off (the default) ([nowplaying](nowplaying.md) "Center info") |
@@ -215,6 +212,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `playlists-view` | Playlists view | `0` list; missing/other grid |
 | `pod-appearance` | Pod Appearance | `1` Dark; missing/other Light |
 | `podcast-online-search` | Podcast Discover | `0` off; missing/other on (the default); gates Discover and the search level ([podcasts](podcasts.md)) |
+| `podcast-delete-played` | Auto-Delete Played | `1` on; missing/other off (the default); a downloaded episode heard to its end goes at the next track change ([podcasts](podcasts.md)) |
 | `podcast-directory` | Podcast Directory | `1` Podcast Index; missing/other Apple Podcasts (the default); where the search and the id lookup go ([podcasts](podcasts.md) "Podcast Directory") |
 | `podcast-region` | Podcast Region | the storefront's two capital letters and a line feed (one of the 34 in `tools/pcregion.py`); missing/other Automatic ([podcasts](podcasts.md) "Region") |
 | `pulldown-labels` | Control Labels | `0` hides the Control Center tile captions; missing/other shown (the default) ([pulldown](pulldown.md)) |
@@ -228,7 +226,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `songs-sort-rev` | Songs direction | `a` Title / File Name / Format run Z-A; missing/other A-Z; ignored for Recently Added, whose direction is the stock `sort_flag` 3 / 4 ([songs](songs.md)) |
 | `vinyl-base` | Vinyl Base | `1` Snow; missing/other Graphite ([vinyl](vinyl.md)) |
 | `vinyl-record` | Vinyl Record | `1` Cover; missing/other Black ([vinyl](vinyl.md)) |
-| `wifi-networks` | Saved Wi-Fi networks stock cannot read | `network={}` blocks (WPA3, Enhanced Open, Enterprise) the Wi-Fi page writes and `wifi_connect.sh` adds to the copy only the newer supplicant reads; holds passwords; deleting it (or Reset All Settings) forgets those networks only ([wifi](wifi.md)) |
+| `wifi-networks` | Saved Wi-Fi networks stock cannot read | `network={}` blocks (WPA3, Enhanced Open, Enterprise) the Wi-Fi page writes; `wifi_connect.sh` adds them to the newer supplicant's copy; holds passwords; deleting it (or Reset All Settings) forgets only those networks ([wifi](wifi.md)) |
 
 A leftover `album-order` file (`0` Title, else Artist) is moved into `albums-sort` once, when that file is
 missing, and then deleted (`cc_sort_mode` runs `sort_migrate` in `patch/covercache.c`; [albums](albums.md)); Reset All Settings removes a leftover.

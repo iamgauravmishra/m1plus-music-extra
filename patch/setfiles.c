@@ -77,6 +77,7 @@ static const struct sf_file sf_files[] = {
     {AZHEAD_FILE, K_CHAR},
     {SHELF_FILE, K_CHAR},
     {DAILY_SET_FILE, K_CHAR},
+    {SECTIONS_FILE, K_CHAR},
     {MENU_FILE, K_MENU},
     {PULLDOWN_FILE, K_MENU},
     {KBZH_FILE, K_CHAR},
@@ -85,6 +86,7 @@ static const struct sf_file sf_files[] = {
     {KBLAST_FILE, K_CHAR},
     {PCSEARCH_FILE, K_CHAR},
     {PCREGION_FILE, K_TEXT},
+    {PCDEL_FILE, K_CHAR},
     {BP_FILE, K_CHAR},
     {CHG_FILE, K_CHAR},
     {BH_FILE, K_CHAR},
@@ -116,6 +118,7 @@ static const struct sf_file sf_files[] = {
     {SEEKKEYS_FILE, K_CHAR},
     {BTSYNC_FILE, K_CHAR},
     {NPTIP_FILE, K_CHAR},
+    {LSHOME_FILE, K_CHAR},
     {POCKET_FAV_FILE, K_CHAR},
 };
 #define SF_FILES (sizeof sf_files / sizeof sf_files[0])

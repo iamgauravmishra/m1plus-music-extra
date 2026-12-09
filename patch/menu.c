@@ -23,21 +23,21 @@
  * items the menu does not show and the list does not turn off, in a fixed order (tools/pod_pages.py EXTRAS_ORDER): the default
  * four titled groups (Play, Library, Collections, Tools), each with a section header above its first listed row.
  *
- * The Main Menu page (ui/m1plus_mainmenu.bin, opened by patch/m1plus.c): a row per item with a switch and an up
- * arrow on every shown item but the first, both pictures (insensitive); the row takes every tap and decides by
- * where it is: on the arrow's rectangle it moves the item one place up, elsewhere it shows or hides the item
- * (shown ones join the end of the menu, and an item shown has its off flag cleared). The shown items come first in menu order, the
- * hidden ones after them in the default order. The Settings > Extras page (ui/m1plus_extrascfg.bin): a switch row (the whole row
- * toggles) per item but Settings, only the rows the menu does not show, in the Extras order; on = listed on Extras, off = turned
- * off. Each change is saved at once (a failed save is undone) and the rows move in place; the menu and the Extras page arrange
- * again when they are back in front.
+ * The Main Menu page (ui/m1plus_mainmenu.bin, opened by patch/m1plus.c) is an Edit-mode list (docs/modules/selmode.md "Reorder"): under the caption "On Home" the shown items in menu order, each with the select mark
+ * (on) at the left and the reorder handle at the right; under "In Extras" the hidden ones in the default order, mark off, dimmed, no handle. A tap on a row toggles the item (shown ones join the end of the menu,
+ * and an item shown has its off flag cleared); a press in a shown row's handle zone lifts the row at once (patch/lift.c, the lift's view is the "On Home" caption: it stays at y 0, so its local
+ * coordinates are the content's), the others close up around the slot, and the drop saves the new order. The settings > Extras page (ui/m1plus_extrascfg.bin): a row (the whole row toggles, the mark at its left,
+ * dimmed when off) per item but Settings, only the rows the menu does not show, in the Extras order, no handle; mark on = listed on Extras, off = turned off. Each change is saved at once (a failed save is
+ * undone) and the rows move in place; the menu and the Extras page arrange again when they are back in front.
  */
 #include "offsets.inc"
 #include "stock.h"
+#include "i18n.h"
 #include "home.h"
 #include "common.h"
 #include "grid.h"
 #include "entries.h"
+#include "lift.h"
 
 #define N POD_MENU_ITEMS
 #define CUSTOMIZE POD_SETTINGS_ID
@@ -48,16 +48,12 @@ static struct {
     unsigned off; /* bit id: the item is turned off (not listed on Extras); never a shown item or Settings */
 } mn __attribute__((section(".scratch")));
 
-static struct { /* the Main Menu page while it is open */
-    void *row[N], *sw[N], *up[N], *win, *sv;
-    unsigned char order[N]; /* every item: the shown ones in menu order, then the hidden ones */
-    unsigned down,
-        pressed; /* item id + 1 of the row a touch went down on / of the arrow showing its pressed look (0: none) */
-    int zone; /* that touch went down inside the row's arrow rectangle */
-} cm __attribute__((section(".scratch")));
+static m1_wl_t cm __attribute__((section(".scratch"))); /* the Main Menu page while it is open */
+_Static_assert(N <= M1_WL_MAX, "the Main Menu page holds at most M1_WL_MAX rows");
 
 static struct { /* the Settings > Extras page while it is open (no row for Settings: row[CUSTOMIZE] is 0) */
-    void *row[N], *sw[N], *hdr[POD_EXTRAS_GROUPS], *win, *sv; /* hdr: the group section headers (a missing one: 0) */
+    void *row[N], *mark[N], *dim[N], *hdr[POD_EXTRAS_GROUPS], *win,
+        *sv; /* hdr: the group section headers (a missing one: 0) */
 } xc __attribute__((section(".scratch")));
 
 static const unsigned char EX_ORDER[N] = POD_EXTRAS_ORDER; /* the Extras page's rows (item ids), top to bottom */
@@ -226,13 +222,40 @@ void menu_plain_paint(void *sv) { mn_plain_paint(sv); } /* patch/pulldown.c: its
  * The Home pins (patch/pins.c), PIN_H(1 or 2) high, are the first child while visible: the rows start below them (y = the pins' height + row x 52).
  * The menu's list has three more non-row children (the Home instance's): the Daily Mix section (patch/dailymix.c), DM_SEC_H high, which follows the shown rows (below Extras:
  * the rows keep their places, the section sits at y = shown rows x 52 while it is visible), the Recently Played shelf (patch/recent.c), one to three rows of covers high
- * (its own height), right after the section, and the trailing spacer row pod_pad (the mini player bar's padding), the last child, after the shelf. All three are skipped
+ * (its own height), right after the section, the Listening Stats card (patch/lspage.c), LHC_SEC_H high (the three in the order of Settings > Home Screen > Sections), and the trailing spacer row pod_pad (the mini player bar's padding), the last child. All four are skipped
  * by the layouter while hidden. The list keeps its scroll position (clamped to the new
  * range): a page just opened is at the top, and the menu back in front (from a page it opened) stays where it was. Returns 0 when
  * the asset is not ours (nothing was changed). */
+/* The Home sections (the ids of the Sections page's rows) and their letters in SECTIONS_FILE. */
+#define SC_DAILY 0
+#define SC_SHELF 1
+#define SC_WEEK 2
+#define SC_N 3
+static const char SC_CHARS[SC_N] = {'d', 'r', 'l'};
+
+/* The Home sections' order (SECTIONS_FILE), first to last: the file's letters in turn (an unknown or repeated one is skipped), then the sections it does not name, in the default order
+ * (Daily Mix, Recent Albums, Listening Stats). So "r" is Recent Albums first, and no file the default. */
+static void mn_sections(unsigned char order[SC_N]) {
+    char buf[SC_N + 2];
+    unsigned seen = 0, k = 0, i, id;
+    int fd = open(SECTIONS_FILE, 0, 0), n = 0;
+    if (fd >= 0) {
+        n = read(fd, buf, sizeof buf);
+        close(fd);
+    }
+    for (i = 0; n > 0 && i < (unsigned)n; i++)
+        for (id = 0; id < SC_N; id++)
+            if (buf[i] == SC_CHARS[id] && !(seen >> id & 1)) {
+                seen |= 1u << id;
+                order[k++] = (unsigned char)id;
+            }
+    for (id = 0; id < SC_N; id++)
+        if (!(seen >> id & 1)) order[k++] = (unsigned char)id;
+}
+
 static int mn_arrange(void *win, int extras) {
     void *sv = widget_lookup(win, "pod_scrollview", 1), *row[POD_MENU_ROWS], *hdr[POD_EXTRAS_GROUPS],
-         *seq[POD_MENU_ROWS + POD_EXTRAS_GROUPS + 3];
+         *seq[POD_MENU_ROWS + POD_EXTRAS_GROUPS + 4];
     void *pins = extras ? (void *)0
                         : widget_lookup(win, "pod_pins", 1); /* the Home pins (patch/pins.c), if the asset has them */
     void *pad = extras
@@ -245,8 +268,11 @@ static int mn_arrange(void *win, int extras) {
     void *daily =
         extras ? (void *)0
                : widget_lookup(win, "pod_daily", 1); /* the Daily Mix section (patch/dailymix.c), if the asset has it */
+    void *week = extras ? (void *)0
+                        : widget_lookup(win, "pod_lsweek",
+                                        1); /* the Listening Stats card (patch/lspage.c), if the asset has it */
     unsigned total = extras ? POD_EXTRAS_ROWS : POD_MENU_ROWS, i, pos = 0, k = 0;
-    int vh, max, shelf_h, daily_h, rows_h, pins_h;
+    int vh, max, shelf_h, daily_h, week_h, rows_h, pins_h;
     if (!sv) return 0;
     for (i = 0; i < total; i++) {
         row[i] = mn_find(win, "pod_row", i);
@@ -260,6 +286,8 @@ static int mn_arrange(void *win, int extras) {
                   : 0; /* its own height: one to three rows of covers (patch/recent.c sets it) */
     daily_h = daily && widget_get_visible(daily) ? widget_get_prop_int(daily, "h", DM_SEC_H)
                                                  : 0; /* the card's section: a fixed DM_SEC_H */
+    week_h =
+        week && widget_get_visible(week) ? LHC_SEC_H : 0; /* the Listening Stats card's section: a fixed LHC_SEC_H */
     if (extras) { /* the rows the menu does not show and the list did not turn off, in the fixed Extras order, under the headers of their groups; the others hidden, last */
         for (i = 0; i < POD_EXTRAS_GROUPS; i++)
             hdr[i] = mn_find(win, "pod_hdr", i); /* (a missing header: that group has none) */
@@ -278,13 +306,18 @@ static int mn_arrange(void *win, int extras) {
         seq[k++] = row[N];
         mn_put(row[N], pins_h + (int)pos++ * POD_ROW_H, 1); /* Extras: always shown, always the last row */
         rows_h = pins_h + (int)pos * POD_ROW_H;
-        if (daily) {
-            widget_move(daily, 0, rows_h);
-            seq[k++] = daily; /* right after the shown rows (hidden, the layouter skips it) */
-        }
-        if (shelf) {
-            widget_move(shelf, 0, rows_h + daily_h);
-            seq[k++] = shelf; /* then the shelf (hidden, the layouter skips it) */
+        {
+            /* the sections below the rows (hidden, the layouter skips them), in the order of Settings > Home Screen > Sections */
+            unsigned char ord[SC_N];
+            void *sec[SC_N] = {daily, shelf, week};
+            int h[SC_N] = {daily_h, shelf_h, week_h}, y = rows_h, j;
+            mn_sections(ord);
+            for (j = 0; j < SC_N; j++)
+                if (sec[ord[j]]) {
+                    widget_move(sec[ord[j]], 0, y);
+                    seq[k++] = sec[ord[j]];
+                    y += h[ord[j]];
+                }
         }
         for (i = 0; i < N; i++)
             if (!mn_shown(i)) {
@@ -297,8 +330,8 @@ static int mn_arrange(void *win, int extras) {
     mn_plain_paint(sv);
     /* the spacer row is visible only while the mini player bar shows (patch/minibar.c mb_pad); then it is the last row, MB_PAD high, and the
      * stock layout, which sums the heights of the visible children, keeps it */
-    if (pad) widget_move(pad, 0, rows_h + daily_h + shelf_h);
-    vh = rows_h + daily_h + shelf_h + (pad && widget_get_visible(pad) ? MB_PAD : 0);
+    if (pad) widget_move(pad, 0, rows_h + daily_h + shelf_h + week_h);
+    vh = rows_h + daily_h + shelf_h + week_h + (pad && widget_get_visible(pad) ? MB_PAD : 0);
     widget_set_prop_int(sv, "virtual_h", vh);
     max = vh - widget_get_prop_int(sv, "h", 0); /* a shorter list may not stay scrolled past its end */
     if (max < 0) max = 0;
@@ -324,84 +357,31 @@ static void mn_section(void *win, const char *name, int on) {
 
 void menu_shelf(void *win, int on) { mn_section(win, "pod_shelf", on); }
 void menu_daily(void *win, int on) { mn_section(win, "pod_daily", on); }
+void menu_lsweek(void *win, int on) { mn_section(win, "pod_lsweek", on); }
 void menu_pins(void *win, int on) { mn_section(win, "pod_pins", on); }
 
-/* ---- the Main Menu page */
+/* ---- the Main Menu page (the rows, their layout and the lift are patch/lift.c m1_wl_*) */
 
 static void cm_rebuild(void) {
     unsigned i, k = mn.n;
     for (i = 0; i < mn.n; i++) cm.order[i] = mn.order[i];
     for (i = 0; i < N; i++)
         if (!mn_shown(i)) cm.order[k++] = (unsigned char)i;
+    cm.n = mn.n;
 }
 
-/* Arrange the rows from cm.order (the same pass at open and after every change): y, switch image, arrow. Then keep
- * the row of item `focus` (255: none) inside the scroll view's window, and repaint the whole page (a change moves
- * rows under the finger; the dirty rectangles of single widgets are not relied on). */
-static void cm_layout(unsigned focus) {
-    unsigned pos;
-    for (pos = 0; pos < N; pos++) {
-        unsigned id = cm.order[pos];
-        int on = pos < mn.n;
-        widget_move(cm.row[id], 0, (int)pos * POD_ROW_H);
-        image_base_set_image(cm.sw[id], on ? "sset_on" : "sset_off");
-        widget_set_visible(cm.up[id], on && pos > 0, 0); /* a picture only: never a touch target */
-        widget_set_sensitive(cm.up[id], 0);
-    }
-    for (pos = 0; pos < N; pos++)
-        widget_restack(cm.row[cm.order[pos]],
-                       pos); /* the children in page order: a relayout keeps it (see menu_arrange) */
-    if (cm.sv && focus < N) {
-        int vh = widget_get_prop_int(cm.sv, "h", 0), off = widget_get_prop_int(cm.sv, "yoffset", 0), top = 0,
-            max = (int)N * POD_ROW_H - vh;
-        for (pos = 0; pos < N; pos++)
-            if (cm.order[pos] == focus) top = (int)pos * POD_ROW_H;
-        if (vh > 0) {
-            if (top < off) off = top;
-            if (top + POD_ROW_H > off + vh) off = top + POD_ROW_H - vh;
-            if (off > max) off = max;
-            if (off < 0) off = 0;
-            widget_set_prop_int(cm.sv, "yoffset", off);
-        }
-    }
-    if (cm.win) widget_invalidate_force(cm.win, (void *)0);
-}
-
-/* Keep the change if it saved, else put the list back (and leave the page as it is). */
-static void cm_commit(const unsigned char *old, unsigned old_n, unsigned old_off, unsigned id) {
+/* Keep the change if it saved (1), else put the list back (and leave the page as it is). */
+static int cm_commit(const unsigned char *old, unsigned old_n, unsigned old_off, unsigned id) {
     unsigned i;
     if (mn_save() != 0) {
         mn.off = old_off;
         for (i = 0; i < old_n; i++) mn.order[i] = old[i];
         mn.n = old_n;
-        return;
+        return 0;
     }
     cm_rebuild();
-    cm_layout(id);
-}
-
-/* One touch target per row. The up arrow is only a picture (insensitive): a stock button would answer the pointer
- * DOWN and UP with RET_OK and the row, a list_item, would be clicked as well (one tap would move the item and
- * toggle it). So the row decides by where the finger went down: inside the arrow's rectangle (the arrow button's x
- * and w in the row, the full 52 px height) the tap moves the item up, anywhere else it shows or hides the item. A
- * row without an arrow (hidden, or first) takes the whole width as a toggle. The pointer event carries screen
- * coordinates; widget_to_local turns them into the row's. */
-static int cm_has_arrow(unsigned id) { return mn.n > 1 && mn.order[0] != id && mn_shown(id); }
-
-static int cm_in_zone(unsigned id, void *e) {
-    int pt[2], x, w;
-    if (!e || !cm_has_arrow(id)) return 0;
-    pt[0] = *(int *)((char *)e + PE_X);
-    pt[1] = *(int *)((char *)e + PE_Y);
-    widget_to_local(cm.row[id], pt);
-    x = widget_get_prop_int(cm.up[id], "x", 0);
-    w = widget_get_prop_int(cm.up[id], "w", 0);
-    return pt[0] >= x && pt[0] < x + w;
-}
-
-static void cm_release(void) { /* the arrow that shows its pressed look goes back to normal */
-    if (cm.pressed) widget_set_state(cm.up[cm.pressed - 1], "normal");
-    cm.pressed = 0;
+    m1_wl_layout(&cm, id);
+    return 1;
 }
 
 static void cm_toggle(unsigned id) {
@@ -420,88 +400,126 @@ static void cm_toggle(unsigned id) {
     cm_commit(old, old_n, old_off, id);
 }
 
-static void cm_up(unsigned id) {
-    unsigned i, k;
-    unsigned char old[N];
+/* The shown item at position from goes to position to (the others close up); saved at once. 1 when it saved. */
+static int cm_reorder(int from, int to) {
+    unsigned char old[N], id = mn.order[from];
     unsigned old_n = mn.n, old_off = mn.off;
-    for (i = 0; i < mn.n; i++) old[i] = mn.order[i];
-    for (k = 1; k < mn.n; k++) {
-        if (mn.order[k] != id) continue;
-        mn.order[k] = mn.order[k - 1];
-        mn.order[k - 1] = (unsigned char)id;
-        cm_commit(old, old_n, old_off, id);
-        break;
-    }
+    int i;
+    for (i = 0; i < (int)mn.n; i++) old[i] = mn.order[i];
+    for (i = 0; i < (int)old_n; i++) mn.order[m1_moved(i, from, to)] = old[i];
+    return cm_commit(old, old_n, old_off, id);
 }
 
-/* The row's pointer DOWN, UP and ABORT: remember where this touch began and show the arrow pressed while it is
- * down inside its rectangle. */
-static int cm_on_touch(void *ctx, void *e) {
-    unsigned id = (unsigned)(long)ctx;
-    int type = e ? *(int *)e : 0;
-    if (type == EVT_POINTER_DOWN) {
-        cm_release();
-        cm.down = id + 1;
-        cm.zone = cm_in_zone(id, e);
-        if (cm.zone) {
-            widget_set_state(cm.up[id], "pressed");
-            cm.pressed = id + 1;
-        }
-    } else {
-        cm_release();
-    }
-    return RET_OK;
-}
-
-static int cm_on_row(void *ctx, void *e) {
-    unsigned id = (unsigned)(long)ctx;
-    int zone = cm.down == id + 1 ? cm.zone : cm_in_zone(id, e);
-    cm_release();
-    cm.down = 0;
-    if (zone && cm_has_arrow(id))
-        cm_up(id);
-    else
-        cm_toggle(id);
-    return RET_OK;
-}
-
-static int cm_on_destroy(void *ctx, void *e) {
+/* The navbar's restore button, after the confirm: the shown list is the default one, in the default order; the Extras off list stays, but for the items now shown. Saved like any change
+ * (a failed save puts the list back); the page lays out again and scrolls to the top. */
+static int cm_restore(void *ctx, void *e) {
+    unsigned i, old_n = mn.n, old_off = mn.off;
+    unsigned char old[N];
     (void)ctx;
     (void)e;
-    memset(&cm, 0, sizeof cm);
+    if (!cm.win || !pod_confirm(TR("Restore the default Main Menu?"))) return RET_OK;
+    for (i = 0; i < mn.n; i++) old[i] = mn.order[i];
+    mn_defaults();
+    mn.off = old_off;
+    for (i = 0; i < mn.n; i++) mn.off &= ~(1u << mn.order[i]);
+    if (cm_commit(old, old_n, old_off, 255)) widget_set_prop_int(cm.sv, "yoffset", 0);
     return RET_OK;
 }
 
 /* The Main Menu page is up (patch/m1plus.c open_page): lay it out from the saved list and bind its rows. */
 void menu_custom_opened(void *win) {
-    unsigned i;
-    for (i = 0; i < N; i++) {
-        cm.row[i] = mn_find(win, "pod_row", i);
-        cm.sw[i] = mn_find(win, "pod_switch", i);
-        cm.up[i] = mn_find(win, "pod_up", i);
-        if (!cm.row[i] || !cm.sw[i] || !cm.up[i]) { /* not our asset: leave it as it is */
-            memset(&cm, 0, sizeof cm);
-            return;
-        }
-    }
-    cm.win = win;
-    cm.sv = widget_lookup(win, "pod_scrollview", 1);
-    if (cm.sv) mn_plain_paint(cm.sv);
+    if (!m1_wl_open(&cm, win, N)) return;
+    mn_plain_paint(cm.sv);
+    cm.reorder = cm_reorder;
+    cm.toggle = cm_toggle;
     mn_load();
     cm_rebuild();
-    cm_layout(255);
-    for (i = 0; i < N; i++) {
-        widget_on(cm.row[i], EVT_CLICK, cm_on_row, (void *)(long)i);
-        widget_on(cm.row[i], EVT_POINTER_DOWN, cm_on_touch, (void *)(long)i);
-        widget_on(cm.row[i], EVT_POINTER_UP, cm_on_touch, (void *)(long)i);
-        widget_on(cm.row[i], EVT_POINTER_ABORT, cm_on_touch, (void *)(long)i);
-    }
-    widget_on(win, EVT_DESTROY, cm_on_destroy, (void *)0);
+    m1_wl_layout(&cm, 255);
+    m1_wl_bind(&cm);
+    m1_bind(win, "btn_restore", cm_restore,
+            (void *)0); /* the navbar's restore button (a missing one: nothing happens) */
+}
+
+/* ---- the Settings > Home Screen > Sections page: Daily Mix, Recent Albums and Listening Stats (the Listening Stats card) as Edit-mode rows of one list (ids SC_*; m1_wl_open_list). A tap on a row
+ * flips its setting (dailymix_toggle, recent_toggle, lshome_toggle: the files stay as they are); a lift by the handle moves it, the order saved as SECTIONS_FILE. An off row stays in place with its handle. */
+
+static m1_wl_t sc __attribute__((section(".scratch"))); /* the Sections page while it is open */
+
+static void sc_layout(unsigned focus) {
+    mn_sections(sc.order);
+    sc.on_bits = (unsigned)(dailymix_setting() ? 1 << SC_DAILY : 0) | (unsigned)(recent_setting() ? 1 << SC_SHELF : 0) |
+                 (unsigned)(lshome_setting() ? 1 << SC_WEEK : 0);
+    m1_wl_layout(&sc, focus);
+}
+
+static int sc_set(unsigned id) {
+    return id == SC_DAILY ? dailymix_setting() : id == SC_SHELF ? recent_setting() : lshome_setting();
+}
+
+static int sc_flip(unsigned id) {
+    return id == SC_DAILY ? dailymix_toggle() : id == SC_SHELF ? recent_toggle() : lshome_toggle();
+}
+
+static void sc_toggle(unsigned id) {
+    if (sc_flip(id) < 0) return; /* not saved: unchanged */
+    sc_layout(id);
+}
+
+/* Save an order: its sections' letters, first to last. */
+static int sc_save(const unsigned char order[SC_N]) {
+    char buf[SC_N + 2];
+    unsigned i;
+    for (i = 0; i < SC_N; i++) buf[i] = SC_CHARS[order[i]];
+    buf[SC_N] = '\n', buf[SC_N + 1] = 0;
+    return home_write_atomic(SECTIONS_FILE, buf);
+}
+
+static int sc_reorder(int from, int to) {
+    unsigned char now[SC_N], id = sc.order[from];
+    int i;
+    for (i = 0; i < SC_N; i++) now[m1_moved(i, from, to)] = sc.order[i];
+    if (sc_save(now) != 0) return 0; /* not saved: the rows stay as they were */
+    sc_layout(id);
+    return 1;
+}
+
+/* The navbar's restore button, after the confirm: every section on, in the default order. */
+static int sc_restore(void *ctx, void *e) {
+    static const unsigned char def[SC_N] = {SC_DAILY, SC_SHELF, SC_WEEK};
+    unsigned id;
+    (void)ctx;
+    (void)e;
+    if (!sc.win || !pod_confirm(TR("Restore the default sections?"))) return RET_OK;
+    for (id = 0; id < SC_N; id++)
+        if (!sc_set(id)) sc_flip(id);
+    sc_save(def);
+    sc_layout(255);
+    widget_set_prop_int(sc.sv, "yoffset", 0);
+    return RET_OK;
+}
+
+void menu_sections_opened(void *win) {
+    if (!m1_wl_open_list(&sc, win, SC_N)) return;
+    mn_plain_paint(sc.sv);
+    sc.reorder = sc_reorder;
+    sc.toggle = sc_toggle;
+    sc_layout(255);
+    m1_wl_bind(&sc);
+    m1_bind(win, "btn_restore", sc_restore,
+            (void *)0); /* the navbar's restore button (a missing one: nothing happens) */
 }
 
 /* ---- the Settings > Extras page */
 
-/* Lay the rows out: the items the menu does not show, in the Extras order, the others hidden (last); each switch is on when the
+/* An item's mark and veil: on = listed on Extras. */
+static void xc_look(unsigned id) {
+    int off = mn.off >> id & 1;
+    image_base_set_image(xc.mark[id], off ? "unselect" : "selected");
+    widget_set_visible(xc.dim[id], off, 0);
+    widget_set_sensitive(xc.dim[id], 0);
+}
+
+/* Lay the rows out: the items the menu does not show, in the Extras order, the others hidden (last); each mark is on when the
  * Extras page lists the item. The list is scrolled to the top when the page opens, and clamped later. */
 static void xc_layout(void) {
     unsigned i, k;
@@ -509,8 +527,7 @@ static void xc_layout(void) {
     int vh, max;
     for (i = 0; i < N; i++) {
         unsigned id = EX_ORDER[i];
-        if (id != CUSTOMIZE && !mn_shown(id))
-            image_base_set_image(xc.sw[id], mn.off >> id & 1 ? "sset_off" : "sset_on");
+        if (id != CUSTOMIZE && !mn_shown(id)) xc_look(id);
     }
     k = mn_extras(xc.row, xc.hdr, 1, seq, &vh); /* the rows under their group's header, the others hidden last */
     for (i = 0; i < k; i++) widget_restack(seq[i], i);
@@ -528,7 +545,21 @@ static int xc_on_row(void *ctx, void *e) {
     if (id == CUSTOMIZE || mn_shown(id)) return RET_OK;
     mn.off ^= 1u << id;
     if (mn_save() != 0) mn.off = old_off;
-    image_base_set_image(xc.sw[id], mn.off >> id & 1 ? "sset_off" : "sset_on");
+    xc_look(id);
+    widget_invalidate_force(xc.win, (void *)0);
+    return RET_OK;
+}
+
+/* The navbar's restore button, after the confirm: every item is listed on Extras again (the off list cleared); the shown Main Menu list is untouched. */
+static int xc_restore(void *ctx, void *e) {
+    unsigned old_off = mn.off;
+    (void)ctx;
+    (void)e;
+    if (!xc.win || !pod_confirm(TR("Show all items in Extras?"))) return RET_OK;
+    mn.off = 0;
+    if (mn_save() != 0) mn.off = old_off;
+    xc_layout();
+    widget_set_prop_int(xc.sv, "yoffset", 0);
     widget_invalidate_force(xc.win, (void *)0);
     return RET_OK;
 }
@@ -547,8 +578,9 @@ void menu_extras_opened(void *win) {
     for (i = 0; i < N; i++) {
         if (i == CUSTOMIZE) continue; /* Settings has no row: it is never turned off */
         xc.row[i] = mn_find(win, "pod_row", i);
-        xc.sw[i] = mn_find(win, "pod_switch", i);
-        if (!xc.row[i] || !xc.sw[i]) { /* not our asset: leave it as it is */
+        xc.mark[i] = mn_find(win, "pod_mark", i);
+        xc.dim[i] = mn_find(win, "pod_dim", i);
+        if (!xc.row[i] || !xc.mark[i] || !xc.dim[i]) { /* not our asset: leave it as it is */
             memset(&xc, 0, sizeof xc);
             return;
         }
@@ -566,4 +598,6 @@ void menu_extras_opened(void *win) {
     for (i = 0; i < N; i++)
         if (xc.row[i]) widget_on(xc.row[i], EVT_CLICK, xc_on_row, (void *)(long)i);
     widget_on(win, EVT_DESTROY, xc_on_destroy, (void *)0);
+    m1_bind(win, "btn_restore", xc_restore,
+            (void *)0); /* the navbar's restore button (a missing one: nothing happens) */
 }

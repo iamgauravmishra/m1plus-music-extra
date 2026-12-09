@@ -548,8 +548,8 @@ static void switch_show(void *img, int on) {
 }
 
 /* Settings > Home Screen > Regenerate Daily Mix: its row and its note are hidden (not visible, not sensitive: the list_view layouter skips them and the rows below close up, though
- * there are none) while no mix can be made (the Daily Mix switch off, or a library under MIX_MIN_LIB songs); the Daily Mix switch updates them in place. The row is a card of its own
- * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and third note (pod_note2; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
+ * there are none) while no mix can be made (Daily Mix off on the Sections page, or a library under MIX_MIN_LIB songs); the page follows when it is back in front (page_refresh). The row is a card of its own
+ * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and fourth note (pod_note3; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
 static void *regen_row __attribute__((section(".scratch"))), *regen_note __attribute__((section(".scratch")));
 #define KB_EN_DIM \
     153 /* 60 %: a dimmed row that takes no tap (first: Settings > General > Keyboards, the only keyboard on) */
@@ -618,12 +618,11 @@ static const struct pod_switch {
 } sw_tab[] = {
     {ACT_STARTUP, home_start, home_toggle},
     {ACT_LANDSCAPE, coverflow_landscape, coverflow_landscape_toggle},
-    {ACT_SHELF, recent_setting, recent_toggle},
-    {ACT_DAILY, dailymix_setting, dailymix_toggle},
     {ACT_KB_EN, kb_en_setting, kb_en_toggle},
     {ACT_KB_FR, kb_fr_setting, kb_fr_toggle},
     {ACT_KB_ZH, kb_zh_setting, kb_zh_toggle},
     {ACT_PCSEARCH, pcsearch_setting, pcsearch_toggle},
+    {ACT_PCDEL, pcdel_setting, pcdel_toggle},
     {ACT_BATTPCT, battpct_setting, battpct_toggle},
     {ACT_BATTHIST, bh_setting, bh_toggle},
     {ACT_NPSHRINK, np_shrink_setting, np_shrink_toggle},
@@ -706,7 +705,6 @@ static int on_switch(void *ctx, void *e) {
     if (!s || !s->sw) return RET_OK;
     on = s->sw->toggle();
     if (on >= 0) switch_show(s->img, on);
-    if (s->sw->action == ACT_DAILY) regen_show();
     if (s->sw->action == ACT_PCSEARCH) pcdir_show();
     if (s->sw->action == ACT_BATTHIST)
         pod_page_refresh(POD_BATTHIST_PAGE); /* the charts show and hide with the switch */
@@ -987,6 +985,7 @@ static void page_refresh(void *win, const struct pod_page *page) {
         xfade_show(win); /* the duration card and Keep Albums Gapless follow the switch */
     if (page == &POD_PAGES[POD_BATTHIST_PAGE])
         bhpage_show(win); /* Battery History's charts: shown while the switch is on */
+    if (page == &POD_PAGES[POD_LISTENS_PAGE]) lspage_show(win); /* Listening Stats: the period shown loaded again */
     if (page == &POD_PAGES[POD_CARDRUN_PAGE]) cardrun_watch(); /* the status and rows follow a run in progress */
     if (page == &POD_PAGES[POD_SCROBBLING_PAGE]) lb_note(win); /* the note under Upload Scrobbles: the last upload */
     if (page == &POD_PAGES[POD_PSMAXVOL_PAGE])
@@ -998,6 +997,7 @@ static void page_refresh(void *win, const struct pod_page *page) {
         const struct pod_row *row = &page->rows[i];
         void *w;
         int kind = row_value(row);
+        if (row->action == ACT_REGEN) regen_show();
         if (row->action == ACT_PCDIR)
             pcdir_show(); /* Podcast Discover's state, each time the Podcasts page is back in front */
         if (row->action >= ACT_ASSEP0 &&
@@ -1236,8 +1236,9 @@ static int open_page(int index, int as_home) {
         if (row->action == ACT_REGION) pcreg_row = widget_lookup(win, row->name, 1), pcrows = 1;
         if (row->action == ACT_REGEN) {
             regen_row = widget_lookup(win, row->name, 1);
-            regen_note = widget_lookup(win, "pod_note2", 1);
+            regen_note = widget_lookup(win, "pod_note3", 1);
             regen_show();
+            refresh = 1; /* back in front from the Sections page: the row follows Daily Mix */
         }
     }
     if (pcrows) pcdir_show(); /* once both rows are this window's: never through a row of the page's last window */
@@ -1248,6 +1249,8 @@ static int open_page(int index, int as_home) {
     if (index == POD_WIFITRANSFER_PAGE)
         refresh =
             1; /* back in front: the address and the file server again (on_page_fg, patch/netservice.c wt_front) */
+    if (index == POD_LISTENS_PAGE)
+        refresh = 1; /* a page without rows: its period is loaded as it opens and again back in front (lspage_show) */
     if (refresh) { /* the state the page shows, now and each time it is back in front */
         pod_fg_prev[index] = pod_fg[index] == win ? pod_fg_prev[index] : pod_fg[index];
         pod_fg[index] = win;
@@ -1255,6 +1258,8 @@ static int open_page(int index, int as_home) {
         widget_on(win, EVT_WINDOW_TO_FG, on_page_fg, (void *)(long)index);
         widget_on(win, EVT_DESTROY, on_page_gone, win);
     }
+    if (index == POD_LSRANK_PAGE)
+        lsrank_show(win); /* Listening Stats' ranking: the tapped row's rankings (patch/lspage.c) */
     if (index == POD_WIFITRANSFER_PAGE)
         wt_opened(win); /* stock's page init: the player stops, the file server starts (patch/netservice.c) */
     if (index == POD_SLEEPTIMER_PAGE && refresh)
@@ -1278,6 +1283,8 @@ static int open_page(int index, int as_home) {
         pulldown_page_opened(win);
     else if (index == POD_EXTRASCFG_PAGE)
         menu_extras_opened(win);
+    else if (index == POD_SECTIONS_PAGE)
+        menu_sections_opened(win);
     else if (index == POD_PEQ_PAGE)
         peq_opened(win);
     else if (index == POD_PEQP_PAGE)
@@ -1324,6 +1331,12 @@ int m1plus_open_entry(void) { return open_page(POD_ENTRY_PAGE, 1); }
 
 /* The Lock Screen page, for stock's Display page Lock Screen row (patch/lockscreen.c lk_redirect): the normal instance, with Back. */
 int pod_open_lock(void) { return open_page(POD_LOCK_PAGE, 0); }
+
+/* Listening Stats' ranking, for a Most Played row (patch/lspage.c lsp_open_rank): the normal instance, with Back. */
+int pod_open_lsrank(void) { return open_page(POD_LSRANK_PAGE, 0); }
+
+/* Listening Stats, for the Home card (patch/lspage.c lhc_*): the normal instance, with Back; it opens on Week, this week. */
+int pod_open_listens(void) { return open_page(POD_LISTENS_PAGE, 0); }
 
 /* The preset page, for the Presets page's rows (patch/peqpage.c): the normal instance, with Back. */
 int pod_open_peqpage(void) { return open_page(POD_PEQP_PAGE, 0); }

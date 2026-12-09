@@ -102,6 +102,10 @@
     "/mnt/data/m1plus/home-recent-albums" /* the Recently Played shelf: "0" = off, anything else or missing = on (Settings > Home Screen) */
 #define DAILY_SET_FILE \
     "/mnt/data/m1plus/home-daily-mix" /* the Daily Mix card: "0" = off, anything else or missing = on (Settings > Home Screen) */
+#define SECTIONS_FILE \
+    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'd' Daily Mix, 'r' Recent Albums, 'l' the Listening Stats card; one left out follows in that order (Settings > Home Screen > Sections) */
+#define LSHOME_FILE \
+    "/mnt/data/m1plus/home-listening-stats" /* the Listening Stats card on Home (patch/lspage.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define SHUFFLE_FILE \
     "/mnt/data/m1plus/playback-shuffle" /* Shuffle (patch/shuffle.c): "1" = songs, "2" = albums, anything else or missing = off; stock's play mode is never 2 */
 #define REBUILD_FILE \
@@ -121,6 +125,8 @@
     "/mnt/data/m1plus/keyboard-last" /* the layer the language key last chose: "0" English, "1" Chinese, "2" French; missing = the first one on (patch/keyboard.c) */
 #define PCSEARCH_FILE \
     "/mnt/data/m1plus/podcast-online-search" /* Podcast Discover: "0" = off, anything else or missing = on (Settings > Library > Podcasts; patch/podcasts.c) */
+#define PCDEL_FILE \
+    "/mnt/data/m1plus/podcast-delete-played" /* Auto-Delete Played: "1" = on, anything else or missing = off (Settings > Library > Podcasts; patch/podcasts.c, patch/pcmodel.c pc_autodel) */
 #define PCDIR_FILE \
     "/mnt/data/m1plus/podcast-directory" /* Podcast Directory: "1" = Podcast Index, anything else or missing = Apple Podcasts (Settings > Library > Podcasts; patch/podcasts.c) */
 #define WIFINET_FILE \
@@ -194,6 +200,15 @@ extern void menu_shelf(void *win,
                        int on); /* patch/menu.c: show or hide the shelf and move the rows (the list keeps its place) */
 extern void menu_daily(void *win,
                        int on); /* patch/menu.c: the same for the Daily Mix section, which sits above the shelf */
+extern void menu_lsweek(
+    void *win,
+    int on); /* patch/menu.c: the same for the Listening Stats card (patch/lspage.c), placed with the other sections */
+/* patch/lspage.c: the Listening Stats card of the Home instance of the menu (called by home_menu_opened) and its setting, the Listening Stats row of Settings > Home Screen > Sections (LSHOME_FILE, patch/menu.c) */
+extern void lshome_start(void *win);
+extern int lshome_setting(void);
+extern int lshome_toggle(void);
+extern int pod_open_listens(
+    void); /* patch/m1plus.c: open_page(POD_LISTENS_PAGE), Listening Stats (on Week, this week); 0 once its window is up */
 
 extern void menu_pins(void *win,
                       int on); /* patch/menu.c: the same for the Home pins (patch/pins.c), which sit above every row */
@@ -259,6 +274,8 @@ pod_open_psvolume(void); /* patch/m1plus.c: open_page(POD_PSVOLUME_PAGE), Volume
 extern int
 pod_open_plcover(void); /* patch/m1plus.c: open_page(POD_PLCOVER_PAGE) (patch/plcpage.c); 0 once its window is up */
 extern int pod_open_volume(void); /* patch/m1plus.c: open_page(POD_VOLUME_PAGE); 0 once its window is up */
+extern int pod_open_lsrank(
+    void); /* patch/m1plus.c: open_page(POD_LSRANK_PAGE), Listening Stats' ranking (patch/lspage.c); 0 once its window is up */
 extern void *
 pd_window_open(const char *asset); /* patch/pulldown.c: window_open, the page in front recorded as the opener */
 extern int pod_open_wifitransfer(void); /* patch/m1plus.c: open_page(POD_WIFITRANSFER_PAGE); 0 once its window is up */
@@ -319,6 +336,9 @@ int pod_queue_undo(pod_queue_edit_t *edit);
 void pod_queue_forget(pod_queue_edit_t *edit);
 extern void menu_arrange(void *win,
                          int extras); /* patch/menu.c: the rows as the saved list says (the scroll offset is clamped) */
+extern int
+dailymix_play_paths(const char *const *paths, unsigned np, const char *want,
+                    int want_cue); /* patch/dailymix.c: the paths as the queue from `want`; -1 nothing started */
 extern int dailymix_setting(void); /* the Settings > Home Screen switch: 1 on (the default) */
 extern int dailymix_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 /* Get Info actions. -1 inaccessible, 0 included, 1 hidden for 30 days, 2 hidden until restored. */
@@ -349,6 +369,9 @@ extern int kb_zh_toggle(void); /* flip it, saved atomically; the new state, or -
 extern int pcsearch_setting(
     void); /* patch/podcasts.c: Settings > Library > Podcasts > Podcast Discover: 1 on (the default), 0 off */
 extern int pcsearch_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+extern int pcdel_setting(
+    void); /* patch/podcasts.c: Settings > Library > Podcasts > Auto-Delete Played: 1 on, 0 off (the default) */
+extern int pcdel_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 extern int pcdir_setting(
     void); /* patch/podcasts.c: Settings > Library > Podcasts > Podcast Directory: PCDIR_APPLE (the default) or PCDIR_INDEX */
 extern int

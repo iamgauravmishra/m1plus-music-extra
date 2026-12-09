@@ -17,8 +17,10 @@ Library shows how many songs you have and when the library was last updated; **A
 ## Find your way around
 
 Home is where you choose what to listen to. It opens with Cover Flow, Albums, Artists, Songs,
-Playlists and Extras. Scroll down for Daily Mix and Recently Played. Anything you pin appears above
-Cover Flow.
+Playlists and Extras. Scroll down for Daily Mix, Recently Played and Stats (the Last 7 Days card:
+your listening time over the last seven days; tap it for Listening Stats). Anything you pin appears
+above Cover Flow. Daily Mix is 25 songs drawn each day: songs you play often, songs you have not
+heard for a while and songs you never played. A new mix has no song of the one before.
 
 <!-- shots: home-menu, minibar, home | From left: Home, the mini player at the bottom of Home, and the M1+ Music icon on Shanling Home. -->
 
@@ -114,7 +116,7 @@ Tap the mini player's cover on Home, or tap the Now Playing button in a page's t
 - Use the centre button to pause or resume, and the buttons beside it to skip tracks. The cover shrinks while paused and springs back when the music resumes; turn this off in **Settings → Now Playing → Cover Shrink**.
 - Drag along the progress bar to move through the song; the bar grows thicker under your finger and the times show where you will land.
 - Tap the bar at the top to go back to the previous page. A short tip points it out the first time.
-- Swipe across the cover to see lyrics, then swipe again for song details. Lyrics without timings (a plain-text `.lrc`, or plain lyrics saved from Cover & Lyrics) show from the top as a page you scroll yourself. Tap the expand button in the lyrics page's bottom-right corner for full-screen lyrics; tap anywhere to return. While a podcast episode or an audiobook plays, the first swipe shows the episode's notes instead of lyrics (scroll them with a finger); the file details are on the next page. The page dots sit between the two times; while that spot shows the track's place in the queue, the dots appear there for a moment after each swipe.
+- Swipe across the cover to see lyrics, then swipe again for song details. Lyrics come from a `.lrc` file beside the track or, when there is none, from the lyrics saved in the track's own tags (MP3, FLAC and M4A files); a `.lrc` file always wins. Lyrics without timings (a plain-text `.lrc`, or plain lyrics saved from Cover & Lyrics) show from the top as a page you scroll yourself. Tap the expand button in the lyrics page's bottom-right corner for full-screen lyrics; tap anywhere to return. When a song has no lyrics and Wi-Fi is connected, an underlined **Find Lyrics** appears under "No lyrics": tap it to search online (it opens Cover & Lyrics on the Lyrics tab). While a podcast episode or an audiobook plays, the first swipe shows the episode's notes instead of lyrics (scroll them with a finger); the file details are on the next page. The page dots sit between the two times; while that spot shows the track's place in the queue, the dots appear there for a moment after each swipe.
 - Tap **…** for more options, including display modes and the Sleep Timer (a moon icon appears in the status bar while a timer is running, when the bar has room for it).
 
 ### Control Center
@@ -173,13 +175,19 @@ Open **Extras → Settings** to change the player. A few places to start:
 
 <!-- shots: settings, settings-library | From left: Settings, and Settings → Library. -->
 
-- **Home Screen:** choose which items appear on Home and in Extras.
+- **Home Screen:** choose which items appear on Home and in Extras. In **Main Menu**, tap a row to show or hide it and drag its handle (the three bars at the right) to reorder the shown items; **Sections** lists Daily Mix, Recent Albums and Listening Stats, the sections below the menu: tap a row to turn it on or off and drag its handle to reorder them. **Extras** has the same marks to turn Extras items off. The round arrow at the top of Main Menu, Sections, Extras and Control Center asks before it restores the defaults (the default Main Menu, all three sections on in the default order, every item shown in Extras, the default controls).
 - **Playback → EQ:** adjust the sound or choose a preset.
 - **Now Playing:** change the idle display, cassette theme or lyrics size.
-- **Appearance:** choose an accent colour (it also colours the lock screen's clock and date) and customize Control Center, which also has Wi-Fi Transfer and Screenshot tiles.
+- **Appearance:** choose an accent colour (it also colours the lock screen's clock and date) and customize Control Center (tap a tile to include or leave it out, drag its handle to reorder; at most eight), which also has Wi-Fi Transfer and Screenshot tiles.
+- **Listening Stats** (tap the Last 7 Days card on Home, or **Library → View Stats**): see
+  how long you listened this week or month, a bar for each day, and your top song, artist and album. On a week, touch and hold a day's bar (or slide along the bars) to see that day's
+  date and time heard; let go to see the daily average again. Tap the top song, artist or album
+  for the 25 most played songs, artists or albums of that week or month: songs by number of plays, artists and albums by time heard. Tap a song to play the list from it, or an artist or album to open it in the library ("Not in Library" when it is gone). The most
+  heard day's bar takes your accent colour. Turn the Last 7 Days card on Home off in **Home Screen →
+  Sections**, and recording off in **Library → Listening Stats**.
 - **Boot logo:** put a JPG named `boot-logo.jpg` at the top of the card: under 2 MB, at most 4096
   pixels a side and 8 megapixels. It is stretched to fill the screen, so use a 2:3 portrait picture
-  such as 320 × 480. The first power-on imports it, and it shows from the second power-on. Delete the file to get the M1+ logo back.
+  such as 320 × 480. The first power-on imports it, and it shows from the second power-on, at start-up and on the power-off screen. Delete the file to get the M1+ logo back.
 
 To return to Shanling Home, open **Settings → Developer → Startup → Open Shanling Home**. Tap the
 M1+ Music icon on Shanling Home to return.

@@ -45,6 +45,9 @@
 #include "common.h"
 #include "textgamma.h"
 #include "fnv.h"
+#include "covercache.h"
+#include "lyrtag.h"
+#include "i18n.h"
 
 /* The text size (Settings > Now Playing > Lyrics Text Size, the file LYRSIZE_FILE: "0" Small, "1" Medium, "2" Large, also for a missing or invalid file): the font px, the text row pitch LYH (the font plus the
  * style's `spacer`: 3 for Small and Medium, 4 for Large, tools/mod_nowplaying.py LYR_SIZES) and the gap LYG between lines (about 0.4 of the font); the intro dots push the lines down by LYH + LYG. Large is the
@@ -191,21 +194,21 @@ static unsigned ly_lrc_copy(void *f, const char *p, const char *end) {
     return k;
 }
 
-void *ly_lrc_open(const char *path, const char *mode) {
+static void *ly_lrc_file(const char *path, const char *mode) {
     unsigned n = 0, i, b = 0, k = 0, text = 0;
     char *src;
     void *f;
     ly_plain_n = 0;
     if (!access(KILL_SD, F_OK)) return fopen(path, mode); /* the kill switch: stock's reader as it is */
-    src = m1_read_file(path, LY_LRC_CAP + 1, &n);
+    src = m1_read_file(path, LY_LRC_CAP + 3 + 1, &n); /* (the cap is the text's: a BOM is not counted) */
     if (!src) return fopen(path, mode);
     if (n >= 3 && (unsigned char)src[0] == 0xef && (unsigned char)src[1] == 0xbb && (unsigned char)src[2] == 0xbf)
         b = 3;
-    for (i = b; i < n && n <= LY_LRC_CAP; ++i) {
+    for (i = b; i < n && n - b <= LY_LRC_CAP; ++i) {
         if (src[i] == '[' && ly_lrc_tag(src + i, src + n)) break;
         text |= src[i] != ' ' && src[i] != '\t' && src[i] != '\r' && src[i] != '\n';
     }
-    if (n > LY_LRC_CAP || i < n || !text || !(f = fopen(LY_LRC_TMP, "w"))) {
+    if (n - b > LY_LRC_CAP || i < n || !text || !(f = fopen(LY_LRC_TMP, "w"))) {
         free(src);
         return fopen(path, mode);
     }
@@ -217,6 +220,50 @@ void *ly_lrc_open(const char *path, const char *mode) {
     }
     unlink(LY_LRC_TMP); /* (open: the reader reads it to its fclose) */
     ly_plain_n = (unsigned short)k;
+    return f;
+}
+
+/* ---- Embedded lyrics: the reader's access of "<track>.LRC" (payload hook, LRCACCESS_SITE in the reader 0x5d3598; the UI thread). Stock tries "<track>.lrc", then
+ * "<track>.LRC" in the reader's 0x400-byte path buffer and returns without lyrics when neither is there. Ours answers stock's access first, so a file beside the track always
+ * wins; when it fails, the lyrics in the playing track's own tags (patch/lyrtag.c) are written as a file in /tmp and the buffer names it: the reader then reads it as it reads
+ * a .lrc (hook 43, so text without time tags shows unsynced). UTF-8 text is written after a BOM, so the reader takes it as it is; GBK bytes (raw) go without one, through
+ * the reader's GB18030 check and iconv. The file goes once the reader has opened it (ly_lrc_open) or at the next
+ * call. Nothing embedded, a CUE track, any failure or the kill switch: stock's answer. */
+#define LY_EMB_TMP "/tmp/m1plus-embedded.lrc"
+static unsigned char ly_emb_live __attribute__((section(".scratch"))); /* LY_EMB_TMP is there */
+
+static void ly_emb_drop(void) {
+    if (ly_emb_live) unlink(LY_EMB_TMP), ly_emb_live = 0;
+}
+
+int ly_lrc_access(char *path, int mode) {
+    int r = access(path, mode), raw = 0, ok;
+    unsigned n = 0;
+    char *t;
+    void *f;
+    ly_emb_drop();
+    if (!r || !access(KILL_SD, F_OK)) return r;
+    t = lt_track(cc_playing(), &n, &raw);
+    if (!t) return r;
+    f = fopen(LY_EMB_TMP, "w");
+    ok = f &&
+         (raw ||
+          fwrite("\xef\xbb\xbf", 1, 3, f) == 3) && /* UTF-8 is marked: the reader's own guess takes some for GB18030 */
+         fwrite(t, 1, n, f) == n;
+    if (f && fclose(f)) ok = 0;
+    free(t);
+    if (!ok) {
+        if (f) unlink(LY_EMB_TMP);
+        return r;
+    }
+    ly_emb_live = 1;
+    memcpy(path, LY_EMB_TMP, sizeof LY_EMB_TMP); /* (25 bytes in the reader's 0x400) */
+    return 0;
+}
+
+void *ly_lrc_open(const char *path, const char *mode) {
+    void *f = ly_lrc_file(path, mode);
+    ly_emb_drop(); /* (the reader has its FILE, of this file or of its own copy in /tmp/templyric) */
     return f;
 }
 
@@ -744,14 +791,15 @@ static void ly_kick(void) {
 }
 
 /* The anchored line becomes nb: every line stays where it is on the screen (the distance D between the two anchors, the manual scroll included, is
- * added to its offset) and its spring, delayed by its place, brings it to its new one. A move over LY_SNAP_LINES lines jumps. */
+ * added to its offset) and its spring, delayed by its place, brings it to its new one. A move over LY_SNAP_LINES lines jumps, and so does the first move of new lyrics (ly.fresh:
+ * no line is on the screen yet to keep its place; the layout after it would give the new lines the move's offset with no frame timer running). */
 static void ly_move(int nb) {
     int d = ly.man + ly.pad - ly_want_pad(), i, s;
     unsigned now = time_now_ms();
     if (nb < 0) nb = 0;
     if (ly.n > 0 && nb > ly.n - 1) nb = ly.n - 1;
     d += ly_anchor(ly.base) - ly_anchor(nb);
-    if (nb - ly.base > LY_SNAP_LINES || ly.base - nb > LY_SNAP_LINES) {
+    if (ly.fresh || nb - ly.base > LY_SNAP_LINES || ly.base - nb > LY_SNAP_LINES) {
         for (s = 0; s < LY_POOL; ++s) ly.o0[s] = 0;
         ly.gd = 0;
     } else {
@@ -1100,9 +1148,55 @@ void ly_reload(void) {
 /* Now Playing's notes page replaces the lyrics page while spoken audio plays (ly_standdown). want: the page's wish; parked: the lyrics widgets are hidden; msg and scrim: label_lyricmsg and img_np_scrim_lyrics.
  * The message is hidden by its opacity, never its visible flag: that flag stays stock's (set as each track loads), so standing up shows the message exactly when stock has it for the track playing then. */
 static struct {
-    void *msg, *scrim, *full;
-    int want, parked, full_on;
+    void *msg, *scrim, *full, *find, *find_text, *find_line;
+    int want, parked, full_on, find_on, find_w;
 } ly_sd __attribute__((section(".scratch")));
+
+/* The Find Lyrics link (np_lyrics_find: a button holding the label np_lyrics_find_text and the 1 px underline np_lyrics_find_line, under stock's "No lyrics"): shown while Now Playing has the
+ * engine, the page does not stand down, the track has no lyric rows (stock shows its message in the same call that leaves the rows empty), the Wi-Fi is connected (stock's get_wifisignal, as the
+ * More sheet's row) and Find Cover & Lyrics takes the track (onlineart_can). A tap opens that page on its Lyrics tab; a saved text comes back through ly_reload. find_w: the text's measured width
+ * (0: not placed yet). */
+static int ly_find_can(void) { return get_wifisignal() > 0 && onlineart_can(); }
+
+static int ly_on_find(void *ctx, void *e) {
+    (void)ctx, (void)e;
+    if (!ly_sd.find_on || ly_has_rows() || !ly_find_can()) return RET_OK;
+    onlineart_open_lyrics(); /* -1: nothing opens */
+    return RET_OK;
+}
+
+/* The button around its text and the underline under it, from the text's width in the label's font (the language's). 0 while that cannot be measured (the window's styles are not resolved before it
+ * opens): the link stays hidden and the next tick tries again. */
+static int ly_find_place(void) {
+    const char *s = TR("Find Lyrics");
+    unsigned n = 0;
+    int tw, bw;
+    if (widget_get_prop_int(ly.win, "stage", 0) < WINDOW_STAGE_CREATED) return 0;
+    widget_update_style(ly_sd.find_text); /* (as the lines' probe: a measure is in the resolved style) */
+    while (s[n]) n++;
+    tw = m1_text_wn(ly_sd.find_text, 0, s, n);
+    if (tw <= 0) return 0;
+    if (tw > LY_FIND_W - 2 * LY_FIND_PAD) tw = LY_FIND_W - 2 * LY_FIND_PAD;
+    bw = tw + 2 * LY_FIND_PAD;
+    widget_move(ly_sd.find, LY_FIND_X + (LY_FIND_W - bw) / 2, LY_FIND_Y);
+    widget_resize(ly_sd.find, bw, LY_FIND_H);
+    widget_resize(ly_sd.find_text, bw, LY_FIND_H);
+    widget_move(ly_sd.find_line, LY_FIND_PAD, LY_FIND_LINE_Y);
+    widget_resize(ly_sd.find_line, tw, 1);
+    ly_sd.find_w = tw;
+    return 1;
+}
+
+static void ly_find_update(int stood) {
+    int on;
+    if (!ly_sd.find) return;
+    on = !stood && !lyp.box && !ly_has_rows() && ly_find_can();
+    if (on && !ly_sd.find_w && !ly_find_place()) on = 0;
+    if (ly_sd.find_on == on) return;
+    ly_sd.find_on = on;
+    widget_set_visible(ly_sd.find, on, 0);
+    widget_set_sensitive(ly_sd.find, on);
+}
 
 /* The full-screen button (np_lyrics_full, bottom-right of the lyrics page): shown while Now Playing has the engine, the track has lyric rows and the page does not stand down; the tick sets it only on a change. */
 static int ly_on_full(void *ctx, void *e) {
@@ -1141,7 +1235,10 @@ static int ly_stand(void) {
     return ly_sd.parked;
 }
 
-static void ly_full_update(int stood) { ly_full_show(!stood && !lyp.box && ly_has_rows()); }
+static void ly_full_update(int stood) {
+    ly_full_show(!stood && !lyp.box && ly_has_rows());
+    ly_find_update(stood);
+}
 
 void ly_stop(void) {
     memset(&ly_sd, 0, sizeof ly_sd);
@@ -1163,6 +1260,13 @@ void ly_start(void *win) {
     ly_sd.full = widget_lookup(win, "np_lyrics_full", 1);
     if (ly_sd.full && !widget_on(ly_sd.full, EVT_CLICK, ly_on_full, ly_sd.full))
         ly_sd.full = 0; /* a refusal leaves the button hidden */
+    ly_sd.find = widget_lookup(win, "np_lyrics_find", 1);
+    ly_sd.find_text = widget_lookup(win, "np_lyrics_find_text", 1);
+    ly_sd.find_line = widget_lookup(win, "np_lyrics_find_line", 1);
+    if (!ly_sd.find || !ly_sd.find_text || !ly_sd.find_line ||
+        widget_set_tr_text(ly_sd.find_text, "Find Lyrics") != RET_OK ||
+        !widget_on(ly_sd.find, EVT_CLICK, ly_on_find, ly_sd.find))
+        ly_sd.find = 0; /* a missing part or a refusal leaves the link hidden */
     ly.sz = 2 - ly_size();
     ly.vh = LY_VIEW_H, ly.anc = LY_ANCHOR;
     ly.src = widget_lookup(win, "scroll_lrc", 1);

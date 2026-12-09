@@ -12,10 +12,10 @@ Open **Extras → Settings**, then follow the path below. Grey text on the right
 |---|---|
 | Wi-Fi or Bluetooth | **Wi-Fi** or **Bluetooth** |
 | AirPlay, DLNA, SyncLink or Wi-Fi Transfer | **Network Services** |
-| Main menu, Extras, Daily Mix or Recent Albums | **Home Screen** |
+| Main menu, Extras, Daily Mix, Recent Albums or the Listening Stats card | **Home Screen** (**Main Menu**, **Sections**, **Extras**) |
 | Pull-down tiles and labels | **Appearance → Control Center** |
 | Library scan, covers, artist photos, Split Artists/Genres, Index Rail, Cover Flow | **Library** |
-| Listening Stats, Podcast discovery or Scrobbling | **Library → Listening Stats / Podcasts / Scrobbling** |
+| Listening Stats (recording, View Stats), Podcast discovery, Auto-Delete Played or Scrobbling | **Library → Listening Stats / Podcasts / Scrobbling** |
 | Display modes, Idle Display, Lyrics size, Cover Shrink or Center Info | **Now Playing** |
 | Equalizer, 10-Band EQ or AutoEq presets | **Playback → EQ** |
 | Play Mode, Crossfade, Gapless, Continue Playing, Volume & Sound or Output | **Playback → Playback Settings** |
@@ -55,7 +55,7 @@ Every special file or folder M1+ Music reads or writes on your microSD card:
 |---|---|
 | `update.bin` | Firmware package installed via **TF card update** or **Software Update**. |
 | `m1plus-off` | Empty file that disables M1+ Music and boots stock firmware until deleted. |
-| `boot-logo.jpg` | Custom 2:3 portrait boot logo, JPG only (under 2 MB; imported on first boot, shown from second boot). After you delete it, the next power-on removes the custom logo and the M1+ logo returns on the power-on after that. |
+| `boot-logo.jpg` | Custom 2:3 portrait boot logo, JPG only (under 2 MB; imported on first boot, shown from second boot, at start-up and power-off). After you delete it, the next power-on removes the custom logo and the M1+ logo returns on the power-on after that. |
 | `EQ/` | Equalizer APO / AutoEq parametric `.txt` presets (up to 64 files, 64 bands each). |
 | `Podcasts/<Show>/` | Local podcast episodes and downloaded subscription episodes. |
 | `Audiobooks/<Book>/` | Local audiobooks (`cover.jpg` / `folder.jpg` optional) and LibriVox downloads. |

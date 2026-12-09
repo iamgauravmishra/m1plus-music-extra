@@ -82,16 +82,25 @@ ALBUMS_BUTTONS = (('btn_coverflow', 'pod_nav_coverflow', 168), ('btn_more', 'pod
 NAV_SETTINGS_ICON = 'pod_nav_settings'   # the Extras page's Settings button: the capsule's left cap on the 214 slot (tools/mod_icons.py)
 
 
-def navbar(title, toggle=None, coverflow=False, artist_songs=False, more=False, songs=False, settings=False, show_more=False, show_globe=False, albums=False, more_left=False, plactions=False, settings_icon=NAV_SETTINGS_ICON, search=False):
+NAV_RESTORE_ICON = 'pod_nav_restore'   # the restore-defaults button (Lucide rotate-ccw): the capsule's left cap on the 214 slot
+
+
+def navbar(title, toggle=None, coverflow=False, artist_songs=False, more=False, songs=False, settings=False, show_more=False, show_globe=False, albums=False, more_left=False, plactions=False, settings_icon=NAV_SETTINGS_ICON, search=False, restore=False):
     nb = Widget('view', 0, 0, SCREEN_W, NAVBAR_H, [('name', 'navigationbar_view')])
     # a title runs under a toggle's button no further than the button's left edge
-    right = NAV_CF_X if songs or plactions or coverflow or more or albums else NAV_VIEW_X if toggle or settings or show_more or more_left else NAV_TITLE_END
+    right = NAV_CF_X if songs or plactions or coverflow or more or albums else NAV_VIEW_X if toggle or settings or restore or show_more or more_left else NAV_TITLE_END
     lbl = Widget('label', NAV_TITLE_X, 14, right - NAV_TITLE_X, 22,
                  [('name', 'label_title'), ('style', 'navbar_label_white'), ('length', '31'), pod_i18n.text_prop(title)])
+    if restore:   # the restore pages' title runs only to the button (156 px): a long translation ends in an ellipsis instead of being clipped
+        lbl = Widget('hscroll_label', NAV_TITLE_X, 14, right - NAV_TITLE_X, 22,
+                     [('name', 'label_title'), pod_i18n.text_prop(title), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+        for st in ('normal', 'disable', 'focused'):   # its own look: navbar_label_white is a style of `label`, an hscroll_label naming it gets the theme's default grey (the title's 20 px white, tools/mod_polish.py TITLE_NEW)
+            for key, val in (('font_size', '20'), ('text_color', INK_RGB), ('text_align_h', 'left'), ('text_align_v', 'middle')):
+                styled(lbl, (st,), key, val)
     ret = Widget('button', NAV_BACK_X, 0, NAV_BACK_W, NAVBAR_H, [
         ('name', 'btn_return'), ('enable', 'true'), ('style', 'img_btn_style'),
         ('style:over:icon', 'ah_nav_back'), ('style:normal:icon', 'ah_nav_back'), ('style:pressed:icon', 'ah_nav_back_down')])
-    img = 'ah_nav_play' if toggle or coverflow or more or songs or plactions or settings or albums or more_left else 'ah_nav_np'   # a toggle / button makes Now Playing the capsule's right cap; else a disc
+    img = 'ah_nav_play' if toggle or coverflow or more or songs or plactions or settings or restore or albums or more_left else 'ah_nav_np'   # a toggle / button makes Now Playing the capsule's right cap; else a disc
     player = Widget('button', NAV_PLAY_X, 0, NAV_PLAY_W, NAVBAR_H, [
         ('name', 'btn_backtoplayer'), ('enable', 'true'), ('style', 'img_btn_style'),
         ('style:pressed:icon', img + '_down'), ('style:normal:icon', img), ('style:over:icon', img)])
@@ -105,6 +114,10 @@ def navbar(title, toggle=None, coverflow=False, artist_songs=False, more=False, 
         nb.children.append(Widget('button', NAV_VIEW_X, 0, NAV_VIEW_W, NAVBAR_H, [
             ('name', 'btn_settings'), ('enable', 'true'), ('style', 'img_btn_style'),
             ('style:pressed:icon', settings_icon + '_down'), ('style:normal:icon', settings_icon), ('style:over:icon', settings_icon)]))
+    if restore:   # the Main Menu, Settings > Extras and Control Center pages' restore-defaults button (patch/menu.c, patch/pulldown.c): the capsule's left cap on the 214 slot, like the Settings button but its own name
+        nb.children.append(Widget('button', NAV_VIEW_X, 0, NAV_VIEW_W, NAVBAR_H, [
+            ('name', 'btn_restore'), ('enable', 'true'), ('style', 'img_btn_style'),
+            ('style:pressed:icon', NAV_RESTORE_ICON + '_down'), ('style:normal:icon', NAV_RESTORE_ICON), ('style:over:icon', NAV_RESTORE_ICON)]))
     if show_more:   # the Podcasts page's "..." (opens a bottom sheet): the capsule's left cap on the 214 slot, shown on the Show level and on the Shows level when Import is possible (patch/podcasts.c)
         nb.children.append(hidden(Widget('button', NAV_VIEW_X, 0, NAV_VIEW_W, NAVBAR_H, [
             ('name', 'btn_more'), ('enable', 'true'), ('style', 'img_btn_style'),
@@ -166,7 +179,6 @@ def navbar(title, toggle=None, coverflow=False, artist_songs=False, more=False, 
 
 
 SWITCH_W, SWITCH_H, SWITCH_MARGIN = 57, 28, 12   # the stock on/off switch image (sset_on / sset_off) and its right margin
-UP_W = 50                                        # the Main Menu page's up arrow button, left of the switch
 
 
 def switch_x(w): return w - SWITCH_MARGIN - SWITCH_W
@@ -2063,33 +2075,50 @@ def build_lockwall_page(page):
 
 
 def build_menucfg_page(page):
-    """The Main Menu page (patch/menu.c) and the Pull-down page (patch/pulldown.c, kind pdcfg: a row per tile): a row per menu item in the default order, each with an up arrow (a stock
-    button with the stock chevron-up art, expansion_2, insensitive: a picture, the row decides by the tap position)
-    and a switch. The payload orders the rows, sets the switches and hides the arrows of the hidden items and of the
-    first shown one."""
+    """The Control Center page (patch/pulldown.c, kind pdcfg: a row per tile) and the Main Menu page (patch/menu.c): a row per item in the default order, both edit_rows (the mark and the handle) between
+    two captions; the payload (patch/lift.c m1_wl_*) orders the rows, sets the marks and shows the veil and the handle."""
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
-    root.children.append(navbar(page.title))
+    root.children.append(navbar(page.title, restore=True))
     lv = stock_list([], True)
     sv = lv.children[0]
-    if page.kind == 'pdcfg':   # the Pull-down page (patch/pulldown.c): the same rows for the twelve tiles, the eight stock ones shown by default
-        sv.children += cfg_rows(sv.w, pod_pages.PULLDOWN_TILES, range(pod_pages.PULLDOWN_STOCK))
+    if page.kind == 'pdcfg':   # the Control Center page (patch/pulldown.c): the same rows for the twelve tiles, the eight stock ones shown by default
+        sv.children += edit_rows(sv.w, list(enumerate(pod_pages.PULLDOWN_TILES)), set(range(pod_pages.PULLDOWN_STOCK)), True)
+        sv.children += extras_headers(sv.w, pod_pages.PULLDOWN_TITLES, EDIT_HDR_X)
+    elif page.kind == 'sections':   # Settings > Home Screen > Sections (patch/menu.c): the sections, all on, a handle on each
+        sv.children += edit_rows(sv.w, list(enumerate(pod_pages.SECTIONS_ROWS)), set(range(len(pod_pages.SECTIONS_ROWS))), True)
+        sv.children += extras_headers(sv.w, pod_pages.SECTIONS_TITLES, EDIT_HDR_X)
     else:
-        sv.children += cfg_rows(sv.w, [r.label for r in pod_pages.ITEMS], pod_pages.DEFAULT_MENU)
+        sv.children += edit_rows(sv.w, [(i, r.label) for i, r in enumerate(pod_pages.ITEMS)], pod_pages.DEFAULT_MENU, True)
+        sv.children += extras_headers(sv.w, pod_pages.MENUCFG_TITLES, EDIT_HDR_X)   # after the rows: the payload stacks them in place
     root.children.append(lv)
     root.children.append(nav_fade())
     return root
 
 
-def cfg_rows(w, labels, on):
-    """The rows of a Main Menu style page (the menu items, the pull-down tiles): a switch (on for the ids in `on`) and an up arrow each."""
+# The rows of an Edit-mode look (docs/modules/selmode.md, "Reorder"): the select mark at the left (`selected` / `unselect`, SG_MARK px, in the SG_SEL_COL column), the glyph and the label moved SG_SEL_COL right
+# (tools/mod_icons.py apply_pod_rows), and, with `handle`, the reorder handle at SG_HANDLE_CX (sg_cfghandle, the grey #8E8E93 twin of sg_handle; its touch zone is SG_HANDLE_X .. + SG_HANDLE_W, which the
+# payload tests, the image itself is a picture). pod_dim is a hidden black veil over the glyph and the label (alpha #71: white ink reads #8E8E93): the payload shows it on a row that is off. A row takes
+# the whole tap.
+EDIT_SEL_COL, EDIT_MARK = OFFSETS['SG_SEL_COL'], OFFSETS['SG_MARK']
+EDIT_DIM_RGBA = '#00000071'
+
+
+def edit_rows(w, items, on, handle):
+    """Rows pod_row<id> for items [(id, label)] in an Edit look; the marks are on for the ids in `on`."""
     rows = []
-    for i, label_ in enumerate(labels):
-        row = row_item(f'pod_row{i}', i * ROW_H, label_, False, ROW_H, w, (f'pod_switch{i}', i in on))
-        row.children[0].w = switch_x(w) - UP_W - row.children[0].x
-        row.children.append(Widget('button', switch_x(w) - UP_W, 0, UP_W, ROW_H, [
-            ('name', f'pod_up{i}'), ('enable', 'true'), ('sensitive', 'false'), ('style', 'img_btn_style'),
-            ('style:pressed:icon', 'expansion_2_down'), ('style:normal:icon', 'expansion_2'), ('style:over:icon', 'expansion_2')]))
+    for k, (i, label_) in enumerate(items):
+        row = row_item(f'pod_row{i}', k * ROW_H, label_, False, ROW_H, w)
+        end = OFFSETS['SG_HANDLE_X'] if handle else w - 12
+        row.children.append(Widget('image', OFFSETS['SG_MARK_X'], (ROW_H - EDIT_MARK) // 2, EDIT_MARK, EDIT_MARK, [
+            ('name', f'pod_mark{i}'), ('image', 'selected' if i in on else 'unselect'), ('draw_type', 'default'), ('sensitive', 'false')]))
+        dim = hidden(Widget('view', 16 + EDIT_SEL_COL, 0, end - 16 - EDIT_SEL_COL, ROW_H - 1, [('name', f'pod_dim{i}')]))
+        styled(dim, ('normal', 'disable', 'focused', 'pressed', 'over', 'selected'), 'bg_color', EDIT_DIM_RGBA)
+        row.children.append(dim)
+        if handle:
+            px = OFFSETS['SG_HANDLE_PX']
+            row.children.append(Widget('image', OFFSETS['SG_HANDLE_CX'] - px // 2, (ROW_H - 1 - px) // 2, px, px, [
+                ('name', f'pod_handle{i}'), ('image', 'sg_cfghandle'), ('draw_type', 'default'), ('sensitive', 'false')]))
         rows.append(row)
     return rows
 
@@ -2103,15 +2132,18 @@ def cfg_rows(w, labels, on):
 import pod_settings as _ST
 HDR_X, HDR_PX, HDR_RGB = 14, _ST.HDR_PX, SUB_RGB   # the Settings pages' caption (pod_settings.HDR_*; size and colour shared): the secondary grey, dimmer than its rows; label box x 14: the text ink starts 3 px right of the box (hscroll_label inset 2 + side bearing ~1), at x 17 = the left of the rows' glyph ink (the 24 px glyph at x 16, ink from 17), as the Settings captions sit on theirs
 HDR_LABEL_Y, HDR_LABEL_H = CAPTION_LABEL_Y, CAPTION_LABEL_H
+EDIT_LINE_X = _ST.CM                                # x 10: the left edge of the Settings cards (2 px right of the Back disc's ink); the select mark's ink (SG_MARK_X + 2) and the caption text ink of the Edit-mode settings pages start here
+EDIT_HDR_X = EDIT_LINE_X - 3                         # their caption label box (the text ink is 3 px right of the box)
+assert OFFSETS['SG_MARK_X'] + 2 == EDIT_LINE_X
 
 
-def extras_headers(w):
-    """The hidden, insensitive section headers of the Extras page and of Settings > Extras, for a list `w` wide."""
+def extras_headers(w, titles=pod_pages.EXTRAS_TITLES, x=HDR_X):
+    """The hidden, insensitive section headers of the Extras page (label box x HDR_X: the text ink on the rows' glyph ink), of Settings > Extras, of the Main Menu page (its two captions) and of Control Center (x EDIT_HDR_X: on the Settings cards' left edge), for a list `w` wide."""
     out = []
-    for g, title in enumerate(pod_pages.EXTRAS_TITLES):
+    for g, title in enumerate(titles):
         hdr = hidden(Widget('view', 0, 0, w, pod_pages.HDR_H, [('name', f'pod_hdr{g}')]))
         styled(hdr, ('normal', 'disable', 'focused', 'pressed', 'over', 'selected'), 'bg_color', '#000000')
-        lab = Widget('hscroll_label', HDR_X, HDR_LABEL_Y, w - HDR_X - 12, HDR_LABEL_H, [
+        lab = Widget('hscroll_label', x, HDR_LABEL_Y, w - x - 12, HDR_LABEL_H, [
             ('name', f'pod_hdr_text{g}'), pod_i18n.text_prop(title), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
         for st in ('normal', 'disable', 'focused'):
             styled(lab, (st,), 'font_size', str(HDR_PX))
@@ -2124,17 +2156,17 @@ def extras_headers(w):
 
 
 def build_extrascfg_page(page):
-    """Settings > Extras (patch/menu.c menu_extras_opened): a switch row (the whole row toggles) per item but Settings, in id order
+    """Settings > Extras (patch/menu.c menu_extras_opened): an edit_rows row (the whole row toggles, no handle: the order is fixed) per item but Settings, in id order
     like the Extras page's asset, all on. The payload shows only the items the menu does not show, stacked in EXTRAS_ORDER, and sets the
-    switches from the saved list. No up arrows: the order is fixed."""
+    marks and the veils from the saved list."""
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
-    root.children.append(navbar(page.title))
+    root.children.append(navbar(page.title, restore=True))
     lv = stock_list([], True)
     sv = lv.children[0]
-    for k, (i, r) in enumerate((i, r) for i, r in enumerate(pod_pages.ITEMS) if i != pod_pages.SETTINGS_ID):
-        sv.children.append(row_item(f'pod_row{i}', k * ROW_H, r.label, False, ROW_H, sv.w, (f'pod_switch{i}', True)))
-    sv.children += extras_headers(sv.w)   # after the rows: the payload stacks them in place
+    ids = [i for i in range(len(pod_pages.ITEMS)) if i != pod_pages.SETTINGS_ID]
+    sv.children += edit_rows(sv.w, [(i, pod_pages.ITEMS[i].label) for i in ids], set(ids), False)
+    sv.children += extras_headers(sv.w, x=EDIT_HDR_X)   # after the rows: the payload stacks them in place
     root.children.append(lv)
     root.children.append(nav_fade())
     return root
@@ -2521,7 +2553,7 @@ def cards_cover():
 
 def cards_segment():
     """The band page's Peak / Low shelf / High shelf control (patch/peqband.c): a sensitive transparent view (the payload blits the container and the selected pill in its EVT_BEFORE_PAINT and takes the touch) with the three labels pod_seg_l<k> over it
-    (white; the selected one is black on its pill, set by the payload), none sensitive."""
+    (white, the selected one too: its pill is a muted grey), none sensitive."""
     import pod_settings as ST
     v = Widget('view', 0, 0, ST.LIST_W, ST.SEG_H, [('name', 'pod_seg')])
     for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
@@ -2638,6 +2670,88 @@ def cards_summary(n):
     return v
 
 
+LS = {k: v for k, v in OFFSETS.items() if k[:4] in ('LSH_', 'LSC_', 'LSR_')}
+assert LS['LSH_H'] == _ST.LS_HEAD_H and LS['LSC_H'] == _ST.LS_CHART_H and LS['LSR_H'] == _ST.LS_ROW_H and LS['LSH_CHEV_R'] == _ST.chevron_left() and LS['LSH_CHEV_L'] == 320 - _ST.chevron_left() - _ST.CHEV_W
+LS_SEG_PX, LS_PERIOD_PX, LS_SUB_PX, LS_DELTA_PX = 16, 20, 16, 15   # the control's labels, the period's name, the counts line, the difference (the total's sizes: LSH_NUM_PX, LSH_UNIT_PX)
+LS_SMALL_PX, LS_DAY_PX, LS_NAME_PX = 15, 13, 19   # "Daily average", its value, a row's kind and time; the day labels; a row's name
+LS_KINDS = ('Top Song', 'Top Artist', 'Top Album')
+LS_DAY_W = 36                                     # a day label's box (centred on its bar by the payload)
+
+
+def cards_lshead():
+    """The Listening Stats head (patch/lspage.c): a sensitive transparent view (the payload paints the segmented control and the stepper's chevrons in its EVT_BEFORE_PAINT and takes the touch: a segment, the left or right third of the stepper), the
+    two style labels of the control (pod_ls_son on the thumb, pod_ls_soff elsewhere, both white), the period's name pod_ls_period, the total's style labels pod_ls_n0/u0/n1/u1 (bold numbers, grey units; the payload paints the runs on one baseline), the counts line
+    pod_ls_sub and the difference pod_ls_delta."""
+    import pod_settings as ST
+    v = Widget('view', 0, 0, ST.LIST_W, LS['LSH_H'], [('name', 'pod_lshead')])
+    for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
+    v.children += style_labels((('pod_ls_son', LS_SEG_PX, INK_RGB), ('pod_ls_soff', LS_SEG_PX, INK_RGB)), bg={'pod_ls_son': '#636366'})   # (the thumb's colour, SEG_THUMB, for the contrast scan)
+    x0, w = LS['LSH_X'], ST.CM + ST.CARD_W - ST.PAD - LS['LSH_X']
+    v.children.append(_hist_label('pod_ls_period', 60, LS['LSH_STEP_CY'], 190, LS_PERIOD_PX, 'center', None, INK_RGB, h=26))
+    v.children += style_labels([(f'pod_ls_n{k}', LS['LSH_NUM_PX'], INK_RGB) for k in range(2)] + [(f'pod_ls_u{k}', LS['LSH_UNIT_PX'], ST.GREY) for k in range(2)])
+    v.children.append(_hist_label('pod_ls_sub', x0, LS['LSH_SUB_CY'], w, LS_SUB_PX, 'left', None, ST.GREY, h=22))
+    v.children.append(_hist_label('pod_ls_delta', x0, LS['LSH_DELTA_CY'], w, LS_DELTA_PX, 'left', None, ST.GREY, h=20))
+    return v
+
+
+def cards_lschart():
+    """The Listening Stats chart card (patch/lspage.c): a sensitive transparent view whose before-paint blit draws the card and the bars (the payload takes its touch: a bar selects its day); over it "Daily average" (pod_lc_cap; the
+    selected day's date while one is), its value pod_lc_avg (right aligned) and seven day labels pod_lc_d<k> (the payload writes and places them: a week's seven weekdays, a month's 1, 8, 15, 22, 29)."""
+    import pod_settings as ST
+    v = Widget('view', 0, 0, ST.LIST_W, LS['LSC_H'], [('name', 'pod_lschart')])
+    for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
+    x0, x1 = ST.CM + ST.PAD, ST.CM + ST.CARD_W - ST.PAD
+    v.children.append(_hist_label('pod_lc_cap', x0, LS['LSC_TOP_CY'], 170, LS_SMALL_PX, 'left', pod_i18n.text_prop('Daily average'), ST.GREY, h=20))
+    v.children.append(_hist_label('pod_lc_avg', x1 - 100, LS['LSC_TOP_CY'], 100, LS_SMALL_PX, 'right', None, INK_RGB, h=20))
+    for k in range(7):
+        v.children.append(_hist_label(f'pod_lc_d{k}', ST.CM, LS['LSC_LAB_CY'], LS_DAY_W, LS_DAY_PX, 'center', None, ST.GREY, h=18))
+    return v
+
+
+def cards_lsrow(row):
+    """A Listening Stats Most Played row (patch/lspage.c): a sensitive transparent view (the payload blits its slice of the card, the hairline and the art in its EVT_BEFORE_PAINT and takes the tap) with the kind pod_ls_k<k> (set in the asset),
+    the name pod_ls_m<k>, the time pod_ls_t<k> (right aligned) and the chevron pod_ls_c<k>."""
+    import pod_settings as ST
+    k = row.kind
+    v = Widget('view', 0, 0, ST.LIST_W, LS['LSR_H'], [('name', f'pod_lsrow{k}')])
+    for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
+    tx = LS['LSR_TEXT_X']
+    v.children.append(_hist_label(f'pod_ls_k{k}', tx, LS['LSR_KIND_CY'], LS['LSR_TIME_R'] - tx, LS_SMALL_PX, 'left', pod_i18n.text_prop(LS_KINDS[k]), ST.GREY, h=20))
+    v.children.append(_hist_label(f'pod_ls_m{k}', tx, LS['LSR_NAME_CY'], LS['LSR_TIME_R'] - tx, LS_NAME_PX, 'left', None, INK_RGB, h=24))
+    v.children.append(_hist_label(f'pod_ls_t{k}', LS['LSR_TIME_R'] - 100, (LS['LSR_H']) // 2, 100, LS_SMALL_PX, 'right', None, ST.GREY, h=20))
+    cx, cy, cw, ch = ST.accessory('chevron', LS['LSR_H'])
+    v.children.append(Widget('image', cx, cy, cw, ch, [('name', f'pod_ls_c{k}'), ('image', 'pod_chev'), ('draw_type', 'icon'), ('sensitive', 'false')]))
+    return v
+
+
+LK = {k: v for k, v in OFFSETS.items() if k[:4] in ('LKH_', 'LKR_')}
+assert LK['LKH_H'] == _ST.LK_HEAD_H and LK['LKR_H'] == _ST.LK_ROW_H
+LK_RANK_PX, LK_NAME_PX, LK_SUB_PX, LK_TIME_PX, LK_PLAYS_PX = 18, 19, 16, 16, 14   # a ranking row's rank, name, sub line, time heard and plays
+# The ranking rows' text styles (patch/lspage.c lk_paint, one pass each): (name, px, colour, align). The first three ranks in ink, the others grey.
+LK_STYLES = (('pod_lk_rk', LK_RANK_PX, INK_RGB, 'center'), ('pod_lk_rg', LK_RANK_PX, _ST.GREY, 'center'), ('pod_lk_nm', LK_NAME_PX, INK_RGB), ('pod_lk_sb', LK_SUB_PX, _ST.GREY),
+             ('pod_lk_tm', LK_TIME_PX, INK_RGB, 'right'), ('pod_lk_pl', LK_PLAYS_PX, _ST.GREY, 'right'))
+
+
+def cards_lkhead():
+    """The ranking page's head (patch/lspage.c): a sensitive transparent view (the payload paints Songs | Artists | Albums in its EVT_BEFORE_PAINT and takes the touch), the control's style labels pod_lk_son / pod_lk_soff and, above the control, the period's name
+    pod_lk_period (grey, a group caption's size)."""
+    import pod_settings as ST
+    v = Widget('view', 0, 0, ST.LIST_W, LK['LKH_H'], [('name', 'pod_lkhead')])
+    for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
+    v.children += style_labels((('pod_lk_son', LS_SEG_PX, INK_RGB), ('pod_lk_soff', LS_SEG_PX, INK_RGB)), bg={'pod_lk_son': '#636366'})
+    v.children.append(_hist_label('pod_lk_period', ST.HDR_X, LK['LKH_CAP_CY'], ST.CM + ST.CARD_W - ST.HDR_X, ST.HDR_PX, 'left', None, ST.GREY, h=ST.HDR_LABEL_H))
+    return v
+
+
+def cards_lklist():
+    """The ranking page's rows (patch/lspage.c): a transparent view (it takes the rows' taps; a drag still scrolls the scroll_view) the payload sizes to its rows and paints in its EVT_BEFORE_PAINT, holding the hidden style labels LK_STYLES."""
+    import pod_settings as ST
+    v = Widget('view', 0, 0, ST.LIST_W, LK['LKR_H'], [('name', 'pod_lklist')])
+    for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
+    v.children += style_labels(LK_STYLES)
+    return v
+
+
 def cards_text(name, y, h, text, px, item_h, wrap=False):
     """A header or a note: an insensitive view item_h high holding the grey label (text from HDR_X, which the layouter does not move: it is the child's).
     wrap: a plain label (the payload turns its line wrap on: patch/peq_ui.c), several lines, the text from the top."""
@@ -2734,7 +2848,9 @@ def build_cards_page(page):
     import pod_settings as ST
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
-    root.children.append(navbar(page.title))
+    nb = navbar(page.title)
+    if page.layout and isinstance(page.layout[0], pod_pages.BigTitle): hidden(nb.children[0])   # the small title: the payload shows it once the large title has scrolled away
+    root.children.append(nb)
     lv = stock_list([], True)
     sv = lv.children[0]
     placed, end = ST.layout(page.layout)
@@ -2748,6 +2864,13 @@ def build_cards_page(page):
         elif isinstance(it, pod_pages.Graph): sv.children.append(cards_graph())
         elif isinstance(it, pod_pages.HistChart): sv.children.append(cards_hist(it, n_hist)); n_hist += 1
         elif isinstance(it, pod_pages.HistSummary): sv.children.append(cards_summary(n_hist)); n_hist += 1
+        elif isinstance(it, pod_pages.BigTitle):
+            sv.children.append(cards_spacer('pod_title', ST.TITLE_ITEM_H)); sv.children[-1].children.append(large_title('pod_title_t', page.title))
+        elif isinstance(it, pod_pages.LsHead): sv.children.append(cards_lshead())
+        elif isinstance(it, pod_pages.LsChart): sv.children.append(cards_lschart())
+        elif isinstance(it, pod_pages.LsRow): sv.children.append(cards_lsrow(it))
+        elif isinstance(it, pod_pages.LkHead): sv.children.append(cards_lkhead())
+        elif isinstance(it, pod_pages.LkList): sv.children.append(cards_lklist())
         elif isinstance(it, pod_pages.Sliders): sv.children.append(cards_sliders())
         elif isinstance(it, pod_pages.Segment): sv.children.append(cards_segment())
         elif isinstance(it, pod_pages.HSliders): sv.children.append(cards_hsliders())
@@ -2940,6 +3063,30 @@ def daily():
     busy = hidden(Widget('image', D.DM_BUSY_X, D.DM_BUSY_Y, D.DM_BUSY_PX, D.DM_BUSY_PX, [('name', 'pod_dm_busy'), ('image', SYNC_DM), ('draw_type', 'center')]))
     sec.children = [head, busy, card, play]
     sec.children += style_labels((('pod_dm_title', D.DM_TITLE_PX, INK_RGB), ('pod_dm_sub', D.DM_SUB_PX, '#%02X%02X%02X' % D.SUB_RGB)))
+    return sec
+
+
+# The Listening Stats card of the menu's Home instance (patch/lspage.c lhc_*, docs/modules/listens.md "Home card"; LHC_* of patch/offsets.inc): a transparent view the width of the list, by default after the Recently Played shelf (Settings > Home Screen > Sections orders it),
+# hidden and insensitive until the payload has a week to show. Its heading "Stats" (pod_lw_head) is the Recently Played shelf's. The payload blits the card (#1C1C1E, the settings cards' margins and corners) with its seven day bars and the chevron in its EVT_BEFORE_PAINT and takes
+# the tap; over it "Last 7 Days" (pod_lw_cap, grey) and the last seven days' total (pod_lw_total, ink; the payload writes it in the bold face).
+LW_NAMES = ('pod_lsweek', 'pod_lw_head', 'pod_lw_cap', 'pod_lw_total')
+
+
+def lsweek():
+    import pod_settings as ST
+    o = OFFSETS
+    sec = hidden(Widget('view', 0, 0, SH_W, o['LHC_SEC_H'], [('name', 'pod_lsweek')]))
+    for st in STATES: styled(sec, (st,), 'bg_color', '#00000000')
+    head = Widget('hscroll_label', SH_HEAD_X, SH_HEAD_TOP, SH_HEAD_W, SH_HEAD_H, [   # the section's heading, the shelf's (stock paints it, language included)
+        ('name', 'pod_lw_head'), pod_i18n.text_prop('Stats'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(head, (st,), 'font_size', str(SH_HEAD_PX))
+        styled(head, (st,), 'text_color', SH_TITLE_RGB)
+        styled(head, (st,), 'text_align_h', 'left')
+        styled(head, (st,), 'text_align_v', 'middle')
+    sec.children.append(head)
+    sec.children.append(_hist_label('pod_lw_cap', o['LHC_TEXT_X'], o['LHC_TOP'] + o['LHC_CAP_CY'], o['LHC_TEXT_W'], o['LHC_CAP_PX'], 'left', pod_i18n.text_prop('Last 7 Days'), ST.GREY, h=20))
+    sec.children.append(_hist_label('pod_lw_total', o['LHC_TEXT_X'], o['LHC_TOP'] + o['LHC_TOT_CY'], o['LHC_TEXT_W'], o['LHC_TOT_PX'], 'left', None, INK_RGB, h=28))
     return sec
 
 
@@ -3755,7 +3902,7 @@ def build_page(page):
         return build_cards_page(page)
     if page.kind == 'keyboard':
         return build_keyboard_page(page)
-    if page.kind in ('menucfg', 'pdcfg'):
+    if page.kind in ('menucfg', 'pdcfg', 'sections'):
         return build_menucfg_page(page)
     if page.kind == 'extrascfg':
         return build_extrascfg_page(page)
@@ -3839,6 +3986,7 @@ def build_page(page):
         sv.children.append(pins())   # the Home pins (the payload puts them first, above the rows, and shows them when something is pinned)
         sv.children.append(daily())   # after the rows, before the shelf: the Daily Mix card (the payload moves it below the last shown row and shows it when there is a mix)
         sv.children.append(shelf())   # then the shelf (the payload moves it below the last shown row and shows it when there are albums to show)
+        sv.children.append(lsweek())   # then the Listening Stats card (the payload places it below the rows in the Sections order and shows it when the week has a listen)
         sv.children.append(hidden(Widget('view', 0, len(page.rows) * ROW_H, sv.w, MB_PAD, [('name', 'pod_pad')])))   # last child; the payload shows it with the bar
         root.children.append(cache_pill())   # (hidden; the bar stays the last child: it paints over everything)
         root.children.append(minibar())

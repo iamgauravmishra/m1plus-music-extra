@@ -735,6 +735,23 @@ LRCOPEN_PINS = (   # (address, stock word, what it proves)
     (0x5d3af0, 0x8f948054, 'the reader: lw s4, GOT page 0x750000'), (0x5d3afc, 0x2694c38c, 'the reader: s4 += 0x7700 (" ")'),
     (0x5d4c38, 0x27393598, 'mclLoadExLyric: addiu t9 = 0x5d3598 (the reader) ...'), (0x5d4c3c, 0x1000fa56, '... b 0x5d3598: the tail call; the reader is entered only here'),
 )
+# The same reader's access of "<track>.LRC", its last try for a file beside the track (payload hook 49, patch/lyrics.c ly_lrc_access, docs/modules/lyrics.md "Embedded lyrics"): ours answers
+# stock's access first and, when it fails, writes the playing track's embedded lyrics in /tmp and copies that path into the reader's 0x400-byte path buffer (s0), which the reader opens next.
+LRCACCESS_SITE = 0x5d38b8
+LRCACCESS_PINS = (   # (address, stock word, what it proves)
+    (0x5d35a4, 0x27bde950, 'the .lrc reader: addiu sp, sp, -0x16b0 (its frame)'), (0x5d35ac, 0x24060400, 'the reader: a2 = 0x400 ...'), (0x5d35b4, 0x27b01240, '... s0 = sp + 0x1240: the path buffer, 0x400 bytes inside the frame'),
+    (0x5d35e4, 0x0320f809, 'the reader: jalr memset(s0, 0, 0x400)'), (0x5d35e8, 0x02002025, '... a0 = s0'),
+    (0x5d383c, 0x0320f809, 'the reader: jalr access("<track>.lrc", 4) ...'), (0x5d3844, 0x1040002a, '... found: beqz to the fopen at 0x5d38f0 (a .lrc beside the track wins before the hook runs)'),
+    (0x5d384c, 0x8f99f5dc, 'the reader: lw t9, GOT deque_at'), (0x5d3850, 0x8e65f34c, '... a1 = the play position word (the one mclGetPlayPos reads: 0x5d6048 lw v0, -0xcb4(v0))'), (0x5d3854, 0x0320f809, '... jalr deque_at(queue, pos)'), (0x5d3858, 0x8e440000, '... a0 = *PLAY_QUEUE (0xa08058): the record cc_playing returns'),
+    (0x5d6048, 0x8c42f34c, 'mclGetPlayPos: lw v0, -0xcb4(v0) (the same word)'),
+    (0x5d3864, 0x24050400, 'the reader: a1 = 0x400 ...'), (0x5d3868, 0x8c47000c, '... a3 = the record\'s fileurl (+0xc, REC_PATH) ...'), (0x5d3870, 0x0320f809, '... jalr snprintf(s0, 0x400, "%s", fileurl)'), (0x5d3874, 0x02002025, '... a0 = s0'),
+    (0x5d38a8, 0x24a5ac00, 'the reader: a1 = ".LRC" (0x75ac00) for strcat(s0, ".LRC")'),
+    (0x5d38ac, 0x24050004, 'the reader: a1 = 4 (R_OK)'), (0x5d38b4, 0x8f99f84c, 'the reader: lw t9, GOT access'),
+    (LRCACCESS_SITE, 0x0320f809, 'the reader: jalr access("<track>.LRC", 4) (the hook replaces it with jal ly_lrc_access)'), (LRCACCESS_SITE + 4, 0x02002025, 'its delay slot: a0 = the path buffer (s0)'),
+    (0x5d38c0, 0x1040000b, 'the reader: 0 is found: beqz to the fopen at 0x5d38f0'), (0x5d38c4, 0x8fbc0038, '... lw gp (delay slot)'),
+    (0x5d38c8, 0x1000011d, 'the reader: otherwise b 0x5d3d40 (return) ...'), (0x5d38cc, 0x2403ffff, '... with -1'),
+    (0x5d38f4, 0x02002025, 'the reader: a0 = s0 ...'), (0x5d38f8, 0x8f99f2b8, '... lw t9, GOT fopen ...'), (0x5d38fc, 0x0320f809, '... jalr fopen(s0, "r"): the path the hook may have rewritten is the one read'),
+)
 QUERY_PINS = (   # (address, stock word, what it proves): the first word after the prologue the trampolines resume at (the frame), and the sqlite3_exec calls that run the SQL
     (0x5f29b0, 0x27bdff28, 'toolsQueryDbTable: addiu sp, sp, -0xd8 (the trampoline resumes here)'), (0x5f2a24, 0x0320f809, 'toolsQueryDbTable: jalr sqlite3_exec(db, sql=a1, cb=a2)'),
     (0x5f2be0, 0x27bdfe80, 'toolsQueryDbTableAndSort: addiu sp, sp, -0x180 (the trampoline resumes here)'), (0x5f2c54, 0x0320f809, 'toolsQueryDbTableAndSort: jalr sqlite3_exec(db, sql=a1, cb=a2)'),
@@ -1700,6 +1717,33 @@ BTSYNC_PINS = (   # (address, stock word, what it proves)
     (0x4d6620, 0x8f82a9b4, 'checkBluetoothStatus: lw v0, GOT btsource_volume'), (0x4d6628, 0x041103f1, 'checkBluetoothStatus: bal set_devicevolume'), (0x4d662c, 0x8c440000, 'checkBluetoothStatus: lw a0, (v0) in the delay slot (the saved Bluetooth volume)'),
     (0x50f5d4, 0xae230000, 'responseSetVolume (DLNA): sw v1, (s1): the requested volume into `volume`'), (0x50f5dc, 0x0320f809, 'responseSetVolume: jalr set_devicevolume'), (0x50f5e0, 0x8e240000, 'responseSetVolume: lw a0, (s1) in the delay slot (the requested volume)'),
     (0x4e6f4c, 0x0411c1a8, 'config_init: bal set_devicevolume (boot: left to stock)'), (0x4e6f50, 0x8c440000, 'config_init: lw a0, (v0) in the delay slot'),
+)
+# Shutdown logo (patch/power.c pwr_shutdown_image, payload hook 48, docs/modules/boot.md "Card logo"): poweroff_page_init's lookup of img_shutdown, the one place its picture is
+# reached; the hook returns the same widget, so the code after the call (img_charge, the visibility, poweroff_timer_start) runs as stock's.
+SHUTDOWN_SITE = 0x540cf4
+SHUTDOWN_PINS = (   # (address, stock word, what it proves)
+    (0x540c9c, 0x3c1c004c, 'poweroff_page_init prologue (1/3)'), (0x540ca0, 0x279c78b4, 'poweroff_page_init prologue (2/3)'), (0x540ca4, 0x0399e021, 'poweroff_page_init prologue (3/3)'),
+    (0x540ce8, 0x02002025, 'poweroff_page_init: a0 = the window (s0)'), (0x540ce0, 0x24060001, 'poweroff_page_init: a2 = 1 (recursive)'),
+    (0x540cec, 0x8f858020, 'poweroff_page_init: lw a1, GOT page 0x750000'), (0x540cf0, 0x8f99a858, 'poweroff_page_init: lw t9, GOT widget_lookup'),
+    (SHUTDOWN_SITE, 0x0320f809, 'poweroff_page_init: jalr widget_lookup (the hook replaces it with jal pwr_shutdown_image)'), (SHUTDOWN_SITE + 4, 0x24a569bc, 'its delay slot: a1 = "img_shutdown" (0x7569bc)'),
+    (0x540d00, 0x8fbc0010, 'poweroff_page_init: lw gp after the call'), (0x540d08, 0x00409025, 'poweroff_page_init: s2 = the widget (the hook returns it)'),
+    (0x66ac74, 0x3c1c003a, 'widget_lookup prologue (1/3)'), (0x66ac78, 0x279cd8dc, 'widget_lookup prologue (2/3)'), (0x66ac7c, 0x0399e021, 'widget_lookup prologue (3/3)'),
+    (0x66f2d8, 0x3c1c003a, 'widget_load_image prologue (1/3)'), (0x66f2dc, 0x279c9278, 'widget_load_image prologue (2/3)'), (0x66f2e0, 0x0399e021, 'widget_load_image prologue (3/3)'),
+    (0x658b10, 0x3c1c003b, 'image_base_set_image prologue (1/3)'), (0x658b14, 0x279cfa40, 'image_base_set_image prologue (2/3)'), (0x658b18, 0x0399e021, 'image_base_set_image prologue (3/3)'),
+    (0x66fa88, 0x3c1c003a, 'widget_unload_image prologue (1/3)'), (0x66fa8c, 0x279c8ac8, 'widget_unload_image prologue (2/3)'), (0x66fa90, 0x0399e021, 'widget_unload_image prologue (3/3)'),
+)
+# Tidal Genres guard (patch/tidalgen.c tidal_genres_parse, payload hook 50, docs/modules/tidalkb.md "Genres guard"): the Genres page's timer (0x4b9224) parses the downloaded answer at 0x4b92e8;
+# that jalr becomes jal tidal_genres_parse. Pinned: the call and what a -1 does (s5 = 0, blez to the "Load Failure" path that goes back), the parser's records ({ name, path, image } on
+# *deqTidalGenre, a field stored only for a string) and its results, and the two NULL dereferences the guard keeps away (the list build's strlen of name, the row tap's strcpy of path).
+GENRES_SITE = 0x4b92e8
+GENRES_PINS = (   # (address, stock word, what it proves)
+    (0x4b929c, 0x0000a825, 'Genres timer: move s5, zero (0: the failure path shows the dialog and goes back)'), (0x4b92e4, 0x8f99b1d4, 'Genres timer: lw t9, GOT parseTidalGenresJson'),
+    (GENRES_SITE, 0x0320f809, 'Genres timer: jalr parseTidalGenresJson'), (0x4b92ec, 0x8fa40468, 'its delay slot: lw a0 (the /tmp/tidal_<thread> path)'),
+    (0x4b92f0, 0x1840004d, 'Genres timer: blez v0 (no list: the failure path 0x4b9428)'), (0x4b94e4, 0x16a00022, 'failure path: bnez s5 (0: navigator_back and "Load Failure")'),
+    (0x4b95fc, 0x8ea40000, 'list build: lw a0, (s5): strlen(record->name), no NULL check'), (0x4b98ec, 0x8e050004, 'row tap: lw a1, 4(s0): strcpy(.., record->path), no NULL check'),
+    (0x51bb64, 0x3c1c004f, 'parseTidalGenresJson prologue (1/3)'), (0x51bb68, 0x279cc9ec, 'parseTidalGenresJson prologue (2/3)'), (0x51bb6c, 0x0399e021, 'parseTidalGenresJson prologue (3/3)'),
+    (0x51bc88, 0x2402ffff, 'parser: -1 when the file or the JSON fails'), (0x51bcbc, 0x8f95b1d8, 'parser: s5 = GOT deqTidalGenre'), (0x51bcd0, 0x8ea40000, 'parser: deque_clear(*deqTidalGenre) first'),
+    (0x51bd34, 0x24020001, 'parser: 1 after the walk'), (0x51bdd4, 0xae020000, 'parser: record->name stored only for a string "name"'), (0x51be64, 0xae020004, 'parser: record->path stored only for a string "path"'),
 )
 # Sample Rate (patch/tracklamp.c, payload hook 31): the hook replaces only the player status query in the existing idle callback. It returns stock's status unchanged and, with the
 # setting on, keeps the lamp's timer alive; nothing else runs on that path.

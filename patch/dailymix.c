@@ -250,16 +250,19 @@ typedef struct {
     unsigned mask;
 } ht_t;
 typedef struct {
-    int score;
     unsigned path, artist, album;
     unsigned short plays, idx;
+    unsigned short e, wf,
+        wx; /* the day's variate; the weight among the favourites; among the songs to hear again (played) or the new ones (never played) */
     unsigned char rec, fav, ca, cb, used;
+    unsigned char old, fresh; /* in the mix before; added in the last MIX_NEW_DAYS days */
 } cand_t;
 typedef struct {
     unsigned char raw[REC_SIZE];
 } pick_t;
 
 static void dm_apply(void);
+static unsigned dm_paths(const char **out);
 
 enum {
     PH_OFT,
@@ -289,10 +292,12 @@ typedef struct {
     ht_t oft, fav, art;
     dm_skips_t *skip;
     unsigned rec[DM_REC_MAX], nrec;
+    unsigned prev[MIX_SONGS], nprev; /* the path hashes of the mix before */
+    unsigned now; /* when the job started, seconds since 1970 */
     cand_t *c;
     unsigned nc, nlib;
     unsigned short pick[MIX_SONGS];
-    unsigned npick, lvl; /* the picks; the step of the limits (dm_cap_*) */
+    unsigned npick, lvl, slot; /* the picks; the step of the limits (dm_cap_*); the slot being filled */
     pick_t *pk; /* the picked records, copied (strings strdup'ed) */
     char name[DM_MAX_NAMES][DM_NAME];
     unsigned nname;
@@ -936,6 +941,13 @@ static int dm_ph_lib(job_t *j) {
                 break;
             }
         c->fav = ht_slot(&j->fav, c->path, 0) != (unsigned short *)0;
+        for (i = 0; i < j->nprev; ++i)
+            if (j->prev[i] == c->path) {
+                c->old = 1;
+                break;
+            }
+        i = (unsigned)I(r, REC_TIME_CREATE);
+        c->fresh = i && i <= j->now && j->now - i < MIX_NEW_DAYS * 86400u;
         ht_add(&j->art, c->artist, c->plays);
     }
     if (j->pos >= lim) {
@@ -950,17 +962,33 @@ static int dm_ph_lib(job_t *j) {
     return 1;
 }
 
-static int dm_score(const cand_t *c, unsigned atot, unsigned seed) {
-    unsigned p = c->plays;
-    int v = (int)(MIX_W_PLAYS * dm_lg(p < MIX_PLAYS_CAP ? p : MIX_PLAYS_CAP) +
-                  MIX_W_ARTIST * dm_lg(atot < MIX_ARTIST_CAP ? atot : MIX_ARTIST_CAP));
-    if (!p)
-        v += MIX_NOVEL0;
-    else if (p == 1)
-        v += MIX_NOVEL1;
-    if (c->fav) v += MIX_W_FAV;
-    if (c->rec) v -= MIX_W_RECENT * (100 - (c->rec - 1)) / 100;
-    return v + (int)(dm_xs(dm_xs((c->path ^ seed) | 1)) & (MIX_JITTER - 1));
+/* A 32 bit finalizer (tools/pod_mix.py mix32): not linear over the bits, unlike dm_xs, so the words of two inputs a fixed xor apart are unrelated. */
+static unsigned dm_mix(unsigned x) {
+    x ^= x >> 16, x *= 0x85EBCA6Bu;
+    x ^= x >> 13, x *= 0xC2B2AE35u;
+    return x ^ x >> 16;
+}
+
+/* The song's exponential variate for the day, 1..8192: 256 * -log2 of a 32 bit word from (seed, path), the octave and eight bits of the mantissa. */
+static unsigned dm_expo(unsigned path, unsigned seed) {
+    unsigned u = dm_mix(dm_mix(path) ^ seed) | 1, e = 31u - (unsigned)__builtin_clz(u);
+    return 8192 - (256 * e + ((u << (31 - e)) >> 23 & 255));
+}
+
+/* The song's weights (tools/pod_mix.py weights): wf among the favourites, wx among the songs to hear again (played) or the new ones (never played). */
+static void dm_weigh(cand_t *c, unsigned atot, unsigned seed) {
+    unsigned p = c->plays < MIX_PLAYS_CAP ? c->plays : MIX_PLAYS_CAP, wf = 0, wx = 0;
+    if (p || c->fav) {
+        wf = (p + MIX_W_BASE) * (c->fav ? MIX_FAV_X : 1);
+        if (c->rec) wf = wf * (MIX_REC_MIN + (100 - MIX_REC_MIN) * (c->rec - 1u) / 100) / 100;
+    }
+    if (p) {
+        if (!c->rec) wx = p;
+    } else {
+        wx = MIX_W_BASE + dm_lg(atot < MIX_ARTIST_CAP ? atot : MIX_ARTIST_CAP);
+        if (c->fresh) wx *= MIX_NEW_X;
+    }
+    c->wf = (unsigned short)wf, c->wx = (unsigned short)wx, c->e = (unsigned short)dm_expo(c->path, seed);
 }
 
 static int dm_ph_score(job_t *j) {
@@ -968,7 +996,7 @@ static int dm_ph_score(job_t *j) {
     if (end > j->nc) end = j->nc;
     for (k = j->pos; k < end; ++k) {
         unsigned short *s = ht_slot(&j->art, j->c[k].artist, 0);
-        j->c[k].score = dm_score(&j->c[k], s ? *s : 0, j->seed);
+        dm_weigh(&j->c[k], s ? *s : 0, j->seed);
     }
     j->pos = end;
     if (end >= j->nc) {
@@ -982,14 +1010,26 @@ static int dm_ph_score(job_t *j) {
 static const unsigned char dm_cap_artist[3] = {MIX_PER_ARTIST, MIX_PER_ARTIST2, 255},
                            dm_cap_album[3] = {MIX_PER_ALBUM, MIX_PER_ALBUM2, 255};
 
-/* The best candidate that is not taken and keeps the limits of step j->lvl (the first of equal scores), or -1. */
+/* The mix's length when each slot is full: the favourites, the songs to hear again, the new ones, any song. */
+static const unsigned char dm_target[4] = {MIX_SLOT_FAV, MIX_SLOT_FAV + MIX_SLOT_BACK,
+                                           MIX_SLOT_FAV + MIX_SLOT_BACK + MIX_SLOT_NEW, MIX_SONGS};
+
+static unsigned dm_weight(const cand_t *c, unsigned slot) {
+    return slot == 0 ? c->wf : slot == 1 ? (c->plays ? c->wx : 0u) : slot == 2 ? (c->plays ? 0u : c->wx) : 1u;
+}
+
+/* The candidate of slot j->slot with the smallest variate / weight (the first of equal ones) that is not taken and keeps the limits of step j->lvl, or -1.
+ * A song of the mix before is no candidate until the last step. */
 static int dm_best(job_t *j) {
     int best = -1;
-    unsigned i, ca = dm_cap_artist[j->lvl], cb = dm_cap_album[j->lvl];
+    unsigned i, ca = dm_cap_artist[j->lvl], cb = dm_cap_album[j->lvl], bw = 0, be = 0;
     for (i = 0; i < j->nc; ++i) {
         const cand_t *c = &j->c[i];
-        if (c->used || c->ca >= ca || c->cb >= cb) continue;
-        if (best < 0 || c->score > j->c[best].score) best = (int)i;
+        unsigned w;
+        if (c->used || (c->old && j->lvl < 2) || c->ca >= ca || c->cb >= cb) continue;
+        w = dm_weight(c, j->slot);
+        if (!w) continue;
+        if (best < 0 || c->e * bw < be * w) best = (int)i, bw = w, be = c->e;
     }
     return best;
 }
@@ -1000,11 +1040,19 @@ static int dm_same_artist(const job_t *j, unsigned a, unsigned b) {
 
 static int dm_adj_bad(const job_t *j, unsigned t) { return t > 0 && t < j->npick && dm_same_artist(j, t, t - 1); }
 
-/* One pick a tick; when the mix is full or no song is left: the seeded shuffle and the pass that parts neighbours of one artist. */
+/* One search a tick: a pick, or the next slot (after the last one, the next step of the limits) when the slot is full or has no song left. When the mix is
+ * full or no step is left: the seeded shuffle and the pass that parts neighbours of one artist. */
 static int dm_ph_pick(job_t *j) {
     int b = -1;
     unsigned i, k, r;
-    while (j->npick < MIX_SONGS && (b = dm_best(j)) < 0 && j->lvl < 2) ++j->lvl;
+    while (j->npick < MIX_SONGS && j->lvl <= 2) {
+        if (j->npick < dm_target[j->slot]) {
+            if ((b = dm_best(j)) >= 0) break;
+            if (++j->slot == 4) j->slot = 0, ++j->lvl;
+            return 1;
+        }
+        if (++j->slot == 4) j->slot = 0, ++j->lvl;
+    }
     if (b >= 0) {
         unsigned a = j->c[b].artist, al = j->c[b].album;
         j->c[b].used = 1;
@@ -1363,6 +1411,12 @@ static void dm_job_start(int art_only) {
         }
         j->regen = j->manual ? (dm.have && dm.day == j->day ? (dm.regen < 255 ? dm.regen + 1 : 255) : 1) : 0;
         j->seed = dm_seed_for(j->day, j->regen);
+        j->now = (unsigned)time((long *)0);
+        if (dm.have) { /* the mix on the card: its songs are not picked again */
+            const char *paths[MIX_SONGS];
+            j->nprev = dm_paths(paths);
+            for (k = 0; k < j->nprev; ++k) j->prev[k] = dm_path_hash(paths[k]);
+        }
         j->phase = PH_OFT;
         j->skip = dm_skip_active(j->day);
     }
@@ -1722,8 +1776,8 @@ static void dm_open(void) {
  * starts a song (patch/shuffle.c shuffle_play): the library as the Songs page loads it, loadSongList(queue, name, cue, 0xf001) from the song (this also leaves stock's memory
  * playback record: after a restart the player resumes in library order), the first file checked with access, pod_open_player. The queue Now Playing gets is the mix's songs in
  * the mix's order, made of the records loadSongList made (they carry the class). paths: the mix's paths in order. A song that is not in the library or not on the card is left
- * out; none left, or the wanted one gone: the usual message and nothing starts. */
-static void dm_play_at(const char *const *paths, unsigned np, const char *want, int want_cue, int shuffle) {
+ * out; none left, or the wanted one gone: -1 and nothing starts (0 otherwise; the callers say so). */
+static int dm_queue_at(const char *const *paths, unsigned np, const char *want, int want_cue, int shuffle) {
     const char *sel[MIX_SONGS];
     unsigned at[MIX_SONGS], m = 0, k = 0, i, n, start;
     void *lib, *queue = (void *)0, *small = (void *)0, *saved, *pick;
@@ -1738,8 +1792,7 @@ static void dm_play_at(const char *const *paths, unsigned np, const char *want, 
         k = pod_rand(m);
     if (k >= m) {
         dm_rows_done();
-        pod_toast(TR("Storage unavailable"));
-        return;
+        return -1;
     }
     small = _create_deque("stSongInfo");
     if (small) queue = _create_deque("stSongInfo");
@@ -1770,6 +1823,16 @@ static void dm_play_at(const char *const *paths, unsigned np, const char *want, 
     if (queue) deque_destroy(queue);
     if (small) deque_destroy(small);
     dm_rows_done();
+    return 0;
+}
+
+static void dm_play_at(const char *const *paths, unsigned np, const char *want, int want_cue, int shuffle) {
+    if (dm_queue_at(paths, np, want, want_cue, shuffle)) pod_toast(TR("Storage unavailable"));
+}
+
+/* The Listening Stats ranking's song tap (patch/lspage.c): the np (at most MIX_SONGS) paths as the queue in order, from the song `want` (a path and a CUE start); -1 when it is not there to play (nothing started). */
+int dailymix_play_paths(const char *const *paths, unsigned np, const char *want, int want_cue) {
+    return dm_queue_at(paths, np < MIX_SONGS ? np : MIX_SONGS, want, want_cue, 0);
 }
 
 /* From the first song (the card's disc). */

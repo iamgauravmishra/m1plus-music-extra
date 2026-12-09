@@ -252,6 +252,7 @@ int nd_signin_open(void); /* the Sign In page on the Server URL row */
 /* patch/menu.c */
 void menu_custom_opened(void *win); /* the Main Menu page's switches and arrows */
 void menu_extras_opened(void *win); /* the Settings > Extras page's switches */
+void menu_sections_opened(void *win); /* the Settings > Home Screen > Sections page's rows */
 void menu_plain_paint(void *sv);
 
 /* patch/pulldown.c */
@@ -272,6 +273,9 @@ void volpage_go(
 int vol_tap_open(const char *name, int ctx); /* payload hook 33: the status bar tap's open of the volume dialog */
 int vol_key_open(void *event, int ctx); /* payload hook 46: a volume key's open of the volume dialog (the Key HUD) */
 void *ly_lrc_open(const char *path, const char *mode); /* payload hook 43: the stock local .lrc reader's fopen */
+int ly_lrc_access(
+    char *path,
+    int mode); /* payload hook 49: the stock local .lrc reader's access of "<track>.LRC"; may point path (its 0x400 buffer) at the track's embedded lyrics */
 int pc_mem_type(
     void); /* payload hook 42: save_memoryplay_info's mclGetPlayType; spoken audio is saved as type 1 (folder) */
 int vol_tap_on(void); /* Tap for Volume, ours (VOLTAP_FILE): 0 off, anything else on (the default) */
@@ -279,6 +283,13 @@ int vol_tap_toggle(void); /* flip it; the new state, or -1 when it could not be 
 
 /* patch/btsync.c */
 int btsync_devicevolume(int vol); /* payload hook 47: set_devicevolume's prologue */
+
+/* patch/power.c */
+void *pwr_shutdown_image(void *win, const char *name,
+                         int recursive); /* payload hook 48: poweroff_page_init's widget_lookup of img_shutdown */
+
+/* patch/tidalgen.c */
+int tidal_genres_parse(const char *path); /* payload hook 50: the Tidal Genres timer's parse; -1 for a bad record */
 
 /* patch/lineout.c */
 int lo_link_show(
@@ -424,6 +435,8 @@ int ps_bootmem_toggle(void);
 
 /* patch/onlineart.c */
 int onlineart_open(void);
+int onlineart_open_lyrics(void);
+int onlineart_can(void);
 int onlineart_open_artist(const char *name);
 
 /* patch/language.c: Settings > General > Language, stock's language word */
@@ -445,3 +458,7 @@ void dt_field_text(int field, char *buf, int n);
 int dt_chosen(int arg);
 int dt_set(int arg);
 int dt_apply(int which); /* Set Date (0) / Set Time (1) */
+/* patch/lspage.c: the Listening Stats page loads the period it shows (page_refresh: as it opens and each time it is back in front) */
+void lspage_show(void *win);
+/* ... and its ranking page (a Most Played row's tap) shows the rankings that row's load held (open_page, once a window) */
+void lsrank_show(void *win);
