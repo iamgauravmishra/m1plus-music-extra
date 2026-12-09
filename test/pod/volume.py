@@ -258,11 +258,17 @@ def drawer_tests(ctx):
     nav, lst = m.widgets['navigationbar_view'], m.widgets['pod_listview']
     expect(('widget_set_visible', nav, 0) in [c[:3] for c in m.seen('widget_set_visible')] and ('widget_set_sensitive', nav, 0) in [c[:3] for c in m.seen('widget_set_sensitive')], 'the navbar (Back, title) is hidden and insensitive')
     expect(any(c[1] == lst and c[3] == 0 for c in m.seen('widget_move')), 'the list moves up to the window\'s top')
+    import pod_pages, pod_settings as ST
+    rows_end = ST.layout(pod_pages.VOLUME_PAGE.layout)[1]   # the Volume card and the five rows (Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound)
+    cut = [c[3] for c in m.seen('widget_resize') if c[1] == lst]
+    list_h = cut[-1] if cut else 450
+    expect(O['VD_GRAB_Y'] >= min(rows_end, list_h) + 4 and O['VD_GRAB_Y'] + O['VD_GRAB_H'] <= 450 - 4 and O['VD_PANEL_H'] <= O['VD_GRAB_Y'],
+           f'the grabber sits under the rows, never over them, at the window\'s foot (rows end {rows_end}, list {list_h}, grabber y {O["VD_GRAB_Y"]})')
     expect(all((m.win, k) in m.bindings for k in (DOWN, MOVE, UP, O['EVT_AFTER_PAINT'])), 'the window takes the touch first and paints the grabber after its children')
     pointer(m, DOWN, 160, 200); r = pointer(m, UP, 162, 203)
     expect(r != RET_STOP_ and NAME in m.names_(), 'a tap on the panel is the panel\'s (the drawer stays)')
-    pointer(m, DOWN, 160, O['VD_PANEL_H'] + 20); r = pointer(m, UP, 158, O['VD_PANEL_H'] + 24)
-    expect(r == RET_STOP_ and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == pull, 'a tap below the panel closes it upward')
+    pointer(m, DOWN, 160, O['VD_PANEL_H'] + 8); r = pointer(m, UP, 158, O['VD_PANEL_H'] + 12)
+    expect(r == RET_STOP_ and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == pull, 'a tap on the grabber\'s strip closes it upward')
     m = page()
     pointer(m, DOWN, 150, 300)
     expect(pointer(m, MOVE, 152, 290) != RET_STOP_, 'a short move is still the panel\'s')

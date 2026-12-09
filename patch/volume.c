@@ -220,7 +220,7 @@ static int vd_gone(void *win, void *e) {
     return RET_OK;
 }
 
-/* The page as a drawer under the status bar: no navbar (hidden, insensitive: names kept), the list at the window's top, the grabber under the content, the swipe up and the tap below to close. Its open is M1_PULL
+/* The page as a drawer under the status bar: no navbar (hidden, insensitive: names kept), the list at the window's top down to VD_LIST_H, the grabber in the strip under it, the swipe up and the tap below to close. Its open is M1_PULL
  * (patch/m1plus.c open_page). DOWN last: a listener that cannot be bound leaves no gesture half bound. */
 static void vd_start(void *win) {
     void *nav = widget_lookup(win, "navigationbar_view", 1), *list = widget_lookup(win, "pod_listview", 1);
@@ -228,6 +228,8 @@ static void vd_start(void *win) {
     if (!nav || !list) return;
     m1_show(nav, 0);
     widget_move(list, widget_get_prop_int(list, "x", 0), 0);
+    widget_resize(list, widget_get_prop_int(list, "w", 320),
+                  VD_LIST_H); /* the rows stop above the grabber's strip (they scroll) */
     vd.win = win;
     vd.wy = widget_get_prop_int(win, "y", 0);
     vd.grab = m1_asset_rgba(win, "drop_grabber", VD_GRAB_W, VD_GRAB_H, 0);
