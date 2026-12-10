@@ -19,11 +19,28 @@ the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)),
   navbar (`navigationbar_view`, names kept, insensitive), moves `pod_listview` to y 0, cuts it at
   `VD_LIST_H` (440: the card and the five rows end at 430, so all of it shows) and paints the grabber
   (`drop_grabber`, 36 x 5, the pull-down's) centred in the strip under it, at y `VD_GRAB_Y`, in the
-  window's `EVT_AFTER_PAINT`. The window's `EVT_POINTER_*_BEFORE` handler (`vd_touch`) closes it upward
-  (`m1_close_up`, the same hint played back) on a swipe up of `VD_SWIPE_PX` at least twice as tall as
-  wide (from the first such move the moves are the drawer's, so the bar under the finger stops) or a
-  tap at or below `VD_PANEL_H` (the grabber's strip). The rest of the window is the page's black (a normal window is
-  opaque, so nothing shows through). No finger-follow.
+  window's `EVT_AFTER_PAINT`. The window's `EVT_POINTER_*_BEFORE` handler (`vd_touch`) takes a swipe up
+  of `VD_SWIPE_PX` at least twice as tall as wide (from the first such move the moves are the drawer's,
+  so the bar under the finger stops); a tap at or below `VD_PANEL_H` (the grabber's strip) closes it
+  upward (`m1_close_up`, the same hint played back). The rest of the window is the page's black (a
+  normal window is opaque, so nothing shows through).
+- **Push-up** (`vd_follow`): at the swipe's recognition `vd_snap` paints the screen under the drawer into
+  one picture with stock's `window_manager_snap_prev_window` (the window from
+  `window_manager_get_prev_window`, as the close slide's animator snaps it; a zeroed `bitmap_t` of
+  `BITMAP_T_SIZE`, freed with `bitmap_destroy`, which frees only the pixels). It must be the window's
+  width and reach the window's foot. Then `EVT_POINTER_ABORT` goes down the window's target chain
+  (`widget_dispatch_event_to_target_recursive`, as a `scroll_view` cancels a press), so no row clicks
+  and nothing stays grabbed. From then the list and the grabber move up with the finger (`vd_place`)
+  and `vd_paint` draws the picture's rows in the strip they leave. At the release `vd_release` eases
+  the panel (a page-owned `NP_FRAME_MS` timer, `VD_SETTLE_MS` for the window's height, its share for a
+  shorter way, at least `VD_SETTLE_MIN_MS`, cubic ease out) up out of view, and the window closes with
+  an empty `close_anim_hint` (no slide), when it was pushed `VD_PUSH_PX` or flicked up at `VD_FLICK`
+  px/s (a finger still for `VD_FLICK_STALE_MS` has no speed; a flick down keeps it open); else back
+  down, and the picture is freed. An abort while it follows settles it back. A touch while it settles
+  is the drawer's. With no picture (refused, another size, a window sliding) the panel does not follow
+  and the release closes it with `m1_close_up`. The picture is one screen in the LCD's format
+  (320 x 480 x 2 bytes), held from the recognition to the settle's end or the window's end; while held,
+  the page under it is a still picture.
 - **Volume card** (card pieces stacked, 150 px with 12 px padding at the sides and under the bar, and a 10 px gap under it in the same list
   item): the number `pod_volnum` (60 px, the bold face) at the left of the first row with the round
   minus and plus buttons (`btn_dec`, `btn_add`) at the right; under it the grey line `pod_volinfo`,
