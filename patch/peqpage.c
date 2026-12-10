@@ -668,7 +668,7 @@ int peq_save_new(const char *text, const peq_preset *p, char *file, peq_preset *
         pod_toast(TR("Name already in use"));
         return 0;
     }
-    peq_list((char (*)[PEQ_NAME])0, 0, &total);
+    peq_list((char (*)[PEQ_NAME])0, 0, &total, (const char *)0);
     if (total >= PQ_ROWS) {
         pod_toast(TR("Preset limit reached"));
         return 0;

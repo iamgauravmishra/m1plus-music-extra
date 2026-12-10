@@ -7,7 +7,8 @@
  * file with an AutoEq stamp, patch/autoeq.c, "On card" for the rest), a check while it is the preset that plays, a divider and the chevron. The files are in name order with the names that start
  * with no letter A-Z first ("#"); a header shows where a letter starts, and the rows of a letter are one card (narrow pieces: the A-Z rail of patch/azlist.c has the column right of them).
  * A tap on a row's name plays the preset (peq_select: the same as a tap on the Equalizer page); a tap in its chevron zone (the card's last LB_OPEN_W px) opens its Preset page (patch/peqpage.c).
- * The field opens the keyboard (patch/keyboard.c); a query keeps the rows whose name holds it (any case), hides the Download / New Preset card and the rail, and its clear mark empties it.
+ * The field opens the keyboard (patch/keyboard.c); a query keeps the files whose name holds it (any case; every file on the card is searched, peq_list), hides the Download / New Preset card and the rail,
+ * and its clear mark empties it. The page has PQ_ROWS slots: when more files (or matches) are on the card, the first ones by name are shown and a note at the end says to search for the others.
  * New Preset opens its page (two rows: an empty preset, or a copy of the 10-Band EQ), then the name entry; the new file opens on its Preset page. Back in front the card is read again.
  */
 #include "offsets.inc"
@@ -30,7 +31,7 @@
 #define LB_Q 96 /* the query's bytes */
 
 static struct {
-    void *win, *sv, *gap, *query, *ph, *clear, *none, *sec[PQ_ROWS], *sec_t[PQ_ROWS];
+    void *win, *sv, *gap, *query, *ph, *clear, *none, *more, *sec[PQ_ROWS], *sec_t[PQ_ROWS];
     void *row[LB_ROWS], *label[LB_ROWS], *sub[LB_ROWS], *hair[LB_ROWS], *check[LB_ROWS];
     char piece[LB_ROWS]; /* the card piece a row shows (peq_piece_set's cache) */
     char name[PQ_ROWS][PEQ_NAME]; /* the card's preset files, in the page's order */
@@ -103,42 +104,27 @@ static int lb_stamp(const char *file, char *sub, unsigned size) {
     return 1;
 }
 
-/* Whether the shown name (without .txt) holds q, ASCII letters in any case. */
-static int lb_match(const char *file, const char *q) {
-    unsigned n = strlen(file), m = strlen(q), i, j;
-    n = n > 4 ? n - 4 : n;
-    for (i = 0; i + m <= n; ++i) {
-        for (j = 0; j < m; ++j) {
-            int a = (unsigned char)file[i + j], b = (unsigned char)q[j];
-            if (a >= 'A' && a <= 'Z') a += 32;
-            if (b >= 'A' && b <= 'Z') b += 32;
-            if (a != b) break;
-        }
-        if (j == m) return 1;
-    }
-    return 0;
-}
-
 /* The page from the card and the query: the slots in order ("#" first, then A-Z, each by name), a header where the letter changes, the pieces of each letter's card, the checks; the field,
  * the top card, the note, the column's height (the model's: pod.py POD_LIB_*) and the rail's sections. */
 static void lb_layout(void) {
-    int n, i, k = 0, pass, s, vh, max, top;
+    int n, i, k = 0, pass, s, vh, max, top, total = 0, more;
     char sub[96], playing[PEQ_NAME];
     unsigned char rank[PQ_ROWS];
     peq_state st;
     char all[PQ_ROWS][PEQ_NAME];
-    n = peq_list(all, PQ_ROWS, (int *)0);
+    n = peq_list(all, PQ_ROWS, &total,
+                 lb.q); /* every file on the card is searched; the first PQ_ROWS that hold the query are shown */
+    more = total > n;
     for (pass = 0; pass < 2; ++pass) /* the names that start with no letter first, as the rail's "#" */
         for (i = 0; i < n; ++i)
             if ((az_rank_of((unsigned char)all[i][0]) != 0) == pass) memcpy(lb.name[k++], all[i], PEQ_NAME);
     playing[0] = 0;
     if (peq_state_load(&st) && st.mode == PEQ_FILE) memcpy(playing, st.name, sizeof playing);
     memset(lb.file, 0, sizeof lb.file);
-    for (i = 0, k = 0; i < n; ++i)
-        if (!lb.q[0] || lb_match(lb.name[i], lb.q)) {
-            memcpy(lb.file[k], lb.name[i], PEQ_NAME);
-            rank[k++] = (unsigned char)az_rank_of((unsigned char)lb.name[i][0]);
-        }
+    for (i = 0, k = 0; i < n; ++i) {
+        memcpy(lb.file[k], lb.name[i], PEQ_NAME);
+        rank[k++] = (unsigned char)az_rank_of((unsigned char)lb.name[i][0]);
+    }
     lb.n = k;
     lb.az.nsec = 0;
     for (s = 0; s < PQ_ROWS; ++s) {
@@ -172,8 +158,10 @@ static void lb_layout(void) {
     widget_set_visible(lb.ph, !lb.q[0], 0);
     widget_set_visible(lb.clear, lb.q[0] != 0, 0);
     m1_show(lb.none, lb.q[0] && !k);
+    if (lb.more) m1_show(lb.more, more);
     top = lb.q[0] ? POD_LIB_QTOP : POD_LIB_TOP;
-    vh = top + lb.az.nsec * POD_LIB_HDR + k * POD_LIB_ROW + (lb.q[0] && !k ? POD_LIB_NONE : 0) + POD_LIB_END;
+    vh = top + lb.az.nsec * POD_LIB_HDR + k * POD_LIB_ROW + (lb.q[0] && !k ? POD_LIB_NONE : 0) +
+         (lb.more && more ? POD_LIB_MORE : 0) + POD_LIB_END;
     widget_set_prop_int(lb.sv, "virtual_h", vh);
     max = vh - widget_get_prop_int(lb.sv, "h", 0);
     if (max < 0) max = 0;
@@ -303,6 +291,7 @@ void peqlib_opened(void *win) {
     lb.ph = widget_lookup(win, "pod_ph0", 1);
     lb.clear = widget_lookup(win, "pod_clear", 1);
     lb.none = widget_lookup(win, "pod_note0", 1);
+    lb.more = widget_lookup(win, "pod_note1", 1);
     lb.gap = widget_lookup(win, "pod_gap0", 1);
     if (!lb.sv || !lb.query || !lb.ph || !lb.clear || !lb.none) goto bad;
     lb.az.win = win, lb.az.sv = lb.sv, lb.az.row = POD_LIB_ROW, lb.az.hdr_h = POD_LIB_HDR;

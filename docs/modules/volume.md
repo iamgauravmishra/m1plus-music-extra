@@ -17,14 +17,14 @@ the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)),
 - **Drawer**: the page opens as a drawer under the status bar. `open_page` gives it `M1_PULL`
   (`top_to_bottom`, 250 ms, `pow_out`; `m1_pull_in`) instead of the side slide. `vd_start` hides the
   navbar (`navigationbar_view`, names kept, insensitive), moves `pod_listview` to y 0, cuts it at
-  `VD_LIST_H` (428: the five rows pass it, so the list scrolls) and paints the grabber
+  `VD_LIST_H` (440: the card and the five rows end at 430, so all of it shows) and paints the grabber
   (`drop_grabber`, 36 x 5, the pull-down's) centred in the strip under it, at y `VD_GRAB_Y`, in the
   window's `EVT_AFTER_PAINT`. The window's `EVT_POINTER_*_BEFORE` handler (`vd_touch`) closes it upward
   (`m1_close_up`, the same hint played back) on a swipe up of `VD_SWIPE_PX` at least twice as tall as
   wide (from the first such move the moves are the drawer's, so the bar under the finger stops) or a
   tap at or below `VD_PANEL_H` (the grabber's strip). The rest of the window is the page's black (a normal window is
   opaque, so nothing shows through). No finger-follow.
-- **Volume card** (card pieces stacked, 168 px with 12 px padding all round, and a 10 px gap under it in the same list
+- **Volume card** (card pieces stacked, 150 px with 12 px padding at the sides and under the bar, and a 10 px gap under it in the same list
   item): the number `pod_volnum` (60 px, the bold face) at the left of the first row with the round
   minus and plus buttons (`btn_dec`, `btn_add`) at the right; under it the grey line `pod_volinfo`,
   "Headphones", "Line Out", "USB DAC" or "Bluetooth", plus " · Max 80" while Max Volume is below 100
@@ -50,8 +50,7 @@ the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)),
 - **Second card** (10 px under the first): the generic Settings rows Gain (value: Low / High;
   dimmed and inert while Line Out is on, as in Settings), Max Volume (value: the number; opens the
   Max Volume slider page), Channel Balance (value: the balance; opens its slider page), Equalizer
-  (value: the current EQ name, Off) and Volume & Sound (no value). The list scrolls when the five rows
-  pass the screen's foot. Their values refresh on `EVT_WINDOW_TO_FG`
+  (value: the current EQ name, Off) and Volume & Sound (no value). Their values refresh on `EVT_WINDOW_TO_FG`
   (`page_refresh`). A tap runs `volpage_go` (from `on_row`, `patch/m1plus.c`), which opens the
   target through `pd_open_page` (`patch/pulldown.c`): in front, left alone; in the stack, the windows
   it opened are closed and it is restacked; else it is opened. A page of ours keeps one window.

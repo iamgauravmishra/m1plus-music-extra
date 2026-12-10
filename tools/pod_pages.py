@@ -1535,7 +1535,7 @@ PEQ_ROWS = 64    # patch/offsets.inc PQ_ROWS (tools/pod_ui.py asserts it): the A
 PEQ_RECENT = 4   # patch/offsets.inc PQ_RECENT: the Equalizer page's preset rows
 PEQ_SWITCH, PEQ_TENBAND_PICK, PEQ_PRESET = Row('Equalizer', ACT_PEQ_SWITCH), Row('10-Band EQ', ACT_PEQ_PICK), Row('', ACT_PEQ_PRESET)   # the preset rows have no text in the asset
 PEQ_OUTPUT = Note('For Headphones')   # under the switch card: the output this page edits (patch/peqout.c: the payload sets "For Line Out" / "For USB DAC" at run time); the asset's text is the headphone one
-PEQ_HINT = Note('Download headphone presets in Presets, or copy APO .txt files into EQ on the card.', lines=3)
+PEQ_HINT = Note('Download headphone presets in All Presets, or copy APO .txt files into EQ on the card.', lines=3)
 DSD_NOTE = Note('EQ is not applied to DSD.')   # the grey note at the end of the Equalizer page and the 10-Band editor
 PEQ_TENBAND = Row('Edit 10-Band EQ', ACT_PEQ_TENBAND)   # the bottom card under the picker: this link row (the grey curve name, the chevron: the editor) ...
 PEQ_PRESETS = Row('All Presets', ACT_PEQ_PRESETS)   # ... and this one (a grey count, the chevron: the All Presets page)
@@ -1560,16 +1560,17 @@ PEQLIB_NEW = Row('New Preset', ACT_PEQ_NEW)   # row 2, in the card of Download f
 PEQLIB_LETTER = Hdr('#')   # a slot's letter header (the payload sets the letter; shown where a letter starts)
 PEQLIB_ROW = Row('', ACT_PEQ_LIB)
 PEQLIB_NONE = Note('No presets match.')   # under the field while a search finds nothing
+PEQLIB_MORE = Note('Showing the first 64 presets. Search to find the others.', lines=2)   # at the end while more files (or matches) than PEQ_ROWS are on the card
 
 
-def peqlib_items(letters=(), search=False):
+def peqlib_items(letters=(), search=False, more=False):
     """The All Presets page's layout (what the payload leaves visible): letters, one per file in name order (its section's letter, '#' for a name that starts with no letter A-Z);
-    search: a query is set (the Download / New Preset card and the gap before it hide; no file: the No presets match note)."""
+    search: a query is set (the Download / New Preset card and the gap before it hide; no file: the No presets match note); more: more files match than the page has slots (the note at the end)."""
     out = [PEQLIB_SEARCH] + ([] if search else [GAP, PEQLIB_DOWNLOAD, PEQLIB_NEW])
     for i, c in enumerate(letters):
         if i == 0 or letters[i - 1] != c: out.append(PEQLIB_LETTER)
         out.append(PEQLIB_ROW)
-    return out + ([PEQLIB_NONE] if search and not letters else [])
+    return out + ([PEQLIB_NONE] if search and not letters else []) + ([PEQLIB_MORE] if more else [])
 
 
 PEQLIB_PAGE = Page('m1plus_peqlib', 'm1plus_peqlib_page', 'All Presets', kind='peqlib')
@@ -1578,7 +1579,7 @@ AUTOEQ_PAGE = Page('m1plus_autoeq', 'm1plus_autoeq_page', 'AutoEq', kind='autoeq
 # New Preset (patch/peqlib.c peqnew_opened): what the preset starts from, then the name entry. Rows 0 Empty Preset, 1 Copy 10-Band EQ (the grey curve name, pod_value1).
 PEQNEW_PAGE = Page('m1plus_peqnew', 'm1plus_peqnew_page', 'New Preset', kind='tencurve')
 PEQNEW_PAGE.layout = [Row('Empty Preset', ACT_PEQ_NEWKIND, 0), Row('Copy 10-Band EQ', ACT_PEQ_NEWKIND, 1), Note('An empty preset has one flat band at 1 kHz. Add bands and set them on its page.', lines=3)]
-PEQLIB_PAGE.layout = [PEQLIB_SEARCH, GAP, PEQLIB_DOWNLOAD, PEQLIB_NEW] + [PEQLIB_LETTER, PEQLIB_ROW] * PEQ_ROWS + [PEQLIB_NONE]   # the asset: every slot a header and a row (the payload shows a header where a letter starts)
+PEQLIB_PAGE.layout = [PEQLIB_SEARCH, GAP, PEQLIB_DOWNLOAD, PEQLIB_NEW] + [PEQLIB_LETTER, PEQLIB_ROW] * PEQ_ROWS + [PEQLIB_NONE, PEQLIB_MORE]   # the asset: every slot a header and a row (the payload shows a header where a letter starts)
 
 # The preset page (patch/peqpage.c, docs/modules/peq.md "Preset page"): a preset's frequency response, Use This Preset, its preamp and its bands. A cards page the payload fills (kind 'peqpage', no exported
 # rows): the graph card, the Use This Preset row (a card of its own: "Playing" and a check while it plays), the preamp row (a card of its own: a grey value, the chevron: the Preamp page), a Bands header and PEQ_BANDS band rows

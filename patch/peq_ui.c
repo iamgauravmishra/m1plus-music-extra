@@ -44,9 +44,25 @@ static int pq_is_preset(const char *s) {
     return s[0] != '.' && n > 4 && n < PEQ_NAME && !strcasecmp(s + n - 4, ".txt");
 }
 
-/* The presets of PEQ_DIR, sorted by name (insertion; at most max are kept, the first ones); *total (when not null) counts every one of
- * them. None while the card is out. */
-int peq_list(char (*names)[PEQ_NAME], int max, int *total) {
+/* Whether the name without .txt holds q, letters A-Z in any case (an empty q holds in every name). */
+int peq_name_holds(const char *file, const char *q) {
+    unsigned n = strlen(file), m = strlen(q), i, j;
+    n = n > 4 ? n - 4 : n;
+    for (i = 0; i + m <= n; ++i) {
+        for (j = 0; j < m; ++j) {
+            int a = (unsigned char)file[i + j], b = (unsigned char)q[j];
+            if (a >= 'A' && a <= 'Z') a += 32;
+            if (b >= 'A' && b <= 'Z') b += 32;
+            if (a != b) break;
+        }
+        if (j == m) return 1;
+    }
+    return 0;
+}
+
+/* The presets of PEQ_DIR whose name holds q (0: every one), sorted by name (insertion; at most max are kept, the first ones); *total (when not null)
+ * counts every one of them. None while the card is out. */
+int peq_list(char (*names)[PEQ_NAME], int max, int *total, const char *q) {
     void *d;
     char *ent;
     int n = 0, all = 0;
@@ -57,7 +73,7 @@ int peq_list(char (*names)[PEQ_NAME], int max, int *total) {
     while ((ent = readdir(d)) != (char *)0) {
         const char *s = ent + PQ_DNAME;
         int i;
-        if (!pq_is_preset(s)) continue;
+        if (!pq_is_preset(s) || (q && q[0] && !peq_name_holds(s, q))) continue;
         ++all;
         for (i = n; i > 0 && strcasecmp(names[i - 1], s) > 0; --i)
             if (i < max) memcpy(names[i], names[i - 1], PEQ_NAME);
@@ -142,7 +158,7 @@ static int pq_recent(char (*out)[PEQ_NAME], int max, const char *playing) {
 }
 
 static void pq_scan(void) {
-    peq_list((char (*)[PEQ_NAME])0, 0, &pq.total);
+    peq_list((char (*)[PEQ_NAME])0, 0, &pq.total, (const char *)0);
     pq.n = pq.total ? pq_recent(pq.name, PQ_RECENT, pq.st.mode == PEQ_FILE ? pq.st.name : (const char *)0) : 0;
 }
 

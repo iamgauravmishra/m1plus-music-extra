@@ -96,8 +96,8 @@ Opened from the Equalizer page's **All Presets** row. A cards page with:
   then a letter header where a letter starts, each letter's rows one card. A row is the name, a grey
   line (`Source · Kind` for a file with an AutoEq stamp, the source percent-decoded; "On card" for
   the rest), a check while it plays, a divider and a chevron. The A-Z rail of
-  [Songs](songs.md) sits at the right; every card on the page ends 14 px early (`LB_NARROW`, the
-  narrow `pod_cdn_*` and `pod_cds_*` pieces) so the rail's column stays clear.
+  [Songs](songs.md) sits at the right; every card on the page ends 26 px early (`LB_NARROW`, the
+  narrow `pod_cdn_*` and `pod_cds_*` pieces) so a touch on a row never lands on the rail.
 - A tap on a row's name plays the preset (as on the Equalizer page); a tap in its chevron zone
   (the card's last 46 px, `LB_OPEN_W`) opens its Preset page.
 - **New Preset:** a page with **Empty Preset** (one flat Peak band at 1 kHz) and **Copy 10-Band EQ**
@@ -228,7 +228,7 @@ curves as presets. Stock's own `af_equalizer` is not used. The state is in the r
   and "Volume buttons: 2 kHz". While it shows, the hardware volume keys step the band instead of the
   volume, with no volume HUD ([volume](volume.md)). The page scrolls so the slider card clears the
   panel. The pick ends with a tap on the band again, a touch outside the slider card and the panel,
-  the page leaving the front, or 5 s without a touch or a key ("Volume buttons are volume again").
+  the page leaving the front, or 5 s without a touch or a key (then "Volume buttons are volume again", if a volume key moved the band).
 - **Curve page:** Flat, Pop, Rock, Dance, Blues, Metal, Vocal, Classical, Jazz, Custom; a tap picks
   and goes back. The genre gains are stock's own table copied into the payload (checked against
   the `demo` binary by `parser_tests`); Flat is zero; Custom is the user's.

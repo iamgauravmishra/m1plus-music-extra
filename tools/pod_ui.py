@@ -888,7 +888,7 @@ def build_peq_page(page):
     return root
 
 
-LB_NARROW, LB_OPEN_W, LB_DIV_Y = 14, 46, 12   # the All Presets rows (patch/offsets.inc LB_*): the card ends 14 px further in (mod_icons.CARD_NARROW), the chevron zone is the card's last 46 px (a divider at its left edge, 12 px clear above and below)
+LB_NARROW, LB_OPEN_W, LB_DIV_Y = 26, 46, 12   # the All Presets rows (patch/offsets.inc LB_*): the card ends 26 px further in, at the rail's touch column (mod_icons.CARD_NARROW), the chevron zone is the card's last 46 px (a divider at its left edge, 12 px clear above and below)
 
 
 def peqlib_slot(row):
@@ -896,6 +896,7 @@ def peqlib_slot(row):
     import pod_settings as ST
     from mod_icons import CARD_CHECK, CARD_NARROW
     assert CARD_NARROW == LB_NARROW == OFFSETS['LB_NARROW'] and LB_OPEN_W == OFFSETS['LB_OPEN_W']
+    assert ST.CM + ST.CARD_W - LB_NARROW == OFFSETS['SG_RAIL_X'], "the All Presets cards end where the A-Z rail's touch column starts"
     right = ST.CM + ST.CARD_W - LB_NARROW
     div_x = right - LB_OPEN_W
     n = row.name[7:]
@@ -925,7 +926,7 @@ def build_peqlib_page(page):
     root = build_cards_page(page)
     sv = next(w for w in root.walk() if w.name == 'pod_scrollview')
     for c in sv.children:
-        if c.name.startswith('pod_sec') or c.name == 'pod_note0' or (c.name.startswith('pod_row') and int(c.name[7:]) >= 3): hidden(c)
+        if c.name.startswith('pod_sec') or c.name in ('pod_note0', 'pod_note1') or (c.name.startswith('pod_row') and int(c.name[7:]) >= 3): hidden(c)
         if c.name.startswith('pod_row') and int(c.name[7:]) >= 3: peqlib_slot(c)
         if c.name.startswith('pod_sec'): next(k for k in c.children if k.name == c.name + '_t').props = [(k_, v) for k_, v in next(k for k in c.children if k.name == c.name + '_t').props if k_ not in ('tr_text', 'text')] + [('text', '')]
     field = next(c for c in sv.children if c.name == 'pod_row0')
@@ -948,7 +949,7 @@ def build_peqlib_page(page):
         for c in row.children:
             if c.name in ('pod_chevron', 'pod_clear'): c.x -= LB_NARROW
             elif c.name == 'pod_hair': c.w = right - c.x
-            elif c.name.startswith('pod_label'): c.w -= LB_NARROW   # (the query's label ends 8 px before the clear mark, the others before the chevron)
+            elif c.name.startswith('pod_label'): c.w -= LB_NARROW - (4 if i else 0)   # (the query's label ends 8 px before the clear mark, the two actions' 4 px before the chevron so Download from AutoEq fits)
     ph.w = lab.w
     root.children.extend(azlist_labels())
     root.children.extend(azlist_rail())
@@ -2574,8 +2575,9 @@ def cards_volcard(card):
 
 VOLUME_NUM_PX, VOLUME_INFO_PX = 60, 16   # the Volume page's number (the bold face) and its grey line
 VOLUME_INNER_X, VOLUME_INNER_W = 22, 276   # the card's inner width: the 52 px capsule bar spans it (the card is x 10 .. 310)
-VOLUME_NUM_Y, VOLUME_NUM_H, VOLUME_INFO_Y, VOLUME_INFO_H, VOLUME_BAR_Y = 12, 66, 78, 22, 104   # item rows: the number, its info line, the bar (52 high, 12 px above the card's bottom: the card's side padding)
-VOLUME_BTN_CY = 45   # the - / + buttons' centre: the number's
+VOLUME_NUM_Y, VOLUME_NUM_H, VOLUME_INFO_Y, VOLUME_INFO_H, VOLUME_BAR_Y = 6, 66, 62, 20, 86   # item rows: the number (its box's empty top and bottom are the card's padding: the digits' ink starts about 17 px down), its info line tucked under the digits' ink, the bar (52 high, 12 px above the card's bottom: the card's side padding)
+VOLUME_BTN_CY = 39   # the - / + buttons' centre: the number's
+assert VOLUME_BAR_Y + 52 + 12 == 150, 'the Volume card (tools/pod_settings.py VOLUME_CARD_H) ends 12 px under the bar'
 
 
 def cards_volume():

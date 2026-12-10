@@ -5,7 +5,9 @@ timers are ids a test can let run (stock's 3 s auto-close callback 0x47e090 runs
 import os, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 import awtk_ui
+import pod_settings
 
+CARD_H = pod_settings.VOLUME_CARD_H   # the Volume card (tools/pod_settings.py)
 PS = sibling('playset')
 D = pod.DATA
 VOLUME, BTVOL, MAXV, HEADSET, SHOWPAGE = (D[n][0] for n in ('G_VOLUME', 'BT_VOLUME', 'MAX_VOLUME', 'HEADSET_OUTPUT', 'VOLP_SHOWPAGE'))
@@ -218,7 +220,7 @@ def page_tests(ctx):
     expect(lab.get('visible') == 'false' and lab.get('sensitive') == 'false', 'stock\'s vol_label is hidden and insensitive (its refresh writes "VOL: 42" into it)')
     expect(s.type == 'slider' and s.get('max') == '100' and s.get('step') == '1' and s.get('slide_with_bar') == 'true' and s.get('visible') == 'false' and s.get('sensitive') != 'false' and s.get('style:normal:icon') is None
            and s.get('style:normal:bg_image') is None and s.get('style:normal:fg_image') is None, 'vol_slider is a stock slider 0 .. 100 that draws nothing (invisible, still sensitive: the touch and the drag stay stock\'s)')
-    expect(s.x == 22 and s.x + s.w == 298 and s.h == 52 and s.y + s.h == 168 - 12, 'the slider spans the card\'s inner width 22 .. 298, is 52 px high and ends 12 px above the 168 px card\'s bottom (the side padding)')
+    expect(s.x == 22 and s.x + s.w == 298 and s.h == 52 and s.y + s.h == CARD_H - 12, f'the slider spans the card\'s inner width 22 .. 298, is 52 px high and ends 12 px above the {CARD_H} px card\'s bottom (the side padding)')
     bar = t.find('pod_volbar')
     expect(bar is not None and (bar.x, bar.y, bar.w, bar.h) == (s.x, s.y, s.w, s.h) and bar.get('sensitive') == 'false' and bar.get('style:normal:bg_color') == '#00000000' and t.find('pod_volume').children.index(bar) > t.find('pod_volume').children.index(s),
            'pod_volbar is an insensitive transparent view exactly over the slider, after it (painted over it)')
@@ -226,7 +228,7 @@ def page_tests(ctx):
     expect(not miss, f'the touch reaches the slider and both buttons through the bar ({miss})')
     expect(num.type == 'label' and num.get('sensitive') == 'false' and num.get('style:normal:font_size') == '60' and num.get('style:normal:font_name') == 'lyrics' and num.get('style:normal:text_align_h') == 'left' and num.x == 22,
            'the number is a 60 px label in the bold face at the left, insensitive')
-    expect(info.type == 'label' and info.get('sensitive') == 'false' and info.get('style:normal:text_color') == '#AAAAAA' and info.y >= num.y + num.h - 2 and info.y + info.h <= s.y, 'the grey line is under the number and above the bar')
+    expect(info.type == 'label' and info.get('sensitive') == 'false' and info.get('style:normal:text_color') == '#AAAAAA' and info.y >= num.y + num.h - 10 and info.y + info.h <= s.y, 'the grey line is under the number (tucked under the digits\' ink, in the box\'s empty bottom) and above the bar')
     expect(dec.type == add.type == 'button' and dec.get('text') == '−' and add.get('text') == '+' and dec.w >= 44 and add.w >= 44 and dec.h >= 44 and dec.x + dec.w <= add.x and num.x + num.w <= dec.x and add.x + add.w <= 310,
            'the round - and + buttons are touch-sized and sit at the right of the number\'s row')
     for b, dn in ((dec, 'pod_vsdisc_dec'), (add, 'pod_vsdisc_add')):
@@ -234,9 +236,9 @@ def page_tests(ctx):
         expect(d is not None and d.w == d.h == 36 and d.get('sensitive') == 'false' and 2 * d.x + d.w == 2 * b.x + b.w and 2 * d.y + d.h == 2 * b.y + b.h, f'{dn} is the faint disc centred under its button')
     expect(add.x + (add.w + 36) // 2 == 298, 'the + disc ends at the card\'s inner edge, 298')
     card = t.find('pod_volume')
-    expect(card.h == 178 and [c.get('style:normal:bg_image') for c in card.children[:4]] == ['pod_cd_top', 'pod_cd_mid', 'pod_cd_bot', 'pod_cd_mid'] and all(c.get('sensitive') == 'false' for c in card.children[:4]),
-           'the card is stacked card pieces (a top, a mid, a bottom and a second mid for the extra 12 px), insensitive and drawn before the controls; the item is 168 px of card and a 10 px gap')
-    expect([(c.y, c.h) for c in card.children[:4]] == [(0, 52), (52, 52), (116, 52), (64, 52)], 'the pieces cover the first 168 px')
+    expect(card.h == CARD_H + 10 and [c.get('style:normal:bg_image') for c in card.children[:4]] == ['pod_cd_top', 'pod_cd_mid', 'pod_cd_bot', 'pod_cd_mid'] and all(c.get('sensitive') == 'false' for c in card.children[:4]),
+           'the card is stacked card pieces (a top, a mid, a bottom and a second mid for the extra 12 px), insensitive and drawn before the controls; the item is the card and a 10 px gap')
+    expect([(c.y, c.h) for c in card.children[:4]] == [(0, 52), (52, 52), (CARD_H - 52, 52), (CARD_H - 104, 52)], f'the pieces cover the first {CARD_H} px')
     end = t.find('pod_end')
     expect(end is not None and end.y >= card.y + card.h, 'the list ends under the second card')
     for loc in pod_i18n.LOCALES:
@@ -259,11 +261,12 @@ def drawer_tests(ctx):
     expect(('widget_set_visible', nav, 0) in [c[:3] for c in m.seen('widget_set_visible')] and ('widget_set_sensitive', nav, 0) in [c[:3] for c in m.seen('widget_set_sensitive')], 'the navbar (Back, title) is hidden and insensitive')
     expect(any(c[1] == lst and c[3] == 0 for c in m.seen('widget_move')), 'the list moves up to the window\'s top')
     import pod_pages, pod_settings as ST
-    rows_end = ST.layout(pod_pages.VOLUME_PAGE.layout)[1]   # the Volume card and the five rows (Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound)
+    rows_end = ST.layout(pod_pages.VOLUME_PAGE.layout)[1] - ST.END_H   # the Volume card and the five rows (Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound)
     cut = [c[3] for c in m.seen('widget_resize') if c[1] == lst]
     list_h = cut[-1] if cut else 450
-    expect(O['VD_GRAB_Y'] >= min(rows_end, list_h) + 4 and O['VD_GRAB_Y'] + O['VD_GRAB_H'] <= 450 - 4 and O['VD_PANEL_H'] <= O['VD_GRAB_Y'],
+    expect(O['VD_GRAB_Y'] >= min(rows_end, list_h) + 4 and O['VD_GRAB_Y'] + O['VD_GRAB_H'] <= 450 - 2 and O['VD_PANEL_H'] <= O['VD_GRAB_Y'],
            f'the grabber sits under the rows, never over them, at the window\'s foot (rows end {rows_end}, list {list_h}, grabber y {O["VD_GRAB_Y"]})')
+    expect(rows_end <= list_h, f'the card and all five rows show without a scroll (rows end {rows_end}, list {list_h})')
     expect(all((m.win, k) in m.bindings for k in (DOWN, MOVE, UP, O['EVT_AFTER_PAINT'])), 'the window takes the touch first and paints the grabber after its children')
     pointer(m, DOWN, 160, 200); r = pointer(m, UP, 162, 203)
     expect(r != RET_STOP_ and NAME in m.names_(), 'a tap on the panel is the panel\'s (the drawer stays)')
@@ -522,7 +525,7 @@ def row_tests(ctx):
     card, rows = t.find('pod_volume'), [t.find(f'pod_row{i}') for i in range(5)]
     expect(all(r is not None and r.type == 'list_item' for r in rows) and t.find('pod_row5') is None, 'five rows, pod_row0 .. pod_row4')
     labs = [next(c for c in r.children if c.name == f'pod_label{i}') for i, r in enumerate(rows)]
-    expect([l.get('tr_text') for l in labs] == ['Gain', 'Max Volume', 'Channel Balance', 'Equalizer', 'Volume & Sound'] and [r.h for r in rows] == [52] * 5 and rows[0].y == card.y + card.h == 178 + card.y and all(rows[i].y == rows[i - 1].y + 52 for i in range(1, 5)),
+    expect([l.get('tr_text') for l in labs] == ['Gain', 'Max Volume', 'Channel Balance', 'Equalizer', 'Volume & Sound'] and [r.h for r in rows] == [52] * 5 and rows[0].y == card.y + card.h == CARD_H + 10 + card.y and all(rows[i].y == rows[i - 1].y + 52 for i in range(1, 5)),
            'Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound, 52 px each, in one card 10 px under the volume card')
     imgs = [next(c for c in r.children if c.type == 'image' and (c.get('image') or '').startswith('pod_ci_')).get('image') for r in rows]
     ps = awtk_ui.parse(open(os.path.join(WORK, UI.replace('m1plus_volume', 'm1plus_psvolume')), 'rb').read())

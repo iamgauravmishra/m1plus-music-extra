@@ -1188,8 +1188,9 @@ def layout_peqlib_tests(ctx):
                f'{tag}: virtual_h {m.vh()} is the model\'s {end} and what peqlib.c computes from tools/pod.py\'s POD_LIB_*')
     sv = t.find('pod_scrollview')
     kids = [c.name for c in sv.children]
-    want = ['pod_top', 'pod_row0', 'pod_gap0', 'pod_row1', 'pod_row2'] + [n for s in range(PQ) for n in (f'pod_sec{s}', f'pod_row{LB_FIRST + s}')] + ['pod_note0', 'pod_end']
-    expect(kids == want, 'the asset\'s column: the field, a gap, Download from AutoEq and New Preset, 64 slots of a letter header and a row, the note')
+    want = ['pod_top', 'pod_row0', 'pod_gap0', 'pod_row1', 'pod_row2'] + [n for s in range(PQ) for n in (f'pod_sec{s}', f'pod_row{LB_FIRST + s}')] + ['pod_note0', 'pod_note1', 'pod_end']
+    expect(kids == want, 'the asset\'s column: the field, a gap, Download from AutoEq and New Preset, 64 slots of a letter header and a row, the two notes')
+    expect(all(sv.find(n).get('visible') == 'false' and sv.find(n).get('sensitive') == 'false' for n in ('pod_note0', 'pod_note1')), 'both notes start hidden and insensitive')
     field, dl, nw = (next(c for c in sv.children if c.name == f'pod_row{i}') for i in range(3))
     fk = {c.name: c for c in field.children}
     expect(field.h == ST.ROW_H and field.get('style:normal:bg_image') == 'pod_cds_single' and field.get('style:pressed:bg_image') == 'pod_cds_single_down' and fk['pod_icon'].get('image') == 'pod_ci_search' and pod_i18n.shown_english(fk['pod_ph0']) == 'Search Presets'
@@ -1217,8 +1218,10 @@ def layout_peqlib_tests(ctx):
             and len(chev) == 1 and chev[0].x >= O['LB_OPEN_X'] and chev[0].x + chev[0].w <= 310 - O['LB_NARROW'] and len(div) == 1 and div[0].x == O['LB_OPEN_X'] \
             and all(c.get('sensitive') == 'false' for c in r.children)
     expect(ok, 'every slot: a narrow piece (the rail\'s column right of it), the name and the grey line, the check before the divider, the chevron in its zone (the card\'s last LB_OPEN_W px)')
-    note = sv.children[-2]
-    expect(note.name == 'pod_note0' and note.get('visible') == 'false' and pod_i18n.shown_english(note.children[0]) == 'No presets match.', 'the note starts hidden')
+    note, more = sv.children[-3], sv.children[-2]
+    expect(note.name == 'pod_note0' and note.get('visible') == 'false' and pod_i18n.shown_english(note.children[0]) == 'No presets match.', 'the no-match note starts hidden')
+    expect(more.name == 'pod_note1' and more.get('visible') == 'false' and pod_i18n.shown_english(more.children[0]) == 'Showing the first 64 presets. Search to find the others.' and more.h == ST.item_h(P.PEQLIB_MORE),
+           'the past-64 note starts hidden, two lines tall')
     expect([c.name for c in t.children if c.name in ('sg_rail', 'sg_bubble', 'label_rail', 'label_hdr')] == ['label_hdr', 'sg_rail', 'sg_bubble'] or {'sg_rail', 'sg_bubble'} <= {c.name for c in t.children}, 'the A-Z rail\'s furniture')
     expect(P.PAGES[P.PEQLIB_PAGE_INDEX] is P.PEQLIB_PAGE and P.PEQLIB_PAGE.rows == [] and t.find('label_title') is not None
            and P.row_kind(P.PEQLIB_ROW) == 'lib' and P.row_kind(P.PEQP_DELETE) == 'delete', 'the All Presets page exports no rows; its navbar title is the payload\'s')
@@ -1520,7 +1523,7 @@ def register_lib(m):
             for base in ('pod_label', 'pod_sub', 'pod_check'): m.widget(f'{base}{i}')
             m.widget(f'pod_sec{i - LB_FIRST}'); m.widget(f'pod_sec{i - LB_FIRST}_t')
             m.lookups[(m.widgets[f'pod_row{i}'], 'pod_hair')] = m.alloc(0x80)
-    for n in ('pod_scrollview', 'pod_label0', 'pod_ph0', 'pod_clear', 'pod_note0', 'pod_gap0'): m.widget(n)
+    for n in ('pod_scrollview', 'pod_label0', 'pod_ph0', 'pod_clear', 'pod_note0', 'pod_note1', 'pod_gap0'): m.widget(n)
 
 
 def libpage(files, card=True, state=None):
@@ -1616,6 +1619,16 @@ def presets_page_tests(ctx):
     many = [(f'p{i:02d}.txt', AUTOEQ) for i in range(70)]
     m = libpage(many)
     expect(len(lib_shown(m)) == LIB_SLOTS and lib_names(m)[-1] == 'p63' and lib_heads(m) == [(0, 'P')], f'70 files: the first {LIB_SLOTS} by name show, one letter')
+    more_h = ST.item_h(pod_pages.PEQLIB_MORE)
+    expect(vis_prop(m, 'pod_note1') == 1 and vis_prop(m, 'pod_note0') == 0 and lib_vh_now(m) == lib_vh(['P'] * LIB_SLOTS) + more_h,
+           f'70 files: the note at the end says the first 64 show and to search for the others; the column holds it ({lib_vh_now(m)})')
+    m.call(PSYMS['peqlib_searched'], m.cstr('P69'), count=1 << 40)
+    expect(lib_names(m) == ['p69'] and vis_prop(m, 'pod_note1') == 0 and vis_prop(m, 'pod_note0') == 0, f'a search reaches every file on the card: p69, past the 64th ({lib_names(m)})')
+    m.call(PSYMS['peqlib_searched'], m.cstr('p'), count=1 << 40)
+    expect(len(lib_shown(m)) == LIB_SLOTS and vis_prop(m, 'pod_note1') == 1, 'a query that more than 64 files hold: the first 64, and the note')
+    m.call(PSYMS['peqlib_searched'], m.cstr(''), count=1 << 40)
+    m2 = libpage(many[:LIB_SLOTS])
+    expect(vis_prop(m2, 'pod_note1') == 0 and len(lib_shown(m2)) == LIB_SLOTS, 'exactly 64 files: all show, no note')
     m = page(many)
     expect(ptext(m, f'pod_value{ROWS + 1}') == ['70'], 'the Equalizer\'s All Presets count is every .txt file (70)')
     m = page([])
@@ -2609,10 +2622,15 @@ def tenband_pick_tests(ctx):
     expect(vis_prop(m, 'tb_pick') == 1, 'a touch on the slider card or on the panel keeps the pick')
     any_down(m, 150, 300)
     expect(vis_prop(m, 'tb_pick') == 0, 'a touch elsewhere lets it go')
-    # idle: 5 s without a touch or a key
+    # idle: 5 s without a touch or a key; the message only when a volume key moved the band
     sl_tap(m, 5); m.calls = []
     fire_timer(m, O['TB_PICK_MS'])
-    expect(vis_prop(m, 'tb_pick') == 0 and toasts(m) == ['Volume buttons are volume again'] and not added(m), '5 s idle: the pick goes with "Volume buttons are volume again"')
+    expect(vis_prop(m, 'tb_pick') == 0 and not toasts(m) and not added(m), '5 s idle with no volume key used: the pick goes quietly')
+    sl_tap(m, 5); m.call(PSYMS['tenband_volkey'], 1, count=1 << 40); m.calls = []
+    fire_timer(m, O['TB_PICK_MS'])
+    expect(vis_prop(m, 'tb_pick') == 0 and toasts(m) == ['Volume buttons are volume again'] and not added(m), '5 s idle after a volume key: the pick goes with "Volume buttons are volume again"')
+    sl_tap(m, 5); m.calls = []; fire_timer(m, O['TB_PICK_MS'])
+    expect(not toasts(m), 'a new pick starts unkeyed (quiet again)')
     m.calls = []; fire_timer(m, O['TB_PICK_MS'])
     expect(not toasts(m), 'a late idle timer with no pick says nothing')
     # leaving the front, the destroy

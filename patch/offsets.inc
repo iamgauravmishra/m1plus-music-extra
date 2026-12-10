@@ -2070,10 +2070,10 @@
 #define PQ_FIRST 2                /* the first preset row */
 #define PQ_RECENT 4               /* the Equalizer page's preset rows: the presets used last (PEQ_RECENT), the latest first */
 #define PQ_ROWS 64                /* the preset files a list keeps: the All Presets page's rows, the preset limit (/mnt/mmc/EQ) */
-#define LB_NARROW 14              /* the All Presets rows (patch/peqlib.c, tools/pod_ui.py peqlib_slot): the card's right edge this far in from the others' (x 296) ... */
+#define LB_NARROW 26              /* the All Presets rows (patch/peqlib.c, tools/pod_ui.py peqlib_slot): the card's right edge this far in from the others' (x 284 = SG_RAIL_X: the A-Z rail's touch column takes none of a row) ... */
 #define LB_OPEN_W 46              /* ... and its last LB_OPEN_W px the chevron zone: a tap there opens the preset's page, elsewhere plays it */
 #define LB_OPEN_X (310 - LB_NARROW - LB_OPEN_W) /* the zone's left edge in the row (the divider) */
-#define LB_CLEAR_X 256            /* the search field's clear mark: a tap right of this x empties the query */
+#define LB_CLEAR_X (270 - LB_NARROW) /* the search field's clear mark: a tap right of this x (7 px left of the mark) empties the query */
 /* The preset page (patch/peqpage.c, tools/pod_ui.py build_peqpage_page / cards_graph, tools/pod_settings.py, docs/modules/peq.md "Preset page"): a cards page; pod_graph is the graph card, a transparent
  * view GRAPH_H = GR_H high whose EVT_BEFORE_PAINT blits a GR_W x GR_H bitmap (the card baked in: #1C1C1E, GR_CARD_R corners in the alpha, the grid and the curve) at x GR_CARD_X; pod_row0 the preamp row
  * (pod_value0), pod_row1 .. GR_BANDS the band rows (pod_label<i> the frequency, pod_value<i> the gain, pod_sub<i> the grey line). The plot is GR_PW columns from card x GR_PX0, GR_DECADE per decade
@@ -2300,12 +2300,12 @@
 #define LKR_GAP 12 /* between the name and the time heard */
 
 /* The Volume page's bar (patch/volume.c vp_paint, docs/modules/volume.md; test/pod/volume.py checks them against tools/mod_icons.py VOLBAR_* and tools/pod_ui.py): pod_volbar is VB_W x VB_H, painted from the images pod_vol_track and pod_vol_fill (capsules of that size) and the glyph pod_ci_volume / pod_vol_ink (VB_ICON px) centred VB_ICON_CX from the left end; the fill is cut straight at the value. The Max tick is VB_TICK_W wide, VB_TICK_INSET short of the top and bottom, colour #6A6A6E. */
-/* The Volume drawer (patch/volume.c vd_*): the navbar hidden, the list moved to the window's top and cut at VD_LIST_H (the five rows pass it: the list scrolls); the grabber (drop_grabber,
+/* The Volume drawer (patch/volume.c vd_*): the navbar hidden, the list moved to the window's top and cut at VD_LIST_H (the card and the five rows fit above it); the grabber (drop_grabber,
  * VD_GRAB_W x VD_GRAB_H) centred in the strip under the list at VD_GRAB_Y; a tap at or below VD_PANEL_H (the grabber's strip), or an upward swipe of VD_SWIPE_PX (twice as tall as wide), closes it. */
 #define VD_GRAB_W 36
 #define VD_GRAB_H 5
-#define VD_LIST_H 428
-#define VD_GRAB_Y 436 /* VD_LIST_H + (CLIENT_H 450 - VD_LIST_H - VD_GRAB_H) / 2 */
+#define VD_LIST_H 440 /* the card and the five rows end at 430, the list's end spacer at 440: all of it shows */
+#define VD_GRAB_Y 442 /* VD_LIST_H + (CLIENT_H 450 - VD_LIST_H - VD_GRAB_H) / 2 */
 #define VD_PANEL_H VD_LIST_H
 #define VD_SWIPE_PX 30
 #define VD_TAP_PX 12

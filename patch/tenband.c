@@ -21,7 +21,7 @@
  *
  * A picked band: the panel at the bottom of the page (tb_pick: tools/pod_ui.py tenband_pick) shows its value and frequency between big - and + buttons (0.5 dB a press; held, again after TB_REP_FIRST ms, then every TB_REP_MS),
  * and the hardware volume keys move it instead of the volume (patch/volume.c vol_key_open asks tenband_volkey first). The pick goes with a tap on the band again, a touch anywhere but the slider card and the panel, the page leaving
- * the front, or TB_PICK_MS without a touch or a key (then the message "Volume buttons are volume again"). The two timers (the idle one, the hold repeat) run only while a band is picked.
+ * the front, or TB_PICK_MS without a touch or a key (then the message "Volume buttons are volume again", when a volume key moved the band). The two timers (the idle one, the hold repeat) run only while a band is picked.
  *
  * The Curve page (a check on the current curve) and the Preamp page (Auto with its current cut in grey, then 0 dB .. -12 dB) save and go back on a tap. Reset on Custom asks first (the stock confirm "Reset 10-Band EQ?").
  */
@@ -54,7 +54,8 @@ static struct {
     int graph_due;
     int replaced; /* a drag has switched playback from a preset file to the 10-Band EQ (the message waits for the release) */
     int y0, s0, moved; /* the gesture: the DOWN's card y, the band's step then, whether it has moved past TB_SLOP */
-    int pick, rep_dir; /* the picked band, -1 none; the held button's direction (-1, +1), 0 none */
+    int pick, rep_dir,
+        keyed; /* the picked band, -1 none; the held button's direction (-1, +1), 0 none; a volume key moved the pick */
     unsigned pick_timer, rep_timer; /* the idle timer of a pick; the hold repeat */
     void *pk, *pk_minus, *pk_plus, *pk_val, *pk_freq, *pk_hint; /* the pick panel */
 } tb __attribute__((section(".scratch")));
@@ -442,8 +443,9 @@ static int tb_pick_idle(const void *unused) {
     (void)unused;
     tb.pick_timer = 0;
     if (tb.win && tb.pick >= 0) {
+        int keyed = tb.keyed;
         tb_pick_set(-1);
-        pod_toast(TR("Volume buttons are volume again"));
+        if (keyed) pod_toast(TR("Volume buttons are volume again")); /* only when the keys were used for the band */
     }
     return RET_REMOVE;
 }
@@ -472,7 +474,7 @@ static void tb_pick_set(int c) {
     m1_timer_stop(&tb.rep_timer);
     tb.rep_dir = 0;
     tb_flush();
-    tb.pick = c;
+    tb.pick = c, tb.keyed = 0;
     if (old >= 0) tb_lit(old);
     if (c >= 0) tb_lit(c);
     m1_show(tb.pk, c >= 0);
@@ -569,6 +571,7 @@ static int tb_on_any_down(void *ctx, void *e) {
 int tenband_volkey(int dir) {
     void *wm = window_manager();
     if (!tb.win || tb.pick < 0 || !wm || window_manager_get_top_window(wm) != tb.win) return 0;
+    tb.keyed = 1;
     tb_nudge(dir, 1);
     return 1;
 }

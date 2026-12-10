@@ -9,7 +9,8 @@
 
 /* patch/peq_ui.c: the .txt presets of PEQ_DIR, sorted by name, at most max of them into names (the first ones); *total (when not null)
  * counts every one. 0 while the card is out. */
-int peq_list(char (*names)[PEQ_NAME], int max, int *total);
+int peq_list(char (*names)[PEQ_NAME], int max, int *total, const char *q);
+int peq_name_holds(const char *file, const char *q);
 
 /* patch/peq_ui.c: Delete Preset's delete (after its confirm): the file is unlinked, and when it was the preset that plays the record
  * points at the 10-Band EQ and stock's Equalizer goes off. 0 when the file cannot be removed. */

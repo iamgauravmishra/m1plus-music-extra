@@ -1167,7 +1167,8 @@ def gen_stock_h(out, demo_path):
     h.append(f'#define POD_LIB_TOP {PST.layout(pod_pages.peqlib_items())[1] - PST.END_H}')   # the All Presets page's column (patch/peqlib.c): the first slot's y, no query (the field, the gap, the Download / New Preset card) ...
     h.append(f'#define POD_LIB_QTOP {PST.layout(pod_pages.peqlib_items(search=True))[1] - PST.END_H - PST.item_h(pod_pages.PEQLIB_NONE)}')   # ... with a query (the field alone) ...
     h.append(f'#define POD_LIB_END {PST.END_H}')   # ... the end spacer ...
-    h.append(f'#define POD_LIB_NONE {PST.item_h(pod_pages.PEQLIB_NONE)}')   # ... and the No presets match note
+    h.append(f'#define POD_LIB_NONE {PST.item_h(pod_pages.PEQLIB_NONE)}')   # ... the No presets match note
+    h.append(f'#define POD_LIB_MORE {PST.item_h(pod_pages.PEQLIB_MORE)}')   # ... and the Showing the first 64 note
     h.append(f'#define POD_LIB_HDR {PST.HDR_H}')
     h.append(f'#define POD_LIB_ROW {PST.LIB_ROW_H}')
     # the Songs rail's alignment, from the tree's own font (tools/pod_ui.py rail_metrics): twice the cap ink's centre within an item, and each letter's rect shift
