@@ -139,6 +139,15 @@ each; they differ only in movement. It has ten colours, one per rate band (44.1,
 192, 352.8, 384 kHz, up to 1411.199 kHz, above), from red-pink at 44.1 kHz through blue at 96 kHz to
 green at the highest rates. A theme's clock stands still while paused.
 
+**Motion.** Every theme is timed by its own clock in ms, never by counting frames, so the lit 50 and dark 20 frames a second look
+alike. Candle aims at a new brightness every 40 to 110 ms within its mode (calm, gust, ember, recovery) and moves to it at the mode's
+speed (24, 45 or 14 points a second); its green follows the flame, so it is redder as it dims. Ember Fade's five 22.5 s fades loop
+from the violet back to white-hot, under a slow uneven glow of two swells (7 and 11.3 s, 80 to 100 %). Forest adds a sun fleck in about
+half of its 4 s slots: a 1.2 to 2 s soft, warm brightening. Pendulum's four swings lose height (100, 80, 64, 51 %). In VU Light,
+Percussive's flash dies away on a curve over 200 ms, Peak Flash melts back to purple over 100 ms after its hold, Firefly's glimmer glows up
+in 80 ms and fades over half a second, Heartbeat Accent's two beats rise quickly and fall slowly, and Shimmer wobbles softly instead of
+blinking (`tl_bell`, `tl_swell`).
+
 ## Limits
 
 - The landscape Cover Flow and Cassette frames turn inside the page's portrait bitmap and map touch

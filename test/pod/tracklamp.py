@@ -170,8 +170,9 @@ def hook_tests(ctx):
             expect(lamp(restored) == (0, 0, 2), 'percussive: the needle jumping is no beat; only tl_vu_hit flashes')
         if style == 4:
             expect(peak == (17, 17, 0), f'peak flash reacts yellow: {peak}')
-            restored.clock += 150; signal(0.0)
-            expect(lamp(restored) == (5, 0, 8), 'peak flash returns to purple')
+            restored.clock += 150; signal(0.0); melt = lamp(restored)
+            restored.clock += 100; signal(0.0)
+            expect(5 < melt[0] < 17 and 0 < melt[1] < 17 and lamp(restored) == (5, 0, 8), f'peak flash melts back to purple after its 100 ms hold, not at once ({melt})')
             restored.clock += 50; signal(0.05); restored.clock += 50; signal(0.9)
             expect(lamp(restored) == (5, 0, 8), 'peak flash: the needle jumping is no beat')
             restored.clock += 200; hit(); signal(0.9)
@@ -346,6 +347,19 @@ def theme_tests(ctx):
     m, w = play(DEFS['TL_FOREST'], 124000)
     expect(w and max(max(abs(a[i] - b[i]) for i in range(3)) for a, b in zip(w, w[1:])) <= 1,
            'Forest changes continuously across both long cycle boundaries')
+    # lifelike motion (docs/modules/display.md "Themes"): Candle is timed, not counted in frames; Ember Fade loops without a snap; Pendulum loses height
+    _, lit_c = play(CANDLE, 6000)
+    dark_m = machine(saved=f'{CANDLE + 1}\n'.encode()); dark_m.u.mem_write(LIT, b'\0'); dark_c = run(dark_m, 6000)
+    span = lambda w: (min(r for r, _, _ in w), max(r for r, _, _ in w))
+    expect(lit_c and dark_c and abs(len(lit_c) - len(dark_c)) <= len(dark_c) // 2 and abs(span(lit_c)[0] - span(dark_c)[0]) <= 2,
+           f'Candle flickers at the same speed at 50 and 20 frames a second ({len(lit_c)} and {len(dark_c)} writes, reds {span(lit_c)} and {span(dark_c)})')
+    expect(all(g <= r * 46 // 100 + 1 for r, g, _ in lit_c), 'and is redder as it dims (green follows the flame)')
+    _, ember = play(DEFS['TL_EMBER'], 116000)
+    expect(ember and max(max(abs(a[i] - b[i]) for i in range(3)) for a, b in zip(ember, ember[1:])) <= 1,
+           'Ember Fade fades from violet back to white-hot instead of snapping at the end of its loop')
+    _, pend = play(DEFS['TL_PENDULUM'], 10800)
+    tops = [sum(p) for i, p in enumerate(pend) if 0 < i < len(pend) - 1 and sum(pend[i - 1]) < sum(p) >= sum(pend[i + 1])]
+    expect(len(tops) >= 4 and tops[0] > tops[-1], f'Pendulum: each swing a little lower ({tops})')
     m = machine(saved=b'9\n'); run(m, 1000)
     # The device reports no duration: simulate time already spent on the first track.
     m.setword(PSYMS['tl'] + 96, 600000)

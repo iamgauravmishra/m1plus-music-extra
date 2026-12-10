@@ -39,6 +39,8 @@ static struct {
     unsigned vu_attack_at, vu_peak_at,
         vu_last; /* the last beat (tl_vu_hit) for the hit-driven styles; the last level's time */
     unsigned vu_motion, vu_motion_at, vu_hold, vu_hold_at, vu_slow;
+    unsigned candle_t, candle_aim,
+        candle_pick; /* Candle: its clock at the last frame, the brightness it moves to, when the next is picked */
     int vu_yield; /* VU Light gave the lamp up while the screen is dark with Follow Screen on (tl_vu_yield) */
     unsigned vu_poll_at; /* VU Light's last look at the kill switch and the reminders (TL_POLL_MS apart) */
 } tl __attribute__((section(".scratch")));
@@ -357,6 +359,18 @@ static unsigned tl_smooth(unsigned position, unsigned duration) { /* 0 .. 1000, 
     return t * t * (3000u - 2u * t) / 1000000u;
 }
 
+/* A soft bump 0 .. 1000 .. 0 over duration: eased up for the first `rise`, eased down after (rise < duration). */
+static unsigned tl_bell(unsigned position, unsigned rise, unsigned duration) {
+    if (position >= duration) return 0;
+    return position < rise ? tl_smooth(position, rise) : 1000u - tl_smooth(position - rise, duration - rise);
+}
+
+/* A triangle 0 .. 1000 .. 0 over period, eased at both ends (a slow, even swell). */
+static unsigned tl_swell(unsigned t, unsigned period) {
+    unsigned half = period / 2u, phase = t % period;
+    return tl_smooth(phase < half ? phase : period - phase, half);
+}
+
 /* Mix packed 0..100 channel colours without ever touching audio data. */
 static unsigned tl_blend(unsigned a, unsigned b, unsigned position, unsigned duration) {
     unsigned ar = a >> 16, ag = (a >> 8) & 255u, ab = a & 255u;
@@ -400,12 +414,17 @@ static unsigned tl_frame(unsigned *scale) {
         else
             *scale = 0;
         break;
-    case TL_CANDLE: { /* a flame: calm air, a gust, a low ember, then a gentle recovery */
-        unsigned bright, warm;
-        tl.random = tl.random * 1664525u + 1013904223u;
-        if (!tl.flame) tl.flame = 76, tl.warm = 34;
+    case TL_CANDLE: { /* a flame: calm air, a gust, a low ember, then a gentle recovery; timed in ms, so the frame rate does not change it */
+        unsigned lo, span, rate, dt, aim, flame;
+        if (!tl.flame || t < tl.candle_t)
+            tl.flame = 76u * 16u, tl.candle_t = t, tl.candle_pick = t, tl.candle_aim = 76u * 16u;
+        dt = t - tl.candle_t;
+        if (dt > 200u) dt = 200u;
+        tl.candle_t = t;
         if (t >= tl.candle_next) {
-            unsigned pick = (tl.random >> 16) % 100u;
+            unsigned pick;
+            tl.random = tl.random * 1664525u + 1013904223u;
+            pick = (tl.random >> 16) % 100u;
             if (tl.candle_mode == 2) { /* a nearly extinguished ember catches again */
                 tl.candle_mode = 3;
                 tl.candle_next = t + 1200u + ((tl.random >> 8) % 1000u);
@@ -425,17 +444,28 @@ static unsigned tl_frame(unsigned *scale) {
                 tl.candle_next = t + 250u + ((tl.random >> 8) % 650u);
             }
         }
-        if (tl.candle_mode == 2)
-            bright = 9u + ((tl.random >> 20) % 9u), warm = 4u + ((tl.random >> 24) % 7u);
-        else if (tl.candle_mode == 1)
-            bright = 88u + ((tl.random >> 20) % 13u), warm = 38u + ((tl.random >> 24) % 20u);
-        else if (tl.candle_mode == 3)
-            bright = 68u + ((tl.random >> 20) % 15u), warm = 26u + ((tl.random >> 24) % 14u);
-        else
-            bright = 62u + ((tl.random >> 20) % 26u), warm = 22u + ((tl.random >> 24) % 24u);
-        tl.flame += bright > tl.flame ? 1 : bright < tl.flame ? -1 : 0;
-        tl.warm += warm > tl.warm ? 2 : warm < tl.warm ? -2 : 0;
-        *scale = tl.flame;
+        /* the flicker: a new aim within the mode's range every 40 .. 110 ms (a real flame flickers about 8 to 12 times a second), approached at
+         * the mode's speed in brightness points a second (a gust is quick, an ember slow) */
+        lo = tl.candle_mode == 2 ? 9u : tl.candle_mode == 1 ? 88u : tl.candle_mode == 3 ? 68u : 62u;
+        span = tl.candle_mode == 2 ? 9u : tl.candle_mode == 1 ? 13u : tl.candle_mode == 3 ? 15u : 26u;
+        rate = tl.candle_mode == 2 ? 14u : tl.candle_mode == 1 ? 45u : 24u;
+        if (t >= tl.candle_pick) {
+            tl.random = tl.random * 1664525u + 1013904223u;
+            tl.candle_aim = (lo + (tl.random >> 20) % span) * 16u;
+            tl.candle_pick = t + 40u + ((tl.random >> 8) % 71u);
+        }
+        aim = tl.candle_aim, flame = tl.flame;
+        {
+            unsigned step = (rate * 16u * dt + 500u) / 1000u;
+            if (flame < aim)
+                flame = aim - flame <= step ? aim : flame + step;
+            else if (flame > aim)
+                flame = flame - aim <= step ? aim : flame - step;
+        }
+        tl.flame = flame;
+        *scale = (flame + 8u) / 16u;
+        /* a flame is redder as it dims and yellower as it flares (8 .. 46 parts green to 100 red) */
+        tl.warm = 8u + (*scale > 9u ? (*scale - 9u) * 38u / 91u : 0u);
         return tl_rgb(100, tl.warm, 0);
     }
     case TL_OCEAN: { /* 12 s around six colours */
@@ -453,9 +483,16 @@ static unsigned tl_frame(unsigned *scale) {
         if (leaf > 17000u) leaf = 34000u - leaf;
         if (sun > 61000u) sun = 122000u - sun;
         base = tl_blend(tl_rgb(8, 75, 17), tl_rgb(35, 55, 10), tl_smooth(leaf, 17000), 1000);
+        unsigned slot = t / 4000u, seed = slot * 1664525u + 1013904223u, fleck = 0;
         if (phase > 11000u) phase = 22000u - phase;
-        *scale = 70u + tl_smooth(phase, 11000u) * 30u / 1000u;
-        return tl_blend(base, tl_rgb(65, 30, 5), tl_smooth(sun, 61000) / 3u, 1000);
+        /* a sun fleck through the leaves: in about half of the 4 s slots, a soft warm brightening of 1.2 .. 2 s somewhere in it */
+        if ((seed >> 24) % 100u < 50u) {
+            unsigned start = (seed >> 8) % 2000u, len = 1200u + (seed >> 16) % 800u, at = t % 4000u;
+            if (at >= start) fleck = tl_bell(at - start, len / 3u, len);
+        }
+        *scale = 70u + tl_smooth(phase, 11000u) * 22u / 1000u + fleck * 8u / 1000u;
+        base = tl_blend(base, tl_rgb(65, 30, 5), tl_smooth(sun, 61000) / 3u, 1000);
+        return tl_blend(base, tl_rgb(80, 60, 15), fleck * 35u / 100u, 1000);
     }
     case TL_NEBULA: {
         static const unsigned nebula[5] = {0x320a32, 0x140550, 0x230a41, 0x460f1e, 0x28143c};
@@ -472,10 +509,11 @@ static unsigned tl_frame(unsigned *scale) {
         return tl_blend(tl_rgb(30, 35, 35), tl_rgb(65, 30, 5), tl_smooth(t, 1500000), 1000);
     }
     case TL_EMBER: {
+        /* five 22.5 s fades around the loop (the violet fades back to white-hot, no snap), and an ember's slow uneven glow (two swells) */
         static const unsigned ember[5] = {0x643c10, 0x641e05, 0x500c00, 0x400005, 0x1e0528};
-        unsigned part = (t % 90000u) / 22500u;
-        if (part >= 4) part = 3;
-        return tl_blend(ember[part], ember[part + 1u], tl_smooth(t % 22500u, 22500), 1000);
+        unsigned part = (t % 112500u) / 22500u;
+        *scale = 80u + (tl_swell(t, 7000u) * 12u + tl_swell(t, 11300u) * 8u) / 1000u;
+        return tl_blend(ember[part], ember[(part + 1u) % 5u], tl_smooth(t % 22500u, 22500), 1000);
     }
     case TL_SAWTOOTH:
         phase = t % 2200u;
@@ -503,8 +541,11 @@ static unsigned tl_frame(unsigned *scale) {
         }
         local = phase - ends[i];
         duration = ends[i + 1] - ends[i];
-        rise = local < duration / 2u ? tl_smooth(local, duration / 2u)
-                                     : 1000u - tl_smooth(local - duration / 2u, duration / 2u);
+        static const unsigned height[] = {1000, 800, 640,
+                                          510}; /* each swing a little lower, as a real one loses energy */
+        rise = (local < duration / 2u ? tl_smooth(local, duration / 2u)
+                                      : 1000u - tl_smooth(local - duration / 2u, duration / 2u)) *
+               height[i] / 1000u;
         *scale = 15u + rise * 85u / 1000u;
         return tl_blend(tl_rgb(100, 0, 0), tl_rgb(100, 100, 100), rise, 1000u);
     }
@@ -870,13 +911,16 @@ void tl_vu_levels(double left, double right) {
             unsigned c = tl_accent();
             tl_output(((c >> 16) * level + 50u) / 100u, (((c >> 8) & 255u) * level + 50u) / 100u,
                       ((c & 255u) * level + 50u) / 100u);
-        } else if (style == 3) { /* 150 ms stepped exponential decay over blue */
-            unsigned age = tl.vu_attack_at ? now - tl.vu_attack_at : 150u;
-            unsigned glow = age < 50u ? 17u : age < 100u ? 11u : age < 150u ? 6u : 0u;
+        } else if (style == 3) { /* a white flash that dies away smoothly in 200 ms (a curve, not steps) over blue */
+            unsigned age = tl.vu_attack_at ? now - tl.vu_attack_at : 200u;
+            unsigned glow = age < 200u ? (17u * (200u - age) * (200u - age) + 20000u) / 40000u : 0u;
             tl_output(glow, glow, glow > 2u ? glow : 2u);
-        } else if (style == 4) { /* complementary flash held for 100 ms */
-            int flash = tl.vu_peak_at && now - tl.vu_peak_at < 100u;
-            tl_output(flash ? 17u : 5u, flash ? 17u : 0u, flash ? 0u : 8u);
+        } else if (style == 4) { /* complementary flash held for 100 ms, then melting back to purple in 100 ms */
+            unsigned age = tl.vu_peak_at ? now - tl.vu_peak_at : 200u, f = age < 100u ? 1000u
+                                                                           : age < 200u
+                                                                               ? 1000u - tl_smooth(age - 100u, 100u)
+                                                                               : 0u;
+            tl_output(5u + 12u * f / 1000u, 17u * f / 1000u, 8u - 8u * f / 1000u);
         } else {
             unsigned target = level * 1000u, age, brightness, red, green, blue;
             unsigned alpha = dt > 300u ? 300u : dt;
@@ -914,10 +958,12 @@ void tl_vu_levels(double left, double right) {
                 green = brightness * 14u / 16u;
                 blue = brightness * 10u / 16u;
                 break;
-            case 8: /* Firefly: green with a short yellow glimmer */
-                red = age < 180u ? 11u : 0u;
-                green = age < 180u ? 16u : 2u + brightness / 2u;
+            case 8: { /* Firefly: green with a yellow glimmer that glows up in 80 ms and fades over half a second, as a firefly's */
+                unsigned glow = tl_bell(age, 80u, 560u);
+                red = 11u * glow / 1000u;
+                green = 2u + brightness / 2u + (14u - brightness / 2u) * glow / 1000u;
                 break;
+            }
             case 9: /* Analog Redline: warm white, red for a held high reading */
                 if (tl.vu_hold >= 13000u)
                     red = 16u;
@@ -940,7 +986,8 @@ void tl_vu_levels(double left, double right) {
                 green = brightness * 3u / 4u;
                 break;
             case 15: /* Shimmer: gentle changes during sustained loud passages */
-                if (level >= 8u && ((now / 300u) & 1u) && brightness > 2u) brightness -= 2u;
+                if (level >= 8u && brightness > 2u)
+                    brightness -= (tl_swell(now, 600u) * 2u + 500u) / 1000u; /* a soft wobble, not a blink */
                 red = brightness * 2u / 3u;
                 green = brightness / 3u;
                 blue = brightness;
@@ -950,7 +997,11 @@ void tl_vu_levels(double left, double right) {
                 green = brightness / 2u;
                 break;
             case 17: /* Heartbeat Accent: two differently sized beats */
-                brightness = age < 120u ? 16u : age >= 230u && age < 350u ? 9u : 1u;
+            { /* a strong beat and a softer one, each a quick rise and a slower fall (no hard steps) */
+                unsigned one = tl_bell(age, 30u, 200u) * 15u / 1000u,
+                         two = age >= 230u ? tl_bell(age - 230u, 30u, 170u) * 8u / 1000u : 0u;
+                brightness = 1u + (one > two ? one : two);
+            }
                 {
                     unsigned c = tl_accent();
                     red = ((c >> 16) * brightness + 50u) / 100u, green = (((c >> 8) & 255u) * brightness + 50u) / 100u,
