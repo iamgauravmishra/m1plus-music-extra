@@ -1623,7 +1623,7 @@ def source_tests(ctx):
     # 6b. loading: the one spinner, no status line, no rows; the rows arrive: the spinner goes. Failed / offline: the reason.
     m = artists_machine(stock); src = fake_ar_source(m, []); m.fake_ar_state = 1
     m.call(open_src, a0=src, count=20000000)
-    expect(vis(m, 'ar_spin')[0] == 1 and vis(m, 'label_status')[0] == 0 and ('timer_add', PSYMS['ls_spin_tick'], 250) in m.calls and vis(m, 'artists_listview')[0] == 1 and vis(m, 'sg_rail')[0] == 0,
+    expect(vis(m, 'ar_spin')[0] == 1 and vis(m, 'label_status')[0] == 0 and ('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in m.calls and vis(m, 'artists_listview')[0] == 1 and vis(m, 'sg_rail')[0] == 0,
            'loading: one spinner on its timer, no status line, the title block shows, no rail')
     room = lambda h: 102 + (450 - 102 - h) // 2   # the room under the navbar (50) and the large title (SG_TITLE_H 52) the source's page keeps: patch/libsrc.c ls_room
     expect(('widget_move', m.widgets['ar_spin'], 153, room(14)) in m.calls and ('widget_move', m.widgets['label_status'], 10, room(30)) in m.calls,
@@ -1784,7 +1784,7 @@ def source_photo_tests(ctx):
     src = fake_ar_source(m, names)
     m.load_image = 0
     m.images['pod_ic_ar_art'] = (24, 24, bytes((0x8c, 0x8c, 0x8c, 255)) * (24 * 24))
-    for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
+    for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
     red = bytes((200, 30, 30, 255)) * (168 * 168)
     # Dido's file is a portrait 84 x 140: blue, with rows 18..27 yellow (the top third of the extra 56 rows starts at 18; a centred cut starts at 28)
     port = b''.join(bytes((250, 250, 30, 255)) * 84 if 18 <= y < 28 else bytes((30, 30, 220, 255)) * 84 for y in range(140))

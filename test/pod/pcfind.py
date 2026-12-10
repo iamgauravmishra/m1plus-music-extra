@@ -417,7 +417,7 @@ def spin_tests(ctx):
 
     def opened():
         m = find_widgets(show(TITLES5))
-        for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
+        for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
         click_find(m)
         typed(m, 'alpha')
         return m
@@ -435,12 +435,13 @@ def spin_tests(ctx):
     txt = [r for (t, r), st in fpaint(m, 0) if t == 'Loading…']
     expect(len(sp) == 1 and sp[0][2][0] == 16 and sp[0][2][2:] == (14, 14) and sp[0][2][1] == 5 * ROW + (ROW - 14) // 2 and txt and txt[0][0] == 16 + 14 + O['PS_SPIN_GAP'],
            f'Loading…: the spinner centred in the row, the text after it ({[b[2] for b in sp]}, {txt})')
-    expect(len(adds(m)) == 1 and (PSYMS['pf_spin_tick'], O['PS_SPIN_MS']) in m.timers, 'one 250 ms timer')
-    seen = [sp[0][0]]
-    for _ in range(8):
+    expect(len(adds(m)) == 1 and (PSYMS['pf_spin_tick'], O['PS_SPIN_MS']) in m.timers, 'one 50 ms timer')
+    seen, F = [sp[0][0]], O['M1_SPIN_FRAMES']
+    for _ in range(F):
+        m.clock += O['M1_SPIN_MS']
         expect(tick(m, 'pf_spin_tick') == RR, 'the timer goes on while it loads')
         seen.append(spin(m)[0][0])
-    expect(len(set(seen[:8])) == 8 and seen[8] == seen[0], 'each tick shows the next frame')
+    expect(len(set(seen[:F])) == F and seen[F] == seen[0], 'each tick shows the next frame')
     m.setword(ARC.count_addr(m), 340)
     tick(m)
     expect(len(adds(m)) == 1 and len(spin(m)) == 1, 'the 1 s tick (the count moved) adds no second timer')

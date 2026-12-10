@@ -661,6 +661,8 @@ void m1_timer_stop(unsigned *t) {
     *t = 0;
 }
 
+unsigned m1_spin_frame(void) { return time_now_ms() / M1_SPIN_MS % M1_SPIN_FRAMES; }
+
 #define RO_MS 30
 #define RO_TRIES 40
 static struct {

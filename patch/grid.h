@@ -80,7 +80,8 @@ typedef struct {
     const void *
         az; /* the Albums list's az_t (patch/azlist.h): grid_list_paint takes a row's y from az_row_y (the section headers between the rows); NULL: row r at r * LIST_ROW_H */
     unsigned clock;
-    void *spin[8]; /* the cover spinner's frames (grid_spin_open), spin_px square; spin_n the current one */
+    void *spin
+        [M1_SPIN_FRAMES]; /* the cover spinner's frames (grid_spin_open), spin_px square, drawn by the clock (m1_spin_frame); spin_n counts the turns */
     int spin_px, spin_n;
     int person; /* 1: the pictures are artists' (the Artists page): a portrait file is cut as pv_square cuts it, from the top third (cc_decode box 2) */
     /* the file of a cover key as "file://<path>" into out (80 bytes), NULL when there is none; NULL here: the Cover Flow cache file (cc_url). A source's page sets it. */
@@ -103,12 +104,12 @@ void grid_drop(grid_t *g); /* every tile and the placeholder dropped (the cover 
 void grid_placeholder(grid_t *g); /* the placeholder bitmap: the theme's disc reduced like a cover, else flat grey */
 void grid_free_art(grid_tile_t *t);
 
-/* The cover spinner a source's page draws on a tile whose cover is on its way (grid_tile_t.load, art not 1): the 8 frames "<prefix>0".."<prefix>7" (wf_spin, 14 px; wf_spinL, 28 px)
- * made into grey bitmaps with alpha, once (a failed set is not retried); grid_free frees them. grid_spin_turn advances the frame and returns how many tiles are loading (the
- * page's 250 ms timer redraws and repeats while it is not 0). Without grid_spin_open nothing is drawn. */
+/* The cover spinner a source's page draws on a tile whose cover is on its way (grid_tile_t.load, art not 1): the M1_SPIN_FRAMES frames "<prefix>0".. (wf_spin, 14 px; wf_spinL, 28 px)
+ * made into grey bitmaps with alpha, once (a failed set is not retried); grid_free frees them. The frame drawn is the clock's (m1_spin_frame). grid_spin_turn counts a turn and returns how many tiles
+ * are loading (the shared cover poll redraws the page every M1_SPIN_MS while it is not 0). Without grid_spin_open nothing is drawn. */
 void grid_spin_open(grid_t *g, const char *prefix, int px);
 int grid_spin_turn(grid_t *g);
-/* The current frame at x, y (cut at the view's edges as grid_blit_from does); 0 when the frames are not open. A page that paints its own busy row turns grid_t.spin_n itself. */
+/* The current frame at x, y (cut at the view's edges as grid_blit_from does); 0 when the frames are not open. A page that paints its own busy row redraws it on a timer of its own. */
 int grid_spin_draw(void *canvas, grid_t *g, int x, int y, int view_h);
 /* An empty level's status line (patch/podcasts.c, the Discover and search levels; the Audiobooks levels): `key` (already translated) in grey 20 px `style`, wrapped to the margins in at most four lines, the lines
  * centred as a block between content y top and bottom (and each across the page); busy puts the spinner (the frames of g, grid_spin_open) before the first line, the two centred as a group. off: the scroll offset. */

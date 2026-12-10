@@ -68,7 +68,7 @@ pause, skip, lock); `ellipsis` is always filled.
 | step buttons | `vol_add`, `vol_dec` (+ `down`, 44x44), `bt_add`, `bt_dec` (+ `_down`, 100x100) | `plus` / `minus` on a translucent disc; pressed glyph 80 % white |
 | LED, backlight | `led_select` (80x80), `light_lefticon`, `light_righticon` (24x24) | Tabler `circle-check` filled on a 30 % white disc; `sun-dim` / `sun` |
 | mode screens | `usb_dac`, `usb_storage`, `wifits_icon`, `btrecv_icon` | grey gradient disc (`#303030` to `#1A1A1A`, 1 px rim) in soft rings (lines 32 / 23 / 14 % white over a faint glow); `usb`, `hard-drive`, `wifi`, `bluetooth` in `#C0C0C0` (`HERO_GLYPH`), softer than white so it sits in the disc |
-| Update Library spinner | `scan1`..`scan12` (200x200, `scanmusic_dialog` `img_animation`, 100 ms a frame) | a white arc (5 px, radius 84) with a 240 degree fading tail sweeping round a faint 12 % track (`scan_frame`); the song count sits in the middle |
+| Update Library spinner | `scan1`..`scan24` (200x200; `scan13`..`scan24` added, `tools/mod_polish.py` sets the `scanmusic_dialog` `img_animation` to 24 frames at 50 ms, stock 12 at 100 ms) | a white arc (5 px, radius 84) with a 240 degree fading tail sweeping round a faint 12 % track (`scan_frame`); the song count sits in the middle |
 | charging | `chargebg` (86x124) | the stock frame (`charge_big`, SHA-256 pinned, read at generation) with a centred white bolt |
 | recoloured | 9 `eq_*` presets white; 13 orange to neutral (toggles, slider fills and thumbs, `theme.md`); 4 secured Wi-Fi rows (fan + lock) | |
 

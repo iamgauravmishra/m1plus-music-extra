@@ -590,7 +590,7 @@ def asset_tests(ctx):
     from PIL import Image
     png = lambda n: Image.open(os.path.join(ROOT, 'assets', 'icons', 'png', n + '.png')).convert('RGBA')
     expect(png('wf_sig0').size == png('wf_sig1').size == png('wf_sig2').size == png('wf_sig3').size == (20, 16) and png('wf_lock').size == (16, 16) and png('wf_info').size == (22, 22) and png('pod_check').size == (20, 20)
-           and all(png(f'wf_spin{i}').size == (14, 14) for i in range(8)) and all(n in mod_icons.DAILY for n in mod_icons.WIFI_IMAGES), 'the added images have their sizes and are installed')
+           and all(png(f'wf_spin{i}').size == (14, 14) for i in range(mod_icons.WIFI_SPIN_FRAMES)) and all(n in mod_icons.DAILY for n in mod_icons.WIFI_IMAGES), 'the added images have their sizes and are installed')
     opaque = lambda n: [p for p in png(n).getdata() if p[3] > 200]
     lit = lambda p: p[3] > 200 and p[0] > 240
     dim = lambda p: p[3] > 200 and p[0] < 0x70
@@ -663,8 +663,9 @@ class PM(SM):
     def idx(self, name): return [g[6] for g in self.rows() if g[0] == name.encode().decode("latin-1")][0]   # the slot (wf_row<slot>) of the row that shows this name
     def cmds(self): return list(self.supp.log)
 
-    def tick(self, n=1):
-        for _ in range(n): self.call(self.timers[-1][0], a0=0, count=20000000)
+    def tick(self, n=1):   # (time_now_ms moves on by the timer's 250 ms: the spinners' frame is the clock's, patch/common.c m1_spin_frame)
+        for _ in range(n):
+            self.clock += 250; self.call(self.timers[-1][0], a0=0, count=20000000)
 
     def tap(self, name, x=None):
         return self.click(name, count=20000000, x=100 if x is None else x)
@@ -1788,7 +1789,7 @@ def timer_tests(ctx):
         shown.append(m.visible('wf_hdr_net_spin'))
     log = m.cmds()
     expect(log.count('STATUS') == 4 and log.count('SCAN_RESULTS') == 2 and log.count('LIST_NETWORKS') == 4, f'a status every second, the results at half the scan and at its end: {log}')
-    expect(all(f.startswith('wf_spin') for f in frames[:15]) and len(set(frames[:15])) == 8 and all(shown[:15]), 'the header\'s spinner turns through its eight frames while the scan runs')
+    expect(all(f.startswith('wf_spin') for f in frames[:15]) and len(set(frames[:15])) == 8 and all(shown[:15]), 'the header\'s spinner turns through a turn of frames while the scan runs')
     expect(shown[15] == 0, 'and goes when the scan ends')
     m.supp.log = []
     m.tick(47)
@@ -1834,19 +1835,20 @@ def timer_tests(ctx):
     m.screen(0); m.supp.log = []
     m.tick(8)
     expect(m.cmds().count('STATUS') == 2, 'a join under way is still followed with the screen off')
-    # the connecting row's spinner keeps turning with no scan, one frame per tick (also after the initial scan of an automatic connection)
+    # the connecting row's spinner keeps turning with no scan, the clock's frame at every tick: 250 ms on, K frames on (also after the initial scan of an automatic connection)
     def spin_run(m, n):
         out = []
         for _ in range(n):
             m.tick(1)
             out.append(int(m.rows()[0][1][len('wf_spin'):]))
         return out
-    steps = lambda fr: [(b - a) % 8 for a, b in zip(fr, fr[1:])]
+    F, K = O['M1_SPIN_FRAMES'], 250 // O['M1_SPIN_MS']
+    steps = lambda fr: [(b - a) % F for a, b in zip(fr, fr[1:])]
     m = page(); opened(m); m.tick(16)
     m.supp.state, m.supp.cur, m.supp.ip = 'ASSOCIATING', 0, None
     m.tick(4)
     fr = spin_run(m, 24)
-    expect(len(set(fr)) == 8 and steps(fr) == [1] * 23, f'connecting, no scan: the row\'s spinner advances one frame per tick: {fr}')
+    expect(len(set(fr)) == 8 and steps(fr) == [K] * 23, f'connecting, no scan: the row\'s spinner advances K frames per tick: {fr}')
     m.supp.state = 'COMPLETED'
     fr = spin_run(m, 8)
     expect(len(set(fr)) >= 7 and all(d != 0 for d in steps(fr)), f'associated, no address: still turning (the state change may lay the rows out once more): {fr}')
@@ -1857,7 +1859,7 @@ def timer_tests(ctx):
     m = page(supp); opened(m); m.tick(20)
     expect(not m.visible('wf_hdr_net_spin'), 'the initial scan has ended')
     fr = spin_run(m, 12)
-    expect(len(set(fr)) == 8 and steps(fr) == [1] * 11, f'an automatic connection after the scan: turning: {fr}')
+    expect(len(set(fr)) == 8 and steps(fr) == [K] * 11, f'an automatic connection after the scan: turning: {fr}')
     # an automatic connection that starts before the supplicant's table has the network: the row's signal comes once the table has it, without a scan of ours
     supp = Supp(scan=[], known=KNOWN); supp.state, supp.cur, supp.ip = 'ASSOCIATING', 0, None
     m = page(supp); opened(m); m.tick(20)
@@ -1873,7 +1875,7 @@ def timer_tests(ctx):
     supp = Supp(scan=SCAN, known=KNOWN); supp.state, supp.cur, supp.ip = 'ASSOCIATING', 0, None
     m = page(supp); opened(m)
     fr = spin_run(m, 8)
-    expect(steps(fr) == [1] * 7 and m.visible('wf_hdr_net_spin'), f'during a scan: one frame per tick, no double advance: {fr}')
+    expect(steps(fr) == [K] * 7 and m.visible('wf_hdr_net_spin'), f'during a scan: K frames per tick, no double advance: {fr}')
     # a dialog is up: the timer leaves everything alone (the page's flag is found as the one word the dialog sets)
     from elftools.elf.elffile import ELFFile
     with open(os.path.join(BUILD, 'patch.elf'), 'rb') as f: size = ELFFile(f).get_section_by_name('.symtab').get_symbol_by_name('wp')[0]['st_size']

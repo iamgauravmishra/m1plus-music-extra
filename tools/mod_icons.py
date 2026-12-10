@@ -194,12 +194,13 @@ ES_PX, ES_RGB = 40, (0x8E, 0x8E, 0x93)
 HERO_ICONS = {'pod_hero_wifi': 'wifi'}
 HERO_PX = 36
 # The Wi-Fi page's network rows (patch/wifipage.c, docs/modules/wifi.md): a Wi-Fi fan signal glyph (wf_sig0..3: Lucide's wifi drawn whole in the dim grey, the level's arcs white over it: 3 wifi, 2 wifi-high, 1 wifi-low, 0 all dim; 20 x 16), the lock (16 px) and info (22 px)
-# glyphs in the secondary grey (the connected network's check is the picker's pod_check, 20 px) and eight frames of a small grey spinner (wf_spin0..7, 14 px: the header's while scanning, the check's place while joining).
+# glyphs in the secondary grey (the connected network's check is the picker's pod_check, 20 px) and WIFI_SPIN_FRAMES frames of a small grey spinner (wf_spin0.., 14 px: the header's while scanning, the check's place while joining; every loading spinner of the payload).
 WIFI_SIG_W, WIFI_SIG_H, WIFI_SIG_DIM, WIFI_GREY, WIFI_SPIN_PX = 20, 16, (0x55, 0x55, 0x59), (0xAA,) * 3, 14
+WIFI_SPIN_FRAMES = 40   # a turn, 9 degrees a frame, one every 50 ms (patch/offsets.inc M1_SPIN_FRAMES, M1_SPIN_MS)
 WIFI_SIG_GLYPHS = {1: 'wifi-low', 2: 'wifi-high', 3: 'wifi'}     # the lit arcs of wf_sig1..3
 WIFI_GLYPHS = {'wf_lock': ('lock', 16, WIFI_GREY), 'wf_info': ('info', 22, WIFI_GREY), 'wf_eye': ('eye', 22, WIFI_GREY), 'wf_eyeoff': ('eye-off', 22, WIFI_GREY)}   # the password page's show / hide button (eye: the password is hidden, a tap shows it)
-WIFI_SPIN_L_PX = 28   # wf_spinL0..7: the same art at 28 px, the cover spinner of the Album page's header (patch/albumpage.c)
-WIFI_IMAGES = sorted(WIFI_GLYPHS) + [f'wf_sig{n}' for n in range(4)] + [f'wf_spin{i}' for i in range(8)] + [f'wf_spinL{i}' for i in range(8)]
+WIFI_SPIN_L_PX = 28   # wf_spinL<i>: the same art at 28 px, the cover spinner of the Album page's header (patch/albumpage.c)
+WIFI_IMAGES = sorted(WIFI_GLYPHS) + [f'wf_sig{n}' for n in range(4)] + [f'wf_spin{i}' for i in range(WIFI_SPIN_FRAMES)] + [f'wf_spinL{i}' for i in range(WIFI_SPIN_FRAMES)]
 
 
 def wifi_signal(lit):
@@ -212,7 +213,7 @@ def wifi_signal(lit):
 
 
 def wifi_spinner(i, px=WIFI_SPIN_PX, ss=8):
-    """px square (WIFI_SPIN_PX, or WIFI_SPIN_L_PX for wf_spinL): a 280 degree arc 2.5 px wide at 14 px (scaled with px) in the secondary grey, turned i x 45 degrees."""
+    """px square (WIFI_SPIN_PX, or WIFI_SPIN_L_PX for wf_spinL): a 280 degree arc 2.5 px wide at 14 px (scaled with px) in the secondary grey, turned i x 45 degrees (i fractional for the frames between: frame k is i = 8 k / WIFI_SPIN_FRAMES)."""
     from PIL import Image, ImageDraw
     n, k = px * ss, px / WIFI_SPIN_PX
     m, w = int(1.25 * k * ss), int(2.5 * k * ss)
@@ -934,7 +935,7 @@ def generate_all(sizes):
     f[DROP_GRABBER[0]] = pil_glyph('drop_grabber', DROP_GRABBER[1:], *NP_TONES['ghost'])   # the pull-down's grabber: Now Playing's pill (GRABBER, the ghost tone) on a canvas of just the pill
     for n, (g, px, rgb) in WIFI_GLYPHS.items(): f[n] = glyph_fit(g, px, px, rgb, 1, 2.0 if px >= 22 else 1.5)
     for n in range(4): f[f'wf_sig{n}'] = wifi_signal(n)
-    for i in range(8): f[f'wf_spin{i}'] = wifi_spinner(i); f[f'wf_spinL{i}'] = wifi_spinner(i, WIFI_SPIN_L_PX)
+    for i in range(WIFI_SPIN_FRAMES): f[f'wf_spin{i}'] = wifi_spinner(i * 8 / WIFI_SPIN_FRAMES); f[f'wf_spinL{i}'] = wifi_spinner(i * 8 / WIFI_SPIN_FRAMES, WIFI_SPIN_L_PX)
     for n, g in (('dn', 'minus'), ('up', 'plus')):
         ink = glyph_fit(g, BT_VOL_GLYPH, BT_VOL_GLYPH, WHITE, 0)
         for suffix, rgb in (('', BT_VOL_FILL), ('_down', BT_VOL_DOWN)):
@@ -1948,9 +1949,9 @@ def charge_bolt_image():
     for x, y in pts: d.ellipse([x - sw / 2, y - sw / 2, x + sw / 2, y + sw / 2], fill=WHITE + (255,))
     base.alpha_composite(big.resize((w, h), Image.LANCZOS)); return base
 
-# the Update Library spinner (scanmusic_dialog img_animation: scan1..scan12, 200x200, 100 ms a frame): a white arc with a fading
-# tail sweeping round a faint track; the song count (label_msg1) sits in the middle
-SCAN_FRAMES, SCAN_SIZE = 12, 200
+# the Update Library spinner (scanmusic_dialog img_animation: scan1..scan24, 200x200, 50 ms a frame: tools/mod_polish.py sets the dialog's end_index and interval): a white arc with a fading
+# tail sweeping round a faint track; the song count (label_msg1) sits in the middle. Stock has scan1..scan12 (replaced); scan13..scan24 are added.
+SCAN_FRAMES, SCAN_SIZE, SCAN_STOCK = 24, 200, 12
 SCAN_R, SCAN_W, SCAN_TRACK_A, SCAN_TAIL, SCAN_TAIL_GAMMA = 84, 5, 30, 240, 1.6   # radius, stroke (px), track alpha, tail (degrees), alpha ramp
 
 def scan_frame(i):
@@ -1967,7 +1968,9 @@ def scan_frame(i):
     d.ellipse([hx - w / 2, hy - w / 2, hx + w / 2, hy + w / 2], fill=WHITE + (255,))     # the round head
     return im.resize((SCAN_SIZE, SCAN_SIZE), Image.LANCZOS)
 
-SCAN_NAMES = [f'scan{i}' for i in range(1, SCAN_FRAMES + 1)]
+SCAN_NAMES = [f'scan{i}' for i in range(1, SCAN_STOCK + 1)]
+SCAN_ADDED = [f'scan{i}' for i in range(SCAN_STOCK + 1, SCAN_FRAMES + 1)]
+DAILY = DAILY + SCAN_ADDED
 
 def r3_images():
     """The round 3 images (R3_NAMES)."""
@@ -1985,7 +1988,7 @@ def r3_images():
     for n, g in R3_SUNS.items(): f[n] = glyph_fit(g, 24, 24, WHITE, 0)
     for n, (d, g, gpx) in HERO.items(): f[n] = hero_image(HERO_SIZE[n], d, g, gpx)
     f['chargebg'] = charge_bolt_image()
-    for i, n in enumerate(SCAN_NAMES): f[n] = scan_frame(i)
+    for i, n in enumerate(SCAN_NAMES + SCAN_ADDED): f[n] = scan_frame(i)
     return f
 
 HERO_SIZE = {'usb_dac': 250, 'usb_storage': 250, 'wifits_icon': 210, 'btrecv_icon': 254}

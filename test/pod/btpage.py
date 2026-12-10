@@ -81,7 +81,8 @@ class PM(BT.BM):
     def opened_windows(self): return [c[1] for c in self.hist if c[0] == 'window_open']
 
     def tick(self, n=1):   # the Bluetooth page's own timer (the first one made)
-        for _ in range(n): self.call(self.timers[0][0], a0=0, count=20000000)
+        for _ in range(n):   # (time_now_ms moves on by the timer's 200 ms: the spinners' frame is the clock's, patch/common.c m1_spin_frame)
+            self.clock += 200; self.call(self.timers[0][0], a0=0, count=20000000)
 
     def dtick(self, n=1):   # the device page's (the last one made)
         for _ in range(n): self.call(self.timers[-1][0], a0=0, count=20000000)
@@ -507,7 +508,7 @@ def timer_tests(ctx):
         if m.stock('getSearchResult'): refreshes.append(t)
         stops += len(m.stock('btStopSearch'))
     expect(m.s8(D['BT_SEARCHTIME']) == 0 and stops == 1 and refreshes == [25, 49], f'bs_tick counts the search down: 49 ticks, results at 5 s and at the end, one stop (results at {refreshes}, {stops} stops)')
-    expect(all(shown[:48]) and not any(shown[48:]) and len(set(frames[:8])) == 8 and frames[0] != frames[1], 'the header\'s spinner turns one frame a tick while it searches and goes when it ends')
+    expect(all(shown[:48]) and not any(shown[48:]) and len(set(frames[:8])) == 8 and frames[0] != frames[1], 'the header\'s spinner turns with the clock while it searches and goes when it ends')
     expect(m.visible('bt_row_search'), 'and Search Again is there at the end')
     # only while in front: to-background stops the search and the timer leaves the state alone
     m = page(paired=PAIRED, others=OTHERS); opened(m)

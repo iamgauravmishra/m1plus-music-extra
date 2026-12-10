@@ -98,7 +98,7 @@ and the codec table; a different stock build fails the build. `tools/coex.py` tu
 
 `ui/m1plus_bluetooth.bin` (`Page` `BLUETOOTH_PAGE`) and the Audio Codec picker `m1plus_btcodec`
 (`BTCODEC_PAGE`). It is the [Wi-Fi page](wifi.md)'s look and numbers (cards, 52 px rows, hairlines, check,
-spinner `wf_spin0..7`, info glyph `wf_info`), and uses its card-list helpers (`wp_put`, `wp_vis`,
+spinner `wf_spin0..39`, info glyph `wf_info`), and uses its card-list helpers (`wp_put`, `wp_vis`,
 `wp_piece`, `wp_pos`, `wp_clamp`, `wf_on_scroll`, `wk_subst`; declared in `patch/entries.h`). The page
 only lays out and calls the control layer. It touches no Bluetooth word.
 
@@ -121,7 +121,8 @@ only lays out and calls the control layer. It touches no Bluetooth word.
   ignored while `bs_modal()`.
 - **Timer.** One 200 ms timer. `bp_tick` does nothing while the page is not in front or `bs_modal()`.
   Otherwise it calls `bs_tick` and lays out again on `BS_T_REBUILD`, or when Bluetooth on / starting /
-  scanning differs from what the layout shows; else it only moves the spinners.
+  scanning differs from what the layout shows; else it only moves the spinners. While a spinner shows, a
+  50 ms widget timer (`bp_spin_tick`) sets the clock's frame (`m1_spin_frame`) under the same conditions.
 - **Life.** `btpage_open()` starts the timer, runs `bs_open()` (the search starts as the page opens) and
   lays out. `EVT_WINDOW_WILL_OPEN` lays out again (names are measured in the resolved style),
   `EVT_WINDOW_TO_FG` reads everything again. `bs_close()` runs on Back, Now Playing, to-background, close

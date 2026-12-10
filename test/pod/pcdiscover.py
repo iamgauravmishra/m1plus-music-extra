@@ -1005,7 +1005,7 @@ def spin_tests(ctx):
 
     def opened(site):
         m = SU.opened(site=site)
-        for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
+        for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
         return m
     m = opened(disc_site())
     PCP.tap_discover(m)
@@ -1017,6 +1017,7 @@ def spin_tests(ctx):
            f'the chart is asked for: one 14 px spinner and Loading… after it, the two centred as one group across the page and in the room under the control ({[b[2] for b in sp]}, {d[:1]}, {HL})')
     expect(len(adds(m)) == 1, 'one spinner timer')
     a = sp[0][0]
+    m.clock += O_['M1_SPIN_MS']
     expect(m.call(SU.PSYMS['pg_spin_tick'], a0=0, count=40000000) == O_['RET_REPEAT'] and spin(m)[0][0] != a, 'the timer turns the frame while the line is busy')
     SU.work(m); SU.tick(m)
     expect(not SU.hint(m) and spin(m) == [] and m.call(SU.PSYMS['pg_spin_tick'], a0=0, count=40000000) != O_['RET_REPEAT'], 'the rows came: no spinner, the timer ends itself')

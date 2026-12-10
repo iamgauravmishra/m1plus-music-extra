@@ -125,8 +125,8 @@ enum {
     LS_ST_OFFLINE
 }; /* lib_src_t.state; OFFLINE: nothing cached and no Wi-Fi to ask on (a FAILED that says why) */
 
-/* The loading spinner every source page shares (the Wi-Fi page's wf_spin0..7 frames, a 14 px image the asset builds hidden): ls_spin shows it and turns a frame every 250 ms from one shared timer
- * that ends once every spinner is hidden; ls_spin_end forgets it without touching the widget (a page's destroy). Four spinners at most turn at once (the pages stacked). */
+/* The loading spinner every source page shares (the Wi-Fi page's wf_spin frames, a 14 px image the asset builds hidden): ls_spin shows it (after LS_SPIN_SHOW turns) and turns a frame every M1_SPIN_MS
+ * from one shared timer that ends once every spinner is hidden; ls_spin_end forgets it without touching the widget (a page's destroy). Four spinners at most turn at once (the pages stacked). */
 int ls_spin(
     void *img,
     int on); /* 1: img was turning (the wait it showed is over when on is 0); a new wait keeps it clear until its first turn */
@@ -146,21 +146,22 @@ int ls_wait_line(void *status, void *spin);
 /* The cover poll every source page shares. A source's cover (lib_src_t.cover, sba_rec_cover) that answers 0 ("asked, look again") is looked at again by ONE timer, every LS_COVER_MS, for as long as
  * some page has one pending and that page is the top window with the screen lit; a hidden page or a dark screen polls nothing. The page keeps an ls_cpoll_t and calls ls_cover_poll each time a
  * cover answers 0 (it is the "pending" flag; the tick clears it and the page's re-ask sets it again if the cover is still on its way). Per tick, for a pending page: `ask` (look at the pending covers
- * again: tiles back to 0, the header's file), then `spin` (turn the page's cover spinners and redraw; it returns how many tiles still load, 0 ends the spinning; the last redraw is the one that removes the
- * last spinner). The poll ends two quiet ticks after the last pending cover (a spinner still showing then is cleared through `giveup`). One give-up rule: after LS_COVER_POLLS asks (5 minutes) without the covers arriving the page's `giveup` runs (clear the spinners,
+ * again: tiles back to 0, the header's file), then `spin` (redraw the page's cover spinners; it returns how many tiles still load, 0 ends the spinning; the last redraw is the one that removes the
+ * last spinner). Between the ticks the spinners turn: `spin` runs every M1_SPIN_MS while the page's last count was above 0 (ls_cover_spin_tick, a timer of its own). The poll ends two quiet ticks after the last pending cover (a spinner still showing then is cleared through `giveup`). One give-up rule: after LS_COVER_POLLS asks (5 minutes) without the covers arriving the page's `giveup` runs (clear the spinners,
  * redraw, no more asking); a file that lands later is found when the tile is next loaded (scroll, gen re-read, reopen) or the page calls ls_cover_poll again, which starts a fresh count. */
 #define LS_COVER_MS 250
 #define LS_COVER_POLLS 1200
 typedef struct {
     void *win; /* the page's window (the poll runs only while it is the top window) */
     void (*ask)(void); /* look at the pending covers again (may call ls_cover_poll itself); optional */
-    int (*spin)(void); /* turn the cover spinners, redraw; returns the number of tiles still loading; optional */
+    int (*spin)(void); /* redraw the cover spinners; returns the number of tiles still loading; optional */
     void (*giveup)(void); /* stop: clear the spinners and redraw; optional */
-    int on, pend, idle, polls; /* (the helper's) */
+    int on, pend, idle, polls, spun; /* (the helper's; spun: spin's last count) */
 } ls_cpoll_t;
 void ls_cover_poll(ls_cpoll_t *p, void *win, void (*ask)(void), int (*spin)(void), void (*giveup)(void));
 void ls_cover_end(ls_cpoll_t *p); /* forgets the page's poll (its destroy); the timer ends with the last one */
 int ls_cover_tick(const void *arg); /* the timer's callback (stock's timer_info_t, not read) */
+int ls_cover_spin_tick(const void *arg); /* the spinners' timer (every M1_SPIN_MS; the argument is not read) */
 
 /* 1 when two lists of records hold the same rows in the same order (REC_PATH, REC_TITLE and REC_ARTIST of each): a page whose source's gen moved keeps its tiles and scroll then and swaps the records. */
 int ls_same_list(void *old, unsigned oldn, void *fresh, unsigned n);

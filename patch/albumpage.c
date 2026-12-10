@@ -503,8 +503,8 @@ static int ab_on_cover(const void *unused);
 static void ab_cp_arm(void);
 static void ab_durations(void);
 
-/* The header cover's spinner while a source's cover is asked for and polled (the shared poll, patch/libsrc.c ls_cover_poll): the 28 px frames (wf_spinL0..7) on the placeholder, turned and
- * redrawn by the poll's tick; it goes when the cover arrives, the source has none, or the poll gives up. */
+/* The header cover's spinner while a source's cover is asked for and polled (the shared poll, patch/libsrc.c ls_cover_poll): the 28 px frames (wf_spinL) on the placeholder, redrawn
+ * by the poll's spinner timer; it goes when the cover arrives, the source has none, or the poll gives up. */
 static void ab_loading(grid_tile_t *t, int on) {
     t->load = on;
     if (on) grid_spin_open(&ab.hg, "wf_spinL", 28);

@@ -1026,7 +1026,7 @@ def source_tests(ctx):
     expect(len([c for c in m.calls if c[0] == 'deque_destroy']) == 2, f'destroy frees the page\'s track list and its copy of the row ({nd} before)')
     # a cover that is asked for: polled, then shown
     def spin_images(m):
-        for i in range(8): m.images[f'wf_spinL{i}'] = (28, 28, bytes((0x55, 0x55, 0x55, 255)) * (28 * 28))   # (the 28 px frames as cc_decode flattens them over black)
+        for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spinL{i}'] = (28, 28, bytes((0x55, 0x55, 0x55, 255)) * (28 * 28))   # (the 28 px frames as cc_decode flattens them over black)
 
     def spinners(m): return [b for b in paint(m)[0] if m.bitmaps[b[0]][1:] == (28, 28)]
     m = fake_machine(n=3, cover=None, cover_ret=0)
@@ -1036,6 +1036,7 @@ def source_tests(ctx):
     sp = spinners(m)
     expect(len(sp) == 1 and sp[0][2] == (O['AH_ART_X'] + (O['AH_ART'] - 28) // 2, O['AH_ART_Y'] + (O['AH_ART'] - 28) // 2, 28, 28) and ('timer_add', PSYMS['ls_cover_tick'], 250) in calls,
            f'a cover asked for: the 28 px spinner centred on the header cover, turned by the shared 250 ms cover poll: {[b[2] for b in sp]}')
+    m.clock += O['M1_SPIN_MS']
     expect(m.call(PSYMS['ls_cover_tick'], a0=0x5a5a5a50, count=80000000) == 8 and spinners(m)[0][0] != sp[0][0], 'a tick repeats and turns the frame (its argument is stock\'s timer_info_t: not read)')
     expect(any(c[0] == 'fake_ap_cover' for c in calls) and ('timer_add', PSYMS['ls_cover_tick'], 250) in calls and not any(c[0] == 'cc_build_open' for c in calls),
            f'no file: src->cover is asked and polled, the cache worker is not used: {calls[-6:]}')
@@ -1096,7 +1097,7 @@ def loading_tests(ctx):
     expect(utf(m.wtext[m.widgets['ab_title']]) == 'Fake Album' and utf(m.wtext[m.widgets['ab_artist']]) == 'Fake Artist' and utf(m.wtext[m.widgets['ab_meta']]) == '',
            f'the header has the tapped row\'s title and artist and no "0 tracks": {m.wtext[m.widgets["ab_title"]]!r} {m.wtext[m.widgets["ab_meta"]]!r}')
     expect('No songs' not in status(m) and any(c[0] == 'fake_ap_cover' for c in calls), f'the empty text is not set, the cover is asked for ({status(m)!r})')
-    expect(('timer_add', PSYMS['ls_spin_tick'], 250) in calls, 'the spinner turns on a timer')
+    expect(('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in calls, 'the spinner turns on a timer')
     blits, texts, _ = paint(m)
     expect(len(blits) >= 1, 'the header paints (the cover or its disc) with no rows')
     expect(not texts, f'no pill text is painted while loading ({texts})')

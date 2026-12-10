@@ -16,6 +16,9 @@ untouched, so the smaller text stays vertically centred.
 Timed cover page (`bigcover_page.bin`): `scrlabel_artist` gets `#AAAAAA` (`pod_roles.SUB_RGB`) in all states
 to match Now Playing's artist line; its shared stock style `srlabel_msgwhite_style` stays white for dialogs.
 
+Update Library spinner (`dialog/scanmusic_dialog.bin`): its `img_animation` plays scan1..scan24
+(tools/mod_icons.py SCAN_FRAMES; stock 12) at 50 ms a frame (stock 100), the same 1.2 s turn twice as smooth.
+
 Usage: mod_polish.py SRC_WORKDIR OUT_WORKDIR     (OUT == SRC edits in place)
 """
 import os, stat, sys
@@ -30,6 +33,8 @@ IMG_MTIME = 1750924035            # as the other added ui files (mod_icons.py)
 BIGCOVER = 'bigcover_page.bin'
 BIGCOVER_STATES = ('normal', 'disable', 'focused')
 BIGCOVER_ARTIST_RGB = pod_roles.SUB_RGB
+SCAN_DIALOG = 'dialog/scanmusic_dialog.bin'
+SCAN_STOCK, SCAN_NEW = (('end_index', '12'), ('interval', '100')), (('end_index', '24'), ('interval', '50'))   # (tools/mod_icons.py SCAN_FRAMES; M1_SPIN_MS)
 
 
 def edit(root):
@@ -37,6 +42,13 @@ def edit(root):
     assert t is not None and (t.x, t.y, t.h) == (58, 14, 22), 'unexpected title geometry (tools/pod_ui.py NAV_TITLE_X: 8 px after the glass Back disc)'
     assert t.w <= 248, f'unexpected title width {t.w}'
     t.w = min(t.w, TITLE_W)   # a page with a navbar toggle (Cover Flow) already ends its title at the toggle's left edge
+
+
+def edit_scan(root):
+    a = root.find('img_animation')
+    assert a is not None and a.get('image') == 'scan' and a.get('start_index') == '1' and a.get('format') == '%s%d', 'unexpected scanmusic_dialog animation'
+    for k, v in SCAN_STOCK: assert a.get(k) == v, f'scanmusic_dialog {k} {a.get(k)!r}, stock {v!r}'
+    for k, v in SCAN_NEW: a.set(k, v)
 
 
 def edit_bigcover(root):
@@ -75,7 +87,8 @@ def apply(out):
         if os.path.exists(p):
             edit_ui(p, edit); os.utime(p, (IMG_MTIME, IMG_MTIME)); n += 1
     edit_ui(os.path.join(out, UI, BIGCOVER), edit_bigcover)
-    print(f'polish: label_title {TITLE_W} px wide on {n} M1+ Music pages; {BIGCOVER} artist -> {BIGCOVER_ARTIST_RGB}')
+    edit_ui(os.path.join(out, UI, SCAN_DIALOG), edit_scan)
+    print(f'polish: label_title {TITLE_W} px wide on {n} M1+ Music pages; {BIGCOVER} artist -> {BIGCOVER_ARTIST_RGB}; {SCAN_DIALOG} {dict(SCAN_NEW)}')
 
 
 if __name__ == '__main__':

@@ -58,7 +58,7 @@ static struct {
     int ndev;
     int on, starting, scanning; /* what the last layout showed */
     int crow; /* the slot whose check place shows the spinner (a device is connecting), -1 none */
-    int spin; /* the spinners' frame */
+    int spin; /* 1 while the spinners' timer runs (bp_spin_tick) */
     unsigned timer;
     int fg; /* the page is the front window */
 } bp __attribute__((section(".scratch")));
@@ -186,7 +186,9 @@ static void bp_layout(void) {
     widget_invalidate_force(bp.sv, (void *)0);
 }
 
-/* The header's spinner while the search or the start runs, and the connecting device's spinner in its check's place: one frame of eight per tick. */
+/* The header's spinner while the search or the start runs, and the connecting device's spinner in its check's place: the clock's frame (m1_spin_frame). The page's tick says whether
+ * they show; while either does, a widget timer of the window's own (bp_spin_tick, every M1_SPIN_MS) turns them, and ends when none shows. */
+static int bp_spin_tick(const void *timer);
 static void bp_spinner(void) {
     char n[12];
     int busy = bp.on && (bp.starting || bp.scanning);
@@ -194,10 +196,26 @@ static void bp_spinner(void) {
         wp_vis(bp.spin_img, 0);
         return;
     }
-    snprintf(n, sizeof n, "wf_spin%d", bp.spin++ & 7);
+    snprintf(n, sizeof n, "wf_spin%u", m1_spin_frame());
     wp_vis(bp.spin_img, busy);
     if (busy) image_base_set_image(bp.spin_img, n);
     if (bp.crow >= 0) image_base_set_image(bp.r[bp.crow].chk, n);
+    if (!bp.spin && bp.win) bp.spin = widget_add_timer(bp.win, bp_spin_tick, M1_SPIN_MS) != 0;
+}
+
+/* The spinners' timer: the next frame in front with the screen lit and no dialog up; it ends (RET_REMOVE) when no spinner shows. */
+static int bp_spin_tick(const void *timer) {
+    (void)timer;
+    if (!bp.win || (!(bp.on && (bp.starting || bp.scanning)) && bp.crow < 0)) {
+        bp.spin = 0;
+        return RET_REMOVE;
+    }
+    if (bp.fg && !bs_modal() && m1_screen_lit()) {
+        bp_spinner();
+        if (bp.spin_img && bp.on && (bp.starting || bp.scanning)) widget_invalidate_force(bp.spin_img, (void *)0);
+        if (bp.crow >= 0) widget_invalidate_force(bp.r[bp.crow].chk, (void *)0);
+    }
+    return RET_REPEAT;
 }
 
 /* The Other Devices header's spinner goes after the header's text (measured, so it follows the language; BP_HDR_TW px when it cannot be measured). */

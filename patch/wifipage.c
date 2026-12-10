@@ -82,7 +82,8 @@ static struct {
     int alive; /* the supplicant answered the last command */
     int caps; /* GET_CAPABILITY key_mgmt was read since the supplicant answered */
     int cap_sae, cap_owe;
-    int scan_t, idle_t, spin; /* the scan under way (ticks since SCAN, -1 none), ticks idle, the spinner's frame */
+    int scan_t, idle_t,
+        spin; /* the scan under way (ticks since SCAN, -1 none), ticks idle, 1 while the spinners' timer runs (wp_spin_tick) */
     int want_id, want_t; /* the network just chosen, and the tick it was chosen at */
     int modal, fg;
     int cur; /* the id the rows show as the current network */
@@ -301,7 +302,9 @@ static void wp_layout(void) {
     widget_invalidate_force(wp.sv, (void *)0);
 }
 
-/* The header's spinner while a scan runs, and the connecting network's spinner in its check's place: one frame of eight per tick. */
+/* The header's spinner while a scan runs, and the connecting network's spinner in its check's place: the clock's frame (m1_spin_frame). The page's tick says whether they show; while
+ * either does, a widget timer of the window's own (wp_spin_tick, every M1_SPIN_MS) turns them, and ends when none shows. */
+static int wp_spin_tick(const void *timer);
 static void wp_spinner(void) {
     char n[12];
     int busy = wp.on && wp.scan_t >= 0;
@@ -309,12 +312,28 @@ static void wp_spinner(void) {
         wp_vis(wp.spin_img, 0);
         return;
     }
-    snprintf(n, sizeof n, "wf_spin%d", wp.spin++ & 7);
+    snprintf(n, sizeof n, "wf_spin%u", m1_spin_frame());
     if (wp.spin_img) {
         wp_vis(wp.spin_img, busy);
         if (busy) image_base_set_image(wp.spin_img, n);
     }
     if (wp.crow >= 0) image_base_set_image(wp.r[wp.crow].chk, n);
+    if (!wp.spin && wp.win) wp.spin = widget_add_timer(wp.win, wp_spin_tick, M1_SPIN_MS) != 0;
+}
+
+/* The spinners' timer: the next frame in front with the screen lit and no stock dialog up; it ends (RET_REMOVE) when no spinner shows. */
+static int wp_spin_tick(const void *timer) {
+    (void)timer;
+    if (!wp.win || (!(wp.on && wp.scan_t >= 0) && wp.crow < 0)) {
+        wp.spin = 0;
+        return RET_REMOVE;
+    }
+    if (wp.fg && !wp.modal && m1_screen_lit()) {
+        wp_spinner();
+        if (wp.spin_img && wp.on && wp.scan_t >= 0) widget_invalidate_force(wp.spin_img, (void *)0);
+        if (wp.crow >= 0) widget_invalidate_force(wp.r[wp.crow].chk, (void *)0);
+    }
+    return RET_REPEAT;
 }
 
 /* The page's list: the scan's networks with the saved ones merged in. */

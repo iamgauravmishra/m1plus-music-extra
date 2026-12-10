@@ -65,7 +65,7 @@ def machine(site=None, ring=None, cardf=None, ca=True, **kw):
     for k, v in kw.items(): setattr(m, k, v)
     m.jinit()
     m.windows['m1plus_keyboard'] = 0
-    for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
+    for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
     return m
 
 

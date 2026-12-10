@@ -122,11 +122,11 @@ def play_tests(ctx):
 
 def poll_machine():
     """The album machine with three page callbacks written as MIPS code in memory (ask, spin, giveup): each counts its calls in m.cpmem (word 2k) and returns the word after it (spin: m.spin_n);
-    and a page's ls_cpoll_t (m.cp, 8 words). (A trapped address cannot be called from m.call, so the callbacks are real code.)"""
+    and a page's ls_cpoll_t (m.cp, 9 words). (A trapped address cannot be called from m.call, so the callbacks are real code.)"""
     m = machine()
     m.top_main = m.window
-    m.cp = m.alloc(32)
-    m.u.mem_write(m.cp, bytes(32))
+    m.cp = m.alloc(36)
+    m.u.mem_write(m.cp, bytes(36))
     m.cpmem = m.alloc(32)
     m.u.mem_write(m.cpmem, bytes(32))
     m.cbs = {}
@@ -160,7 +160,7 @@ def tick(m):
 
 
 def poll_tests(ctx):
-    """4. The shared cover poll (ls_cover_poll / ls_cover_tick / ls_cover_end): one 250 ms timer; a pending page is asked and spun only while it is the top window with the screen lit; two quiet ticks end it;
+    """4. The shared cover poll (ls_cover_poll / ls_cover_tick / ls_cover_end, ls_cover_spin_tick): one 250 ms timer and a 50 ms spinner timer; a pending page is asked and spun only while it is the top window with the screen lit; two quiet ticks end it;
     LS_COVER_POLLS asks without the cover is the one give-up (the page's giveup runs, nothing asks again); a page that polls again afterwards starts a fresh count; ls_cover_end removes the timer."""
     expect = ctx.expect
     RET_REPEAT = 8
@@ -204,10 +204,26 @@ def poll_tests(ctx):
     expect(any(c[0] == 'timer_remove' for c in m.calls) and tick(m) != RET_REPEAT, 'ls_cover_end removes the timer with the last page')
     # two pages stacked: the top one is asked, the one below waits
     m = poll_machine()
-    cp2 = m.alloc(32); m.u.mem_write(cp2, bytes(32))
+    cp2 = m.alloc(36); m.u.mem_write(cp2, bytes(36))
     poll(m)
     call(m, PSYMS['ls_cover_poll'], cp2, 0x20009999, m.cbs['ask'], m.cbs['spin'], s0=m.cbs['giveup'])
     expect(tick(m) == RET_REPEAT and n(m) == (1, 1, 0), f'two pages polling: only the one on top is asked ({n(m)})')
+    # the spinners' own timer (ls_cover_spin_tick, M1_SPIN_MS): it turns them between the poll's ticks, on top and lit only, and ends with the last spinner
+    spin_tick = lambda m: m.call(PSYMS['ls_cover_spin_tick'], a0=0, count=900000000)
+    m = poll_machine(); m.setword(m.cpmem + 12, 2)
+    poll(m)
+    st = [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['ls_cover_spin_tick']]
+    expect(len(st) == 1 and st[0][2] == O['M1_SPIN_MS'] == 50, f'a pending cover also arms one 50 ms spinner timer ({st})')
+    expect(spin_tick(m) == RET_REPEAT and n(m) == (0, 1, 0), f'the spinner tick turns the spinners and asks nothing ({n(m)})')
+    m.top_main = 0
+    expect(spin_tick(m) == RET_REPEAT and n(m) == (0, 1, 0), f'not the top window: the spinners wait ({n(m)})')
+    m.top_main = m.window; m.screen(0)
+    expect(spin_tick(m) == RET_REPEAT and n(m) == (0, 1, 0), 'the screen dark: the spinners wait')
+    m.screen(1); m.setword(m.cpmem + 12, 0)
+    expect(spin_tick(m) == RET_REPEAT and n(m) == (0, 2, 0), 'a turn that finds no spinner left')
+    expect(spin_tick(m) != RET_REPEAT and n(m) == (0, 2, 0), f'then the spinner timer ends, the poll goes on ({n(m)})')
+    call(m, PSYMS['ls_cover_end'], m.cp)
+    expect(len([c for c in m.calls if c[0] == 'timer_remove']) >= 1, 'ls_cover_end removes the poll timer')
 
 
 SECTIONS = [list_tests, extras_tests, play_tests, poll_tests]   # tools/check.py runs each as its own task

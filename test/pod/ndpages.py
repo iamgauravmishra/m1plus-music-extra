@@ -389,7 +389,7 @@ def server_login_flow(ctx):
     m.thread = None
     kclick(m, 'kb_go')
     expect(SB.CONF not in m.fs and m.thread is not None and closed(m) == 0, 'Sign In asks for a ping and saves nothing yet; the page stays')
-    expect(shown(m, 'nl_busy') == 1 and shown(m, 'nl_spin') == 1 and shown(m, 'nl_err') == 0 and not go_on(m) and live(m) == 1 and ('timer_add', PSYMS['nl_tick'], 250) in m.calls and ('timer_add', PSYMS['ls_spin_tick'], 250) in m.calls,
+    expect(shown(m, 'nl_busy') == 1 and shown(m, 'nl_spin') == 1 and shown(m, 'nl_err') == 0 and not go_on(m) and live(m) == 1 and ('timer_add', PSYMS['nl_tick'], 250) in m.calls and ('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in m.calls,
            'the spinner and Connecting... show, the action key is dimmed, the page\'s 250 ms timer and the shared spinner timer run')
     f0 = len([c for c in m.hist if c[0] == 'image_base_set_image' and c[1] == m.widgets['nl_spin']])
     th = m.thread; rec(m, PSYMS['ls_spin_tick'], a0=0x5a5a5a50); m.thread = th
@@ -650,7 +650,7 @@ def server_sync(ctx):
     site = SB.Site(); m.curl_site = site
     click(m, 3)
     expect(not confirms(m) and m.thread is not None and text(m, 'pod_value3') == 'Syncing…' and m.props.get((m.widgets['ns_spin'], 'visible')) == 1
-           and ('timer_add', PSYMS['ls_spin_tick'], 250) in m.calls, 'a tap (no question) and the row shows Syncing... at once, with the spinner on the shared spinner timer')
+           and ('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in m.calls, 'a tap (no question) and the row shows Syncing... at once, with the spinner on the shared spinner timer')
     expect(m.props.get((m.widgets['pod_row3'], 'sensitive')) == 0 and m.props.get((m.widgets['pod_label3'], 'style:normal:text_color')) == '#6C6C70', 'and it is inactive and grey while the sync runs')
     mv = [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['ns_spin']]
     expect(mv and mv[-1][2] < 280 - 8 * len('Syncing…') , 'the spinner sits before the text')
@@ -967,7 +967,7 @@ def root_status(ctx):
     m = root_opened()
     expect(m.thread is not None and vis_last(m, 'nd_list') == 1 and text(m, 'nd_status') == 'Syncing…' and lit(m, 'nd_st_spin') and not lit(m, 'nd_st_icon'),
            'no sync yet: opening asks for one; the line says Syncing… with the spinner in the glyph\'s place')
-    expect(('timer_add', PSYMS['ls_spin_tick'], 250) in m.calls, 'the spinner turns on the shared timer (ls_spin)')
+    expect(('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in m.calls, 'the spinner turns on the shared timer (ls_spin)')
     site = ok_site(); m.curl_site = site
     SB.drain(m, m.thread)
     tick(m)

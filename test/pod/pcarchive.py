@@ -662,14 +662,14 @@ def spin_tests(ctx):
 
     def shown(site, tap=True):
         m = PSH.machine()
-        for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
+        for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
         PSH.open_show(m)
         m.curl_site = site
         m.thread = None
         if tap: PCP.tap(m, 150, row_y(m), off=bottom(m))
         return m
 
-    # 1. Idle: no spinner, no timer; the job starts: one spinner at the text's left edge, the text after it, one 250 ms timer
+    # 1. Idle: no spinner, no timer; the job starts: one spinner at the text's left edge, the text after it, one 50 ms timer
     m = shown(lambda u, o: {'body': feed_xml}, tap=False)
     expect(spin(m) == [] and not adds(m) and dim(m) == [], 'the idle row ("See All"): no spinner, no timer')
     PCP.tap(m, 150, row_y(m), off=bottom(m))
@@ -677,13 +677,14 @@ def spin_tests(ctx):
     sp = spin(m)
     expect(len(sp) == 1 and sp[0][2][0] == O['PS_CELL_X'] and sp[0][2][2:] == (14, 14) and dim(m)[0][0] == O['PS_CELL_X'] + 14 + O['PS_SPIN_GAP'],
            f'the job runs: one 14 px spinner at x {O["PS_CELL_X"]}, the dim text after it ({[b[2] for b in sp]}, {dim(m)})')
-    expect(len(adds(m)) == 1 and (PSYMS['pg_spin_tick'], O['PS_SPIN_MS']) in m.timers and O['PS_SPIN_MS'] == 250, 'one timer of 250 ms')
-    # 2. The frame advances with the timer (eight frames, then round)
-    seen = [sp[0][0]]
-    for _ in range(8):
+    expect(len(adds(m)) == 1 and (PSYMS['pg_spin_tick'], O['PS_SPIN_MS']) in m.timers and O['PS_SPIN_MS'] == O['M1_SPIN_MS'] == 50, 'one timer of 50 ms')
+    # 2. The frame advances with the clock (M1_SPIN_FRAMES frames a turn, one every M1_SPIN_MS, then round)
+    seen, F = [sp[0][0]], O['M1_SPIN_FRAMES']
+    for _ in range(F):
+        m.clock += O['M1_SPIN_MS']
         expect(tick(m, 'pg_spin_tick') == RR, 'the timer goes on while the row is busy')
         seen.append(spin(m)[0][0])
-    expect(len(set(seen[:8])) == 8 and seen[8] == seen[0] and seen[1] != seen[0], f'each tick shows the next frame, eight of them ({len(set(seen[:8]))} different)')
+    expect(len(set(seen[:F])) == F and seen[F] == seen[0] and seen[1] != seen[0], f'each tick shows the next frame, {F} of them ({len(set(seen[:F]))} different)')
     expect(len(adds(m)) == 1, 'the page tick does not add a second timer while one runs')
     tick(m)
     expect(len(adds(m)) == 1, 'the page tick does not add a second timer')

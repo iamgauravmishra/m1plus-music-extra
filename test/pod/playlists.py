@@ -546,7 +546,7 @@ def src_tests(ctx):
 
     # a cover asked for and not there: read again by the page's poll; a gen change reads the playlists again
     m = PM(lists, missing=(0, 1)); src = m.fake_src(); m.fake_ask = {fnv(fnv(O['FNV_SEED'], alb(i)[0]), alb(i)[1]) or 1 for i in (0, 1)}
-    for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
+    for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
     m.call(PSYMS['playlists_open_src'], a0=src, count=60000000)
     log = []
     blits, _, _ = settle(m, log=log)
@@ -558,6 +558,7 @@ def src_tests(ctx):
     expect(len(sp) == 1 and sp[0][2][2:] == (14, 14) and abs(sp[0][2][0] + 7 - cx) <= 1, f'one spinner, on the tile whose cover is on its way, centred: {[b[2] for b in sp]} (cell centre x {cx})')
     expect(('timer_add', PSYMS['ls_cover_tick'], 250) in log, 'the spinner turns on the shared 250 ms cover poll')
     f0 = sp[0][0]
+    m.clock += O['M1_SPIN_MS']
     expect(m.call(PSYMS['ls_cover_tick'], a0=0x5a5a5a50, count=60000000) == 8 and spinners(paint(m)[0])[0][0] != f0, 'a tick with a tile loading repeats (its argument is stock\'s timer_info_t: not read) and turns the frame')
     for i in (0, 1):
         pth = key_path(*alb(i)); m.present.add(pth); m.files[pth] = 4096
@@ -569,7 +570,7 @@ def src_tests(ctx):
     expect(not spinners(blits) and [m.call(PSYMS['ls_cover_tick'], count=60000000) for _ in range(3)][-1] != 8, 'the covers arrived: no spinner, and the shared poll ends')
     # the cover never lands: the shared poll gives up after LS_COVER_POLLS asks (the spinner goes, the placeholder stays); a page not on top asks nothing
     m = PM(lists, missing=(0, 1)); src = m.fake_src(); m.fake_ask = {fnv(fnv(O['FNV_SEED'], alb(i)[0]), alb(i)[1]) or 1 for i in (0, 1)}
-    for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
+    for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)
     m.call(PSYMS['playlists_open_src'], a0=src, count=60000000)
     settle(m)
     m.top_main = 0; m.fake_calls.clear()
@@ -639,7 +640,7 @@ def src_tests(ctx):
     # the list is on its way: the one spinner and no status line; the playlists arrive: the grid, no spinner
     m = PM([]); src = m.fake_src(); m.fake_state_all = 1
     m.call(PSYMS['playlists_open_src'], a0=src, count=60000000)
-    expect(vis(m, 'pl_spin')[0] == 1 and vis(m, 'label_status')[0] == 0 and vis(m, 'view_grid')[0] == 1 and ('timer_add', PSYMS['ls_spin_tick'], 250) in m.calls, 'loading: one spinner, no status line, the title block shows')
+    expect(vis(m, 'pl_spin')[0] == 1 and vis(m, 'label_status')[0] == 0 and vis(m, 'view_grid')[0] == 1 and ('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in m.calls, 'loading: one spinner, no status line, the title block shows')
     expect(('widget_move', m.widgets['pl_spin'], 153, 102 + (348 - 14) // 2) in m.calls and ('widget_move', m.widgets['label_status'], 10, 102 + (348 - 30) // 2) in m.calls,
            'the spinner and the status line are centred in the room under the large title the page keeps (patch/libsrc.c ls_room)')
     m.playlists = [PM.rec(m, 1, 'Road', 2)]; m.playlist_songs[1] = []; m.fake_state_all = 0; m.fake_gen += 1

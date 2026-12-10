@@ -2133,7 +2133,7 @@ def src_tests(ctx):
     opened = list(m.calls)
     expect(vis(m, 'view_grid') == (1, 1) and vis(m, 'label_status')[0] == 0 and vis(m, 'sg_spin')[0] == 1 and vis(m, 'sg_foot')[0] == 0,
            'a playlist still loading: the page (large title) and the spinner show, no status line, no "0 songs"')
-    expect(('timer_add', PSYMS['ls_spin_tick'], 250) in m.calls and m.wtext[m.widgets['sg_title']] == 'Night', 'the spinner turns on a timer; the title is the playlist\'s')
+    expect(('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in m.calls and m.wtext[m.widgets['sg_title']] == 'Night', 'the spinner turns on a timer; the title is the playlist\'s')
     pills = ('btn_play', 'btn_shuffle', 'hd_play', 'hd_shuffle', 'sg_glyph')
     expect(all(vis(m, n)[0] == 0 and vis(m, n)[1] == 0 for n in pills[:4]) and vis(m, 'sg_glyph')[0] == 0, 'loading: no Play, Shuffle or glyph (the library\'s and the playlist\'s), all hidden and insensitive')
     blits, texts, styles, fills = paint(m)

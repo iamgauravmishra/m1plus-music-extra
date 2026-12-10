@@ -2006,7 +2006,7 @@ def fake_albums_machine(n=6, grid=True, cached=False, caps=7):
     for off, nm in ((4, 'list'), (16, 'cover'), (32, 'gen'), (56, 'state')):
         addr = m.alloc(16); m.handlers[addr] = 'fake_albums_' + nm; m.setword(st + off, addr)
     m.fake_src = st
-    for i in range(8): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
+    for i in range(O['M1_SPIN_FRAMES']): m.images[f'wf_spin{i}'] = (14, 14, bytes((0x55, 0x55, 0x55, 255)) * 196)   # (the Wi-Fi page's frames as cc_decode flattens them over black)
     return m
 
 
@@ -2072,6 +2072,7 @@ def src_tests(ctx):
            f'a spinner on each of the 3 tiles in view being fetched (0, 2, 3), centred on the disc, none on the ready one (1): {[b[2] for b in sp]}')
     expect(sum(1 for c in seen if c[0] == 'timer_add' and c[1] == PSYMS['ls_cover_tick']) == 1, 'the spinners turn on the same one timer')
     f0 = {b[0] for b in sp}
+    m.clock += O['M1_SPIN_MS']
     expect(m.call(PSYMS['ls_cover_tick'], a0=0x5a5a5a50, count=20000000) == 8, 'a tick with tiles still loading repeats (its argument is stock\'s timer_info_t: not read)')
     expect(len(f0) == 1 and {b[0] for b in spinners(paint(m)[0])} not in (f0, set()), 'the tick moved every spinner to the next frame')
     make_ready(m, 4); m.fake_gone.add(fkey(5))
@@ -2879,7 +2880,7 @@ def loading_tests(ctx):
             m.call(PSYMS['albums_open_src'], a0=m.fake_src, a1=artist, count=20000000)
             expect(('state', 0, artist) in m.fake_log and spin(m) and not status(m) and m.props.get((m.widgets['view_grid'], 'visible')) == 1,
                    f'{what} ({"grid" if grid else "list"}) loading: asked src->state(LS_ALBUMS, scope), one spinner, no status line, the title block stays')
-            expect(('timer_add', PSYMS['ls_spin_tick'], 250) in m.calls, f'{what}: the spinner turns on a timer')
+            expect(('timer_add', PSYMS['ls_spin_tick'], O['M1_SPIN_MS']) in m.calls, f'{what}: the spinner turns on a timer')
             m.fake_rows = [m.record(album='First', artist='One', path='nd://f', rid=-2), m.record(album='Second', artist='One', path='nd://g', rid=-3)]
             m.fake_state, m.fake_gen = 0, m.fake_gen + 1
             m.fake_scoped = {artist: m.fake_rows} if scoped else {}

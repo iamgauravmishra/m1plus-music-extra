@@ -64,7 +64,7 @@ void grid_free(grid_t *g) {
     if (g->fade) timer_remove(g->fade);
     g->fade = 0;
     grid_drop(g);
-    for (i = 0; i < 8; ++i)
+    for (i = 0; i < M1_SPIN_FRAMES; ++i)
         if (g->spin[i]) bitmap_destroy(g->spin[i]);
     memset(g->spin, 0, sizeof g->spin);
     if (g->chev) bitmap_destroy(g->chev);
@@ -405,9 +405,9 @@ void grid_spin_open(grid_t *g, const char *prefix, int px) {
     int i;
     if (g->spin[0] || g->spin_px) return; /* made (or tried: a failed set is not retried) */
     g->spin_px = px;
-    for (i = 0; i < 8; ++i)
+    for (i = 0; i < M1_SPIN_FRAMES; ++i)
         if (!(g->spin[i] = grid_spin_frame(g, prefix, px, i))) {
-            for (i = 0; i < 8; ++i)
+            for (i = 0; i < M1_SPIN_FRAMES; ++i)
                 if (g->spin[i]) bitmap_destroy(g->spin[i]);
             memset(g->spin, 0, sizeof g->spin);
             return;
@@ -424,7 +424,7 @@ int grid_spin_turn(grid_t *g) {
 
 int grid_spin_draw(void *canvas, grid_t *g, int x, int y, int view_h) {
     if (!g->spin[0]) return 0;
-    grid_blit_from(canvas, g->spin[g->spin_n & 7], 0, 0, g->spin_px, g->spin_px, x, y, view_h);
+    grid_blit_from(canvas, g->spin[m1_spin_frame()], 0, 0, g->spin_px, g->spin_px, x, y, view_h);
     return 1;
 }
 
@@ -678,7 +678,7 @@ void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h
         if (sb <= st) return;
         src[0] = 0, src[1] = st, src[2] = px, src[3] = sb - st;
         dst[0] = x + (g->side - px) / 2, dst[1] = sy + st, dst[2] = px, dst[3] = sb - st;
-        canvas_draw_image(canvas, g->spin[g->spin_n & 7], src, dst);
+        canvas_draw_image(canvas, g->spin[m1_spin_frame()], src, dst);
     }
 }
 

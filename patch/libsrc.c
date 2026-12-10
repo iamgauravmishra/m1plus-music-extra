@@ -258,7 +258,8 @@ int ls_same_list(void *old, unsigned oldn, void *fresh, unsigned n) {
     return 1;
 }
 
-#define LS_SPIN_MS 250 /* the spinner's frame (the Wi-Fi page's pace) */
+#define LS_SPIN_SHOW \
+    5 /* ticks of M1_SPIN_MS a new wait stays clear (250 ms), so a quick load never flashes the spinner */
 typedef struct {
     void *img;
     int n, on;
@@ -279,9 +280,9 @@ int ls_spin_tick(const void *arg) {
             p->img = (void *)0;
             continue;
         }
-        snprintf(name, sizeof name, "wf_spin%d", ++p->n & 7);
+        snprintf(name, sizeof name, "wf_spin%d", ++p->n % M1_SPIN_FRAMES);
         image_base_set_image(p->img, name);
-        if (p->n == 1) widget_set_opacity(p->img, 255); /* (a wait shorter than one frame never showed it) */
+        if (p->n == LS_SPIN_SHOW) widget_set_opacity(p->img, 255); /* (a wait shorter than that never showed it) */
         widget_invalidate_force(p->img, (void *)0);
         live = 1;
     }
@@ -303,11 +304,11 @@ int ls_spin(void *img, int on) {
     }
     was = ls_sp[k].on;
     ls_sp[k].on = on;
-    if (on && !was) /* a new wait: clear until the first turn (LS_SPIN_MS), so a quick load never flashes it */
+    if (on && !was) /* a new wait: clear for LS_SPIN_SHOW turns, so a quick load never flashes it */
         ls_sp[k].n = 0, widget_set_opacity(img, 0);
     else if (!on)
         widget_set_opacity(img, 255);
-    if (on && !ls_sp_timer) ls_sp_timer = timer_add(ls_spin_tick, (void *)0, LS_SPIN_MS);
+    if (on && !ls_sp_timer) ls_sp_timer = timer_add(ls_spin_tick, (void *)0, M1_SPIN_MS);
     if (!on && !ls_sp_timer) ls_sp[k].img = (void *)0;
     return was;
 }
@@ -347,11 +348,32 @@ void ls_spin_end(void *img) {
 #define LS_CP_N 6
 static ls_cpoll_t *ls_cp[LS_CP_N] __attribute__((section(".scratch")));
 static unsigned ls_cp_timer __attribute__((section(".scratch")));
+static unsigned ls_cp_spin_timer __attribute__((section(".scratch")));
 
 static void ls_cp_drop(int k) {
     ls_cpoll_t *p = ls_cp[k];
     ls_cp[k] = (ls_cpoll_t *)0;
-    p->on = p->pend = p->idle = 0;
+    p->on = p->pend = p->idle = p->spun = 0;
+}
+
+/* Between the poll's ticks the pages' spinners turn: every M1_SPIN_MS each polled page whose last count (spun) was above 0 redraws them through its spin, while it is the top window with the
+ * screen lit (the frame is the clock's, so the poll's own call of spin does not turn them faster). The timer ends when no page has a spinner left. */
+int ls_cover_spin_tick(const void *arg) {
+    int k, live = 0;
+    (void)arg;
+    for (k = 0; k < LS_CP_N; ++k) {
+        ls_cpoll_t *p = ls_cp[k];
+        if (!p || p->spun <= 0) continue;
+        live = 1;
+        if (!p->spin || !m1_screen_lit() || !m1_is_top(p->win)) continue;
+        p->spun = p->spin();
+    }
+    if (!live) ls_cp_spin_timer = 0;
+    return live ? RET_REPEAT : RET_OK;
+}
+
+static void ls_cp_spin_arm(void) {
+    if (!ls_cp_spin_timer) ls_cp_spin_timer = timer_add(ls_cover_spin_tick, (void *)0, M1_SPIN_MS);
 }
 
 int ls_cover_tick(const void *arg) {
@@ -377,6 +399,8 @@ int ls_cover_tick(const void *arg) {
             ++p->idle;
         if (p->spin) n = p->spin();
         if (ls_cp[k] != p) continue;
+        p->spun = n;
+        if (n > 0) ls_cp_spin_arm();
         if (!p->pend &&
             p->idle >=
                 2) { /* two quiet ticks: nothing is on its way any more (a spinner still turning is stale: cleared) */
@@ -402,6 +426,8 @@ void ls_cover_poll(ls_cpoll_t *p, void *win, void (*ask)(void), int (*spin)(void
         if (free_k < 0) return;
         ls_cp[free_k] = p, p->on = 1;
     }
+    p->spun = 1; /* (a spinner may show from now: the spin timer finds out) */
+    ls_cp_spin_arm();
     if (!ls_cp_timer) ls_cp_timer = timer_add(ls_cover_tick, (void *)0, LS_COVER_MS);
 }
 
@@ -411,9 +437,9 @@ void ls_cover_end(ls_cpoll_t *p) {
         if (ls_cp[k] == p) ls_cp_drop(k), p->polls = 0;
         live |= ls_cp[k] != (ls_cpoll_t *)0;
     }
-    if (!live && ls_cp_timer) {
-        timer_remove(ls_cp_timer);
-        ls_cp_timer = 0;
+    if (!live) {
+        m1_timer_stop(&ls_cp_timer);
+        m1_timer_stop(&ls_cp_spin_timer);
     }
 }
 

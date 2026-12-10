@@ -1630,10 +1630,14 @@
 #define PS_CELL_H 173
 #define PS_MORE_H 56              /* the See All row under the last cell of the Show page (docs/modules/podcasts.md "All episodes") */
 #define PS_SHOW_MAX 20            /* rows of the recent list the Show page paints; See All opens the page with every episode */
-/* The busy row's spinner (the See All row while its job runs, and the search's Search All Episodes row): the Wi-Fi page's wf_spin frames, PS_SPIN_PX square, PS_SPIN_GAP before the text, turned every PS_SPIN_MS by the page's own timer. */
+/* The loading spinners (tools/mod_icons.py WIFI_SPIN_FRAMES: wf_spin<i>, 14 px, and wf_spinL<i>, 28 px): M1_SPIN_FRAMES frames a turn, one every M1_SPIN_MS (20 frames a second, a turn in 2 s).
+ * A spinner's timer runs at M1_SPIN_MS while it shows; the grid's cover spinners and the Wi-Fi and Bluetooth pages' read the frame from the clock (m1_spin_frame). */
+#define M1_SPIN_FRAMES 40
+#define M1_SPIN_MS 50
+/* The busy row's spinner (the See All row while its job runs, and the search's Search All Episodes row): the Wi-Fi page's wf_spin frames, PS_SPIN_PX square, PS_SPIN_GAP before the text, redrawn every PS_SPIN_MS by the page's own timer. */
 #define PS_SPIN_PX 14
 #define PS_SPIN_GAP 8
-#define PS_SPIN_MS 250
+#define PS_SPIN_MS 50
 #define PS_PCELL_H 137            /* the preview's cell (docs/modules/podcasts.md "Search"): the date line, the title and the description of a normal cell without the pill row: PS_CDESC_Y + 2 * PS_CDESC_PITCH + 14 under it */
 #define PS_CELL_X 16
 #define PS_CELL_W 288
