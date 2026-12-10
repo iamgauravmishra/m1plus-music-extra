@@ -3,7 +3,8 @@
  *
  * Opt in: with the setting off the hook is one cached compare. With it on the hook only keeps one timer of ours alive; the timer asks the player
  * TL_POLL_MS apart (the status, the track's format, the kill switch, Follow Screen, the radio, USB DAC mode) and draws the theme's frame on every
- * tick: TL_FAST_MS apart while a theme moves, TL_POLL_MS apart otherwise. The lamp file is written only when a level changes (18 levels a channel).
+ * tick: TL_LIT_MS apart while a theme moves and the screen is lit, TL_FAST_MS while it moves in the dark, TL_POLL_MS apart otherwise. The lamp file is
+ * written only when a level changes (18 levels a channel); a theme's brightness is eye-shaped first (tl_eye: quick through the dim levels).
  * No audio samples or playback controls are read or changed.
  */
 #include "offsets.inc"
@@ -222,10 +223,20 @@ static unsigned tl_volume_scale(void) {
     return (unsigned)volume * 100u / 75u;
 }
 
-/* A colour (each channel 0 .. 100) at a brightness (0 .. 100), rounded to the lamp's levels. */
+/* Eye-shaped fades: a brightness (0 .. 100) bent below TL_EYE_KNEE so a fade passes the dim levels quickly. The lamp has 18 levels a channel and the
+ * eye sees each dim step as a jump (3 to 4 is a third brighter) but barely notices one near full. 0 stays dark; from the knee up (the bright
+ * flicker of Candle and the like) nothing changes, and the bend joins it without a kink: s + TL_EYE % of s (knee - s)^2 / knee^2. */
+static unsigned tl_eye(unsigned scale) {
+    unsigned gap;
+    if (scale >= TL_EYE_KNEE) return scale;
+    gap = TL_EYE_KNEE - scale;
+    return scale + (TL_EYE * scale * gap * gap + 50u * TL_EYE_KNEE * TL_EYE_KNEE) / (100u * TL_EYE_KNEE * TL_EYE_KNEE);
+}
+
+/* A colour (each channel 0 .. 100) at a brightness (0 .. 100, the theme's, eye-shaped), rounded to the lamp's levels. */
 static void tl_show(unsigned colour, unsigned scale) {
     unsigned red, green, blue;
-    scale = scale * tl_volume_scale() / 100u;
+    scale = tl_eye(scale) * tl_volume_scale() / 100u;
     red = (TL_LEVEL * ((colour >> 16) & 255u) * scale + 5000u) / 10000u;
     green = (TL_LEVEL * ((colour >> 8) & 255u) * scale + 5000u) / 10000u;
     blue = (TL_LEVEL * (colour & 255u) * scale + 5000u) / 10000u;
@@ -614,6 +625,7 @@ static void tl_draw(unsigned now) {
 
 static unsigned tl_period(unsigned now) {
     int theme = tl_setting() - 1;
+    unsigned fast = m1_screen_lit() ? TL_LIT_MS : TL_FAST_MS; /* a moving frame: 50 a second while lit, 20 while dark */
     if (tl.mode == TL_NONE && !tl.active && !tl_custom()) return TL_IDLE_MS;
     if (tl.alert_at || tl.battery_at) return TL_FAST_MS;
     if (tl_custom()) /* a steady colour: idle pace with the screen dark and nothing playing (the hook speeds it up on either) */
@@ -622,8 +634,8 @@ static unsigned tl_period(unsigned now) {
         return theme == TL_REFERENCE || theme == TL_FOREST || theme == TL_NEBULA || theme == TL_FOCUS ||
                        theme == TL_EMBER
                    ? TL_POLL_MS
-                   : TL_FAST_MS;
-    return tl.mode == TL_PAUSE && now - tl.pause_at < TL_FADE_MS ? TL_FAST_MS : TL_POLL_MS;
+                   : fast;
+    return tl.mode == TL_PAUSE && now - tl.pause_at < TL_FADE_MS ? fast : TL_POLL_MS;
 }
 
 static int tl_tick(const void *timer) {

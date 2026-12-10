@@ -7,11 +7,11 @@ import cdefs
 
 DEFS = cdefs.defines(os.path.join(ROOT, 'patch', 'tracklamp.h'), strings=True)
 FILE, LAMP, UAC, KILL = DEFS['TL_FILE'], DEFS['TL_LAMP'], DEFS['TL_UAC'], '/mnt/mmc/m1plus-off'
-POLL, IDLE, FAST, FADE, PAUSE, GONE, LEVEL = (DEFS[k] for k in ('TL_POLL_MS', 'TL_IDLE_MS', 'TL_FAST_MS', 'TL_FADE_MS', 'TL_PAUSE_MS', 'TL_GONE', 'TL_LEVEL'))
+POLL, IDLE, FAST, LIT_MS, FADE, PAUSE, GONE, LEVEL = (DEFS[k] for k in ('TL_POLL_MS', 'TL_IDLE_MS', 'TL_FAST_MS', 'TL_LIT_MS', 'TL_FADE_MS', 'TL_PAUSE_MS', 'TL_GONE', 'TL_LEVEL'))
 REFERENCE, BREATHE, HEARTBEAT, LIGHTHOUSE, CANDLE, OCEAN = range(6)
 STATE, LED, FOLLOW, LIT = pod.DATA['ATMOSPHERE_RGB_STATE'][0], pod.DATA['LED_MODE'][0], pod.DATA['LED_FOLLOW'][0], pod.DATA['BACKLIGHT_STATUS'][0]
 EXT, PMU, USBSTATE, USBFLAG = (pod.DATA[k][0] for k in ('POWER_EXT', 'PMUCHARGE_STATUS', 'POWER_USBSTATE', 'POWER_FLAG'))
-PASS = 50   # the main loop's pass in these runs, ms
+PASS = 10   # the main loop's pass in these runs, ms (finer than the lit pace, TL_LIT_MS)
 RED = LEVEL << 16
 
 
@@ -300,32 +300,35 @@ def colour_tests(ctx):
 
 
 def theme_tests(ctx):
-    """The five moving themes: the timer runs TL_FAST_MS apart and every frame's levels are in range; the gentle ones never skip a level."""
+    """The moving themes: the timer runs TL_LIT_MS apart while the screen is lit (TL_FAST_MS while dark) and every frame's levels are in range; the gentle ones never skip a level;
+    a fade's dim end is eye-shaped (tl_eye)."""
     expect = ctx.expect
-    expect(FAST == 50 and POLL == 250 and LEVEL == 17, 'the paces: 50 ms while a theme moves, 250 ms otherwise; 17 is the brightest level')
+    expect(LIT_MS == 20 and FAST == 50 and POLL == 250 and LEVEL == 17, 'the paces: 20 ms while a theme moves on a lit screen, 50 ms in the dark, 250 ms otherwise; 17 is the brightest level')
 
     def play(theme, ms, **kw):
         m = machine(saved=f'{theme + 1}\n'.encode(), **kw)
         return m, run(m, ms)
 
     m, w = play(BREATHE, 8500)
-    expect(m.periods == [POLL, FAST] and names(m).count('access') in range(8500 // POLL - 2, 8500 // POLL + 1), f'Gentle Breathe: the timer turns to {FAST} ms; the player is still asked every {POLL} ms ({m.periods})')
-    expect(max(w) == (11, 2, 4) and min(w) == (2, 0, 1) and smooth(w) and len(w) > 30, f'two 4 s breaths between 15 % and the full colour of 44.1 kHz in Reference\'s palette (one palette for every rate theme), a level at a time ({min(w)} .. {max(w)}, {len(w)} writes)')
-    reds = [p[0] for p in w]
+    expect(m.periods == [POLL, LIT_MS] and names(m).count('access') in range(8500 // POLL - 2, 8500 // POLL + 1), f'Gentle Breathe: the timer turns to {LIT_MS} ms (50 frames a second); the player is still asked every {POLL} ms ({m.periods})')
+    expect(max(w) == (11, 2, 4) and min(w) == (3, 0, 1) and smooth(w) and len(w) > 30, f'two 4 s breaths between 15 % (eye-shaped: 26 %) and the full colour of 44.1 kHz in Reference\'s palette (one palette for every rate theme), a level at a time ({min(w)} .. {max(w)}, {len(w)} writes)')
+    reds = [p[0] for i, p in enumerate(w) if i == 0 or p[0] != w[i - 1][0]]   # (a write that moved only another channel is no turn)
     turns = sum(1 for a, b, c in zip(reds, reds[1:], reds[2:]) if (b - a) * (c - b) < 0)
     expect(turns in (3, 4), f'it rises and falls twice in 8 s ({turns} turns)')
     m, w = play(BREATHE, 4500, rate=192000)
     expect(max(w, key=sum) == (2, 9, 7), f'192 kHz as Reference shows it ({max(w, key=sum)})')
     m, w = play(HEARTBEAT, 3400)
     full, dark = (11, 2, 4), (0, 0, 0)
-    expect(m.periods == [POLL, FAST] and w.count(full) == 2 and dark in w and all(sum(p) <= sum(full) for p in w), f'Heartbeat: two beats in 3.2 s reach the full colour, dark between them ({w.count(full)} full)')
+    expect(m.periods == [POLL, LIT_MS] and w.count(full) == 2 and dark in w and all(sum(p) <= sum(full) for p in w), f'Heartbeat: two beats in 3.2 s reach the full colour, dark between them ({w.count(full)} full)')
     soft = max(sum(p) for i, p in enumerate(w) if 0 < i < len(w) - 1 and sum(w[i - 1]) < sum(p) > sum(w[i + 1]) and p != full)
     expect(sum(full) * 5 // 10 <= soft <= sum(full) * 8 // 10, f'and a softer second beat ({soft} of {sum(full)})')
     m, w = play(LIGHTHOUSE, 6500)
-    expect(m.periods == [POLL, FAST] and max(w, key=sum) == (11, 2, 4) and (0, 0, 0) in w and len(w) > 12, f'Lighthouse: one 6 s turn reaches Reference\'s colour and goes dark ({max(w, key=sum)})')
+    expect(m.periods == [POLL, LIT_MS] and max(w, key=sum) == (11, 2, 4) and (0, 0, 0) in w and len(w) > 12, f'Lighthouse: one 6 s turn reaches Reference\'s colour and goes dark ({max(w, key=sum)})')
     m, w = play(CANDLE, 6000, rate=192000)
-    expect(m.periods == [POLL, FAST] and all(b == 0 and 9 <= r <= 17 and 1 <= g <= 9 and g < r for r, g, b in w) and len(set(w)) > 3 and smooth(w), f'Candle: red over a little green, never blue, flickering a level at a time ({sorted(set(w))})')
+    expect(m.periods == [POLL, LIT_MS] and all(b == 0 and 9 <= r <= 17 and 1 <= g <= 9 and g < r for r, g, b in w) and len(set(w)) > 3 and smooth(w), f'Candle: red over a little green, never blue, flickering a level at a time ({sorted(set(w))})')
     m2, w2 = play(CANDLE, 6000, rate=44100)
+    m3 = machine(saved=f'{BREATHE + 1}\n'.encode()); m3.u.mem_write(LIT, b'\0'); w3 = run(m3, 8500)
+    expect(m3.periods == [POLL, FAST] and min(w3) == (3, 0, 1) and smooth(w3), f'the screen dark (Follow Screen off): the same breath at {FAST} ms, 20 frames a second ({m3.periods})')
     expect(w2 == w, 'its colours are its own: the rate does not change them')
     for old, twin in pod_pages.RGB_RETIRED.items():
         _, a = play(old, 6000, rate=192000); _, b = play(twin, 6000, rate=192000)
@@ -352,7 +355,7 @@ def theme_tests(ctx):
     expect(lamp(m) != before and m.word(PSYMS['tl'] + 96) < 2000,
            'Focus restarts its fallback clock when a different track starts without a duration')
     m, w = play(OCEAN, 12500)
-    expect(m.periods == [POLL, FAST] and smooth(w) and {(17, 0, 0), (0, 17, 0), (0, 0, 17)} <= set(w) and all(sum(p) in (16, 17, 18) for p in w), f'Wave: 12 s around the wheel through red, green and blue at full brightness, a level at a time ({len(w)} writes)')
+    expect(m.periods == [POLL, LIT_MS] and smooth(w) and {(17, 0, 0), (0, 17, 0), (0, 0, 17)} <= set(w) and all(sum(p) in (16, 17, 18) for p in w), f'Wave: 12 s around the wheel through red, green and blue at full brightness, a level at a time ({len(w)} writes)')
     # the screen goes dark without Follow Screen: the theme goes on (the lamp is what is left to see)
     m, w = play(BREATHE, 1000)
     m.u.mem_write(LIT, b'\0')
@@ -365,7 +368,7 @@ def theme_tests(ctx):
     first = lamp(m)
     m.timer = [added[-1], m.clock + added[-1]] if added else None
     w = run(m, 1000)
-    expect(added == [FAST] and first[0] >= 15 and first[2] == 0 and smooth([first] + w) and len(w) >= 3, f'the choice draws it from its start at once and the timer turns fast ({first}, {w[:2]}, {added})')
+    expect(added == [LIT_MS] and first[0] >= 15 and first[2] == 0 and smooth([first] + w) and len(w) >= 3, f'the choice draws it from its start at once and the timer turns fast ({first}, {w[:2]}, {added})')
     m.call(PSYMS['tl_theme_set'], a0=REFERENCE, count=4000000)
     added = [c[2] for c in m.calls if c[0] == 'timer_add']
     m.timer = [added[-1], m.clock + added[-1]] if added else None
@@ -384,7 +387,7 @@ def pause_tests(ctx):
     m = machine(); run(m, 1000)
     m.status = 3
     w = run(m, POLL + FADE + 100)
-    expect(w[-1] == (2, 0, 1) and smooth(w) and len(w) >= 8 and FAST in m.periods, f'a pause: down to a fifth of the colour in {FADE} ms, a level at a time, the timer fast for it ({w})')
+    expect(w[-1] == (3, 1, 1) and smooth(w) and len(w) >= 8 and LIT_MS in m.periods, f'a pause: down to a fifth of the colour (eye-shaped: 31 %) in {FADE} ms, a level at a time, the timer fast for it ({w})')
     w = run(m, 1000)
     expect(not w and m.timer[0] == POLL, f'then it holds, at the slow pace ({w}, {m.timer})')
     w = run(m, PAUSE)
@@ -535,7 +538,7 @@ def setting_tests(ctx):
     r = m.call(PSYMS['tl_theme_set'], a0=4, count=4000000); timers(m)
     first, pace = lamp(m), m.timer and m.timer[0]
     w = run(m, 800)
-    expect(r == 0 and first != (0, 0, 0) and len(w) >= 3 and pace == FAST, f'a theme chosen with nothing playing: Candle flickers on the lamp at the fast pace ({first}, {len(w)} writes, {pace})')
+    expect(r == 0 and first != (0, 0, 0) and len(w) >= 3 and pace == LIT_MS, f'a theme chosen with nothing playing: Candle flickers on the lamp at the fast pace ({first}, {len(w)} writes, {pace})')
     w = run(m, 700)
     expect(lamp(m) == (0, 0, 0) and w and w[-1] == (0, 0, 0), 'and ends after 1 s')
     m = machine(saved=b'1\n')

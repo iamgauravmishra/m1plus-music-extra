@@ -94,8 +94,12 @@ shows the playing track's sample rate as a colour. It began as a pull request by
   running. All other work is the timer's.
 - **Kill switch:** the card's kill switch makes the lamp stock's again.
 
-The timer polls every 250 ms (`TL_POLL_MS`) and runs every 50 ms (`TL_FAST_MS`) while a theme other
-than Reference plays or during the pause fade. While the lamp is stock's (nothing plays, the radio, a dark
+The timer polls every 250 ms (`TL_POLL_MS`) and draws every 20 ms (`TL_LIT_MS`, 50 frames a second) while a
+theme other than Reference plays or during the pause fade, or every 50 ms (`TL_FAST_MS`) when the screen is dark (Follow Screen off).
+**Eye-shaped fades** (`tl_eye`): below half brightness (`TL_EYE_KNEE`) a theme's brightness is bent upward, up to 2.5 times as
+steep at the very bottom (`TL_EYE` 150 %), joining the straight line at the knee. A fade then passes the dim levels, where each of the
+18 steps is a visible jump, quickly; 0, the knee and everything above it (Candle's flicker, full colours) are unchanged. Gentle Breathe's
+low point is 26 % instead of 15 %, the pause fade ends at 31 % instead of a fifth. Volume Brightness scales the result as before. While the lamp is stock's (nothing plays, the radio, a dark
 screen with Follow Screen on), and while Red or Follow Accent holds a steady colour with the screen dark and nothing playing, it polls every second (`TL_IDLE_MS`); the hook swaps in a 250 ms timer as
 soon as a track starts or the screen comes on. What it shows, in order: the radio and a dark screen with Follow Screen on (stock's lamp),
 USB DAC mode (the host's rate), else the player's rate. A DSD stream counts as its rate divided by

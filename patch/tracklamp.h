@@ -42,7 +42,10 @@
 #define TL_LEVEL 17 /* a channel's brightest level (0x11, the level stock uses for its red) */
 #define TL_POLL_MS 250 /* the player is asked this far apart; the timer's pace while nothing moves */
 #define TL_IDLE_MS 1000 /* no active private lamp: wake promptly on playback or screen activity */
-#define TL_FAST_MS 50 /* the timer's pace while a theme or the pause fade moves */
+#define TL_FAST_MS 50 /* the timer's pace while a theme or the pause fade moves and the screen is dark ... */
+#define TL_LIT_MS 20 /* ... and while the screen is lit (50 frames a second) */
+#define TL_EYE 150 /* eye-shaped fades (tl_eye): percent of extra speed at the very bottom of a fade ... */
+#define TL_EYE_KNEE 50 /* ... easing back to none at this brightness, above which a theme is drawn as it was */
 #define TL_FADE_MS 500 /* a pause: down to a fifth in this time ... */
 #define TL_PAUSE_MS 2500 /* ... and the lamp is let go this long after the pause */
 #define TL_GONE 4 /* polls without a track before a playing lamp is let go (the gap between two tracks) */
