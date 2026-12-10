@@ -15,7 +15,7 @@ the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)),
 ## Page
 
 - **Drawer**: the page opens as a drawer under the status bar. `open_page` gives it `M1_PULL`
-  (`top_to_bottom`, 250 ms, `pow_out`; `m1_pull_in`) instead of the side slide. `vd_start` hides the
+  (`top_to_bottom`, 250 ms, `cubic_out`; `m1_pull_in`) instead of the side slide. `vd_start` hides the
   navbar (`navigationbar_view`, names kept, insensitive), moves `pod_listview` to y 0, cuts it at
   `VD_LIST_H` (440: the card and the five rows end at 430, so all of it shows) and paints the grabber
   (`drop_grabber`, 36 x 5, the pull-down's) centred in the strip under it, at y `VD_GRAB_Y`, in the

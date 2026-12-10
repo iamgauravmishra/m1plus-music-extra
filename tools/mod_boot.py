@@ -18,7 +18,7 @@
            If default.ttf is no longer stock but every curly quote is mapped and narrower than half an
            em (the font-inter step, tools/mod_font.py, ran first), the remap is skipped.
   anim     the settings pages (ui/systemset/*.bin windows) open sliding in from the right and slide
-           back out on Back: open_anim_hint / close_anim_hint = slide_left(duration=250,easing=pow_out),
+           back out on Back: open_anim_hint / close_anim_hint = slide_left(duration=250,easing=cubic_out),
            the animator and easing the stock lock screen already uses (screensaver_page close_anim_hint).
            System Update (fwupdate_page) and online update (fwdownload_page) stay stock: they are the
            way back from a bad build.
@@ -42,7 +42,7 @@ INIT_SRC = os.path.join(ROOT, 'assets', 'S11logo_display_shell')
 FONT = 'rootfs/release/assets/default/raw/fonts/default.ttf'
 FONT_SHA = '9a16af0aead992a2ad64f86d0de8d38bea60d6f605d42ffd0501684666161872'
 QUOTES = {0x2018: 0x27, 0x2019: 0x27, 0x201c: 0x22, 0x201d: 0x22}   # as q2-pod tools/build.py
-ANIM = 'slide_left(duration=250,easing=pow_out)'                     # the slide of the settings windows and our pages (patch/offsets.inc M1_SLIDE; stock screensaver_page's close hint was cubic_out 200)
+ANIM = 'slide_left(duration=250,easing=cubic_out)'                     # the slide of the settings windows and our pages (patch/offsets.inc M1_SLIDE; the curve of stock screensaver_page's 200 ms close hint)
 ANIM_DIRS = ('rootfs/release/assets/default/raw/ui/systemset',)
 ANIM_SKIP = ('fwupdate_page.bin', 'fwdownload_page.bin')
 

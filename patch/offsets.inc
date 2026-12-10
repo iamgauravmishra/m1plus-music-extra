@@ -137,13 +137,13 @@
 #define IPCF_TURN 20 /* 75 degrees: the iPod's side covers turn further than the page's */
 #define IPCF_CAP_Y 192
 #define IPCF_CAP_H 22
-#define IPCF_FRAME_MS 33
+#define IPCF_FRAME_MS 16 /* 60 frames a second while something moves (the slides, Cover Flow, the title bar drop); the animations are timed by the clock, not by ticks */
 #define IPCF_STALL_MS 66 /* a longer gap between Cover Flow's animation ticks is a stall, not taken out of the animation */
 #define IPCF_TAU_MS 85 /* critically damped spring time constant: smooth, slightly slower iPod spring */
 #define IPCF_DONE 512 /* 1/128 album */
 #define IPCF_VSTOP 16384 /* ~0.24 albums/s: spring settles when both gap and speed are near zero */
 #define IPCF_NEAR 8 /* far jump clamp: smooth glide across 8 albums before skipping ahead */
-#define IPCF_VMAX 805306 /* 12 albums/s (~0.40 covers per 33 ms frame) */
+#define IPCF_VMAX 805306 /* 12 albums/s (~0.19 covers per 16 ms frame) */
 #define IPCF_RUSH_TAU_MS 45 /* the finger left the wheel: the spring's time constant until the slide rests */
 #define IPCF_RUSH_VMAX 2415919 /* and its speed cap, 36 albums/s */
 #define IPCF_MAX_TIER 3 /* Cover Flow wheel acceleration cap: tiers 1, 2, 3, 5 albums/step */
@@ -390,11 +390,11 @@
 /* The window manager's running animator (window_manager_default_t: the animator create 0x69569c tests it at 0x695720, lw v0, 0x98(s0), and stores the new one at 0x6957ec; 0x6957fc / 0x69580c set
  * animating and ignore_user_input with it): 0 while no window slides. M1_SLIDE: the slide the settings windows use (tools/mod_boot.py ANIM). */
 #define WM_ANIMATOR 0x98
-#define M1_SLIDE "slide_left(duration=250,easing=pow_out)"
+#define M1_SLIDE "slide_left(duration=250,easing=cubic_out)"
 /* M1_DROP: the close of a page that sits over the player (Now Playing, the VU, Tape, Vinyl and Signal Path pages): a close plays the open backwards, so the page drops down out of view. */
-#define M1_DROP "bottom_to_top(duration=250,easing=pow_out)"
-#define M1_FADE_WIN "fade(duration=250,easing=pow_out)" /* the Pod: fades in and out (m1_fade_in / m1_back_fade) */
-#define M1_PULL "top_to_bottom(duration=250,easing=pow_out)" /* the Volume drawer: drops from the top, goes back up (m1_pull_in / m1_close_up) */
+#define M1_DROP "bottom_to_top(duration=250,easing=cubic_out)"
+#define M1_FADE_WIN "fade(duration=250,easing=cubic_out)" /* the Pod: fades in and out (m1_fade_in / m1_back_fade) */
+#define M1_PULL "top_to_bottom(duration=250,easing=cubic_out)" /* the Volume drawer: drops from the top, goes back up (m1_pull_in / m1_close_up) */
 /* A timer's context (timer_info_t; timer_info_create 0x71aec4: on_timer at 0x20, ctx at 0x24, the duration at 0x40): for widget_add_timer, the widget. The cards' fade in
  * (patch/common.c m1_card_in): M1_FADE_STEPS ticks of M1_FADE_MS, the opacity from M1_FADE_FROM up to 255. */
 #define TIMER_CTX 0x24
@@ -1535,7 +1535,8 @@
 #define IP_PANE_SHARP_MS 4000     /* the playing album's full-resolution file is trusted this long after a track change even when demo was not seen making it (a stale file of the last track is never shown) */
 #define IP_PC_PANE_MS 250         /* the main menu's Podcasts picture replaces the covers only once a wheel step has rested on that row this long (a fast turn past it shows no flash) */
 #define IP_PC_FADE_MS 250         /* ... then it cross-fades in over the covers in this time (smoothstep), and out the same way off the row */
-#define IP_FADE_TICK_MS 50        /* the timer's interval during a cross-fade (each frame is one pass over the 160 x 240 pane with two interpolations and a mix) */
+#define IP_FADE_TICK_MS 16        /* the timer's interval during a cross-fade, 60 frames a second (each frame is one pass over the 160 x 240 pane with two interpolations and a mix) */
+#define IP_FADE_STEP_MS 50        /* the Podcasts picture's fade moves at most this far in one tick (the first tick after the 500 ms rest), so a late tick still keeps its time */
 #define IP_PAN_MS 40              /* ... and while the cover pans: a steady 25 frames a second, each a sub-pixel step (IP_DRIFT_MS stays the pace of the other fast jobs) */
 #define IP_DRIFT_MAX_MS 250       /* a step is capped at this, so a stalled loop never jumps */
 #define IP_DRIFT_LOOK 12          /* while the pan ticks, the clock / battery / track look runs every this many ticks (about half a second) */

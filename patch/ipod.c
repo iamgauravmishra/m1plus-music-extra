@@ -1368,7 +1368,7 @@ static int ip_pc_step(void) {
     if (ip.pc_wait && (!ip_pc_row() || now - ip.pc_wait >= IP_PC_PANE_MS)) ip.pc_wait = 0;
     if (!ip_pc_fading()) return 0;
     want = ip_pc_due() ? IP_PC_FADE_MS : 0;
-    if (step > IP_FADE_TICK_MS) step = IP_FADE_TICK_MS; /* (the first step after a long interval) */
+    if (step > IP_FADE_STEP_MS) step = IP_FADE_STEP_MS; /* (the first step after a long interval) */
     if (ip.pane.mix_bad || !ip.pane.have[ip.pane.cur] || !m1_is_top(ip.win)) step = IP_PC_FADE_MS;
     ip.pc_fade =
         want ? (ip.pc_fade + step < want ? ip.pc_fade + step : want) : (ip.pc_fade > step ? ip.pc_fade - step : 0);

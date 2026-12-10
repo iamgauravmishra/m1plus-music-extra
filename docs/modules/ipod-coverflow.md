@@ -12,7 +12,7 @@ tuned against a photo of an iPod classic's Cover Flow.
 
 It shares the depth renderer, the cache files and keys, the decode (`cc_decode`), the wheel, the
 albums query, the tracks level and the play path with the rest of the Pod and the full-screen page;
-its own parts are `ipod_cf.c`, the shelf struct's `tail` and `bg` fields, `K_CF` and the 33 ms pace
+its own parts are `ipod_cf.c`, the shelf struct's `tail` and `bg` fields, `K_CF` and the 16 ms pace
 in `ip_want_ms`.
 
 ## The screen
@@ -103,7 +103,7 @@ Entering pushes `K_CF` over the main menu or the Music menu. Its list is the sto
 
 `pos` and `target` (16.16 albums) are the slide's position and goal; `vel` is its speed. The slide
 is a critically damped spring (time constant `IPCF_TAU_MS` 85 ms), stepped per ms on each tick and
-held to `IPCF_VMAX` (12 albums a second, about 0.4 covers per 33 ms frame). Steps move the spring's
+held to `IPCF_VMAX` (12 albums a second, about 0.2 covers per 16 ms frame). Steps move the spring's
 target without an abrupt initial kick, so a single step eases smoothly in and out like a spring and
 a steady turn glides smoothly past the covers. The shelf **folds** continuously with the speed
 (`cfg_t` `fold`): the speed smoothed over `IPCF_SPD_MS` (130 ms) maps from open at `IPCF_FOLD_V0`
@@ -120,8 +120,8 @@ album) and `IPCF_VSTOP`. A gap over `IPCF_NEAR` (8) albums is closed at once by 
 keeping the fraction and the speed.
 
 The page keeps **one timer** whose interval is chosen in one place (`ip_want_ms`) and changed in
-place with `timer_modify`: 500 ms normally, `IP_DRIFT_MS` while the main menu's cover pans, and 33 ms
-(`IPCF_FRAME_MS`) while Cover Flow is in front and busy (sliding, folding, flipping or decoding).
+place with `timer_modify`: 500 ms normally, `IP_DRIFT_MS` while the main menu's cover pans, and 16 ms
+(`IPCF_FRAME_MS`, 60 frames a second) while Cover Flow is in front and busy (sliding, folding, flipping or decoding).
 The timer is never removed or added while the page lives.
 
 **Decoding** is one cover per tick on the UI thread (paused while flipped): nearest the centre

@@ -163,7 +163,7 @@ def cover_flow_tests(expect):
 
 def slide_tests(expect):
     """The page slides (patch/common.c m1_slide_in / m1_back, docs/modules/boot.md "M1+ page slides"): the hint is set just in time, on our windows only, and never while a window slides."""
-    slide = 'slide_left(duration=250,easing=pow_out)'
+    slide = 'slide_left(duration=250,easing=cubic_out)'
     m = Machine()
     for f in ('m1_back', 'm1_slide_in'): m.handlers.pop(PSYMS[f])   # the real ones (the harness makes them plain for the other tests)
     m.u.mem_write(m.wm + O['WM_ANIMATOR'], bytes(4))
@@ -188,7 +188,7 @@ def slide_tests(expect):
     expect(m.props.get((other, 'open_anim_hint')) == slide and (stock, 'open_anim_hint') not in m.props and (other, 'close_anim_hint') not in m.props,
            'an opened page of ours slides in; a stock window, a failed open (NULL) and the close hint are left alone')
     # the drop (M1_DROP): a page over the player closes downwards, by navigator_back or by window_close, under the same rules
-    drop = 'bottom_to_top(duration=250,easing=pow_out)'
+    drop = 'bottom_to_top(duration=250,easing=cubic_out)'
     for f in ('m1_back_down', 'm1_close_down', 'm1_drop_hint'): m.handlers.pop(PSYMS[f])
     vu = win('m1plus_vu'); m.top_main, m.calls = vu, []; m.call(PSYMS['m1_back_down'], count=200000)
     expect(m.props.get((vu, 'close_anim_hint')) == drop and m.names()[-1] == 'navigator_back', 'the VU page\'s close: the drop is set on it, then navigator_back')

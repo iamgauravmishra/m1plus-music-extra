@@ -1,6 +1,6 @@
 """The iPod page's Cover Flow screen (patch/ipod_cf.c, the K_CF level of patch/ipod.c, docs/modules/ipod-coverflow.md): entering it from the iPod main menu (its frame and
 textures, the albums query, nothing of the old Cover Flow page), what paints (the iPod title bar, white, the shared depth renderer's frame, the album and artist under the centre cover, seven
-covers), the wheel (one album a step, the tiers on a long list, the hard stop at the ends), the slide's animation on the page's ONE timer (set to 33 ms in place while it slides
+covers), the wheel (one album a step, the tiers on a long list, the hard stop at the ends), the slide's animation on the page's ONE timer (set to IPCF_FRAME_MS in place while it slides
 and decodes, back to 500 ms), the centre button (the album's tracks, a track plays), MENU on every level, the skip keys, and the failure paths. Paint never queries."""
 import os, re
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
@@ -8,6 +8,7 @@ from harness import *   # noqa: F401,F403  (test/patch.py initialises the harnes
 ip = sibling('ipod')
 CX, CY, STEP_DEG, BARH = ip.CX, ip.CY, ip.STEP_DEG, ip.BARH
 FH, ART, TICK, FAST = O['IPCF_FRAME_H'], O['ART_SIZE'], O['IP_TICK_MS'], O['IPCF_FRAME_MS']
+STEP = 33   # tick(): the tests' timer callbacks are this far apart on the clock (the animations are timed by the clock, so any pace works)
 RET_REPEAT = O['RET_REPEAT']
 MID = O['IPCF_TOP'] + O['IPCF_ART'] // 2   # the frame row through the middle of the centre cover
 MODS = lambda calls: [c[2] for c in calls if c[0] == 'timer_modify']   # the page timer's intervals set in place (patch/ipod.c ip_retime)
@@ -85,10 +86,10 @@ def flip_state(m):
 
 
 def tick(m, n=1):
-    """n timer callbacks, 33 ms apart on the clock; the calls of all of them, and the last return value."""
+    """n timer callbacks, STEP ms apart on the clock; the calls of all of them, and the last return value."""
     calls, ret = [], None
     for _ in range(n):
-        m.clock += 33
+        m.clock += STEP
         ret = m.call(PSYMS['ip_tick'], a0=0, count=60000000)
         calls += m.calls
     m.calls = calls
@@ -142,7 +143,7 @@ def enter_tests(ctx):
            f'the playing album is in the centre on entry ({state(p)}, {captions(p)})')
     p.turn(0, STEP_DEG + 3); settle(p)
     expect(sel_of(p) == 6, f'and a step goes on to the next album ({sel_of(p)})')
-    expect(MODS(c)[-1:] == [FAST] and not SWAPS(c), f'the page\'s one timer goes to 33 ms in place (timer_modify; not replaced, not added to) ({MODS(c)})')
+    expect(MODS(c)[-1:] == [FAST] and not SWAPS(c), f'the page\'s one timer goes to the frame pace in place (timer_modify; not replaced, not added to) ({MODS(c)})')
     texts, fills, blits, names = paint(m)
     expect(fills[0][1:] == (0, 0, 320, 240) and fills[0][0] == 0xffffffff, 'the screen is white first')
     expect(len(blits) == 1 and blits[0][1] == (0, 0, 320, FH) and blits[0][2] == (0, O['IPCF_FRAME_Y'], 320, FH) and O['IPCF_FRAME_Y'] == BARH, f'one picture: the frame, 320 x {FH}, right under the title bar ({blits})')
@@ -263,7 +264,7 @@ def anim_tests(ctx):
     m.calls = []
     m.turn(0, STEP_DEG + 3)
     calls = list(m.calls)
-    expect(MODS(calls)[-1:] == [FAST] and set(MODS(calls)) <= {FAST, O['IP_DRIFT_MS']} and not SWAPS(calls), f'a step sets the page\'s one timer from 500 to 33 ms in place (a touch on the MENU sector first watches for its long press at 100 ms) ({MODS(calls)})')
+    expect(MODS(calls)[-1:] == [FAST] and set(MODS(calls)) <= {FAST, O['IP_DRIFT_MS']} and not SWAPS(calls), f'a step sets the page\'s one timer from 500 ms to the frame pace in place (a touch on the MENU sector first watches for its long press at 100 ms) ({MODS(calls)})')
     pos0, target = state(m)
     expect(target == 1 << 16 and pos0 == 0, 'the slide is at album 0 and goes to album 1')
     # the slide: monotone, smooth spring (eases in and out), lands exactly, ends with the swap back
@@ -336,7 +337,7 @@ def track_tests(ctx):
     m.calls = []
     m.tap(CX, CY)
     expect(('loadAlbumdetailList', O['CLASS_ALBUMS'], 'Album 2') in m.calls, 'the centre button: the album\'s tracks, queried as the Albums level does')
-    expect(flip_state(m) == (0, 256) and MODS(m.calls)[-1:] == [FAST] and not SWAPS(m.calls), f'the centre button starts the 3D flip in place on the 33 ms timer ({flip_state(m)}, {MODS(m.calls)})')
+    expect(flip_state(m) == (0, 256) and MODS(m.calls)[-1:] == [FAST] and not SWAPS(m.calls), f'the centre button starts the 3D flip in place on the frame-pace timer ({flip_state(m)}, {MODS(m.calls)})')
     _, _, blits0, _ = paint(m)
     expect([b[2] for b in blits0] == [(0, O['IPCF_FRAME_Y'], 320, FH)] and abs(px(m, 160, MID)[0] * colour(2)[1] - px(m, 160, MID)[1] * colour(2)[0]) < 2000,
            f'before the first tick the flip frame at 0 is the shelf\'s cover, no blank frame ({blits0})')
@@ -379,7 +380,7 @@ def track_tests(ctx):
     top = lambda c: min(y for x, y in hdr if x == c)
     expect(top(hi) < top(lo) and (lo + hi) // 2 < 140, f'the card turns away right edge near, towards the turn-in column ({lo}..{hi}, tops {top(lo)} {top(hi)})')
     expect('Cover Flow' in [t for t, _ in texts] and flip_state(m) == (0, 0), 'the card gives way to its cover, which goes to Now Playing under Cover Flow\'s title')
-    tick(m, (O['IPCF_GO_MS'] + O['IPCF_GO_HOLD_MS']) // FAST + 4)
+    tick(m, (O['IPCF_GO_MS'] + O['IPCF_GO_HOLD_MS']) // STEP + 4)
     expect('Now Playing' in [t for t, _ in paint(m)[0]], 'and the iPod shows Now Playing')
     # MENU: Now Playing -> the cover comes back to Cover Flow on the same album (not the card)
     x, y = m.polar(0, 85); m.calls = []; m.tap(x, y)
@@ -452,10 +453,10 @@ def track_tests(ctx):
     texts, _, blits, _ = paint(m)
     expect([b[2] for b in blits] == [FRAME] and 'Album 1 0' not in [t for t, _ in texts],
            f'no level slide: the cover goes to Now Playing\'s place in the Cover Flow frame, on the page timer ({[b[2] for b in blits]}, {texts})')
-    tick(m, O['IPCF_GO_MS'] // FAST + 2)
+    tick(m, O['IPCF_GO_MS'] // STEP + 2)
     texts, _, blits, _ = paint(m)
     expect([b[2] for b in blits] == [FRAME] and 'Cover Flow' in [t for t, _ in texts], 'arrived, the cover stays there alone a moment')
-    tick(m, O['IPCF_GO_HOLD_MS'] // FAST + 2)
+    tick(m, O['IPCF_GO_HOLD_MS'] // STEP + 2)
     texts, _, blits, _ = paint(m)
     expect(FRAME not in [b[2] for b in blits] and 'Now Playing' in [t for t, _ in texts], 'once there, Now Playing itself')
     m.calls = []
@@ -478,11 +479,11 @@ def track_tests(ctx):
     p = machine(); enter(p); p.turn(0, STEP_DEG + 3); settle(p)
     x, y = p.polar(180, 85); p.tap(x, y)
     p.clock += O['IPCF_GO_MS'] + O['IPCF_GO_HOLD_MS']
-    tick(p, O['IPCF_GO_MS'] // FAST // 2)
+    tick(p, O['IPCF_GO_MS'] // STEP // 2)
     texts, _, blits, _ = paint(p)
     expect(FRAME in [b[2] for b in blits] and 'Now Playing' not in [t for t, _ in texts],
            f'a stall before the first tick: the cover still goes, frame by frame ({texts})')
-    tick(p, (O['IPCF_GO_MS'] + O['IPCF_GO_HOLD_MS']) // FAST + 4)
+    tick(p, (O['IPCF_GO_MS'] + O['IPCF_GO_HOLD_MS']) // STEP + 4)
     expect('Now Playing' in [t for t, _ in paint(p)[0]], 'and arrives at Now Playing after the whole go')
     # back on the covers with the album playing: the play key pauses there; paused, it plays on and the cover goes again
     m.status = 2; m.play([m.record(album='Album 1', artist='Artist 1', path='Album 1-0.flac', title='Album 1 0')], 0)
@@ -494,7 +495,7 @@ def track_tests(ctx):
     m.tap(x, y)
     expect(m.cmds == [('playpause',)] and m.status == 2 and 'start_player' not in m.names() and 'Cover Flow' in [t for t, _ in paint(m)[0]],
            f'paused on its album: it plays on (no new start) and the cover goes to Now Playing ({m.cmds})')
-    tick(m, (O['IPCF_GO_MS'] + O['IPCF_GO_HOLD_MS']) // FAST + 4)
+    tick(m, (O['IPCF_GO_MS'] + O['IPCF_GO_HOLD_MS']) // STEP + 4)
     expect('Now Playing' in [t for t, _ in paint(m)[0]], 'then Now Playing itself')
     x, y = m.polar(0, 85); m.tap(x, y); settle(m)
     m.status = 3; m.turn(0, STEP_DEG + 3); settle(m); m.calls = []; m.cmds = []
@@ -507,7 +508,7 @@ def track_tests(ctx):
     x, y = m.polar(0, 85); m.tap(x, y); calls = list(m.calls)
     tick(m, 20); calls += m.calls   # the split closes, then the main menu's title bar drops in
     mods = MODS(calls)
-    expect(mods and mods[-1] in (TICK, O['IP_DRIFT_MS'], O['IP_PAN_MS']) and not SWAPS(calls), f'MENU while it slides: once the menu is back the one timer leaves 33 ms in place, for the main menu\'s pace ({mods})')
+    expect(mods and mods[-1] in (TICK, O['IP_DRIFT_MS'], O['IP_PAN_MS']) and not SWAPS(calls), f'MENU while it slides: once the menu is back the one timer leaves the frame pace in place, for the main menu\'s pace ({mods})')
     # an album with no cached cover shows the placeholder, the rest still work
     m = machine(4, art=False); enter(m)
     for _ in range(10): tick(m)
@@ -556,7 +557,7 @@ def i18n_tests(ctx):
     top, art, refl, cap, caph = O['IPCF_TOP'], O['IPCF_ART'], O['IPCF_REFLECT'], O['IPCF_CAP_Y'], O['IPCF_CAP_H']
     expect(top + art + refl <= O['IPCF_FRAME_H'] and O['IPCF_FRAME_Y'] + O['IPCF_FRAME_H'] <= O['IP_SCREEN_H'] and top + art <= cap - O['IPCF_FRAME_Y'] and cap + 2 * caph <= O['IP_SCREEN_H'],
            'the covers and their reflection end inside the frame, the frame inside the screen, the covers above the captions (drawn over the reflection, as on the iPod), the two caption lines inside the 240 px screen')
-    expect(O['IPCF_FRAME_MS'] < O['IP_TICK_MS'] and O['IPCF_NEAR'] <= 12, 'the slide runs at 33 ms against the 500 ms rest; a far jump stays bounded')
+    expect(O['IPCF_FRAME_MS'] < O['IP_TICK_MS'] and O['IPCF_NEAR'] <= 12, 'the slide runs at the frame pace against the 500 ms rest; a far jump stays bounded')
 
 
 def order_tests(ctx):
@@ -608,7 +609,7 @@ def missing_tests(ctx):
         m.mode = 2; m.calls = []; m.cmds = []; m.played = None
         return m
     def key(m):
-        m.tap(*m.polar(180, 85)); m.seen = list(m.calls); tick(m, O['IPCF_GO_MS'] // FAST + O['IPCF_GO_HOLD_MS'] // FAST + 8); m.seen += m.calls
+        m.tap(*m.polar(180, 85)); m.seen = list(m.calls); tick(m, O['IPCF_GO_MS'] // STEP + O['IPCF_GO_HOLD_MS'] // STEP + 8); m.seen += m.calls
     toasts = lambda m: [c[1] for c in m.seen if c[0] == 'toast']
     m = keyed(); key(m)
     expect(m.played is not None and m.played[1] == 1 and m.mode == 2 and not toasts(m) and 'Now Playing' in [t for t, _ in paint(m)[0]],

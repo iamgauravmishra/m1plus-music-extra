@@ -177,7 +177,7 @@ bitmap made at open. All pane work is on the page's one timer; paint only copies
   by the shared builder's worker, never onto the card. Otherwise the 168 px cache file is used (see
   [covercache](covercache.md)).
 - Slots: two 264 x 264 bitmaps and one pane-sized mix bitmap (about 710 KB), freed at destroy.
-- **Timer:** 40 ms while a split page is in front with a cover, 50 ms during a fade, 500 ms
+- **Timer:** 40 ms while a split page is in front with a cover, 16 ms during a fade (60 frames a second), 500 ms
   otherwise, 1 s while the screen is off (no pan, decode or repaint). A frame invalidates only the
   pane's rectangle.
 
@@ -307,7 +307,7 @@ allocation failure falls back to immediate navigation. Paint never allocates, de
 into pixels: fills and images as the canvas draws them, text from the style's font with each glyph's
 alpha blended as `canvas_draw_text_in_rect` places it (left, vertically middle). Cover Flow's card face
 uses it.
-The page timer runs at 33 ms during a slide; cover work pauses.
+The page timer runs at 16 ms (60 frames a second) during a slide; cover work pauses.
 
 ## Entry, exit and timer
 

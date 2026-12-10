@@ -66,7 +66,7 @@ keeps them curly.
 ## Slides
 
 Every settings window in `ui/systemset/` gets `open_anim_hint` and `close_anim_hint` =
-`slide_left(duration=250,easing=pow_out)` (a strong ease out; the stock lock screen's close hint is the 200 ms `cubic_out` one): a page
+`slide_left(duration=250,easing=cubic_out)` (an ease out, the curve of the stock lock screen's 200 ms close hint): a page
 slides in from the right and back out. `fwupdate_page` and `fwdownload_page` stay stock, the way
 back to a known build. There is no switch; a stuck page needs a code change in
 `mod_boot.apply_anim`.

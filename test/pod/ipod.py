@@ -1322,9 +1322,9 @@ def pane_tests(ctx):
     FAST, SLOW, ART, R = O['IP_PAN_MS'], O['IP_TICK_MS'], O['IP_PANE_ART'], O['IP_PANE_R']
     X0 = (ART - PANE[2] - R) // 2
     PAN, HOLD, FADE, FT = O['IP_PANE_PAN_MS'], O['IP_PANE_HOLD_MS'], O['IP_PANE_FADE_MS'], O['IP_FADE_TICK_MS']
-    expect(ART == -(-PANE[3] * 110 // 100) and R == ART - PANE[3] and FAST == 40 and (PAN, HOLD, FADE, FT, O['IP_DRIFT_MAX_MS']) == (7500, 6000, 1500, 50, 250)
+    expect(ART == -(-PANE[3] * 110 // 100) and R == ART - PANE[3] and FAST == 40 and (PAN, HOLD, FADE, FT, O['IP_DRIFT_MAX_MS']) == (7500, 6000, 1500, 16, 250)
            and PANE[0] == O['IP_SPLIT_X'] and PANE[0] + PANE[2] == 320,
-           'the reference\'s artwork pane: a cover pans for 7.5 s, the next fades in every 6 s over 1.5 s; 40 ms frames while it pans (50 ms in a fade), a step at most 250 ms')
+           'the reference\'s artwork pane: a cover pans for 7.5 s, the next fades in every 6 s over 1.5 s; 40 ms frames while it pans (16 ms in a fade), a step at most 250 ms')
     def lerp8(u, v, f):
         lane = lambda mask: (((u & mask) * (256 - f) + (v & mask) * f) >> 8) & mask
         return lane(0xff00ff) | lane(0xff00)

@@ -253,10 +253,10 @@ def pointer(m, kind, x, y):
 def drawer_tests(ctx):
     """The page as a drawer: it drops from the top, has no navbar, shows the grabber, and goes back up on a swipe up or a tap below the panel."""
     expect = ctx.expect
-    pull = 'top_to_bottom(duration=250,easing=pow_out)'
+    pull = 'top_to_bottom(duration=250,easing=cubic_out)'
     DOWN, MOVE, UP = O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE']
     m = page()
-    expect(m.props.get((m.win, 'open_anim_hint')) != 'slide_left(duration=250,easing=pow_out)', 'the drawer does not slide in from the right')
+    expect(m.props.get((m.win, 'open_anim_hint')) != 'slide_left(duration=250,easing=cubic_out)', 'the drawer does not slide in from the right')
     nav, lst = m.widgets['navigationbar_view'], m.widgets['pod_listview']
     expect(('widget_set_visible', nav, 0) in [c[:3] for c in m.seen('widget_set_visible')] and ('widget_set_sensitive', nav, 0) in [c[:3] for c in m.seen('widget_set_sensitive')], 'the navbar (Back, title) is hidden and insensitive')
     expect(any(c[1] == lst and c[3] == 0 for c in m.seen('widget_move')), 'the list moves up to the window\'s top')
