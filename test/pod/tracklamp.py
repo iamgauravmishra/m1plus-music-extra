@@ -626,4 +626,48 @@ def setting_tests(ctx):
     expect(display is not None, 'Display\'s own tests cover Off, Green and Blue')
 
 
-SECTIONS = [hook_tests, colour_tests, theme_tests, pause_tests, setting_tests]
+def vu_share_tests(ctx):
+    """VU Light shares the lamp with the rest of LED Light: Follow Screen darkens it with the screen, the kill switch gives the lamp back to stock,
+    the Lighting Reminders blink over it, and its dark pace is fast for a flashing style or a blink (tl_vu_fast, also Signal Path's)."""
+    expect = ctx.expect
+
+    def level(m, v):
+        bits = struct.unpack('<Q', struct.pack('<d', v))[0]
+        m.u.reg_write(UC_MIPS_REG_F12, bits); m.u.reg_write(UC_MIPS_REG_F14, bits)
+        m.call(PSYMS['tl_vu_levels'], count=400000)
+
+    def vu(follow=0, options=b'111\n'):
+        m = machine(); m.fs[DEFS['TL_OPTIONS']] = options; m.u.mem_write(FOLLOW, bytes([follow]))
+        m.call(PSYMS['tl_vu_begin'], count=400000); m.clock += 50; level(m, 0.9)
+        return m
+
+    m = vu(follow=1); lit = lamp(m)
+    expect(lit != (0, 0, 0) and m.call(PSYMS['tl_vu_dark'], count=400000) == 0, f'Follow Screen on: VU Light draws while lit and holds nothing in the dark ({lit})')
+    m.u.mem_write(LIT, b'\0'); m.clock += 50; level(m, 0.9)
+    expect(lamp(m) == (0, 0, 0), f'the screen goes dark: the lamp goes dark with it, as for every other LED choice ({lamp(m)})')
+    m.u.mem_write(LIT, b'\1'); m.clock += 50; level(m, 0.9)
+    expect(lamp(m) == lit, 'lit again: the style draws at once')
+    m = vu(follow=1); m.u.mem_write(LIT, b'\0'); m.call(PSYMS['tl_play_status'], count=400000)
+    expect(lamp(m) == (0, 0, 0), 'no level arrives in the dark (the page stopped its tick): the hook darkens the lamp')
+    m = vu(follow=1); m.setword(EXT, 1); m.setword(PMU, 1); m.u.mem_write(LIT, b'\0'); m.clock += 50; level(m, 0.9)
+    expect(lamp(m) == (LEVEL, 0, 0), 'dark while charging: stock\'s charging red')
+    expect(vu(follow=0).call(PSYMS['tl_vu_dark'], count=400000) == 1, 'Follow Screen off: VU Light keeps the lamp in the dark (tl_vu_dark)')
+
+    m = machine(); m.fs[KILL] = b''; m.call(PSYMS['tl_vu_begin'], count=400000); m.calls = []; level(m, 0.9)
+    expect(not any(c[0] == 'write' and c[1] == LAMP for c in m.calls), 'the kill switch: VU Light does not start, the lamp stays stock\'s')
+    m = vu(); m.fs[KILL] = b''; m.clock += POLL; level(m, 0.9); m.calls = []; m.clock += 50; level(m, 0.2)
+    expect(not any(c[0] == 'write' and c[1] == LAMP for c in m.calls), 'the kill switch made while it runs: VU Light gives the lamp back within a poll')
+
+    m = vu(); m.setword(pod.DATA['G_VOLUME'][0], 70); m.clock += POLL; level(m, 0.9)
+    m.setword(pod.DATA['G_VOLUME'][0], 80); m.clock += POLL; level(m, 0.9)
+    expect(lamp(m) == (LEVEL, LEVEL, 0) and m.call(PSYMS['tl_vu_fast'], count=400000) == DEFS['TL_VU_FAST_MS'],
+           f'the volume passes 75 on the VU page: the high-volume reminder blinks there, at the fast pace ({lamp(m)})')
+    m.clock += 1000; level(m, 0.9)
+    expect(lamp(m) == lit, 'after the blink the style draws again')
+
+    for style, fast in ((0, 0), (3, DEFS['TL_VU_FAST_MS']), (DEFS['TL_VU_PEAK_LAMP'], DEFS['TL_VU_FAST_MS'])):
+        v = machine(); v.fs[DEFS['TL_VU_STYLE_FILE']] = f'{style}\n'.encode()
+        expect(v.call(PSYMS['tl_vu_fast'], count=400000) == fast, f'style {style}: dark pace {fast or "slow"} (the VU page and Signal Path both ask tl_vu_fast)')
+
+
+SECTIONS = [hook_tests, colour_tests, theme_tests, pause_tests, setting_tests, vu_share_tests]

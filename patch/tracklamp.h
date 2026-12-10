@@ -56,6 +56,7 @@
 #define VU_VIEW_CHOICES "0123456789:;<=>?" /* every value of it (four faces) */
 #define TL_VU_STYLES \
     20 /* by saved number (tools/pod_pages.py VU_LIGHT_STYLES); 5, 11 and 13 are retired and read as 6, 16 and 3 */
+#define TL_VU_FAST_MS 50u /* VU Light's dark tick for a style that flashes or a reminder's blink (tl_vu_fast) */
 #define TL_VU_PEAK_LAMP 19 /* Peak Lamp: the VU page's PEAK lamp (tl_vu_peak) */
 #define TL_VU_CHARGE_FALLBACK_MS 800 /* quiet VU time before stock-style charging red appears */
 
@@ -79,3 +80,5 @@ void tl_vu_hit(void); /* a beat in the stream: the hit-driven styles flash */
 void tl_vu_peak(
     int level); /* the PEAK lamp's brightness, 0 .. 255 (the brighter meter's), before tl_vu_levels: Peak Lamp shows it */
 void tl_vu_end(void);
+int tl_vu_dark(void); /* VU Light keeps the lamp with the screen dark (on, Follow Screen off) */
+unsigned tl_vu_fast(void); /* the dark pace a flashing style or a reminder needs, TL_VU_FAST_MS, else 0 */

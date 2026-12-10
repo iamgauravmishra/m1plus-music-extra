@@ -70,8 +70,11 @@ saved numbers stay. Styles use the louder channel's read-only, smoothed meter le
 instruments or prove clipping. Percussive, Peak Flash, Spotlight, Firefly and Heartbeat Accent flash on a
 beat found in the stream's own levels (**Beat** below, `tl_vu_hit`), not in the needle, whose 300 ms
 swing smooths a drum hit away. The previous lamp mode returns when the page closes. If VU Light is enabled when the
-screen is locked on this page, the lamp can continue responding without painting the screen: every
-`VU_LED_DARK_MS` (250 ms), or every 50 ms for the styles that flash and Peak Lamp (`vp_led_ms`). While
+screen is locked on this page and Follow Screen is off (`tl_vu_dark`), the lamp can continue responding without painting the screen: every
+`VU_LED_DARK_MS` (250 ms), or every 50 ms (`TL_VU_FAST_MS`, `tl_vu_fast`) for the styles that flash, Peak Lamp and a reminder's blink.
+**Sharing the lamp:** with Follow Screen on the lamp goes dark with the screen (stock's red while charging; the idle hook does it when no
+level arrives) and the style draws again on the first level after the wake. Every 250 ms VU Light looks at the kill switch (which ends it and
+gives the lamp back) and the Lighting Reminders, whose blinks show over the style; `tl_vu_begin` does not start with the kill switch present. While
 charging with no level, stock charging red returns after the quiet interval. DSD and unsupported
 formats have no level reading. The choice is saved in `led-vu-style`; invalid settings use Classic.
 

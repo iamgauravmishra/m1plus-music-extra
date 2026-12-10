@@ -39,6 +39,8 @@ static struct {
     unsigned vu_attack_at, vu_peak_at,
         vu_last; /* the last beat (tl_vu_hit) for the hit-driven styles; the last level's time */
     unsigned vu_motion, vu_motion_at, vu_hold, vu_hold_at, vu_slow;
+    int vu_yield; /* VU Light gave the lamp up while the screen is dark with Follow Screen on (tl_vu_yield) */
+    unsigned vu_poll_at; /* VU Light's last look at the kill switch and the reminders (TL_POLL_MS apart) */
 } tl __attribute__((section(".scratch")));
 
 /* A palette is ten colours (red, green, blue; the three add up to about 100), one per rate band. */
@@ -590,6 +592,24 @@ static void tl_poll(unsigned now) {
         tl_release();
 }
 
+/* A Lighting Reminder's blink while it lasts (the high volume's yellow, then the low battery's orange): 1 when it drew the lamp. Themes and VU Light
+ * both show it. */
+static int tl_alert_draw(unsigned now) {
+    if (tl.alert_at && now - tl.alert_at < 900u) {
+        tl_output(((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL, ((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL,
+                  0);
+        return 1;
+    }
+    tl.alert_at = 0;
+    if (tl.battery_at && now - tl.battery_at < 800u) {
+        unsigned level = ((now - tl.battery_at) / 200u) & 1u ? 0 : TL_LEVEL;
+        tl_output(level, level * 6u / TL_LEVEL, 0);
+        return 1;
+    }
+    tl.battery_at = 0;
+    return 0;
+}
+
 static void tl_draw(unsigned now) {
     unsigned colour, scale, paused;
     if ((tl.alert_at || tl.battery_at) && disp_follow() && !m1_screen_lit()) {
@@ -597,18 +617,7 @@ static void tl_draw(unsigned now) {
         tl_release();
         return;
     }
-    if (tl.alert_at && now - tl.alert_at < 900u) {
-        tl_output(((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL, ((now - tl.alert_at) / 150u) & 1u ? 0 : TL_LEVEL,
-                  0);
-        return;
-    }
-    tl.alert_at = 0;
-    if (tl.battery_at && now - tl.battery_at < 800u) {
-        unsigned level = ((now - tl.battery_at) / 200u) & 1u ? 0 : TL_LEVEL;
-        tl_output(level, level * 6u / TL_LEVEL, 0);
-        return;
-    }
-    tl.battery_at = 0;
+    if (tl_alert_draw(now)) return;
     if (tl.mode == TL_NONE) return;
     if (tl.mode == TL_PLAY) tl.elapsed += now - tl.last;
     colour = tl_frame(&scale);
@@ -664,9 +673,14 @@ static int tl_tick(const void *timer) {
 
 /* The hook (tools/pod.py FORMAT_LAMP_SITE): stock's mclGetPlayStatus in on_wm_idle_status, an idle handler the main loop runs on every pass.
  * Stock's answer is returned unchanged. */
+static void tl_vu_yield(void);
+
 int tl_play_status(void) {
     int status = mclGetPlayStatus(), cue;
-    if (tl.vu_active) return status; /* the VU page owns the lamp until it closes */
+    if (tl.vu_active) { /* the VU page owns the lamp until it closes; with Follow Screen on it is dark while the screen is */
+        if (!tl.vu_yield && disp_follow() && !m1_screen_lit()) tl_vu_yield();
+        return status;
+    }
     cue = (status == 2) | m1_screen_lit() << 1;
     if (tl.timer && tl.period == TL_IDLE_MS && (cue & ~tl.cue)) m1_timer_stop(&tl.timer);
     tl.cue = cue;
@@ -747,9 +761,31 @@ int tl_theme_set(int theme) {
 /* The VU Meter owns the lamp only while that page is visible. The meter already
  * receives a read-only PCM-level record from upstream's optional tap; these
  * routines merely map its peak numbers to the lamp and never see PCM samples. */
+/* VU Light keeps the lamp with the screen dark: on, and Follow Screen off (with Follow Screen on the lamp is dark with the screen, as for every
+ * other choice). The VU page and Signal Path keep their dark level tick only then. */
+int tl_vu_dark(void) { return tl_vu_enabled() && !disp_follow(); }
+
+/* The pace VU Light needs with the screen dark: TL_VU_FAST_MS for the styles that flash on a beat or a peak (a quarter second would miss them)
+ * and while a Lighting Reminder blinks, else 0 (the caller's slow pace). */
+unsigned tl_vu_fast(void) {
+    int s = tl_vu_style();
+    return s == 3 || s == 4 || s == 7 || s == 8 || s == 17 || s == TL_VU_PEAK_LAMP || tl.alert_at || tl.battery_at
+               ? TL_VU_FAST_MS
+               : 0;
+}
+
+/* Follow Screen with the screen dark: the lamp goes dark (stock's red while charging), once; the next level after the wake draws again. */
+static void tl_vu_yield(void) {
+    tl.vu_yield = 1;
+    tl.alert_at = tl.battery_at = 0;
+    tl_output(*(volatile int *)POWER_EXT == 1 && *(volatile int *)PMUCHARGE_STATUS != 2 ? TL_LEVEL : 0, 0, 0);
+}
+
 void tl_vu_begin(void) {
-    if (!tl_vu_enabled()) return;
+    if (!tl_vu_enabled() || access(KILL_SD, F_OK) == 0) return; /* (the kill switch: the lamp stays stock's) */
     tl.vu_active = 1;
+    tl.vu_yield = 0;
+    tl.vu_poll_at = (unsigned)time_now_ms();
     m1_timer_stop(&tl.timer);
     tl.vu_level = -1;
     tl.vu_attack_at = tl.vu_peak_at = 0;
@@ -779,13 +815,31 @@ void tl_vu_levels(double left, double right) {
     unsigned level, now;
     int style;
     if (!tl.vu_active) return;
+    now = (unsigned)time_now_ms();
+    if (now - tl.vu_poll_at >=
+        TL_POLL_MS) { /* as the themes' poll: the kill switch gives the lamp back, the reminders are watched */
+        tl.vu_poll_at = now;
+        if (access(KILL_SD, F_OK) == 0) {
+            tl_vu_end();
+            return;
+        }
+        tl_reminder_check(now);
+    }
+    if (disp_follow() && !m1_screen_lit()) {
+        if (!tl.vu_yield) tl_vu_yield();
+        return;
+    }
+    if (tl.vu_yield) tl.vu_yield = 0, tl.vu_level = -1, tl.vu_charge_fallback = -1; /* lit again: draw at once */
+    if (tl_alert_draw(now)) {
+        tl.vu_level = -1; /* (the style draws again after the blink) */
+        return;
+    }
     if (peak <= 0.0)
         level = 0;
     else {
         level = (unsigned)(peak * 16.0 + 0.5);
         if (level > 16) level = 16;
     }
-    now = (unsigned)time_now_ms();
     style = tl_vu_style();
     if (!level) {
         int charging;

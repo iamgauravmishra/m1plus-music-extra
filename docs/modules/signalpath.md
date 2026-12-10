@@ -56,7 +56,7 @@ jacks, with `peqout_current` telling Line Out apart; 1 Bluetooth; 2 USB).
   Playing is gone.
 - With LED VU on, the page borrows the VU lamp's level tap (`vu_lamp_open` / `vu_lamp_tick` /
   `vu_lamp_close`, [vu](vu.md)). When the screen goes dark with the page in front
-  (`signalpath_on_dark`, from `bp_light_off`), the lamp keeps running at `VU_LED_DARK_MS` with
-  nothing drawn; waking while covered, going to the background or closing releases it.
+  (`signalpath_on_dark`, from `bp_light_off`) and Follow Screen is off (`tl_vu_dark`), the lamp keeps running at the VU page's
+  dark pace (`tl_vu_fast`: 50 ms for a flashing style or a reminder, else `VU_LED_DARK_MS`) with nothing drawn; waking while covered, going to the background or closing releases it.
 - Taps: the top 52 px closes the page; a page the idle timer opened closes on any tap.
 - Nothing here writes a setting or touches the audio path.

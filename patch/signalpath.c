@@ -12,6 +12,7 @@
 #include "sbapi.h"
 #include "sbnet.h"
 #include "stereo.h"
+#include "tracklamp.h"
 #include "xfade.h"
 
 #define SP_STAGES 4 /* Source, Decode, Processing, Output */
@@ -256,7 +257,9 @@ static int sp_tick(const void *timer) {
         return RET_REPEAT;
     }
     if (sp.lamp) vu_lamp_tick();
-    want = m1_screen_lit() && !sp.dark_hold ? 50u : sp.lamp ? VU_LED_DARK_MS : 1000u;
+    want = m1_screen_lit() && !sp.dark_hold ? 50u
+           : sp.lamp                        ? (tl_vu_fast() ? tl_vu_fast() : VU_LED_DARK_MS)
+                                            : 1000u; /* (as the VU page's dark pace) */
     if (want != sp.period && timer_modify(sp.timer, want) == RET_OK) sp.period = want;
     if (want == 50u) {
         if (++sp.ticks >= 20) {
@@ -318,7 +321,7 @@ static int sp_background(void *ctx, void *e) {
 
 /* The screen goes dark while the page is in front: the lamp keeps following the music under the lock screen (nothing is drawn). */
 void signalpath_on_dark(void) {
-    if (sp.win && sp.foreground && sp.lamp) sp.dark_hold = 1;
+    if (sp.win && sp.foreground && sp.lamp && tl_vu_dark()) sp.dark_hold = 1;
 }
 
 /* It lights again: a page still covered lets the lamp go until it returns. */

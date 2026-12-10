@@ -40,7 +40,6 @@ enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_BODY, K_FACE, K_ROTATE, K_HOLD
 #define VP_DOUBLE_PX 72
 #define VP_TAP_PX 24
 #define VP_LAND_MS 50u /* up to 20 fps, with only changed regions recomposed */
-#define VP_LED_FAST_MS 50u /* the dark tick for a VU Light style that flashes (vp_led_ms) */
 #define VP_LAND_TOP_DX \
     160 /* landscape: the top keys lie this much further right (as far from the right edge as in portrait) */
 #define VP_LIFT_LO \
@@ -1114,14 +1113,14 @@ static void vp_update(int force) {
 /* ---------------------------------------------------------------------------
  * The timer, the window's events
  */
-/* The dark tick for the VU Light style: VP_LED_FAST_MS for the styles that flash on a beat or a peak (a quarter second would miss them), else VU_LED_DARK_MS. */
+/* The dark tick for VU Light: TL_VU_FAST_MS for a style that flashes on a beat or a peak or a reminder's blink (tl_vu_fast), else VU_LED_DARK_MS. */
 static unsigned vp_led_ms(void) {
-    int s = tl_vu_style();
-    return s == 3 || s == 4 || s == 7 || s == 8 || s == 17 || s == TL_VU_PEAK_LAMP ? VP_LED_FAST_MS : VU_LED_DARK_MS;
+    unsigned fast = tl_vu_fast();
+    return fast ? fast : VU_LED_DARK_MS;
 }
 
 static unsigned vp_want_ms(void) {
-    return !m1_screen_lit() ? (tl_vu_enabled() ? vp_led_ms() : VU_LED_DARK_MS)
+    return !m1_screen_lit() ? (tl_vu_dark() ? vp_led_ms() : VU_LED_DARK_MS)
            : vp_moving()    ? (vu.land ? VP_LAND_MS : VU_TICK_MS)
                             : VN_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/vinyl.md "Timer and idle power") */
@@ -1172,11 +1171,11 @@ static int vp_tick(const void *timer) {
         return RET_OK;
     }
     scrobble_note(cc_playing()); /* lit or dark (patch/scrobble.c) */
-    vp_watch(m1_screen_lit() || tl_vu_enabled());
+    vp_watch(m1_screen_lit() || tl_vu_dark());
     if (m1_screen_lit() && !vu.dark_hold) {
         vp_update(0);
         idle_keep_awake();
-    } else if (tl_vu_enabled())
+    } else if (tl_vu_dark())
         vp_led_dark_tick();
     vp_retime();
     return RET_REPEAT;
@@ -1186,10 +1185,10 @@ static int vp_first(const void *timer) {
     (void)timer;
     vu.timer = 0;
     if (!vu.win || (!vu.fg && !vu.dark_hold)) return RET_OK;
-    vp_watch(m1_screen_lit() || tl_vu_enabled());
+    vp_watch(m1_screen_lit() || tl_vu_dark());
     if (!m1_screen_lit() || vu.dark_hold) { /* no painting while the screen is dark */
-        if (tl_vu_enabled()) vp_led_dark_tick();
-        vu.timer = timer_add(vp_first, (void *)0, tl_vu_enabled() ? vp_led_ms() : POD_DARK_MS);
+        if (tl_vu_dark()) vp_led_dark_tick();
+        vu.timer = timer_add(vp_first, (void *)0, tl_vu_dark() ? vp_led_ms() : POD_DARK_MS);
         return RET_OK;
     }
     vp_update(1);
@@ -1234,14 +1233,15 @@ static int vp_on_foreground(void *ctx, void *e) {
     if (!vu.win || ctx != vu.win) return RET_OK;
     vu.fg = 1;
     tl_vu_begin();
-    vp_watch(m1_screen_lit() || tl_vu_enabled());
+    vp_watch(m1_screen_lit() || tl_vu_dark());
     if (!vu.timer) vu.timer = timer_add(vp_first, (void *)0, VN_FIRST_MS);
     return RET_OK;
 }
 
 void vupage_on_dark(void) {
     vu.tap_armed = vu.tap_second = 0;
-    if (vu.win && vu.fg && tl_vu_enabled()) vu.dark_hold = 1;
+    if (vu.win && vu.fg && tl_vu_dark())
+        vu.dark_hold = 1; /* (Follow Screen on: the lamp goes dark with the screen, nothing is held) */
 }
 
 void vupage_on_wake(void) {
@@ -1525,7 +1525,7 @@ int vupage_open(void) {
             widget_on(vu.view, EVT_POINTER_UP, vp_on_touch, (void *)0);
             widget_on(vu.view, EVT_POINTER_ABORT, vp_on_touch, (void *)0);
             widget_on(vu.view, EVT_AFTER_PAINT, vp_on_paint, (void *)0);
-            vp_watch(m1_screen_lit() || tl_vu_enabled());
+            vp_watch(m1_screen_lit() || tl_vu_dark());
             tl_vu_begin();
             vu.timer = timer_add(vp_first, (void *)0, VN_FIRST_MS);
             return 0;
