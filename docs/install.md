@@ -1,7 +1,7 @@
 # Install and update
 
 You need a Shanling M1 Plus, a working TF/microSD card and the `update.bin` from the latest
-[M1+ Music release](https://github.com/imfing/m1plus-music/releases/latest).
+[M1+ Music Navidrome release](https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest).
 
 Only kernel and rootfs are updated. The bootloader and recovery kernel stay unchanged. The M1 Plus
 recovery button combination is unknown, so try `m1plus-off` (below) first if something fails.

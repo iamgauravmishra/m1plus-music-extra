@@ -1,56 +1,180 @@
 <p align="center">
-  <img src="docs/m1plus-music.jpg" alt="M1+ Music on the Shanling M1 Plus, showing iPod mode, Now Playing and Vinyl Mode" width="100%">
+  <img src="docs/screenshots/home.jpg" alt="Your Months postcards and the Daily Mix page on the Shanling M1 Plus" width="100%">
 </p>
 
+<h1 align="center">M1+ Music Navidrome</h1>
+
 <p align="center">
-  M1+ Music with expanded lighting and Subsonic features for the <b>Shanling M1 Plus</b>.<br>
-  Built on official V2.3 firmware.
+  A refined edition of <a href="https://github.com/imfing/m1plus-music">M1+ Music</a> for the <b>Shanling M1 Plus</b>.<br>
+  Built on official V2.3 firmware, with bit-perfect audio left exactly as Shanling made it.
 </p>
 
 <p align="center">
   <b><a href="https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest">Download</a></b> ·
   <b><a href="#install-and-update">Install</a></b> ·
-  <b><a href="https://github.com/imfing/m1plus-music/releases/latest/download/M1Plus-Music-User-Guide.pdf">PDF guide</a></b> ·
-  <b><a href="#screenshots">Screenshots</a></b>
+  <b><a href="#whats-different-from-m1-music">What's different</a></b> ·
+  <b><a href="https://github.com/iamgauravmishra/m1plus-music-navidrome/releases/latest/download/M1Plus-Music-User-Guide.pdf">PDF guide</a></b>
 </p>
 
-## Features
+M1+ Music turns the M1 Plus into a modern player: Cover Flow, a Home screen, Navidrome streaming,
+podcasts, audiobooks, radio, an equalizer and much more. This edition keeps everything from
+M1+ Music **1.13.0**, its latest release, and adds more than 20 releases of its own: new Home
+sections, a Signal Path page, four VU Meter faces, a bigger equalizer, a much richer LED light,
+smoother motion everywhere, and a long list of fixes.
+
+## What's different from M1+ Music
+
+Compared with M1+ Music 1.13.0. Every item below is new or changed in this edition.
+
+| Area | Added in this edition |
+|---|---|
+| [Home](#home) | Your Months postcards, a Home cascade, a Daily Mix card that grows into its page |
+| [Sound and meters](#sound-and-meters) | Signal Path with a Bit-Perfect verdict, four VU Meter faces, peak hold, DR from tags |
+| [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, Add and Delete Band |
+| [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
+| [Motion and gestures](#motion-and-gestures) | Left-edge Back, a pull-down Volume drawer, softer slides, fades, 60 fps iPod motion |
+| [Playback and library](#playback-and-library) | Sleep Timer End of Track / Album, Pocket Favorite, Saved Views, waveform seek |
+| [Navidrome](#navidrome) | Smooth streams (background work pauses), lyrics saved with downloads, Now Playing on the server |
+| [Settings](#settings) | Settings Backup, grouped Settings, four more accent colours, a Classic boot logo |
+| [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
+
+The screenshots below are drawn from the firmware's own page layouts with sample albums.
+
+### Home
+
+![Your Months on its newest postcards and on the month a year ago, and the Daily Mix page](docs/screenshots/home.jpg)
+
+- **Your Months:** a new Home section under Daily Mix. It shows a stack of tilted postcards, one for
+  each of the last 12 months, each with the album you listened to longest that month. The month a
+  year ago is tagged "a year ago". Swipe through the months, and tap the middle postcard to play its album.
+- **Home cascade:** when Home opens, its rows and tiles rise into place one after another, and the
+  mini player fades in last. Taps work from the first frame.
+- **Daily Mix grows into its page:** tap the Made for You card and it grows into the Daily Mix
+  page. Back shrinks the page into the card again.
+- **Sections:** Daily Mix, Your Months, Recently Played and Listening Stats can each be turned off
+  or reordered in **Settings → Home Screen → Sections**.
+- The mini player sits at the same spot as the lock screen's.
+
+### Sound and meters
+
+![Signal Path showing Bit-Perfect, the Blue VU Meter and the Cream VU Meter](docs/screenshots/sound.jpg)
+
+![The Field Olive and Black Glass VU Meter faces, and the VU Light style list](docs/screenshots/vu-faces.jpg)
+
+- **Signal Path:** a page that follows the music from the file to the DAC (source, decode,
+  processing, output) and gives a verdict: **Bit-Perfect**, or what changes the sound (EQ,
+  Crossfeed, Bluetooth and so on). Open it from Now Playing → … → Display Mode, or use it as the
+  Idle Display.
+- **VU Meter:** four faces (Blue, Cream, Field Olive, Black Glass), a peak-hold pointer you can
+  drag, a landscape view, and needles that rest at the start of the scale. The page remembers its
+  look across restarts.
+- **DR:** VU Meter Mode shows each song's DR value from its tags, as foobar2000's DR Meter writes
+  them. Nothing is measured on the player.
+- **Bit-perfect by default:** the player, Bluetooth and ALSA binaries are only changed for the
+  opt-in features (EQ, Mono / Crossfeed, Crossfade, the read-only VU level tap). With those off,
+  playback is untouched.
+
+### Equalizer
+
+![The Equalizer picker, the 10-Band editor and All Presets](docs/screenshots/equalizer.jpg)
+
+- The **Equalizer** page lists the 10-Band EQ and your four most recent presets, one tap each.
+- **All Presets:** every preset on the card in one A–Z list, with search, an A–Z rail,
+  **Download from AutoEq** and **New Preset** (empty, or a copy of the 10-Band EQ).
+- **Preset pages:** Use This Preset, an editable Preamp, Add Band and Delete Band.
+- **10-Band EQ:** drags move a band from where it is; tap a band for − / + buttons, and the volume
+  keys move the picked band.
+- The **Volume** panel adds Gain and Channel Balance rows.
+
+### Lighting
+
+![LED Light modes including Follow Cover, the Dynamic themes and the accent colours](docs/screenshots/lighting.jpg)
+
+- **LED Light modes:** Off, Red, Green, Blue, **Follow Accent** (the lamp takes your accent colour,
+  tuned by eye), **Follow Cover** (the lamp glows the playing album's cover colour) and **Dynamic**.
+- **13 Dynamic themes:** sample-rate colours (Reference, Gentle Breathe, Heartbeat, Lighthouse) and
+  ambient themes such as Candle, Ocean Wave, Forest, Nebula, Focus, Ember Fade, Sawtooth, Glitch
+  and Pendulum. They move at 50 frames a second with eye-shaped fades.
+- **VU Light:** the lamp follows the music's level in 17 styles, from Classic Zones to Peak Lamp,
+  on the VU Meter and Signal Path pages, even with the screen locked.
+- **Volume Brightness** and optional **Lighting Reminders** (high volume, low battery).
+
+### Motion and gestures
+
+- **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
+  Back button.
+- **Volume drawer:** tap the status bar's volume for a Volume panel that drops from the top. Push it
+  up and it follows your finger, then closes; a press on it never goes Home.
+- **Harder swipe to Home:** the swipe up from the bottom edge needs a little more travel, so it no
+  longer fires by accident.
+- **Softer motion:** ease-out page slides, cards and menus that fade and rise, cover and list fades,
+  Now Playing cross-fades, 20 fps spinners and 60 fps motion in the iPod theme.
+
+### Playback and library
+
+- **Sleep Timer:** End of Track and End of Album pause the music when the track or album ends. The
+  Sleep Timer is on the first page of the … sheet.
+- **Pocket Favorite:** hold Play with the screen off to favourite the playing song.
+- **Saved Views:** up to seven named filters (genre, decade, format, listening history) under
+  Extras → Collections, and tag-based contributor browsing.
+- **Waveform seek:** an optional waveform in Now Playing, prepared on a computer.
+- **Folders:** an album grid and track numbers. Play counts are kept.
+- **Playlists:** an A–Z rail on the local and Navidrome Playlists lists.
+
+### Navidrome
+
+- While a server stream or the radio plays, the library fill and downloads pause, so streams stay
+  smooth.
+- Lyrics are saved as `.lrc` beside downloaded songs.
+- The server sees what is playing (Now Playing on Navidrome).
+- Navidrome Songs keep loading in the background, and very large playlists open.
+
+### Settings
+
+- **Back Up Settings / Restore Settings** to the SD card: appearance, library views, LED Light, the
+  Home sections and more. Older backups still restore.
+- **Grouped Settings:** a Cover Flow page under Library, and Buttons, Screen and Power pages.
+- **Accents:** Blue, Pink, Yellow and Mint join the M1+ Music colours, plus a pure Red and a deeper
+  Orange. Navbar buttons take the accent colour.
+- **Classic boot logo:** the Shanling emblem and wordmark. Your own `boot-logo.jpg` on the card
+  still replaces it.
+- **Software Update** installs new releases over Wi-Fi.
+
+### Fixes
+
+- A short message such as "Network Disconnected" no longer stays on screen for good when the
+  Control Center opens over it.
+- The Update Library scan window closes when the scan ends, even with the Control Center open.
+- Now Playing catches up when the song changed while another screen was in front.
+- Playback no longer goes silent after a second Crossfade join with Gapless off.
+- Single-line and wrapped lyrics share the left edge; slider thumbs reach the ends of their tracks.
+- Battery Percentage digits stay readable after unplugging.
+- Clean-ups from the static analyzer, with no change in behaviour.
+
+The full history is in the [release notes](https://github.com/iamgauravmishra/m1plus-music-updates/releases).
+
+## Everything from M1+ Music
+
+All of M1+ Music 1.13.0 is included:
 
 - **Browse:** Cover Flow, album grids and lists, artist photos, A–Z indexes, playlists and folders.
-- **Search:** music and podcasts with an English QWERTY on-screen keyboard, also in Tidal.
-- **Home:** pinned albums, playlists, songs and artists, Daily Mix, Recently Played and a floating mini player.
-- **Now Playing:** cover-colour backgrounds, rounded artwork, three lyrics sizes, an idle display, Continue Playing into the next album, Cassette, Vinyl and Lyrics Mode.
-- **Extras:** album and folder shuffle, a virtual iPod and online cover and lyrics lookup.
-- **Podcasts:** feeds, directory search, episode downloads, filters and per-show order.
-- **Audiobooks:** books from the card, plus LibriVox search and download.
-- **Radio:** internet radio with a station browser.
+- **Home:** pinned albums, playlists, songs and artists, Daily Mix, Recently Played, Listening Stats and a floating mini player.
+- **Now Playing:** cover-colour backgrounds, three lyrics sizes, an idle display, Continue Playing, and Cassette, Vinyl and Lyrics Mode.
+- **Extras:** album and folder shuffle, a virtual iPod, and online cover and lyrics lookup.
+- **Podcasts, audiobooks and radio:** feeds and downloads, LibriVox, and internet radio with a station browser.
 - **Scrobbling:** ListenBrainz and Last.fm, logged offline on the card.
 - **Subsonic:** browse, search, stream and download from Navidrome, Gonic or Airsonic.
 - **Equalizer:** 10-band editor, AutoEq downloads and a separate EQ per output.
-- **Wi-Fi:** WPA3 and Enhanced Open, plus a browser page to manage the card.
-- **Settings:** menu and pull-down tiles, playback and display controls, charge limit, dynamic lighting and selectable VU-reactive lamp styles.
-- **Appearance:** accent colours, a lock screen with mini player, Inter and Source Han Sans.
-- **Language:** English interface with retained multilingual metadata font support.
-
-Stock settings and Tidal remain accessible. See the [user guide](docs/guide.md) for controls.
-
-## Screenshots
-
-**Library:** Cover Flow, albums and playlists.
+- **Wi-Fi and Bluetooth:** WPA3, Enhanced Open and a browser page to manage the card.
 
 ![Cover Flow, the album grid and playlist mosaics](docs/screenshots/library.jpg)
 
-**Playback:** Now Playing, synced lyrics and album details.
-
 ![Now Playing, synced lyrics and an album's track list](docs/screenshots/playback.jpg)
-
-**Extras:** iPod mode, Vinyl Mode and podcasts.
 
 ![The touch-wheel iPod interface, a cover-tinted record and the podcast library](docs/screenshots/extras.jpg)
 
-**Home, settings and search:** Daily Mix, grouped settings and QWERTY search.
-
-![Daily Mix on Home, the Settings page and music search with the QWERTY keyboard](docs/screenshots/settings-and-search.jpg)
+**One difference:** this edition's interface is in English, with an English QWERTY keyboard.
+Song titles, artists and lyrics in other scripts still display with the stock multilingual font.
 
 ## Install and update
 
@@ -59,6 +183,9 @@ Verify the checksum, then install `update.bin` from the TF card using the player
 Once installed, later releases can be installed over Wi-Fi from **Settings → General → Software Update**.
 Follow the [installation guide](docs/install.md) for preparation, updates and restoring stock.
 
+Every release is checked before it is published: only the kernel and the root filesystem are
+updated, the kernel is Shanling's stock one, and the root filesystem fits the stock partition.
+
 **Flashing risk:** Custom firmware can fail or render a device unusable. Charge the player, verify the
 checksum, and keep the official firmware available for recovery. You install it at your own risk;
 the contributors are not responsible for damage or data loss.
@@ -66,13 +193,13 @@ the contributors are not responsible for damage or data loss.
 ## Documentation
 
 Start with [installation](docs/install.md) and the [user guide](docs/guide.md), also a
-[PDF with screenshots](https://github.com/imfing/m1plus-music/releases/latest/download/M1Plus-Music-User-Guide.pdf) attached to each release. For building or
+[PDF with screenshots](https://github.com/iamgauravmishra/m1plus-music-navidrome/releases/latest/download/M1Plus-Music-User-Guide.pdf) attached to each release. For building or
 contributing, see the [development workflow](docs/workflow.md) and the
 [documentation index](docs/README.md).
 
 ## Support
 
-If M1+ Music is useful to you, you can support its development on [Ko-fi](https://ko-fi.com/imfing).
+M1+ Music is the work of **@imfing**. If it is useful to you, you can support its development on [Ko-fi](https://ko-fi.com/imfing).
 
 ## License
 
@@ -81,7 +208,7 @@ If M1+ Music is useful to you, you can support its development on [Ko-fi](https:
 ## Acknowledgements
 
 This project builds on [imfing/m1plus-music](https://github.com/imfing/m1plus-music) by **@imfing**.
-The additional lighting and integration work is maintained by **@iamgauravmishra**.
+This edition is maintained by **@iamgauravmishra**.
 
 Inspired by Diamond Bond's [q2-pod](https://github.com/DiamondBond/q2-pod) for the Shanling Q2, which
 also supplied the parametric EQ design, the UTC RTC fix and the charge-limit idea. Other borrowed

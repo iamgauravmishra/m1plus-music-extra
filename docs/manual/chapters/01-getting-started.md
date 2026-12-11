@@ -12,7 +12,7 @@ Home lists your library—Cover Flow, Albums, Artists, Songs, Playlists and Extr
 
 Install M1+ Music from a microSD (TF) card using Shanling's built-in updater. Only the kernel and root filesystem are updated; your music, bootloader and recovery stay untouched.
 
-1. Power off the M1 Plus, remove the microSD card and copy `update.bin` from the [latest release](https://github.com/imfing/m1plus-music/releases/latest) to the card's root folder.
+1. Power off the M1 Plus, remove the microSD card and copy `update.bin` from the [latest release](https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest) to the card's root folder.
 2. Insert the TF card back into the powered-off player, then power it on into the official Shanling system.
 3. On Shanling Home, open **System settings → System Update → TF card update** and confirm.
 4. Wait for the player to flash and restart into M1+ Music. Check the **M1+ Music** version in **Settings → General → About**.
@@ -96,5 +96,5 @@ If you ever need stock firmware temporarily or permanently:
 
 ## Support
 
-- **Problems:** See [Troubleshooting and recovery](11-settings-and-reference.md#troubleshooting-and-recovery), or open an issue on [GitHub](https://github.com/imfing/m1plus-music/issues) with your version from **Settings → General → About**.
+- **Problems:** See [Troubleshooting and recovery](11-settings-and-reference.md#troubleshooting-and-recovery), or open an issue on [GitHub](https://github.com/iamgauravmishra/m1plus-music-navidrome/issues) with your version from **Settings → General → About**.
 - **Support development:** If M1+ Music is useful to you, you can support its development on [Ko-fi](https://ko-fi.com/imfing) or [GitHub Sponsors](https://github.com/sponsors/imfing).

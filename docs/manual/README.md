@@ -15,6 +15,8 @@
 - A device capture `shots/NAME.png` (here, committed) wins over the mock; a name with neither
   gets a placeholder card.
 - Callout points (`@ x,y[,b|t]`) are screen pixels; put them on an icon or an edge, not on text.
+- The README's strips (`docs/screenshots/*.jpg`, three screens each) come from the same painters:
+  `uv run python -I tools/preview/readme_shots.py --build latest [STRIP ...]`.
 
 ## Sample library and artwork
 
