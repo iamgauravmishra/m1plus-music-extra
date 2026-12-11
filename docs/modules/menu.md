@@ -48,6 +48,15 @@ Home pins' long press sheet (`rm_scrim`, `rm_card`, [pins](pins.md)); it is the 
 scroll above the floating pill. Details: [mini player](minibar.md), [Home pins](pins.md), [Daily Mix](dailymix.md),
 [Recently Played](recent.md), the [Listening Stats card](listens.md#home-card) and the [cover build line](homecover.md).
 
+### Home cascade
+
+`patch/cascade.c`. When the menu opens as Home (start-up and the swipe up to Home, `home_menu_opened` after the sections start), `hca_start` clears the shown rows, cards, the tiles of `pod_pins` and `pod_shelf`
+and the mini player at once, so the first frame shows none of them. The window's first tick (`M1_FADE_MS`) reads their places from the layout (waiting up to `HCA_WAIT_TICKS` for one) and orders them top to bottom, then left to right.
+An item whose top is at or below the foot of `pod_listview` is shown at once, in place. The others rise `HCA_RISE_PX` (18) into place while fading in over `HCA_ROW_MS` (420, cubic ease out), the first at `HCA_FIRST_MS`, then
+`HCA_STEP_MS` (95) apart, the step shortened so the last starts by `HCA_FIRST_MS + HCA_SPAN_MS` (640). The mini player fades in over `HCA_PILL_MS` (300), `HCA_PILL_GAP_MS` (200) after the last item started.
+Nothing turns insensitive, so a tap works from the first frame. The one timer is on the window. A layout that moves an item meanwhile stops its rise at the layout's place. Every item ends at full opacity, also when the clock jumps
+(`HCA_STALE_MS`) or the timer can't be added. Stock's go-home closes the old page before the menu opens, so the cascade starts on the black window.
+
 ## Sections page
 
 Settings → Home Screen → **Sections** (`m1plus_sections`, kind `sections`, `menu_sections_opened`; the last page in `PAGE_ORDER`) replaces the Recent Albums, Daily Mix and Listening Stats switches. It is the Main Menu page's

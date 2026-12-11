@@ -663,9 +663,9 @@ def file_and_layout_tests(ctx):
     expect(m.shelf_up() and m.row_ys() == y0 and m.yoff() == 0, 'the first album recorded while the menu is at the top: the shelf appears below, nothing moves')
     # the shelf coming and going with the list scrolled
     m = ST(ents(3), bar=True)
-    expect(m.yoff() == m.vh() - 430 == 484, 'the list starts at its end')
+    expect(m.yoff() == m.vh() - 430 == 8 * ROW_H + SH_H + MB_PAD - 430, 'the list starts at its end')
     m.fs[RECENT] = pod_recent.dump(ents(0)); m.fire(EVT_FG); m.relayout()
-    expect(not m.shelf_up() and m.vh() == 8 * ROW_H + MB_PAD and m.yoff() == m.vh() - 430 == 50, f'the shelf goes: the list is clamped to its new end, not thrown to the top ({m.yoff()}, virtual_h {m.vh()})')
+    expect(not m.shelf_up() and m.vh() == 8 * ROW_H + MB_PAD and m.yoff() == m.vh() - 430 == 8 * ROW_H + MB_PAD - 430, f'the shelf goes: the list is clamped to its new end, not thrown to the top ({m.yoff()}, virtual_h {m.vh()})')
     m.setword(m.sv + 0x84, 30)
     m.fs[RECENT] = pod_recent.dump(ents(2)); m.fire(EVT_FG); m.relayout()
     expect(m.shelf_up() and m.yoff() == 30 and m.vh() == shh(2) + 8 * ROW_H + MB_PAD, f'the shelf comes back: the list keeps its place ({m.yoff()}, {m.vh()})')
@@ -722,8 +722,8 @@ def file_and_layout_tests(ctx):
     p = m.target(160, O['MB_Y'] + O['MB_H'] // 2)
     expect(p[-1] == 'pod_minibar', f'scrolled to the end the pill still takes its area ({p})')
     sh_y = m.y_of(m.shelf) - m.yoff() + top
-    p = m.target(tile_x(0) + 48, sh_y + SH_TOP + 48)
-    expect(p[-1] == 'pod_shelf', 'and the covers (above the pill) are the shelf\'s')
+    p = m.target(tile_x(0) + 48, sh_y + cell_y(2) + 48)
+    expect(sh_y + cell_y(2) + 48 < O['MB_Y'] and p[-1] == 'pod_shelf', 'and the covers (above the pill) are the shelf\'s')
     p = m.target(160, O['MB_Y'] - 3)
     expect('pod_minibar' not in p and p[-1] in ('pod_shelf', 'pod_pad', 'pod_scrollview'), f'just above the pill the list ({p})')
     m.bar_off()
@@ -969,8 +969,8 @@ def grid_and_tap_tests(ctx):
     m = covered(ST(ents(3))); library(m); m.setword(m.sv + 0x84, 100); m.tap(cx(2), sy(SH_TOP + PITCH + 20))
     expect(m.opened() == [], 'a cell below the list\'s bottom edge (scrolled out of view) cannot be tapped: the point is outside the list')
     # taps with the mini bar up and the shelf shown: nothing changes for the shelf
-    m = covered(ST(ents(3), bar=True)); library(m); m.tap(cx(1), sy(SH_TOP + 48))
-    expect(m.opened() == [(O['CLASS_ALBUMS'], row_of[1])], 'with the mini bar up a tap on a tile opens its album')
+    m = covered(ST(ents(3), bar=True)); library(m); m.tap(cx(2), sy(cell_y(2) + 48))
+    expect(m.opened() == [(O['CLASS_ALBUMS'], row_of[2])], 'with the mini bar up a tap on a tile opens its album')
 
 
 def refresh_and_fallback_tests(ctx):

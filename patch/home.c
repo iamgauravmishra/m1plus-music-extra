@@ -355,6 +355,7 @@ void home_menu_opened(void *win, int settings, int entry) {
                 dailymix_start(win);
                 lshome_start(win);
                 homecover_start(win);
+                hca_start(win); /* last: the sections are shown (docs/modules/menu.md "Home cascade") */
             }
             hm_grid(0);
             hs.as_home = 0;

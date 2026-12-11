@@ -2389,3 +2389,15 @@
 #define EB_CLAIM_PX 14 /* the press is claimed once the finger is this far right, at least twice as far as up or down */
 #define EB_BACK_PX 56 /* a claimed release this far right, no further up or down than right, is Back */
 #define EB_DEPTH 24 /* the target chain is followed this deep at most */
+
+/* The Home cascade (patch/cascade.c, docs/modules/menu.md "Home cascade"): ms and px. */
+#define HCA_MAX 32 /* items at most (rows, section cards, tiles) */
+#define HCA_ROW_MS 420 /* an item fades in and rises over this, eased out ... */
+#define HCA_RISE_PX 18 /* ... from this far below its place */
+#define HCA_STEP_MS 95 /* the next item starts this much later ... */
+#define HCA_SPAN_MS 640 /* ... or less, so the last starts by HCA_FIRST_MS + this */
+#define HCA_FIRST_MS 40 /* the first starts this long after the open */
+#define HCA_PILL_MS 300 /* the mini player fades in over this ... */
+#define HCA_PILL_GAP_MS 200 /* ... starting this long after the last item started */
+#define HCA_STALE_MS 3000 /* a cascade older than this ends at once (the clock jumped) */
+#define HCA_WAIT_TICKS 6 /* ticks the first placing waits for the layout */
