@@ -797,6 +797,7 @@
  * dispatches that event from an idle, so after playing_page_init (our np_start) has returned. widget_use_style resolves the new style only in an opened window
  * (stage 3 or 5, @0x66ecc0); before that and during the open animation it only marks the widget, and widget_measure_text measures in the old style. */
 #define WINDOW_STAGE_CREATED 2
+#define WINDOW_STAGE_OPENED 3 /* dialog_quit quits only a dialog in this stage (@0x653630, MSGINFO_PINS) */
 /* The interlude dots (docs/modules/lyrics.md, stage 4): LY_DOT px white circles (the image np_dot), LY_DOT_PITCH apart from x LY_DOT_X, centred on the anchor row (LY_DOT_PAD = LY_LINE_H + LY_GAP: the lines sit
  * that far below while they show) for a gap before the first line of at least LY_DOT_MIN_S seconds. Dot k fills from LY_DOT_DIM (0.25) to 255 as the k-th third of the gap (less its last fade) passes, the group breathes
  * between 255 and LY_DOT_BREATH_MIN every LY_DOT_BREATH_MS, and fades out over the last LY_DOT_FADE_MS. One LY_DOT_MS timer exists while they show and the player plays. */

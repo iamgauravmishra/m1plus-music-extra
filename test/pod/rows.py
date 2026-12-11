@@ -264,6 +264,7 @@ def rows_tests(expect):
     allowed.update(pod.fileoff(built, a) for a in pod.NOTICE_SITES)                                       # the home timer's access of hciplayer's markers (patch/radio.c rd_notice)
     allowed.add(pod.fileoff(built, pod.MEMTYPE_SITE))                                                  # save_memoryplay_info's mclGetPlayType call (patch/pcmodel.c pc_mem_type)
     allowed.add(pod.fileoff(built, pod.GENRES_SITE))                                                   # the Tidal Genres timer's parseTidalGenresJson call (patch/tidalgen.c tidal_genres_parse)
+    allowed.add(pod.fileoff(built, pod.MSGINFO_SITE))                                                  # the message toast's widget_add_timer call (patch/common.c m1_msginfo_timer)
     allowed.add(pod.fileoff(built, pod.SHUTDOWN_SITE))                                                 # poweroff_page_init's widget_lookup of img_shutdown (patch/power.c pwr_shutdown_image)
     allowed.add(pod.fileoff(built, pod.LRCOPEN_SITE))                                                  # the local .lrc reader's fopen call (patch/lyrics.c ly_lrc_open)
     allowed.add(pod.fileoff(built, pod.LRCACCESS_SITE))                                                # the local .lrc reader's access of "<track>.LRC" (patch/lyrics.c ly_lrc_access)

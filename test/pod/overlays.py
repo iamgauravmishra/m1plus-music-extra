@@ -64,6 +64,7 @@ def run(ctx):
     expect(p == q, 'poweroff_page.bin is stock (only shutdown.png changed)')
     scrim_tests(ctx)
     coex_tests(ctx)
+    toast_tests(ctx)
 
 
 BT_EXIT_INIT, BT_INITSTATUS, WIFI_FLAG, BT_FLAG = 0xa07fb4, 0xa07fb0, 0x981184, 0xa0a1e0   # stock's bytes / words (docs/modules/addresses.md "Wi-Fi and Bluetooth together")
@@ -109,6 +110,75 @@ class CoexMachine(Machine):
             ev = self.alloc(0x40); self.u.mem_write(ev, bytes(0x40)); self.setword(ev + 0x10, self.cstr('0'))
             self.call(self.SETTINGS_ROW, a0=ev, a1=self.alloc(0x40), count=3000000)
         return self
+
+
+class ToastMachine(Machine):
+    """The message toast's close timer: the window manager is a stack of windows, widget_is_dialog answers for the ones a test marks, dialog_quit is recorded."""
+
+    def __init__(self):
+        super().__init__()
+        self.dialogs, self.quits = set(), []
+
+    def _hook(self, u, address, size, _):
+        name = self.handlers.get(address)
+        a0, a1 = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1)
+        if name == 'widget_is_dialog': ret = int(a0 in self.dialogs)
+        elif name == 'dialog_quit': self.quits.append((a0, a1)); ret = 0
+        else: return super()._hook(u, address, size, _)
+        u.reg_write(UC_MIPS_REG_V0, ret); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+
+    def win(self, name, dialog):
+        w = self.alloc(0x40); self.u.mem_write(w, bytes(0x40)); self.setword(w + O['WIDGET_NAME'], self.cstr(name))
+        self.props[(w, 'stage')] = 3
+        if dialog: self.dialogs.add(w)
+        return w
+
+    def tick(self, cb, toast):
+        t = self.alloc(0x60); self.u.mem_write(t, bytes(0x60)); self.setword(t + O['TIMER_CTX'], toast)
+        self.quits = []
+        return self.call(cb, a0=t, count=200000) & 0xffffffff
+
+
+def toast_tests(ctx):
+    """The message toast's close (docs/modules/overlays.md "Message toast close", hook 51). Reproducer: Tidal offline shows the toast, the Control Center opens over it within
+    its 2 s; stock's one-shot callback then calls dialog_quit(toast) with the Control Center's loop running (the toast never closes) and ends the timer. Ours waits while a
+    dialog is above the toast or it isn't opened, and closes it once it is the top dialog."""
+    import struct
+    expect = ctx.expect
+    stock, built = stock_demo_bytes(), built_demo_bytes()
+    w = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]
+    S, hook, tick, STOCK_CB = pod.MSGINFO_SITE, PSYMS['m1_msginfo_timer'], PSYMS['m1_msginfo_tick'], 0x478a68
+    expect(w(built, S) == pod.jal(hook, S), 'built demo calls m1_msginfo_timer at the toast\'s widget_add_timer')
+    expect(all(w(stock, a) == v for a, v, _ in pod.MSGINFO_PINS) and all(w(built, a) == v for a, v, _ in pod.MSGINFO_PINS if a != S), 'MSGINFO_PINS match stock and stay untouched (the site apart)')
+    expect(MANIFEST['hook_msginfo_timer'] == {'addr': S, 'target': hook}, 'the manifest records hook_msginfo_timer')
+    expect(pod.FUNCTIONS['widget_is_dialog'][2] == 0x670bc0 and O['TIMER_CTX'] == 0x24, 'widget_is_dialog and the timer\'s ctx (what stock\'s callback reads at 0x478a8c) are the pinned ones')
+
+    m = ToastMachine()
+    home, toast, cc = m.win('home_page', False), m.win('msginfo_dialog', True), m.win('dropdown_dialog', True)
+    m.children[m.wm] = [home, toast]
+    m.call(hook, a0=toast, a1=STOCK_CB, a2=2000)
+    added = [c for c in m.calls if c[0] == 'widget_add_timer']
+    expect(added == [('widget_add_timer', toast, tick, 2000)], f'the hook adds our close on the toast with stock\'s 2 s, not stock\'s callback ({added})')
+
+    m.children[m.wm] = [home, toast, cc]
+    r = m.tick(STOCK_CB, toast)
+    expect(r == 7 and m.quits == [(toast, 0)], f'reproducer: stock\'s callback quits the toast with the Control Center open over it and ends the timer ({r}, {m.quits})')
+    r = m.tick(tick, toast)
+    expect(r == 8 and m.quits == [], f'ours: the Control Center above, nothing is quit and the timer runs again ({r}, {m.quits})')
+    m.children[m.wm] = [home, toast]
+    m.props[(toast, 'stage')] = 2
+    r = m.tick(tick, toast)
+    expect(r == 8 and m.quits == [], f'ours: the toast not opened yet (stage 2), it waits ({r})')
+    m.props[(toast, 'stage')] = 3
+    r = m.tick(tick, toast)
+    expect(r == 7 and m.quits == [(toast, 0)], f'ours: the Control Center closed, the toast is quit once and the timer ends ({r}, {m.quits})')
+    page = m.win('settings_page', False)
+    m.children[m.wm] = [home, toast, page]
+    r = m.tick(tick, toast)
+    expect(r == 7 and m.quits == [(toast, 0)], f'ours: a plain window above (no modal loop of its own) does not hold the toast ({r})')
+    m.children[m.wm] = [home, cc, toast]
+    r = m.tick(tick, toast)
+    expect(r == 7 and m.quits == [(toast, 0)], f'ours: a dialog below the toast does not hold it ({r})')
 
 
 def coex_tests(ctx):

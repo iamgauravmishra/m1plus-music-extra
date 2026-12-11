@@ -1745,6 +1745,22 @@ GENRES_PINS = (   # (address, stock word, what it proves)
     (0x51bc88, 0x2402ffff, 'parser: -1 when the file or the JSON fails'), (0x51bcbc, 0x8f95b1d8, 'parser: s5 = GOT deqTidalGenre'), (0x51bcd0, 0x8ea40000, 'parser: deque_clear(*deqTidalGenre) first'),
     (0x51bd34, 0x24020001, 'parser: 1 after the walk'), (0x51bdd4, 0xae020000, 'parser: record->name stored only for a string "name"'), (0x51be64, 0xae020004, 'parser: record->path stored only for a string "path"'),
 )
+# Message toast close (patch/common.c m1_msginfo_timer, payload hook 51, docs/modules/overlays.md "Message toast close"): dialog_msginfo_dialog_init adds the toast's one-shot close timer at
+# 0x478e38; that jalr widget_add_timer becomes jal m1_msginfo_timer, which adds our callback in place of stock's 0x478a68. Stock's callback calls dialog_quit(toast) once and ends the timer
+# whatever happens; dialog_quit quits the innermost main loop (a modal dialog opened over the toast, such as the Control Center) or nothing when the toast's stage isn't 3, and the toast
+# stays up for good. Pinned: the call and its arguments, stock's callback (to show what ours replaces), dialog_quit's checks, and widget_is_dialog.
+MSGINFO_SITE = 0x478e38
+MSGINFO_PINS = (   # (address, stock word, what it proves)
+    (0x478e28, 0x8f85aa40, 'msginfo init: lw a1, GOT page 0x480000'), (0x478e2c, 0x02002025, 'msginfo init: a0 = the dialog (s0)'), (0x478e30, 0x8f99a840, 'msginfo init: lw t9, GOT widget_add_timer'),
+    (0x478e34, 0x8e460df0, 'msginfo init: a2 = the context\'s ms'), (MSGINFO_SITE, 0x0320f809, 'msginfo init: jalr widget_add_timer (the hook replaces it with jal m1_msginfo_timer)'),
+    (MSGINFO_SITE + 4, 0x24a58a68, 'its delay slot: a1 = the close callback 0x478a68'), (0x478e44, 0x8fbc0018, 'msginfo init: lw gp after the call'),
+    (0x478a68, 0x3c1c0059, 'close callback prologue (1/3)'), (0x478a6c, 0x279cfae8, 'close callback prologue (2/3)'), (0x478a70, 0x0399e021, 'close callback prologue (3/3)'),
+    (0x478a88, 0x0320f809, 'close callback: jalr dialog_quit'), (0x478a8c, 0x8c840024, 'its delay slot: a0 = the timer\'s ctx (the dialog)'), (0x478a90, 0x24020007, 'close callback: RET_REMOVE whatever dialog_quit did'),
+    (0x653578, 0x3c1c003b, 'dialog_quit prologue (1/3)'), (0x65357c, 0x279c4fd8, 'dialog_quit prologue (2/3)'), (0x653580, 0x0399e021, 'dialog_quit prologue (3/3)'),
+    (0x653610, 0x904200e0, 'dialog_quit: the quited byte 0xe0 (set: nothing to do)'), (0x65362c, 0x24a51ed4, 'dialog_quit: widget_get_prop_int(dialog, "stage")'),
+    (0x653630, 0x24030003, 'dialog_quit: stage 3 (opened)'), (0x653634, 0x1443000b, 'dialog_quit: any other stage does not quit'), (0x65364c, 0xa20200e0, 'dialog_quit: quited = 1 before main_loop_quit'),
+    (0x670bc0, 0x3c1c0039, 'widget_is_dialog prologue (1/3)'), (0x670bc4, 0x279c7990, 'widget_is_dialog prologue (2/3)'), (0x670bc8, 0x0399e021, 'widget_is_dialog prologue (3/3)'),
+)
 # Sample Rate (patch/tracklamp.c, payload hook 31): the hook replaces only the player status query in the existing idle callback. It returns stock's status unchanged and, with the
 # setting on, keeps the lamp's timer alive; nothing else runs on that path.
 FORMAT_LAMP_SITE = 0x4cec70

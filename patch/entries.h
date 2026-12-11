@@ -292,6 +292,10 @@ void *pwr_shutdown_image(void *win, const char *name,
 /* patch/tidalgen.c */
 int tidal_genres_parse(const char *path); /* payload hook 50: the Tidal Genres timer's parse; -1 for a bad record */
 
+/* patch/common.c */
+unsigned m1_msginfo_timer(void *dialog, int (*stock_cb)(const void *),
+                          unsigned ms); /* payload hook 51: the message toast's close timer (widget_add_timer) */
+
 /* patch/lineout.c */
 int lo_link_show(
     void *w, int on,

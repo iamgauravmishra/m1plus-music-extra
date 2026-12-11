@@ -11,6 +11,7 @@
 #include "shot.h"
 #include "covercache.h"
 #include "palette.h"
+#include "entries.h"
 
 /* The library scan's folder walk (tools/pod.py SCAN_SITE, docs/modules/payload.md hook 5): stock skips a directory entry when strcmp(name, ".") is 0 (and then ".." and a list of
  * system folders); the call is replaced by `jal m1_scan_dir`, whose delay slot still loads a1 = ".". A hidden folder (a name starting with '.') counts as a match, so
@@ -1455,4 +1456,26 @@ void *m1_asset_rgba(void *win, const char *name, unsigned w, unsigned h, int pm)
     widget_unload_image(win, bitmap);
     if (!ok && bmp) bitmap_destroy(bmp), bmp = (void *)0;
     return bmp;
+}
+
+/* The message toast's close (docs/modules/overlays.md "Message toast close", payload hook 51). Stock's one-shot callback calls dialog_quit(toast) once: with a modal dialog
+ * opened over the toast (the Control Center, for one) that quits the dialog on top's loop instead, or does nothing when the toast isn't opened, and the toast
+ * stays for good. Ours closes the toast only when it is opened and no dialog sits above it; otherwise it asks again after the same interval. The timer is the toast's
+ * widget timer, so it ends with the toast. */
+__attribute__((noinline)) int m1_msginfo_tick(const void *timer) {
+    void *dialog = *(void *const *)((const char *)timer + TIMER_CTX), *wm = window_manager();
+    unsigned i = wm ? widget_count_children(wm) : 0;
+    while (i--) {
+        void *w = widget_get_child(wm, i);
+        if (w == dialog) break;
+        if (widget_is_dialog(w)) return RET_REPEAT; /* its own modal loop is the one running */
+    }
+    if (widget_get_prop_int(dialog, "stage", 0) != WINDOW_STAGE_OPENED) return RET_REPEAT;
+    dialog_quit(dialog, 0);
+    return RET_REMOVE;
+}
+
+unsigned m1_msginfo_timer(void *dialog, int (*stock_cb)(const void *), unsigned ms) {
+    (void)stock_cb; /* always 0x478a68, stock's close (MSGINFO_PINS) */
+    return widget_add_timer(dialog, m1_msginfo_tick, ms);
 }

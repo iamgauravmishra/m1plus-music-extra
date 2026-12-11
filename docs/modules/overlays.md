@@ -42,6 +42,24 @@ horizontal divider at y 130.
   boot splash raster (`assets/boot-logo.svg`, [boot](boot.md)); an imported card logo replaces it
   at run time ([boot](boot.md) "Card logo").
 
+## Message toast close
+
+The message toast (`dialog/msginfo_dialog`: "Network Disconnected", "File not found" and ours)
+is modal and closes on a one-shot widget timer. Stock's callback (`0x478a68`) calls
+`dialog_quit(toast)` once and ends the timer. `dialog_quit` quits the innermost main loop, so
+with a modal dialog opened over the toast before it ran out (the Control Center, for
+one) it quits that dialog's loop instead, and the toast stayed on screen until a restart.
+
+Hook 51 (`MSGINFO_SITE`, `MSGINFO_PINS`) replaces the timer's `widget_add_timer` call in
+`dialog_msginfo_dialog_init` with `m1_msginfo_timer` (`patch/common.c`), which adds
+`m1_msginfo_tick` instead of stock's callback with the same interval. Each tick walks the window
+manager's windows from the top down to the toast. A dialog above it (`widget_is_dialog`), or a
+toast whose `stage` isn't 3 (opened), makes it wait for the next interval. Otherwise it calls
+`dialog_quit(toast, 0)` and ends the timer. A plain window above the toast does not hold it, because
+only dialogs run their own loop. The timer belongs to the toast, so it ends when the toast is
+destroyed. `test/pod/overlays.py` runs stock's callback as the reproducer and ours over the same
+window stacks.
+
 ## Confirm dialog
 
 Our yes/no questions (Rebuild Covers, Rebuild Artist Photos, Clear Cover Cache, Reset All Settings
