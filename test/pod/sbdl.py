@@ -1368,4 +1368,34 @@ def lyrics_tests(ctx):
     r, th = add(m, t); work(m, th)
     expect(m.call(PSYMS['sba_dl_delete'], a0=m.cstr('tr-1'), count=1 << 40) == 0 and final not in m.fs and lrc not in m.fs, 'deleting the download deletes its .lrc')
 
-SECTIONS = [queue_tests, cap_tests, transfer_tests, lyrics_tests, resume_tests, validator_tests, failure_tests, report_tests, control_tests, order_tests, sweep_tests, sweep_pair_tests, collision_tests, scan_tests, layout_tests, persist_tests, qread_tests, qlast_tests, qlist_tests, manifest_tests]
+def stream_tests(ctx):
+    """A network stream playing (patch/sbapi.c sba_stream_watch): the next file waits for it, one second at a time, and goes when it ends."""
+    expect = ctx.expect
+    m = machine()
+    m.curl_site = server(m)
+    guard(m, 0); m.free_mb = 1024
+    watch = lambda radio: m.call(PSYMS['sba_stream_watch'], a0=radio, count=2000000)
+    hold = lambda: fn(m, 'sba_stream_hold')
+    m.play_status = 3; m.clock = 5000
+    base = PSYMS['sba']; before = bytes(m.u.mem_read(base, 0x4000))
+    watch(1)
+    after = bytes(m.u.mem_read(base, 0x4000))
+    flag = [o for o in range(0, 0x4000, 4) if struct.unpack_from('<I', before, o)[0] == 0 and struct.unpack_from('<I', after, o)[0] == 1]
+    expect(hold() == 1 and len(flag) == 1, f'Radio playing: the workers hold ({flag})')
+    m.clock += 400; watch(0)
+    expect(hold() == 1, 'a look within the second is skipped (the idle pass runs far more often)')
+    m.clock += 1000; watch(0)
+    expect(hold() == 0, 'paused, no Radio: nothing streams')
+    m.clock += 1000; watch(1)
+    r, th = add(m, track())
+    def lift(n):
+        if n == 3: m.u.mem_write(base + flag[0], bytes(4))   # the stream ends while the worker waits
+    m.on_sleep = lift
+    calls = work(m, th)
+    m.on_sleep = None
+    names = [c[0] for c in calls]
+    first = names.index('curl_perform') if 'curl_perform' in names else -1
+    expect(r == 0 and first > 0 and len(sleeps(calls[:first])) == 3 and state(m)[0] == DL['DONE'], f'the file waits one second at a time while the stream plays, then downloads ({sleeps(calls)}, {state(m)})')
+
+
+SECTIONS = [stream_tests, queue_tests, cap_tests, transfer_tests, lyrics_tests, resume_tests, validator_tests, failure_tests, report_tests, control_tests, order_tests, sweep_tests, sweep_pair_tests, collision_tests, scan_tests, layout_tests, persist_tests, qread_tests, qlast_tests, qlist_tests, manifest_tests]

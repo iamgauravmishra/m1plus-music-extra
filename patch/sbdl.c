@@ -1148,6 +1148,12 @@ static void *sbd_main(void *arg) {
         sbd_lock();
         for (i = 0; sbd.go && sbd.q && i < SBA_DLMAX; ++i)
             if (sbd.q[i].state == SBA_DL_WAIT && (best < 0 || (int)(sbd.q[i].seq - sbd.q[best].seq) < 0)) best = i;
+        if (best >= 0 &&
+            sba_stream_hold()) { /* a network stream plays: the next file waits for it (a file under way finishes) */
+            sbd_unlock();
+            sleep(1);
+            continue;
+        }
         if (best >= 0) {
             sbd.q[best].state = SBA_DL_ACTIVE;
             sbd.q[best].code = 0;

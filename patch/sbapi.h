@@ -379,6 +379,9 @@ int sba_dl_failure(
         status); /* UI thread: the SBA_* of the newest download failure nobody has been told of (0 none; one older than 30 s is dropped), *status its HTTP status for SBA_HTTP. Taking it clears it */
 unsigned sba_dl_gen(void); /* moves with every state change and about every 2 % of the active file */
 int sba_dl_busy(void); /* the download worker runs */
+void sba_stream_watch(
+    int radio); /* the UI thread's idle pass: whether a network stream plays (the fill and downloads wait) */
+int sba_stream_hold(void); /* a network stream plays: the workers wait (patch/sbapi.c sba_stream_watch) */
 int sba_dl_pending(
     void); /* UI thread: the downloads not done yet: the running one, the waiting ones and the one a stopped worker left to try again (sba_dl_resume); reads the queue the card kept */
 /* The downloads still to come as tracks (sba_free_tracks): the running one first, then the waiting ones in the order the worker takes them, and the one a stopped worker left to try again; their rows are

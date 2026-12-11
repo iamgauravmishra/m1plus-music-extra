@@ -347,9 +347,15 @@ int kp_key_map(
     int value); /* the pod_keys_site stub: an event1 key code after stock's table and the event's value; previous and next swapped while kp_swap, chosen at key down */
 
 /* patch/sleeptimer.c: the Sleep Timer page, stock's byte sleepflag and word sleep_time */
-int st_choice(void); /* the row to check: 0 Off, 1 .. 6 a time, -1 none of them */
+int st_choice(void); /* the row to check: 0 Off, 1 .. 6 a time, 7 End of Track, 8 End of Album, -1 none of them */
 int st_set(int v);
-int st_left_text(char *buf, unsigned n); /* the Time Left value, H:MM rounded up; 0 (buf empty) while no timer runs */
+int st_left_text(
+    char *buf,
+    unsigned
+        n); /* the Time Left value, H:MM rounded up (End of Track / Album: its name); 0 (buf empty) while no timer runs */
+void st_end_watch(void); /* the idle pass: End of Track / End of Album pause the music at the track's own end */
+int st_running(void); /* a Sleep Timer is set (stock's countdown, or End of Track / Album armed) */
+const char *st_end_name(void); /* the armed End of Track / End of Album's name, NULL for none */
 void st_opened(void *win, int page); /* the page's window is up: a refresh timer while it is in front */
 void st_front(void); /* back in front: the timer again */
 void st_gone(void); /* the window is destroyed: the timer is removed */

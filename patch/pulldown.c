@@ -167,7 +167,7 @@ static void pd_switch_art(unsigned id, void *img) {
 }
 
 static void pd_sleep_art(void *img) {
-    int on = *(volatile unsigned char *)SLEEP_FLAG != 0 && *(volatile int *)SLEEP_TIME > 0;
+    int on = st_running();
     image_base_set_image(img, on ? "drop_sleepopen" : "drop_sleep");
 }
 
@@ -922,7 +922,7 @@ static void cc2_lower(void) {
     static const char *const pm_img[4] = {"drop_cc_pm_order", "drop_cc_pm_one", "drop_cc_pm_shuffle", "drop_cc_pm_all"};
     char buf[64], line[40];
     int on = cc2.mode == 1, pm = pod_play_mode() & 3, eq = *(volatile unsigned char *)EQ_FLAG != 0, rd = cc2.mode == 2;
-    int sl = *(volatile unsigned char *)SLEEP_FLAG != 0 && *(volatile int *)SLEEP_TIME > 0, spd = cc2_speed(),
+    int sl = st_running(), spd = cc2_speed(),
         sig = on | pm << 1 | eq << 3 | sl << 4 | rd << 5 | (rd && cc2.saved) << 6 | cc2.kind << 7 | spd << 9;
     if (cc2.kind)
         cc2_spoken_lower(sig, sl);
@@ -950,7 +950,9 @@ static void cc2_lower(void) {
     else if (cc2.ltick++ % 4 == 0 || !cc2.eqhash) { /* the state file is read now and then, not at every tick */
         cc2_text(cc2.eqsub, &cc2.eqhash, peq_playing_name(buf, sizeof buf) ? TR(buf) : TR("Off"));
     }
-    if (sl)
+    if (sl && st_end_name())
+        cc2_text(cc2.slsub, &cc2.slhash, st_end_name());
+    else if (sl)
         pc_left_text(line, sizeof line, (unsigned)*(volatile int *)SLEEP_TIME), cc2_text(cc2.slsub, &cc2.slhash, line);
     else
         cc2_text(cc2.slsub, &cc2.slhash, TR("Off"));

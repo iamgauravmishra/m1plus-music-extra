@@ -2425,6 +2425,12 @@ TEXT.update([
        'Odtwarzacz wyłączy się po upływie czasu', 'Плеер выключится по истечении времени', 'Програвач вимкнеться після завершення часу'),
     _t('Time Left', '剩余时间', '剩餘時間', '残り時間', '남은 시간', 'Temps restant', 'Verbleibend',
        'Tiempo restante', 'Tempo rimasto', 'เวลาที่เหลือ', 'Pozostały czas', 'Осталось', 'Залишилось'),
+    _t('End of Track', '本曲结束时', '本曲結束時', '曲の終わり', '곡이 끝날 때', 'Fin du morceau', 'Ende des Titels', 'Fin de la canción', 'Fine del brano', 'จบเพลงนี้', 'Koniec utworu', 'Конец трека', 'Кінець треку'),
+    _t('End of Album', '本专辑结束时', '本專輯結束時', 'アルバムの終わり', '앨범이 끝날 때', 'Fin de l’album', 'Ende des Albums', 'Fin del álbum', 'Fine dell’album', 'จบอัลบั้มนี้', 'Koniec albumu', 'Конец альбома', 'Кінець альбому'),
+    _t('The music pauses when the track or album ends', '本曲或本专辑结束时暂停播放', '本曲或本專輯結束時暫停播放', '曲またはアルバムの終わりで一時停止します', '곡 또는 앨범이 끝나면 일시정지합니다',
+       'La musique se met en pause à la fin du morceau ou de l’album', 'Die Musik pausiert am Ende des Titels oder Albums', 'La música se pausa al terminar la canción o el álbum',
+       'La musica va in pausa alla fine del brano o dell’album', 'เพลงจะหยุดชั่วคราวเมื่อจบเพลงหรืออัลบั้ม', 'Muzyka zatrzyma się na końcu utworu lub albumu',
+       'Музыка встанет на паузу в конце трека или альбома', 'Музика стане на паузу в кінці треку чи альбому'),
 ])
 # Settings > Network Services and its Wi-Fi Transfer page (patch/netservice.c, docs/modules/wifi-transfer.md). The page title and the row are stock's sset_netservice ("Network Service") made plural, the transfer row stock's netservice_wifitrans
 # ("Wi-Fi file transfer") shortened; the Transfer page's description and footer note replace stock's wifits_info1 + wifits_info2 (crowded on the 320 px screen). Machine translations, checked for fit only.
@@ -2567,7 +2573,7 @@ TEXT.update([
 ])
 
 TEXT['Showing the first 10,000 songs'] = {loc: 'Showing the first 10,000 songs' for loc in LOCALES}
-for _label in ('Peak Lamp', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', 'Unable to open VU Meter', 'VU Light Style', 'Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Cyan', 'Mint', 'Coral', 'Violet', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', 'Violet ramp and sudden blackout', 'Neon glow with brief white flashes', 'Red to white in shortening bounces', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Pink', 'Yellow', 'Follow Accent',
+for _label in ('Peak Lamp', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', 'Unable to open VU Meter', 'VU Light Style', 'Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Cyan', 'Mint', 'Coral', 'Violet', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', 'Violet ramp and sudden blackout', 'Neon glow with brief white flashes', 'Red to white in shortening bounces', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Pink', 'Yellow', 'Follow Accent', 'Follow Cover',
                'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.',
                'Lights to the music while the VU page is open; reminders wait.',
                'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse',

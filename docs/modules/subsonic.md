@@ -268,6 +268,14 @@ Navidrome, Gonic and Airsonic and they change with scans that changed nothing.
 one bounded step at a time, and a transfer in flight is cut off when a request arrives. It waits
 while a download runs. One worker, no extra concurrency.
 
+**Stream hold: the fill and the downloads wait while a stream plays.** `sba_stream_watch` runs on
+the UI thread from the radio's idle hook (`rd_auto_change`, hook 36), at most once a second
+(`SBA_STREAM_MS`). It sets the flag `sba.streaming` while the player plays a queue record whose path
+is an `http` URL (a server track that is not downloaded) or the radio plays. The two workers only
+read it: the fill skips its step (`sba_bg_step`), and the download worker leaves the next file
+waiting (`sbd_main`, `sba_stream_hold`). A file already being fetched finishes. Both wait one second
+and look again, so they go on within about a second of a pause, a stop, or a downloaded track.
+
 **Stops and resume.** Each step re-checks the cancel counter (Sign Out or a changed server clears
 the cache, `bg.txt` and `songs.part` with it), the card (the 32 MiB floor) and the guard. Login,
 certificate, full-card and storage errors end the run at once. Other errors pause 10, 20, 40, 60 s;

@@ -119,7 +119,7 @@ def state_tests(ctx):
     for (flag, secs, v), want in {(0, 0, 3): (1, 2700), (1, 1800, 0): (0, 0), (1, 1800, 6): (1, 7200), (0, 1234, 0): (0, 1234), (1, 333, 1): (1, 900), (1, 900, 1): (1, 900), (0, 0, 5): (1, 5400)}.items():
         m = SM(flag=flag, secs=secs); m.call(PSYMS['st_set'], a0=v, count=200000)
         expect(m.state() == want, f'({flag}, {secs}) -> row {v}: {m.state()}, wanted {want}')
-    for bad in (-1, 7, 100):
+    for bad in (-1, 9, 100):
         m = SM(flag=1, secs=1800)
         expect(m.call(PSYMS['st_set'], a0=bad & 0xffffffff, count=200000) == 0xffffffff and m.state() == (1, 1800) and not saves(m), f'row {bad}: refused, nothing written')
     # nothing in the payload keeps a Sleep Timer of its own
@@ -135,20 +135,25 @@ def page_tests(ctx):
     expect([(r.label, r.action, r.arg) for r in ch] == [(t, P.ACT_SLEEPSET, i) for i, t in enumerate(('Off', '15 minutes', '30 minutes', '45 minutes', '1 hour', '1.5 hours', '2 hours'))] and P.SLEEP_VALUES == tuple(r.label for r in ch)
            and all(P.row_kind(r) == 'check' for r in ch), 'one card of seven check rows: Off and the six times, the argument the row')
     notes = [x for x in SP.layout if isinstance(x, P.Note)]
-    expect(len(notes) == 1 and notes[0].text == P.SLEEP_NOTE and SP.layout[-2] is notes[0] and len(SP.layout) == 9, 'a grey note under the card')
-    tl = SP.rows[7]
-    expect(len(SP.rows) == 8 and SP.layout[-1] is tl and (tl.label, tl.action) == ('Time Left', P.ACT_SLEEPLEFT) and P.ACT_SLEEPLEFT == 171 and P.row_kind(tl) == 'info', 'a card of its own under the note: one information row, Time Left (ACT 146)')
+    expect(len(notes) == 2 and notes[0].text == P.SLEEP_NOTE and SP.layout[7] is notes[0] and notes[1].text == P.SLEEP_END_NOTE and SP.layout[-2] is notes[1] and len(SP.layout) == 12,
+           'a grey note under the times, the two end rows, their note')
+    ends = SP.rows[7:9]
+    expect([(r.label, r.action, r.arg) for r in ends] == [('End of Track', P.ACT_SLEEPSET, 7), ('End of Album', P.ACT_SLEEPSET, 8)] and all(P.row_kind(r) == 'check' for r in ends),
+           'a second card: End of Track and End of Album, check rows 7 and 8')
+    tl = SP.rows[9]
+    expect(len(SP.rows) == 10 and SP.layout[-1] is tl and (tl.label, tl.action) == ('Time Left', P.ACT_SLEEPLEFT) and P.ACT_SLEEPLEFT == 171 and P.row_kind(tl) == 'info', 'a card of its own under the note: one information row, Time Left (ACT 146)')
     expect(P.ACT_SLEEPSET == 170 and P.ACT_SLEEPSET in P.CHECK_ACTIONS and 'm1plus_sleeptimer' in P.PAGE_ORDER, 'the action id and the page registered')
     expect(not any(r.action == P.ACT_STOCK for r in SP.rows) and not any(n.split('/')[-1] == 'powermanager_page' for n, *_ in P.STOCK_PAGES), 'no row opens a stock page')
     expect(not any(getattr(r, 'arg', None) == P.SLEEPTIMER_PAGE_INDEX and r.action == P.ACT_PAGE for p in P.PAGES for r in p.rows), 'no Settings row opens it: the More sheet and the Control Center tile do')
     import pod_i18n
     expect(pod_i18n.key_for('Sleep Timer') == 'powerm_sleep' and pod_i18n.key_for('Off') == 'Off', 'the title is the stock key powerm_sleep (the translation the Power page and the More sheet row use), Off is the existing key')
     for loc in pod_i18n.LOCALES:
-        expect(all(pod_i18n.TEXT[k][loc] for k in ('15 minutes', '30 minutes', '45 minutes', '1 hour', '1.5 hours', '2 hours', P.SLEEP_NOTE, 'Off')), f'the page texts have a translation in {loc}')
+        expect(all(pod_i18n.TEXT[k][loc] for k in ('15 minutes', '30 minutes', '45 minutes', '1 hour', '1.5 hours', '2 hours', P.SLEEP_NOTE, 'Off', 'End of Track', 'End of Album', P.SLEEP_END_NOTE)),
+               f'the page texts have a translation in {loc}')
 
     def page(**state):
         m = SM(**state)
-        m.widgets.update({n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'{k}{i}' for k in ('pod_row', 'pod_check', 'pod_label', 'pod_value') for i in range(8)])})
+        m.widgets.update({n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'{k}{i}' for k in ('pod_row', 'pod_check', 'pod_label', 'pod_value') for i in range(10)])})
         row = m.alloc(12)
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.SLEEPTIMER_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=6000000)
@@ -184,7 +189,7 @@ def page_tests(ctx):
     # Time Left: its own card, shown (and always insensitive) only while a timer runs; the value is H:MM rounded up to the minute
     def left(m):
         """(visible, sensitive, value text) as the page last set them for the Time Left row."""
-        row, val = m.widgets['pod_row7'], m.widgets['pod_value7']
+        row, val = m.widgets['pod_row9'], m.widgets['pod_value9']
         vis = [c[2] for c in m.calls if c[0] == 'widget_set_visible' and c[1] == row]
         sen = [c[2] for c in m.calls if c[0] == 'widget_set_sensitive' and c[1] == row]
         txt = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == val]
@@ -230,4 +235,51 @@ def page_tests(ctx):
     expect(all(t.find(f'pod_check{i}').get('visible') == 'false' and t.find(f'pod_check{i}').get('sensitive') == 'false' for i in range(7)), 'a hidden insensitive check per row')
 
 
-SECTIONS = [state_tests, page_tests]
+def end_tests(ctx):
+    """End of Track / End of Album (patch/sleeptimer.c st_end_watch): stock's timer off, the music paused once at the track's own end; a skip moves the watch along."""
+    expect = ctx.expect
+    C, S, W, L = PSYMS['st_choice'], PSYMS['st_set'], PSYMS['st_end_watch'], PSYMS['st_left_text']
+
+    def mk(albums=('A', 'A', 'B'), flag=1, secs=1800):
+        m = SM(flag=flag, secs=secs)
+        m.play([m.record(album=a, path=f'/mnt/mmc/{i}.flac', rid=i + 1) for i, a in enumerate(albums)], 0)
+        m.play_status, m.play_time = 2, (10, 200)
+        return m
+
+    def watch(m, pos=None, t=None, status=None):
+        if pos is not None: m.play_pos = pos
+        if t is not None: m.play_time = t
+        if status is not None: m.play_status = status
+        m.calls = []; m.call(W, count=2000000)
+        return [c for c in m.calls if c[0] == 'playpause_quick_click']
+
+    def left(m):
+        buf = m.alloc(64); on = m.call(L, a0=buf, a1=64, count=2000000)
+        return on, undo(m.read_cstr(buf))
+    m = mk()
+    expect(watch(m) == [] and not [c for c in m.calls if c[0] != 'playpause_quick_click' and c[0].startswith('mcl')], 'not armed: the idle pass reads nothing')
+    m.call(S, a0=7, count=2000000)
+    expect(m.state() == (0, 0) and m.call(C, count=200000) == 7 and left(m) == (1, 'End of Track') and not saves(m), f'End of Track: stock\'s timer off, row 7 checked, Time Left names it ({left(m)})')
+    expect(watch(m) == [] and watch(m, t=(198, 200)) == [], 'mid-track and near its end: nothing yet')
+    expect(watch(m, pos=1, t=(0, 180)) == [('playpause_quick_click',)] and m.call(C, count=200000) == 0 and left(m)[0] == 0, 'the track ends by itself: paused once, disarmed, Off checked')
+    expect(watch(m, pos=2, t=(0, 150)) == [], 'disarmed: the next change does nothing')
+    m = mk(); m.call(S, a0=7, count=2000000)
+    expect(watch(m, t=(50, 200)) == [] and watch(m, pos=1, t=(0, 180)) == [] and m.call(C, count=200000) == 7, 'a skip with time left: no pause, still armed, now on the new track')
+    expect(watch(m, t=(178, 180)) == [] and watch(m, pos=2, t=(0, 150)) == [('playpause_quick_click',)], 'that track\'s own end pauses')
+    m = mk(); m.call(S, a0=8, count=2000000)
+    expect(m.call(C, count=200000) == 8 and left(m) == (1, 'End of Album'), 'End of Album: row 8, Time Left names it')
+    expect(watch(m, t=(199, 200)) == [] and watch(m, pos=1, t=(0, 180)) == [] and m.call(C, count=200000) == 8, 'the album goes on: no pause, still armed')
+    expect(watch(m, t=(179, 180)) == [] and watch(m, pos=2, t=(0, 150)) == [('playpause_quick_click',)] and m.call(C, count=200000) == 0, 'a track of another album: paused, disarmed')
+    m = mk(albums=('', '', 'B')); m.call(S, a0=8, count=2000000)
+    expect(watch(m, t=(199, 200)) == [] and watch(m, pos=1, t=(0, 180)) == [('playpause_quick_click',)], 'no album tag: each track is its own album')
+    m = mk(); m.call(S, a0=7, count=2000000)
+    expect(watch(m, t=(199, 200)) == [] and watch(m, status=1) == [] and m.call(C, count=200000) == 0, 'the queue stops at its end: disarmed, nothing to pause')
+    m = mk(); m.call(S, a0=7, count=2000000)
+    expect(watch(m, t=(199, 200), status=3) == [] and watch(m, pos=1) == [] and m.call(C, count=200000) == 0, 'paused by hand at the end: disarmed, no toggle (it would play)')
+    m = mk(flag=0, secs=0); m.call(S, a0=7, count=2000000); m.call(S, a0=2, count=2000000)
+    expect(m.state() == (1, 1800) and m.call(C, count=200000) == 2 and watch(m, pos=1, t=(0, 10)) == [], 'a time picked after it: stock\'s timer runs, End of Track is off')
+    m = mk(flag=0, secs=0); m.call(S, a0=8, count=2000000); m.call(S, a0=0, count=2000000)
+    expect(m.state() == (0, 0) and m.call(C, count=200000) == 0 and left(m)[0] == 0, 'Off disarms it')
+
+
+SECTIONS = [state_tests, page_tests, end_tests]

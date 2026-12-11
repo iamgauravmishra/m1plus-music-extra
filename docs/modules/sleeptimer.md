@@ -12,13 +12,16 @@ stays under All System Settings and shows the same state.
 ## The page
 
 A cards page opened by the two entries only (no Settings row): one card of seven check rows
-(`ACT_SLEEPSET` 170, arg = the row) and the grey note "The player turns off when the time is up".
+(`ACT_SLEEPSET` 170, arg = the row) and the grey note "The player turns off when the time is up",
+then a card of two more, End of Track (7) and End of Album (8), and the note "The music pauses when
+the track or album ends".
 
 | row | text | `sleep_time` it leaves |
 |---|---|---|
 | 0 | Off | 0, byte 0 |
 | 1 .. 3 | 15 minutes, 30 minutes, 45 minutes | 900, 1800, 2700 |
 | 4 .. 6 | 1 hour, 1.5 hours, 2 hours | 3600, 5400, 7200 |
+| 7, 8 | End of Track, End of Album | 0, byte 0 (stock's timer off; ours armed) |
 
 The title is the stock key `powerm_sleep`. Stock's Spanish text "Temporizador de apagado" is 7 px wider
 than the navbar title's room, so `pod_i18n.STOCK_FIX` shortens it to "Temporizador" (for every use of
@@ -32,6 +35,24 @@ is checked only when the word equals its time exactly, else none (a time set on 
 matches no row). A time set on stock's page that is lower than the last seen word cannot be told
 from the countdown and keeps the old check. The page reads the state when it opens and on every
 `EVT_WINDOW_TO_FG` (`page_refresh`).
+
+**End of Track / End of Album** are ours: no stock word, nothing saved (`st_end` in `.scratch`).
+`st_set` turns stock's timer off as its switch does and arms the mode on the track playing now
+(its queue position and album tag). `st_end_watch` runs on every idle pass (hook 36,
+`rd_auto_change`, before stock's `mclAutoChange`; not while Radio owns the player) and does nothing
+while unarmed. Armed, it notes the watched track's seconds left (`mclGetPlayTime`). When the queue
+position changes:
+
+- with at most 3 s left (`ST_END_SLACK`) it was the track's own end: End of Track pauses
+  (`playpause_quick_click`, only while playing) and disarms; End of Album does the same unless the
+  new track has the same album tag (an empty tag is its own album), else it watches the new track;
+- with more left it was a skip: the new track is watched (End of Album takes its album).
+
+The queue stopping at its end disarms with nothing to pause. The pause comes right after the next
+track starts (the next idle pass), so a fraction of a second of it may sound. `st_choice` checks
+the armed row; any other choice disarms it. The status bar's moon, the Control Center's tile and
+card (`st_running`) show it as a running timer; the card's sub line and Time Left show its name
+(`st_end_name`).
 
 **Time Left** (`ACT_SLEEPLEFT` 171) is a second card under the note with one information row
 (label, grey value, no chevron, never sensitive). The value is the word as `H:MM` rounded up to the

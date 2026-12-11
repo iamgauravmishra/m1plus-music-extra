@@ -20,6 +20,7 @@
 #include "covercache.h"
 #include "peqout.h"
 #include "palette.h"
+#include "entries.h"
 
 /* A visible peer in the bar's right group: its box and the gap before it; 0 when absent or hidden. */
 static int lo_peer(void *bar, const char *name) {
@@ -97,7 +98,7 @@ static void lo_sync(void *parent, int kill) {
  * call, so a change there reaches the moon one tick late. Set only when it changes, so a steady state costs no relayout. A bar without the widget is left alone. */
 static void lo_sleep(void *bar, int kill) {
     void *ind;
-    int on = !kill && *(volatile unsigned char *)SLEEP_FLAG != 0 && *(volatile int *)SLEEP_TIME > 0;
+    int on = !kill && st_running();
     if (!bar) return;
     ind = widget_lookup(bar, SLEEP_IND, 1);
     if (!ind) return;

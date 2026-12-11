@@ -62,7 +62,7 @@ Configure how tracks transition and how playback behaves in **Settings → Playb
 | **Folder Skip** | Automatically advances to the next folder when the current folder finishes. |
 | **Resume** | Choose **Off**, **Track** or **Location** to pick where playback resumes after a restart. |
 | **Shuffle (Extras)** | Open **Extras → Shuffle** to shuffle **Songs**, **Albums** or **Folders**. |
-| **Sleep Timer** | Open **Now Playing → … → More → Sleep Timer** (or the Control Center tile) to shut down automatically after 15 minutes to 2 hours. **Time Left** shows remaining hours and minutes. |
+| **Sleep Timer** | Open **Now Playing → … → More → Sleep Timer** (or the Control Center tile) to shut down automatically after 15 minutes to 2 hours, or choose **End of Track** or **End of Album** to pause the music when the playing track or album ends. **Time Left** shows remaining hours and minutes, or the end you chose. |
 
 ## Track, album and playlist action menus
 

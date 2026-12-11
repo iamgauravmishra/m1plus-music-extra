@@ -1350,7 +1350,7 @@ DISPLAY_PAGE = Page('m1plus_display', 'm1plus_display_page', 'Display', layout=[
     GAP,
     Row('LED Light', ACT_LED, LED_PAGE_INDEX),
 ])
-LED_VALUES = ('Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic')
+LED_VALUES = ('Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Follow Cover', 'Dynamic')
 LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Note('The light is off while the screen is off'), Row('Volume Brightness', ACT_RGBVOLUME), Row('Lighting Reminders', ACT_RGBREMINDERS), Note('Full brightness from volume 75; reminders flash at volume 75 and low battery.', lines=2), Row('VU Light', ACT_RGBVU), Row('VU Light Style', ACT_VUSTYLE, page_index('m1plus_vulightstyle')), Note('Lights to the music while the VU page is open; reminders wait.', lines=2)])
 # LED Light > Dynamic (patch/tracklamp.c, docs/modules/display.md "Sample Rate"): the theme, a check on the chosen one, in two cards, Ambient above Sample Rate (a row's argument is its theme, not its place). The Sample Rate card's four show the playing track's sample rate as a colour
 # (steady, or moving in brightness; the note above the cards describes the chosen theme's colours); the Ambient card's two are colours of their own. The themes are numbered patch/tracklamp.h's TL_REFERENCE .. TL_OCEAN (Reference, the default, is 0).
@@ -1754,7 +1754,10 @@ for _f, (_title, _values) in enumerate(zip(DT_FIELD_TITLES, DT_FIELD_VALUES)):
 SLEEP_VALUES = ('Off', '15 minutes', '30 minutes', '45 minutes', '1 hour', '1.5 hours', '2 hours')
 SLEEP_SECONDS = (0, 900, 1800, 2700, 3600, 5400, 7200)   # the word sleep_time each row sets (the Off row clears the byte)
 SLEEP_NOTE = 'The player turns off when the time is up'
-SLEEP_PAGE = Page('m1plus_sleeptimer', 'm1plus_sleeptimer_page', 'Sleep Timer', layout=[Row(v, ACT_SLEEPSET, i) for i, v in enumerate(SLEEP_VALUES)] + [Note(SLEEP_NOTE, lines=2), Row('Time Left', ACT_SLEEPLEFT)])
+SLEEP_ENDS = ('End of Track', 'End of Album')   # rows 7 and 8 (ACT_SLEEPSET args): ours, not stock's timer; the music pauses at the track's own end (patch/sleeptimer.c st_end_watch)
+SLEEP_END_NOTE = 'The music pauses when the track or album ends'
+SLEEP_PAGE = Page('m1plus_sleeptimer', 'm1plus_sleeptimer_page', 'Sleep Timer', layout=[Row(v, ACT_SLEEPSET, i) for i, v in enumerate(SLEEP_VALUES)] + [Note(SLEEP_NOTE, lines=2)]
+                  + [Row(v, ACT_SLEEPSET, len(SLEEP_VALUES) + i) for i, v in enumerate(SLEEP_ENDS)] + [Note(SLEEP_END_NOTE, lines=2), Row('Time Left', ACT_SLEEPLEFT)])
 SLEEPTIMER_PAGE_INDEX = page_index('m1plus_sleeptimer')
 
 # Settings > Network Services (patch/netservice.c, docs/modules/wifi-transfer.md): stock's Network Service page as our own cards. AirPlay and DLNA are stock's two switches (the Control Center tiles' bytes), Wi-Fi Transfer opens

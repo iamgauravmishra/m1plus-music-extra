@@ -17,6 +17,7 @@
 #include "stock.h"
 #include "common.h"
 #include "home.h"
+#include "entries.h"
 #include "curlopts.h"
 #include "net.h"
 #include "podcasts.h"
@@ -33,6 +34,7 @@
 #include "fnv.h"
 #include "songops.h"
 #include "lift.h"
+#include "sbapi.h"
 
 #define RD_NAME_KEEP 120
 
@@ -1218,6 +1220,8 @@ void rd_save_start(int paused) {
  * station. While the radio owns the player (a station started and no local track since: connecting, playing, paused, error or stopped) the call is skipped; rd_poll reads the end
  * itself. Its result is not read by the caller. Otherwise so_auto_hold (one byte and stock's status while a song runs or the player is stopped), then stock. */
 int rd_auto_change(void) {
+    sba_stream_watch(rd.owns && rd.state == RD_PLAYING);
+    if (!(rd.owns && rd.state != RD_IDLE)) st_end_watch();
     if (rd.owns && rd.state != RD_IDLE && !home_off()) return 0;
     if (so_auto_hold())
         return 0; /* a run of missing queue files is over: stock's dialog and stop come next (patch/songops.c) */

@@ -21,6 +21,8 @@
 #include "fnv.h"
 
 #define SBA_SLOTS SBA_QMAX
+#define SBA_STREAM_MS 1000 /* sba_stream_watch looks at most this often */
+#define SBA_PLAYING 2 /* mclGetPlayStatus() while playing */
 #define SBA_STATS 48
 #define SBA_CONF_URL 256
 #define SBA_CONF_USER 64
@@ -136,6 +138,10 @@ static struct {
     unsigned sset_n, sset_seen;
     int sset_ok;
     volatile unsigned sgen;
+    /* A network stream plays (a server track that is not downloaded, or Radio): the library fill and the downloads
+     * wait, so the player's own stream has the Wi-Fi (sba_stream_watch, the UI thread; read by both workers). */
+    volatile int streaming;
+    unsigned stream_at; /* sba_stream_watch's last look (ms) */
 } sba __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -1878,7 +1884,7 @@ static int sba_bg_step(sba_wk_t *w, sbn_sink_t *sink) {
     if (!sba.bg_want) return sba_bg_stop();
     if (!w || !sink || !m1_card_mounted() || !sba.url[0]) return sba_bg_stop();
     if (bg.loaded && bg.cancel0 != sba.cancel) sba_bg_reset(); /* Sign Out or another server meanwhile */
-    if (sba_dl_busy()) { /* a download goes first */
+    if (sba_dl_busy() || sba.streaming) { /* a download goes first, and a playing stream has the Wi-Fi to itself */
         sba_bg_pub(0, 0, 0);
         sleep(1);
         return 1;
@@ -1924,6 +1930,23 @@ static int sba_bg_step(sba_wk_t *w, sbn_sink_t *sink) {
     sba.sink = (void *)0;
     return r;
 }
+
+/* The UI thread, from every idle pass (patch/radio.c rd_auto_change), at most once a second: whether a network stream
+ * plays now. A queue track whose path is an address (a server track that is not downloaded: sba_stream_url) while the
+ * player plays, or Radio playing (`radio`). The library fill (sba_bg_step) and the downloads (patch/sbdl.c sbd_main,
+ * between files) wait while it is set, and go on by themselves when it clears. */
+void sba_stream_watch(int radio) {
+    unsigned now = (unsigned)time_now_ms();
+    void *rec;
+    const char *p;
+    if (now - sba.stream_at < SBA_STREAM_MS && sba.stream_at) return;
+    sba.stream_at = now ? now : 1;
+    rec = mclGetPlayStatus() == SBA_PLAYING ? cc_playing() : (void *)0;
+    p = rec ? cc_str(rec, REC_PATH) : "";
+    sba.streaming = radio || (p[0] == 'h' && p[1] == 't' && p[2] == 't' && p[3] == 'p');
+}
+
+int sba_stream_hold(void) { return sba.streaming; }
 
 /* A search3 other than slot `i` is waiting (the user typed on while this one queued). */
 static int sba_search_newer(int i) {

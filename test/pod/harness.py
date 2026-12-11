@@ -1207,6 +1207,8 @@ class Machine:
             if a0: self.setword(a0, cur)
             if a1: self.setword(a1, tot)
             self.calls.append(('mclGetPlayTime', cur, tot)); ret = getattr(self, 'play_time_ret', 1)
+        elif name == 'playpause_quick_click':   # @0x4cd3f0: stock's play / pause toggle (the Sleep Timer's End of Track pause, patch/sleeptimer.c)
+            self.calls.append(('playpause_quick_click',)); ret = 0
         elif name == 'mcl_gapless_preload':   # @0x5d2a9c: sends set-gapless using MCL_GAPLESS byte and sets MCL_PRELOAD to 1 (or -1 on refusal)
             gl = self.u.mem_read(pod.DATA['MCL_GAPLESS'][0], 1)[0]
             self.calls.append(('mcl_gapless_preload', gl))
