@@ -55,8 +55,8 @@ def fonts(tmp):
 
 
 def wordmark():
-    """The "M1+" of assets/boot-logo.svg as an inline SVG in the text colour, the cover's mark."""
-    svg = (ROOT / 'assets/boot-logo.svg').read_text()
+    """The "M1+" of assets/manual-mark.svg as an inline SVG in the text colour, the cover's mark."""
+    svg = (ROOT / 'assets/manual-mark.svg').read_text()
     paths = ''.join(re.findall(r'<path d="[^"]+"\s*/?>', svg)).replace('/>', '>').replace('>', '/>')
     return f'<svg class="mark" viewBox="104 168 164 80"><g fill="#231F20">{paths}</g></svg>'
 

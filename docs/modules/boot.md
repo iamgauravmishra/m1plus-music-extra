@@ -10,9 +10,17 @@
 `display_logo` draws 1:1, so a replacement must be a 320x480 baseline JPEG (`logo180` is `logo`
 turned 180 degrees).
 
-`assets/boot-logo.svg` is just the outlined **M1+** wordmark on black, with no product name, so
-renaming the launcher does not touch it (q2-pod style). `tools/boot_logo.py` (`brew install
-librsvg`) renders it into the committed `assets/boot-logo.jpg` and `boot-logo180.jpg`.
+`assets/boot-logo.svg` is Shanling's mark on black, all outlines (no fonts, no gradients):
+- the swirl S emblem of the stock default album cover (`images/xx/defaultcover.png`, 66 px),
+  traced to a 140 px outline, over the SHANLING wordmark traced from the stock `logo.jpg`;
+- an 80 px hairline under it;
+- "Crafted with" in Inter Medium 12 px (`assets/fonts/Inter-m1plus.ttf` outlines) and a drawn red
+  heart at the bottom (the panel has no emoji font).
+
+`tools/boot_logo.py` (`brew install librsvg`) renders it into the committed `assets/boot-logo.jpg`
+and `boot-logo180.jpg` (about 10.5 KB each); `tools/mod_overlays.py --generate` redraws the
+power-off splash from the same raster. The manual's cover keeps the earlier **M1+** wordmark in
+`assets/manual-mark.svg`.
 `mod_boot.py` checks both stock files by SHA-256 and each new file's frame header, and keeps
 mode 755.
 

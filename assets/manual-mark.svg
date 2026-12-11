@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="104 168 164 80" role="img" aria-labelledby="title">
+  <title id="title">M1+</title>
+  <!-- The M1+ wordmark, the manual's cover mark (tools/manual.py wordmark()). Plain geometric outlines in a 70-unit
+       cap-height space (7-unit stems, splayed M, in the spirit of q2-pod's URW Gothic Book wordmark); the plus is a
+       superscript, 35 units, its top flush with the cap top. It was the boot splash until 1.22.3. No fonts. -->
+  <g fill="#231F20">
+    <path d="M108.53 243.50 115.77 187.14 138.72 243.50 146.28 243.50 169.23 187.14 176.47 243.50 183.53 243.50 174.53 173.50 167.22 173.50 142.50 234.22 117.78 173.50 110.47 173.50 101.47 243.50Z" />
+    <path d="M204.37 188.07 211.50 181.49 211.50 243.50 218.50 243.50 218.50 173.50 209.84 173.50 199.63 182.93Z" />
+    <path d="M228.30 187.50H263.30V194.50H249.30V208.50H242.30V194.50H228.30ZM242.30 187.50V173.50H249.30V187.50Z" />
+  </g>
+</svg>
