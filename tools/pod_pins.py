@@ -55,6 +55,13 @@ NP_IDLE_PINS = (   # (address, stock word, what it proves)
     (0x53d6b4, 0x3c1c004d, 'show_player_face: PIC prologue'),
     (0x60d848, 0x3c1c0040, 'hscroll_label_start: PIC prologue'),
     (0x60d9e8, 0x3c1c0040, 'hscroll_label_stop: PIC prologue'),
+    # Title catch-up (np_title_sync): show_player_face(win, 1) redraws scrlabel_title from song_name whatever the two refresh bytes say, then clears both; with 0 it redraws only
+    # for a set byte. Home's 500 ms timer (0x536598 -> 0x536458 -> 0x535df4) clears the same two bytes after redrawing its own title, so a byte it took first never reaches Now Playing.
+    (0x53d6f8, 0x00a09825, 'show_player_face: s3 = a1 (the force argument)'), (0x53d704, 0x8f95ac7c, 'show_player_face: s5 = GOT autochange_refresh'), (0x53d70c, 0x8f94aa48, 'show_player_face: s4 = GOT force_refreshflag'),
+    (0x53d760, 0x16600008, 'show_player_face: bnez s3: forced, the title redraw'), (0x53d768, 0x92a20000, 'show_player_face: else lbu autochange_refresh'), (0x53d774, 0x92820000, 'show_player_face: else lbu force_refreshflag'),
+    (0x53d778, 0x104000e0, 'show_player_face: neither set: no title redraw'), (0x53dae0, 0xa2800000, 'show_player_face: force_refreshflag = 0 after the redraw'), (0x53dae4, 0xa2a00000, 'show_player_face: autochange_refresh = 0'),
+    (0x53b38c, 0x24a59354, 'the title redraw: widget_lookup(win, "scrlabel_title") for a file'), (0x53b3a0, 0x8f85b900, 'the title redraw: a1 = song_name'), (0x53b3b4, 0x0320f809, 'the title redraw: jalr widget_set_text_utf8(title, song_name)'),
+    (0x535f70, 0xa0400000, 'Home\'s title refresh: autochange_refresh = 0'), (0x535f78, 0xa0400000, 'Home\'s title refresh: force_refreshflag = 0'),
 )
 # Boot cache-dropper thread (patch/power.c m1plus_check_cpumem, payload hook 41): stock's platform_init spawns detached thread check_cpumem (0x50bee0)
 # which opens /proc/sys/vm/drop_caches once and writes "3" every ~6 s without checking free memory. On the kill switch the hook falls back to stock.
@@ -1760,6 +1767,19 @@ MSGINFO_PINS = (   # (address, stock word, what it proves)
     (0x653610, 0x904200e0, 'dialog_quit: the quited byte 0xe0 (set: nothing to do)'), (0x65362c, 0x24a51ed4, 'dialog_quit: widget_get_prop_int(dialog, "stage")'),
     (0x653630, 0x24030003, 'dialog_quit: stage 3 (opened)'), (0x653634, 0x1443000b, 'dialog_quit: any other stage does not quit'), (0x65364c, 0xa20200e0, 'dialog_quit: quited = 1 before main_loop_quit'),
     (0x670bc0, 0x3c1c0039, 'widget_is_dialog prologue (1/3)'), (0x670bc4, 0x279c7990, 'widget_is_dialog prologue (2/3)'), (0x670bc8, 0x0399e021, 'widget_is_dialog prologue (3/3)'),
+)
+# Scan dialog close (patch/libupdate.c lu_scan_timer, payload hook 52, docs/modules/libupdate.md "Scan dialog close"): the scan dialog's timer start (0x47bf1c) adds the 200 ms callback 0x47c0c0
+# at 0x47bf74; that jalr widget_add_timer becomes jal lu_scan_timer, which adds lu_scan_tick: stock's callback, except at the quitting tick while the dialog cannot be closed (a dialog above it,
+# m1_dialog_waits). Pinned: the call and its arguments, the callback's prologue (lu_scan_tick calls it), its state word and count to 3, and its dialog_quit and RET_REMOVE.
+SCANCLOSE_SITE = 0x47bf74
+SCANCLOSE_PINS = (   # (address, stock word, what it proves)
+    (0x47bf64, 0x8f85aa40, 'scan timer start: lw a1, GOT page 0x480000'), (0x47bf68, 0x240600c8, 'scan timer start: a2 = 200 ms'), (0x47bf6c, 0x8f99a840, 'scan timer start: lw t9, GOT widget_add_timer'),
+    (0x47bf70, 0x02202025, 'scan timer start: a0 = the dialog (s1)'), (SCANCLOSE_SITE, 0x0320f809, 'scan timer start: jalr widget_add_timer (the hook replaces it with jal lu_scan_timer)'),
+    (SCANCLOSE_SITE + 4, 0x24a5c0c0, 'its delay slot: a1 = the callback 0x47c0c0'), (0x47bf80, 0x8fbc0010, 'scan timer start: lw gp after the call'),
+    (0x47c0c0, 0x3c1c0059, 'scan callback prologue (1/3)'), (0x47c0c4, 0x279cc490, 'scan callback prologue (2/3)'), (0x47c0c8, 0x0399e021, 'scan callback prologue (3/3)'),
+    (0x47c0d8, 0x8f9180b4, 'scan callback: s1 = GOT page 0xa10000'), (0x47c0ec, 0x8e228150, 'scan callback: lw v0, the state word 0xa08150 (SCAN_STATE)'), (0x47c0f0, 0x18400026, 'scan callback: 0 = still scanning'),
+    (0x47c10c, 0x24420001, 'scan callback: state + 1'), (0x47c110, 0xae228150, 'scan callback: stored'), (0x47c114, 0x28420003, 'scan callback: below 3 goes on'), (0x47c118, 0x14400021, 'scan callback: (bnez)'),
+    (0x47c16c, 0x0320f809, 'scan callback: jalr dialog_quit'), (0x47c170, 0x02002025, 'its delay slot: a0 = the dialog'), (0x47c174, 0x24020007, 'scan callback: RET_REMOVE whatever dialog_quit did'),
 )
 # Sample Rate (patch/tracklamp.c, payload hook 31): the hook replaces only the player status query in the existing idle callback. It returns stock's status unchanged and, with the
 # setting on, keeps the lamp's timer alive; nothing else runs on that path.

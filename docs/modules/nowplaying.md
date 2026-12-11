@@ -370,6 +370,19 @@ its header; otherwise the information page is bare. Model: `notes_layout` in
 - **Lyrics.** `np_notes_sync` (each tick) shows the page and calls `ly_standdown(1)` while spoken
   audio plays, and the reverse for music ([lyrics](lyrics.md) "Second view").
 
+## Title catch-up
+
+Stock redraws the title (and with it the cover) when `force_refreshflag` or
+`autochange_refresh` is set, but Home's 500 ms timer clears the same two bytes after drawing its
+own title. A track change Home saw first left Now Playing on the old title and cover until
+Next / Previous. `np_title_sync`, first in each lit tick, hashes `song_name`; while the hash is the
+one last seen nothing else runs. On a change, with neither byte set (stock's own tick then draws
+it) and a file playing (types 2 / 3, streams, use another label), the title on screen
+(`m1_text_utf8`) is compared with `song_name` and a mismatch is redrawn as Next does:
+`show_player_face(win, 1)`. At most one redraw per change. A change made while dark or covered is
+caught up on the first lit tick or on foreground. `NP_IDLE_PINS` cover the redraw's flag reads and
+clears in `show_player_face` and Home's clears.
+
 ## Pins and safety
 
 `tools/pod.py` pins the init hook, called functions and `COVER_SRC`. The A-B marker geometry is a

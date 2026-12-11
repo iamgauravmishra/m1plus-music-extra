@@ -387,6 +387,8 @@ void lu_when_text(
     char *buf,
     unsigned n); /* the last completed scan (Today 09:41, Yesterday, Nov 14, a date); empty when none is recorded */
 int lu_scan_finish(void *win, int done); /* the hook at the scan dialog's finish branch (payload hook 34) */
+unsigned lu_scan_timer(void *dialog, int (*stock_cb)(const void *),
+                       unsigned ms); /* payload hook 52: the scan dialog's close timer (widget_add_timer) */
 
 /* patch/playset.c: Settings > Playback Settings. A getter answers the shown state, a setter 0 or -1 (refused), a toggle the new state. */
 enum {

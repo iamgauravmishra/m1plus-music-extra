@@ -32,6 +32,25 @@ static int lu_failed __attribute__((section(".scratch")));
 
 int lu_auto(void) { return autoscan_flag != 0; }
 
+/* The scan dialog's close (docs/modules/libupdate.md "Scan dialog close", payload hook 52). Stock's 200 ms callback 0x47c0c0 quits the dialog with dialog_quit at the tick that finds
+ * the state at 2 (it counts it on to 3) and ends its timer whatever dialog_quit did: with a modal dialog opened over the scan (the Control Center, for one) that quits the dialog on
+ * top's loop instead, and the scan dialog stays for good. The hook adds lu_scan_tick in its place: stock's callback, unchanged, except that the quitting tick waits while
+ * m1_dialog_waits says the dialog cannot be closed (the finished texts stay up). */
+#define stock_scan_tick ((int (*)(const void *))0x47c0c0u)
+#define SCAN_QUIT_STATE \
+    2 /* the state at the tick that quits (LIBUPDATE_PINS / SCANCLOSE_PINS: slti 3 after the increment) */
+
+__attribute__((noinline)) int lu_scan_tick(const void *timer) {
+    if (scan_state >= SCAN_QUIT_STATE && m1_dialog_waits(*(void *const *)((const char *)timer + TIMER_CTX)))
+        return RET_REPEAT;
+    return stock_scan_tick(timer);
+}
+
+unsigned lu_scan_timer(void *dialog, int (*stock_cb)(const void *), unsigned ms) {
+    (void)stock_cb; /* always 0x47c0c0 (SCANCLOSE_PINS) */
+    return widget_add_timer(dialog, lu_scan_tick, ms);
+}
+
 /* Stock's toggle: the byte becomes its xor, then the ini. The new state. */
 int lu_auto_toggle(void) {
     unsigned char v = (unsigned char)(autoscan_flag ^ 1);

@@ -252,6 +252,8 @@ static inline __attribute__((always_inline)) unsigned m1_mix(unsigned v, unsigne
     return 0xff000000u | (((v & 0xff00ffu) * (256 - w) + (c & 0xff00ffu) * w) >> 8 & 0xff00ffu) |
            (((v & 0xff00u) * (256 - w) + (c & 0xff00u) * w) >> 8 & 0xff00u);
 }
+/* 1 while dialog_quit(dialog) would not close it: not opened, or a dialog sits above it (patch/common.c). */
+int m1_dialog_waits(void *dialog);
 /* The integer square root of v (the largest s with s * s <= v). */
 unsigned m1_isqrt(unsigned v);
 int m1_cat(char *out, unsigned size, const char *s);

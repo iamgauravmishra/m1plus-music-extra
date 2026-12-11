@@ -76,6 +76,22 @@ go through the same callback.
 - Bounded work: one `time`, one small file write on the UI thread, once per scan. No thread, timer or loop. Not on
   the boot path; like the other hooks on tap-only stock screens it does not read the kill switch.
 
+## Scan dialog close
+
+The scan dialog is modal, and stock's poll callback (`0x47c0c0`) closes it with one
+`dialog_quit`, which quits the innermost main loop. With the Control Center (or another modal
+dialog) open over it as the scan ended, that call quit the other dialog's loop instead and the scan
+dialog stayed on screen. Hook 52 (`SCANCLOSE_SITE`, `SCANCLOSE_PINS`) replaces the timer's
+`widget_add_timer` call with `lu_scan_timer`, which adds `lu_scan_tick` at the same 200 ms. While
+the state word is below 2 it runs stock's callback unchanged (the progress texts and hook 34's
+finish record). From 2, the tick that would quit, it first asks `m1_dialog_waits` (`patch/common.c`,
+the [message toast](overlays.md#message-toast-close)'s check): a dialog above, or a dialog not yet
+opened, makes it wait for the next tick, and stock's callback runs once the dialog is on top again.
+The pins cover the call site, its delay slot and the callback's state reads, increment and quit.
+
+The ring's centre label reads `tr("scaning")`, which stock's English table maps to "Scan now";
+`EN_FIX` in `tools/pod_i18n.py` makes it "Scanning" in every table ([i18n](i18n.md#stock-fixes)).
+
 ## Entry points
 
 | Entry | Path |

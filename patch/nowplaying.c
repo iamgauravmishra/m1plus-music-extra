@@ -41,6 +41,8 @@
 #define NP_WAVE_BINS 96
 #define NP_WAVE_NONBLOCK 0x80 /* Linux MIPS O_NONBLOCK */
 #define NP_ONCE_MS 30 /* the one-shot decode after a track change seen by the cover's paint */
+#define NP_TITLE_MAX \
+    0x200 /* song_name's size (SONG_NAME, get_id3info's memset), so the title on screen compares whole */
 #define NP_SB_WAIT \
     10 /* ticks (5 s) a server track with no cover file yet keeps the previous track's cover on the art before stock's picture shows */
 
@@ -112,6 +114,7 @@ static struct {
     void *win, *rem, *tot; /* the window, np_remaining (ours), label_playlen (stock) */
     void *el, *pt; /* np_elapsed (ours), label_playtime (stock's elapsed time); both 0 if the page lacks either */
     void *title, *artist; /* stock scrlabel_title / scrlabel_artist: marquee timers stopped while the screen is dark */
+    unsigned tsig; /* np_hash of song_name when scrlabel_title was last seen showing it (np_title_sync), 0 none yet */
     int dark; /* 1 while stock's 500 ms timer and marquees are paused for screen-off */
     unsigned timer; /* the repeating np_tick timer */
     void *tip, *tiptext, *tiplocal; /* np_tip (the close tip's scrim), its label and view_local, its parent */
@@ -2071,7 +2074,27 @@ static int np_on_skip(void *ctx, void *e) {
     return RET_STOP;
 }
 
+/* Title catch-up (docs/modules/nowplaying.md "Title catch-up"). Stock redraws the title when force_refreshflag or autochange_refresh is set, but Home's 500 ms timer clears the same
+ * two bytes after its own title, so a track change it saw first left Now Playing on the old title and cover until Next / Previous. Each lit tick hashes song_name (what stock's redraw
+ * writes); while that hash is the one last seen on screen nothing else runs. Otherwise, with neither byte pending (stock's own tick will draw it) and a file playing (a stream's title
+ * is another label), the title on screen is compared with song_name, and a mismatch is redrawn as Next does: show_player_face(win, 1). One redraw at most for each change. */
+static void np_title_sync(void) {
+    const char *name = (const char *)SONG_NAME;
+    char shown[NP_TITLE_MAX];
+    unsigned h;
+    int type;
+    if (!np.title || !*name) return; /* (an empty name: stock shows its placeholder) */
+    h = np_hash(name);
+    if (h == np.tsig || *(volatile unsigned char *)FORCE_REFRESH || *(volatile unsigned char *)AUTOCHANGE_REFRESH)
+        return;
+    type = mclGetPlayType();
+    if (type != 2 && type != 3 && (m1_text_utf8(np.title, shown, sizeof shown) < 0 || strcmp(shown, name)))
+        show_player_face(np.win, 1);
+    np.tsig = h;
+}
+
 static void np_work_lit(void) {
+    np_title_sync();
     np_server_art();
     np_cover();
     np_time();

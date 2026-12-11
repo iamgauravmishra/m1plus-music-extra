@@ -52,6 +52,7 @@ class NowMachine(Machine):
         self.handlers[pod.FUNCTIONS['mclGetInfo'][2]] = 'mclGetInfo'
         self.px = {}              # label handle -> its font size (widget_measure_text)
         self.status = 0           # mclGetPlayStatus
+        self.play_type = 0        # mclGetPlayType: 0 a file from the library (2 / 3: a stream, whose title is another label)
 
     def with_bar(self, top=WIN):
         """The window manager with a navbar and a status bar among its children; `top` is its top normal window."""
@@ -125,6 +126,8 @@ class NowMachine(Machine):
         elif name == 'ls_favorite':   # (src, rec, was): the star toggled on the server, 0 done
             rid = self.word(a1 + O['REC_ID']); rid = rid - (1 << 32) if rid >= 1 << 31 else rid
             self.calls.append(('ls_favorite', a0 == PSYMS['lib_nd'], rid, a2)); self.sbfav[rid] = 0 if self.sbfav.get(rid) else 1; ret = 0
+        elif name == 'mclGetPlayType':
+            self.calls.append(('mclGetPlayType',)); ret = self.play_type
         elif name == 'mclGetPlayStatus':   # 0 by default (the episode timer, pc_note, saves nothing); a test sets status (3 paused: the cover shrinks)
             ret = self.status
         elif name == 'value_set_uint32':
@@ -2504,3 +2507,48 @@ def run(ctx):
     m.screen(True); m.call(PSYMS['np_on_destroy'], a0=WIN, a1=0)
     m.calls = []; m.call(PSYMS['bp_light_off'], a0=0, count=200000)
     expect(m.calls == [('toolSetBackLight', 0)], f'after destroy bp_light_off touches only backlight ({m.calls})')
+
+
+def title_tests(ctx):
+    """Title catch-up (np_title_sync): a track change Home's timer saw first (it clears force_refreshflag and autochange_refresh after its own title) left Now Playing
+    on the old title and cover until Next / Previous; each lit tick now redraws a title that is not the playing song, once for each change."""
+    expect = ctx.expect
+    SONG, FORCE, AUTO = (pod.DATA[n][0] for n in ('SONG_NAME', 'FORCE_REFRESH', 'AUTOCHANGE_REFRESH'))
+    def song(m, t): m.u.mem_write(SONG, t.encode() + b'\0')
+    def shown(m, t): m.texts[m.widgets['scrlabel_title']] = t.encode().decode('latin-1')
+    def redraws(m): return [c for c in m.calls if c[0] == 'show_player_face']
+    def tick(m): m.calls = []; m.tick(); return redraws(m)
+
+    m = NowMachine(); m.page(); m.src(0); m.widget('scrlabel_title'); m.screen(True); m.init()
+    m.calls = []; m.tick()
+    expect(not redraws(m) and ('mclGetPlayType',) not in m.calls, f'no song name (nothing playing): nothing read, nothing redrawn ({m.calls})')
+    shown(m, 'Ålpha – one'); song(m, 'Ålpha – one')
+    expect(tick(m) == [], 'the title on screen is the playing song (UTF-8 compared as written): nothing redrawn')
+    m.calls = []; m.tick()
+    expect(not any(c[0] in ('mclGetPlayType', 'widget_get_text') for c in m.calls), f'an unchanged song name costs one hash: no player call, no label read ({m.calls})')
+    # the reproducer: the song changed, Home already cleared both bytes, the label still shows the old song
+    song(m, 'Beta two')
+    expect(tick(m) == [('show_player_face', WIN, 1)], 'a stale title with neither byte pending is redrawn as Next does (show_player_face(win, 1))')
+    expect(tick(m) == [], 'one redraw for each change: a label stock left as it was is not redrawn on every tick')
+    # a byte pending: stock's own 500 ms tick draws it, so the catch-up waits
+    for flag, what in ((FORCE, 'force_refreshflag'), (AUTO, 'autochange_refresh')):
+        song(m, 'Gamma ' + what); m.u.mem_write(flag, b'\x01')
+        expect(tick(m) == [], f'{what} set: stock redraws it, nothing of ours')
+        shown(m, 'Gamma ' + what); m.u.mem_write(flag, b'\x00')
+        expect(tick(m) == [], f'{what} cleared after stock drew the new title: nothing redrawn')
+    # a stream: its title is another label (scrlabel_title1)
+    m.play_type = 2; song(m, 'Radio one')
+    expect(tick(m) == [] and not any(c[0] == 'widget_get_text' for c in m.calls), 'a stream (play type 2): the file title label is not read or redrawn')
+    m.play_type = 3; song(m, 'Radio two')
+    expect(tick(m) == [], 'play type 3: the same')
+    m.play_type = 0; song(m, 'Delta four'); m.get_ret = 1
+    expect(tick(m) == [('show_player_face', WIN, 1)], 'a title that cannot be read is redrawn (once)')
+    m.get_ret = 0
+    # dark: nothing read
+    song(m, 'Epsilon five'); m.screen(False); m.calls = []; m.tick()
+    expect(not redraws(m) and ('mclGetPlayType',) not in m.calls, f'screen dark: nothing read or redrawn ({m.calls})')
+    m.screen(True)
+    expect(tick(m) == [('show_player_face', WIN, 0), ('show_player_face', WIN, 1)], 'lit again: stock\'s wake refresh, then the change seen while dark is caught up on the first lit tick')
+
+
+SECTIONS = [run, title_tests]

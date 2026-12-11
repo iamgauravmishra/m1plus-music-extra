@@ -2795,9 +2795,19 @@ def fix_tables(tables):
     return out
 
 
+# Stock English texts that are wrong in every table: key -> the text every shipped table reads (all tables ship the English one, tools/mod_strings.py).
+# "scaning" is the scan dialog's centre label while a scan runs (wait_specfolder_scan @0x47bde4, its only user); stock reads "Scan now", the Settings row's action.
+EN_FIX = {"scaning": "Scanning"}
+
+
+def en_fix_tables(tables):
+    """tables -> the same with EN_FIX's texts in place of the stock values (a table without the key is unchanged)."""
+    return {loc: [(k, EN_FIX.get(k, v)) for k, v in items] for loc, items in tables.items()}
+
+
 def built_tables(tables):
-    """The shipped tables of the stock ones: our keys added, the untranslated stock texts translated, the Wi-Fi + Bluetooth warning."""
-    return coex_tables(fix_tables(add_to_tables(tables)))
+    """The shipped tables of the stock ones: our keys added, the untranslated stock texts translated, the wrong English ones fixed, the Wi-Fi + Bluetooth warning."""
+    return coex_tables(en_fix_tables(fix_tables(add_to_tables(tables))))
 
 
 def tr(locale, key, stock=None):

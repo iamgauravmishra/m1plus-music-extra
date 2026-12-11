@@ -81,6 +81,8 @@ def apply(work):
     check_texts(font)
     check_coex(font, tables)
     check_fix(font, tables)
+    for k, t in pod_i18n.EN_FIX.items():   # a stock key whose English text is wrong: it is there, reads otherwise, and the fix is tidy
+        check(dict(tables['en_US']).get(k) not in (None, t) and k not in pod_i18n.TEXT and t == t.strip() and '%' not in t, f'EN_FIX {k!r}: not a stock key to fix')
     new = pod_i18n.built_tables(tables)   # build the checked English table and all required locale names
     # Keep every locale file so stock's reset and locale loader still work, but
     # supply the same English strings for each one.  Fonts are independent of

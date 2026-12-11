@@ -1458,19 +1458,26 @@ void *m1_asset_rgba(void *win, const char *name, unsigned w, unsigned h, int pm)
     return bmp;
 }
 
-/* The message toast's close (docs/modules/overlays.md "Message toast close", payload hook 51). Stock's one-shot callback calls dialog_quit(toast) once: with a modal dialog
- * opened over the toast (the Control Center, for one) that quits the dialog on top's loop instead, or does nothing when the toast isn't opened, and the toast
- * stays for good. Ours closes the toast only when it is opened and no dialog sits above it; otherwise it asks again after the same interval. The timer is the toast's
- * widget timer, so it ends with the toast. */
-__attribute__((noinline)) int m1_msginfo_tick(const void *timer) {
-    void *dialog = *(void *const *)((const char *)timer + TIMER_CTX), *wm = window_manager();
+/* 1 while dialog_quit(dialog) would not close this dialog: it isn't opened (stage 3), or a dialog sits above it, whose own modal loop is the one running (dialog_quit
+ * quits the innermost loop). A plain window above runs no loop of its own and does not count. One walk of the window manager's windows from the top. */
+int m1_dialog_waits(void *dialog) {
+    void *wm = window_manager();
     unsigned i = wm ? widget_count_children(wm) : 0;
     while (i--) {
         void *w = widget_get_child(wm, i);
         if (w == dialog) break;
-        if (widget_is_dialog(w)) return RET_REPEAT; /* its own modal loop is the one running */
+        if (widget_is_dialog(w)) return 1;
     }
-    if (widget_get_prop_int(dialog, "stage", 0) != WINDOW_STAGE_OPENED) return RET_REPEAT;
+    return widget_get_prop_int(dialog, "stage", 0) != WINDOW_STAGE_OPENED;
+}
+
+/* The message toast's close (docs/modules/overlays.md "Message toast close", payload hook 51). Stock's one-shot callback calls dialog_quit(toast) once: with a modal dialog
+ * opened over the toast (the Control Center, for one) that quits the dialog on top's loop instead, or does nothing when the toast isn't opened, and the toast
+ * stays for good. Ours closes the toast only when m1_dialog_waits says it can; otherwise it asks again after the same interval. The timer is the toast's
+ * widget timer, so it ends with the toast. */
+__attribute__((noinline)) int m1_msginfo_tick(const void *timer) {
+    void *dialog = *(void *const *)((const char *)timer + TIMER_CTX);
+    if (m1_dialog_waits(dialog)) return RET_REPEAT;
     dialog_quit(dialog, 0);
     return RET_REMOVE;
 }

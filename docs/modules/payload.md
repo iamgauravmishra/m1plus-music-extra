@@ -108,6 +108,7 @@ stock's own behaviour.
 | 49 | stock local .lrc reader's `access` of `<track>.LRC`, call site `0x5d38b8` (reader `0x5d3598`) | [lyrics](lyrics.md#embedded-lyrics) | stock `access` (boot, as 43); after stock's `access` fails: one bounded tag read of the playing track (a few small reads, at most 128 KB of text), a file in `/tmp` only when it has lyrics |
 | 50 | Tidal Genres timer's `parseTidalGenresJson`, call site `0x4b92e8` | [tidalkb](tidalkb.md#genres-guard) | stock parse; then one walk of the parsed records, and -1 (stock's "Load Failure") when one lacks its name or path |
 | 51 | message toast's close timer, `widget_add_timer` call site `0x478e38` (`dialog_msginfo_dialog_init`) | [overlays](overlays.md#message-toast-close) | stock `widget_add_timer` with our callback; each tick one walk of the window manager's windows, then stock `dialog_quit` or a retry |
+| 52 | Update Library scan dialog's poll timer, `widget_add_timer` call site `0x47bf74` | [libupdate](libupdate.md#scan-dialog-close) | stock `widget_add_timer` with our callback; once the scan ended, each tick one walk of the window manager's windows, then stock's callback or a retry |
 
 Sites without a number:
 

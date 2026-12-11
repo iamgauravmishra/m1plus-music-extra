@@ -110,6 +110,8 @@ def run(ctx):
         expect(stat.S_IMODE(os.stat(os.path.join(tables_dir, loc + '.bin')).st_mode) == stat.S_IMODE(os.stat(os.path.join(stock_dir, loc + '.bin')).st_mode), f'{loc}: file mode kept')
     en = dict(built['en_US'])
     expect(all(en[k] == k for k in pod_i18n.TEXT), 'en_US: our keys are their own English text')
+    expect(dict(stock['en_US'])['scaning'] == 'Scan now' and all(dict(built[loc])['scaning'] == 'Scanning' for loc in ALL),
+           'the scan dialog\'s centre label (stock key scaning, stock English "Scan now") reads Scanning in all 16 tables')
     for loc in LOC:
         have = dict(built[loc])
         expect(all(have.get(k) for k in pod_i18n.STOCK) and all(en[k] == v for k, v in pod_i18n.STOCK.items()),

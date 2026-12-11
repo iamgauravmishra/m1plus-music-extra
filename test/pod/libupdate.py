@@ -186,6 +186,70 @@ def hook_tests(ctx):
     expect(when(b'1800000000\n', wall=1000) == '', 'a clock that is not set: no text')
 
 
+ANIM_PAUSE, SLEEP_GOT = 0x6007bc, 0xa08550 - 0xd7c   # image_animation_pause; demo's GOT slot of libc sleep (the callback's lw t9, -0xd7c(gp))
+
+
+class LUQ(LU):
+    """LU with a window stack: widget_is_dialog answers for the windows a test marks, dialog_quit is recorded."""
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.dialogs, self.quits = set(), []
+        self.handlers[ANIM_PAUSE] = 'image_animation_pause'; self.setword(SLEEP_GOT, ANIM_PAUSE)   # stock's quitting tick pauses the ring and sleeps 1 s: both return at once
+
+    def _hook(self, u, address, size, _):
+        name = self.handlers.get(address)
+        if name not in ('widget_is_dialog', 'dialog_quit', 'image_animation_pause', 'sleep'): return super()._hook(u, address, size, _)
+        a0 = u.reg_read(UC_MIPS_REG_A0)
+        ret = int(a0 in self.dialogs) if name == 'widget_is_dialog' else 0
+        if name == 'dialog_quit': self.quits.append(a0)
+        u.reg_write(UC_MIPS_REG_V0, ret); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+
+    def win(self, dialog=True):
+        w = self.alloc(0x40); self.u.mem_write(w, bytes(0x40)); self.props[(w, 'stage')] = 3
+        if dialog: self.dialogs.add(w)
+        return w
+
+
+def close_tests(ctx):
+    """The scan dialog's close (docs/modules/libupdate.md "Scan dialog close", hook 52). Reproducer: the Control Center open over the scan dialog when the scan ends; stock's callback
+    quits at state 2 with the Control Center's loop running (the scan dialog never closes) and ends its timer. Ours runs stock's callback, but the quitting tick waits while a dialog is above
+    or the dialog isn't opened; every other tick is stock's."""
+    expect = ctx.expect
+    stock_demo, built = stock_demo_bytes(), built_demo_bytes()
+    w = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]
+    S, hook, tick = pod.SCANCLOSE_SITE, PSYMS['lu_scan_timer'], PSYMS['lu_scan_tick']
+    expect(w(built, S) == pod.jal(hook, S) and MANIFEST['hook_scan_timer'] == {'addr': S, 'target': hook}, 'built demo calls lu_scan_timer at the scan dialog\'s widget_add_timer; the manifest records it')
+    expect(all(w(stock_demo, a) == v for a, v, _ in pod.SCANCLOSE_PINS) and all(w(built, a) == v for a, v, _ in pod.SCANCLOSE_PINS if a != S), 'SCANCLOSE_PINS match stock and stay untouched (the site apart)')
+    expect(TIMER == 0x47c0c0 and STATE == 0xa08150, 'stock\'s callback and its state word are the pinned ones')
+
+    def run(cb, state, above=False, stage=3):
+        m = LUQ(state=state)
+        home, dlg = m.win(False), m.win()
+        m.props[(dlg, 'stage')] = stage
+        m.children[m.wm] = [home, dlg] + ([m.win()] if above else [])
+        m.widget('img_animation')
+        t = m.alloc(0x60); m.u.mem_write(t, bytes(0x60)); m.setword(t + O['TIMER_CTX'], dlg)
+        r = m.call(cb, a0=t, count=3000000) & 0xffffffff
+        return m, dlg, r
+
+    m = LUQ(); dlg = m.win(); m.call(hook, a0=dlg, a1=TIMER, a2=200, count=100000)
+    added = [c for c in m.calls if c[0] == 'widget_add_timer']
+    expect(added == [('widget_add_timer', dlg, tick, 200)], f'the hook adds lu_scan_tick on the dialog with stock\'s 200 ms ({added})')
+    m, dlg, r = run(TIMER, 2, above=True)
+    expect(m.quits == [dlg] and r == 7, f'reproducer: stock\'s callback quits the scan dialog with the Control Center open over it and ends its timer ({m.quits}, {r})')
+    m, dlg, r = run(tick, 2, above=True)
+    expect(m.quits == [] and r == 8 and m.word(STATE) == 2, f'ours: the Control Center above at the quitting tick, nothing is quit, the state stays, the timer runs again ({r})')
+    m, dlg, r = run(tick, 2, stage=2)
+    expect(m.quits == [] and r == 8, 'ours: the dialog not opened, it waits')
+    m, dlg, r = run(tick, 2)
+    expect(m.quits == [dlg] and r == 7 and m.word(STATE) == 3, f'ours: nothing above, stock\'s quitting tick runs: quit once, state 3, timer ends ({m.quits}, {r})')
+    for state in (0, 1):
+        m, dlg, r = run(tick, state, above=True)
+        expect(m.quits == [] and ('scan_refresh', dlg, int(state > 0)) in m.calls, f'ours: state {state} with a dialog above is stock\'s tick (the texts refresh, no quit)')
+    m, dlg, r = run(tick, 1, above=True)
+    expect(m.word(STATE) == 2 and r != 7, 'the first finished tick still runs under a dialog: the state moves on to 2, the timer stays')
+
+
 def entry_tests(ctx):
     """Every way into Update Library: Settings > Library, the menu item, the Home grid's tile; and the page's rows."""
     expect, P = ctx.expect, pod_pages
@@ -559,4 +623,4 @@ def picker_asset_tests(ctx):
     expect(all(pod_i18n.TEXT['Scan %d Folders'][loc].count('%d') == 1 for loc in pod_i18n.LOCALES), 'the count goes where %d is')
 
 
-SECTIONS = [state_tests, hook_tests, entry_tests, slot_tests, page_tests, picker_tests, picker_asset_tests]
+SECTIONS = [state_tests, hook_tests, close_tests, entry_tests, slot_tests, page_tests, picker_tests, picker_asset_tests]
