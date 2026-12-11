@@ -430,6 +430,7 @@ void home_boot(void *win) {
         widget_on(win, EVT_WINDOW_TO_FG, hm_fg, win);
         fr_boot(); /* the UI language's CJK forms, before the first frame; a mismatch leaves the font as it is */
         kp_seek_boot(); /* global prev/next hold-to-seek (docs/modules/keyspower.md "Hold to Seek") */
+        eb_boot(); /* the left-edge swipe is the page's Back (docs/modules/gestures.md "Left-edge Back") */
         if (hs.start) {
             hm_grid(0); /* no grid flash behind the menu */
             hm_schedule(OPEN_FIRST_MS);

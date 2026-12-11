@@ -79,7 +79,8 @@ M1+ Music is designed for one-handed touch control alongside the M1 Plus physica
 | Open an item or play a track | Tap it. |
 | Scroll a list or grid | Drag up or down. |
 | Jump alphabetically or by decade | Drag along the **A–Z** or **Decades** rail on the right edge. |
-| Return to the previous page | Tap **Back** at the top left (or tap the top bar on Now Playing). |
+| Return to the previous page | Tap **Back** at the top left (or tap the top bar on Now Playing), or swipe right from the left edge of the screen. |
+| Go to Home | Swipe up from the very bottom edge of the screen, a good thumb's length. |
 | Open page or row options | Tap **…**, or touch and hold a row, album, playlist or tile. |
 | Open Control Center | Pull down from the top edge of the screen. |
 | Open Volume | Tap the status bar at the top of any page, or press the volume keys. |

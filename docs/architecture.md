@@ -33,7 +33,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Fonts](modules/fonts.md) | Inter, Source Han Sans, CJK forms |
 | [Icons](modules/icons.md) | Lucide icon set and generated assets |
 | [Languages](modules/i18n.md) | Translation tables, keys, width checks |
-| [List gestures](modules/gestures.md) | Drag cancellation, stopping coasting lists |
+| [Gestures](modules/gestures.md) | Swipe up to Home, left-edge Back, list drags |
 | [Keyboard](modules/keyboard.md) | Own QWERTY page, Pinyin layer |
 | [Tidal keyboard](modules/tidalkb.md) | Keyboard in stock Tidal search; Genres error guard |
 

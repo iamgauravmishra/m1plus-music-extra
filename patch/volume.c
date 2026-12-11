@@ -309,6 +309,10 @@ static int vd_touch(void *win, void *e) {
     x = *(int *)((char *)e + PE_X);
     y = *(int *)((char *)e + PE_Y) - vd.wy;
     if (type == EVT_POINTER_DOWN_BEFORE) {
+        /* The grabber sits in stock's bottom 20 px swipe-up-to-Home zone (docs/modules/gestures.md) (on_wm_before_tsdown_fun stored this press's y
+         * first): a press on the drawer is never a Home swipe, so a push-up from the grabber closes the drawer only
+         * (patch/coverflow.c on_scrub). */
+        *(volatile int *)BEFORE_PRESS_Y = 0;
         vd.on = 1, vd.x0 = x, vd.y0 = y;
         return RET_OK;
     }

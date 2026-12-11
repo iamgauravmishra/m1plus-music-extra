@@ -320,6 +320,8 @@
 #define W_W 0x08
 #define W_H 0x0c
 #define W_PARENT 0x44           /* widget_t parent: widget_restack reads it, lw $v0, 0x44($a0) @0x66e214 */
+#define W_TARGET 0x48           /* widget_t target and grab_widget: the pointer's child, the one that grabbed it; widget_dispatch_event_to_target_recursive follows grab, else target (lw 0x4c, lw 0x48 @0x6722bc) */
+#define W_GRAB 0x4c
 #define W_CHILDREN_LAYOUT 0x64  /* widget_set_children_layout: sw $v0, 0x64($s0) @0x65b214 */
 #define W_VT 0x70               /* widget_t vtable: widget_paint reads it, lw $v0, 0x70($s0) @0x671f6c */
 #define SV_PAINT_CHILDREN 0xf4  /* scroll_view_t paint-children hook: scroll_view_on_paint_children calls it (lw $t9, 0xf4($s3) @0x6150d0), list_view stores 0x610364 (sw @0x610f10) */
@@ -2379,3 +2381,11 @@
 #define PLC_SUN_GLOW 46
 #define PLC_SUN_FAR 20         /* ... the far fade's and the glow's reach in tenths of the side (squared they are the smoothsteps' scale) */
 #define PLC_SUN_NEAR 8
+
+/* Left-edge Back (patch/edgeback.c, docs/modules/gestures.md "Left-edge Back"): screen px. */
+#define EB_EDGE_PX 24 /* a press this close to the left edge may be a Back ... */
+#define EB_TOP_PX 30 /* ... below the status bar ... */
+#define EB_BOTTOM_PX 460 /* ... and above stock's swipe-up-to-Home zone (on_wm_before_tsmove_fun's 460) */
+#define EB_CLAIM_PX 14 /* the press is claimed once the finger is this far right, at least twice as far as up or down */
+#define EB_BACK_PX 56 /* a claimed release this far right, no further up or down than right, is Back */
+#define EB_DEPTH 24 /* the target chain is followed this deep at most */

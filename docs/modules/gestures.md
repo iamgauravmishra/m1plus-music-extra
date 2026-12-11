@@ -1,6 +1,68 @@
-# List gestures
+# Gestures
 
-**Sources:** `patch/scroll.c`, `tools/pod.py` (`patch_scroll`), `SCROLL_PINS` in `tools/pod_pins.py`.
+**Sources:** `patch/scroll.c`, `patch/edgeback.c`, `tools/pod.py` (`patch_scroll`, the Home swipe
+edits), `SCROLL_PINS` and `HOMESWIPE_EDITS` / `HOMESWIPE_PINS` in `tools/pod_pins.py`.
+
+Three gestures reach every page: the swipe up to Home (stock's, retuned), the left-edge Back (ours)
+and the list drags (stock's lists, two holes closed).
+
+## Swipe up to Home
+
+Stock binds three handlers on the window manager (`home_page_init`), so they run before any window's:
+
+- `on_wm_before_tsdown_fun` (`0x4cd8a8`) stores every press's y in `beforechild_pressdown_y`
+  (`0xa0a148`, `BEFORE_PRESS_Y`).
+- While that is 460 or more (the screen's bottom 20 px), `on_wm_before_tsmove_fun` (`0x4cd880`)
+  answers `RET_STOP` to every move, so no child sees one.
+- `on_wm_before_tsup_fun` (`0x4cd8fc`) goes Home (`navigator_back_to_home`) for a release more than
+  100 px above such a press, and clears the word.
+
+Stock's zone was 30 px (450) and its travel 50 px: a brush of the bottom edge went Home. The three
+`slti` immediates are changed in place (`HOMESWIPE_EDITS`: 450 to 460 twice, -50 to -100), each
+pinned with its neighbouring words (`HOMESWIPE_PINS`); `demo_diff` allows exactly these words.
+
+A press that is not a Home swipe clears the word on its own DOWN, so its moves come and its release
+does not go Home (as stock does after going Home, @`0x4cd970`): Cover Flow's scrubber
+([coverflow](coverflow.md) "Scrubber"), the keyboard's Space after a long hold
+([keyboard](keyboard.md)), and any press on the Volume drawer ([volume](volume.md)), whose grabber
+sits in the zone, so a push up there closes the drawer only.
+
+## Left-edge Back
+
+A press within 24 px of the screen's left edge (`EB_EDGE_PX`) that moves to the right is the page's
+Back (`patch/edgeback.c`).
+
+- **Bound once** on the window manager by `eb_boot` (from `home_boot`, as Hold to Seek's keys,
+  [keyspower](keyspower.md)): `EVT_POINTER_MOVE_BEFORE`, `_UP_BEFORE`, then `_DOWN_BEFORE`, so a
+  refused bind leaves no half gesture. No hook, no timer, no paint.
+- **Which presses.** Below the status bar and above the Home zone (`EB_TOP_PX` 30 ..
+  `EB_BOTTOM_PX` 460), on the top main window with nothing over it and no slide running. That
+  window's `btn_return` must be enabled and shown and sensitive up to the window. The Home menu
+  hides its navbar, and stock's Home grid has no `btn_return`, so Home has no edge Back. Any other
+  press costs two compares.
+- **The claim.** The moves are the page's until the finger is `EB_CLAIM_PX` (14) right and at least
+  twice as far right as up or down. Then the press is cancelled under the finger as a scroll_view
+  cancels one: `EVT_POINTER_ABORT` down the window's target chain, as the Volume drawer does. That
+  means no click, no scroll and nothing left grabbed, and the moves and the release are ours
+  (`RET_STOP`). A move left, or one 14 px up or down before the claim, gives the press back to the
+  page for good.
+- **The release.** A claimed release `EB_BACK_PX` (56) or more to the right, and no further up or
+  down than right, sends `btn_return` the click AWTK's button sends (`EVT_CLICK`, the button as
+  target). The page's own Back runs: its saves, its select mode, its slide. A shorter release does
+  nothing. So does a release after another page came to the front.
+- **What keeps a press for the page.** A control under the finger that drags sideways, found at the
+  claim on the window manager's target chain (`W_GRAB` before `W_TARGET`, as AWTK follows it):
+  - a horizontal `slider`;
+  - a `slide_view` past its first page (Now Playing's pages: on the first page the edge swipe is
+    Back);
+  - a `scroll_view` that slides sideways and is scrolled right.
+
+  A page's own surface says so with `eb_cancel` from its press: Cover Flow's shelf and scrubber,
+  and the 10-Band sliders. Now Playing's seek bar starts at x 28, outside the strip.
+- **Kill switch.** Read once, at the bind: with `/mnt/mmc/m1plus-off` nothing is bound.
+
+## List drags
+
 A swipe on a list must never play the song under the finger, and a touch on a list that is still
 coasting must stop it and press nothing. The fix is one data word in AWTK's input path, not a code
 hook: nothing of the stock text is overwritten, and it runs only for touches inside a `scroll_view`.
@@ -9,7 +71,7 @@ Artists, our menu and settings lists) and the Albums grid / list. Cover Flow has
 Our lyrics page has no slidable axis, so this does nothing there; its own listeners handle it
 ([lyrics](lyrics.md)).
 
-## The stock paths
+### The stock paths
 
 - Pointer events go to the window, which dispatches to each widget: an optional
   before-children slot (zero in stock), then the **children first**, then the widget's own handler.
@@ -23,7 +85,7 @@ Our lyrics page has no slidable axis, so this does nothing there; its own listen
   scrolling; later MOVEs scroll, but not while `wa` is set. On UP it decides the fling (a 200 ms
   animator). **The abort is never sent from UP**, and the UP reaches the scroll_view after its rows.
 
-## Holes in stock
+### Holes in stock
 
 1. The row cancels only on a MOVE of 11 px or more, the scroll_view on 10 px or more. A gesture
    without such a MOVE (sparse samples in a quick flick: DOWN, one MOVE of 5 to 9 px, UP 60 px away;
@@ -32,7 +94,7 @@ Our lyrics page has no slidable axis, so this does nothing there; its own listen
 2. Nothing in DOWN looks at `wa`: a touch on a coasting list presses the row under the finger and
    the tap clicks it. The drag that follows does not move the list until the animation ends.
 
-## The fix
+### The fix
 
 The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_scroll_event`
 (`demo_diff` allows exactly this word). It sees the event before the children:
@@ -50,7 +112,7 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
 - MOVE, key and wheel events: three compares and out. Only slidable axes count, so a horizontal drag
   in a vertical list (a slider in a settings row) is not aborted.
 
-## Safety
+### Safety
 
 - The pinned words (`SCROLL_PINS`: the vtable words, the dispatcher's call, the call sites and the
   field accesses) must all match or the build refuses, and the slot must be zero.
@@ -60,7 +122,7 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
   on a coasting list needs it, and the hook is then a no-op for the session. Creating the file
   mid-session takes effect at the next start.
 
-## Limits
+### Limits
 
 - Any scroll animation counts as a coast: a touch within the 200 ms of a programmatic scroll (a list
   scrolled to the playing song) stops it and is not a tap; tap again.

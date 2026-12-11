@@ -1230,6 +1230,7 @@ static int on_pointer(void *ctx, void *e) {
     type = pe(e, 0), t = pe(e, EV_TIME);
     where(e, &x, &y);
     if (type == EVT_POINTER_DOWN) {
+        eb_cancel(); /* the shelf's own swipe, also from the left edge (docs/modules/gestures.md "Left-edge Back") */
         cf.interrupted = cf.snap_timer != 0; /* the shelf stops where the animation had it */
         snap_stop();
         cf.dragging = 1, cf.active = cf.reach = 0;
@@ -1765,10 +1766,10 @@ static int scrub_pos(void *e) {
  * so moves that each set the captions, the bubble and the counter can fall behind the finger, and the later ones and the release are then lost. UP leaves the shelf on the
  * album it shows and drops a move still waiting: a lifting finger's point slides a few px, and with many albums a few px are several of them.
  *
- * The screen's bottom 30 px are stock's swipe-up-to-Home zone, and the scrubber's lower half is in it (the window starts under the 30 px status bar: view y 36 is screen y
- * 450, two px under the ticks). Stock's handlers on the window manager run before any child: on_wm_before_tsdown_fun (0x4cd8a8, EVT_POINTER_DOWN_BEFORE_CHILDREN) stores
- * the press's y in beforechild_pressdown_y, on_wm_before_tsmove_fun (0x4cd880) answers RET_STOP to every move while that is 450 or more, so no child sees one, and
- * on_wm_before_tsup_fun (0x4cd8fc) goes Home for a release 50 px or more above such a press. A press the scrubber takes is its own: it clears the stored y (as stock does
+ * The screen's bottom 20 px are stock's swipe-up-to-Home zone (docs/modules/gestures.md), and the scrubber's lower part is in it (the window starts under the 30 px
+ * status bar: view y 46 is screen y 460). Stock's handlers on the window manager run before any child: on_wm_before_tsdown_fun (0x4cd8a8, EVT_POINTER_DOWN_BEFORE_CHILDREN) stores
+ * the press's y in beforechild_pressdown_y, on_wm_before_tsmove_fun (0x4cd880) answers RET_STOP to every move while that is 460 or more, so no child sees one, and
+ * on_wm_before_tsup_fun (0x4cd8fc) goes Home for a release more than 100 px above such a press. A press the scrubber takes is its own: it clears the stored y (as stock does
  * after going Home, @0x4cd970), so its moves come and its release is no Home swipe.
  *
  * Landscape's band runs down the screen from y 80 (window y 50), so a press at its very start has a pressdown_y (PRESSDOWN_Y, stored by on_wm_tsdown_fun, which runs after the
@@ -1781,6 +1782,7 @@ static int on_scrub(void *ctx, void *e) {
     type = pe(e, 0), x = scrub_pos(e);
     if (type == EVT_POINTER_DOWN && scrub_on()) {
         *(volatile int *)BEFORE_PRESS_Y = 0;
+        eb_cancel(); /* nor a Left-edge Back */
         snap_stop();
         if (!cf.scrubbing) widget_grab(cf.win, cf.scrub); /* moves and the release come here wherever they go */
         cf.scrubbing = 1;

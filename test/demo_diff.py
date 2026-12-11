@@ -148,6 +148,7 @@ def main():
     for q in LINEOUT_SITES: allow(va_to_off(s, q), 4, 'Line Out pill hook')
     for q in pod.SYNCLINK_SITES: allow(va_to_off(s, q), 4, 'SyncLink room hook')
     allow(va_to_off(s, UPDATE_SITE[0]), UPDATE_SITE[1], 'updater version compare')
+    for a, *_ in pod.HOMESWIPE_EDITS: allow(va_to_off(s, a), 4, 'Home swipe zone and travel')
     allow(va_to_off(s, timezones.SELECT), 8, 'select_timezone hook')   # time zones (tools/timezones.py): the hook, the clamp, the row count and limit, the two call sites
     for a, *_ in timezones.edits(0, 0): allow(va_to_off(s, a), 4, 'time zone words')
     allow(va_to_off(s, pod.EQ_ROW), 8, 'Play Settings Equalizer row hook')
@@ -407,6 +408,11 @@ def main():
     good = (sw, mw) == (0x24a5babc, 0x24a5baac) and s[lit:lit + 5] == m[lit:lit + 5] == b'V2.3\0' and m[neu:neu + 14] == b'about_version\0'   # the literal stays, the compare reads another string
     print(f'updater compare {UPDATE_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good
+    for a, old, new, what in pod.HOMESWIPE_EDITS:   # docs/modules/gestures.md: the zone 450 -> 460, the travel 50 -> 100 (slti immediates, same registers)
+        o = va_to_off(s, a); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
+        good = (sw, mw) == (old, new) and (sw ^ mw) & 0xffff0000 == 0
+        print(f'Home swipe {a:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
+        ok = ok and good
     for a, old, new, what in coex.EDITS:   # docs/modules/overlays.md "Wi-Fi and Bluetooth together": beqz v0 -> b, same target
         o = va_to_off(s, a); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
         good = (sw, mw) == (old, new)

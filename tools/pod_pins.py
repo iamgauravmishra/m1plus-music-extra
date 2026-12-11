@@ -981,6 +981,22 @@ UPDATE_PINS = (   # (address, stock word, what it proves)
     (0x74babc, 0x332e3256, 'the literal "V2.3"'), (0x74bab8, 0x0000006e, 'the end of "about_version": "n", NUL, padding'),
     (0x74baac, 0x756f6261, 'the string "about_version" ("abou"): the compare\'s new operand, a text no package tag equals'),
 )
+# The swipe up from the bottom edge to Home (docs/modules/gestures.md): on_wm_before_tsdown_fun (0x4cd8a8) stores every press's y in beforechild_pressdown_y (0xa0a148);
+# on_wm_before_tsmove_fun (0x4cd880) stops the moves of a press at y >= 450 before the children, and on_wm_before_tsup_fun (0x4cd8fc) goes Home (navigator_back_to_home)
+# for such a press released more than 50 px above it. Made harder to set off by accident: the zone is the bottom 20 px (460) and the travel more than 100 px. Three
+# immediates, no code; not on the boot path.
+HOMESWIPE_EDITS = (   # (address, stock word, new word, what)
+    (0x4cd898, 0x284201c2, 0x284201cc, 'on_wm_before_tsmove_fun: slti v0, v0, 450 -> 460: the moves of a press below y 460 stop'),
+    (0x4cd954, 0x288201c2, 0x288201cc, 'on_wm_before_tsup_fun: slti v0, a0, 450 -> 460: only a press below y 460 can go Home'),
+    (0x4cd968, 0x2842ffce, 0x2842ff9c, 'on_wm_before_tsup_fun: slti v0, v0, -50 -> -100: the release must be more than 100 px above the press'),
+)
+HOMESWIPE_PINS = tuple((a, old, why) for a, old, _, why in HOMESWIPE_EDITS) + (
+    (0x4cd88c, 0x8f82b35c, 'on_wm_before_tsmove_fun: lw v0, GOT beforechild_pressdown_y'), (0x4cd894, 0x8c420000, 'on_wm_before_tsmove_fun: lw v0, (v0): the press y'),
+    (0x4cd89c, 0x0002180b, 'on_wm_before_tsmove_fun: movn v1, zero, v0: RET_STOP (11) only for a press in the zone'),
+    (0x4cd950, 0x8c640000, 'on_wm_before_tsup_fun: lw a0, (v1): the press y'), (0x4cd958, 0x1440fff4, 'on_wm_before_tsup_fun: bnez v0: above the zone, not a Home swipe'),
+    (0x4cd960, 0x8ca2001c, 'on_wm_before_tsup_fun: lw v0, 0x1c(a1): the release y'), (0x4cd964, 0x00441023, 'on_wm_before_tsup_fun: subu v0, v0, a0: release - press'),
+    (0x4cd96c, 0x1040ffee, 'on_wm_before_tsup_fun: beqz v0: not far enough, not Home'), (0x4cd978, 0x04111296, 'on_wm_before_tsup_fun: bal navigator_back_to_home'),
+)
 # Software Update (patch/update.c, docs/modules/update.md): the TF card update's own click handler on systemset/fwupdate_page (the "listitem_sd" row, bound by the page init's widget walk, @0x4a7770..): called, not hooked. It is
 # self-contained and ignores its arguments: the confirm dialog (msg_confirmupdate), check_updatefw_exist("/mnt/mmc", "/mnt/mmc/update.bin"), then navigator_to("dialog/cardupdate_dialog") (whose init stops the player and
 # starts the flash thread; the codes of check_updatefw_exist answer with the stock low-battery and not-found messages). The payload calls it on the UI thread from a click handler, as stock's event loop does.

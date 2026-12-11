@@ -342,6 +342,9 @@ int kp_pocket_on(void); /* Hold Play to favorite local music while the screen is
 int kp_pocket_toggle(void);
 int kp_seek_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek handlers on window_manager once */
+void eb_boot(void); /* home_boot: binds Left-edge Back's touch handlers on window_manager once (patch/edgeback.c) */
+void eb_cancel(
+    void); /* a page surface that drags sideways takes this press: no Left-edge Back from it (its EVT_POINTER_DOWN) */
 int kp_key_map(
     int key,
     int value); /* the pod_keys_site stub: an event1 key code after stock's table and the event's value; previous and next swapped while kp_swap, chosen at key down */

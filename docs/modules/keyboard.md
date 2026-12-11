@@ -61,9 +61,9 @@ puts the caret at its end.
   ([coverflow](coverflow.md) "Scrubber"), and `widget_measure_text` walks the glyph cache for
   every character, so measuring per move (twice: the key's touch and the pad's bring the same
   move) left the caret behind the finger.
-- **Stock's bottom zone.** Space lies across screen y 450, the top of stock's swipe-up-to-Home
-  zone: a press there gets no moves while `beforechild_pressdown_y` (`BEFORE_PRESS_Y`) is 450 or
-  more, and a release 50 px higher goes Home ([coverflow](coverflow.md) "Scrubber"). When the hold
+- **Stock's bottom zone.** Space reaches into the screen's bottom 20 px, stock's swipe-up-to-Home
+  zone ([gestures](gestures.md)): a press there gets no moves while `beforechild_pressdown_y`
+  (`BEFORE_PRESS_Y`) is 460 or more, and a release more than 100 px higher goes Home. When the hold
   is long enough `kb_track` clears that word, so the moves come and the lift is no Home swipe.
   Until then the press is stock's: a swipe up from space still goes Home.
 - **Where the caret stands** (`kb_caret_draw`). The text never moves for the caret. In this AWTK

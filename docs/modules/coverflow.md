@@ -168,13 +168,13 @@ hidden and takes no touch.
 - **Up** leaves the shelf on the album it shows and drops a move still waiting, then the gesture
   ends; an abort ends it the same way. A lifting finger's point slides a few px, and with many
   albums a few px are several of them, so the release's own x is not applied.
-- **Stock's bottom zone.** The screen's bottom 30 px are stock's swipe-up-to-Home zone, and the
-  scrubber's lower half is in it: the window starts under the 30 px status bar, so view y 36 is
-  screen y 450, two px under the ticks. Stock's handlers on the window manager run before any
+- **Stock's bottom zone.** The screen's bottom 20 px (y 460 and below, [gestures](gestures.md))
+  are stock's swipe-up-to-Home zone, and the scrubber's lower part is in it: the window starts
+  under the 30 px status bar, so view y 46 is screen y 460. Stock's handlers on the window manager run before any
   child: `on_wm_before_tsdown_fun` (`0x4cd8a8`) stores the press's y in
-  `beforechild_pressdown_y` (`0xa0a148`, `BEFORE_PRESS_Y`); while that is 450 or more
+  `beforechild_pressdown_y` (`0xa0a148`, `BEFORE_PRESS_Y`); while that is 460 or more
   `on_wm_before_tsmove_fun` (`0x4cd880`) answers `RET_STOP` to every move, so no child sees one;
-  `on_wm_before_tsup_fun` (`0x4cd8fc`) goes Home for a release 50 px or more above such a press.
+  `on_wm_before_tsup_fun` (`0x4cd8fc`) goes Home for a release more than 100 px above such a press.
   A press the scrubber takes clears the stored y (as stock does after going Home, @`0x4cd970`), so
   its moves come and its release is no Home swipe. Without that, a press on or under the ticks gets
   its jump and its release and no move between. A page with no scrubber shown takes no press, and

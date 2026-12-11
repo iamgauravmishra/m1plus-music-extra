@@ -34,6 +34,7 @@
 #include "keyboard.h"
 #include "tenband.h"
 #include "home.h"
+#include "entries.h"
 
 #define MINUS "\xe2\x88\x92" /* U+2212: the sign of a cut */
 #define DOT " \xc2\xb7 "
@@ -386,6 +387,7 @@ static int tb_on_down(void *ctx, void *e) {
     widget_to_local(tb.view, pt);
     pt[0] -= TB_CARD_X;
     if (pt[0] < 0 || pt[0] >= TB_W || pt[1] < 0 || pt[1] >= TB_H) return RET_OK; /* beside the card */
+    eb_cancel(); /* a press on the sliders is theirs, also at the left edge (docs/modules/gestures.md "Left-edge Back") */
     c = tenband_col(pt[0]);
     if (peq_state_load(&tb.st))
         tb_refresh(); /* a touch edits the record of the output playing now (a notify may not have reached the page yet) */

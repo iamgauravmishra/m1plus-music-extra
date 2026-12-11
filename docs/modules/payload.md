@@ -186,8 +186,9 @@ row and artwork and untagged episodes add no Unknown rows.
 
 ## Features without a hook
 
-Library Search, the Wi-Fi page's controls, the keyboard's Chinese layer and the workers have no
-hook of their own; their feature docs describe them.
+Library Search, the Wi-Fi page's controls, the keyboard's Chinese layer, the left-edge Back
+(handlers on the window manager, [gestures](gestures.md)) and the workers have no hook of their
+own; their feature docs describe them.
 
 ## What the entry does (`patch/m1plus.c`)
 

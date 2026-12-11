@@ -25,7 +25,8 @@ heard for a while and songs you never played. A new mix has no song of the one b
 <!-- shots: home-menu, minibar, home | From left: Home, the mini player at the bottom of Home, and the M1+ Music icon on Shanling Home. -->
 
 - **Tap** an item to open it. Drag a list up or down to scroll.
-- Tap **Back** at the top left to return to the previous page.
+- Tap **Back** at the top left, or swipe right from the left edge of the screen, to return to the
+  previous page.
 - Tap **…** for more choices on a page or a song row.
 - Open **Extras**, then tap the Settings button at the top to change how the player works.
 

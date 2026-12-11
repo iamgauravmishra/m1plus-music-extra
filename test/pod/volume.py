@@ -291,6 +291,10 @@ def drawer_tests(ctx):
     m = page()
     pointer(m, DOWN, 100, 300); pointer(m, UP, 200, 280)
     expect(NAME in m.names_(), 'a sideways drag (the bar) does not close it')
+    BY = pod.DATA['BEFORE_PRESS_Y'][0]
+    m = page(); m.setword(BY, 472)
+    pointer(m, DOWN, 160, 472)
+    expect(m.word(BY) == 0, 'a press on the drawer (its grabber is in stock\'s bottom 30 px) clears the Home swipe\'s press y: a push-up from the grabber never goes Home')
     push_tests(ctx, m, lst)
 
 
