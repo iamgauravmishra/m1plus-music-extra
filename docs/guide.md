@@ -17,11 +17,13 @@ Library shows how many songs you have and when the library was last updated; **A
 ## Find your way around
 
 Home is where you choose what to listen to. It opens with Cover Flow, Albums, Artists, Songs,
-Playlists and Extras. Scroll down for Daily Mix, Recently Played and Stats (the Last 7 Days card:
+Playlists and Extras. Scroll down for Daily Mix, Your Months, Recently Played and Stats (the Last 7 Days card:
 your listening time over the last seven days; tap it for Listening Stats). Anything you pin appears
 above Cover Flow. Daily Mix is 25 songs drawn each day: songs you play often, songs you have not
 heard for a while and songs you never played. A new mix has no song of the one before. Tap the
-card and it grows into the mix's page; Back shrinks the page into the card again.
+card and it grows into the mix's page; Back shrinks the page into the card again. Your Months is a
+stack of postcards, one for each of the last 12 months, each with the album you listened to longest
+that month; swipe sideways through the months and tap the middle postcard to play its album.
 
 <!-- shots: home-menu, minibar, home | From left: Home, the mini player at the bottom of Home, and the M1+ Music icon on Shanling Home. -->
 
@@ -177,7 +179,7 @@ Open **Extras → Settings** to change the player. A few places to start:
 
 <!-- shots: settings, settings-library | From left: Settings, and Settings → Library. -->
 
-- **Home Screen:** choose which items appear on Home and in Extras. In **Main Menu**, tap a row to show or hide it and drag its handle (the three bars at the right) to reorder the shown items; **Sections** lists Daily Mix, Recent Albums and Listening Stats, the sections below the menu: tap a row to turn it on or off and drag its handle to reorder them. **Extras** has the same marks to turn Extras items off. The round arrow at the top of Main Menu, Sections, Extras and Control Center asks before it restores the defaults (the default Main Menu, all three sections on in the default order, every item shown in Extras, the default controls).
+- **Home Screen:** choose which items appear on Home and in Extras. In **Main Menu**, tap a row to show or hide it and drag its handle (the three bars at the right) to reorder the shown items; **Sections** lists Daily Mix, Your Months, Recent Albums and Listening Stats, the sections below the menu: tap a row to turn it on or off and drag its handle to reorder them. **Extras** has the same marks to turn Extras items off. The round arrow at the top of Main Menu, Sections, Extras and Control Center asks before it restores the defaults (the default Main Menu, all four sections on in the default order, every item shown in Extras, the default controls).
 - **Playback → EQ:** adjust the sound or choose a preset.
 - **Now Playing:** change the idle display, cassette theme or lyrics size.
 - **Appearance:** choose an accent colour (it also colours the lock screen's clock and date) and customize Control Center (tap a tile to include or leave it out, drag its handle to reorder; at most eight), which also has Wi-Fi Transfer and Screenshot tiles.

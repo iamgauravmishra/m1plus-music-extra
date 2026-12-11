@@ -346,8 +346,8 @@ def text_tests(ctx):
     lab_w = lambda r: next(w for w in r.children if w.type == 'hscroll_label').w
     secs = awtk_ui.parse(open(os.path.join(raw, 'ui', 'm1plus_sections.bin'), 'rb').read())
     sec_rows = [w for w in secs.find('pod_scrollview').children if w.type == 'list_item']
-    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(4)] and [r.name for r in sec_rows] == ['pod_row0', 'pod_row1', 'pod_row2'] and lab_w(sec_rows[1]) == lab_w(sec_rows[0]) == lab_w(sec_rows[2]),
-           'Settings > Home Screen has four rows (Regenerate Daily Mix the last); the Sections page has the rows Daily Mix, Recent Albums and Listening Stats with one label box')
+    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(4)] and [r.name for r in sec_rows] == ['pod_row0', 'pod_row1', 'pod_row2', 'pod_row3'] and lab_w(sec_rows[1]) == lab_w(sec_rows[0]) == lab_w(sec_rows[2]) == lab_w(sec_rows[3]),
+           'Settings > Home Screen has four rows (Regenerate Daily Mix the last); the Sections page has the rows Daily Mix, Recent Albums, Listening Stats and Your Months with one label box')
     sw_room, act_room = lab_w(sec_rows[0]), lab_w(rows[3])
     over = []
     for l in D.LOCALES:
@@ -375,7 +375,7 @@ def asset_tests(ctx):
     sv_n = menu.find('pod_scrollview')
     sec = sv_n.find('pod_daily')
     kids = [c.name for c in sv_n.children]
-    expect(kids[-4:] == ['pod_daily', 'pod_shelf', 'pod_lsweek', 'pod_pad'], f'the section sits after the rows and before the shelf ({kids[-4:]})')
+    expect(kids[-5:] == ['pod_daily', 'pod_shelf', 'pod_months', 'pod_lsweek', 'pod_pad'], f'the section sits after the rows and before the shelf ({kids[-5:]})')
     expect(sec.type == 'view' and (sec.x, sec.y, sec.w, sec.h) == (0, 0, U.SH_W, D.DM_SEC_H) and sec.get('visible') == 'false' and sec.get('sensitive') == 'false',
            'pod_daily is a 310 x 272 view, hidden and insensitive in the asset')
     expect([c.name for c in sec.children] == ['pod_dm_head', 'pod_dm_busy', 'pod_dm_card', 'pod_dm_play', 'pod_dm_title', 'pod_dm_sub'], 'its children: the header, the busy mark, the card, the disc, the two style labels')

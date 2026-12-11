@@ -241,6 +241,10 @@ TEXT = dict([
        'Estadísticas', 'Statistiche di ascolto', 'สถิติการฟัง', 'Statystyki słuchania', 'Статистика', 'Статистика'),
     _t('Stats', '统计', '統計', '統計', '통계', 'Statistiques', 'Statistik',   # the Home card's heading
        'Estadísticas', 'Statistiche', 'สถิติ', 'Statystyki', 'Статистика', 'Статистика'),
+    _t('Your Months', '你的月份', '你的月份', 'あなたの毎月', '나의 달', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
+       'Tus meses', 'I tuoi mesi', 'เดือนของคุณ', 'Twoje miesiące', 'Ваши месяцы', 'Ваші місяці'),
+    _t('a year ago', '一年前', '一年前', '1年前', '1년 전', 'il y a un an', 'vor einem Jahr',   # its tag on the month a year back
+       'hace un año', 'un anno fa', 'หนึ่งปีก่อน', 'rok temu', 'год назад', 'рік тому'),
     _t('View Stats', '查看统计', '查看統計', '統計を表示', '통계 보기', 'Voir les stats', 'Statistik anzeigen',
        'Ver estadísticas', 'Mostra statistiche', 'ดูสถิติ', 'Pokaż statystyki', 'Показать статистику', 'Показати статистику'),
     _t('Keeps the songs you play on the card, for listening stats', '在存储卡上记录你播放的歌曲，用于听歌统计', '在記憶卡上記錄你播放的歌曲，用於聽歌統計', '再生した曲をカードに記録し、再生統計に使います', '재생한 곡을 카드에 기록해 감상 통계에 사용합니다', 'Garde sur la carte les morceaux écoutés, pour les statistiques', 'Speichert gespielte Titel auf der Karte für Hörstatistiken',

@@ -2419,3 +2419,43 @@
 #define CG_OUT_MS 120 /* on Back the content fades out over this */
 #define CG_MIN_H 40 /* a card showing less of itself than this opens the page without the grow */
 #define CG_STALE_MS 4000 /* a transition older than this ends at once (the clock jumped) */
+
+/* Your Months, the Home section of monthly postcards (patch/months.c, docs/modules/months.md): px in the section (YM_SEC_H high, the list's width), ms. */
+#define YM_MONTHS 12 /* the postcards at most: one a past month, newest first */
+#define YM_TOP 44 /* the heading "Your Months" is the shelf's (SH_HEAD_*); the stack starts under it */
+#define YM_PAPER_W 168 /* a postcard: the paper ... */
+#define YM_PAPER_H 208
+#define YM_PAD 10 /* ... the cover YM_PAD from its top and sides ... */
+#define YM_ART 148
+#define YM_MONTH_Y 162 /* ... the month's line (its top, YM_MONTH_H high) and the album's under it, in the paper */
+#define YM_MONTH_H 24
+#define YM_MONTH_PX 18
+#define YM_ALBUM_Y 186
+#define YM_ALBUM_H 16
+#define YM_ALBUM_PX 12
+#define YM_TAG_H 16 /* the "a year ago" tag after the month: a capsule YM_TAG_H high, YM_TAG_PAD px each side of its text, YM_TAG_GAP after the month */
+#define YM_TAG_PAD 6
+#define YM_TAG_GAP 6
+#define YM_TAG_PX 10
+#define YM_PAPER_RGB 0xffeaf1f4u /* #F4F1EA, a color_t word */
+#define YM_HOLE_RGB 0xff3a3a3au /* the cover's place before its art is there: #3A3A3A */
+#define YM_TAG_RGB 0xff2a2a2au /* the tag's fill: #2A2A2A */
+#define YM_BMP_W 184 /* a postcard turned: the paper with YM_BMP_W - YM_PAPER_W px of room across and YM_BMP_H - YM_PAPER_H down, for its corners */
+#define YM_BMP_H 224
+#define YM_CARD_Y 46 /* the turned postcard's top */
+#define YM_STEP 148 /* the postcards' centres apart: each overlaps the next by 20 px */
+#define YM_CX 155 /* the centred postcard's centre (the section is SH_W wide) */
+#define YM_DOT_Y 276 /* the dots' centre line: YM_DOT px wide, YM_DOT_GAP apart */
+#define YM_DOT 6
+#define YM_DOT_GAP 6
+#define YM_DOT_ON 0xffffffffu
+#define YM_DOT_OFF 0xff555555u
+#define YM_SEC_H 292 /* YM_DOT_Y + YM_DOT / 2 + 13 px of air */
+#define YM_RING 2 /* the postcards kept turned: the centred one and YM_RING each side; one more each side is freed */
+#define YM_DRAG_PX 12 /* a press that moves this far sideways, more than up or down, swipes the stack */
+#define YM_SNAP_PX 30 /* a swipe this far goes to the next postcard */
+#define YM_SETTLE_MS 260 /* the stack eases to its postcard over this (cubic out) */
+#define YM_TICK_MS 16 /* the section's timer: the settle's frames and one postcard turned a tick */
+#define YM_MS 100 /* the timer that starts the load and looks for its end */
+#define YM_PATH 512 /* a postcard's album's track path (for the play), bytes with the NUL */
+#define YM_TEXT 64 /* a line's wide characters at most */

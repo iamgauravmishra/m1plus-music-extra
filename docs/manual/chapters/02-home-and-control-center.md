@@ -4,7 +4,7 @@ Home is your hub for music, playlists, podcasts and extras. Pull down from the t
 
 ## Home screen at a glance
 
-Home opens with your main library rows—**Cover Flow**, **Albums**, **Artists**, **Songs**, **Playlists** and **Extras**—followed, as you scroll down, by the sections **Daily Mix**, **Recently Played** and **Stats** (the **Last 7 Days** card; see [Listening Stats](09-streaming-and-online.md#listening-stats)). Anything you pin sits above Cover Flow. While music is queued, a floating **mini player** appears at the bottom so you can see the playing track, pause, skip or jump straight to Now Playing without leaving Home.
+Home opens with your main library rows—**Cover Flow**, **Albums**, **Artists**, **Songs**, **Playlists** and **Extras**—followed, as you scroll down, by the sections **Daily Mix**, **Your Months**, **Recently Played** and **Stats** (the **Last 7 Days** card; see [Listening Stats](09-streaming-and-online.md#listening-stats)). Anything you pin sits above Cover Flow. While music is queued, a floating **mini player** appears at the bottom so you can see the playing track, pause, skip or jump straight to Now Playing without leaving Home.
 
 Click any blue label below to jump straight to that chapter:
 
@@ -62,12 +62,20 @@ Pin up to **six** favourites—albums, playlists, songs, artists, folders or pod
 Open **Settings → Home Screen** to decide which pages sit directly on Home and which live under **Extras**:
 
 - **Main Menu:** Tap a row to show or hide it on Home (such as **Radio**, **Subsonic**, **Podcasts**, **Audiobooks**, **Folders**, **Search** or **Pod**). Drag a shown row's handle (the three bars at the right) to reorder the shown items; the captions **On Home** and **In Extras** tell the groups apart.
-- **Sections:** Lists **Daily Mix**, **Recent Albums** and **Listening Stats**, the sections below the menu rows. Tap a row to turn that section on or off and drag its handle to change their order on Home.
+- **Sections:** Lists **Daily Mix**, **Your Months**, **Recent Albums** and **Listening Stats**, the sections below the menu rows. Tap a row to turn that section on or off and drag its handle to change their order on Home.
 - **Extras:** Choose which items appear inside the Extras menu with the same marks. **Settings** always stays accessible even if other Extras items are hidden.
 - **Regenerate Daily Mix:** Tap it on the **Home Screen** page to make a different mix on the next visit to Home.
 - **Restore defaults:** The round arrow at the top of **Main Menu**, **Sections**, **Extras** and **Control Center** asks first, then restores the defaults (the default menu, all three sections on in the default order, every Extras item shown, the default Control Center tiles).
 
 <!-- shots: mainmenu-drag:Home Screen > Main Menu, sections-settings:Home Screen > Sections | From left: Main Menu while a row is dragged to a new place, and the Sections page. A mark shows or hides an item; the handle at the right reorders. -->
+
+## Your Months
+
+**Your Months** sits under the Daily Mix card: a stack of tilted postcards, one for each of the last 12 months, newest first. Each shows the album you listened to longest that month, with the month under its cover; the month a year ago is tagged **a year ago**. Months with no listening are skipped, and the section appears once you have a full month of history.
+
+- **Browse:** Swipe sideways to move through the months, or tap a postcard at the side to bring it to the middle. The dots under the stack show where you are.
+- **Play:** Tap the middle postcard to play its album.
+- **Turn off or move:** Open **Settings → Home Screen → Sections**.
 
 ## Listening Stats card
 

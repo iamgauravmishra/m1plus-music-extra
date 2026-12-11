@@ -26,7 +26,8 @@ static struct {
     int back, on;
     unsigned t0;
 } cg __attribute__((section(".scratch")));
-static void *cg_bound __attribute__((section(".scratch"))); /* the window the paint and the end are bound on (they go with it) */
+static void *cg_bound
+    __attribute__((section(".scratch"))); /* the window the paint and the end are bound on (they go with it) */
 
 /* 0..256 eased out (1 - (1 - t)^3) for dt of len ms. */
 static unsigned cg_ease(int dt, int len) {
@@ -117,7 +118,8 @@ static void cg_bit(void *canvas, int x, int y, int w, int h, unsigned dim) {
 /* The rectangle (x, y, w, h) at the time dt, its corners' radius, Home's darkening and the card's picture over the page. */
 static void cg_frame(int dt, int *r, int *rad, unsigned *dim, unsigned *melt) {
     int i, k[4], c[4];
-    c[0] = cg.card[0], c[1] = cg.card[1] + cg.py - cg.wy, c[2] = cg.card[2], c[3] = cg.card[3]; /* (in our window's coordinates) */
+    c[0] = cg.card[0], c[1] = cg.card[1] + cg.py - cg.wy, c[2] = cg.card[2],
+    c[3] = cg.card[3]; /* (in our window's coordinates) */
     unsigned e;
     if (!cg.back) {
         int press = CG_OPEN_MS * CG_PRESS_PCT / 100, dx = c[2] * CG_PRESS_INSET / 200, dy = c[3] * CG_PRESS_INSET / 200;
@@ -160,7 +162,8 @@ static int cg_paint(void *win, void *e) {
     cg_bit(canvas, 0, r[1], r[0], r[3], dim);
     cg_bit(canvas, r[0] + r[2], r[1], cg.ww - r[0] - r[2], r[3], dim);
     if (rad > r[3] / 2) rad = r[3] / 2;
-    for (k = 0; k < rad; ++k) { /* the corners: a row's inset is r - sqrt(r^2 - (r - k - 1/2)^2), in quarter pixels squared */
+    for (k = 0; k < rad;
+         ++k) { /* the corners: a row's inset is r - sqrt(r^2 - (r - k - 1/2)^2), in quarter pixels squared */
         int d = 2 * (rad - k) - 1, in = rad - cg_isqrt(4 * rad * rad - d * d) / 2;
         if (in <= 0) continue;
         cg_bit(canvas, r[0], r[1] + k, in, 1, dim);
@@ -238,7 +241,8 @@ static int cg_start(void *win, void *card, int back) {
         return 0;
     }
     if (cg_bound != win) { /* (a first start on this window: its paint and its end) */
-        if (!widget_on(win, EVT_AFTER_PAINT, (void *)cg_paint, win) || !widget_on(win, EVT_DESTROY, cg_on_destroy, win)) {
+        if (!widget_on(win, EVT_AFTER_PAINT, (void *)cg_paint, win) ||
+            !widget_on(win, EVT_DESTROY, cg_on_destroy, win)) {
             cg_unsnap();
             return 0;
         }

@@ -3187,6 +3187,29 @@ def lsweek():
     return sec
 
 
+# Your Months on the menu's Home instance (patch/months.c, docs/modules/months.md; YM_* of patch/offsets.inc): a transparent view the width of the list, hidden and insensitive until there is a postcard.
+# Its heading "Your Months" (pod_ym_head) is the Recently Played shelf's; the payload paints the postcards and the dots in its EVT_BEFORE_PAINT, the lines in the three hidden labels' styles:
+# the month (pod_ym_month) and the album (pod_ym_album) dark on the paper, the "a year ago" tag (pod_ym_tag) light on its dark capsule.
+YM_NAMES = ('pod_months', 'pod_ym_head', 'pod_ym_month', 'pod_ym_album', 'pod_ym_tag')
+
+
+def months():
+    o = OFFSETS
+    sec = hidden(Widget('view', 0, 0, SH_W, o['YM_SEC_H'], [('name', 'pod_months')]))
+    for st in STATES: styled(sec, (st,), 'bg_color', '#00000000')
+    head = Widget('hscroll_label', SH_HEAD_X, SH_HEAD_TOP, SH_HEAD_W, SH_HEAD_H, [
+        ('name', 'pod_ym_head'), pod_i18n.text_prop('Your Months'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(head, (st,), 'font_size', str(SH_HEAD_PX))
+        styled(head, (st,), 'text_color', SH_TITLE_RGB)
+        styled(head, (st,), 'text_align_h', 'left')
+        styled(head, (st,), 'text_align_v', 'middle')
+    sec.children.append(head)
+    sec.children += style_labels((('pod_ym_month', o['YM_MONTH_PX'], '#222222'), ('pod_ym_album', o['YM_ALBUM_PX'], '#555555'), ('pod_ym_tag', o['YM_TAG_PX'], '#F4F1EA')),
+                                 bg={'pod_ym_month': '#F4F1EA', 'pod_ym_album': '#F4F1EA', 'pod_ym_tag': '#2A2A2A'})
+    return sec
+
+
 # The keyboard page (patch/keyboard.c, docs/modules/keyboard.md; geometry: tools/pod_keyboard.py): the plain navbar, the search field (magnifier, grey hint, text, caret, clear button),
 # the 180 px pad of buttons at the bottom of the window (26 char keys laid out as the lowercase page, the function keys; the payload moves, relabels and hides them per page), and
 # last the key pop-up (a stem and a balloon with the letter): insensitive, shown by the payload while a key is down. White and grey only.
@@ -4087,6 +4110,7 @@ def build_page(page):
         sv.children.append(pins())   # the Home pins (the payload puts them first, above the rows, and shows them when something is pinned)
         sv.children.append(daily())   # after the rows, before the shelf: the Daily Mix card (the payload moves it below the last shown row and shows it when there is a mix)
         sv.children.append(shelf())   # then the shelf (the payload moves it below the last shown row and shows it when there are albums to show)
+        sv.children.append(months())   # Your Months (the payload places it in the Sections order, by default under Daily Mix, and shows it when there is a postcard)
         sv.children.append(lsweek())   # then the Listening Stats card (the payload places it below the rows in the Sections order and shows it when the week has a listen)
         sv.children.append(hidden(Widget('view', 0, len(page.rows) * ROW_H, sv.w, MB_PAD, [('name', 'pod_pad')])))   # last child; the payload shows it with the bar
         root.children.append(cache_pill())   # (hidden; the bar stays the last child: it paints over everything)

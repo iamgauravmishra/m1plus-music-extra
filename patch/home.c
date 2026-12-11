@@ -354,6 +354,7 @@ void home_menu_opened(void *win, int settings, int entry) {
                 recent_start(win);
                 dailymix_start(win);
                 lshome_start(win);
+                months_start(win);
                 homecover_start(win);
                 hca_start(win); /* last: the sections are shown (docs/modules/menu.md "Home cascade") */
             }
