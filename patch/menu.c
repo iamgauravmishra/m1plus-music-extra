@@ -418,7 +418,7 @@ static int cm_restore(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (!cm.win || !pod_confirm(TR("Restore the default Main Menu?"))) return RET_OK;
-    for (i = 0; i < mn.n; i++) old[i] = mn.order[i];
+    for (i = 0; i < old_n; i++) old[i] = mn.order[i];
     mn_defaults();
     mn.off = old_off;
     for (i = 0; i < mn.n; i++) mn.off &= ~(1u << mn.order[i]);
@@ -475,7 +475,7 @@ static int sc_save(const unsigned char order[SC_N]) {
 }
 
 static int sc_reorder(int from, int to) {
-    unsigned char now[SC_N], id = sc.order[from];
+    unsigned char now[SC_N] = {0}, id = sc.order[from];
     int i;
     for (i = 0; i < SC_N; i++) now[m1_moved(i, from, to)] = sc.order[i];
     if (sc_save(now) != 0) return 0; /* not saved: the rows stay as they were */

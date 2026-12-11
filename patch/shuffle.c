@@ -802,7 +802,7 @@ int shuffle_play(int kind) {
     if (first && gone &&
         so_card()) { /* a stale row: Shuffle Songs draws again, the albums and folders start at the next song that is there (patch/songops.c so_next_present) */
         unsigned t = so_next_present(queue, n, idx, kind == SHUFFLE_SONGS);
-        if (t < n) idx = t, first = deque_at(queue, idx), gone = 0;
+        if (t < n) idx = t, gone = 0;
     }
     if (gone) {
         deque_destroy(queue);

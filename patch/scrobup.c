@@ -839,7 +839,7 @@ static void *su_worker(void *arg) {
     if (run.res > 0)
         run.done = off, run.dh = run.h,
         leave = any; /* all of it, the skipped lines after the last listen too; a log of comments only is left alone */
-    if (leave && !su_retire(&run, win)) run.res = SCROBUP_DISK;
+    if (leave && win && !su_retire(&run, win)) run.res = SCROBUP_DISK;
     free(win);
     free(run.raw);
     if (run.a.p) {

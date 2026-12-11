@@ -800,8 +800,11 @@ static void pf_open(pf_parser_t *p, int code, int selfclose) {
     } else if (code == E_AUTHOR) {
         if (!p->in_item && !p->in_image && !p->author[0]) pf_start_text(p, W_AUTHOR);
     } else if (code == E_CAT) {
-        if (!p->in_item && !p->category[0] && pf_attr(p->tag, n, "text", buf, sizeof buf))
-            pf_norm(p->category, PC_CAT, buf, pf_unent(buf, strlen(buf)));
+        if (!p->in_item && !p->category[0] && pf_attr(p->tag, n, "text", buf, sizeof buf)) {
+            unsigned bl = 0;
+            while (buf[bl]) ++bl; /* (counted here: the length of what pf_attr wrote) */
+            pf_norm(p->category, PC_CAT, buf, pf_unent(buf, bl));
+        }
     } else if (code == E_IMAGE) {
         if (!p->in_item) p->in_image = 1;
     } else if (code == E_TITLE) {
@@ -952,9 +955,9 @@ static void pf_slug(char *out, unsigned cap, const char *title, unsigned max) {
             c = '-';
         tmp[i] = c;
     }
+    n = i; /* tmp's length */
     for (i = 0; tmp[i] == '.' || tmp[i] == ' ' || tmp[i] == '-'; ++i) {
     }
-    n = strlen(tmp);
     for (; i < n && o < max; ++i) out[o++] = tmp[i];
     if (i < n && ((unsigned char)tmp[i] & 0xc0) == 0x80) {
         while (o && ((unsigned char)out[o - 1] & 0xc0) == 0x80) --o;

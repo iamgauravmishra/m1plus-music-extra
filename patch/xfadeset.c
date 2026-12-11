@@ -270,7 +270,7 @@ int xfade_auto_change(void) {
                 void *cur = next_i >= 0 ? deque_at(q, (unsigned)pos) : 0;
                 void *nxt = next_i >= 0 ? deque_at(q, (unsigned)next_i) : 0;
                 xf.check_keep = keep = transition_music(cur, nxt);
-                if (keep && timed) {
+                if (keep && timed && cur && nxt) { /* (keep says both are there) */
                     eff = transition_seconds(cur, nxt, total_s);
                     if (eff > 0 && total_s - cur_s <= eff + 5) {
                         xf_write_runtime(eff, 1);

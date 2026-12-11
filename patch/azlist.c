@@ -599,18 +599,18 @@ int az_fit_room(void *w, const char *text, int room) {
     if (!w) return 0;
     widget_set_text_utf8(w, text);
     t = widget_get_text(w);
-    if (!t || m1_text_w(w, t) <= room) return 0;
+    if (!t || !*t || m1_text_w(w, t) <= room) return 0; /* empty text needs no cut */
     while (t[len] && len < SG_NAME_MAX) s[len] = t[len], ++len;
     s[len] = 0;
     lo = 0, hi = len - 1;
     while (lo < hi) {
-        unsigned mid = (lo + hi + 1) / 2, k0 = s[mid], k1 = s[mid + 1];
+        unsigned mid = (lo + hi + 1) / 2;
         s[mid] = ELLIPSIS, s[mid + 1] = 0;
         if (m1_text_w(w, s) <= room)
             lo = mid;
         else
             hi = mid - 1;
-        s[mid] = k0, s[mid + 1] = k1;
+        s[mid] = t[mid], s[mid + 1] = mid + 1 < len ? t[mid + 1] : 0; /* put back from the text (s is its copy) */
     }
     while (lo && s[lo - 1] == ' ') --lo; /* no space before the ellipsis */
     s[lo] = ELLIPSIS, s[lo + 1] = 0;

@@ -615,19 +615,20 @@ static void sg_cbadge_paint(void *canvas, int off) {
 
 static void sg_paint_rows(void *canvas) {
     int r0, r1, r, off = sg_off(), tx = sg_tx(), hair = az_end(&sg.al) - tx, room = sg_text_end() - tx, pass;
-    ls_row_t xr[32]; /* a source's row extras, read once per paint (src only; at most 32 rows are in view) */
+    const lib_src_t *src = sg.src; /* read once: a paint never changes the source */
+    ls_row_t xr[32] = {{0}}; /* a source's row extras, read once per paint (src only; at most 32 rows are in view) */
     unsigned dim = 0; /* bit r - r0: a source's row that cannot play now: dim title and grey line */
     if (sg.head &&
         !sg.wait) { /* a playlist's mosaic (the cover, or the placeholder until it is made; not while its tracks are on their way) */
         grid_tile_t *h = grid_find(&sg.hg, 0);
         if (h) grid_blit(canvas, &sg.hg, h, PH_COVER_X, PH_COVER_Y - off, GRID_VIEW_H);
-        if (h && !sg.src) grid_plc_name(canvas, &sg.hg, h, sg.name, PH_COVER_X, PH_COVER_Y - off, GRID_VIEW_H);
+        if (h && !src) grid_plc_name(canvas, &sg.hg, h, sg.name, PH_COVER_X, PH_COVER_Y - off, GRID_VIEW_H);
         sg_cbadge_paint(canvas, off);
     }
     if (sg.head && !sg.wait && !sg_edit())
         m1_pill_paint(&sg.pill, canvas, PH_BTN_Y + sg.tsh - off); /* a playlist's Play pill text, over its picture */
     sg_span(&r0, &r1);
-    if (sg.src && r1 - r0 > 31) r1 = r0 + 31;
+    if (src && r1 - r0 > 31) r1 = r0 + 31;
     if (sg.lift.on) { /* (a row may be shown one position beside where it is) */
         if (r0 > 0) --r0;
         if (r1 < (int)sg.count - 1) ++r1;
@@ -637,8 +638,8 @@ static void sg_paint_rows(void *canvas) {
         int y = sg_row_y(sg_vrow(r)) - off;
         if (sg.lift.on == r + 1) continue; /* (its slot stays empty) */
         t = sg_tile(r);
-        if (sg.src) {
-            sg.src->row(sg.src, deque_at(sg.list, (unsigned)r), &xr[r - r0]);
+        if (src) {
+            src->row(src, deque_at(sg.list, (unsigned)r), &xr[r - r0]);
             if (sg.st_dim && sg.st_subdim && xr[r - r0].offline) dim |= 1u << (r - r0);
         }
         if (!sg.select)
@@ -654,7 +655,7 @@ static void sg_paint_rows(void *canvas) {
         sg_handle_paint(canvas, y);
     }
     for (
-        pass = 0; pass < (sg.src ? 4 : 2);
+        pass = 0; pass < (src ? 4 : 2);
         ++pass) { /* titles, then artists, then (a source's rows that cannot play) the same in the dim styles: one text style at a time */
         widget_prepare_text_style(pass == 0   ? sg.st_title
                                   : pass == 1 ? sg.st_sub
@@ -664,8 +665,8 @@ static void sg_paint_rows(void *canvas) {
         for (r = r0; r <= r1; ++r) {
             int y = sg_row_y(sg_vrow(r)) - off, sub = pass & 1, pre = 0;
             if (sg.lift.on == r + 1) continue;
-            if (sg.src && (int)(dim >> (r - r0) & 1) != pass >> 1) continue;
-            if (sub && sg.src) { /* the grey line: the marks first, then the artist */
+            if (src && (int)(dim >> (r - r0) & 1) != pass >> 1) continue;
+            if (sub && src) { /* the grey line: the marks first, then the artist */
                 ls_row_t *x = &xr[r - r0];
                 pre = ls_marks_w(x);
                 if (pre) pre += LS_MK_GAP;
@@ -673,7 +674,7 @@ static void sg_paint_rows(void *canvas) {
             }
             {
                 tile_t *t = sg_tile(r);
-                int fw = sub ? 0 : sg_star_w(r, &xr[r - r0]);
+                int fw = sub ? 0 : sg_star_w(r, src ? &xr[r - r0] : (const ls_row_t *)0);
                 if (sub && t->xw != pre) { /* the marks' room changed: the lines are cut again from the record */
                     t->xw = pre;
                     sg_prep(t, r), t->fit = 0;

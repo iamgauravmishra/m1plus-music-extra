@@ -315,6 +315,7 @@ static void ab_paint(void *canvas) {
     int r0, r1, r, pass, off = grid_sv_off(ab.sv);
     unsigned playing = 0; /* bit r - r0: the track plays (at most 32 rows are ever in view) */
     unsigned dim = 0; /* bit r - r0: a source's row that cannot play now: its title in the dim style */
+    const lib_src_t *src = ab.src; /* read once: a paint never changes the source */
     ls_row_t xr[32]; /* a source's row extras, read once per paint (src only) */
     grid_tile_t *h = ab.hg.tiles ? grid_find(&ab.hg, 0) : (grid_tile_t *)0;
     if (h) grid_blit(canvas, &ab.hg, h, AH_ART_X, AH_ART_Y - off, AH_WIN_H);
@@ -325,8 +326,8 @@ static void ab_paint(void *canvas) {
         void *rec = deque_at(ab.list, (unsigned)r);
         int y = ab_row_y(r) - off;
         if (ab_playing(rec)) playing |= 1u << (r - r0);
-        if (ab.src) {
-            ab.src->row(ab.src, rec, &xr[r - r0]);
+        if (src) {
+            src->row(src, rec, &xr[r - r0]);
             if (ab.st_dim && xr[r - r0].offline) dim |= 1u << (r - r0);
         }
         if (ab.press == r + 1 && !ab.select) az_fill_h(canvas, 0, y, y + ROW, AB_ROW_W, AB_PRESS, AH_WIN_H);
@@ -334,7 +335,7 @@ static void ab_paint(void *canvas) {
         az_fill_h(canvas, 0, y + ROW - 1, y + ROW, AB_ROW_W, AB_HAIR, AH_WIN_H);
         if (ab_more()) rowmenu_paint(canvas, &ab.rm, RM_MORE_RIGHT, 0, y, ROW, AH_WIN_H);
     }
-    if (ab.src) { /* the marks */
+    if (src) { /* the marks */
         for (r = r0; r <= r1; ++r) {
             int g = ls_marks_w(&xr[r - r0]), y = ab_row_y(r) - off;
             if (g)
@@ -344,13 +345,13 @@ static void ab_paint(void *canvas) {
     for (
         pass = 0; pass < 3;
         ++pass) { /* numbers (the wave marker for the playing track), titles, the titles that cannot play (dim): one text style at a time */
-        if (pass >= 2 && !ab.src) break;
+        if (pass >= 2 && !src) break;
         widget_prepare_text_style(pass == 0   ? ab.st_num
                                   : pass == 1 ? ab.st_title
                                               : (ab.st_dim ? ab.st_dim : ab.st_title),
                                   canvas);
         for (r = r0; r <= r1; ++r) {
-            int y = ab_row_y(r) - off, d = (dim >> (r - r0)) & 1, g = ab.src ? ls_marks_w(&xr[r - r0]) : 0;
+            int y = ab_row_y(r) - off, d = (dim >> (r - r0)) & 1, g = src ? ls_marks_w(&xr[r - r0]) : 0;
             if (pass == 0) {
                 if (ab.wave && ((playing >> (r - r0)) & 1))
                     ab_paint_wave(canvas, r, y);
@@ -362,7 +363,7 @@ static void ab_paint(void *canvas) {
                 if (d != (pass == 2)) continue;
                 t = ab_tile(r);
                 g = g ? g + LS_MK_GAP : 0;
-                fw = ab.src ? xr[r - r0].fav != 0 : fs_has_rec(deque_at(ab.list, (unsigned)r));
+                fw = src ? xr[r - r0].fav != 0 : fs_has_rec(deque_at(ab.list, (unsigned)r));
                 fw = fw ? FS_STAR_ROOM : 0;
                 if (t->xw != g ||
                     t->favw !=

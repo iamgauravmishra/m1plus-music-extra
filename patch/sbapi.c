@@ -946,7 +946,7 @@ static int sba_run_folder(sba_wk_t *w, const char *key) {
     extra[0] = 0;
     if (mf) {
         unsigned o = (unsigned)snprintf(extra, sizeof extra, "&musicFolderId=");
-        if (!(o = m1_urlenc(extra, sizeof extra, o, key + 3))) return SBA_PARSE;
+        if (!m1_urlenc(extra, sizeof extra, o, key + 3)) return SBA_PARSE;
     } else {
         sba_track_t *folders = calloc(SBA_FOLDERS, sizeof *folders);
         int n = 0, err = 0;
@@ -1369,6 +1369,7 @@ static int sba_run(sba_wk_t *w, sba_slot_t *s) {
     case SBA_K_STAR: {
         sba_star_arg_t *st = (sba_star_arg_t *)(unsigned long)s->arg;
         int code;
+        if (!st) return SBA_MEM; /* (sba_star always queues its block) */
         sba_star_files(&st->row,
                        st->on); /* the cache changes first, here: the page already shows the heart (the overlay) */
         code = sba_get(w, st->on ? "star" : "unstar", s->id, 0);
@@ -1816,7 +1817,6 @@ static int sba_bg_covers(sba_wk_t *w, int art) {
                 1; /* an answer that is no picture (a Subsonic error in JSON, an HTML page): no art for this one, never retried, no pause */
         }
         if (code == SBA_OK || (code == SBA_NOTFOUND && have)) { /* the file, or the marker for "no art" */
-            code = SBA_OK;
             ++bg.bdone, bg.fails = bg.cfail = 0;
             bg.bcur += i + 1;
             sba_bg_pub(kind, bg.bdone, bg.btotal > bg.bdone ? bg.btotal : bg.bdone);

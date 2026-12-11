@@ -2918,7 +2918,6 @@ static unsigned pn_ewrite(char *d, unsigned size, unsigned nmemb, void *user) {
             }
             ++at, ++x->head;
         }
-        at = 0;
     }
     if (len > x->cap - x->total) {
         x->capped = 1;

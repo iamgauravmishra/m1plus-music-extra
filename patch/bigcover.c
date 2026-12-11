@@ -65,9 +65,9 @@ static int bc_server(void *rec) { return rec && sba_rec_track(*(int *)((char *)r
 static const char *bc_track(unsigned *key) {
     void *rec = cc_playing();
     const char *path = rec ? cc_str(rec, REC_PATH) : "";
-    *key = bc_server(rec) ? (unsigned)*(int *)((char *)rec + REC_ID) | 1u
-           : *path == '/' ? cc_fnv(FNV_SEED, path) | 1u
-                          : 0;
+    *key = rec && bc_server(rec) ? (unsigned)*(int *)((char *)rec + REC_ID) | 1u
+           : *path == '/'        ? cc_fnv(FNV_SEED, path) | 1u
+                                 : 0;
     return path;
 }
 

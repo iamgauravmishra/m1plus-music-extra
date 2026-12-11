@@ -573,7 +573,7 @@ void dm_prep(unsigned tone, int *out) {
 
 /* The blobs and the base of tones[0..n) for the seed on a w x h field (pod_dailymix.blobs / field): the card's (DM_W x DM_H) and the page's (DP_W x DP_ART_H). */
 void dm_blobs_wh(const unsigned *tone, unsigned n, unsigned aseed, unsigned w, unsigned h, int *base, blob_t *bl) {
-    int prep[4][3], i, dark = 0;
+    int prep[4][3] = {{0}}, i, dark = 0;
     unsigned st = aseed ? aseed : 0x9E3779B9u, k;
     for (k = 0; k < n; ++k) dm_prep(tone[k], prep[k]);
     for (k = 1; k < n; ++k)
@@ -2206,7 +2206,7 @@ static void dp_wide(unsigned *dst, unsigned cap, const char *s) {
 /* The description wrapped into at most DP_DESC_LINES lines of DP_TEXT_W; a longer text ends its last line with an ellipsis. */
 static void dp_desc(void *canvas) {
     const char *t = TR("Songs you love and some to rediscover, made fresh every day.");
-    unsigned wide[DP_DESC_WIDE], ls[DM_LINES], le[DM_LINES], n = 0, e, len;
+    unsigned wide[DP_DESC_WIDE], ls[DM_LINES] = {0}, le[DM_LINES] = {0}, n = 0, e, len;
     int nl, i;
     dp_wide(wide, DP_DESC_WIDE, t);
     while (wide[n]) ++n;
@@ -2588,7 +2588,7 @@ static void dp_save(void) {
     unsigned char rec[REC_SIZE];
     dp_state_t s;
     int ok[DP_ROWS_MAX], r, added = 0;
-    unsigned i, n = 0;
+    unsigned i, n = 0, cnt = dp.n; /* dp.n, read once: the database writes below never change it */
     void *list;
     const char *msg;
     if (!dp.win || !dp.n || dp.n > DP_ROWS_MAX) return;
@@ -2596,7 +2596,7 @@ static void dp_save(void) {
         pod_toast(TR("msg_playlistexist"));
         return;
     }
-    for (i = 0; i < dp.n; ++i) {
+    for (i = 0; i < cnt; ++i) {
         ok[i] = I(dp.rows[i].raw, REC_TYPE) == 8 && !access(cc_str(dp.rows[i].raw, REC_PATH), F_OK);
         n += ok[i];
     }
@@ -2617,7 +2617,7 @@ static void dp_save(void) {
         msg = "msg_playlistexist";
     else {
         plm_added(r, name); /* its Date Added (patch/plmeta.c) */
-        for (i = 0; i < dp.n; ++i) {
+        for (i = 0; i < cnt; ++i) {
             int mx;
             if (!ok[i]) continue;
             memcpy(rec, dp.rows[i].raw, REC_SIZE);

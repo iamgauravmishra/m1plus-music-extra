@@ -377,13 +377,12 @@ static void ls_cp_spin_arm(void) {
 }
 
 int ls_cover_tick(const void *arg) {
-    int k, live = 0;
+    int k, live;
     (void)arg;
     for (k = 0; k < LS_CP_N; ++k) {
         ls_cpoll_t *p = ls_cp[k];
         int n = 0;
         if (!p) continue;
-        live = 1;
         if (!m1_screen_lit() || !m1_is_top(p->win)) continue;
         if (p->pend) {
             p->pend = 0, p->idle = 0;

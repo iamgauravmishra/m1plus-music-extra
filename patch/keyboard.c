@@ -612,7 +612,7 @@ static void zh_read_more(void) { /* the next candidates of the current search, K
 }
 
 /* The pinyin as the engine segments it ("ni hao"), raw letters past what it decoded; an apostrophe already separates. */
-static void zh_label(char *out) {
+static unsigned zh_label(char *out) {
     unsigned i, k = 0, s = 1;
     for (i = 0; i < zh.raw_n; ++i) {
         while (s < (unsigned)zh.nsp && zh.sp[s] < i) s++;
@@ -620,6 +620,7 @@ static void zh_label(char *out) {
         out[k++] = zh.raw[i];
     }
     out[k] = 0;
+    return k;
 }
 
 /* Put the strip right: the pinyin label, the divider, the candidates view, the items in view (a ring of KB_POOL widgets: candidate k is always in widget k % KB_POOL). */
@@ -633,8 +634,8 @@ static void zh_render(void) {
         return;
     }
     if (zh.src == S_PINYIN) {
-        zh_label(lab);
-        zh.pyw = kb_fit(kb.py, lab, strlen(lab), KB_PY_MAX, shown);
+        unsigned n = zh_label(lab);
+        zh.pyw = kb_fit(kb.py, lab, n, KB_PY_MAX, shown);
         widget_set_text_utf8(kb.py, shown);
         cx = KB_PY_X + zh.pyw + KB_PY_X;
         widget_move(kb.sep, cx - KB_PY_X / 2, KB_SEP_Y);

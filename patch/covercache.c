@@ -1098,6 +1098,7 @@ static void so_rec_stats(unsigned n) {
 static unsigned *so_order(void *albums, int mode, int rev, int src, unsigned **ykeep) {
     unsigned n = albums ? deque_size(albums) : 0, i;
     unsigned *v;
+    const char **key = (const char **)0; /* so_key, kept in a local: "it worked" for the year and recent orders */
     if (!n) return (unsigned *)0;
     so_rev = rev, so_src = src;
     v = calloc(n, sizeof *v);
@@ -1107,16 +1108,17 @@ static unsigned *so_order(void *albums, int mode, int rev, int src, unsigned **y
     if (v && so_rec) {
         for (i = 0; i < n; ++i) v[i] = i, so_rec[i] = deque_at(albums, i);
         if (mode == CC_SORT_ARTIST)
-            so_key = cc_name_keys(2 * n, so_text, so_rec);
+            key = cc_name_keys(2 * n, so_text, so_rec);
         else if (mode == CC_SORT_TITLE)
-            so_key = cc_name_keys(n, so_title, so_rec);
+            key = cc_name_keys(n, so_title, so_rec);
         else {
             so_rank = calloc(n, sizeof *so_rank), so_year = calloc(n, sizeof *so_year);
             if (so_rank && so_year && (src ? (so_rec_stats(n), 1) : so_stats(n)))
-                so_key = (const char **)so_rank; /* (only "it worked") */
+                key = (const char **)so_rank; /* (only "it worked") */
         }
     }
-    if (!v || !so_rec || (!so_key && mode != CC_SORT_TITLE)) {
+    so_key = key;
+    if (!v || !so_rec || (!key && mode != CC_SORT_TITLE)) {
         free(v);
         v = (unsigned *)0;
     } else

@@ -88,7 +88,7 @@ static void *clone(void *source) {
 }
 
 int ip_render_transition(int direction, int width) {
-    void *original[IMAGES];
+    void *original[IMAGES] = {0}; /* (in step with images[0..nimages), which is empty when idle) */
     unsigned i, j;
     /* Fast input settles immediately, rather than stacking transitions or snapshots. */
     if (render.active) {

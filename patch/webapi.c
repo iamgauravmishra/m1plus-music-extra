@@ -306,7 +306,10 @@ static int os_lstat(const char *p, struct fst *s) {
     struct statx_k x;
     long r =
         rawsys(SYS_statx, -100, (long)p, 0x100 | 0x800, 0x241, (long)&x); /* AT_FDCWD, no follow, TYPE|SIZE|MTIME */
-    if (r < 0) return mkerr(-r);
+    if (r < 0) {
+        s->type = T_OTHER, s->size = 0, s->mtime = 0; /* (callers check the result; never left unset) */
+        return mkerr(-r);
+    }
     u32 t = x.mode & 0170000;
     s->type = t == 0100000 ? T_FILE : t == 0040000 ? T_DIR : t == 0120000 ? T_LINK : T_OTHER;
     s->size = x.size;
@@ -355,6 +358,7 @@ static int os_rmdir(const char *p) {
 static int os_statfs(const char *p, u64 *total, u64 *avail) {
     u32 v[40];
     long r = rawsys(SYS_statfs, (long)p, (long)v, 0, 0, 0);
+    *total = *avail = 0; /* (callers check the result; never left unset) */
     if (r < 0) return mkerr(-r);
     u64 bs = v[2] ? v[2] : v[1];
     if (bs < 512 || bs > (1u << 24) || v[4] > v[3] || v[7] > v[3])
@@ -365,6 +369,7 @@ static int os_statfs(const char *p, u64 *total, u64 *avail) {
 }
 static int dir_open(Dir *d, const char *p) {
     long r = rawsys(SYS_open, (long)p, O_LARGEFILE | O_DIRECTORY | O_NOFOLLOW, 0, 0, 0);
+    d->fd = -1, d->pos = d->len = 0; /* (callers check the result; never left unset) */
     if (r < 0) return mkerr(-r);
     d->fd = (int)r;
     d->pos = d->len = 0;

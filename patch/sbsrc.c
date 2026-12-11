@@ -352,7 +352,7 @@ static void *nl_albums(const char *artist_id, const char *artist_name) {
         n = sba_artist_albums(artist_id, &a);
         nl_ask(SBA_K_ARTIST, "ar", artist_id, n > 0);
     } else {
-        n = sba_albums(&a);
+        sba_albums(&a);
         nl_ask_sync();
     }
     for (i = 0; q && i < a.n; ++i)

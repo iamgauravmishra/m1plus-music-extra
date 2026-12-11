@@ -394,6 +394,7 @@ static void mb_blur_init(mb_blur_t *bl) {
 static void mb_line(unsigned *v, int n, int stride, int left) {
     unsigned pad[MB_HW + 5], s, *p = pad + left, *q = v, *o = v;
     int i;
+    if (n < 1) return;
     for (i = 0; i < n; ++i, q += stride) p[i] = *q; /* the line, then the replicated edges */
     for (i = 0; i < left; ++i) pad[i] = p[0];
     for (i = n + left; i < n + 5; ++i) pad[i] = pad[n + left - 1];

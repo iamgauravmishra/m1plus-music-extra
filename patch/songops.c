@@ -487,7 +487,7 @@ int so_play_with(int cls, void *list, int at, int how, so_open_fn open, int rev,
         (how == SO_SHUFFLE || how == SO_IN_ORDER ||
          random_at)) { /* a stale row: a Shuffle tries other songs, a Play the next rows; a row tap (SO_KEEP, SO_ROW_ORDER) is the song asked for and is refused */
         unsigned t = so_next_present(queue, n, idx, how != SO_IN_ORDER);
-        if (t < n) idx = t, first = deque_at(queue, idx), gone = 0;
+        if (t < n) idx = t, gone = 0;
     }
     if (gone) {
         deque_destroy(queue);
