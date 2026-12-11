@@ -26,12 +26,12 @@ pull-down's.
 
 ## LED Light and Follow Screen
 
-**LED Light** offers Off, Red, Green, Blue, Follow Accent and Dynamic (the picker `m1plus_ledlight`).
+**LED Light** offers Off, Red, Green, Blue, Follow Accent, Follow Cover and Dynamic (the picker `m1plus_ledlight`).
 Off, Green and Blue are stock's lamp mode `[SYSSET] ATMOSPHERELEDMODE`: 0 off, 1 green, 2 blue. Stock
 labels mode 1 orange, but the lamp is green, so the picker says Green. Those rows call what stock's
 handlers call: store the mode, `write_int_config`, `reset_atmosphereled_rgb`. Blue from off is one
-step here (stock: the switch, then the colour). Red and Follow Accent are ours (`led-custom`: `1` Red,
-`2` Follow Accent), drawn by the Sample Rate timer (below) with stock's mode at 0.
+step here (stock: the switch, then the colour). Red, Follow Accent and Follow Cover are ours (`led-custom`:
+`1` Red, `2` Follow Accent, `3` Follow Cover), drawn by the Sample Rate timer (below) with stock's mode at 0.
 
 **Follow Accent** shows the saved accent ([accent](accent.md)) in the lamp's own colour for it, set by
 eye on the device (`tl_accent_led`, each channel 0 .. 100), not computed from the screen colour: this
@@ -39,12 +39,27 @@ lamp's blue is its strongest channel and equal red and green already look yellow
 (17, 17, 9) of 18 levels, Red (17, 0, 0), Orange (17, 3, 0), Yellow the volume reminder's (17, 17, 0).
 A retired accent shows as its twin.
 
-Choosing Red, Follow Accent or Dynamic draws the lamp in the same call (`tl_now`): stock's mode reset
+**Follow Cover** shows the playing album's cover colour (`tl_cover`). The colour is the album's tone, the
+one Now Playing and the album page tint with (`m1_tone`, from the tone cache). When the cache does not
+have it, the album's cached Cover Flow file is reduced to one pixel once per album (`cc_decode`) and
+the tone is stored for those pages. `tl_cover_led` turns the tone into the lamp's colour:
+- back to full brightness with 120 % of the cover's saturation (`TL_COVER_SAT`: an average is muddier
+  than the cover looks);
+- into the lamp's light by about x^2.3 (`tl_lin`), the curve the accent colours above were set to;
+- blue down to 55 % as the colour nears white (`TL_WHITE_BLUE`), so a grey or black cover is
+  Neutral's white.
+
+With no track, no album tag or no cached cover yet, it shows the accent's colour. A tone found later
+(Now Playing opened) takes over on the next poll. A new colour takes over in 800 ms, eased
+(`TL_COVER_FADE_MS`), at the lit pace. The first colour, and one after the lamp was let go, shows at
+once. Like Red and Follow Accent it stays on while paused or stopped.
+
+Choosing Red, Follow Accent, Follow Cover or Dynamic draws the lamp in the same call (`tl_now`): stock's mode reset
 has just darkened it, and waiting for the timer's next poll showed as a blink. Choosing Dynamic or a
 Theme with nothing playing shows the theme for 1 s (`TL_PREVIEW_MS`, as a 44.1 kHz track would), then
 the lamp is stock's again.
 
-**Volume Brightness** and **Lighting Reminders** act only on our lamps (Red, Follow Accent, Dynamic),
+**Volume Brightness** and **Lighting Reminders** act only on our lamps (Red, Follow Accent, Follow Cover, Dynamic),
 so they are dimmed and take no tap while Off, Green or Blue is chosen. One note under them covers both;
 **VU Light** and its style have a one-line note of their own.
 
@@ -100,7 +115,7 @@ theme other than Reference plays or during the pause fade, or every 50 ms (`TL_F
 steep at the very bottom (`TL_EYE` 150 %), joining the straight line at the knee. A fade then passes the dim levels, where each of the
 18 steps is a visible jump, quickly; 0, the knee and everything above it (Candle's flicker, full colours) are unchanged. Gentle Breathe's
 low point is 26 % instead of 15 %, the pause fade ends at 31 % instead of a fifth. Volume Brightness scales the result as before. While the lamp is stock's (nothing plays, the radio, a dark
-screen with Follow Screen on), and while Red or Follow Accent holds a steady colour with the screen dark and nothing playing, it polls every second (`TL_IDLE_MS`); the hook swaps in a 250 ms timer as
+screen with Follow Screen on), and while Red, Follow Accent or Follow Cover holds a steady colour with the screen dark and nothing playing, it polls every second (`TL_IDLE_MS`); the hook swaps in a 250 ms timer as
 soon as a track starts or the screen comes on. What it shows, in order: the radio and a dark screen with Follow Screen on (stock's lamp),
 USB DAC mode (the host's rate), else the player's rate. A DSD stream counts as its rate divided by
 16, so DSD64 shows as 176.4 kHz.

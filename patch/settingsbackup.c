@@ -66,7 +66,7 @@ static const backup_setting_t backup_settings[] = {
     {NPSHRINK_FILE, "01", 0, 0, 0},
     /* Format 2: LED Light (docs/modules/display.md). Stock's lamp mode comes after the LED Light files, so its byte is set after them. */
     {TL_FILE, (const char *)0, TL_THEMES + 1, 0, 0},
-    {TL_CUSTOM, "012", 0, 0, 0},
+    {TL_CUSTOM, "0123", 0, 0, 0},
     {TL_OPTIONS, (const char *)0, 8, 3, 0},
     {TL_VU_STYLE_FILE, (const char *)0, TL_VU_STYLES, 0, 0},
     {(const char *)0, "012", 0, 0, 0},

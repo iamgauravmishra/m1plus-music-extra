@@ -508,14 +508,14 @@ def setting_tests(ctx):
     expect(lay == [('Hdr', 'Ambient'), 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Sawtooth', 'Glitch', 'Pendulum', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
            f'two headed cards: nine ambient themes (Tube Glow and Polyrhythm retired), then four sample-rate themes ({lay})')
     led = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in P.LED_PAGE.layout]
-    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Lighting Reminders', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.', 'VU Light', 'VU Light Style', 'Lights to the music while the VU page is open; reminders wait.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
+    expect(led == ['Off', 'Red', 'Green', 'Blue', 'Follow Accent', 'Follow Cover', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Volume Brightness', 'Lighting Reminders', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.', 'VU Light', 'VU Light Style', 'Lights to the music while the VU page is open; reminders wait.'], f'LED Light: stock and private modes, then the outer-page switches and notes ({led})')
     expect(all(not isinstance(x, P.Row) or P.row_kind(x) != 'switch' for x in T.layout), 'the Theme page remains a simple picker')
     expect(FILE == '/mnt/data/m1plus/led-dynamic' and 'led-dynamic' in P.SETTING_FILES, 'the Dynamic selection file is listed on Settings Files')
     import pod_i18n
     for loc in pod_i18n.LOCALES:
         expect(all(pod_i18n.TEXT[k][loc] for k in P.RGB_THEMES + ('Dynamic', 'Theme', 'Sample Rate', 'Ambient', 'The light is off while the screen is off') + tuple(n for i, n in enumerate(P.RGB_NOTES) if i not in P.RGB_RETIRED)), f'the page texts have a translation in {loc}')
     # the saved character
-    for saved, led, theme in ((None, 0, 0), (b'0\n', 0, 0), (b'1\n', 5, 0), (b'1', 5, 0), (b'4\n', 5, 3), (b'6\n', 5, 5), (b'10\n', 5, 9), (b'11\n', 5, 4), (b'12\n', 5, 11), (b'13\n', 5, 11), (b'15\n', 5, 14), (b'16\n', 0, 0), (b'x\n', 0, 0)):
+    for saved, led, theme in ((None, 0, 0), (b'0\n', 0, 0), (b'1\n', 6, 0), (b'1', 6, 0), (b'4\n', 6, 3), (b'6\n', 6, 5), (b'10\n', 6, 9), (b'11\n', 6, 4), (b'12\n', 6, 11), (b'13\n', 6, 11), (b'15\n', 6, 14), (b'16\n', 0, 0), (b'x\n', 0, 0)):
         m = machine(saved=saved)
         expect((m.call(PSYMS['tl_led'], count=400000), m.call(PSYMS['tl_theme'], count=400000)) == (led, theme), f'the file {saved}: LED Light {led}, theme {theme}')
     for stock, want in ((1, 2), (2, 3)):
@@ -531,7 +531,7 @@ def setting_tests(ctx):
         return r, [c[:4] for c in m.calls if c[0] in ('write_int_config', 'reset_atmosphereled_rgb')]
 
     m = dm(None, led=2)
-    r, saves = led_set(m, 5)
+    r, saves = led_set(m, 6)
     expect(r == 0 and m.fs[FILE] == b'1\n' and FILE + '.tmp' not in m.fs and m.byte(LED) == 0 and saves[0] == ('write_int_config', 0, 'SYSSET', 'ATMOSPHERELEDMODE') and saves[1][0] == 'reset_atmosphereled_rgb',
            f'Dynamic from Blue: the file is 1 (Reference), stock\'s mode goes Off the way stock\'s page sets it ({saves})')
     expect(lamp(m) == (11, 2, 4) and run(m, 2 * POLL) == [], 'and the lamp shows the rate at once, not on the next poll')
@@ -541,7 +541,7 @@ def setting_tests(ctx):
         for c in m.calls:
             if c[0] == 'timer_add': m.timer = [c[2], m.clock + c[2]]
     m = machine(saved=None, status=0); m.u.mem_write(LED, b'\2')
-    r, _ = led_set(m, 5); timers(m)
+    r, _ = led_set(m, 6); timers(m)
     expect(r == 0 and lamp(m) == (11, 2, 4), f'Dynamic with nothing playing: Reference\'s 44.1 kHz colour at once ({lamp(m)})')
     w = run(m, 700)
     expect(lamp(m) == (11, 2, 4) and w == [], 'it holds for the preview')
@@ -561,10 +561,10 @@ def setting_tests(ctx):
     w = run(m, 3000)
     expect(lamp(m) != (0, 0, 0) and (0, 0, 0) not in w, 'with a track playing the theme simply stays')
     m = dm(b'5\n')
-    r, saves = led_set(m, 5)
+    r, saves = led_set(m, 6)
     expect(r == 0 and m.fs[FILE] == b'5\n' and not saves and not any(c[0] == 'open' and c[1] == FILE + '.tmp' for c in m.calls), 'Dynamic while on: the theme stays, nothing written')
     m = dm(None); m.fail.add(('open', FILE + '.tmp'))
-    r, saves = led_set(m, 5)
+    r, saves = led_set(m, 6)
     expect(r == 0xffffffff and FILE not in m.fs and not saves and m.call(PSYMS['tl_led'], count=400000) == 0, 'the file cannot be written: refused, nothing changed')
     for mode in (0, 2, 3):
         m = dm(b'3\n'); m.setword(EXT, 1); m.setword(PMU, 1)
@@ -576,7 +576,7 @@ def setting_tests(ctx):
         expect(r == 0 and m.fs[FILE] == b'0\n' and rel == [f'{RED}\n'.encode()] and saves[:1] == want and m.byte(LED) == stock, f'mode {mode} from Dynamic: the file is 0, the lamp is let go at once, then stock\'s own change ({saves})')
         w = run(m, 1000)
         expect(not w and m.timer is None and names(m)[-3:] == ['mclGetPlayStatus'] * 3, 'the timer ends on its next tick: the hook is a compare again')
-    for bad in (-1, 6, 9):
+    for bad in (-1, 7, 9):
         m = dm(b'2\n')
         r, saves = led_set(m, bad)
         expect(r == 0xffffffff and m.fs[FILE] == b'2\n' and not saves, f'mode {bad}: refused')
@@ -619,15 +619,18 @@ def setting_tests(ctx):
         return t[-1] if t else None
 
     m = page(P.LED_PAGE_INDEX, len(P.LED_PAGE.rows), b'0\n')
-    expect(checks(m, 6) == [1, 0, 0, 0, 0, 0], 'the LED Light picker with the setting off: Off is checked')
+    expect(checks(m, 7) == [1, 0, 0, 0, 0, 0, 0], 'the LED Light picker with the setting off: Off is checked')
     rows = [r.action for r in P.LED_PAGE.rows]
     vb, rm = rows.index(P.ACT_RGBVOLUME), rows.index(P.ACT_RGBREMINDERS)
     expect(row_state(m, vb)[1] == 0 and row_state(m, rm)[1] == 0 and row_state(m, rows.index(P.ACT_RGBVU))[1] is None,
-           'with Off, Volume Brightness and Lighting Reminders are dimmed and take no tap (they act only on Red, Follow Accent and Dynamic); VU Light stays')
+           'with Off, Volume Brightness and Lighting Reminders are dimmed and take no tap (they act only on Red, Follow Accent, Follow Cover and Dynamic); VU Light stays')
     m.click('pod_row1')
-    live = (row_state(m, vb)[1], row_state(m, rm)[1], checks(m, 6))
-    expect(live == (1, 1, [0, 1, 0, 0, 0, 0]) and m.call(PSYMS['tl_led'], count=400000) == 1, f'Red: both are live again, Red has the check ({live})')
+    live = (row_state(m, vb)[1], row_state(m, rm)[1], checks(m, 7))
+    expect(live == (1, 1, [0, 1, 0, 0, 0, 0, 0]) and m.call(PSYMS['tl_led'], count=400000) == 1, f'Red: both are live again, Red has the check ({live})')
     m.click('pod_row5')
+    live = (row_state(m, vb)[1], row_state(m, rm)[1], checks(m, 7))
+    expect(m.fs[DEFS['TL_CUSTOM']] == b'3\n' and live == (1, 1, [0, 0, 0, 0, 0, 1, 0]) and m.call(PSYMS['tl_led'], count=400000) == 5, f'Follow Cover: saved as 3, both stay live, it has the check ({live})')
+    m.click('pod_row6')
     expect(m.fs[FILE] == b'1\n' and ('window_open', T.key) in m.calls, 'a tap on Dynamic enables Reference and opens the Theme page directly')
     m = page(P.RGB_THEME_PAGE_INDEX, len(T.rows), b'1\n')
     expect(checks(m, len(T.rows)) == [0] * 9 + [1, 0, 0, 0], 'Reference has its check in the Sample Rate group')
@@ -638,6 +641,92 @@ def setting_tests(ctx):
     m = page(P.RGB_THEME_PAGE_INDEX, len(T.rows), b'11\n')
     expect(checks(m, len(T.rows)) == [1] + [0] * 12, 'a saved Tube Glow: Candle has the check')
     expect(display is not None, 'Display\'s own tests cover Off, Green and Blue')
+
+
+def cover_led(rgb):
+    """Follow Cover's lamp levels for a cover whose average colour is rgb (patch/tracklamp.c tl_cover_led of m1_tone, at full brightness): the tone back to full
+    brightness with TL_COVER_SAT % of the saturation, into the lamp's light (about x^2.3), blue turned down as it nears white."""
+    tone = tone_word(rgb)
+    c = [tone & 255, tone >> 8 & 255, tone >> 16 & 255]; v = max(c)
+    curve = (0, 1, 2, 6, 12, 20, 31, 44, 60, 78, 100)
+    lin = lambda x: 100 if x >= 100 else curve[x // 10] + (curve[x // 10 + 1] - curve[x // 10]) * (x % 10) // 10
+    f = []
+    for ch in c:
+        d = (v - ch) * O['NP_SAT_DEN'] * DEFS['TL_COVER_SAT'] // (v * O['NP_SAT_NUM']) if v else 0
+        f.append(lin(0 if d >= 100 else 100 - d))
+    wb = DEFS['TL_WHITE_BLUE']
+    f[2] = f[2] * (wb + (100 - wb) * (100 - min(f[0], f[1])) // 100) // 100
+    return tuple((LEVEL * x * 100 + 5000) // 10000 for x in f)
+
+
+def cover_tests(ctx):
+    """Follow Cover: the playing album's tone (the tone cache, else its cached cover reduced to one pixel, once per album) as a lamp colour; the accent's while there is
+    none; a soft move to the next cover's colour."""
+    expect = ctx.expect
+    COVER = DEFS['TL_CUSTOM']
+
+    def cm(album='Album', artist='Artist', status=2):
+        m = machine(saved=None, status=status)
+        m.fs[COVER] = b'3\n'
+        m.fs['/mnt/data/m1plus/appearance-accent'] = b'4\n'   # Teal: the colour while there is no cover
+        m.play([m.record(album=album, artist=artist, name='1.flac', path='/mnt/mmc/a/1.flac')], 0)
+        m.top_main = m.window
+        return m
+
+    def tone_in(m, rgb, artist='Artist', album='Album'):
+        m.call(PSYMS['m1_tone_put'], a0=album_key(artist, album), a1=tone_word(rgb), count=200000)
+
+    def art(m, rgb, artist='Artist', album='Album'):
+        f = art_file(album_key(artist, album))
+        m.present.add(f); m.files[f] = 4096; m.images['file://' + f] = (2, 2, bytes(rgb + (255,)) * 4); m.load_image = 0
+        return f
+
+    expect((cover_led((200, 30, 30)), cover_led((120, 120, 120)), cover_led((230, 120, 20)), cover_led((30, 160, 60)), cover_led((40, 90, 200)), cover_led((0, 0, 0))) ==
+           ((17, 0, 0), (17, 17, 9), (17, 2, 0), (0, 17, 1), (0, 2, 17), (17, 17, 9)),
+           'the model: a red cover is red, a grey one white (blue down), an orange one a deep orange, green green, blue blue, a black one white')
+    for rgb in ((200, 30, 30), (120, 120, 120), (230, 120, 20), (30, 160, 60), (40, 90, 200), (150, 60, 170)):
+        m = cm(); tone_in(m, rgb)
+        w = run(m, 1000)
+        expect(w == [cover_led(rgb)], f'a known tone {rgb}: the lamp shows {cover_led(rgb)} at once, written once ({w})')
+    m = cm(); art(m, (40, 90, 200))
+    w = run(m, 1000)
+    loads = [c for c in m.log if c[0] == 'widget_load_image']
+    expect(w == [cover_led((40, 90, 200))] and len(loads) == 1, f'no tone yet: the album\'s cached cover is reduced to one pixel, once ({w}, {len(loads)} loads)')
+    expect(m.call(PSYMS['m1_tone_get'], a0=album_key('Artist', 'Album'), a1=m.alloc(4), count=200000) == 1, 'and its tone is kept in the tone cache for Now Playing and the album page')
+    m = cm()
+    w = run(m, 2000)
+    loads = [c for c in m.log if c[0] == 'widget_load_image']
+    expect(w == [follow('teal')] and not loads, f'no tone and no cached cover: the accent\'s colour, and no decode is tried without a file ({w})')
+    tone_in(m, (200, 30, 30))
+    w = run(m, 2000)
+    expect(w and w[-1] == cover_led((200, 30, 30)) and len(w) > 2 and smooth(w), f'Now Playing finds the tone later: the lamp moves softly to it ({w})')
+    m = cm(album='')
+    w = run(m, 1000)
+    expect(w == [follow('teal')], f'a track without an album tag: the accent\'s colour ({w})')
+    # the next track: a soft move over TL_COVER_FADE_MS at the fast pace, then the idle pace again
+    m = cm(); tone_in(m, (200, 30, 30)); tone_in(m, (40, 90, 200), album='Blue')
+    run(m, 1000)
+    m.play([m.record(album='Blue', artist='Artist', name='2.flac', path='/mnt/mmc/a/2.flac')], 0)
+    w = run(m, 300)
+    expect(w and w[0] != cover_led((40, 90, 200)) and smooth(w) and LIT_MS in m.periods, f'the next album: the colour moves, one level at a time, at the fast pace ({w}, {m.periods})')
+    w2 = run(m, DEFS['TL_COVER_FADE_MS'] + 500)
+    expect((w + w2)[-1] == cover_led((40, 90, 200)) and smooth(w + w2) and m.periods and m.periods[-1] == POLL, f'and arrives in {DEFS["TL_COVER_FADE_MS"]} ms, then the poll pace ({w2[-3:]}, {m.periods})')
+    w = run(m, 2000)
+    expect(not w, 'a steady colour: no more writes')
+    # paused or stopped: the colour stays, as Follow Accent's does
+    m = cm(status=3); tone_in(m, (30, 160, 60))
+    expect(run(m, 3500) == [cover_led((30, 160, 60))], 'paused: the cover\'s colour stays on')
+    # the kill switch, Follow Screen and the radio let the lamp go as with Follow Accent
+    m = cm(); tone_in(m, (200, 30, 30)); run(m, 1000)
+    m.fs[KILL] = b''
+    expect(run(m, 1000) == [(0, 0, 0)], 'the kill switch: the lamp is stock\'s again')
+    m = cm(); tone_in(m, (200, 30, 30)); run(m, 1000)
+    m.u.mem_write(FOLLOW, b'\1'); m.u.mem_write(LIT, b'\0')
+    w = run(m, 1000)
+    expect(w == [(0, 0, 0)], f'Follow Screen with the screen dark: dark ({w})')
+    m.u.mem_write(LIT, b'\1')
+    w = run(m, 1000)
+    expect(w == [cover_led((200, 30, 30))], f'the screen on again: the colour at once, no fade from dark ({w})')
 
 
 def vu_share_tests(ctx):
@@ -684,4 +773,4 @@ def vu_share_tests(ctx):
         expect(v.call(PSYMS['tl_vu_fast'], count=400000) == fast, f'style {style}: dark pace {fast or "slow"} (the VU page and Signal Path both ask tl_vu_fast)')
 
 
-SECTIONS = [hook_tests, colour_tests, theme_tests, pause_tests, setting_tests, vu_share_tests]
+SECTIONS = [hook_tests, colour_tests, cover_tests, theme_tests, pause_tests, setting_tests, vu_share_tests]

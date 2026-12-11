@@ -45,7 +45,7 @@ Open **Settings → Display** to adjust screen and LED behaviour:
 - **Brightness & Screen Timeout:** Choose **Never**, **15 s**, **30 s**, **1 min** or **5 min**.
 - **Lock Screen:** Enable the lock screen, choose **Large Cover** or **Mini Player**, show the clock and pick a custom wallpaper from `lockscreenimage/` (see [Home Screen & Control Center](02-home-and-control-center.md#lock-screen)).
 - **Screen Rotation:** Flip the display 180° upside down (remembered across restarts).
-- **LED Light:** Choose **Off**, **Red**, **Green**, **Blue**, **Follow Accent** or **Dynamic**, and toggle **Follow Screen** to turn the LED off whenever the screen sleeps. **Follow Accent** shows your accent colour, matched to how it looks on screen. **Dynamic** reacts to playing music with thirteen themes: **Reference** (colour by sample rate), **Gentle Breathe**, **Heartbeat** and **Lighthouse** animate the rate colour, while the Ambient themes (**Candle**, **Ocean Wave**, **Forest**, **Nebula**, **Focus**, **Ember Fade**, **Sawtooth**, **Glitch**, **Pendulum**) use their own colours. The LED fades on pause and replaces the charging indicator during playback.
+- **LED Light:** Choose **Off**, **Red**, **Green**, **Blue**, **Follow Accent**, **Follow Cover** or **Dynamic**, and toggle **Follow Screen** to turn the LED off whenever the screen sleeps. **Follow Accent** shows your accent colour, matched to how it looks on screen. **Follow Cover** glows the main colour of the playing album's cover and moves softly to the next album's colour; with no cover it shows your accent colour. **Dynamic** reacts to playing music with thirteen themes: **Reference** (colour by sample rate), **Gentle Breathe**, **Heartbeat** and **Lighthouse** animate the rate colour, while the Ambient themes (**Candle**, **Ocean Wave**, **Forest**, **Nebula**, **Focus**, **Ember Fade**, **Sawtooth**, **Glitch**, **Pendulum**) use their own colours. The LED fades on pause and replaces the charging indicator during playback.
 - **VU Light:** Lights the LED to the VU Meter page while it is in front. **VU Light Style** offers seventeen styles, including **Peak Lamp**, which flashes red with the page's PEAK lamps.
 
 ## Appearance and boot logo
@@ -60,7 +60,7 @@ Open **Settings → Appearance**:
 
 ### Custom boot logo
 
-Place a JPG named `boot-logo.jpg` at the root of the microSD card (JPG only; under 2 MB, at most 4096 px per side and 8 megapixels; use a 2:3 portrait image such as 320 × 480). The first power-on imports the image, and it appears from the second power-on onward, at start-up and on the power-off screen. To go back, delete `boot-logo.jpg` and power on once to remove the custom logo; the M1+ logo returns on the power-on after that.
+Place a JPG named `boot-logo.jpg` at the root of the microSD card (JPG only; under 2 MB, at most 4096 px per side and 8 megapixels; use a 2:3 portrait image such as 320 × 480). The first power-on imports the image, and it appears from the second power-on onward, at start-up and on the power-off screen. To go back, delete `boot-logo.jpg` and power on once to remove the custom logo; the built-in Shanling logo returns on the power-on after that.
 
 ## Buttons and power
 

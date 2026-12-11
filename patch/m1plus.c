@@ -800,7 +800,7 @@ static void value_text(void *label, int kind) {
         }
         key = light[0];
     } else if (kind == VK_LED) {
-        static const char *const led[] = {"Off", "Red", "Green", "Blue", "Follow Accent", "Dynamic"};
+        static const char *const led[] = {"Off", "Red", "Green", "Blue", "Follow Accent", "Follow Cover", "Dynamic"};
         key = led[tl_led()];
     } else if (kind == VK_VUSTYLE) {
         static const char *const styles[] = {"Classic Zones", "Ocean Pulse",      "Accent Pulse",  "Percussive",
@@ -1035,9 +1035,10 @@ static void page_refresh(void *win, const struct pod_page *page) {
         }
         if (row->action == ACT_RGBVOLUME ||
             row->action ==
-                ACT_RGBREMINDERS) { /* LED Light: they act only on our lamps (Red, Follow Accent, Dynamic), so they are dimmed and inert with Off, Green or Blue */
+                ACT_RGBREMINDERS) { /* LED Light: they act only on our lamps (Red, Follow Accent, Follow Cover, Dynamic), so they are dimmed and inert with Off, Green or Blue */
             void *item = widget_lookup(win, row->name, 1);
-            int led = tl_led(), on = led == TL_LED_RED || led == TL_LED_ACCENT || led == TL_LED_DYNAMIC;
+            int led = tl_led(),
+                on = led == TL_LED_RED || led == TL_LED_ACCENT || led == TL_LED_COVER || led == TL_LED_DYNAMIC;
             if (item) widget_set_opacity(item, on ? 255 : KB_EN_DIM), widget_set_sensitive(item, on);
         }
         if (row->action ==

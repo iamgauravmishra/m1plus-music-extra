@@ -165,14 +165,17 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   put up to five JPG or PNG pictures in `lockscreenimage` on the card, each 320 × 480 and under
   1 MB, then choose one under Wallpaper.
 - **Screen Rotation** turns the screen upside down and keeps the choice after a restart.
-- **LED Light**: Off, Red, Green, Blue, Follow Accent or Dynamic; **Follow Screen** turns it off
-  with the screen. Follow Accent shows your accent colour, tuned by eye to look the same on the
-  light (Neutral is white). Choosing a Dynamic theme while nothing plays shows it on the light for
+- **LED Light**: Off, Red, Green, Blue, Follow Accent, Follow Cover or Dynamic; **Follow Screen**
+  turns it off with the screen. Follow Accent shows your accent colour, tuned by eye to look the
+  same on the light (Neutral is white). Follow Cover glows the main colour of the playing album's
+  cover and changes softly with each new album (a grey cover is white; no cover shows the accent
+  colour). Choosing a Dynamic theme while nothing plays shows it on the light for
   a second. Dynamic follows the music with thirteen themes: Reference shows sample rate as colour;
   Gentle Breathe, Heartbeat and Lighthouse use the same colours with their own movement, while the Ambient themes (Candle, Ocean Wave,
   Forest, Nebula, Focus, Ember Fade, Sawtooth, Glitch, Pendulum) use their own colours. The light
   fades on pause and replaces the charging light during playback. **Volume Brightness** and
-  **Lighting Reminders** work with Red, Follow Accent and Dynamic, and are greyed out otherwise.
+  **Lighting Reminders** work with Red, Follow Accent, Follow Cover and Dynamic, and are greyed out
+  otherwise.
 - **VU Light** lights the lamp to the VU Meter page while it is in front; **VU Light Style** offers
   seventeen styles, including **Peak Lamp**, which flashes red with the page's PEAK lamps.
 

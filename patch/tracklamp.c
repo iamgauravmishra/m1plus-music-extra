@@ -43,6 +43,9 @@ static struct {
         candle_pick; /* Candle: its clock at the last frame, the brightness it moves to, when the next is picked */
     int vu_yield; /* VU Light gave the lamp up while the screen is dark with Follow Screen on (tl_vu_yield) */
     unsigned vu_poll_at; /* VU Light's last look at the kill switch and the reminders (TL_POLL_MS apart) */
+    unsigned cover_aim, cover_from, cover_at,
+        cover_tried; /* Follow Cover: the colour it moves to, where the move started, its start (0 none), the album whose cached cover was decoded last */
+    int cover_set; /* cover_aim holds a colour */
 } tl __attribute__((section(".scratch")));
 
 /* A palette is ten colours (red, green, blue; the three add up to about 100), one per rate band. */
@@ -85,16 +88,16 @@ static int tl_save(int value) {
 static int tl_custom(void) {
     if (!tl.custom_loaded) {
         int c = set_read(TL_CUSTOM, '0') - '0';
-        tl.custom = c == 1 || c == 2 ? c : 0;
+        tl.custom = c >= 1 && c <= 3 ? c : 0;
         tl.custom_loaded = 1;
     }
     return tl.custom;
 }
 
 static int tl_custom_save(int value) {
-    if (value < 0 || value > 2) return -1;
+    if (value < 0 || value > 3) return -1;
     if (value == tl_custom()) return 0;
-    if (home_set_digit(TL_CUSTOM, value, 2) < 0) return -1;
+    if (home_set_digit(TL_CUSTOM, value, 3) < 0) return -1;
     tl.custom = value;
     return 0;
 }
@@ -350,8 +353,6 @@ static unsigned tl_accent(void) {
     return tl_rgb(c[0], c[1], c[2]);
 }
 
-static unsigned tl_custom_colour(void) { return tl_custom() == 1 ? tl_rgb(100, 0, 0) : tl_accent(); }
-
 /* ---- the themes ---- */
 
 static unsigned tl_smooth(unsigned position, unsigned duration) { /* 0 .. 1000, eased */
@@ -378,6 +379,74 @@ static unsigned tl_blend(unsigned a, unsigned b, unsigned position, unsigned dur
     return tl_rgb((ar * (duration - position) + br * position) / duration,
                   (ag * (duration - position) + bg * position) / duration,
                   (ab * (duration - position) + bb * position) / duration);
+}
+
+/* ---- Follow Cover ---- */
+
+/* 0 .. 100 into the lamp's light, about x^2.3 (eleven points, straight between): the curve the accent colours were set to by eye (tl_accent_led). */
+static unsigned tl_lin(unsigned x) {
+    static const unsigned char curve[11] = {0, 1, 2, 6, 12, 20, 31, 44, 60, 78, 100};
+    unsigned i = x / 10u;
+    return i >= 10u ? 100u : curve[i] + (curve[i + 1] - curve[i]) * (x % 10u) / 10u;
+}
+
+/* A cover's tone (m1_tone: its average colour darkened to NP_V_MIN .. NP_V_MAX, keeping NP_SAT_NUM / NP_SAT_DEN of the saturation) as the lamp's colour, each
+ * channel 0 .. 100: back to full brightness with TL_COVER_SAT % of the cover's saturation, into the lamp's light (tl_lin), and blue turned down as the colour nears
+ * white (TL_WHITE_BLUE). A grey cover is white. */
+static unsigned tl_cover_led(unsigned tone) {
+    unsigned c[3], f[3], v, i, d, low;
+    c[0] = tone & 255u, c[1] = tone >> 8 & 255u, c[2] = tone >> 16 & 255u;
+    v = c[0] > c[1] ? c[0] : c[1];
+    if (c[2] > v) v = c[2];
+    for (i = 0; i < 3; ++i) {
+        d = v ? (v - c[i]) * NP_SAT_DEN * TL_COVER_SAT / (v * NP_SAT_NUM)
+              : 0; /* how far the channel is below the brightest, percent */
+        f[i] = tl_lin(d >= 100u ? 0 : 100u - d);
+    }
+    low = f[0] < f[1] ? f[0] : f[1];
+    f[2] = f[2] * (TL_WHITE_BLUE + (100u - TL_WHITE_BLUE) * (100u - low) / 100u) / 100u;
+    return tl_rgb(f[0], f[1], f[2]);
+}
+
+/* Follow Cover: the playing track's cover as the lamp's colour (tl_cover_led of its album's tone: Now Playing's from the tone cache, else the album's cached
+ * cover reduced to one pixel, tried once per album); the accent's colour while there is none (no track, no album tag, no cached cover yet). */
+static unsigned tl_cover(void) {
+    void *rec = cc_playing(), *wm, *win;
+    unsigned key, tone, px;
+    char url[80];
+    if (!rec || !*cc_str(rec, REC_ALBUM)) return tl_accent();
+    key = cc_album_key(rec);
+    if (m1_tone_get(key, &tone)) return tl_cover_led(tone);
+    wm = window_manager();
+    win = wm ? window_manager_get_top_main_window(wm) : (void *)0;
+    if (key == tl.cover_tried || !win) return tl_accent();
+    tl.cover_tried = key;
+    if (!cc_url(url, key) || !cc_decode(win, url, 1, 1, 1, &px)) return tl_accent();
+    tone = m1_tone(px & 255u, px >> 8 & 255u, px >> 16 & 255u);
+    m1_tone_put(key, tone);
+    return tl_cover_led(tone);
+}
+
+/* Follow Cover's colour now: a new cover's takes over in TL_COVER_FADE_MS, eased. The first colour, and one while the lamp is not ours, shows at once. */
+static unsigned tl_cover_mix(unsigned now) {
+    unsigned t;
+    if (!tl.cover_at) return tl.cover_aim;
+    t = now - tl.cover_at;
+    if (t >= TL_COVER_FADE_MS) return tl.cover_at = 0, tl.cover_aim;
+    return tl_blend(tl.cover_from, tl.cover_aim, tl_smooth(t, TL_COVER_FADE_MS), 1000u);
+}
+
+static void tl_cover_aim(unsigned aim, unsigned now) {
+    if (tl.cover_set && aim == tl.cover_aim) return;
+    tl.cover_from = tl.cover_set && tl.active ? tl_cover_mix(now) : aim;
+    tl.cover_aim = aim, tl.cover_set = 1;
+    tl.cover_at = tl.cover_from == aim ? 0 : now ? now : 1;
+}
+
+static unsigned tl_custom_colour(unsigned now) {
+    if (tl_custom() != 3) return tl_custom() == 1 ? tl_rgb(100, 0, 0) : tl_accent();
+    tl_cover_aim(tl_cover(), now);
+    return tl_cover_mix(now);
 }
 
 /* The frame at tl.elapsed (the theme's own clock: it stands still while paused). Sets the brightness, returns the colour. */
@@ -595,12 +664,12 @@ static void tl_poll(unsigned now) {
     }
     tl_reminder_check(now);
     if (tl_custom()) {
-        /* Red and Follow Accent are steady ownership modes, like stock's
+        /* Red, Follow Accent and Follow Cover are steady ownership modes, like stock's
          * Atmospheric Lamp colours: they stay on while the player is idle or
          * paused. Follow Screen still deliberately blanks them with the
          * screen, before reaching this point. */
         rate = 1;
-        tl.mix = tl_custom_colour();
+        tl.mix = tl_custom_colour(now);
     } else if (*(volatile int *)POWER_USBSTATE == 2 && *(volatile unsigned char *)POWER_FLAG == 1)
         rate = tl_dac_rate();
     else if ((status = mclGetPlayStatus()) == 2) {
@@ -661,6 +730,7 @@ static void tl_draw(unsigned now) {
     if (tl_alert_draw(now)) return;
     if (tl.mode == TL_NONE) return;
     if (tl.mode == TL_PLAY) tl.elapsed += now - tl.last;
+    if (tl.cover_at && tl_custom() == 3) tl.mix = tl_cover_mix(now); /* Follow Cover's move to a new cover */
     colour = tl_frame(&scale);
     if (tl.mode == TL_PAUSE) { /* down to a fifth in TL_FADE_MS, then the lamp is let go TL_PAUSE_MS after the pause */
         paused = now - tl.pause_at;
@@ -678,8 +748,8 @@ static unsigned tl_period(unsigned now) {
     unsigned fast = m1_screen_lit() ? TL_LIT_MS : TL_FAST_MS; /* a moving frame: 50 a second while lit, 20 while dark */
     if (tl.mode == TL_NONE && !tl.active && !tl_custom()) return TL_IDLE_MS;
     if (tl.alert_at || tl.battery_at) return TL_FAST_MS;
-    if (tl_custom()) /* a steady colour: idle pace with the screen dark and nothing playing (the hook speeds it up on either) */
-        return tl.cue ? TL_POLL_MS : TL_IDLE_MS;
+    if (tl_custom()) /* a steady colour: idle pace with the screen dark and nothing playing (the hook speeds it up on either); Follow Cover's move: fast */
+        return tl.cover_at && tl_custom() == 3 ? fast : tl.cue ? TL_POLL_MS : TL_IDLE_MS;
     if (tl.mode == TL_PLAY)
         return theme == TL_REFERENCE || theme == TL_FOREST || theme == TL_NEBULA || theme == TL_FOCUS ||
                        theme == TL_EMBER
@@ -738,11 +808,12 @@ int tl_play_status(void) {
 /* ---- Settings ---- */
 
 /* LED Light: Green and Blue are stock Atmospheric Lamp modes. Red, Follow
- * Accent and Dynamic take exclusive control after first switching stock off. */
+ * Accent, Follow Cover and Dynamic take exclusive control after first switching stock off. */
 int tl_led(void) {
     if (tl_setting()) return TL_LED_DYNAMIC;
     if (tl_custom() == 1) return TL_LED_RED;
     if (tl_custom() == 2) return TL_LED_ACCENT;
+    if (tl_custom() == 3) return TL_LED_COVER;
     return disp_led() == 1 ? TL_LED_GREEN : disp_led() == 2 ? TL_LED_BLUE : TL_LED_OFF;
 }
 
@@ -775,8 +846,13 @@ int tl_led_set(int mode) {
         tl_preview(); /* a playing track's colour at once; with nothing playing, a 1 s preview of the theme */
         return 0;
     }
-    if (mode == TL_LED_RED || mode == TL_LED_ACCENT) {
-        if (tl_save(0) != 0 || tl_custom_save(mode == TL_LED_RED ? 1 : 2) != 0 || disp_led_set(0) != 0) return -1;
+    if (mode == TL_LED_RED || mode == TL_LED_ACCENT || mode == TL_LED_COVER) {
+        if (tl_save(0) != 0 ||
+            tl_custom_save(mode == TL_LED_RED      ? 1
+                           : mode == TL_LED_ACCENT ? 2
+                                                   : 3) != 0 ||
+            disp_led_set(0) != 0)
+            return -1;
         tl_now(); /* the colour at once: stock's reset has just darkened the lamp, and the timer would show it only on its next poll (a blink) */
         return 0;
     }

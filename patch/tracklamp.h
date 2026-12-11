@@ -7,7 +7,7 @@
 #define TL_OPTIONS \
     "/mnt/data/m1plus/led-dynamic-options" /* volume brightness, reminders, VU lamp: "101\\n" by default */
 #define TL_OPTIONS_TMP "/mnt/data/m1plus/led-dynamic-options.tmp"
-#define TL_CUSTOM "/mnt/data/m1plus/led-custom" /* "1": steady Red; "2": Follow Accent */
+#define TL_CUSTOM "/mnt/data/m1plus/led-custom" /* "1": steady Red; "2": Follow Accent; "3": Follow Cover */
 #define TL_CUSTOM_TMP "/mnt/data/m1plus/led-custom.tmp"
 #define TL_LAMP "/sys/class/led_ktd2026/led_config_rgb" /* the lamp: the decimal number red << 16 | green << 8 | blue */
 #define TL_UAC "/sys/class/uac2/uac2_samprate" /* USB DAC mode: the rate the host chose */
@@ -37,7 +37,8 @@
 #define TL_LED_GREEN 2
 #define TL_LED_BLUE 3
 #define TL_LED_ACCENT 4
-#define TL_LED_DYNAMIC 5
+#define TL_LED_COVER 5
+#define TL_LED_DYNAMIC 6
 
 #define TL_LEVEL 17 /* a channel's brightest level (0x11, the level stock uses for its red) */
 #define TL_POLL_MS 250 /* the player is asked this far apart; the timer's pace while nothing moves */
@@ -50,6 +51,11 @@
 #define TL_PAUSE_MS 2500 /* ... and the lamp is let go this long after the pause */
 #define TL_GONE 4 /* polls without a track before a playing lamp is let go (the gap between two tracks) */
 #define TL_PREVIEW_MS 1000 /* a theme chosen with nothing playing shows on the lamp this long (as 44.1 kHz) */
+#define TL_COVER_FADE_MS 800 /* Follow Cover: a new cover's colour takes over in this time, eased */
+#define TL_COVER_SAT \
+    120 /* ... with this percent of the cover's saturation (an average colour is muddier than the cover looks) */
+#define TL_WHITE_BLUE \
+    55 /* ... and blue at this percent when the colour is white (Follow Accent's Neutral: blue is the lamp's strongest) */
 #define TL_VU_STYLE_FILE "/mnt/data/m1plus/led-vu-style"
 #define VU_VIEW_FILE \
     "/mnt/data/m1plus/vu-view" /* the VU page's view (patch/vupage.c vp_view_save): '0' + face, + 4 landscape, + 8 drag pointer off */
@@ -61,7 +67,7 @@
 #define TL_VU_CHARGE_FALLBACK_MS 800 /* quiet VU time before stock-style charging red appears */
 
 int tl_play_status(void); /* the hook */
-int tl_led(void); /* LED Light: Off, Red, Green, Blue, Follow Accent, Dynamic */
+int tl_led(void); /* LED Light: Off, Red, Green, Blue, Follow Accent, Follow Cover, Dynamic */
 int tl_led_set(int mode); /* 0, or -1 when it could not be saved */
 int tl_theme(void);
 int tl_theme_set(int theme); /* 0, or -1 */
