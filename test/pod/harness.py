@@ -1509,6 +1509,13 @@ class Machine:
             ret = self.wm
         elif name == 'window_manager_get_top_main_window':
             self.calls.append(('get_top_main_window', a0)); ret = self.top_main
+        elif name == 'window_manager_get_prev_window':   # the window under the top one (patch/cardgrow.c, patch/volume.c): a test's prev_window, else none
+            ret = getattr(self, 'prev_window', 0)
+        elif name == 'window_manager_snap_prev_window':   # (wm, prev, bitmap_t): a test's snap_wh (w, h; refused without one), the pixels at 0x14, should_free_data at 0x30; RET_OK
+            self.calls.append(('snap', a1, a2)); wh = getattr(self, 'snap_wh', None)
+            if not wh: ret = 3
+            else:
+                data = self.alloc(64); self.setword(a2, wh[0]); self.setword(a2 + 4, wh[1]); self.setword(a2 + 0x14, data); self.u.mem_write(a2 + 0x30, b'\1'); ret = 0
         elif name == 'widget_is_window_opened':
             ret = self.home_opened
         # ---- the Daily Mix (patch/dailymix.c): the wall clock

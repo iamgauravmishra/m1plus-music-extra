@@ -20,7 +20,8 @@ Home is where you choose what to listen to. It opens with Cover Flow, Albums, Ar
 Playlists and Extras. Scroll down for Daily Mix, Recently Played and Stats (the Last 7 Days card:
 your listening time over the last seven days; tap it for Listening Stats). Anything you pin appears
 above Cover Flow. Daily Mix is 25 songs drawn each day: songs you play often, songs you have not
-heard for a while and songs you never played. A new mix has no song of the one before.
+heard for a while and songs you never played. A new mix has no song of the one before. Tap the
+card and it grows into the mix's page; Back shrinks the page into the card again.
 
 <!-- shots: home-menu, minibar, home | From left: Home, the mini player at the bottom of Home, and the M1+ Music icon on Shanling Home. -->
 

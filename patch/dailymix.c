@@ -29,6 +29,7 @@
 #include "home.h"
 #include "covercache.h"
 #include "common.h"
+#include "entries.h"
 #include "i18n.h"
 #include "grid.h"
 #include "scroll.h"
@@ -2335,29 +2336,53 @@ static void dp_line(void *canvas, const unsigned *s, int len, int x, int y, int 
     canvas_draw_text_in_rect(canvas, s, (unsigned)len, rect);
 }
 
-static void dp_paint_header(void *canvas, int s) {
-    int i;
-    dp_blit(canvas, dp.art, DP_W, DP_ART_H, 0, -s);
-    if (!dp.laid) dp_layout(canvas);
-    widget_prepare_text_style(dp.st_title, canvas);
-    dp_line(canvas, dp.tl, dp.tlen, DP_TEXT_X, DP_TITLE_Y - s, DP_TEXT_W, DP_TITLE_PX);
-    widget_prepare_text_style(dp.st_sub, canvas);
-    dp_line(canvas, dp.sl, dp.slen, DP_TEXT_X, DP_SUB_Y - s, DP_TEXT_W, DP_SUB_PX);
-    widget_prepare_text_style(dp.st_upd, canvas);
-    dp_line(canvas, dp.ul, dp.ulen, DP_TEXT_X, DP_UPD_Y - s, DP_TEXT_W, DP_UPD_PX);
-    widget_prepare_text_style(dp.st_play, canvas);
-    dp_line(canvas, dp.pl, dp.plen, dp.text_x, DP_BTN_Y + (DP_BTN_H - DP_PILL_H) / 2 - s, dp.text_w, DP_PILL_H);
-    widget_prepare_text_style(dp.st_desc, canvas);
-    for (i = 0; i < dp.dn; ++i)
-        dp_line(canvas, dp.dl[i], dp.dlen[i], DP_TEXT_X, DP_DESC_Y + i * DP_DESC_PITCH - s, DP_TEXT_W, DP_DESC_PITCH);
+/* The content's opacity while the page grows from its card or goes back into it (patch/cardgrow.c: item k; dy its rise); 1 when it is drawn at all. */
+static unsigned dp_ga __attribute__((section(".scratch"))); /* the canvas' own alpha as the paint began */
+
+static int dp_alpha(void *canvas, int k, int *dy) {
+    unsigned a = cg_alpha(k, dy) * dp_ga / 255;
+    canvas_set_global_alpha(canvas, (unsigned char)a);
+    return a != 0;
 }
 
+static void dp_paint_header(void *canvas, int s) {
+    int i, dy;
+    dp_blit(canvas, dp.art, DP_W, DP_ART_H, 0, -s);
+    if (!dp.laid) dp_layout(canvas);
+    if (dp_alpha(canvas, 0, &dy)) {
+        s -= dy;
+        widget_prepare_text_style(dp.st_title, canvas);
+        dp_line(canvas, dp.tl, dp.tlen, DP_TEXT_X, DP_TITLE_Y - s, DP_TEXT_W, DP_TITLE_PX);
+        widget_prepare_text_style(dp.st_sub, canvas);
+        dp_line(canvas, dp.sl, dp.slen, DP_TEXT_X, DP_SUB_Y - s, DP_TEXT_W, DP_SUB_PX);
+        widget_prepare_text_style(dp.st_upd, canvas);
+        dp_line(canvas, dp.ul, dp.ulen, DP_TEXT_X, DP_UPD_Y - s, DP_TEXT_W, DP_UPD_PX);
+        s += dy;
+    }
+    if (dp_alpha(canvas, 1, (int *)0)) { /* the buttons fade with their widgets (dp_grow_tick), in place */
+        widget_prepare_text_style(dp.st_play, canvas);
+        dp_line(canvas, dp.pl, dp.plen, dp.text_x, DP_BTN_Y + (DP_BTN_H - DP_PILL_H) / 2 - s, dp.text_w, DP_PILL_H);
+    }
+    if (dp_alpha(canvas, 2, &dy)) {
+        widget_prepare_text_style(dp.st_desc, canvas);
+        for (i = 0; i < dp.dn; ++i)
+            dp_line(canvas, dp.dl[i], dp.dlen[i], DP_TEXT_X, DP_DESC_Y + i * DP_DESC_PITCH - s + dy, DP_TEXT_W,
+                    DP_DESC_PITCH);
+    }
+    canvas_set_global_alpha(canvas, (unsigned char)dp_ga);
+}
+
+/* A song's cascade item: the ones on the screen at the open after the description, the others at once. */
+static int dp_row_item(int r) { return DP_ROWS_Y + r * LIST_ROW_H < DP_VIEW_H && 3 + r < CG_ITEMS ? 3 + r : -1; }
+
 static void dp_paint_rows(void *canvas, int s) {
-    int r0, r1, r, pass;
+    int r0, r1, r, pass, dy;
     dp_row_window(&r0, &r1);
     for (r = r0; r <= r1; ++r) {
-        int y = DP_ROWS_Y + r * LIST_ROW_H - s;
+        int y;
         grid_tile_t *t = dp_tile(r);
+        if (!dp_alpha(canvas, dp_row_item(r), &dy)) continue;
+        y = DP_ROWS_Y + r * LIST_ROW_H - s + dy;
         if (dp.press == r + 1) dp_fill(canvas, 0, y, DP_W, y + LIST_ROW_H - 1, DP_PRESS);
         grid_blit(canvas, &dp.g, t, LIST_ART_X, y + LIST_ART_Y, DP_VIEW_H);
         dp_fill(canvas, LIST_TEXT_X, y + LIST_ROW_H - 1, DP_W - LIST_TEXT_X, y + LIST_ROW_H, DP_HAIR);
@@ -2365,10 +2390,12 @@ static void dp_paint_rows(void *canvas, int s) {
     for (pass = 0; pass < 2; ++pass) { /* titles, then artists: one text style at a time */
         widget_prepare_text_style(pass ? dp.st_artist : dp.st_row, canvas);
         for (r = r0; r <= r1; ++r)
-            grid_text(canvas, dp_tile(r), pass, LIST_TEXT_X,
-                      DP_ROWS_Y + r * LIST_ROW_H - s + (pass ? LIST_SUB_Y : LIST_TITLE_Y), LIST_TEXT_W,
-                      pass ? LIST_SUB_H : LIST_TITLE_H, 0);
+            if (dp_alpha(canvas, dp_row_item(r), &dy))
+                grid_text(canvas, dp_tile(r), pass, LIST_TEXT_X,
+                          DP_ROWS_Y + r * LIST_ROW_H - s + dy + (pass ? LIST_SUB_Y : LIST_TITLE_Y), LIST_TEXT_W,
+                          pass ? LIST_SUB_H : LIST_TITLE_H, 0);
     }
+    canvas_set_global_alpha(canvas, (unsigned char)dp_ga);
 }
 
 /* The content view's EVT_AFTER_PAINT: the header and the visible songs and nothing else; it decodes nothing, arms nothing. The canvas origin is the content view's, which the
@@ -2379,6 +2406,8 @@ static int dp_on_paint(void *ctx, void *e) {
     (void)ctx;
     if (!canvas || !dp.win || !dp.g.tiles) return RET_OK;
     I(canvas, CANVAS_OY) += off;
+    dp_ga = *((unsigned char *)canvas + CANVAS_ALPHA);
+    if (!dp_ga) dp_ga = 255; /* (a canvas never paints at 0: one that was not set up) */
     dp_paint_header(canvas, off);
     dp_paint_rows(canvas, off);
     I(canvas, CANVAS_OY) -= off;
@@ -2666,6 +2695,24 @@ static void dp_release(void) {
     memset(&dp, 0, sizeof dp);
 }
 
+/* Every frame of the grow and of the way back: the buttons' widgets fade with the Play pill's text (item 1). */
+static void dp_grow_tick(void) {
+    unsigned a = cg_alpha(1, (int *)0);
+    if (!dp.win) return;
+    widget_set_opacity(dp.shuf, (int)a);
+    widget_set_opacity(dp.play, (int)a);
+    widget_set_opacity(dp.add, (int)a);
+    widget_set_opacity(dp.glyph, (int)a);
+}
+
+/* Back: the page goes back into its card when the card is on the screen under it, else it slides out as before. */
+static int dp_on_back(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (!dp.win || !cg_back(dp.win, dm.card, dp_grow_tick)) m1_back();
+    return RET_OK;
+}
+
 static int dp_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx == dp.win) { /* an earlier window's end leaves a newer page alone */
@@ -2723,7 +2770,7 @@ static int dp_open(void) {
         return -1;
     }
     widget_on(dp.win, EVT_DESTROY, dp_on_destroy, dp.win);
-    m1_bind(dp.win, "btn_return", m1_on_back, (void *)0);
+    m1_bind(dp.win, "btn_return", dp_on_back, (void *)0);
     dp.lv = widget_lookup(dp.win, "dp_listview", 1);
     dp.sv = widget_lookup(dp.win, "dp_scrollview", 1);
     dp.view = widget_lookup(dp.win, "view_dm", 1);
@@ -2776,5 +2823,7 @@ static int dp_open(void) {
     dp_bar_apply(); /* the page is in front */
     dp_kick();
     dp_age_arm();
+    if (cg_open(dp.win, dm.card, dp_grow_tick))
+        dp_grow_tick(); /* grows from the card (else it is simply there, as before) */
     return 0;
 }

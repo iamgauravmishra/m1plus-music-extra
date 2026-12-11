@@ -44,7 +44,8 @@ static void hca_collect(void *win) {
     unsigned i, j, n = sv ? widget_count_children(sv) : 0;
     for (i = 0; i < n; ++i) {
         c = widget_get_child(sv, i);
-        if (!c || c == pad || !widget_get_visible(c)) continue; /* (the spacer under the last row has nothing to show) */
+        if (!c || c == pad || !widget_get_visible(c))
+            continue; /* (the spacer under the last row has nothing to show) */
         if (c == pins || c == shelf) {
             unsigned k = widget_count_children(c);
             for (j = 0; j < k; ++j) hca_add(widget_get_child(c, j));

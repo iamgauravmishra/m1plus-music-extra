@@ -315,6 +315,23 @@ description's capitals 16.
 - A page that cannot open does nothing: no song left shows "Storage unavailable", a missing
   widget goes back, no memory for bitmaps opens the page on its tint without art or covers.
 
+### Opening from the card
+
+`patch/cardgrow.c`. Once `dp_open` has built the page, `cg_open` takes a picture of Home (`window_manager_snap_prev_window`, as the
+[Volume drawer](volume.md)'s push-up does) and the card's place on it (the parent chain's x and y less each scroll view's offset). For `CG_OPEN_MS` (460)
+the window's after-paint draws the picture everywhere except a rectangle that dips to 97 % of the card (the press, the first `CG_PRESS_PCT`) and then grows
+to the whole window, its `CG_RADIUS` corners squaring as it goes. Home darkens to 40 % (`CG_DIM`) and the card's own picture fades out over the page
+inside the rectangle between 5 and 45 %. The page's content then arrives in the [Home cascade](menu.md#home-cascade)'s rhythm: `cg_alpha(k, &dy)` gives
+the title block, the buttons (the Play pill's text, with `dp_grow_tick` fading the three button widgets and the glyph), the description and the songs on
+the screen at the open, `HCA_STEP_MS` apart from `CG_CONTENT_MS`. The title rises `CG_HEAD_RISE_PX`, the description and songs `HCA_RISE_PX`, and the
+buttons only fade. The picture is freed when the grow ends.
+
+The back disc (`dp_on_back`) runs `cg_back`: a fresh picture, the content fades out over `CG_OUT_MS`, then the rectangle shrinks back into the card over
+`CG_BACK_MS` (350) with Home brightening and the card's picture fading in again, and the window closes with no slide. A second Back meanwhile does nothing.
+Without a picture (a window sliding, a refused snapshot, a picture smaller than the screen), with the card showing less than `CG_MIN_H` of itself, or
+with the card in another window than the one under the page, the page opens at once and Back slides as before. One widget timer on the window; the
+window's end frees the picture. The status bar takes the page's tint at the open, as before.
+
 ### The Add disc
 
 `dp_save`, `dp_on_add`, `dp_look`, `dp_mark`. One tap makes a new stock playlist, once per mix,
