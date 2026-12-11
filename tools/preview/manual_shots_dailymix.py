@@ -34,4 +34,28 @@ def daily_mix(c):
     return c.bar(page.crop((0, 30, 320, 480)))
 
 
-SHOTS = {'daily-mix-home': daily_mix_home, 'daily-mix': daily_mix}
+def your_months(c):
+    """Home scrolled down to Your Months under the Made for You card: the stack on its second postcard, both neighbours peeking in."""
+    import preview as P, preview_dailymix as PD, preview_months as YM, preview_icons as PI
+    s = PD.side(c.work)
+    cards = [(11, 2026, 'Kind of Blue'), (10, 2026, 'Rumours'), (8, 2026, 'OK Computer'), (6, 2026, 'Abbey Road'), (3, 2026, 'Blue'), (12, 2025, 'Thriller')]
+    cards = [(m, y, al, PI.sample_cover(ALB[al][4], 148)) for m, y, al in cards]
+    months = YM.section_image(s, cards, at=1, year_ago=5)
+    shelf = [(a[0], a[1], a[4]) for a in (ALB['Blue'], ALB['Thriller'], ALB['Nevermind'])]
+    page = P.minibar_page(s, *_bar_track(), shelf=(shelf,), daily=PD.section_image(s, TONES, names=ARTISTS), months=months, scroll=560)
+    return c.bar(page)
+
+
+def your_months_year(c):
+    """Your Months on its last postcard: the month a year ago, tagged."""
+    import preview as P, preview_dailymix as PD, preview_months as YM, preview_icons as PI
+    s = PD.side(c.work)
+    cards = [(11, 2026, 'Kind of Blue'), (10, 2026, 'Rumours'), (8, 2026, 'OK Computer'), (6, 2026, 'Abbey Road'), (3, 2026, 'Blue'), (12, 2025, 'Thriller')]
+    cards = [(m, y, al, PI.sample_cover(ALB[al][4], 148)) for m, y, al in cards]
+    months = YM.section_image(s, cards, at=5, year_ago=5)
+    shelf = [(a[0], a[1], a[4]) for a in (ALB['Blue'], ALB['Thriller'], ALB['Nevermind'])]
+    page = P.minibar_page(s, *_bar_track(), shelf=(shelf,), daily=PD.section_image(s, TONES, names=ARTISTS), months=months, scroll=560)
+    return c.bar(page)
+
+
+SHOTS = {'daily-mix-home': daily_mix_home, 'daily-mix': daily_mix, 'your-months': your_months, 'your-months-year': your_months_year}

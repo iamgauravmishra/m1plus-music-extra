@@ -19,7 +19,7 @@ No stock hook and no boot work. Home's window events, the section's own events a
   `YM_ART` (148) px square `YM_PAD` (10) px in, the month ("November 2026", the Listening Stats
   month keys, 18 px, `pod_ym_month`) at `YM_MONTH_Y` and the album (12 px grey, `pod_ym_album`) at
   `YM_ALBUM_Y`, each cut with an ellipsis to the paper's room. A month exactly twelve back carries
-  a "a year ago" capsule (`pod_ym_tag`, `YM_TAG_RGB`) beside its month.
+  an "a year ago" capsule (`pod_ym_tag`, `YM_TAG_RGB`) on its cover's top left corner, `YM_TAG_INSET` in.
 - **Tilt:** each postcard turns by its place in `ym_tilt` (-2.5 to +2 degrees, a six-step cycle).
   `ym_turn` renders the paper and the cover once into a `YM_BMP_W` x `YM_BMP_H` (184 x 224) RGBA
   bitmap: the pixel centres turned back into the paper, the cover sampled bilinearly, a pixel's

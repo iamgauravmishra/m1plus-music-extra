@@ -2433,9 +2433,9 @@
 #define YM_ALBUM_Y 186
 #define YM_ALBUM_H 16
 #define YM_ALBUM_PX 12
-#define YM_TAG_H 16 /* the "a year ago" tag after the month: a capsule YM_TAG_H high, YM_TAG_PAD px each side of its text, YM_TAG_GAP after the month */
+#define YM_TAG_H 16 /* the "a year ago" tag on the cover: a capsule YM_TAG_H high, YM_TAG_PAD px each side of its text, YM_TAG_INSET in from the cover's top left corner */
 #define YM_TAG_PAD 6
-#define YM_TAG_GAP 6
+#define YM_TAG_INSET 6
 #define YM_TAG_PX 10
 #define YM_PAPER_RGB 0xffeaf1f4u /* #F4F1EA, a color_t word */
 #define YM_HOLE_RGB 0xff3a3a3au /* the cover's place before its art is there: #3A3A3A */

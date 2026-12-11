@@ -143,6 +143,16 @@ def paint_tests(ctx):
     live = len([b for b in m.bitmaps])
     expect(live >= 3 and live <= 2 * O['YM_RING'] + 3, f'the ring: the middle one and {O["YM_RING"]} each side at most ({live} bitmaps)')
     expect(len(texts) >= 4, f'the month and the album over each postcard ({len(texts)} lines)')
+    y = O['YM_CARD_Y'] + 80
+    for _ in range(3):   # to the last postcard, the month a year back
+        send(m, O['EVT_POINTER_DOWN'], CX + PW // 2 + 10, y); send(m, O['EVT_POINTER_UP'], CX + PW // 2 + 10, y); sec_ticks(m, 30)
+    _, fills, texts = paint(m)
+    tag = [r for t, r in texts if t == 'a year ago']
+    month = [t for t, r in texts if t.startswith('December')]
+    top = O['YM_CARD_Y'] + (O['YM_BMP_H'] - O['YM_PAPER_H']) // 2 + O['YM_PAD'] + O['YM_TAG_INSET']
+    left = CX - PW // 2 + O['YM_PAD'] + O['YM_TAG_INSET'] + O['YM_TAG_PAD']
+    expect(len(tag) == 1 and abs(tag[0][1] - top) <= 3 and abs(tag[0][0] - left) <= 3 and month == ['December 2025'],
+           f'the month a year back: the tag on its cover\'s top left corner, the month line whole ({tag}, {month})')
 
 
 def touch_tests(ctx):

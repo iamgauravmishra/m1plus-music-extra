@@ -2,7 +2,7 @@
  *
  * The section (tools/pod_ui.py months: pod_months, by default under the Daily Mix card; Settings > Home Screen > Sections orders it and turns it off) is hidden and
  * insensitive until there is a postcard. Under the heading "Your Months" (pod_ym_head) a stack of tilted postcards, newest first: a light paper with the album's cover,
- * the month ("November 2026", with a small "a year ago" tag on the month a year back) and the album. A swipe sideways moves the stack a postcard (the list keeps its
+ * the month ("November 2026") and the album; the month a year back has a small "a year ago" tag on its cover's top left corner. A swipe sideways moves the stack a postcard (the list keeps its
  * vertical drags); a tap on a side postcard brings it to the middle, a tap on the middle one plays its album (patch/pins.c pins_album_act, as a pinned album's Play).
  * Dots under the stack say where it is.
  *
@@ -255,7 +255,7 @@ static int ym_build_one(void) {
     return 0;
 }
 
-/* The lines of every postcard as wide characters, cut with an ellipsis to the paper's room (the tag's beside the month). Once a window, after the first paint's style. */
+/* The lines of every postcard as wide characters, cut with an ellipsis to the paper's room (the tag to the cover's). Once a window, after the first paint's style. */
 static void ym_fit(void *style, unsigned *w, int *n, const char *s, int room) {
     memset(w, 0, YM_TEXT * sizeof *w);
     tk_utf8_to_utf16_ex(s, strlen(s), w, YM_TEXT - 2);
@@ -281,16 +281,14 @@ static void ym_lay(void) {
     int i, room = YM_PAPER_W - 2 * YM_PAD;
     long now = ym_month_now();
     char buf[64];
-    ym_fit(ym.st_tag, ym.tag_w, &ym.tag_n, TR("a year ago"), room / 2);
+    ym_fit(ym.st_tag, ym.tag_w, &ym.tag_n, TR("a year ago"), YM_ART - 2 * YM_TAG_INSET - 2 * YM_TAG_PAD);
     ym.tag_tw = ym.tag_n ? m1_text_w(ym.st_tag, ym.tag_w) : 0;
     for (i = 0; i < ym_cache.n; ++i) {
         const struct ym_card *c = &ym_cache.card[i];
-        int year = now - ((long)c->y * 12 + c->m - 1) == 12 && ym.tag_tw > 0, mw;
+        int year = now - ((long)c->y * 12 + c->m - 1) == 12 && ym.tag_tw > 0;
         m1_fmt(buf, sizeof buf, TR(ym_month_key[(c->m + 11) % 12]), c->y);
-        ym_fit(ym.st_month, ym.month_w[i], &ym.month_n[i], buf,
-               room - (year ? ym.tag_tw + 2 * YM_TAG_PAD + YM_TAG_GAP : 0));
-        mw = ym.month_n[i] ? m1_text_w(ym.st_month, ym.month_w[i]) : 0;
-        ym.tag_x[i] = year ? YM_PAD + mw + YM_TAG_GAP : -1;
+        ym_fit(ym.st_month, ym.month_w[i], &ym.month_n[i], buf, room);
+        ym.tag_x[i] = year ? YM_PAD + YM_TAG_INSET : -1;
         ym_fit(ym.st_album, ym.album_w[i], &ym.album_n[i], c->name, room);
     }
     ym.laid = 1;
@@ -327,13 +325,13 @@ static void ym_paint_card(void *canvas, int i, int cx) {
     ym_text(canvas, i, cx, cy, ym.album_w[i], ym.album_n[i], YM_PAD, YM_ALBUM_Y, YM_PAPER_W - 2 * YM_PAD, YM_ALBUM_H);
     if (ym.tag_x[i] >= 0) {
         int t = ym_tilt[i % 6], s = t * 114, w = ym.tag_tw + 2 * YM_TAG_PAD;
-        int lx = ym.tag_x[i] - YM_PAPER_W / 2, ly = YM_MONTH_Y + YM_MONTH_H / 2 - YM_PAPER_H / 2;
+        int lx = ym.tag_x[i] - YM_PAPER_W / 2, ly = YM_PAD + YM_TAG_INSET + YM_TAG_H / 2 - YM_PAPER_H / 2;
         int x = cx + lx - (int)((long long)s * ly / 65536),
             y = cy + ly + (int)((long long)s * lx / 65536) - YM_TAG_H / 2;
         m1_capsule(canvas, YM_SEC_H, x, y, w, YM_TAG_H, YM_TAG_H / 2, YM_TAG_RGB);
         widget_prepare_text_style(ym.st_tag, canvas);
-        ym_text(canvas, i, cx, cy, ym.tag_w, ym.tag_n, ym.tag_x[i] + YM_TAG_PAD,
-                YM_MONTH_Y + (YM_MONTH_H - YM_TAG_H) / 2, ym.tag_tw + 2, YM_TAG_H);
+        ym_text(canvas, i, cx, cy, ym.tag_w, ym.tag_n, ym.tag_x[i] + YM_TAG_PAD, YM_PAD + YM_TAG_INSET, ym.tag_tw + 2,
+                YM_TAG_H);
     }
 }
 
