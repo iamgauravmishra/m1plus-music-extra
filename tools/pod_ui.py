@@ -2997,14 +2997,14 @@ def build_cards_page(page):
 # The mini player bar of the menu's Home instance (patch/minibar.c, docs/modules/minibar.md): a hidden, insensitive view holding a
 # floating glass pill (a button: the tap target that opens Now Playing; its look is the pre-rendered translucent image mb_glass), the
 # title and artist as non-scrolling hscroll_labels (ellipsis), and the play, pause (one shows) and next buttons with the bare white bar glyphs (mb_*, tools/mod_icons.py). patch/offsets.inc MB_* hold the same numbers (test/pod/minibar.py asserts it).
-MB_X, MB_Y, MB_W, MB_H, MB_R, MB_GAP = 8, 384, 304, 56, 28, 8
+MB_X, MB_Y, MB_W, MB_H, MB_R, MB_GAP = 8, 340, 304, 56, 28, 8   # MB_Y: the lock screen's mini player spot (LK_MINI_Y 370 screen = window 340)
 MB_ART, MB_ART_X, MB_ART_Y, MB_ART_R = 36, 14, 10, 5
 MB_TEXT_X, MB_TEXT_W = 60, 130
 MB_TITLE_Y, MB_TITLE_H, MB_TITLE_PX = 7, 22, 17
 MB_ARTIST_Y, MB_ARTIST_H, MB_ARTIST_PX = 29, 20, 16
 MB_PLAY_X, MB_NEXT_X, MB_BTN_W = 194, 245, 48
 MB_GLASS, MB_GLASS_DOWN = 'mb_glass', 'mb_glass_down'   # the pill's images (tools/mod_icons.py glass_image, MB_W x MB_H, alpha): normal and pressed (brighter)
-MB_PAD = 64                                  # the list's bottom padding while the bar shows: the window's 440 less (MB_Y - MB_GAP), so the last row scrolls clear above the pill
+MB_PAD = 108                                 # the list's bottom padding while the bar shows: the window's 440 less (MB_Y - MB_GAP), so the last row scrolls clear above the pill
 MB_TITLE_RGB, MB_ARTIST_RGB = INK_RGB, '#D0D0D0'
 MB_NAMES = ('pod_minibar', 'pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next')
 

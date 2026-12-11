@@ -13,7 +13,7 @@ The window is 450 px tall. Geometry is card-local unless noted.
 
 | Part | Geometry |
 |---|---|
-| pill `pod_minibar` | 304 x 56 at window (8, 384), radius 28; 10 px (`HOME_PAD`) from the window bottom, ending exactly where the list does (y 440) |
+| pill `pod_minibar` | 304 x 56 at window (8, 340), radius 28: the lock screen's mini player spot (screen y 370, `LK_MINI_Y`), 54 px above the window bottom, so it is clear of the home swipe zone; the list runs on under it to y 440 |
 | cover | 36 px at (14, 10), corner radius 5 |
 | text | x 60..190; title 17 px white (y 7..29), artist 16 px `#D0D0D0` (y 29..49) |
 | play / pause | 48 x 56 target at x 194; pause 22 px tall, play 19 x 22 |
@@ -27,8 +27,9 @@ The window is 450 px tall. Geometry is card-local unless noted.
   `test/pod/assets.py` pins both PNGs to the generator. A dark translucent fill, a 1 px rim light
   and a faint inner highlight line. Not tinted by the album.
 - **Content behind the pill.** The list is not shortened: `pod_listview` stays 430 px and the pill
-  floats over its bottom rows. A trailing spacer row `pod_pad` (`MB_PAD` 64 px, hidden in the asset)
-  is made visible while the bar shows, so the last row can scroll to 8 px above the pill.
+  floats over its bottom rows, which also show in the 44 px strip below it. A trailing spacer row
+  `pod_pad` (`MB_PAD` 108 px, hidden in the asset) is made visible while the bar shows, so the last
+  row can scroll to 8 px above the pill.
   `menu_arrange` keeps it the last child and adds its height to `virtual_h`; a relayout recomputes
   the same value.
 - **Cover** corners are rounded in the bitmap's alpha (`m1_corner_fill`), so they show the pill in

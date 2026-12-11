@@ -43,7 +43,7 @@ Sections page ([below](#sections-page)) saved another; `mn_arrange` reads `SECTI
 `menu_pins`, `menu_daily`, `menu_shelf` and `menu_lsweek` share `mn_section` to show/resize/hide their section and
 arrange again without losing scroll position. A hidden section contributes no height; each shown one adds its own (the card's is `LHC_SEC_H`), and the spacer follows the last.
 
-The mini player is hidden/insensitive `pod_minibar`, at (8, 384), 304 × 56, followed only by the
+The mini player is hidden/insensitive `pod_minibar`, at (8, 340), 304 × 56, followed only by the
 Home pins' long press sheet (`rm_scrim`, `rm_card`, [pins](pins.md)); it is the last child apart from those. A queued track shows it and the 64 px `pod_pad` spacer, letting the final list item
 scroll above the floating pill. Details: [mini player](minibar.md), [Home pins](pins.md), [Daily Mix](dailymix.md),
 [Recently Played](recent.md), the [Listening Stats card](listens.md#home-card) and the [cover build line](homecover.md).

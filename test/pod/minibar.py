@@ -197,11 +197,11 @@ def run(ctx):
              'MB_PLAY_X': pod_ui.MB_PLAY_X, 'MB_NEXT_X': pod_ui.MB_NEXT_X, 'MB_BTN_W': pod_ui.MB_BTN_W}
     expect(all(O[k] == v for k, v in pairs.items()), f'patch/offsets.inc MB_* equal tools/pod_ui.py ({[k for k, v in pairs.items() if O[k] != v]})')
     expect(O['MB_PLAYING'] == 2 and O['MB_TICK_MS'] == 500, 'status 2 = playing, a 500 ms tick')
-    expect(O['MB_PAD'] == O['WIN_H'] - O['HOME_PAD'] - (O['MB_Y'] - O['MB_GAP']) == 64,
+    expect(O['MB_PAD'] == O['WIN_H'] - O['HOME_PAD'] - (O['MB_Y'] - O['MB_GAP']) == 108,
            'the list (to y 440) scrolled to its end, with MB_PAD of padding, has its last row end MB_GAP above the pill')
-    expect((O['MB_X'], O['MB_Y'], O['MB_W'], O['MB_H'], O['MB_R']) == (8, 384, 304, 56, 28) and O['MB_R'] * 2 == O['MB_H'], 'the pill: 304 x 56 at (8, 384), radius h / 2 = 28')
-    expect(O['MB_Y'] + O['MB_H'] <= O['WIN_H'] and O['MB_X'] + O['MB_W'] <= O['SCREEN_W'] and O['MB_X'] * 2 + O['MB_W'] == 320 and 450 - (O['MB_Y'] + O['MB_H']) == O['HOME_PAD'] == 10 and O['MB_Y'] + O['MB_H'] == O['HOME_PAD'] + 430,
-           'the pill floats inside the window with equal side margins and 8 px below')
+    expect((O['MB_X'], O['MB_Y'], O['MB_W'], O['MB_H'], O['MB_R']) == (8, 340, 304, 56, 28) and O['MB_R'] * 2 == O['MB_H'], 'the pill: 304 x 56 at (8, 340), radius h / 2 = 28')
+    expect(O['MB_Y'] + O['MB_H'] <= O['WIN_H'] and O['MB_X'] + O['MB_W'] <= O['SCREEN_W'] and O['MB_X'] * 2 + O['MB_W'] == 320 and O['MB_Y'] + 30 == O['LK_MINI_Y'] and 450 - (O['MB_Y'] + O['MB_H']) == 54,
+           'the pill floats inside the window with equal side margins, at the lock screen\'s mini player spot (screen y 370), 54 px above the window bottom (clear of the home swipe zone)')
     expect(2 * O['MB_ART_Y'] + O['MB_ART'] == O['MB_H'] and O['MB_ART_X'] > O['MB_ART_Y'] and O['MB_ART'] == 36 and O['MB_ART_X'] == 14 and O['MB_ART_R'] == 5,
            'the cover: 36 px, centred vertically, a 14 px left inset (larger than the 10 px vertical one, for the pill curve), radius 5')
     expect(O['MB_BTN_W'] >= 44 and O['MB_H'] >= 44 and O['MB_PLAY_X'] + O['MB_BTN_W'] <= O['MB_NEXT_X'] + 3 and O['MB_NEXT_X'] + O['MB_BTN_W'] <= O['MB_W']
@@ -708,8 +708,8 @@ def run(ctx):
     expect('pod_minibar' not in p, f'under the card nothing of the bar ({p})')
     # the last menu row above the card
     rows_end = O['HOME_PAD'] + 7 * 52   # the 7th row's bottom
-    p = target(m, 160, O['HOME_PAD'] + 6 * 52 + 26)
-    expect('pod_row18' in p, f'the 7th row (Settings) (y {O["HOME_PAD"] + 6 * 52}..{rows_end}) above the card is hit ({p})')
+    p = target(m, 160, O['MB_Y'] - 10)
+    expect('pod_row18' in p, f'the 7th row (Settings) (y {O["HOME_PAD"] + 6 * 52}..{rows_end}) is hit above the card ({p})')
     p = target(m, 160, O['MB_Y'] - 2)
     expect('pod_minibar' not in p and p[-1] != 'pod_mb_card', f'the strip above the card is not the card ({p})')
     last_row_bottom = O['HOME_PAD'] + HOME_LIST_H - O['MB_PAD']   # the list scrolled to the end of its padded content
@@ -717,8 +717,8 @@ def run(ctx):
     # the list runs to the window's bottom under the pill: a row is under it, and the pill (the later sibling) takes the touch there; the row above is reached
     p = target(m, 160, O['MB_Y'] + 14)
     expect(p[-1] == 'pod_mb_card' and f'pod_row{len(pod_pages.ITEMS)}' not in p, f'where Extras lies under the pill the pill takes the touch ({p})')
-    p = target(m, 160, O['MB_Y'] - 4)
-    expect(f'pod_row{len(pod_pages.ITEMS)}' in p, f'the Extras row just above the pill is reached ({p})')
+    p = target(m, 160, O['MB_Y'] + O['MB_H'] + 4)
+    expect(f'pod_row{len(pod_pages.ITEMS)}' in p, f'the Extras row in the strip below the pill is reached ({p})')
     # hidden bar: the full-height list takes everything
     m = BM(); m.start(); m.first()
     t = world(m)
@@ -908,7 +908,7 @@ def run(ctx):
     def union(*rs): return (min(r[0] for r in rs), min(r[1] for r in rs), max(r[2] for r in rs), max(r[3] for r in rs))
     sv_rect = (0, 30 + 10, 309, 30 + 440 - 1)
     pill_at = lambda y: (OX, 30 + y, OX + MW - 1, 30 + y + MH - 1)
-    expect(pill_at(O['MB_Y'])[3] == sv_rect[3] and pill_at(O['MB_Y'])[3] + 1 == 30 + O['HOME_PAD'] + 430, 'the pill ends exactly where the list does (window y 440, screen 470)')
+    expect(pill_at(O['MB_Y'])[1] > sv_rect[1] and pill_at(O['MB_Y'])[3] + 44 == sv_rect[3], 'the pill lies inside the list\'s rows: it ends 44 px above the list (window y 396, screen 426); the rows run on under it to y 440')
     expect(pill_at(386)[3] > sv_rect[3], 'regression check: the old geometry (the pill at y 386) ended below the list, so the list\'s own rectangle never covered it')
     expect(pill_at(O['MB_Y'])[2] > sv_rect[2], 'and beside the 10 px scroll bar the list\'s rectangle (x 0..309) ends left of the pill (x 8..311): it never covers the pill alone')
     # without the handler (the dirty rectangle is the list's alone): a partial clip, not blurred
