@@ -671,13 +671,10 @@ def accent_image_tests(ctx):
     expect({'fo_ic_sd', 'pod_ic_usbmode', 'fo_ic_file'} <= set(GLYPHS), 'the Folders list\'s own glyphs are in the tinted set')
     expect(all(g in GLYPHS and os.path.exists(os.path.join(d, g + '.png')) for g in L.ACCENT_GLYPH_STOCK) and not {'pc_ic_unsub', 'pod_ic_trash_red', 'selected'} & set(GLYPHS) and {'pc_ic_trash', 'pl_ic_delete', 'p_delete'} <= set(GLYPHS),
            'every stock glyph named for the accent is an image of the tree and in the tinted set, the delete rows\' glyphs too; the red unsubscribe and trash glyphs and the stock selected check are not')
-    NAVS = tuple(sorted(f[:-4] for f in os.listdir(d) if f.startswith(L.ACCENT_NAV) and f.endswith('.png')))
-    expect(len(NAVS) >= 40 and {'ah_nav_back', 'ah_nav_np', 'ah_nav_play', 'pod_nav_moremid', 'pod_nav_search_down'} <= set(NAVS) and all(L.accent_kind(n) == 'nav' for n in NAVS), f'{len(NAVS)} glass navbar buttons are tinted (kind NAV)')
-    for ac in L.ACCENTS[1:7]:   # the glyph is the accent, the glass and its rim stay
-        im = Image.open(os.path.join(d, 'ah_nav_back.png')).convert('RGBA')
-        pairs = list(zip(im.getdata(), L.render_image('ah_nav_back', im, 'black', ac).getdata()))
-        expect(any(o[:3] == (255, 255, 255) and t[:3] == L.ACCENT_RGB[ac] for o, t in pairs) and all(o == t for o, t in pairs if o[0] <= L.NAV_R), f'the Back disc under {ac}: the white glyph is the accent, the glass stays')
-    GLYPHS += NAVS
+    NAVS = tuple(sorted(f[:-4] for f in os.listdir(d) if f.startswith(L.NAV_BUTTONS) and f.endswith('.png')))
+    expect(len(NAVS) >= 40 and {'ah_nav_back', 'ah_nav_np', 'pod_nav_moremid', 'pod_nav_search_down'} <= set(NAVS) and all(L.accent_kind(n) is None for n in NAVS), f'{len(NAVS)} glass navbar buttons are not accent images')
+    im = Image.open(os.path.join(d, 'ah_nav_back.png')).convert('RGBA')
+    expect(all(list(L.render_image('ah_nav_back', im, 'black', ac).getdata()) == list(im.getdata()) for ac in L.ACCENTS[1:7]), 'the Back disc keeps its white glyph under every accent')
     bad, n, costs = tint_check(d, L.ACCENT_ALL + GLYPHS, None, 'black')
     expect(not bad, f'{n} tinted images (every accent) through the C match tools/palette.py pixel for pixel ({bad[:4]})')
     worst = max(costs, key=costs.get)
@@ -859,7 +856,7 @@ def roles_tests(ctx):
     expect(L.map_colour((0x33, 0x33, 0x33, 255), 'black', 'red') == (0x33, 0x33, 0x33, 255) and L.map_colour((0x2c, 0x2c, 0x2e, 255), 'black', 'red') == (0x2c, 0x2c, 0x2e, 255), 'hairlines, tracks, pills and tiles (#333333) and the old pressed card colour stay')
     # the generated header
     stock_h = open(os.path.join(BUILD, 'stock.h')).read()
-    for macro, lst in (('ACCENT_FILL', L.ACCENT_FILL), ('ACCENT_SWITCH', L.ACCENT_SWITCH), ('ACCENT_DISC', L.ACCENT_DISC), ('ACCENT_GLYPH', L.ACCENT_GLYPH), ('ACCENT_GLYPH_NOT', L.ACCENT_GLYPH_NOT), ('ACCENT_TILE', L.ACCENT_TILE), ('ACCENT_GLYPH_STOCK', L.ACCENT_GLYPH_STOCK), ('ACCENT_NAV', L.ACCENT_NAV)):
+    for macro, lst in (('ACCENT_FILL', L.ACCENT_FILL), ('ACCENT_SWITCH', L.ACCENT_SWITCH), ('ACCENT_DISC', L.ACCENT_DISC), ('ACCENT_GLYPH', L.ACCENT_GLYPH), ('ACCENT_GLYPH_NOT', L.ACCENT_GLYPH_NOT), ('ACCENT_TILE', L.ACCENT_TILE), ('ACCENT_GLYPH_STOCK', L.ACCENT_GLYPH_STOCK)):
         line = next((l for l in stock_h.splitlines() if l.startswith(f'#define {macro} ')), '')
         expect(line == f'#define {macro} "' + ''.join(n + '\\0' for n in lst) + '"', f'{macro} in the generated header is tools/palette.py\'s list')
     import mod_icons

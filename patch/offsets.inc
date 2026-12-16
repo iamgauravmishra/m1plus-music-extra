@@ -2033,8 +2033,6 @@
 #define ACC_QPILL 0x2c2c2e /* the Queue's off buttons' rest colour (QP_PILL_OFF) */
 #define ACC_SHUF 0x2a2a2a /* the album page's Shuffle disc at rest (ah_shuffle); pressed ah_shuffle_down is ACC_SHUF_DOWN_R grey with the white glyph */
 #define ACC_SHUF_DOWN_R 68
-#define ACC_NAV_R 150 /* the navbar's glass buttons (ah_nav_*, pod_nav_*): the brightest glass (a pressed disc's rim, 144) is under it; a pixel lighter is glyph and blends toward the accent */
-#define ACC_NAV_GLASS_R 40 /* the glass at rest under a glyph: the lightness scale's low end of the glyph's coverage */
 #define STYLE_COLOR_GRADIENT_RET 0x65e250
 #define BITMAP_PREMULTI 16 /* AWTK's BITMAP_FLAG_PREMULTI_ALPHA in bitmap_t's u16 flags @0xc */
 

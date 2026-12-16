@@ -61,7 +61,6 @@ static const char glyph_names[] =
     ACCENT_GLYPH; /* the M1+ Music rows' glyphs, tinted at decode (all but the two tiles) */
 static const char glyph_not[] = ACCENT_GLYPH_NOT;
 static const char shuf_names[] = ACCENT_SHUFDOWN; /* the pressed Shuffle disc */
-static const char nav_names[] = ACCENT_NAV; /* the navbar's glass buttons, by prefix (the glyph takes the accent) */
 static const char tile_names[] = ACCENT_TILE; /* the Podcasts Library tiles (a grey square, a white glyph) */
 static const char glyph_stock[] =
     ACCENT_GLYPH_STOCK; /* the stock sheets' row glyphs and selection checks, by exact name */
@@ -554,7 +553,7 @@ static int in_names(const char *s, const char *list) {
 }
 
 /* The accent's tint of a decoded image (tools/palette.py accent_pixel is the model): kind 0 FILL (slider and progress fills, the check, the playing wave: a pixel as light as the fill or
- * lighter becomes the accent, one at the track grey or darker stays, and one between (an antialiased edge over the track) moves by the same share of the way from the fill to the accent), 1 SWITCH (the track #EEEEEC to the accent, the knob #141414 to white), 2 PRESS (the pressed card piece: mix(card, accent)), 4 GLYPH (a row glyph: every colour the accent), 6 SHUFDOWN (the album page's pressed Shuffle disc: the grey disc becomes the tinted disc, the white glyph stays), 5 TILE (a Podcasts Library tile: the #1C1C1E square stays, white goes to the accent, between by lightness), 3 DISC (a pull-down ON tile: white to the accent, the #141414 glyph stays, between by lightness), 7 NAV (a glass navbar button: the glass stays, the glyph to the accent).
+ * lighter becomes the accent, one at the track grey or darker stays, and one between (an antialiased edge over the track) moves by the same share of the way from the fill to the accent), 1 SWITCH (the track #EEEEEC to the accent, the knob #141414 to white), 2 PRESS (the pressed card piece: mix(card, accent)), 4 GLYPH (a row glyph: every colour the accent), 6 SHUFDOWN (the album page's pressed Shuffle disc: the grey disc becomes the tinted disc, the white glyph stays), 5 TILE (a Podcasts Library tile: the #1C1C1E square stays, white goes to the accent, between by lightness), 3 DISC (a pull-down ON tile: white to the accent, the #141414 glyph stays, between by lightness).
  * Alpha stays; a clear pixel is left. Premultiplied pixels are converted to straight and back. */
 static void accent_image(int kind, void *bitmap, unsigned acc) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
@@ -594,20 +593,6 @@ static void accent_image(int kind, void *bitmap, unsigned acc) {
                 for (i = 0; i < 3; ++i) {
                     unsigned b = card >> (8 * i) & 255;
                     v[i] = b + (255 - b) * t / 255;
-                }
-            } else if (
-                kind ==
-                7) { /* a glass navbar button: the glass stays, a pixel lighter than ACC_NAV_R (glyph) blends toward the glyph in the accent */
-                if (v[0] > ACC_NAV_R) {
-                    unsigned f = (v[0] - ACC_NAV_GLASS_R) * 255 / (255 - ACC_NAV_GLASS_R);
-                    t = (v[0] - ACC_NAV_R) * 255 / (255 - ACC_NAV_R);
-                    if (t > 255) t = 255;
-                    if (f > 255) f = 255;
-                    for (i = 0; i < 3; ++i) {
-                        int c = (int)(acc >> (8 * i) & 255),
-                            e = ACC_NAV_GLASS_R + ((c - ACC_NAV_GLASS_R) * (int)f) / 255, dv = (e - (int)v[i]) * (int)t;
-                        v[i] = (unsigned)((int)v[i] + dv / 255);
-                    }
                 }
             } else if (kind == 0) {
                 if (v[0] >= ACC_FILL_R) {
@@ -704,8 +689,6 @@ static void pal_image(const char *name, void *bitmap) {
             kind = 5;
         else if (in_names(name, shuf_names))
             kind = 6;
-        else if (has_prefix(name, nav_names))
-            kind = 7;
         else if ((has_prefix(name, glyph_names) && !in_names(name, glyph_not)) || in_names(name, glyph_stock))
             kind = 4;
     }

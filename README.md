@@ -148,7 +148,7 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   a Cover Flow page under Library (Landscape, Start At, the Slider, volume buttons that move
   between albums), and Buttons, Screen and Power on one page.
 - **Accents:** Blue, Pink, Yellow and Mint join the M1+ Music colours, plus a pure Red and a deeper
-  Orange. Navbar buttons take the accent colour.
+  Orange.
 - **Classic boot logo:** the Shanling emblem and wordmark. Your own `boot-logo.jpg` on the card
   still replaces it.
 - **Software Update** installs new releases over Wi-Fi.

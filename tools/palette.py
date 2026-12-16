@@ -31,7 +31,6 @@ ROLE_PRESS_ROW, ROLE_PROGRESS, ROLE_PRESS_PILL, ROLE_PRESS_QPILL, ROLE_FILL, ROL
 SHEET_A = C['ACC_SHEET_A']
 PILL, QPILL, SHUF = (tuple(C[k].to_bytes(3, 'big')) for k in ('ACC_PILL', 'ACC_QPILL', 'ACC_SHUF'))   # rest colours of the surfaces a pressed role tints: the flat pill, the Queue's off buttons, the Shuffle disc
 SHUF_DOWN_R = C['ACC_SHUF_DOWN_R']
-NAV_R, NAV_GLASS_R = C['ACC_NAV_R'], C['ACC_NAV_GLASS_R']
 # The pressed-surface roles (colour -> the rest surface it is tinted from); patch/palette.c pal_role. Row: the page black.
 PRESS_SURFACES = {ROLE_PRESS_ROW: (0, 0, 0), ROLE_PRESS_PILL: PILL, ROLE_PRESS_QPILL: QPILL}
 
@@ -109,10 +108,8 @@ ACCENT_SHUFDOWN = ('ah_shuffle_down',)
 # pod_ic_rd_art (a muted grey #8E8E93 radio set: secondary art, the logo-less station tile, Radio Now Playing's art box and the mini bar) also keeps the prefix out of the glyph rule: placeholders stay neutral.
 # pod_ic_trash_red and pod_ic_remove_red (the destructive rows' red trash and list-x) stay red like their labels and the stock pc_ic_unsub.
 ACCENT_GLYPH_NOT = ACCENT_TILE + ('pod_ic_rd_art', 'pod_ic_ar_art', 'pod_ic_trash_red', 'pod_ic_remove_red', 'pod_ic_vstrash')
-# NAV, by name prefix: the navbar's glass buttons (tools/mod_icons.py glass_piece: Back, Now Playing, "...", Search, Select, the grid / list toggle, every capsule piece and lone disc,
-# rest and pressed). The glass (its rim included) stays; a pixel lighter than ACC_NAV_R is glyph: it blends toward the glyph in the accent (the glass at ACC_NAV_GLASS_R plus the glyph's
-# coverage of the accent), by how far it is above ACC_NAV_R, so the antialiased edge has no step.
-ACCENT_NAV = ('ah_nav_', 'pod_nav_')
+# The navbar's glass buttons (ah_nav_*, pod_nav_*: Back, Now Playing, "...") keep their white glyphs: no accent.
+NAV_BUTTONS = ('ah_nav_', 'pod_nav_')
 ACCENT_ALL = ACCENT_FILL + ACCENT_SWITCH + ACCENT_PRESS + ACCENT_DISC + ACCENT_TILE + ACCENT_SHUFDOWN
 
 
@@ -233,11 +230,6 @@ def accent_pixel(kind, p, ac, bg='black'):
         base = press_of(SHUF, ac, bg)
         u = _clamp255((p[0] - SHUF_DOWN_R) * 255 // (255 - SHUF_DOWN_R))
         return tuple(b + (255 - b) * u // 255 for b in base) + (p[3],)
-    if kind == 'nav':   # a glass navbar button: the glass stays, the white glyph goes to the accent
-        if p[0] <= NAV_R: return p
-        t = min(255, (p[0] - NAV_R) * 255 // (255 - NAV_R))
-        f = min(255, (p[0] - NAV_GLASS_R) * 255 // (255 - NAV_GLASS_R))
-        return tuple(v + _trunc((NAV_GLASS_R + _trunc((a - NAV_GLASS_R) * f, 255) - v) * t, 255) for v, a in zip(p[:3], acc)) + (p[3],)
     if kind == 'tile':   # the square (#1C1C1E) stays, white goes to the accent, the glyph's antialiased edge blends by lightness (of the red channel)
         u = _clamp255((p[0] - TILE_R) * 255 // (255 - TILE_R))
         return tuple(t + _trunc((a - t) * u, 255) for t, a in zip(TILE, acc)) + (p[3],)
@@ -258,7 +250,6 @@ def accent_kind(name):
     if not plain(name): return None
     if name in ACCENT_TILE: return 'tile'
     if name in ACCENT_SHUFDOWN: return 'shufdown'
-    if name.startswith(ACCENT_NAV): return 'nav'
     if (name.startswith(ACCENT_GLYPH) and name not in ACCENT_GLYPH_NOT) or name in ACCENT_GLYPH_STOCK: return 'glyph'
     return 'fill' if name in ACCENT_FILL else 'switch' if name in ACCENT_SWITCH else 'press' if name in ACCENT_PRESS else 'disc' if name in ACCENT_DISC else None
 
