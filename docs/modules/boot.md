@@ -13,12 +13,13 @@ turned 180 degrees).
 `assets/boot-logo.svg` is Shanling's mark on black, all outlines (no fonts, no gradients):
 - the swirl S emblem of the stock default album cover (`images/xx/defaultcover.png`, 66 px),
   traced to a 140 px outline, over the SHANLING wordmark traced from the stock `logo.jpg`;
-- an 80 px hairline under it;
+- a waveform under it: 40 rounded bars, 4 px wide every 7.4 px, in orange `#FF6A1A`, taller and
+  more opaque towards the middle (the heights are fixed in the SVG);
 - "Crafted with" in Inter Medium 12 px (`assets/fonts/Inter-m1plus.ttf` outlines) and a drawn red
   heart at the bottom (the panel has no emoji font).
 
 `tools/boot_logo.py` (`brew install librsvg`) renders it into the committed `assets/boot-logo.jpg`
-and `boot-logo180.jpg` (about 10.5 KB each); `tools/mod_overlays.py --generate` redraws the
+and `boot-logo180.jpg` (about 17 KB each); `tools/mod_overlays.py --generate` redraws the
 power-off splash from the same raster. The manual's cover keeps the earlier **M1+** wordmark in
 `assets/manual-mark.svg`.
 `mod_boot.py` checks both stock files by SHA-256 and each new file's frame header, and keeps
