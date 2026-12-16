@@ -5,7 +5,7 @@
  * Stock opens its volume dialog (dialog/volume_dialog, modal) when the status bar's top strip is tapped (on_wm_tsup_fun 0x4cdb7c, `navigator_to_with_context(name, 2)` at 0x4cdc04). That call becomes vol_tap_open
  * (tools/pod.py VOLUME_SITE, payload hook 33, tap only, never on the boot path): our page is left alone when it is in front, brought to the front (its sub-pages closed) when it is in the stack, opened when it is
  * not, and stock's own call is made when it will not open or when stock's volume dialog is the window in front (its strip, opened by a volume key when the HUD cannot show, keeps stock's behaviour).
- * The hardware volume keys have their own HUD instead of stock's strip (payload hook 46, the Key HUD at the end of this file); while a band is picked on the 10-Band editor in front they move that band (patch/tenband.c tenband_volkey).
+ * The hardware volume keys show stock's strip redrawn as a live view instead of stock's modal dialog (payload hook 46, the Key HUD at the end of this file); while a band is picked on the 10-Band editor in front they move that band (patch/tenband.c tenband_volkey).
  *
  * The page holds the dialog's widgets by stock's names (vol_label, vol_slider, btn_dec, btn_add) and stock's own handlers are bound to them with the window as their context, as stock's dialog init binds them
  * (VOLUME_PINS): the slider's EVT_VALUE_CHANGING, the two buttons' EVT_CLICK, the window's EVT_KEY_UP (the hardware volume keys; the key handler is wrapped). The steps, the Max Volume cap, the Bluetooth volume,
@@ -29,6 +29,7 @@
 #include "peqout.h"
 #include "entries.h"
 #include "tenband.h"
+#include "palette.h"
 
 #define volume_word (*(volatile int *)G_VOLUME)
 #define bt_volume (*(volatile int *)BT_VOLUME)
@@ -303,24 +304,23 @@ int vol_tap_open(const char *name, int ctx) {
     return navigator_to_with_context(name, (const void *)(long)ctx);
 }
 
-/* The Key HUD (docs/modules/volume.md "Key HUD"): a hardware volume key steps the volume and shows a capsule just under the status bar for VH_MS after the last press, instead of stock's modal strip (which freezes the page
- * under it). The HUD is a view added as the top main window's last child (as pod_confirm_dialog's scrim), insensitive, painted in its own EVT_BEFORE_PAINT like the Volume page's bar (Max tick included) from two baked capsules and the page's
- * glyphs, with the number a label child. One at a time (vh); a press on another top window moves it. The step is stock's: VOLP_ADD / VOLP_DEC with the view as the window (their refresh looks up the dialog's widget names
- * in it and finds none, so no page's own widget of those names is touched), then VOLP_STOP removes the 3 s auto-close timer they add to it. The timer only hides the view; it is destroyed with its window. */
+/* The Key HUD (docs/modules/volume.md "Key HUD"): a hardware volume key steps the volume and shows stock's strip (black, the speaker, a thin bar, the number) over the status bar for VH_MS after the last press, instead of
+ * stock's modal dialog (which freezes the page under it and takes every touch). The strip is a view added as the last child of the status bar window (or, when the top main window covers the bar, of that window, at the
+ * same screen place), insensitive, painted in its own EVT_BEFORE_PAINT, with the number a label child; the page under it stays live. One at a time (vh); a press with another host moves it. The step is stock's:
+ * VOLP_ADD / VOLP_DEC with the view as the window (their refresh looks up the dialog's widget names in it and finds none, so no page's own widget of those names is touched), then VOLP_STOP removes the 3 s auto-close
+ * timer they add to it. The timer only hides the view; it is destroyed with its host. */
 static struct {
-    void *win, *view, *label, *track, *fill, *ink, *glyph;
+    void *win, *view, *label, *ink, *glyph;
     unsigned timer;
 } vh __attribute__((section(".scratch")));
 
 static void vh_free(void) {
-    if (vh.track) bitmap_destroy(vh.track);
-    if (vh.fill) bitmap_destroy(vh.fill);
     if (vh.ink) bitmap_destroy(vh.ink);
     if (vh.glyph) bitmap_destroy(vh.glyph);
     memset(&vh, 0, sizeof vh);
 }
 
-/* The window under it went (children are destroyed with it): the images are freed and the timer ends. Called directly before the destroy of a HUD on another window (the destroy's own event then finds ctx != vh.view). */
+/* The host went (children are destroyed with it): the images are freed and the timer ends. Called directly before the destroy of a strip on another host (the destroy's own event then finds ctx != vh.view). */
 static int vh_gone(void *ctx, void *e) {
     (void)e;
     if (ctx != vh.view) return RET_OK;
@@ -329,7 +329,7 @@ static int vh_gone(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The timer ends: the view is only hidden (hidden, it paints nothing and takes no touch); it, its label and the images stay until the window goes (vh_gone), and the next press on the same window shows it again. */
+/* The timer ends: the view is only hidden (hidden, it paints nothing and takes no touch); it, its label and the images stay until the host goes (vh_gone), and the next press on the same host shows it again. */
 static int vh_tick(const void *timer) {
     (void)timer;
     vh.timer = 0;
@@ -337,22 +337,35 @@ static int vh_tick(const void *timer) {
     return RET_REMOVE;
 }
 
-/* vh.view's EVT_BEFORE_PAINT: the track, the fill up to the value (a straight cut), the Max tick, the glyph dark over the fill and white over the track, as vp_paint's. */
+/* The bar's fill: the accent, or stock's orange under Neutral. */
+static unsigned vh_fill(void) { return pal_accent() != PAL_NEUTRAL ? pal_fill() : VH_ORANGE; }
+
+/* vh.view's EVT_BEFORE_PAINT: the strip, the speaker (white, dark in Light Mode where the strip is light), the track, the fill up to the value (square ends, as stock's) and the Max tick (not on Bluetooth, where stock
+ * does not apply Max Volume, nor at 100). */
 static int vh_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
-    int fw, ix = VH_ICON_CX - VB_ICON / 2, iy = (VH_H - VB_ICON) / 2, cut;
-    if (!canvas || ctx != vh.view || !vh.track || !vh.fill) return RET_OK;
-    fw = vp_value() * VH_W / 100;
-    vp_blit(canvas, vh.track, 0, VH_W, VH_H, 0, 0);
-    vp_blit(canvas, vh.fill, 0, fw, VH_H, 0, 0);
-    vol_tick(canvas, VH_W, VH_H, VH_TICK_INSET);
-    cut = fw - ix < 0 ? 0 : fw - ix > VB_ICON ? VB_ICON : fw - ix;
-    vp_blit(canvas, vh.ink, 0, cut, VB_ICON, ix, iy);
-    vp_blit(canvas, vh.glyph, cut, VB_ICON - cut, VB_ICON, ix + cut, iy);
+    int fw, tx;
+    if (!canvas || ctx != vh.view || !vh.ink || !vh.glyph) return RET_OK;
+    ui_fill_color(canvas, VH_BG);
+    canvas_fill_rect(canvas, 0, 0, VH_W, VH_H);
+    vp_blit(canvas, pal_light() ? vh.ink : vh.glyph, 0, VB_ICON, VB_ICON, VH_ICON_X, (VH_H - VB_ICON) / 2);
+    ui_fill_color(canvas, VH_TRACK);
+    canvas_fill_rect(canvas, VH_BAR_X, VH_BAR_Y, VH_BAR_W, VH_BAR_H);
+    fw = vp_value() * VH_BAR_W / 100;
+    if (fw > 0) {
+        canvas_set_fill_color(canvas, vh_fill());
+        canvas_fill_rect(canvas, VH_BAR_X, VH_BAR_Y, fw, VH_BAR_H);
+    }
+    if (headset_output != VOLP_BLUETOOTH && max_volume >= 0 && max_volume < 100) {
+        tx = max_volume * VH_BAR_W / 100 - VB_TICK_W / 2;
+        tx = tx < 0 ? 0 : tx > VH_BAR_W - VB_TICK_W ? VH_BAR_W - VB_TICK_W : tx;
+        ui_fill_color(canvas, VB_TICK);
+        canvas_fill_rect(canvas, VH_BAR_X + tx, VH_BAR_Y - VH_TICK_OUT, VB_TICK_W, VH_BAR_H + 2 * VH_TICK_OUT);
+    }
     return RET_OK;
 }
 
-/* The number, right aligned inside the right cap: the label is as wide as its text, so its alignment does not matter. */
+/* The number, right aligned to VH_NUM_R: the label is as wide as its text, so its alignment does not matter. */
 static void vh_number(void) {
     char buf[16];
     int tw;
@@ -376,12 +389,19 @@ static void vh_style(void *w, const char *prop, unsigned val) {
     }
 }
 
-/* The view on win (the screen rectangle VH_X, VH_Y, converted by the window's own position), its label and images; 0 and nothing left behind when any of them fails. */
-static int vh_make(void *win) {
-    void *view = view_create(win, VH_X - *(int *)((char *)win + W_X), VH_Y - *(int *)((char *)win + W_Y), VH_W, VH_H);
+/* The strip's host: the status bar window, or the top main window when it starts above the bar's bottom (full screen: it covers the bar). */
+static void *vh_host(void *win) {
+    void *bar = m1_status_bar();
+    if (!bar || *(int *)((char *)win + W_Y) < *(int *)((char *)bar + W_Y) + *(int *)((char *)bar + W_H)) return win;
+    return bar;
+}
+
+/* The view on host at screen (0, 0) (converted by the host's own position), its label and images; 0 and nothing left behind when any of them fails. */
+static int vh_make(void *host) {
+    void *view = view_create(host, -*(int *)((char *)host + W_X), -*(int *)((char *)host + W_Y), VH_W, VH_H);
     if (!view) return 0;
     memset(&vh, 0, sizeof vh);
-    vh.win = win, vh.view = view;
+    vh.win = host, vh.view = view;
     if (!widget_on(view, EVT_DESTROY, (void *)vh_gone, view)) {
         vh_free();
         widget_destroy(view);
@@ -390,13 +410,10 @@ static int vh_make(void *win) {
     widget_set_name(view, "pod_volhud");
     widget_set_sensitive(view, 0);
     vh.label = label_create(view, 0, 0, VH_W, VH_H);
-    vh.track = m1_asset_rgba(win, "pod_volhud_track", VH_W, VH_H, 0);
-    vh.fill = m1_asset_rgba(win, "pod_volhud_fill", VH_W, VH_H, 0);
-    vh.ink = m1_asset_rgba(win, "pod_vol_ink", VB_ICON, VB_ICON, 0);
-    vh.glyph = m1_asset_rgba(win, "pod_ci_volume", VB_ICON, VB_ICON, 0);
-    if (!vh.label || !vh.track || !vh.fill || !vh.ink || !vh.glyph ||
-        !widget_on(view, EVT_BEFORE_PAINT, (void *)vh_paint, view)) {
-        /* the images freed and the state clear before the destroy, as for a HUD on another window */
+    vh.ink = m1_asset_rgba(host, "pod_vol_ink", VB_ICON, VB_ICON, 0);
+    vh.glyph = m1_asset_rgba(host, "pod_ci_volume", VB_ICON, VB_ICON, 0);
+    if (!vh.label || !vh.ink || !vh.glyph || !widget_on(view, EVT_BEFORE_PAINT, (void *)vh_paint, view)) {
+        /* the images freed and the state clear before the destroy, as for a strip on another host */
         vh_gone(view, (void *)0);
         widget_destroy(view);
         return 0;
@@ -410,9 +427,9 @@ static int vh_make(void *win) {
 static int vh_stock(int ctx) { return navigator_to_with_context((const char *)VOLKEY_NAME, (const void *)(long)ctx); }
 
 /* The hook at on_wm_keyup_fun's navigator_to_with_context("dialog/volume_dialog", 1) (tools/pod.py VOLKEY_SITE, payload hook 46; a press of a key, never the boot path): a0 is the key event (stock's loads of a0 are nopped),
- * a1 = 1. Anything but a volume key over the top main window itself (a dialog or a popup in front would hold the HUD under its snapshot, stock's own strip is one) or a HUD that cannot be made: stock's call, no step. */
+ * a1 = 1. Anything but a volume key over the top main window itself (a dialog or a popup in front would hold the strip under its snapshot, stock's own strip is one) or a strip that cannot be made: stock's call, no step. */
 int vol_key_open(void *event, int ctx) {
-    void *wm = window_manager(), *win;
+    void *wm = window_manager(), *win, *host;
     int key = event ? *(int *)((char *)event + EV_KEY) : 0;
     unsigned n;
     if (!wm || (key != KEY_VOL_UP && key != KEY_VOL_DOWN)) return vh_stock(ctx);
@@ -420,16 +437,18 @@ int vol_key_open(void *event, int ctx) {
     if (!win || window_manager_get_top_window(wm) != win) return vh_stock(ctx);
     if (tenband_volkey(key == KEY_VOL_UP ? 1 : -1))
         return RET_OK; /* a band picked on the 10-Band editor in front takes the key: no volume step */
-    if (vh.view && vh.win != win) {
+    host = vh_host(win);
+    if (vh.view && vh.win != host) {
         void *old =
-            vh.view; /* a HUD on another window: destroyed here (the window manager's key handler, not one of its own callbacks); vh_gone first so the state is clear whatever the destroy does */
+            vh.view; /* a strip on another host: destroyed here (the window manager's key handler, not one of its own callbacks); vh_gone first so the state is clear whatever the destroy does */
         vh_gone(old, (void *)0);
         widget_destroy(old);
     }
-    if (!vh.view && !vh_make(win)) return vh_stock(ctx);
-    n = widget_count_children(win);
-    if (n > 1 && widget_get_child(win, n - 1) != vh.view)
-        widget_restack(vh.view, n - 1); /* over a child the window made after the HUD */
+    if (!vh.view && !vh_make(host)) return vh_stock(ctx);
+    n = widget_count_children(host);
+    if (n > 1 && widget_get_child(host, n - 1) != vh.view)
+        widget_restack(vh.view,
+                       n - 1); /* over a child the host made after the strip (the bar's clock and icons included) */
     widget_set_visible(vh.view, 1, 0); /* (hidden by the timer) */
     ((int (*)(void *, void *))(key == KEY_VOL_UP ? VOLP_ADD : VOLP_DEC))(vh.view, (void *)0);
     ((void (*)(void *))VOLP_STOP)(vh.view);

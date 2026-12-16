@@ -2,7 +2,7 @@
 
 **Sources:** `patch/volume.c`, `tools/pod_pages.py` (`VOLUME_PAGE`, `VolumeCard`), `tools/pod_ui.py`
 (`cards_volume`), `tools/pod_settings.py` (`VOLUME_*`), `tools/mod_icons.py` (`VOLBAR_*`,
-`vol_capsule`, `vol_ink`, `VOLHUD_*`), `tools/pod_pins.py` (`VOLUME_PINS`, `VOLKEY_PINS`), `tools/pod.py` (hooks 33 and 46); stock
+`vol_capsule`, `vol_ink`), `tools/pod_pins.py` (`VOLUME_PINS`, `VOLKEY_PINS`), `tools/pod.py` (hooks 33 and 46); stock
 `dialog_volume_dialog_init` (`0x47ee7c`) and its handlers `0x47e0c4` .. `0x47ed90`, `on_wm_tsup_fun`
 (`0x4cdb7c`). **Tests:** `test/pod/volume.py`.
 
@@ -10,7 +10,7 @@ Our own page (`m1plus_volume`, window `m1plus_volume_page`, title Volume) replac
 volume screen (`dialog/volume_dialog`) when the status bar is tapped. Stock's volume logic is not
 repeated: the page holds stock's widgets by stock's names and binds stock's own handlers to them with
 the window as context, as the [Max Volume page](playset.md#loudness-pages) does. Stock's dialog stays
-the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)), not stock's strip.
+the fallback. The hardware volume keys show a live copy of stock's strip ([Key HUD](#key-hud)), not stock's modal dialog.
 
 ## Page
 
@@ -77,8 +77,8 @@ the fallback. The hardware volume keys have their own HUD ([Key HUD](#key-hud)),
 
 ## Key HUD
 
-A volume key steps the volume at once and shows a capsule under the status bar, instead of stock's
-modal strip (its asset has `highlight="default(alpha=0)"`, so AWTK paints a snapshot of the screen
+A volume key steps the volume at once and shows stock's strip redrawn as a live view over the status
+bar, instead of stock's modal dialog (its asset has `highlight="default(alpha=0)"`, so AWTK paints a snapshot of the screen
 under it: Now Playing's progress, lyrics and the clock freeze, and the dialog grabs input for its
 3 s). Hook 46 (`vol_key_open`, `VOLKEY_SITE` `0x4cdee0`, [addresses](addresses.md)) replaces the
 `navigator_to_with_context("dialog/volume_dialog", 1)` call of `on_wm_keyup_fun`; the three loads of
@@ -88,38 +88,43 @@ the hook reads the key at event + `0x18` and never writes the event. A key press
 it does not read the kill switch (its fallback is stock's call).
 
 - **When:** the key is `0xdc` / `0xdd`, a top main window exists, the window in front is that window
-  (a dialog or popup in front would hold the HUD under its snapshot) and it is not stock's
-  `volume_dialog`, and the HUD can be made. Anything else, or any failure, is stock's call with the
+  (a dialog or popup in front would hold the strip under its snapshot) and it is not stock's
+  `volume_dialog`, and the strip can be made. Anything else, or any failure, is stock's call with the
   pinned string `0x74df08` and ctx 1, decided before the step so a fallback never steps. Our Volume
-  page and Cover Flow (Volume Buttons on) stop their keys first, so no HUD shows there.
+  page and Cover Flow (Volume Buttons on) stop their keys first, so no strip shows there.
 - **10-Band pick:** while the 10-Band editor is in front with a band picked, the hook asks
   `tenband_volkey` first: the key steps that band 0.5 dB and nothing else happens (no volume step,
-  no HUD; [peq](peq.md)).
-- **HUD:** `pod_volhud`, a `VH_W` x `VH_H` (304 x 42) insensitive view, the last child of the top main
-  window at screen (8, 34), exactly over the navbar row (the window's own x / y are subtracted: it
-  sits under the 30 px status bar), painted in its own `EVT_BEFORE_PAINT` (`vh_paint`) like the page's bar: the capsule track
-  `pod_volhud_track` (`#3A3A3C`), the white fill `pod_volhud_fill` blitted up to `value * 304 / 100`
-  (a straight cut), the page's speaker glyphs (`pod_ci_volume`, `pod_vol_ink`) centred 21 px in (the cap's radius) and
-  split at the fill's edge. The number is an 18 px label child in `#8E8E93`, as wide as its text
-  and right aligned to the right cap (`VH_NUM_R`). The value is `volume`, or `btsource_volume` on
-  Bluetooth. The page's Max tick (`vol_tick`, shared with `vp_paint`) is painted after the fill,
-  `VH_TICK_INSET` (10) short of the top and bottom, on the same terms: Max Volume below 100, not Bluetooth. The capsules are baked by `vol_capsule` (as the page's); no shadow.
-  `VH_*` in `patch/offsets.inc` are checked against `tools/mod_icons.py` (`VOLHUD_*`).
-- **A press:** the view is made (or reused when it is on the same window; on another top window it is
-  let go and made there; a reused view is restacked last, over any child made since), then stock's step runs with the view as its window (`VOLP_ADD` /
+  no strip; [peq](peq.md)).
+- **Strip:** `pod_volhud`, a `VH_W` x `VH_H` (320 x 30) insensitive view at screen (0, 0), exactly
+  over the status bar: the last child of the `system_bar` window (`m1_status_bar`), or of the top
+  main window when that window starts above the bar's bottom (full screen; its own x / y are
+  subtracted). It is stock's strip as the dialog's first 30 rows lay it out, painted in its own
+  `EVT_BEFORE_PAINT` (`vh_paint`): a `VH_BG` (black) fill, the page's speaker glyph (`pod_ci_volume`, or
+  the dark `pod_vol_ink` in Light Mode) at x 10, a square-ended bar 230 x 8 at (40, 11) (stock's is
+  240 wide; 10 px shorter so a 100 fits after it) with the
+  track `#333333` (stock's `volume_bg`) and the fill up to `value * 230 / 100` in the accent
+  (`pal_fill`), or stock's orange `#FE7E40` (`volume_fg`) under Neutral. The Max tick (`VB_TICK`, 2 px,
+  2 px past the bar's top and bottom) shows at Max Volume below 100, not on Bluetooth. The number is a
+  20 px white label child, as wide as its text and right aligned to x 314 (`VH_NUM_R`). The value is
+  `volume`, or `btsource_volume` on Bluetooth. The fills go through `ui_ink` and the label's colour
+  through the style hook, so Light Mode flips the strip as it flips the bar. The page under it keeps
+  painting and taking touches.
+- **A press:** the view is made (or reused when it is on the same host; on another host it is
+  let go and made there; a reused view is restacked last, over any child made since, the bar's own
+  icons included), then stock's step runs with the view as its window (`VOLP_ADD` /
   `VOLP_DEC`: Max Volume, Bluetooth, `set_devicevolume`, save, refresh, reset), then stock's stop
   `VOLP_STOP` removes the 3 s timer they add. The view as the window is deliberate: stock's refresh
   looks up the dialog's widget names (`label_vol`, `vol_slider`, ...) in it and finds none, whereas
   the Max Volume and Boot Volume pages carry those names. `volume_showpage` is not written. Then the
   number is set, the view invalidated and our 1500 ms timer restarted (`widget_remove_timer` + `widget_add_timer`).
 - **End:** the timer's callback only hides the view (`widget_set_visible`) and returns `RET_REMOVE`;
-  the view, its label and the four bitmaps stay until their window goes. The next press on the same
-  window shows the same view again. On another top window the old view is destroyed at once
+  the view, its label and the two bitmaps stay until their host goes. The next press on the same
+  host shows the same view again. On another host the old view is destroyed at once
   (`widget_destroy` from the window manager's key handler, never from its own callbacks) and a
   new one is made there. The view's `EVT_DESTROY` (`vh_gone`, also called just before that destroy)
   frees the bitmaps and removes the timer. A timer that will not start hides the view at once.
 - **Limits:** no animation, no touch handling (the view is insensitive), no global paint hook and no
-  main-loop work. With the screen off the step and the HUD still run; the timer cleans up.
+  main-loop work. With the screen off the step and the strip still run; the timer cleans up.
 
 ## Interfaces
 

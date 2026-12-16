@@ -2323,18 +2323,24 @@
 #define VB_TICK_INSET 12
 #define VB_TICK 0xff6e6a6au
 
-/* The volume keys' HUD (patch/volume.c vh_paint, docs/modules/volume.md "Key HUD"; test/pod/volume.py and test/consts.py check them against tools/mod_icons.py VOLHUD_*): a VH_W x VH_H capsule at screen x VH_X, y VH_Y, exactly over the navbar row (a view on the top main window, its
- * position taken from the window's own), the images pod_volhud_track and pod_volhud_fill (capsules of that size) and the Volume page's glyph (VB_ICON px) centred VH_ICON_CX from the left end, and the page's Max tick VH_TICK_INSET short of the top and bottom; the number is a VH_NUM_PX label in VH_NUM,
- * right aligned to VH_NUM_R (from the view's left); the HUD stays VH_MS after the last press. VOLKEY_NAME is stock's "dialog/volume_dialog" (VOLKEY_PINS). */
-#define VH_W 304
-#define VH_H 42
-#define VH_X 8
-#define VH_Y 34
-#define VH_ICON_CX 21
-#define VH_TICK_INSET 10
-#define VH_NUM_PX 18
-#define VH_NUM_R 283
-#define VH_NUM 0xff938e8eu
+/* The volume keys' strip (patch/volume.c vh_paint, docs/modules/volume.md "Key HUD"; test/pod/volume.py checks them): stock's volume_dialog strip as its first 30 rows lay it out, VH_W x VH_H at screen (0, 0) over the
+ * status bar (a view on the status bar window, or on a full-screen top window): a VH_BG fill, the speaker glyph (VB_ICON px) at x VH_ICON_X, the bar VH_BAR_W x VH_BAR_H at (VH_BAR_X, VH_BAR_Y) (stock's is 240 wide: 10 px shorter, a 100 fits after it), its track VH_TRACK
+ * (stock's volume_bg) and its fill the accent, or stock's orange VH_ORANGE (volume_fg) under Neutral; the Max tick VH_TICK_OUT px past the bar's top and bottom; the number a VH_NUM_PX label in VH_NUM, right aligned
+ * to VH_NUM_R. The strip stays VH_MS after the last press. VOLKEY_NAME is stock's "dialog/volume_dialog" (VOLKEY_PINS). */
+#define VH_W 320
+#define VH_H 30
+#define VH_BG 0xff000000u
+#define VH_ICON_X 10
+#define VH_BAR_X 40
+#define VH_BAR_Y 11
+#define VH_BAR_W 230
+#define VH_BAR_H 8
+#define VH_TRACK 0xff333333u
+#define VH_ORANGE 0xff407efeu
+#define VH_TICK_OUT 2
+#define VH_NUM_PX 20
+#define VH_NUM_R 314
+#define VH_NUM 0xffffffffu
 #define VH_MS 1500
 #define VOLKEY_NAME 0x74df08
 

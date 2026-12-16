@@ -792,6 +792,8 @@ static void *bar_find(void) {
     return (void *)0;
 }
 
+void *m1_status_bar(void) { return bar_find(); }
+
 static int bar_set(unsigned color) {
     void *bar = bar_find();
     unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */

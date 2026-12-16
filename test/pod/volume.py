@@ -5,6 +5,7 @@ timers are ids a test can let run (stock's 3 s auto-close callback 0x47e090 runs
 import os, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 import awtk_ui
+import paths
 import pod_settings
 
 CARD_H = pod_settings.VOLUME_CARD_H   # the Volume card (tools/pod_settings.py)
@@ -33,15 +34,6 @@ def art():
     return out
 
 
-def hud_art():
-    """The Key HUD's two capsules as the built tree has them: name -> (w, h, RGBA bytes)."""
-    from PIL import Image
-    out = {}
-    for n in ('pod_volhud_track', 'pod_volhud_fill'):
-        im = Image.open(os.path.join(WORK, IMG, n + '.png')).convert('RGBA'); out[n] = (im.width, im.height, im.tobytes())
-    return out
-
-
 class VM(PS.LM):
     """Stock's volume handlers for real, the payload's page over a stack of named windows, widget timers as ids."""
 
@@ -53,7 +45,7 @@ class VM(PS.LM):
         for a, n in ((ADD_TIMER, 'v_add_timer'), (SLIDER_INTERNAL, 'v_slider_internal')): self.handlers[a] = n
         for n in WIDGETS if page_widgets else (): self.widget(n)
         self.load_image, self.images = 0, art()   # the bar's four images decode (m1_asset_rgba)
-        self.images.update(hud_art())
+        self.sysbar = 0   # the status bar window (with_sysbar), first among the window manager's children
         for n in stack: self.push(n)
         self.screen(True)
         self.timer_info = self.alloc(0x60); self.u.mem_write(self.timer_info, bytes(0x60))
@@ -61,6 +53,7 @@ class VM(PS.LM):
     def push(self, name, opener=None):
         """A window on top. opener: the name of the window it was opened from (a row tap on that page): recorded as open_page does."""
         w = self.alloc(0x40); self.u.mem_write(w, bytes(0x40)); self.setword(w + O['WIDGET_NAME'], self.cstr(name))
+        if self.sysbar: self.setword(w + O['W_Y'], 30)   # a normal window starts under the bar
         self.stack.append((name, w)); self.sync()
         if opener: self.call(PSYMS['pd_note_opener'], a0=w, a1=next(h for n, h in reversed(self.stack) if n == opener))
         return w
@@ -70,7 +63,15 @@ class VM(PS.LM):
         self.setword(PSYMS['pd_pending'], tile + 1)
         return self.call(PSYMS['pd_open_dialog'], a0=self.cstr('dialog/dropdown_dialog'), count=6000000)
 
-    def sync(self): self.children[self.wm] = [w for _, w in self.stack]
+    def sync(self): self.children[self.wm] = ([self.sysbar] if self.sysbar else []) + [w for _, w in self.stack]
+
+    def with_sysbar(self):
+        """The status bar: a window of type system_bar at (0, 0), 320 x 30; the windows already stacked move under it."""
+        b = self.alloc(0x40); self.u.mem_write(b, bytes(0x40)); self.setword(b + O['WIDGET_NAME'], self.cstr('system_bar'))
+        self.setword(b + O['W_W'], 320); self.setword(b + O['W_H'], 30); self.types[b] = 'system_bar'; self.sysbar = b
+        for _, w in self.stack: self.setword(w + O['W_Y'], 30)
+        self.sync()
+        return self
     def name_of(self, w): return next((n for n, h in self.stack if h == w), None)
     def names_(self): return [n for n, _ in self.stack]
     def seen(self, *names): return [c for c in self.calls if c[0] in names]
@@ -653,18 +654,16 @@ def press(m, key=KEY_UP_, ctx=1, event=None):
     return ret
 
 
-def hmachine(stack=('home_page',), **kw):
-    """A machine for the HUD: no Volume page widgets (nothing but the HUD's own exists under the window to find)."""
-    return VM(stack, page_widgets=False, **kw)
+def hmachine(stack=('home_page',), bar=True, **kw):
+    """A machine for the strip: no Volume page widgets (nothing but the strip's own exists under the window to find); with the status bar (bar) or without (a full-screen window)."""
+    m = VM(stack, page_widgets=False, **kw)
+    return m.with_sysbar() if bar else m
 
 
 def hud_kind(m, b):
-    """Which of the HUD's images a blitted bitmap is (the track #3A3A3C or the white fill: the centre pixel; the glyphs by the first opaque pixel)."""
+    """Which glyph a blitted bitmap is: the dark ink or the white glyph (the first opaque pixel)."""
     data, w, h = m.bitmaps[b]
     px = bytes(m.u.mem_read(data, w * h * 4))
-    if (w, h) == (O['VH_W'], O['VH_H']):
-        c = (h // 2 * w + w // 2) * 4
-        return 'fill' if px[c:c + 3] == b'\xff\xff\xff' else 'track'
     i = next(i for i in range(w * h) if px[i * 4 + 3] > 200)
     return 'ink' if px[i * 4] < 64 else 'glyph'
 
@@ -714,39 +713,44 @@ def hud_pin_tests(ctx):
 
 
 def hud_art_tests(ctx):
-    """The capsules and their constants."""
+    """The strip's constants are stock's volume_dialog strip (its first 30 rows) and its two images' colours."""
     expect = ctx.expect
-    import mod_icons
-    A = hud_art()
-    expect((O['VH_W'], O['VH_H']) == (mod_icons.VOLHUD_W, mod_icons.VOLHUD_H) == (304, 42) and (A['pod_volhud_track'][:2], A['pod_volhud_fill'][:2]) == ((304, 42), (304, 42)), 'the payload\'s capsule size is the art\'s: 304 x 42, the navbar row (x 8, y 34)')
-    px = lambda n, x, y: tuple(A[n][2][(y * A[n][0] + x) * 4:(y * A[n][0] + x) * 4 + 4])
-    expect(px('pod_volhud_track', 152, 21) == (0x3A, 0x3A, 0x3C, 255) and px('pod_volhud_fill', 152, 21) == (255, 255, 255, 255), 'the track is #3A3A3C and the fill white')
-    expect([px(n, x, y)[3] for n in A for x in (0, 303) for y in (0, 41)] == [0] * 8 and all(px(n, x, 21)[3] >= 200 for n in A for x in (0, 303)) and all(px(n, x, y)[3] == 255 for n in A for x in (21, 152, 282) for y in (0, 41)),
-           'both ends are half circles (radius 21): the corners are clear, the middle of each end and the straight top and bottom solid')
-    expect(O['VH_ICON_CX'] == 21 and O['VH_NUM_R'] == 304 - 21 and O['VH_NUM'] == 0xff938e8e and O['VH_MS'] == 1500 and (O['VH_X'], O['VH_Y']) == (8, 34) and 2 * 8 + O['VH_W'] == 320, 'the glyph is centred 21 px in (the cap\'s radius), the number ends 21 px from the right end in #8E8E93, the HUD stays 1.5 s and covers the navbar row')
-    # the page's bar is the same capsule drawn by the shared helper (no change to it)
-    expect(mod_icons.vol_capsule(mod_icons.VOLBAR_TRACK).size == (276, 52) and mod_icons.vol_capsule(mod_icons.WHITE, 304, 42).size == (304, 42), 'vol_capsule makes either size')
+    from PIL import Image
+    raw = os.path.join(paths.find_stock(paths.ZIP), 'rootfs', 'release/assets/default/raw')
+    root = awtk_ui.parse(open(os.path.join(raw, 'ui/dialog/volume_dialog.bin'), 'rb').read())
+    def find(w, name):
+        if w.name == name: return w
+        return next((r for c in w.children for r in [find(c, name)] if r), None)
+    page, icon, bar, num = (find(root, n) for n in ('view_page1', 'img_vol', 'progressbar_vol', 'label_vol'))
+    expect((root.w, page.h) == (O['VH_W'], O['VH_H']) == (320, 30) and page.get('self_layout') == 'default(x=0,y=0,w=100%,h=30)' and page.get('style:normal:bg_color') == '#000000' and O['VH_BG'] == 0xff000000, 'the strip is stock\'s view_page1: 320 x 30, black')
+    expect(icon.x == O['VH_ICON_X'] == 10 and (bar.x, bar.y, bar.h) == (O['VH_BAR_X'], O['VH_BAR_Y'], O['VH_BAR_H']) == (40, 11, 8) and bar.w - 10 == O['VH_BAR_W'] == 230, 'the speaker at x 10 and the bar at (40, 11), 8 tall, as stock lays them out; 10 px shorter than stock\'s 240 so a 100 fits after it')
+    expect(num.get('style:normal:font_size') == str(O['VH_NUM_PX']) == '20' and num.get('style:normal:text_color') == '#FFFFFF' and O['VH_NUM'] == 0xffffffff and num.x + num.w > O['VH_NUM_R'] == 314,
+           'the number is stock\'s 20 px white, right aligned 6 px short of the edge (stock\'s box starts at 290 and a 100 would overflow it)')
+    rgba = lambda n: Image.open(os.path.join(raw, 'images/xx', n + '.png')).convert('RGBA').getpixel((100, 4))
+    word = lambda c: c[0] | c[1] << 8 | c[2] << 16 | c[3] << 24
+    expect(word(rgba('volume_bg')) == O['VH_TRACK'] and word(rgba('volume_fg')) == O['VH_ORANGE'], f'the track and the orange are stock\'s volume_bg / volume_fg ({rgba("volume_bg")}, {rgba("volume_fg")})')
+    expect(O['VH_MS'] == 1500 and O['VH_TICK_OUT'] == 2, 'the strip stays 1.5 s; the Max tick stands 2 px past the bar')
 
 
 def hud_press_tests(ctx):
     """A volume key: stock's step through the HUD view, stock's timer stopped, ours started; a second press reuses the view; the timer ends it."""
     expect = ctx.expect
     m = hmachine(('home_page', 'playing_page'), volume=30, maxv=100)
-    win = m.stack[-1][1]
-    expect(press(m, KEY_UP_) is not None and not m.seen('nav_ctx'), f'vol+ does not open stock\'s strip ({m.calls[:4]})')
+    win, sb = m.stack[-1][1], m.sysbar
+    expect(press(m, KEY_UP_) is not None and not m.seen('nav_ctx'), f'vol+ does not open stock\'s dialog ({m.calls[:4]})')
     v = hud(m)
-    kids = m.children.get(win, [])
+    kids = m.children.get(sb, [])
     expect(m.words()[0] == 31 and [c[:2] for c in stores(m)] == [('set_devicevolume', 31), ('write_int_config', 31)], f'it steps by one with stock\'s code on the first press: saved and set ({stores(m)})')
-    expect(v and kids == [v] and m.parent.get(v) == win and len([c for c in m.calls if c[0] == 'view_create']) == 1 and m.props.get((v, 'sensitive')) == 0, f'one view on the top main window, insensitive ({kids})')
-    expect((m.props[(v, 'x')], m.props[(v, 'y')], m.props[(v, 'w')], m.props[(v, 'h')]) == (8, 34, 304, 42), f'at screen (8, 34), 304 x 42 ({[m.props[(v, k)] for k in "xywh"]})')
+    expect(v and kids == [v] and m.parent.get(v) == sb and not m.children.get(win) and len([c for c in m.calls if c[0] == 'view_create']) == 1 and m.props.get((v, 'sensitive')) == 0, f'one view on the status bar window, insensitive; nothing on the page ({kids})')
+    expect((m.props[(v, 'x')], m.props[(v, 'y')], m.props[(v, 'w')], m.props[(v, 'h')]) == (0, 0, 320, 30), f'over the whole bar, 320 x 30 ({[m.props[(v, k)] for k in "xywh"]})')
     adds = [c for c in m.calls if c[0] == 'add_timer']
     expect([c[1] for c in adds] == [v, v] and [c[3] for c in adds] == [3000, 1500] and adds[0][2] == TIMER_CB and len(m.active) == 1 and list(m.active.values())[0][2] == 1500, f'stock\'s 3 s timer was added to the view and stopped, ours (1.5 s) is the only one left ({adds}, {m.active})')
     expect(m.props.get((v, 'timer_idex')) == 0xffffffff and len(m.removed) == 1 and m.removed[0][0] == v, f'stock\'s stop removed its timer and left timer_idex at -1 ({m.removed})')
     lab = hud_label(m)
-    expect(hud_text(m) == ['31'] and lab and m.props[(lab, 'h')] == 42 and m.props[(lab, 'x')] + m.props[(lab, 'w')] == O['VH_NUM_R'] + 1 and m.props.get((lab, 'sensitive')) == 0, f'the number 31 in a label ending at the cap\'s inner edge ({hud_text(m)})')
+    expect(hud_text(m) == ['31'] and lab and m.props[(lab, 'h')] == 30 and m.props[(lab, 'x')] + m.props[(lab, 'w')] == O['VH_NUM_R'] + 1 and m.props.get((lab, 'sensitive')) == 0, f'the number 31 in a label ending at x 314 ({hud_text(m)})')
     styles = [(n, val) for w, n, val in m.styled if w == lab]
-    expect(all(n in [f'{st}:{p}' for st in ('normal', 'disable', 'focused') for p in ('font_size', 'text_color')] for n, _ in styles) and {val for n, val in styles if n.endswith('font_size')} == {18} and {val for n, val in styles if n.endswith('text_color')} == {0xff938e8e} and len(styles) == 6,
-           f'18 px, #8E8E93, in the normal, disable and focused styles ({styles})')
+    expect(all(n in [f'{st}:{p}' for st in ('normal', 'disable', 'focused') for p in ('font_size', 'text_color')] for n, _ in styles) and {val for n, val in styles if n.endswith('font_size')} == {20} and {val for n, val in styles if n.endswith('text_color')} == {0xffffffff} and len(styles) == 6,
+           f'20 px, white, in the normal, disable and focused styles ({styles})')
     expect(not [c for c in m.calls if c[0] in ('slider_set_value', 'widget_set_enable')], 'stock\'s refresh found no widget of the dialog in the view')
     expect(any(c[0] == 'widget_invalidate_force' and c[1] == v for c in m.calls), 'the HUD is invalidated')
     first_id = next(iter(m.active))
@@ -757,10 +761,10 @@ def hud_press_tests(ctx):
     expect(m.words()[0] == 31 and hud_text(m) == ['31'] and len(m.active) == 1, 'vol- steps down')
     expect(not m.advance(1400) and hud_alive(m), 'nothing happens before 1.5 s')
     expect(m.advance(1500) and not m.active and not m.seen('window_close'), 'our timer ends at 1.5 s and closes nothing')
-    expect(('widget_set_visible', v, 0) in m.calls and not [c for c in m.calls if c[0] in ('widget_destroy', 'destroy_async')] and hud_alive(m) and len(m.bitmaps) == 4, 'the tick only hides the view: not destroyed, label and images kept')
+    expect(('widget_set_visible', v, 0) in m.calls and not [c for c in m.calls if c[0] in ('widget_destroy', 'destroy_async')] and hud_alive(m) and len(m.bitmaps) == 2, 'the tick only hides the view: not destroyed, label and images kept')
     expect(not m.dying, 'nothing is destroyed')
     press(m, KEY_UP_)
-    expect(hud(m) == v and not [c for c in m.calls if c[0] in ('view_create', 'widget_destroy')] and ('widget_set_visible', v, 1) in m.calls and m.words()[0] == 32 and hud_text(m) == ['32'] and len(m.active) == 1 and len(m.bitmaps) == 4,
+    expect(hud(m) == v and not [c for c in m.calls if c[0] in ('view_create', 'widget_destroy')] and ('widget_set_visible', v, 1) in m.calls and m.words()[0] == 32 and hud_text(m) == ['32'] and len(m.active) == 1 and len(m.bitmaps) == 2,
            'the next press on the same window shows the same view again and steps; one timer')
     # ROTATEMODE: the event already carries the swapped key; the hook never swaps again, nor writes the event
     m = hmachine(volume=30, maxv=100); m.setword(pod.DATA['ROTATEMODE'][0], 1)
@@ -774,10 +778,14 @@ def hud_press_tests(ctx):
     # Bluetooth: the Bluetooth word, no Max Volume
     m = hmachine(volume=20, maxv=40, headset=2); m.setword(BTVOL, 70); press(m, KEY_UP_)
     expect(m.words() == (20, 71, 40) and hud_text(m) == ['71'] and ('write_int_config', 71, 'PLAYSET', 'BTVOLUME') in [c[:4] for c in PS.loud_calls(m)], f'on Bluetooth btsource_volume steps and shows ({m.words()})')
-    # the window's own position: the main window sits under the status bar
-    m = hmachine(); w = m.stack[-1][1]; m.setword(w + O['W_Y'], 30)
+    # a full-screen top window (it starts above the bar's bottom, or there is no bar): the strip is its own child at the same screen place
+    m = hmachine(bar=False); w = m.stack[-1][1]; m.setword(w + O['W_X'], 0)
     press(m)
-    expect((m.props[(hud(m), 'x')], m.props[(hud(m), 'y')]) == (8, 4), f'a window at y 30 puts the view at y 4, the same screen row ({m.props[(hud(m), "y")]})')
+    expect(m.parent.get(hud(m)) == w and (m.props[(hud(m), 'x')], m.props[(hud(m), 'y')]) == (0, 0), f'no bar: on the window at (0, 0) ({m.parent.get(hud(m))})')
+    m = hmachine(); w = m.stack[-1][1]; m.setword(w + O['W_Y'], 0); press(m)
+    expect(m.parent.get(hud(m)) == w and m.props[(hud(m), 'y')] == 0, 'a window at y 0 covers the bar: the strip goes on the window')
+    m = hmachine(bar=False); w = m.stack[-1][1]; m.setword(w + O['W_Y'], 10); press(m)
+    expect(m.props[(hud(m), 'y')] == 0xfffffff6 or m.props[(hud(m), 'y')] == -10, f'its own position is subtracted ({m.props[(hud(m), "y")]})')
     # a page whose widgets carry stock's names (Max Volume, Boot Volume) is not touched by the step
     m = hmachine(('home_page', 'm1plus_psmaxvol_page'), volume=30, maxv=100)
     pw = m.stack[-1][1]
@@ -785,19 +793,23 @@ def hud_press_tests(ctx):
     m.setword(SHOWPAGE, 1); press(m); m.setword(SHOWPAGE, 2); press(m)
     expect(m.words()[0] == 32 and not [c for c in m.calls if c[0] in ('slider_set_value', 'widget_set_text_utf8') and c[1] in (m.widgets['label_vol'], m.widgets['vol_slider'], m.widgets['vol_label'])],
            'with a Max Volume page under it the step writes nothing into the page\'s own label or slider: stock\'s refresh runs on the view')
-    # the window under the HUD changes: the old view is destroyed at once, a new one is made there
-    m = hmachine(('home_page',), volume=30, maxv=100); press(m); v = hud(m); old_bm = set(m.bitmaps)
-    m.push('playing_page'); press(m); v2 = hud(m)
-    expect(v2 != v and ('widget_destroy', v) in m.calls and m.parent[v2] == m.stack[-1][1] and len(m.active) == 1 and any(r[0] == v for r in m.removed) and not old_bm & set(m.bitmaps) and len(m.bitmaps) == 4 and m.words()[0] == 32,
-           f'on another top window the old view is destroyed synchronously (timer removed, images freed) and a new one is made there ({m.calls[:3]})')
+    # another page in front: the same strip on the bar, not made again
+    m = hmachine(('home_page',), volume=30, maxv=100); press(m); v = hud(m)
+    m.push('playing_page'); press(m)
+    expect(hud(m) == v and not [c for c in m.calls if c[0] in ('view_create', 'widget_destroy')] and len(m.bitmaps) == 2 and m.words()[0] == 32, 'a press over another page reuses the strip on the bar')
+    # a full-screen window in front: the old strip is destroyed at once and a new one is made on that window
+    w = m.push('screensaver_page'); m.setword(w + O['W_Y'], 0); old_bm = set(m.bitmaps)
+    press(m); v2 = hud(m)
+    expect(v2 != v and ('widget_destroy', v) in m.calls and m.parent[v2] == w and len(m.active) == 1 and any(r[0] == v for r in m.removed) and not old_bm & set(m.bitmaps) and len(m.bitmaps) == 2 and m.words()[0] == 33,
+           f'on another host the old view is destroyed synchronously (timer removed, images freed) and a new one is made there ({m.calls[:3]})')
     m.settle()
-    expect(len(m.bitmaps) == 4 and hud_alive(m) and m.children.get(m.stack[0][1], []) == [], 'the old view is gone from its window; the new view and its four bitmaps remain')
+    expect(len(m.bitmaps) == 2 and hud_alive(m) and m.children.get(m.sysbar, []) == [], 'the old view is gone from the bar; the new view and its two bitmaps remain')
     # the window goes first: its destroy takes the view; the images are freed, the timer removed
     m = hmachine(volume=30); press(m); v = hud(m)
     m.dying.append(v); m.removed.clear(); m.settle()
     expect(not m.bitmaps and any(r[0] == v for r in m.removed) and not hud_alive(m), 'the view\'s own EVT_DESTROY (its window closed) frees the images and removes the timer')
     m.active.clear(); press(m)
-    expect(hud_alive(m) and len(m.bitmaps) == 4, 'and the next press makes a new one')
+    expect(hud_alive(m) and len(m.bitmaps) == 2, 'and the next press makes a new one')
 
 
 def hud_fallback_tests(ctx):
@@ -805,7 +817,7 @@ def hud_fallback_tests(ctx):
     expect = ctx.expect
     cases = [
         ('a dialog on top', hmachine(('home_page', 'dropdown_dialog'), volume=30), KEY_UP_),
-        ('stock\'s own strip on top', hmachine(('home_page', 'volume_dialog'), volume=30), KEY_UP_),
+        ('stock\'s own dialog on top', hmachine(('home_page', 'volume_dialog'), volume=30), KEY_UP_),
         ('another key', hmachine(volume=30), 0x30),
         ('no window', hmachine((), volume=30), KEY_UP_),
         ('no volume key (the play key)', hmachine(volume=30), 0xd5),
@@ -821,7 +833,7 @@ def hud_fallback_tests(ctx):
         nav = m.seen('nav_ctx') == [('nav_ctx', STOCK_STRIP, 1)] and m.words()[0] == 30 and not stores(m) and not m.active
         m.settle()   # (the view's destroy: AWTK runs its EVT_DESTROY handler, which frees what was made)
         expect(nav and not m.bitmaps and not hud_alive(m), f'{why}: stock\'s call, no step, the view and the images are gone ({len(m.bitmaps)} bitmaps)')
-    m = hmachine(volume=30); m.images.pop('pod_volhud_fill'); press(m); refused(m, 'a missing image')
+    m = hmachine(volume=30); m.images.pop('pod_ci_volume'); press(m); refused(m, 'a missing image')
     m = hmachine(volume=30); m.create_fail = {'label_create'}; press(m); refused(m, 'no label')
     m = hmachine(volume=30); m.create_fail = {'view_create'}; press(m)
     expect(m.seen('nav_ctx') == [('nav_ctx', STOCK_STRIP, 1)] and m.words()[0] == 30 and not m.bitmaps, 'no view: stock\'s call')
@@ -836,40 +848,40 @@ def hud_fallback_tests(ctx):
 
 
 def hud_paint_tests(ctx):
-    """The paint: track, fill cut at the value, the glyph split at its edge."""
+    """The paint: the black strip, the speaker, the track, the fill cut at the value in orange (Neutral) or the accent, the Max tick."""
     expect = ctx.expect
+    BG, TR, OR, TC = O['VH_BG'], O['VH_TRACK'], O['VH_ORANGE'], O['VB_TICK']
     m = hmachine(volume=41, maxv=100); press(m, KEY_UP_)   # the step makes it 42
     bl, fl = hud_paint(m)
-    expect(bl == [('track', (0, 0, 304, 42), (0, 0, 304, 42)), ('fill', (0, 0, 127, 42), (0, 0, 127, 42)), ('ink', (0, 0, 24, 24), (9, 9, 24, 24))] and not fl, f'42: the fill is cut at 42 % of 304 = 127 px, the whole glyph dark over it, centred 21 px in; Max 100: no tick ({bl}, {fl})')
-    TC = O['VB_TICK']
+    expect(bl == [('glyph', (0, 0, 24, 24), (10, 3, 24, 24))] and fl == [(BG, 0, 0, 320, 30), (TR, 40, 11, 230, 8), (OR, 40, 11, 96, 8)],
+           f'42: black over the bar, the white speaker at (10, 3), the grey track and the orange fill cut at 42 % of 230 = 96 px; Max 100: no tick ({bl}, {fl})')
     m = hmachine(volume=41, maxv=80); press(m, KEY_UP_)
-    bl, fl = hud_paint(m)
-    expect([k for k, _, _ in bl] == ['track', 'fill', 'ink'] and fl == [(TC, 242, 10, 2, 22)] and O['VH_TICK_INSET'] == 10, f'Max 80: the page\'s tick at 80 % of 304 (x 242, y 10 .. 32, inset 10), painted after the fill ({fl})')
-    m = hmachine(volume=5, maxv=1); press(m, KEY_DOWN_)
     _, fl = hud_paint(m)
-    expect(len(fl) == 1 and fl[0][1] == 2 and fl[0][3] == 2 and 0 < fl[0][4] < 22, f'Max 1: the tick is kept inside the left end, shortened to its chord ({fl})')
-    m = hmachine(volume=19, maxv=80, headset=2); m.setword(BTVOL, 63); press(m, KEY_UP_)
+    expect(fl[3:] == [(TC, 40 + 183, 9, 2, 12)], f'Max 80: the tick at 80 % of 230 (x 183 in the bar), 2 px past its top and bottom, after the fill ({fl})')
+    m = hmachine(volume=5, maxv=0); press(m, KEY_DOWN_)
     _, fl = hud_paint(m)
-    expect(not fl, f'Bluetooth: no tick (stock does not apply Max Volume there) ({fl})')
-    m = hmachine(volume=5, maxv=100); press(m, KEY_UP_)   # 6
-    bl, _ = hud_paint(m)
-    expect(bl == [('track', (0, 0, 304, 42), (0, 0, 304, 42)), ('fill', (0, 0, 18, 42), (0, 0, 18, 42)), ('ink', (0, 0, 9, 24), (9, 9, 9, 24)), ('glyph', (9, 0, 15, 24), (18, 9, 15, 24))], f'6: an 18 px sliver, the glyph split at its edge: 9 px dark, 15 px white ({bl})')
+    expect(fl[-1] == (TC, 40, 9, 2, 12), f'Max 0: the tick is kept inside the bar ({fl})')
+    m = hmachine(volume=19, maxv=80, headset=2); m.setword(BTVOL, 63); press(m, KEY_UP_); txt = hud_text(m)
+    _, fl = hud_paint(m)
+    expect(fl == [(BG, 0, 0, 320, 30), (TR, 40, 11, 230, 8), (OR, 40, 11, 147, 8)] and txt == ['64'], f'Bluetooth: the Bluetooth volume (64 % = 147 px), no tick ({fl})')
     m = hmachine(volume=1, maxv=100); press(m, KEY_DOWN_)   # 0
-    bl, _ = hud_paint(m)
-    expect([k for k, _, _ in bl] == ['track', 'glyph'] and bl[1][1] == (0, 0, 24, 24), f'0: only the track and the white glyph ({bl})')
+    bl, fl = hud_paint(m)
+    expect([k for k, _, _ in bl] == ['glyph'] and fl == [(BG, 0, 0, 320, 30), (TR, 40, 11, 230, 8)], f'0: no fill ({fl})')
     m = hmachine(volume=99, maxv=100); press(m, KEY_UP_)   # 100
-    bl, _ = hud_paint(m)
-    expect([k for k, _, _ in bl] == ['track', 'fill', 'ink'] and bl[1][2] == (0, 0, 304, 42), f'100: the fill is whole, the glyph dark ({bl})')
-    m = hmachine(volume=19, maxv=100, headset=2); m.setword(BTVOL, 63); press(m, KEY_UP_); txt = hud_text(m)   # 64 on Bluetooth
-    bl, _ = hud_paint(m)
-    expect([d for k, _, d in bl if k == 'fill'] == [(0, 0, 194, 42)] and txt == ['64'], f'Bluetooth: the Bluetooth volume sets the fill (64 % = 194 px) ({bl})')
+    _, fl = hud_paint(m)
+    expect(fl[-1] == (OR, 40, 11, 230, 8), f'100: the fill is whole ({fl})')
+    # an accent: the fill is the accent's colour
+    m = hmachine(volume=41, maxv=100); m.fs['/mnt/data/m1plus/appearance-accent'] = b'3\n'; press(m, KEY_UP_)
+    _, fl = hud_paint(m)
+    want = m.call(PSYMS['pal_fill'])
+    expect(fl[2][0] == want and want != OR and fl[2][1:] == (40, 11, 96, 8), f'Green: the fill is the accent ({fl[2][0]:#x}, pal_fill {want:#x})')
     m = hmachine(volume=42, maxv=100); press(m)
     expect(hud_paint(m, canvas=False) == ([], []), 'an event without a canvas paints nothing')
-    # a destroyed view (its window closed) paints nothing: its images are freed
+    # a destroyed view (its host closed) paints nothing: its images are freed
     m = hmachine(volume=42, maxv=100); press(m); v = hud(m); m.dying.append(v); m.settle()
-    cv, ev = m.alloc(0x100), m.alloc(0x40); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv); m.blits.clear()
+    cv, ev = m.alloc(0x100), m.alloc(0x40); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv); m.blits.clear(); m.fills.clear()
     m.dispatch(v, O['EVT_BEFORE_PAINT'], ev)
-    expect(not m.blits, 'a view whose window went paints nothing')
+    expect(not m.blits and not m.fills, 'a view whose host went paints nothing')
 
 
 SECTIONS = [pin_tests, page_tests, drawer_tests, open_tests, change_tests, text_tests, bar_tests, row_tests, route_tests, hud_pin_tests, hud_art_tests, hud_press_tests, hud_fallback_tests, hud_paint_tests]

@@ -33,7 +33,7 @@ M1+ Music gives you both a dedicated **Volume** page and a non-intrusive hardwar
 <!-- shots: volume-page:Volume Page & Shortcuts | Tap the status bar from any screen to open Volume with Max Volume, Equalizer and Volume & Sound shortcuts. -->
 
 - **Volume page:** Tap the status bar at the top of any page to open **Volume**. Use **−** and **+**, drag the slider, or press the hardware volume keys. A small mark on the slider shows your **Max Volume** limit. Shortcuts underneath jump straight to **Max Volume**, **Equalizer** and **Volume & Sound**. If you trigger it accidentally, turn off **Tap for Volume** in **Settings → Buttons & Power**.
-- **Volume HUD bar:** Pressing the hardware volume keys changes the volume immediately and shows a slim capsule with a speaker glyph and the volume number over the navbar row just below the status bar for about 1.5 seconds—never pausing or freezing the page below.
+- **Volume strip:** Pressing the hardware volume keys changes the volume immediately and shows the stock volume strip over the status bar for about 1.5 seconds: a speaker, a thin bar in your accent colour (orange with Neutral) and the volume number. It never pauses or freezes the page below, which keeps taking touches.
 - **Bluetooth Sync Volume:** With a Bluetooth headset that reports its volume, the keys and slider control the headset's own volume directly (**Settings → Bluetooth → Sync Volume**, on by default).
 
 ## Queue

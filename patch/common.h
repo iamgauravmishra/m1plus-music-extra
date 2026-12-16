@@ -191,6 +191,8 @@ void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned sid
 unsigned m1_bar_color(unsigned color);
 int m1_bar_tint(void *win, unsigned color);
 void m1_bar_black(void *win);
+/* The status bar window (the window manager's child of type "system_bar"; the navbar is "system_bar_bottom"), or NULL. */
+void *m1_status_bar(void);
 int m1_is_top(void *win);
 /* The dim behind sheets and dialogs (tools/pod_ui.py PL_DIM) as a color_t word: AWTK's colour, alpha in the top byte. */
 #define M1_SCRIM_COLOR 0x82000000u

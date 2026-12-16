@@ -7,7 +7,7 @@ needs and the row's label gets the rest, as patch/m1plus.c value_fit does. Appro
   (also out/preview/{keyspower,playset,rgb,stock2}/*, settings-light.png, and with --volhud volume-hud.png)
 
 Usage: uv run python -I tools/preview/preview_settings.py WORKDIR [OUT.png]     (en_US; WORKDIR e.g. work/mod-release after a build)
-       uv run python -I tools/preview/preview_settings.py WORKDIR --volhud       (out/preview/volume-hud.png: the volume keys' HUD)
+       uv run python -I tools/preview/preview_settings.py WORKDIR --volhud       (out/preview/volume-hud.png: the volume keys' strip)
 """
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -274,26 +274,21 @@ def draw_volbar(im, t, y, img, ink, value, vmax):
     if cut < 24: im.alpha_composite(glyph.crop((cut, 0, 24, 24)), (t.x + ix + cut, y + t.y + iy))
 
 
-def draw_volhud(s, backdrop, value, bt=False, vmax=None):
-    """The volume keys' HUD (patch/volume.c vh_paint, docs/modules/volume.md "Key HUD") over a page: the 320 x 480 screen with a 30 px status bar and the page under it, the capsule at screen (8, 34), 304 x 42, over the navbar row, the same arithmetic
-    (the fill cut at value * 304 / 100, the glyph split at its edge, centred 21 px in) and the number in 18 px #8E8E93 ending 21 px from the right end."""
-    img = s.img
+def draw_volhud(s, backdrop, value, bt=False, vmax=None, fill=(0xFE, 0x7E, 0x40)):
+    """The volume keys' strip (patch/volume.c vh_paint, docs/modules/volume.md "Key HUD") over a page: the 320 x 480 screen with the page under the 30 px status bar, and over the bar the strip, the same
+    arithmetic: black, the white speaker at (10, 3), the track #333333 230 x 8 at (40, 11), the fill cut at value * 230 / 100 (fill: stock's orange, or the accent), the Max tick 2 px past the bar, the number
+    20 px white ending at x 314."""
     screen = Image.new('RGBA', (W, 480), (0, 0, 0, 255)); screen.alpha_composite(backdrop.convert('RGBA').crop((0, 0, W, 450)), (0, 30))
-    ImageDraw.Draw(screen).text((14, 8), '9:41', fill=(255, 255, 255), font=PI.ANN)
-    x, y, w, h = 8, 34, 304, 42
-    fw = value * w // 100
-    screen.alpha_composite(img('pod_volhud_track'), (x, y))
-    if fw > 0: screen.alpha_composite(img('pod_volhud_fill').crop((0, 0, fw, h)), (x, y))
-    if vmax is not None and not bt:   # the Max tick, as the page's (inset 10)
-        tx = min(max(vmax * w // 100 - 1, 0), w - 2)
-        ImageDraw.Draw(screen).rectangle((x + tx, y + 10, x + tx + 1, y + h - 11), fill=(0x6A, 0x6A, 0x6E, 255))
-    ix, iy = 21 - 12, (h - 24) // 2
-    cut = min(max(fw - ix, 0), 24)
-    ink_g, glyph = img('pod_vol_ink'), img('pod_ci_volume')
-    if cut > 0: screen.alpha_composite(ink_g.crop((0, 0, cut, 24)), (x + ix, y + iy))
-    if cut < 24: screen.alpha_composite(glyph.crop((cut, 0, 24, 24)), (x + ix + cut, y + iy))
+    d = ImageDraw.Draw(screen)
+    screen.alpha_composite(s.img('pod_ci_volume'), (10, 3))
+    d.rectangle((40, 11, 40 + 230 - 1, 11 + 8 - 1), fill=(0x33, 0x33, 0x33, 255))
+    fw = value * 230 // 100
+    if fw > 0: d.rectangle((40, 11, 40 + fw - 1, 18), fill=fill + (255,))
+    if vmax is not None and vmax < 100 and not bt:
+        tx = min(max(vmax * 230 // 100 - 1, 0), 228)
+        d.rectangle((40 + tx, 9, 40 + tx + 1, 20), fill=(0x6A, 0x6A, 0x6E, 255))
     txt = str(value)
-    s.font.draw(screen, x + 283 - s.font.width(txt, 18), y + (h - 18) // 2 - 1, txt, 18, (0x8E, 0x8E, 0x93, 255))
+    s.font.draw(screen, 314 - s.font.width(txt, 20), 4, txt, 20, (255, 255, 255, 255))
     return screen
 
 
@@ -798,9 +793,9 @@ def sheet(panels, path):
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     s = PI.Side(sys.argv[1], True, 'en_US'); s.mark = lambda *a: None
-    if '--volhud' in sys.argv:   # the Key HUD at 42 (Max 80), 6 and 100 over the Settings list (out/preview/volume-hud.png)
+    if '--volhud' in sys.argv:   # the keys' strip at 42 (Max 80), 6, 100 and 42 in an accent over the Settings list (out/preview/volume-hud.png)
         back = draw_page(s, 'm1plus_settings')
-        sheet([(f'Volume key HUD: {v}' + (f', Max {m}' if m else ''), draw_volhud(s, back, v, vmax=m)) for v, m in ((42, 80), (6, None), (100, None))], os.path.join(build.ROOT, 'out', 'preview', 'volume-hud.png'))
+        sheet([(f'Volume key strip: {v}' + (f', Max {m}' if m else '') + (', accent' if c else ''), draw_volhud(s, back, v, vmax=m, **({'fill': c} if c else {}))) for v, m, c in ((42, 80, None), (6, None, None), (100, None, None), (42, None, (0x30, 0xD1, 0x58)))], os.path.join(build.ROOT, 'out', 'preview', 'volume-hud.png'))
         return
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(build.ROOT, 'out', 'preview', 'settings-mock-3.png')
     sheet([('Settings, first screen', draw_page(s, 'm1plus_settings')),

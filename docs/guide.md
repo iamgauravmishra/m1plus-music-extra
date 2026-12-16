@@ -141,9 +141,10 @@ the bar, or press the volume keys. A small mark on the bar shows the **Max Volum
 the bar, shortcuts open **Max Volume**, **Equalizer** and **Volume & Sound**. If you open it by
 accident too often, turn off **Tap for Volume** in **Settings → Buttons & Power**.
 
-The volume keys change the volume at once and show a small bar with the number just under the
-status bar for a moment, with the same **Max Volume** mark. It never covers or stops the page below it. Over a menu or a dialog the
-keys open the usual strip instead.
+The volume keys change the volume at once and show the stock volume strip over the status bar for a
+moment: the speaker, a thin bar in your accent colour (orange with Neutral), the **Max Volume** mark and
+the number. The page below keeps playing and takes touches. Over a menu or a dialog the keys open the
+usual stock strip instead.
 
 With a Bluetooth headset that reports its volume, the keys and the bar set the headset's own volume
 (**Settings → Bluetooth → Sync Volume**, on by default; see [Settings](settings-guide.md#bluetooth)).
