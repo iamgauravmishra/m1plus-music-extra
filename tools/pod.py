@@ -341,8 +341,7 @@ FUNCTIONS.update({
     'navigator_window_is_exist':  ('int', 'const char *', 0x4d2374),
     'navigator_close':         ('int', 'const char *', 0x4d244c),   # closes the named page (Now Playing's Look up album / artist, patch/playmore.c)
     'window_manager_get_top_window': ('void *', 'void *', 0x67b7c4),
-    'window_manager_get_prev_window': ('void *', 'void *', 0x67b848),   # patch/cardgrow.c: the window under the top one
-    'window_manager_snap_prev_window': ('int', 'void *, void *, void *', 0x67c8d0),   # (wm, that window, a zeroed bitmap_t): the screen under the top window painted into a new 565 bitmap the caller frees with bitmap_destroy; RET_OK
+    'window_manager_get_prev_window': ('void *', 'void *', 0x67b848),   # patch/cardgrow.c cg_back: the window under the top one (the page's source)
 })
 # The mini player bar (patch/minibar.c, docs/modules/minibar.md): the calls the stock transport buttons make, and the play state
 # they read. The lock screen's btn_play / btn_next handlers (strcmp-bound to 0x541564 / 0x541500 by name @0x540fd4 / @0x541010) are

@@ -183,6 +183,7 @@ static struct {
     int finding; /* Find Artist Photo is open over this page (the "..." card's row): al_on_fg looks at the photo again when it comes back */
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): asks again and turns the cover spinners while a tile's cover is on its way */
+    int grow; /* the album whose tile grows into its page (al_grow_open) */
     grid_t
         g; /* the tile ring (heap), the placeholder, the cell geometry (cols, pitch, ...), the mode's cover size (g.side): patch/grid.c; LAST (test/pod/albums.py reads the fields above by index) */
 } al __attribute__((section(".scratch")));
@@ -844,33 +845,60 @@ static int al_on_move(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* Album a (in the order shown) opened: its album page (a source's: the source's page; an artist's All Songs tile: the songs of that artist). 0 (cardgrow's open: the page is
+ * up, or the stock one, or nothing could open). */
+static int al_open_item(int a) {
+    int row = (int)(al.order ? al.order[a] : (unsigned)a); /* the stock row */
+    if (a < 0 || a >= (int)al.count) return -1;
+    if (al.src) { /* a source's album: its album page; an artist's All Songs tile: the source's songs of that artist */
+        void *rec = deque_at(al.albums, (unsigned)row);
+        if (al_is_card(
+                rec)) /* the tile's own record (ID_ALL_SONGS, the artist's id in its path), so the source lists the artist's songs */
+            songs_open_src_in(al.src, LS_SONGS, rec, cc_str(deque_at(al.artist_row, 0), REC_TITLE));
+        else
+            album_open_src(al.src, 0, rec);
+        return 0;
+    }
+    /* the All Songs tile of an artist or a composer: our Songs page on every song (Cover Flow's All albums card; a page that does not open
+     * leaves the stock page on the All songs row) */
+    if (al_is_card(deque_at(al.albums, (unsigned)row)) && songs_open_artist(deque_at(al.artist_row, 0), al.scope) != -1)
+        return 0;
+    na_note_albums(al.albums, al.order, al.count, al.scope,
+                   al.artist_row); /* the order shown, for Continue with Next Album */
+    cc_open_album(al.artist_row, al.scope, row); /* scoped: the artist's list, class 0xff01 / 0xff02 */
+    na_note_drop();
+    return 0;
+}
+
+static int al_grow_open(void) { return al_open_item(al.grow); }
+
+/* The grid tile of album a: its cover's square in the content view (al.view); 0 in the list. */
+static int al_tile_rect(int a, int *r) {
+    if (al.list || a < 0 || a >= (int)al.count) return 0;
+    r[0] = al.g.margin + (al_gsec() ? a - al_g_first(al_g_row(a)) : a % COLS) * al.g.colp;
+    r[1] = al_cell_y(a), r[2] = r[3] = al.g.side;
+    return 1;
+}
+
+/* The album page's colour before it opens, for the grow: the tone cache's tone of the album, shaded as the page's tint is halfway down its header; black without one. */
+static unsigned al_grow_rgb(int a) {
+    unsigned row = al.order ? al.order[a] : (unsigned)a, key, tone;
+    void *rec = deque_at(al.albums, row);
+    key = al.keys ? al.keys[row] : rec && !al_is_card(rec) ? cc_album_key(rec) : 0;
+    if (!key || !m1_tone_get(key, &tone)) return pal_map(0xff000000u);
+    return 0xff000000u | m1_shade(pal_tone(tone) & 0xffffff, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
+}
+
 static int al_on_up(void *ctx, void *e) {
-    int a = al.down - 1;
+    int a = al.down - 1, r[4];
     (void)ctx;
     rowmenu_hold_stop();
     al.down = 0;
     if (al.list) grid_set_press(&al.press, 0, al.sv);
     if (a < 0 || !e || !al.view) return RET_OK;
     if (m1_tap_near(&al.tap, e) && al_item_of(e) == a) {
-        int row = (int)(al.order ? al.order[a] : (unsigned)a); /* the stock row */
-        if (al.src) { /* a source's album: its album page; an artist's All Songs tile: the source's songs of that artist */
-            void *rec = deque_at(al.albums, (unsigned)row);
-            if (al_is_card(
-                    rec)) /* the tile's own record (ID_ALL_SONGS, the artist's id in its path), so the source lists the artist's songs */
-                songs_open_src_in(al.src, LS_SONGS, rec, cc_str(deque_at(al.artist_row, 0), REC_TITLE));
-            else
-                album_open_src(al.src, 0, rec);
-            return RET_OK;
-        }
-        /* the All Songs tile of an artist or a composer: our Songs page on every song (Cover Flow's All albums card; a page that does not open
-         * leaves the stock page on the All songs row) */
-        if (al_is_card(deque_at(al.albums, (unsigned)row)) &&
-            songs_open_artist(deque_at(al.artist_row, 0), al.scope) != -1)
-            return RET_OK;
-        na_note_albums(al.albums, al.order, al.count, al.scope,
-                       al.artist_row); /* the order shown, for Continue with Next Album */
-        cc_open_album(al.artist_row, al.scope, row); /* scoped: the artist's list, class 0xff01 / 0xff02 */
-        na_note_drop();
+        al.grow = a; /* the grid's tile grows into the page (patch/cardgrow.c), else the page opens at once */
+        if (!al_tile_rect(a, r) || !cg_grow(al.view, r, al_grow_rgb(a), al_grow_open)) al_open_item(a);
     }
     return RET_OK;
 }

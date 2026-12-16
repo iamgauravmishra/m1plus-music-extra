@@ -2999,7 +2999,42 @@ def long_press_tests(ctx):
         expect(bool(opened(got)) and any(c[0] == 'timer_remove' for c in m.calls) and vis(m, 'rm_card') == (0, 0), f'{mode}: a tap shorter than the time still opens the album and stops the timer')
 
 
-SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests, long_press_tests]   # tools/check.py runs each as its own task
+def grow_tests(ctx):
+    """A grid tile grows into its album (patch/cardgrow.c): the Albums window paints the grow from the tile, the album opens at its end."""
+    expect = ctx.expect
+    m = albums_machine(11, cached=False); open_grid(m); settle(m)
+    root = m.alloc(0x80); m.u.mem_write(root, bytes(0x80)); m.setword(m.win + 0x44, root)
+    m.grow, m.clock = True, 100000
+    calls = tap_at(m, MARGIN + CPITCH + 10, TOP + RGAP + 10)
+    mine = lambda: [(i, v) for i, v in m.wtimers.items() if v[1] == PSYMS['cg_on_tick']]
+    expect([v[0] for _, v in mine()] == [m.win] and (m.win, O['EVT_AFTER_PAINT']) in m.bound and not [c for c in calls if c[0] == 'navigator_to_with_context'],
+           'a tap on a grid tile: the grow runs on the Albums window, the album not open yet')
+    def tick():
+        m.clock += O['M1_FADE_MS']; log = []
+        for i, (w, fn, _) in mine():
+            e = m.alloc(0x60); m.u.mem_write(e, bytes(0x60)); m.setword(e + O['TIMER_CTX'], w)
+            if m.call(fn, a0=e, count=400000000) == O['RET_REMOVE']: m.wtimers.pop(i, None)
+            log += m.calls
+        return log
+    def frame():
+        m.fills = []
+        fn, cx = m.bound[(m.win, O['EVT_AFTER_PAINT'])]
+        e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e + O['EVENT_PAINT_CANVAS'], m.alloc(0x80))
+        m.call(fn, a0=cx, a1=e, count=40000000)
+        return list(m.fills)
+    tick()
+    left = [f for f in frame() if f[1] == 0 and f[2] > 0 and f[3] < 320 and f[4] > 100]
+    x0, y0 = MARGIN + CPITCH, 50 + TOP + RGAP
+    expect(left and abs(left[0][3] - x0) <= 3 and abs(left[0][2] - y0) <= 3, f'the first frame: the window darkens around album 1\'s cover at ({x0}, {y0}) ({left[:1]})')
+    log = []
+    for _ in range(O['CG_OPEN_MS'] // O['M1_FADE_MS'] + 2): log += tick()
+    expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], 1) in log and not mine(), 'at the grow\'s end album 1 opens, the timer ends')
+    m.grow = False
+    calls = tap_at(m, MARGIN + 10, TOP + RGAP + 10)
+    expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], 0) in calls, 'no timer for the grow: the album opens at once, as before')
+
+
+SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests, long_press_tests, grow_tests]   # tools/check.py runs each as its own task
 
 
 # ---------------------------------------------------------------------------

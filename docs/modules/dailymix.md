@@ -317,20 +317,22 @@ description's capitals 16.
 
 ### Opening from the card
 
-`patch/cardgrow.c`. Once `dp_open` has built the page, `cg_open` takes a picture of Home (`window_manager_snap_prev_window`, as the
-[Volume drawer](volume.md)'s push-up does) and the card's place on it (the parent chain's x and y less each scroll view's offset). For `CG_OPEN_MS` (460)
-the window's after-paint draws the picture everywhere except a rectangle that dips to 97 % of the card (the press, the first `CG_PRESS_PCT`) and then grows
-to the whole window, its `CG_RADIUS` corners squaring as it goes. Home darkens to 40 % (`CG_DIM`) and the card's own picture fades out over the page
-inside the rectangle between 5 and 45 %. The page's content then arrives in the [Home cascade](menu.md#home-cascade)'s rhythm: `cg_alpha(k, &dy)` gives
-the title block, the buttons (the Play pill's text, with `dp_grow_tick` fading the three button widgets and the glyph), the description and the songs on
-the screen at the open, `HCA_STEP_MS` apart from `CG_CONTENT_MS`. The title rises `CG_HEAD_RISE_PX`, the description and songs `HCA_RISE_PX`, and the
-buttons only fade. The picture is freed when the grow ends.
+`patch/cardgrow.c`, shared with the [Albums](albums.md#input) grid. Everything is painted live on the window that holds the card (the
+source: Home here); no picture of the screen is taken. The card's tap (`dm_open`) runs `cg_grow(card, NULL, rgb, dp_open)`: the card's place in its
+window (the parent chain's x and y less each scroll view's offset), the source window's after-paint and one `M1_FADE_MS` widget timer on it. For
+`CG_OPEN_MS` (340) the paint darkens the window to 40 % (`CG_DIM`) around a rectangle that dips to 97 % of the card (the press, the first
+`CG_PRESS_PCT`) and then grows to the whole window, its `CG_RADIUS` corners squaring as it goes, and fills the rectangle with the page's colour
+between 5 and 45 % (`dp_grow_rgb`: the tint of the mix's tones' average; the paper in Light Mode). At the end the timer calls `dp_open`, which opens
+the page over Home with no slide (`cg_opening`: `m1_slide_in` leaves it alone) and calls `cg_opened(page, dp_grow_tick)`. The page's content then
+arrives in the [Home cascade](menu.md#home-cascade)'s rhythm from its open: `cg_alpha(k, &dy)` gives the title block, the buttons (the Play pill's text,
+with `dp_grow_tick` fading the three button widgets and the glyph), the description and the songs on the screen, `HCA_STEP_MS` apart, on a widget timer
+of the page. The title rises `CG_HEAD_RISE_PX`, the description and songs `HCA_RISE_PX`, and the buttons only fade.
 
-The back disc (`dp_on_back`) runs `cg_back`: a fresh picture, the content fades out over `CG_OUT_MS`, then the rectangle shrinks back into the card over
-`CG_BACK_MS` (350) with Home brightening and the card's picture fading in again, and the window closes with no slide. A second Back meanwhile does nothing.
-Without a picture (a window sliding, a refused snapshot, a picture smaller than the screen), with the card showing less than `CG_MIN_H` of itself, or
-with the card in another window than the one under the page, the page opens at once and Back slides as before. One widget timer on the window; the
-window's end frees the picture. The status bar takes the page's tint at the open, as before.
+The back disc (`dp_on_back`) runs `cg_back(page)`: when the page was opened so and Home is the window right under it, the page closes at once with no
+slide, from Back's own click (never from a timer of its window), and Home's paint shrinks the rectangle back into the card over `CG_BACK_MS` (320),
+the colour fading out from 55 % and Home brightening. A second Back before the page is gone does nothing. With a window sliding, the card showing less
+than `CG_MIN_H` of itself, no timer, or another window under the page, the page opens at once and Back slides as before. Home's end while it grows
+ends the timer, and no page opens. The status bar takes the page's tint at the open, as before.
 
 ### The Add disc
 

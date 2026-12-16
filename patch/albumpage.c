@@ -1128,7 +1128,7 @@ static int ab_on_back(void *ctx, void *e) {
         ab_select(0); /* the close x */
         return RET_OK;
     }
-    m1_back();
+    if (!cg_back(ab.win)) m1_back(); /* opened from a grid tile: back into it (patch/cardgrow.c), else the slide */
     return RET_OK;
 }
 
@@ -1215,7 +1215,8 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
         memcpy(ab.ci, (void *)CLASSINFO, CLASSINFO_SIZE);
     }
     ab.win = window_open(AB_ASSET);
-    m1_slide_in(ab.win); /* slides in from the right (patch/common.c) */
+    m1_slide_in(ab.win); /* slides in from the right (patch/common.c), but not when a grid tile grows into it */
+    if (ab.win && cg_opening()) cg_opened(ab.win, (void (*)(void))0);
     if (!ab.win) {
         if (copy) deque_destroy(copy);
         memset(&ab, 0, sizeof ab);

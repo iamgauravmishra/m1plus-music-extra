@@ -12,6 +12,10 @@ Stock Shanling library pages retain their stock album-details page.
 (`0xff11`) or composer albums (`0xff14`). The browsing record is snapshotted and
 restored before each query/play operation.
 
+The page slides in from the right; opened from an Albums grid tile it is simply there at the
+tile's grow's end (`cg_opening`, `cg_opened`), and its Back (`ab_on_back`) then shrinks it into the
+tile with `cg_back` instead of the slide ([Albums](albums.md#input), `patch/cardgrow.c`).
+
 An already-open page or missing window/assets falls back to
 `albuminfo_page`. Cover Flow's All albums card opens the artist's Songs page;
 unsupported composer/all-songs cases use the stock fallback.

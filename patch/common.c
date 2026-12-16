@@ -342,7 +342,8 @@ static int m1_own(void *win) {
 }
 
 int m1_slide_in(void *win) {
-    if (!m1_own(win) || !m1_slide_free(window_manager())) return 0;
+    if (!m1_own(win) || !m1_slide_free(window_manager()) || cg_opening())
+        return 0; /* (a card grown into its page: the page is simply there, patch/cardgrow.c) */
     widget_set_prop_str(win, "open_anim_hint", M1_SLIDE);
     return 1;
 }

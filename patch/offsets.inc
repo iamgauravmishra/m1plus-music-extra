@@ -2315,7 +2315,6 @@
 #define VD_PANEL_H VD_LIST_H
 #define VD_SWIPE_PX 30
 #define VD_TAP_PX 12
-#define BITMAP_T_SIZE 0x48 /* sizeof(bitmap_t): bitmap_create's tk_calloc(1, 0x48) @0x643f84; canvas_offline_bitmap_move_to_new_bitmap copies 0x48 bytes @0x64e6f4 */
 #define VB_W 276
 #define VB_H 52
 #define VB_ICON 24
@@ -2393,20 +2392,17 @@
 #define HCA_WAIT_TICKS 6 /* ticks the first placing waits for the layout */
 
 /* The card that grows into its page (patch/cardgrow.c, docs/modules/dailymix.md "Opening from the card"): ms, px and alphas. */
-#define CG_OPEN_MS 460 /* the card grows to the window over this ... */
-#define CG_BACK_MS 350 /* ... and the page shrinks back into it over this, then the window closes */
-#define CG_BACK_DELAY_MS 40 /* the shrink starts this long after Back (the content goes first) */
+#define CG_OPEN_MS 340 /* the card grows to the window over this (then the page opens over it) ... */
+#define CG_BACK_MS 320 /* ... and, the page closed, the rectangle shrinks back into it over this */
 #define CG_PRESS_PCT 13 /* the open's first 13 %: the card dips to 97 % (the press), then grows */
 #define CG_PRESS_INSET 3 /* percent of the card's size the dip takes off */
 #define CG_RADIUS 14 /* the card's corners; 0 at full size */
-#define CG_DIM 153 /* Home under the page darkens to 40 % (black at 153 of 255) */
-#define CG_MELT_FROM 5 /* the open: the card's picture over the page fades out between these percents ... */
+#define CG_DIM 153 /* the window around the rectangle darkens to 40 % (black at 153 of 255) */
+#define CG_MELT_FROM 5 /* the open: the page's colour fills the rectangle over the card between these percents ... */
 #define CG_MELT_TO 45
-#define CG_UNMELT_FROM 55 /* ... and in again between these on Back */
-#define CG_CONTENT_MS 240 /* the page's content: its first item starts this long after the open, the next HCA_STEP_MS later, each fading in and rising over HCA_ROW_MS */
+#define CG_UNMELT_FROM 55 /* ... and fades out of it again between these on Back */
 #define CG_HEAD_RISE_PX 10 /* the title's rise (the others' is HCA_RISE_PX) */
-#define CG_ITEMS 6 /* the content items that cascade at most (later ones start off the screen): the timer ends after the last */
-#define CG_OUT_MS 120 /* on Back the content fades out over this */
+#define CG_ITEMS 6 /* the page's content items that cascade at most from its open, HCA_STEP_MS apart, each over HCA_ROW_MS (later ones start off the screen): the timer ends after the last */
 #define CG_MIN_H 40 /* a card showing less of itself than this opens the page without the grow */
 #define CG_STALE_MS 4000 /* a transition older than this ends at once (the clock jumped) */
 

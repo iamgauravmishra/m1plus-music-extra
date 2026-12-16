@@ -945,19 +945,16 @@ def free_tests(ctx):
     expect(opened(12) is not None, 'the page opens again on a fresh machine')
 
 
-def grown(snap=True, scroll=250, seen=0):
-    """The page opened by a tap on the card with the window manager's picture of Home (patch/cardgrow.c): the machine, the card's rectangle in the page's coordinates."""
-    t = PG(); t.world(uniq_songs(), 12); t.boot(); t.bitmap_ok = False
+def grown(grow=True, scroll=250, seen=0):
+    """A tap on the card with the grow allowed (patch/cardgrow.c): it runs on Home's window, the page opens at its end. The machine and the card's rectangle in Home's window."""
+    t = PG(); t.world(uniq_songs(), 12); t.boot(); t.bitmap_ok = False; t.grow = grow
     root = t.alloc(0x80)
     for w in (t.window_home, t.pwin):
         if not t.word(w + O['W_PARENT']): t.setword(w + O['W_PARENT'], root)
-    t.prev_window = t.window_home
-    if snap: t.snap_wh = (320, 480)
     t.clock = 100000
     t.scroll_to(scroll); t.props[(t.sv, 'yoffset')] = scroll
     x, y = t.abs_pos(t.card)
-    hx, hy = t.s32(t.window_home), t.s32(t.window_home + 4)
-    card = (x - hx, y - hy + hy - t.s32(t.pwin + 4), t.s32(t.card + 8), t.s32(t.card + 0xc))
+    card = (x - t.s32(t.window_home), y - t.s32(t.window_home + 4), t.s32(t.card + 8), t.s32(t.card + 0xc))
     if seen:   # the list scrolled by seen more and the card opened as its tap does (the tap's point may be off the list)
         t.scroll_to(scroll + seen); t.window = t.window_home
         e = t.alloc(0x40); t.u.mem_write(e, bytes(0x40)); t.setword(e + O['PE_X'], 60); t.setword(e + O['PE_Y'], 430)
@@ -973,92 +970,93 @@ def act(t, fn, *a, **k):
     return r
 
 
-def wtick(t, ms):
-    """The page window's own timers for ms, a tick each M1_FADE_MS."""
+def wtick(t, ms, win=None):
+    """The widget timers of win (the page's window by default) for ms, a tick each M1_FADE_MS."""
+    win = win or t.pwin
     for _ in range(ms // O['M1_FADE_MS']):
-        mine = [(i, v) for i, v in t.wtimers.items() if v[0] == t.pwin]
+        mine = [(i, v) for i, v in t.wtimers.items() if v[0] == win]
         if not mine: break
         t.clock += O['M1_FADE_MS']
         for i, (w, fn, _) in mine:
             e = t.alloc(0x60); t.u.mem_write(e, bytes(0x60)); t.setword(e + O['TIMER_CTX'], w)
-            if act(t, t.call, fn, a0=e, count=40000000) == O['RET_REMOVE']: t.wtimers.pop(i, None)
+            if act(t, t.call, fn, a0=e, count=400000000) == O['RET_REMOVE']: t.wtimers.pop(i, None)
 
 
-def wpaint(t):
-    """One EVT_AFTER_PAINT on the page's window (the grow's), canvas origin at the window: the blits and the fills."""
+def hpaint(t):
+    """One EVT_AFTER_PAINT on Home's window (the grow's), canvas origin at the window: the fills (colour, x, y, w, h)."""
     t.blits.clear(); t.fills.clear()
-    fn, ctx = t.bound[(t.pwin, O['EVT_AFTER_PAINT'])]
+    fn, ctx = t.bound[(t.window_home, O['EVT_AFTER_PAINT'])]
     e = t.alloc(0x40); t.u.mem_write(e, bytes(0x40)); t.setword(e + O['EVENT_PAINT_CANVAS'], t.canvas)
     act(t, t.call, fn, a0=ctx, a1=e, count=40000000)
-    return list(t.blits), list(t.fills)
+    return list(t.fills)
 
 
 def grow_tests(ctx):
     """The card that grows into the page and the page that goes back into it (patch/cardgrow.c, docs/modules/dailymix.md "Opening from the card")."""
     expect = ctx.expect
-    OPEN, BACK, DELAY, R = O['CG_OPEN_MS'], O['CG_BACK_MS'], O['CG_BACK_DELAY_MS'], O['CG_RADIUS']
+    OPEN, BACK = O['CG_OPEN_MS'], O['CG_BACK_MS']
     t, card = grown()
-    paint_fn = t.bound.get((t.pwin, O['EVT_AFTER_PAINT']), (0,))[0]
-    timers = [v for v in t.wtimers.values() if v[0] == t.pwin]
-    expect(paint_fn == PSYMS['cg_paint'] and len(timers) == 1 and timers[0][2] == O['M1_FADE_MS'], f'the tap took a picture of Home and the page grows: its window paints the picture, one {O["M1_FADE_MS"]} ms timer ({timers})')
-    btns = [t.page[n] for n in ('btn_dp_shuffle', 'btn_dp_play', 'btn_dp_add', 'img_dp_glyph')]
+    paint_fn = t.bound.get((t.window_home, O['EVT_AFTER_PAINT']), (0,))[0]
+    timers = [v for v in t.wtimers.values() if v[0] == t.window_home and v[1] == PSYMS['cg_on_tick']]
+    expect(paint_fn == PSYMS['cg_paint'] and len(timers) == 1 and timers[0][2] == O['M1_FADE_MS'] and not [c for c in t.log if c[0] == 'window_open'],
+           f'a tap on the card: Home\'s own window paints the grow, one {O["M1_FADE_MS"]} ms timer on it, the page not open yet ({timers})')
+    expect(not [c for c in t.log if c[0] in ('snap', 'canvas_offline_create')], 'no picture of the screen is taken')
+    expect(hpaint(t) == [], 'at the tap Home is as it was')
+    wtick(t, OPEN // 2, t.window_home)
+    fills = hpaint(t)
+    dim = [f for f in fills if f[0] == 0xff000000]
+    tint = [f for f in fills if f[0] != 0xff000000]
+    rgb = tint[0][0] if tint else 0
+    big = max((f[3] * f[4] for f in tint), default=0)
+    expect(dim and tint and all(f[0] == rgb for f in tint) and big > card[2] * card[3], f'halfway: Home darkens around a rectangle of the page\'s colour larger than the card ({rgb:#x}, {big} px against {card[2] * card[3]})')
+    wtick(t, OPEN // 2 + 40, t.window_home)
+    opened = [c for c in t.log if c[0] == 'window_open']
+    expect(opened == [('window_open', 'm1plus_dailymix')] and t.props.get((t.pwin, 'open_anim_hint')) in (None, ''),
+           f'at the end the page opens over Home with no slide ({opened}, {t.props.get((t.pwin, "open_anim_hint"))})')
+    expect(not [v for v in t.wtimers.values() if v[0] == t.window_home and v[1] == PSYMS['cg_on_tick']] and hpaint(t) == [], 'the grow is over: Home paints nothing more of its own')
+    btns = btns_of(t)
     expect(all(t.props.get((b, 'opacity')) == 0 for b in btns), 'the three buttons and the pill\'s glyph start clear')
-    blits, fills = wpaint(t)
-    img = blits[0][0] if blits else 0
-    melt = [b for b in blits if b[2] == card]
-    expect(blits and all(b[0] == img for b in blits) and melt and melt[-1][1] == (card[0], card[1] + t.s32(t.window_home + 4), card[2], card[3]) and not fills,
-           f'at the tap the screen is Home as it was: the picture around the card, the card\'s own picture over it at full opacity ({card}, {[b[2] for b in blits[:5]]})')
-    band = sum(b[2][2] * b[2][3] for b in blits if b not in melt)
-    expect(abs(band + card[2] * card[3] - 320 * 450) < 4 * R * R, f'the picture fills the window around the card (corners aside: {band} px)')
     _, texts, _, _ = t.paint(0)
-    expect(not [x for x in texts if x[0] in ('Daily Mix', 'Play')] and not [x for x in texts if x[0] == t.songs[0]['title']], 'the title, the Play pill and the songs are not drawn yet')
-    wtick(t, OPEN // 2)
-    blits, fills = wpaint(t)
-    inner = [b for b in blits if b[2][2] > 0 and b[2][3] > 0]
-    expect(not [b for b in blits if b[2][2:] == card[2:] or (b[2][2] > card[2] and b[2][3] > 100 and b[1][:2] != b[2][:2])] and fills and all(f[0] == 0xff000000 for f in fills),
-           f'halfway: the card\'s picture has melted, Home around the growing page darkens with black ({fills[:2]}, {len(inner)})')
-    snap = [c for c in t.log if c[0] == "snap"]
-    wtick(t, OPEN // 2 + 40)
-    expect(('bitmap_destroy', snap[0][2]) in t.log and wpaint(t)[0] == [], 'the grow is over: the picture is freed, the window paints nothing more of its own')
-    _, texts, _, _ = t.paint(0)
-    a_mid = t.props.get((btns[1], 'opacity'))
+    expect(not [x for x in texts if x[0] in ('Daily Mix', 'Play')], 'the title and the Play pill are not drawn yet')
     wtick(t, 2000)
     _, texts2, _, _ = t.paint(0)
-    expect('Daily Mix' in [x[0] for x in texts2] and t.songs[0]['title'] in [x[0] for x in texts2] and all(t.props.get((b, 'opacity')) == 255 for b in btns) and a_mid is not None,
+    expect('Daily Mix' in [x[0] for x in texts2] and t.songs[0]['title'] in [x[0] for x in texts2] and all(t.props.get((b, 'opacity')) == 255 for b in btns),
            'the title, the buttons and the songs arrive in the cascade and end at full opacity')
-    expect(not [v for v in t.wtimers.values() if v[0] == t.pwin and v[1] == timers[0][1]], 'then the timer ends')
-    # Back: into the card, then the window closes with no slide
+    expect(not [v for v in t.wtimers.values() if v[0] == t.pwin and v[1] == PSYMS['cg_on_page_tick']], 'then the page\'s timer ends')
+    # Back: the page closes at once with no slide, Home shrinks the rectangle into the card
+    t.prev_window = t.window_home
     n = len(t.log)
     act(t, t.fire_page, 'btn_return', EVT_CLICK)
     calls = t.log[n:]
-    expect([c for c in calls if c[0] == 'snap'] and not [c for c in calls if c[0] == 'navigator_back'] and [v for v in t.wtimers.values() if v[0] == t.pwin], 'Back takes a fresh picture of Home and starts the shrink (no slide)')
+    closed = [c for c in calls if c[0] == 'window_close']
+    expect(closed == [('window_close', t.pwin)] and t.props.get((t.pwin, 'close_anim_hint')) == '' and not [c for c in calls if c[0] == 'navigator_back']
+           and [v for v in t.wtimers.values() if v[0] == t.window_home and v[1] == PSYMS['cg_on_tick']], f'Back closes the page at once, no slide, from its click; Home starts the shrink ({closed})')
     act(t, t.fire_page, 'btn_return', EVT_CLICK)
-    expect(len([c for c in t.log[n:] if c[0] == 'snap']) == 1, 'a second Back meanwhile changes nothing')
-    wtick(t, DELAY + BACK // 2)
-    blits, fills = wpaint(t)
-    expect(blits and not [c for c in t.log[n:] if c[0] == 'window_close'] and all(t.props.get((b, 'opacity')) == 0 for b in btns), 'halfway back: the content is gone, the page is still shrinking')
-    wtick(t, BACK)
-    closed = [c for c in t.log[n:] if c[0] == 'window_close']
-    expect(closed == [('window_close', t.pwin)] and t.props.get((t.pwin, 'close_anim_hint')) == '', f'at the end the window closes with no slide ({closed})')
-    act(t, t.call, PSYMS['dp_on_destroy'], a0=t.pwin, a1=0, count=20000000)
-    snaps = [c[2] for c in t.log if c[0] == "snap"]
-    expect(all(('bitmap_destroy', s_) in t.log for s_ in snaps), 'every picture is freed')
-    # no picture, a card mostly off the screen: the page is simply there, Back slides
-    for kw, what in ((dict(snap=False), 'no picture'), (dict(seen=-200), 'the card all but off the screen (30 px of it at the foot)')):
+    expect(len([c for c in t.log[n:] if c[0] in ('window_close', 'navigator_back')]) == 1, 'a second Back meanwhile changes nothing')
+    wtick(t, BACK // 2, t.window_home)
+    fills = hpaint(t)
+    tint = [f for f in fills if f[0] == rgb]
+    expect(tint and max(f[3] * f[4] for f in tint) > card[2] * card[3] and max(f[3] * f[4] for f in tint) < 320 * 450, 'halfway back: a rectangle between the window and the card')
+    wtick(t, BACK, t.window_home)
+    expect(not [v for v in t.wtimers.values() if v[0] == t.window_home] and hpaint(t) == [], 'then Home is as it was, the timer ended')
+    # the card mostly off the screen, the grow refused: the page is simply there, Back slides
+    for kw, what in ((dict(seen=-200), 'the card all but off the screen (30 px of it at the foot)'), (dict(grow=False), 'no timer for the grow')):
         t, _ = grown(**kw)
-        expect((t.pwin, O['EVT_AFTER_PAINT']) not in t.bound and not [v for v in t.wtimers.values() if v[0] == t.pwin] and all(t.props.get((b, 'opacity'), 255) == 255 for b in btns_of(t)), f'{what}: the page opens as before')
+        expect([c for c in t.log if c[0] == 'window_open'] and all(t.props.get((b, 'opacity'), 255) == 255 for b in btns_of(t)), f'{what}: the page opens at once, as before')
         _, texts, _, _ = t.paint(0)
         expect('Daily Mix' in [x[0] for x in texts], f'{what}: the content is drawn at once')
-        if kw.get('snap') is False:
-            n = len(t.log); act(t, t.fire_page, 'btn_return', EVT_CLICK)
-            expect(('navigator_back',) in t.log[n:], 'no picture at Back: the slide, as before')
-    # the window goes while it grows
+        t.prev_window = t.window_home
+        n = len(t.log); act(t, t.fire_page, 'btn_return', EVT_CLICK)
+        expect(('navigator_back',) in t.log[n:], f'{what}: Back slides, as before')
+    # Home goes while it grows: no page
     t, _ = grown()
-    snap = [c[2] for c in t.log if c[0] == "snap"]
-    act(t, t.call, PSYMS['cg_on_destroy'], a0=t.pwin, a1=0, count=2000000)
-    expect(('bitmap_destroy', snap[0]) in t.log, 'the window\'s end while it grows frees the picture')
-    wtick(t, 100)
-    expect(not [v for v in t.wtimers.values() if v[0] == t.pwin and v[1] == PSYMS['cg_on_tick']], 'and the timer ends')
+    act(t, t.call, PSYMS['cg_on_src_destroy'], a0=t.window_home, a1=0, count=2000000)
+    wtick(t, OPEN + 100, t.window_home)
+    expect(not [c for c in t.log if c[0] == 'window_open'] and not [v for v in t.wtimers.values() if v[0] == t.window_home and v[1] == PSYMS['cg_on_tick']], 'Home\'s end while it grows: the timer ends, no page opens')
+    # Back when the window under the page is not Home: the slide
+    t, _ = grown(); wtick(t, OPEN + 40, t.window_home); t.prev_window = 0x4242
+    n = len(t.log); act(t, t.fire_page, 'btn_return', EVT_CLICK)
+    expect(('navigator_back',) in t.log[n:], 'another window under the page: Back slides')
 
 
 def btns_of(t): return [t.page[n] for n in ('btn_dp_shuffle', 'btn_dp_play', 'btn_dp_add', 'img_dp_glyph')]

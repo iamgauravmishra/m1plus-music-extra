@@ -346,6 +346,7 @@ class Machine:
         self.wtimers = {}           # id -> (widget, callback, ms) of every widget_add_timer
         self.next_wtid = 0x900
         self.wtimer_fail = False
+        self.grow = False   # patch/cardgrow.c's grow may run (its source timer is refused otherwise: a tap opens its page at once, as most tests want)
         self.create_fail = set()    # widget constructors (view_create, ..) that return 0
         self.deque_fail = False     # _create_deque returns 0 (no memory for a list copy)
         self.wm, self.top_main, self.home_opened, self.init_ret = 0x22000000, 0, 1, 0
@@ -728,7 +729,7 @@ class Machine:
             self.props[(a0, prop)] = val; self.calls.append(('widget_set_prop', a0, prop, val)); ret = 0
         elif name == 'widget_add_timer':
             self.calls.append(('widget_add_timer', a0, a1, a2))
-            if self.wtimer_fail: ret = 0
+            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow): ret = 0
             else:
                 ret = self.next_wtid; self.next_wtid += 1
                 self.wtimers[ret] = (a0, a1, a2)
@@ -1509,13 +1510,8 @@ class Machine:
             ret = self.wm
         elif name == 'window_manager_get_top_main_window':
             self.calls.append(('get_top_main_window', a0)); ret = self.top_main
-        elif name == 'window_manager_get_prev_window':   # the window under the top one (patch/cardgrow.c, patch/volume.c): a test's prev_window, else none
+        elif name == 'window_manager_get_prev_window':   # the window under the top one (patch/cardgrow.c cg_back): a test's prev_window, else none
             ret = getattr(self, 'prev_window', 0)
-        elif name == 'window_manager_snap_prev_window':   # (wm, prev, bitmap_t): a test's snap_wh (w, h; refused without one), the pixels at 0x14, should_free_data at 0x30; RET_OK
-            self.calls.append(('snap', a1, a2)); wh = getattr(self, 'snap_wh', None)
-            if not wh: ret = 3
-            else:
-                data = self.alloc(64); self.setword(a2, wh[0]); self.setword(a2 + 4, wh[1]); self.setword(a2 + 0x14, data); self.u.mem_write(a2 + 0x30, b'\1'); ret = 0
         elif name == 'widget_is_window_opened':
             ret = self.home_opened
         # ---- the Daily Mix (patch/dailymix.c): the wall clock

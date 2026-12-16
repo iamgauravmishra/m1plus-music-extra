@@ -345,12 +345,14 @@ void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek h
 void eb_boot(void); /* home_boot: binds Left-edge Back's touch handlers on window_manager once (patch/edgeback.c) */
 void hca_start(
     void *win); /* the Home instance just opened: its rows rise into place one after another (patch/cascade.c) */
-/* The card that grows into its page (patch/cardgrow.c): cg_open once the page's window is built, cg_back as its Back (each 0 when it cannot run: open or go back as
- * before); cg_alpha(k, &dy) item k's opacity and rise in the page's paint (k < 0: at once); cg_busy while it goes back. tick: called every frame meanwhile. */
-int cg_open(void *win, void *card, void (*tick)(void));
-int cg_back(void *win, void *card, void (*tick)(void));
+/* The card that grows into its page (patch/cardgrow.c): cg_grow(card, rect, rgb, open) on the card's tap (rect: a rectangle in the card widget, NULL all of it; rgb the page's
+ * colour; open() opens the page, 0 once it is up), cg_opened(page, tick) from the page's open while cg_opening(), cg_back(page) as its Back (cg_grow and cg_back 0 when they
+ * cannot run: open or go back as before); cg_alpha(k, &dy) item k's opacity and rise in the page's paint (k < 0: at once). tick: called every frame of the cascade. */
+int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void));
+int cg_opening(void);
+void cg_opened(void *page, void (*tick)(void));
+int cg_back(void *page);
 unsigned cg_alpha(int k, int *dy);
-int cg_busy(void);
 void eb_cancel(
     void); /* a page surface that drags sideways takes this press: no Left-edge Back from it (its EVT_POINTER_DOWN) */
 int kp_key_map(

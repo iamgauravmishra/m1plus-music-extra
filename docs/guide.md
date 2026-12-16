@@ -21,7 +21,7 @@ Playlists and Extras. Scroll down for Daily Mix, Your Months, Recently Played an
 your listening time over the last seven days; tap it for Listening Stats). Anything you pin appears
 above Cover Flow. Daily Mix is 25 songs drawn each day: songs you play often, songs you have not
 heard for a while and songs you never played. A new mix has no song of the one before. Tap the
-card and it grows into the mix's page; Back shrinks the page into the card again. Your Months is a
+card and it grows into the mix's page; Back shrinks the page into the card again. An album in the Albums grid opens and closes the same way. Your Months is a
 stack of postcards, one for each of the last 12 months, each with the album you listened to longest
 that month; swipe sideways through the months and tap the middle postcard to play its album.
 

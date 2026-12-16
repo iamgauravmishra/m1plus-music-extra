@@ -1765,10 +1765,12 @@ static void *dm_rows(const char *const *paths, unsigned np) {
 static void dm_rows_done(void) { deque_clear(*(void **)PDEQ_TOOLS_TMP); }
 
 static int dp_open(void); /* the page (below): 0 once it is up or already open */
+static unsigned dp_grow_rgb(void);
 
-/* The card's tap: the page. (A tap that cannot open it does nothing; with no song of the mix left on the card, the usual message.) */
+/* The card's tap: the card grows into the page's colour and the page opens over it (patch/cardgrow.c), else the page at once. (A tap that cannot open it does nothing; with
+ * no song of the mix left on the card, the usual message.) */
 static void dm_open(void) {
-    if (dm.have) dp_open();
+    if (dm.have && !cg_grow(dm.card, (const int *)0, dp_grow_rgb(), dp_open)) dp_open();
 }
 
 /* The mix as the queue, from the song `want` (a path; none: the first, or with `shuffle` a random one, with the stock Shuffle mode), then Now Playing, the way the Shuffle page
@@ -2092,6 +2094,18 @@ static unsigned dp_tint(unsigned avg) {
         if (dm_lum(s & 255, s >> 8 & 255, s >> 16 & 255) <= DP_LUM_MAX) return s;
         for (i = 0; i < 3; ++i) c[i] = c[i] * 15 >> 4;
     }
+}
+
+/* The page's colour before it is built, for the grow: the tint of the mix's tones' average (the art is made of them), the paper in Light Mode; a color_t word. */
+static unsigned dp_grow_rgb(void) {
+    unsigned i, k, n = dm.ntone ? dm.ntone : 1, avg = 0;
+    if (pal_light()) return pal_map(0xff000000u);
+    for (i = 0; i < 3; ++i) {
+        unsigned s = 0;
+        for (k = 0; k < dm.ntone && k < 4; ++k) s += dm.tone[k] >> (8 * i) & 255;
+        avg |= (s / n) << (8 * i);
+    }
+    return 0xff000000u | dp_tint(avg);
 }
 
 static unsigned dp_pale(unsigned tint, unsigned k) {
@@ -2709,7 +2723,7 @@ static void dp_grow_tick(void) {
 static int dp_on_back(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (!dp.win || !cg_back(dp.win, dm.card, dp_grow_tick)) m1_back();
+    if (!dp.win || !cg_back(dp.win)) m1_back();
     return RET_OK;
 }
 
@@ -2823,7 +2837,9 @@ static int dp_open(void) {
     dp_bar_apply(); /* the page is in front */
     dp_kick();
     dp_age_arm();
-    if (cg_open(dp.win, dm.card, dp_grow_tick))
-        dp_grow_tick(); /* grows from the card (else it is simply there, as before) */
+    if (cg_opening()) { /* grown from the card: the content arrives in the cascade (else it is simply there) */
+        cg_opened(dp.win, dp_grow_tick);
+        dp_grow_tick();
+    }
     return 0;
 }
