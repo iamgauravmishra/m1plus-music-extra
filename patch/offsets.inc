@@ -409,6 +409,8 @@
 #define M1_SOFT_OUT_MS 180 /* ... and out */
 #define MB_XFADE_MS 220 /* patch/minibar.c: the mini players' (Home, lock screen) new cover fades in over the old one, the title and artist fade in, this long (eased out) */
 #define SEL_TICK_MS 160 /* patch/selmode.c: a row just marked has its tick fade in over the ring this long (eased out) */
+#define SEL_RIPPLE_STEP_MS 20 /* ... Select All: each row's fade starts this much after the row above */
+#define SEL_RIPPLE_ROWS 10 /* ... for at most this many rows (the rest start with the tenth) */
 #define M1_FADE_SLOTS 6     /* cards fading at once (a page's card over a sheet, a sheet's page switch) */
 #define M1_FADE_STALE_MS 1000 /* a slot this old is over (its card went with its window mid-fade) */
 /* A grid cover fades in over its placeholder from its arrival (patch/grid.c grid_arrived, grid_cover_alpha): GRID_FADE_MS long, the grid's window repainted every GRID_FADE_TICK ms meanwhile.
@@ -482,6 +484,7 @@
 #define QP_ASSET "m1plus_queue"
 #define QP_WINDOW "m1plus_queue_page" /* the root widget's name (tools/pod_pages.py QUEUE_PAGE) */
 #define QP_WIN_H 450
+#define QP_ANIM_MS 220 /* patch/queuepage.c: the rows move into their new places after a Remove or a move (eased out) */
 #define QP_VIEW_W 320
 #define QP_COVER 64
 #define QP_COVER_X 10
@@ -1755,6 +1758,7 @@
 /* The segmented control (patch/common.c m1_segmented, docs/modules/ui-rules.md "Segmented control"; the Discover level's Shows | Episodes is the first): a fully rounded track (SEG_TRACK, #1C1C1E, as the cards) holding equal segments, the selected one a
  * fully rounded thumb (SEG_THUMB, #636366, muted: its label is white as the others) SEG_PAD inside the track on every side; a SEG_SEP (#3A3A3C) hairline half the track high between two unselected segments. Colours are color_t words (r, g, b, a bytes). */
 #define SEG_PAD 3
+#define SEG_SLIDE_MS 180 /* the thumb slides to a tapped segment (eased out; patch/podcasts.c pg_disc_tab) */
 #define SEG_TRACK 0xff1e1c1cu /* the surface #1C1C1E */
 #define SEG_THUMB 0xff666363u
 #define SEG_SEP 0xff3c3a3au
@@ -2342,6 +2346,8 @@
 #define VH_NUM_R 314
 #define VH_NUM 0xffffffffu
 #define VH_MS 1500
+#define VH_SLIDE_MS 140 /* the strip slides down from above the screen when it shows, and back up when it hides (eased out) */
+#define VH_GLIDE_MS 120 /* the fill glides to each new level (eased out) */
 #define VOLKEY_NAME 0x74df08
 
 /* The Cover page's thumbnails (patch/plcpage.c, docs/modules/plcover.md "Cover page"; test/pod/plcover.py checks them against tools/pod_settings.py COVER_* and tools/mod_icons.py COVER_*): PLP_T px squares with PLP_R corners, PLP_PX / PLP_PY apart from x PLP_X and y PLP_TY in the item, the ring image PLP_RING px square PLP_GROW outside each. */

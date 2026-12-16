@@ -61,6 +61,7 @@ has 12 px corners. Existing widget names are kept.
 - The star and More buttons are children of the art page (slide page 1), as the title and artist
   are, so a swipe takes them away with the cover.
 - Favourite is a filled or outline star. While a podcast plays it is a saved/unsaved bookmark.
+  A tap fades the new glyph in (`m1_soft_renew`, `M1_SOFT_IN_MS`).
   While a server track plays it is the server's favourite ([subsonic](subsonic.md)); stock's
   `manage_myfav` never writes the stream record.
 

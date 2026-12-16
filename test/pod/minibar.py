@@ -19,6 +19,7 @@ class BM(Machine):
 
     def __init__(self, bar=True, sb=True):
         super().__init__()
+        self.card_fade = False    # the pill shows and hides at once (fade_tests lets it fade)
         self.styles = []          # (widget, "normal:bg_color", uint32)
         self.status = 3           # mclGetPlayStatus: 2 playing, 3 paused
         self.blobs, self.pos = {}, {}
@@ -185,6 +186,7 @@ def word_of(rgb): return 0xff000000 | rgb[0] | rgb[1] << 8 | rgb[2] << 16
 
 
 def run(ctx):
+    test_ctx = ctx   # (ctx is reused below for handler contexts)
     expect = ctx.expect
     raw = os.path.join(WORK, 'rootfs', 'release/assets/default/raw')
     menu_asset = os.path.join(raw, 'ui', 'm1plus_menu.bin')
@@ -951,3 +953,24 @@ def run(ctx):
         m = BM(); m.placeholder(); m.status = 2; m.track(); m.cover(); m.on_fail = {O[ev]}; m.start(); m.first()
         e, fb, raw = blur_world(m); paint_before(m, e)
         expect(readfb(m, fb, len(raw)) == raw and m.shown('pod_minibar'), f'{ev} refused: the bar works, the pixels are untouched')
+    fade_tests(test_ctx)
+
+
+def fade_tests(ctx):
+    """The pill fades in (rising) when it shows and out when it goes (patch/minibar.c mb_show / mb_hide / mb_painted, patch/common.c m1_card_in / m1_card_out): while it fades out it is
+    insensitive and still paints its cover; the blur waits for the fade to end (it writes the pixels with no alpha)."""
+    expect = ctx.expect
+    bar = lambda m: m.widgets['pod_minibar']
+    ticks = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['m1_card_tick']]
+    m = BM(); m.card_fade = True; m.handlers.pop(PSYMS['m1_card_out']); m.placeholder(); m.status = 2; m.track(); m.cover(); m.start(); m.first()
+    expect(m.visible('pod_minibar') and m.props.get((bar(m), 'opacity')) == 0 and len(ticks(m)) == 1, f'shown: visible, from opacity 0, one frame timer ({m.props.get((bar(m), "opacity"))} {len(ticks(m))})')
+    m.run_wtimers(400, PSYMS['m1_card_tick'])
+    expect(m.props.get((bar(m), 'opacity')) == 255 and not ticks(m) and m.shown('pod_minibar'), 'the fade ends opaque, the timer gone')
+    expect(m.paint(), 'it paints its cover')
+    # the queue empties: insensitive at once, painting on while it fades, then hidden
+    m.play_pos = -1; m.tick()
+    expect(not m.sensitive('pod_minibar') and m.visible('pod_minibar') and len(ticks(m)) == 1, 'the queue emptied: insensitive at once, still visible, fading')
+    expect(m.paint(), 'while it fades out it still paints its cover (mb_painted)')
+    m.run_wtimers(400, PSYMS['m1_card_tick'])
+    expect(not m.visible('pod_minibar') and not ticks(m), 'the fade ends hidden, the timer gone')
+    expect(not m.paint(), 'hidden: nothing painted')

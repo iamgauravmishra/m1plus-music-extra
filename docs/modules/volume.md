@@ -123,7 +123,12 @@ it does not read the kill switch (its fallback is stock's call).
   (`widget_destroy` from the window manager's key handler, never from its own callbacks) and a
   new one is made there. The view's `EVT_DESTROY` (`vh_gone`, also called just before that destroy)
   frees the bitmaps and removes the timer. A timer that will not start hides the view at once.
-- **Limits:** no animation, no touch handling (the view is insensitive), no global paint hook and no
+- **Motion** (`vh_anim`, one widget timer of the view at `M1_FADE_MS`, eased out): the strip slides
+  down from just above the screen when it shows (`VH_SLIDE_MS` 140) and back up when the 1500 ms
+  timer ends, then hides and returns to its resting y. A press while it slides out turns it back
+  from where it is. Each step glides the fill from its drawn width to the new one (`VH_GLIDE_MS`
+  120, `vh_fw`). A frame timer that will not start: the strip is in place, or hidden, at once.
+- **Limits:** no touch handling (the view is insensitive), no global paint hook and no
   main-loop work. With the screen off the step and the strip still run; the timer cleans up.
 
 ## Interfaces

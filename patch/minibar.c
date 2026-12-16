@@ -78,6 +78,7 @@ static struct {
     int radio; /* the bar shows the radio (see mb_radio); next is greyed then */
     unsigned rkey; /* the station the cover was made for (a hash of its address), 0 none */
     int rlogo; /* the station's logo is not cached yet: look again on the next ticks */
+    int going; /* hidden, fading out: it paints until the fade hides it (mb_painted) */
 } mb __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -118,6 +119,9 @@ static void mb_pause_look(int stop) {
     widget_invalidate_force(mb.bar, (void *)0);
 }
 
+/* The pill paints while it shows, and while it fades out after it was hidden (still visible until the fade ends). */
+static int mb_painted(void) { return mb.shown || (mb.going && mb.bar && widget_get_visible(mb.bar)); }
+
 static void mb_hide(void) {
     if (!mb.shown) return;
     mb.shown = 0;
@@ -126,13 +130,16 @@ static void mb_hide(void) {
     mb.rkey = 0;
     mb.rlogo = 0;
     mb.art.settle = 0;
-    m1_show(mb.bar, 0);
+    mb.going = 1; /* insensitive at once, faded out, then hidden (its cover and blur paint on until then: mb_painted) */
+    m1_card_out(mb.bar);
     mb_pad(0);
 }
 
 static void mb_show(void) {
     mb_pad(1);
     m1_show(mb.bar, 1);
+    m1_card_in(mb.bar); /* it rises into place as it fades in */
+    mb.going = 0;
     widget_invalidate_force(mb.bar, (void *)0);
     mb.shown = 1;
 }
@@ -351,7 +358,7 @@ static void mb_settle(void *t) {
 static int mb_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     (void)ctx;
-    if (!canvas || !mb.win || !mb.art.bmp || !mb.shown) return RET_OK;
+    if (!canvas || !mb.win || !mb.art.bmp || !mb_painted()) return RET_OK;
     mb_art_paint(&mb.art, canvas);
     return RET_OK;
 }
@@ -472,7 +479,10 @@ void mb_blur_free(mb_blur_t *bl) {
 static int mb_on_before_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     (void)ctx;
-    if (canvas && mb.win && mb.shown) mb_blur_paint(&mb.bl, canvas);
+    if (canvas && mb.win && mb_painted() &&
+        widget_get_prop_int(mb.bar, "opacity", 255) >=
+            255) /* (fading in or out: the blur writes the pixels with no alpha, so the pill fades over the sharp rows) */
+        mb_blur_paint(&mb.bl, canvas);
     return RET_OK;
 }
 
@@ -482,7 +492,7 @@ static int mb_on_before_paint(void *ctx, void *e) {
 static int mb_on_scroll(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (mb.win && mb.bl.on && mb.shown) widget_invalidate_force(mb.card, (void *)0);
+    if (mb.win && mb.bl.on && mb_painted()) widget_invalidate_force(mb.card, (void *)0);
     return RET_OK;
 }
 

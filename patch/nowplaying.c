@@ -1953,6 +1953,7 @@ static int np_on_fav(void *ctx, void *e) {
     void *rec = cc_playing();
     (void)ctx;
     (void)e;
+    m1_soft_renew(np.fav); /* the new star (or bookmark) fades in from clear (stock's handler sets it after this one) */
     if (np_is_server(rec)) {
         ls_favorite(&lib_nd, rec, np_server_fav(rec, 1));
         np_server_fav(rec, 1);

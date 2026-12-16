@@ -308,10 +308,17 @@ int vol_tap_open(const char *name, int ctx) {
  * stock's modal dialog (which freezes the page under it and takes every touch). The strip is a view added as the last child of the status bar window (or, when the top main window covers the bar, of that window, at the
  * same screen place), insensitive, painted in its own EVT_BEFORE_PAINT, with the number a label child; the page under it stays live. One at a time (vh); a press with another host moves it. The step is stock's:
  * VOLP_ADD / VOLP_DEC with the view as the window (their refresh looks up the dialog's widget names in it and finds none, so no page's own widget of those names is touched), then VOLP_STOP removes the 3 s auto-close
- * timer they add to it. The timer only hides the view; it is destroyed with its host. */
+ * timer they add to it. The strip slides down into place when it shows and back up when the timer ends (then it is hidden), and the fill glides to each new level (vh_anim, one frame timer
+ * while either moves; no timer: at once). It is destroyed with its host. */
 static struct {
     void *win, *view, *label, *ink, *glyph;
-    unsigned timer;
+    unsigned timer, anim; /* the hide timer (VH_MS after the last press) and the frame timer (0 none) */
+    int x0, y0; /* the view's resting place in its host (screen (0, 0)) */
+    int up; /* shown, or sliding in (0: hidden, or sliding out) */
+    int s_dir, s_from; /* the slide: 1 in, -1 out, 0 none; the y it started from */
+    unsigned s_t0;
+    int g_from; /* the fill's glide: from this width (px) to the value's, from g_t0 (0: none) */
+    unsigned g_t0;
 } vh __attribute__((section(".scratch")));
 
 static void vh_free(void) {
@@ -325,15 +332,70 @@ static int vh_gone(void *ctx, void *e) {
     (void)e;
     if (ctx != vh.view) return RET_OK;
     if (vh.timer) widget_remove_timer(ctx, vh.timer);
+    if (vh.anim) widget_remove_timer(ctx, vh.anim);
     vh_free();
     return RET_OK;
 }
 
-/* The timer ends: the view is only hidden (hidden, it paints nothing and takes no touch); it, its label and the images stay until the host goes (vh_gone), and the next press on the same host shows it again. */
+/* The fill's width now: the value's, or on its way there from g_from. */
+static int vh_fw(void) {
+    int to = vp_value() * VH_BAR_W / 100;
+    unsigned dt = time_now_ms() - vh.g_t0;
+    if (!vh.g_t0 || (int)dt >= VH_GLIDE_MS) return to;
+    return vh.g_from + (to - vh.g_from) * (int)m1_ease(dt, VH_GLIDE_MS) / 256;
+}
+
+/* The frame timer: the slide's y (a slide out ends hidden, back at its resting place) and the glide's repaints. */
+static int vh_anim(const void *timer) {
+    unsigned now = time_now_ms(), e;
+    int more = 0, to;
+    (void)timer;
+    if (!vh.view) return RET_REMOVE;
+    if (vh.s_dir) {
+        e = m1_ease(now - vh.s_t0, VH_SLIDE_MS);
+        to = vh.s_dir > 0 ? vh.y0 : vh.y0 - VH_H;
+        widget_move(vh.view, vh.x0, vh.s_from + (to - vh.s_from) * (int)e / 256);
+        if (e < 256)
+            more = 1;
+        else {
+            if (vh.s_dir < 0) widget_set_visible(vh.view, 0, 0), widget_move(vh.view, vh.x0, vh.y0);
+            vh.s_dir = 0;
+        }
+    }
+    if (vh.g_t0) {
+        if ((int)(now - vh.g_t0) < VH_GLIDE_MS)
+            more = 1;
+        else
+            vh.g_t0 = 0;
+        widget_invalidate_force(vh.view, (void *)0);
+    }
+    if (more) return RET_REPEAT;
+    vh.anim = 0;
+    return RET_REMOVE;
+}
+
+/* The frame timer running (0 when it will not start: the caller puts things at their end). */
+static int vh_anim_arm(void) {
+    if (!vh.anim) vh.anim = widget_add_timer(vh.view, vh_anim, M1_FADE_MS);
+    return vh.anim != 0;
+}
+
+/* A slide from where the view is now: in (1) to its resting place, out (-1) to just above it. */
+static int vh_slide(int dir) {
+    vh.s_dir = dir, vh.s_t0 = time_now_ms(), vh.s_from = widget_get_prop_int(vh.view, "y", vh.y0);
+    if (vh_anim_arm()) return 1;
+    vh.s_dir = 0;
+    widget_move(vh.view, vh.x0, vh.y0);
+    return 0;
+}
+
+/* The hide timer ends: the strip slides up and is then hidden (hidden, it paints nothing and takes no touch); it, its label and the images stay until the host goes (vh_gone), and the
+ * next press on the same host shows it again. No frame timer: hidden at once. */
 static int vh_tick(const void *timer) {
     (void)timer;
     vh.timer = 0;
-    if (vh.view) widget_set_visible(vh.view, 0, 0);
+    vh.up = 0;
+    if (vh.view && !vh_slide(-1)) widget_set_visible(vh.view, 0, 0);
     return RET_REMOVE;
 }
 
@@ -351,7 +413,7 @@ static int vh_paint(void *ctx, void *e) {
     vp_blit(canvas, pal_light() ? vh.ink : vh.glyph, 0, VB_ICON, VB_ICON, VH_ICON_X, (VH_H - VB_ICON) / 2);
     ui_fill_color(canvas, VH_TRACK);
     canvas_fill_rect(canvas, VH_BAR_X, VH_BAR_Y, VH_BAR_W, VH_BAR_H);
-    fw = vp_value() * VH_BAR_W / 100;
+    fw = vh_fw();
     if (fw > 0) {
         canvas_set_fill_color(canvas, vh_fill());
         canvas_fill_rect(canvas, VH_BAR_X, VH_BAR_Y, fw, VH_BAR_H);
@@ -402,6 +464,7 @@ static int vh_make(void *host) {
     if (!view) return 0;
     memset(&vh, 0, sizeof vh);
     vh.win = host, vh.view = view;
+    vh.x0 = -*(int *)((char *)host + W_X), vh.y0 = -*(int *)((char *)host + W_Y);
     if (!widget_on(view, EVT_DESTROY, (void *)vh_gone, view)) {
         vh_free();
         widget_destroy(view);
@@ -430,7 +493,7 @@ static int vh_stock(int ctx) { return navigator_to_with_context((const char *)VO
  * a1 = 1. Anything but a volume key over the top main window itself (a dialog or a popup in front would hold the strip under its snapshot, stock's own strip is one) or a strip that cannot be made: stock's call, no step. */
 int vol_key_open(void *event, int ctx) {
     void *wm = window_manager(), *win, *host;
-    int key = event ? *(int *)((char *)event + EV_KEY) : 0;
+    int key = event ? *(int *)((char *)event + EV_KEY) : 0, fw, shown;
     unsigned n;
     if (!wm || (key != KEY_VOL_UP && key != KEY_VOL_DOWN)) return vh_stock(ctx);
     win = window_manager_get_top_main_window(wm);
@@ -449,9 +512,20 @@ int vol_key_open(void *event, int ctx) {
     if (n > 1 && widget_get_child(host, n - 1) != vh.view)
         widget_restack(vh.view,
                        n - 1); /* over a child the host made after the strip (the bar's clock and icons included) */
-    widget_set_visible(vh.view, 1, 0); /* (hidden by the timer) */
+    fw = vh_fw(); /* (what the fill shows now: a strip in view glides from it) */
+    if (!vh.up && !vh.s_dir) /* hidden, or just made: it comes from just above the screen */
+        widget_move(vh.view, vh.x0, vh.y0 - VH_H), widget_set_visible(vh.view, 1, 0);
+    shown = widget_get_prop_int(vh.view, "y", vh.y0) == vh.y0 && vh.up;
     ((int (*)(void *, void *))(key == KEY_VOL_UP ? VOLP_ADD : VOLP_DEC))(vh.view, (void *)0);
     ((void (*)(void *))VOLP_STOP)(vh.view);
+    if (!vh.up) { /* hidden or sliding out: it slides down (from where it is) */
+        vh.up = 1;
+        vh.g_t0 = 0;
+        vh_slide(1);
+    } else if (shown || vh.s_dir) {
+        vh.g_from = fw, vh.g_t0 = time_now_ms() | 1;
+        if (!vh_anim_arm()) vh.g_t0 = 0;
+    }
     vh_number();
     widget_invalidate_force(vh.view, (void *)0);
     if (vh.timer) widget_remove_timer(vh.view, vh.timer);

@@ -16,6 +16,7 @@ STOCK = {n: D[n][0] for n in ('VOLP_REFRESH', 'VOLP_STOP', 'VOLP_ADD', 'VOLP_DEC
 NAME, ASSET = 'm1plus_volume_page', 'm1plus_volume'
 EVT_CHANGING, EVT_CLICK_, EVT_KEY, EVT_FG, EVT_BG = 0x11d, 0x10c, 0x113, 0x12d, 0x12c
 KEY_UP_, KEY_DOWN_, RET_STOP_ = 0xdc, 0xdd, 0xb
+RET_REMOVE_ = O["RET_REMOVE"]
 TIMER_CB, ADD_TIMER, SLIDER_INTERNAL = 0x47e090, 0x66ce78, 0x635770   # stock's auto-close callback, widget_add_timer, slider_set_value_internal (the cap's pull-back)
 MINE = {'window_manager_get_top_window', 'window_manager_switch_to', 'window_open', 'window_close', 'navigator_to_with_context', 'widget_is_window_opened', 'widget_on', 'widget_get_prop', 'widget_set_prop', 'value_uint32',
         'timer_count', 'timer_modify', 'widget_remove_timer', 'v_add_timer', 'v_slider_internal', 'window_manager_get_top_main_window'}
@@ -46,6 +47,7 @@ class VM(PS.LM):
         for n in WIDGETS if page_widgets else (): self.widget(n)
         self.load_image, self.images = 0, art()   # the bar's four images decode (m1_asset_rgba)
         self.sysbar = 0   # the status bar window (with_sysbar), first among the window manager's children
+        self.anim = False   # the strip's frame timer (vh_anim) is refused unless a test allows it
         for n in stack: self.push(n)
         self.screen(True)
         self.timer_info = self.alloc(0x60); self.u.mem_write(self.timer_info, bytes(0x60))
@@ -121,7 +123,8 @@ class VM(PS.LM):
         elif name == 'widget_remove_timer': self.removed.append((a0, a1)); self.active.pop(a1, None)
         elif name == 'v_add_timer':
             self.calls.append(('add_timer', a0, a1, a2))
-            if not self.timer_fail: ret = self.next_id; self.next_id += 1; self.active[ret] = (a0, a1, a2)
+            if a1 == PSYMS['vh_anim'] and not self.anim: pass   # (the strip's frame timer refused: it shows and hides at once; motion_tests allow it)
+            elif not self.timer_fail: ret = self.next_id; self.next_id += 1; self.active[ret] = (a0, a1, a2)
         elif name == 'v_slider_internal': self.calls.append(('slider_internal', a0, struct.unpack('<d', struct.pack('<II', a2, a3))[0]))
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 
@@ -743,7 +746,7 @@ def hud_press_tests(ctx):
     expect(m.words()[0] == 31 and [c[:2] for c in stores(m)] == [('set_devicevolume', 31), ('write_int_config', 31)], f'it steps by one with stock\'s code on the first press: saved and set ({stores(m)})')
     expect(v and kids == [v] and m.parent.get(v) == sb and not m.children.get(win) and len([c for c in m.calls if c[0] == 'view_create']) == 1 and m.props.get((v, 'sensitive')) == 0, f'one view on the status bar window, insensitive; nothing on the page ({kids})')
     expect((m.props[(v, 'x')], m.props[(v, 'y')], m.props[(v, 'w')], m.props[(v, 'h')]) == (0, 0, 320, 30), f'over the whole bar, 320 x 30 ({[m.props[(v, k)] for k in "xywh"]})')
-    adds = [c for c in m.calls if c[0] == 'add_timer']
+    adds = [c for c in m.calls if c[0] == 'add_timer' and c[2] != PSYMS['vh_anim']]
     expect([c[1] for c in adds] == [v, v] and [c[3] for c in adds] == [3000, 1500] and adds[0][2] == TIMER_CB and len(m.active) == 1 and list(m.active.values())[0][2] == 1500, f'stock\'s 3 s timer was added to the view and stopped, ours (1.5 s) is the only one left ({adds}, {m.active})')
     expect(m.props.get((v, 'timer_idex')) == 0xffffffff and len(m.removed) == 1 and m.removed[0][0] == v, f'stock\'s stop removed its timer and left timer_idex at -1 ({m.removed})')
     lab = hud_label(m)
@@ -847,6 +850,57 @@ def hud_fallback_tests(ctx):
     expect(m.words()[0] == 31 and not m.seen('nav_ctx') and [c for c in m.calls if c[0] in ('access', 'stat', '__xstat', 'open') and 'off' in str(c)] == [], 'the hook does not read the kill switch')
 
 
+def hud_motion_tests(ctx):
+    """The strip slides down when it shows and up when it hides; the fill glides to each new level (vh_anim, one frame timer while either moves)."""
+    expect = ctx.expect
+    SL, GL, FM = O['VH_SLIDE_MS'], O['VH_GLIDE_MS'], O['M1_FADE_MS']
+    s32 = lambda v: v - (1 << 32) if v >= 1 << 31 else v
+    def frames(m): return [k for k, t in m.active.items() if t[1] == PSYMS['vh_anim']]
+    def frame(m, ms):
+        """ms pass, then the frame timer runs once: its answer (1 RET_REMOVE, 0 RET_REPEAT ...)."""
+        m.clock += ms
+        k = frames(m)[0]; w, cb, _ = m.active[k]
+        m.setword(m.timer_info + 0x24, w); r = m.call(cb, a0=m.timer_info, count=2000000)
+        if r == RET_REMOVE_: m.active.pop(k, None)
+        return r
+    y = lambda m: s32(m.props[(hud(m), 'y')])
+    m = hmachine(volume=41, maxv=100); m.anim = True
+    press(m, KEY_UP_)
+    expect(len(frames(m)) == 1 and m.active[frames(m)[0]][2] == FM and y(m) == -30, f'the first press: the strip starts just above the screen, one frame timer of {FM} ms ({y(m)}, {frames(m)})')
+    frame(m, SL // 2)
+    expect(-30 < y(m) < 0, f'half way it is on its way down ({y(m)})')
+    r = frame(m, SL)
+    expect(y(m) == 0 and r == RET_REMOVE_ and not frames(m), f'at {SL} ms it is in place and the frame timer ends ({y(m)}, {r})')
+    _, fl = hud_paint(m)
+    expect(fl[2][3] == 42 * 230 // 100, f'the first press shows the level at once, no glide ({fl[2]})')
+    # a press while it shows: the fill glides from the last level
+    m.calls = []
+    for _ in range(10): press(m, KEY_UP_)   # 52
+    _, fl = hud_paint(m)
+    expect(frames(m) and fl[2][3] < 52 * 230 // 100 and fl[2][3] >= 42 * 230 // 100, f'the next presses glide the fill from where it was ({fl[2]})')
+    m.clock += GL; _, fl = hud_paint(m)
+    expect(fl[2][3] == 52 * 230 // 100, f'after {GL} ms the fill is at the level ({fl[2]})')
+    frame(m, 0)
+    expect(not frames(m), 'and the frame timer ends')
+    # the hide timer: it slides up, then is hidden at its resting place
+    hide = next(k for k, t in m.active.items() if t[2] == 1500)
+    w, cb, _ = m.active.pop(hide); m.setword(m.timer_info + 0x24, w); m.call(cb, a0=m.timer_info, count=2000000)
+    expect(frames(m) and ('widget_set_visible', hud(m), 0) not in m.calls, 'the hide timer starts the slide up; still shown')
+    frame(m, SL // 2); mid = y(m)
+    r = frame(m, SL)
+    expect(-30 < mid < 0 and r == RET_REMOVE_ and ('widget_set_visible', hud(m), 0) in m.calls and y(m) == 0, f'it slides up and is hidden back at its place ({mid}, {y(m)})')
+    # a press while it slides up: it comes back down from where it is
+    press(m, KEY_UP_); frame(m, SL); hide = next(k for k, t in m.active.items() if t[2] == 1500)
+    w, cb, _ = m.active.pop(hide); m.setword(m.timer_info + 0x24, w); m.call(cb, a0=m.timer_info, count=2000000)
+    frame(m, SL // 2); mid = y(m)
+    press(m, KEY_DOWN_)
+    frame(m, 1); start = y(m); frame(m, SL)
+    expect(-30 < mid < 0 and mid <= start <= 0 and y(m) == 0 and ('widget_set_visible', hud(m), 0) not in [c for c in m.calls], f'a press mid-slide turns it back down from {mid} ({start} -> {y(m)})')
+    # no frame timer: at once (the other sections run so)
+    m = hmachine(volume=41, maxv=100); press(m, KEY_UP_)
+    expect(y(m) == 0 and not frames(m), 'without a frame timer it is in place at once')
+
+
 def hud_paint_tests(ctx):
     """The paint: the black strip, the speaker, the track, the fill cut at the value in orange (Neutral) or the accent, the Max tick."""
     expect = ctx.expect
@@ -884,4 +938,4 @@ def hud_paint_tests(ctx):
     expect(not m.blits and not m.fills, 'a view whose host went paints nothing')
 
 
-SECTIONS = [pin_tests, page_tests, drawer_tests, open_tests, change_tests, text_tests, bar_tests, row_tests, route_tests, hud_pin_tests, hud_art_tests, hud_press_tests, hud_fallback_tests, hud_paint_tests]
+SECTIONS = [hud_motion_tests, pin_tests, page_tests, drawer_tests, open_tests, change_tests, text_tests, bar_tests, row_tests, route_tests, hud_pin_tests, hud_art_tests, hud_press_tests, hud_fallback_tests, hud_paint_tests]

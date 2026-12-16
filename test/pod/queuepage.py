@@ -1413,6 +1413,63 @@ def rowedit_tests(ctx):
     destroy(m)
 
 
+def motion_tests(ctx):
+    """11b. The rows' motion after an edit (patch/queuepage.c qp_anim_*, docs/modules/queue.md "Row edit"): a removal's followers come up from a row lower, a move's rows between slide and the moved
+    row fades in, the rows end in their places and the frame timer goes; taps are ignored while the rows move; a refused timer puts them there at once."""
+    expect = ctx.expect
+    TY = O['LIST_TITLE_Y']; ZX = RM.RIGHT - RM.MORE_W + 22
+    ys = lambda m: [r[1] for (t, r), s in paint(m)[1] if s == 'label_row_title']
+    anim = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['qp_anim_tick']]
+    def edit(m, k, act):
+        tap(m, ZX, row_y(k) + 30); click(m, f'rm_item{act}')
+
+    # Remove row 0: the rows from its place start a row lower and come up, ending in their places; the timer goes
+    m = opened(n=8, pos=1, menu=True); m.motion = True
+    edit(m, 0, 2)
+    y0 = ys(m)
+    expect(len(anim(m)) == 1 and y0[:3] == [row_y(i) + ROW + TY for i in range(3)], f'just removed: one frame timer, the rows a row lower ({y0})')
+    m.clock += O['QP_ANIM_MS'] // 2
+    y1 = ys(m)
+    expect(all(row_y(i) + TY < y1[i] < row_y(i) + ROW + TY for i in range(3)), f'half way: between the two places ({y1})')
+    m.calls.clear(); tap(m, 100, row_y(1) + 30)
+    expect(not [c for c in m.calls if c[0] == 'start_playqueue'], 'a tap while the rows move plays nothing')
+    n = m.run_wtimers(O['QP_ANIM_MS'] + 64, PSYMS['qp_anim_tick'])
+    expect(not anim(m) and n <= O['QP_ANIM_MS'] // O['M1_FADE_MS'] + 2 and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'the end: the timer gone after {n} frames, the rows in their places ({ys(m)})')
+    tap(m, 100, row_y(1) + 30)
+    expect([c for c in m.calls if c[0] == 'start_playqueue'], 'and a tap plays again')
+    destroy(m)
+
+    # Play After from row 0: the rows between come up a row, the moved row (now last) fades in
+    m = opened(n=5, pos=0, menu=True); m.motion = True
+    edit(m, 0, 1)
+    y0 = ys(m)
+    expect(len(anim(m)) == 1 and y0[:3] == [row_y(i) + ROW + TY for i in range(3)], f'Play After: the rows between start a row lower ({y0})')
+    m.run_wtimers(O['QP_ANIM_MS'] + 64, PSYMS['qp_anim_tick'])
+    expect(not anim(m) and ys(m) == [row_y(i) + TY for i in range(len(ys(m)))], f'and end in their places ({ys(m)})')
+    destroy(m)
+
+    # Play Next from row 2: rows 0 and 1 come down from a row up
+    m = opened(n=6, pos=0, menu=True); m.motion = True
+    edit(m, 2, 0)
+    y0 = ys(m)
+    expect(y0[0] == row_y(0) + TY and y0[1:3] == [row_y(i) - ROW + TY for i in (1, 2)], f'Play Next: the moved row in its new place, the two it passed a row higher ({y0})')
+    m.run_wtimers(O['QP_ANIM_MS'] + 64, PSYMS['qp_anim_tick'])
+    expect(not anim(m) and ys(m)[:4] == [row_y(i) + TY for i in range(4)], f'and end in their places ({ys(m)})')
+    tap(m, ZX, row_y(1) + 30)
+    expect(vis(m, 'rm_card') == (1, 1), 'the sheet opens again once they are still')
+    destroy(m)
+
+    # the destroy while moving removes the timer; a refused timer: the rows are there at once
+    m = opened(n=6, pos=0, menu=True); m.motion = True
+    edit(m, 0, 2); m.calls.clear()
+    destroy(m)
+    expect(any(c[0] == 'timer_remove' for c in m.calls) or not anim(m), 'the destroy while the rows move removes their timer')
+    m = opened(n=6, pos=0, menu=True)
+    edit(m, 0, 2)
+    expect(not anim(m) and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'the timer refused: the rows in their places at once ({ys(m)})')
+    destroy(m)
+
+
 def server_tests(ctx):
     """5d. A server track (streamed or downloaded; its REC_ID is in the queue map) shows the source's cover file by that id, in the header and the rows: never the library's album of the same artist
     and album, never its address. A cover on its way keeps the placeholder and is looked for again on the tick; none stays the placeholder. A server queue is this page's (its play type is a list
@@ -2007,4 +2064,4 @@ def audition_tests(ctx):
     destroy(m)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, folder_tests, history_tests, fav_star_tests, undo_tests, audition_tests]   # tools/check.py runs each as its own task
+SECTIONS = [asset_tests, open_tests, header_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, motion_tests, folder_tests, history_tests, fav_star_tests, undo_tests, audition_tests]   # tools/check.py runs each as its own task

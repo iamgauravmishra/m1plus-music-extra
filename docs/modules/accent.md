@@ -211,6 +211,10 @@ lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' 
   listener, and its destroy forgets it and its scrims before the address can be reused.
   `m1_bar_scrim_tick` (the same 1 s tick) repaints the bar once when its paints drew another number
   of layers than the window in front has. Nothing listens until a scrim is shown.
+- **Scrims fade.** `m1_scrim` fades a scrim in (`M1_FADE_IN_MS`) and out (`M1_FADE_OUT_MS`) with
+  one widget timer of the scrim (`m1_scrim_tick`, props `m1_sc_*`). The bar's layer follows its
+  alpha (`bar_scrim_alpha`). A scrim fading out is insensitive at once and is forgotten by the bar
+  when it is hidden. No timer: shown or hidden at once.
 - Limits: the global `nb_fade` is a tinted black over the cover tone on a cover page; slider and
   progress tracks (`#333`) stay neutral.
 

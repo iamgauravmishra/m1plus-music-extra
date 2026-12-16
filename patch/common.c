@@ -439,6 +439,9 @@ static unsigned m1_ease_out(unsigned dt, unsigned len) {
     return 256 - left * left / 256 * left / 256;
 }
 
+/* (dt before 0, a start stamped clock | 1 read in that same millisecond: the start) */
+unsigned m1_ease(unsigned dt, unsigned len) { return m1_ease_out((int)dt < 0 ? 0 : dt, len); }
+
 static void m1_fade_end(int i) {
     void *card = m1_fades[i].card;
     if (m1_fades[i].dir < 0 && !widget_get_prop_int(card, "sensitive", 1))
@@ -833,6 +836,7 @@ __attribute__((noinline)) int m1_is_top(void *win) {
 static struct {
     void *bar; /* the bar listened to */
     void *win[BS_SCRIMS], *scrim[BS_SCRIMS]; /* the shown scrims and their windows, oldest first; the rest 0 */
+    unsigned char alpha[BS_SCRIMS]; /* each scrim's opacity while it fades (m1_scrim), 255 otherwise */
     void *wins[BS_WINS]; /* the windows listened to (their destroy not seen yet) */
     unsigned seen;
 } bs __attribute__((section(".scratch")));
@@ -848,12 +852,15 @@ static int bar_scrim_layers(void) {
 
 static int bar_scrim_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
-    int n = bar_scrim_layers();
+    void *wm = window_manager(), *top = wm ? window_manager_get_top_main_window(wm) : (void *)0;
+    int n = bar_scrim_layers(), i;
     (void)ctx;
     bs.seen |= 1u << n;
-    if (!canvas || !bs.bar) return RET_OK;
-    while (n-- > 0) {
-        ui_fill_color(canvas, M1_SCRIM_COLOR); /* through the palette as the scrim's style colour is */
+    if (!canvas || !bs.bar || !top) return RET_OK;
+    for (i = 0; i < BS_SCRIMS; ++i) {
+        if (bs.win[i] != top) continue;
+        /* the scrim's alpha scaled by its fade, through the palette as the scrim's style colour is */
+        ui_fill_color(canvas, (M1_SCRIM_COLOR & 0xffffffu) | ((M1_SCRIM_COLOR >> 24) * bs.alpha[i] / 255) << 24);
         canvas_fill_rect(canvas, 0, 0, *(int *)((char *)bs.bar + W_W), *(int *)((char *)bs.bar + W_H));
     }
     return RET_OK;
@@ -873,8 +880,10 @@ static void bar_scrim_repaint(void) {
 
 /* Remove scrim entry i, the later ones moved up. */
 static void bar_scrim_drop(int i) {
-    for (; i < BS_SCRIMS - 1; ++i) bs.win[i] = bs.win[i + 1], bs.scrim[i] = bs.scrim[i + 1];
+    for (; i < BS_SCRIMS - 1; ++i)
+        bs.win[i] = bs.win[i + 1], bs.scrim[i] = bs.scrim[i + 1], bs.alpha[i] = bs.alpha[i + 1];
     bs.win[i] = bs.scrim[i] = (void *)0;
+    bs.alpha[i] = 0;
 }
 
 /* A listened window's destroy (ctx: the window): it and its scrims are forgotten before its address can be reused. */
@@ -913,7 +922,7 @@ __attribute__((noinline)) void m1_bar_scrim(void *win, void *scrim, int on) {
         for (i = 0; i < BS_SCRIMS && bs.scrim[i]; ++i) {
         }
         if (i == BS_SCRIMS) bar_scrim_drop(0), i = BS_SCRIMS - 1;
-        bs.win[i] = win, bs.scrim[i] = scrim;
+        bs.win[i] = win, bs.scrim[i] = scrim, bs.alpha[i] = 255;
     } else {
         if (i == BS_SCRIMS) return; /* not shown: the bar's answer is unchanged */
         bar_scrim_drop(i);
@@ -921,10 +930,80 @@ __attribute__((noinline)) void m1_bar_scrim(void *win, void *scrim, int on) {
     bar_scrim_repaint();
 }
 
+/* The bar's part of a fading scrim: its entry's alpha, the bar repainted (nothing when it is not shown there). */
+static void bar_scrim_alpha(void *scrim, unsigned a) {
+    int i;
+    for (i = 0; i < BS_SCRIMS; ++i)
+        if (bs.scrim[i] == scrim) {
+            if (bs.alpha[i] != a) bs.alpha[i] = (unsigned char)a, bar_scrim_repaint();
+            return;
+        }
+}
+
+/* m1_scrim's fade, as m1_soft's: the start (t0 | 1, 0 none), the direction and the opacity it started from are props of the scrim (m1_sc_*); the timer goes with it. Out: the
+ * scrim was made insensitive at once, and is hidden (and the bar's entry dropped) at the end. */
+static int m1_scrim_tick(const void *timer) {
+    void *w = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned t0 = (unsigned)widget_get_prop_int(w, "m1_sc_t", 0), from = (unsigned)widget_get_prop_int(w, "m1_sc_f", 0),
+             dt, len, e, a;
+    int dir = widget_get_prop_int(w, "m1_sc_d", 1);
+    if (!t0) return RET_REMOVE;
+    len = dir > 0 ? M1_FADE_IN_MS : M1_FADE_OUT_MS;
+    dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0;
+    if (dt >= len) {
+        widget_set_prop_int(w, "m1_sc_t", 0);
+        widget_set_opacity(w, 255);
+        if (dir < 0) {
+            widget_set_visible(w, 0, 0);
+            m1_bar_scrim((void *)0, w, 0);
+        } else
+            bar_scrim_alpha(w, 255);
+        return RET_REMOVE;
+    }
+    e = m1_ease_out(dt, len);
+    a = dir > 0 ? from + (255 - from) * e / 256 : from * (256 - e) / 256;
+    widget_set_opacity(w, a);
+    bar_scrim_alpha(w, a);
+    return RET_REPEAT;
+}
+
+/* Shown: visible and sensitive at once, the dim eased in from where it is (clear when it was hidden). Hidden: insensitive at once (taps reach the page), the dim eased out, then
+ * hidden. No timer: at once, as m1_show. */
 __attribute__((noinline)) void m1_scrim(void *scrim, int on) {
+    int vis, fading, dir;
+    unsigned from;
     if (!scrim) return;
-    m1_show(scrim, on);
-    m1_bar_scrim(on ? widget_get_window(scrim) : (void *)0, scrim, on);
+    vis = widget_get_visible(scrim);
+    fading = widget_get_prop_int(scrim, "m1_sc_t", 0) != 0;
+    dir = widget_get_prop_int(scrim, "m1_sc_d", 1);
+    if (on ? vis && (!fading || dir > 0)
+           : !vis || (fading && dir < 0)) { /* (already there, or on its way: as m1_show, no fade) */
+        if (!fading) {
+            widget_set_visible(scrim, on, 0);
+            m1_bar_scrim(on ? widget_get_window(scrim) : (void *)0, scrim, on);
+        }
+        widget_set_sensitive(scrim, on);
+        return;
+    }
+    from = vis ? (unsigned)widget_get_prop_int(scrim, "opacity", 255) & 255 : 0;
+    widget_set_sensitive(scrim, on);
+    widget_set_prop_int(scrim, "m1_sc_f", (int)from);
+    widget_set_prop_int(scrim, "m1_sc_d", on ? 1 : -1);
+    widget_set_prop_int(scrim, "m1_sc_t", (int)(time_now_ms() | 1));
+    if (!fading && !widget_add_timer(scrim, m1_scrim_tick, M1_FADE_MS)) { /* no timer: at once, as m1_show */
+        widget_set_prop_int(scrim, "m1_sc_t", 0);
+        if (vis) widget_set_opacity(scrim, 255);
+        widget_set_visible(scrim, on, 0);
+        m1_bar_scrim(on ? widget_get_window(scrim) : (void *)0, scrim, on);
+        return;
+    }
+    if (on) { /* from where it is (clear when it was hidden), the bar's dim with it */
+        widget_set_opacity(scrim, from);
+        widget_set_visible(scrim, 1, 0);
+        m1_bar_scrim(widget_get_window(scrim), scrim, 1);
+        bar_scrim_alpha(scrim, from);
+    }
 }
 
 void m1_bar_scrim_tick(void *bar) {
@@ -1380,20 +1459,31 @@ void m1_capsule(void *canvas, int view_h, int x, int y, int w, int h, int r, uns
 
 void m1_segmented(void *canvas, int view_h, int x, int y, int w, int h, int n, int sel, void *st_on, void *st_off,
                   const unsigned *const *label, const int *len) {
-    int seg = (w - 2 * SEG_PAD) / n, k, rect[4];
+    m1_segmented_at(canvas, view_h, x, y, w, h, n, sel, sel * 256, st_on, st_off, label, len);
+}
+
+void m1_segmented_at(void *canvas, int view_h, int x, int y, int w, int h, int n, int sel, int pos, void *st_on,
+                     void *st_off, const unsigned *const *label, const int *len) {
+    int seg, k, rect[4], last, tw, lo, hi;
     if (n < 1) return;
+    seg = (w - 2 * SEG_PAD) / n, last = w - 2 * SEG_PAD - (n - 1) * seg;
+    pos = pos<0 ? 0 : pos>(n - 1) * 256 ? (n - 1) * 256 : pos;
+    lo = pos / 256, hi = (pos + 255) / 256; /* the segments the thumb is over */
+    tw = pos <= (n - 2) * 256
+             ? seg
+             : seg + (last - seg) * (pos - (n - 2) * 256) / 256; /* (the last segment takes the rest) */
     m1_capsule(canvas, view_h, x, y, w, h, h / 2, SEG_TRACK);
-    m1_capsule(canvas, view_h, x + SEG_PAD + sel * seg, y + SEG_PAD, sel == n - 1 ? w - 2 * SEG_PAD - sel * seg : seg,
-               h - 2 * SEG_PAD, (h - 2 * SEG_PAD) / 2, SEG_THUMB);
+    m1_capsule(canvas, view_h, x + SEG_PAD + pos * seg / 256, y + SEG_PAD, tw, h - 2 * SEG_PAD, (h - 2 * SEG_PAD) / 2,
+               SEG_THUMB);
     /* a short hairline between two segments that are both unselected (none next to the thumb) */
     for (k = 1; k < n; ++k)
-        if (k - 1 != sel && k != sel && y + h / 4 >= 0 && y + h - h / 4 <= view_h) {
+        if (k - 1 != sel && k != sel && k - 1 != hi && k != lo && y + h / 4 >= 0 && y + h - h / 4 <= view_h) {
             ui_fill_color(canvas, SEG_SEP);
             canvas_fill_rect(canvas, x + SEG_PAD + k * seg, y + h / 4, 1, h / 2);
         }
     /* the labels, each centred in its segment: the selected one on the thumb in the dark ink */
     for (k = 0; k < n; ++k) {
-        void *st = k == sel ? st_on : st_off;
+        void *st = k == (pos + 128) / 256 ? st_on : st_off; /* (the label the thumb is mostly over) */
         int tw;
         widget_prepare_text_style(st, canvas);
         tw = m1_text_w(st, label[k]);

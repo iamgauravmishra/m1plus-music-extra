@@ -102,7 +102,12 @@ nothing, so the menu's first paint at boot is unchanged.
   title and artist; on the lock screen also the play / pause button). One widget timer of the card's
   (`mb_xf_tick`, the `mb_art_t` in the card's prop `mb_xf`) sets their opacity and repaints the whole
   card each frame, so the blur never sees a partial frame. Only while the screen is lit; no timer:
-  no fade. The first track after the bar shows is just there.
+  no fade. The first track after the bar shows comes with the pill's own fade.
+- **Show and hide:** the pill fades in as it rises into place (`m1_card_in`) and fades out when
+  the queue empties (`m1_card_out`: insensitive at once, hidden when the fade ends). `mb.going`
+  keeps the cover and the blur painting until then (`mb_painted`). The blur writes its pixels with
+  no alpha, so it runs only while the pill is opaque; during a fade the pill goes over the sharp
+  rows.
 - **Server track:** the cover is the server's file, the one Now Playing draws (`sba_rec_cover`),
   never the library's album cache file. While it is fetched the card shows the placeholder and
   `mb_art_settle` keeps asking ([subsonic](subsonic.md)).

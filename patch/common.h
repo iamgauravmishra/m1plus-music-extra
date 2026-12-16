@@ -52,6 +52,8 @@ void m1_close_up(void *win);
 int m1_sliding(void); /* a window is sliding (the window manager's animator is set) */
 /* A card or sheet that was just shown fades in (about 120 ms) instead of appearing at once; its widget timer goes with it. */
 void m1_card_in(void *card);
+/* 0..256 eased out (cubic, 1 - (1 - t)^3) dt ms into a motion of len ms: the cards' curve, for a motion of a page's own. */
+unsigned m1_ease(unsigned dt, unsigned len);
 /* ... and one that goes fades out (about 100 ms, insensitive at once), then is hidden as m1_show(card, 0) hides it. */
 void m1_card_out(void *card);
 /* A small piece of chrome (the navbar's small title, its shade, the A-Z bubble) shown (on) or hidden by a fade of its opacity (in M1_SOFT_IN_MS, out M1_SOFT_OUT_MS); a call that
@@ -245,6 +247,9 @@ void m1_capsule(void *canvas, int view_h, int x, int y, int w, int h, int r, uns
  * Nothing is painted outside view_h's rows; the caller makes the label styles (white ink both: the thumb is a muted grey). */
 void m1_segmented(void *canvas, int view_h, int x, int y, int w, int h, int n, int sel, void *st_on, void *st_off,
                   const unsigned *const *label, const int *len);
+/* The same with the thumb at pos (256 a segment: sel * 256 at rest, between two while it slides); the labels' styles follow sel. */
+void m1_segmented_at(void *canvas, int view_h, int x, int y, int w, int h, int n, int sel, int pos, void *st_on,
+                     void *st_off, const unsigned *const *label, const int *len);
 /* A POD_CROSS px square bitmap of a grey x (the Search page's recent searches remove it), made as the chevron; NULL when it cannot be made. */
 #define POD_CROSS 12
 void *m1_make_cross(void);

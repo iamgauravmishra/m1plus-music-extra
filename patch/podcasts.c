@@ -221,6 +221,8 @@ typedef struct { /* a state pill: its kind, the ring step, and the label (wide) 
 static struct {
     void *win, *view, *sv, *status, *title, *fade,
         *big; /* big: the Shows level's large title (a child of the content view) */
+    int seg_from; /* the Shows | Episodes thumb slides from here (256 a segment; SEG_SLIDE_MS from seg_t0) */
+    unsigned seg_t0, seg_timer; /* (| 1; 0: at rest), its frame timer on the view */
     void *st_title, *st_sub; /* hidden labels whose styles are the Downloads rows' title and grey line */
     void *st[ST_N]; /* the Show page's text styles, hidden labels (tools/pod_ui.py PS_STYLES, in that order) */
     void *dlg_scrim, *dlg_card, *dlg_name, *dlg_count, *dlg_fill,
@@ -404,6 +406,13 @@ int pcdel_toggle(void) {
 
 static int pg_off(void) { return grid_sv_off(pg.sv); }
 static void pg_redraw(void) { grid_sv_redraw(pg.sv); }
+/* Where the Shows | Episodes thumb is (256 a segment): the tab, or on its way there from seg_from. */
+static int pg_seg_pos(void) {
+    unsigned dt = time_now_ms() - pg.seg_t0;
+    if ((int)dt < 0) dt = 0; /* (the start is the clock | 1: a frame in that same millisecond) */
+    if (!pg.seg_t0 || dt >= SEG_SLIDE_MS) return pg.dtab * 256;
+    return pg.seg_from + (pg.dtab * 256 - pg.seg_from) * (int)m1_ease(dt, SEG_SLIDE_MS) / 256;
+}
 static int pg_arch_tap(void);
 static void pg_spin_arm(void);
 static void pg_awake_arm(void); /* the downloads' timer, armed when something is queued */
@@ -1901,8 +1910,8 @@ static void pg_paint_disc(void *canvas) {
     if (n) pg_paint_text_at(canvas, pg.st[ST_META], w, n, PP_LINE_X, PDL_LINE_Y - off, PG_W - 2 * PP_LINE_X, PP_LINE_H);
     len[0] = pg_wide(lw[0], 48, TR("Shows")), len[1] = pg_wide(lw[1], 48, TR("Episodes"));
     label[0] = lw[0], label[1] = lw[1];
-    m1_segmented(canvas, GRID_VIEW_H, DC_SEG_X, DC_SEG_Y - off, DC_SEG_W, DC_SEG_H, 2, pg.dtab, pg.st[ST_LATESTW],
-                 pg.st[ST_LATESTW], label, len);
+    m1_segmented_at(canvas, GRID_VIEW_H, DC_SEG_X, DC_SEG_Y - off, DC_SEG_W, DC_SEG_H, 2, pg.dtab, pg_seg_pos(),
+                    pg.st[ST_LATESTW], pg.st[ST_LATESTW], label, len);
     pg_span(&r0, &r1);
     if (r1 < r0) return;
     rv = grid_reveal_begin(canvas, &pg.g); /* (the rows only: the control stays) */
@@ -3638,9 +3647,22 @@ static void pg_load_disc(int fresh) {
     pg_kick();
 }
 
-/* A tap on a half of the control: that chart. Nothing while a row's preview is being fetched. */
+/* A tap on a half of the control: that chart, the thumb sliding there (no timer: there at once). Nothing while a row's preview is being fetched. */
+static int pg_seg_tick(const void *unused) {
+    (void)unused;
+    if (!pg.view || !pg.seg_t0 || (int)(time_now_ms() - pg.seg_t0) >= SEG_SLIDE_MS) pg.seg_t0 = 0;
+    if (pg.sv) pg_redraw();
+    if (pg.seg_t0) return RET_REPEAT;
+    pg.seg_timer = 0;
+    return RET_REMOVE;
+}
+
 static void pg_disc_tab(int t) {
     if (t == pg.dtab || pg.loading) return;
+    pg.seg_from = pg_seg_pos(),
+    pg.seg_t0 = time_now_ms() | 1; /* (from where it is: a tap while it slides turns it back) */
+    if (!pg.seg_timer && pg.view) pg.seg_timer = widget_add_timer(pg.view, pg_seg_tick, M1_FADE_MS);
+    if (!pg.seg_timer) pg.seg_t0 = 0;
     pg.doff[pg.dtab] = pg_off();
     pg.dtab = t;
     pg.dsel = 0;

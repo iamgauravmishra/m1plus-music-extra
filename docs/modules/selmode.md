@@ -24,7 +24,10 @@ keeps only its list, its nav buttons and its Add / Delete. Every page:
 - a marked row has a faint fill: white at alpha `0x12` (`LIST_SEL_FILL`; `#121212` on black), the
   window's full width under mark, cover and text, not over the hairline;
 - a row just marked has its tick fade in over the ring (`SEL_TICK_MS` 160, eased out), the window
-  repainted by a timer of its own (`m1_sel_t.win`, `fade_i`, `fade_t0`, `fade_timer`); Select All has no fade.
+  repainted by a timer of its own (`m1_sel_t.win`, `fade_i`, `fade_t0`, `fade_timer`). Select All
+  fades every tick in as a ripple (`fade_i` -1): each row in view starts `SEL_RIPPLE_STEP_MS` 20
+  after the row above (from the top row painted, `rip_lo`), for at most `SEL_RIPPLE_ROWS` 10 rows.
+  Deselect All has no fade.
 
 ## API
 

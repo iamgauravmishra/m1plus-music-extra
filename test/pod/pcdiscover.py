@@ -519,6 +519,30 @@ def segmented_tests(ctx):
     expect(m.fills and all(f[2] >= 0 for f in m.fills), 'rows above the view are cut too')
 
 
+def slide_tests(ctx):
+    """The Shows | Episodes thumb slides (patch/podcasts.c pg_disc_tab / pg_seg_pos, patch/common.c m1_segmented_at): from the half it left, eased over SEG_SLIDE_MS, to the half tapped; the frame timer goes."""
+    expect = ctx.expect
+    m = level(); SU.discover(m); m.motion = True
+    thumb = lambda: min(f[1] for f in PCP.paint(m, 0)[3] if f[0] == O_['SEG_THUMB'])
+    x0 = thumb()
+    seg_tap(m, 1)
+    tm = lambda: [v for v in m.wtimers.values() if v[1] == PSYMS['pg_seg_tick']]
+    expect(len(tm()) == 1 and thumb() == x0, f'the tap: one frame timer, the thumb still on Shows ({thumb()} {x0})')
+    m.clock += O_['SEG_SLIDE_MS'] // 2
+    mid = thumb()
+    m.run_wtimers(O_['SEG_SLIDE_MS'] + 64, PSYMS['pg_seg_tick'])
+    x1 = thumb()
+    expect(x0 < mid < x1 and x1 >= O_['DC_SEG_X'] + O_['DC_SEG_W'] // 2 - 4 and not tm(), f'half way between the halves, then on Episodes, the timer gone ({x0} {mid} {x1})')
+    seg_tap(m, 0)
+    m.clock += O_['SEG_SLIDE_MS'] // 2
+    expect(x0 < thumb() < x1, f'back to Shows: it slides back ({thumb()})')
+    m.run_wtimers(O_['SEG_SLIDE_MS'] + 64, PSYMS['pg_seg_tick'])
+    expect(thumb() == x0 and not tm(), 'and rests on Shows')
+    m2 = level(); SU.discover(m2)
+    seg_tap(m2, 1)
+    expect(min(f[1] for f in PCP.paint(m2, 0)[3] if f[0] == O_['SEG_THUMB']) == x1, 'the timer refused: on Episodes at once')
+
+
 def switch_tests(ctx):
     """The control: a tap on a half shows that chart; each chart is fetched on its first view only and kept for the session; the offset of each chart is kept; Back from a chart; the small title in the navbar."""
     expect = ctx.expect
@@ -1028,4 +1052,4 @@ def spin_tests(ctx):
     expect(SU.hint(m) == "Can't connect" and spin(m) == [] and tuple(d[0][1][:2]) == HL['lines'][0] and HL['spin'] is None, f'a failure: no spinner, the words centred where the busy line was ({d[:1]}, {HL})')
 
 
-SECTIONS = [spin_tests, json_tests, episode_json_tests, pf_iso_tests, net_tests, failure_tests, layout_tests, segmented_tests, switch_tests, tap_tests, episode_tests, notavail_tests, state_tests, width_tests, asset_tests]
+SECTIONS = [spin_tests, json_tests, episode_json_tests, pf_iso_tests, net_tests, failure_tests, layout_tests, segmented_tests, slide_tests, switch_tests, tap_tests, episode_tests, notavail_tests, state_tests, width_tests, asset_tests]

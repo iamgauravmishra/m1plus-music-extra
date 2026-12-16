@@ -347,6 +347,9 @@ class Machine:
         self.next_wtid = 0x900
         self.wtimer_fail = False
         self.grow = False   # patch/cardgrow.c's grow may run (its source timer is refused otherwise: a tap opens its page at once, as most tests want)
+        self.motion = False   # the Queue's rows after an edit and the Podcasts Shows | Episodes thumb move (their frame timers are refused otherwise)
+        self.card_fade = True   # patch/common.c m1_card_in's fade (False: its frame timer is refused, the card is shown at once; m1_card_out is a handler above)
+        self.scrim_fade = False   # patch/common.c m1_scrim fades (its frame timer is refused otherwise: a scrim shows and hides at once, as most tests want)
         self.create_fail = set()    # widget constructors (view_create, ..) that return 0
         self.deque_fail = False     # _create_deque returns 0 (no memory for a list copy)
         self.wm, self.top_main, self.home_opened, self.init_ret = 0x22000000, 0, 1, 0
@@ -729,7 +732,7 @@ class Machine:
             self.props[(a0, prop)] = val; self.calls.append(('widget_set_prop', a0, prop, val)); ret = 0
         elif name == 'widget_add_timer':
             self.calls.append(('widget_add_timer', a0, a1, a2))
-            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow): ret = 0
+            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow) or (a1 == PSYMS.get('m1_scrim_tick') and not self.scrim_fade) or (a1 == PSYMS.get('m1_card_tick') and not self.card_fade) or (a1 in (PSYMS.get('qp_anim_tick'), PSYMS.get('pg_seg_tick')) and not self.motion): ret = 0   # (a scrim, the Queue's rows and the Podcasts control are at once unless a test lets them move)
             else:
                 ret = self.next_wtid; self.next_wtid += 1
                 self.wtimers[ret] = (a0, a1, a2)
@@ -1777,6 +1780,18 @@ class Machine:
     def names(self): return [c[0] for c in self.calls]
 
     def screen(self, lit): self.u.mem_write(pod.DATA['BACKLIGHT_STATUS'][0], bytes([int(lit)]))
+
+    def run_wtimers(self, ms, fn):
+        """The widget timers whose callback is fn, for ms: the clock steps M1_FADE_MS before each round; a timer that answers RET_REMOVE goes. The rounds run."""
+        n = 0
+        for _ in range(max(1, ms // O['M1_FADE_MS'])):
+            mine = [(i, v) for i, v in self.wtimers.items() if v[1] == fn]
+            if not mine: break
+            self.clock += O['M1_FADE_MS']; n += 1
+            for i, (w, cb, _) in mine:
+                e = self.alloc(0x60); self.u.mem_write(e, bytes(0x60)); self.setword(e + O['TIMER_CTX'], w)
+                if self.call(cb, a0=e, count=400000000) == O['RET_REMOVE']: self.wtimers.pop(i, None)
+        return n
 
     def click(self, name, count=2000000, x=None, evt='EVT_CLICK'):
         """Tap the widget `name`: its latest EVT_CLICK handler (the payload's widget_on call) runs with the context it was given.

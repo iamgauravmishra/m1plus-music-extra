@@ -129,7 +129,11 @@ static struct {
     char burl[BK_FILE * 2 + 60]; /* "file://" and the cover's path (folder and file name BK_FILE each) */
     grid_t hg; /* the header's cover: one tile, QP_COVER px with QP_COVER_R px corners cut in the alpha */
     grid_t g; /* the rows' covers and texts: the ring */
+    int qa_kind, qa_a, qa_b; /* the rows' motion after an edit (QA_*): the row removed (a) or moved (a to b), as rows */
+    unsigned qa_t0, qa_timer; /* its start (time_now_ms) and its frame timer on the view (0 none) */
 } qp __attribute__((section(".scratch")));
+
+enum { QA_NONE, QA_REMOVE, QA_MOVE };
 
 static int qp_on_stale(const void *unused);
 static int qp_on_load(const void *unused);
@@ -369,17 +373,72 @@ static int qp_star_w(int a) {
     return !qp_srv(rec) && fs_has_rec(rec) ? FS_STAR_ROOM : 0;
 }
 
+/* The rows' motion after an edit, by the clock (m1_ease over QP_ANIM_MS): k runs from 256 down to 0. A removal: the rows from the removed one's place come up from a row lower. A move:
+ * the rows between its two places come from a row up or down, and the moved row fades in at its new place (qp_alpha). */
+static unsigned qp_k(void) {
+    unsigned dt;
+    if (!qp.qa_kind) return 0;
+    dt = time_now_ms() - qp.qa_t0;
+    if ((int)dt < 0) dt = 0;
+    return 256 - m1_ease(dt, QP_ANIM_MS);
+}
+
+static int qp_dy(int r, unsigned k) {
+    int a = qp.qa_a, b = qp.qa_b;
+    if (!k || r < 0) return 0;
+    if (qp.qa_kind == QA_REMOVE) return r >= a ? (int)(ROW * k / 256) : 0;
+    if (b < a && r > b && r <= a) return -(int)(ROW * k / 256);
+    if (b > a && r >= a && r < b) return (int)(ROW * k / 256);
+    return 0;
+}
+
+/* The moved row's alpha (255 for every other row). */
+static unsigned qp_alpha(int r, unsigned k) {
+    return qp.qa_kind == QA_MOVE && r == qp.qa_b && k ? 255 - k * 255 / 256 : 255;
+}
+
+static int qp_anim_tick(const void *unused) {
+    (void)unused;
+    if (!qp.view || !qp.qa_kind || !qp_k()) {
+        qp.qa_kind = 0, qp.qa_timer = 0;
+        if (qp.sv) grid_sv_redraw(qp.sv);
+        return RET_REMOVE;
+    }
+    grid_sv_redraw(qp.sv);
+    return RET_REPEAT;
+}
+
+static void qp_anim_stop(void) {
+    if (qp.qa_timer && qp.view) widget_remove_timer(qp.view, qp.qa_timer);
+    qp.qa_kind = 0, qp.qa_timer = 0;
+}
+
+/* After an edit the page read again: the rows move into their new places (no timer: they are there at once). */
+static void qp_anim_start(int kind, int a, int b) {
+    qp_anim_stop();
+    if (!qp.view || a < 0 || a >= (int)qp.n + (kind == QA_REMOVE)) return;
+    if (kind == QA_MOVE && (b < 0 || b >= (int)qp.n || b == a)) return;
+    qp.qa_kind = kind, qp.qa_a = a, qp.qa_b = b, qp.qa_t0 = time_now_ms();
+    qp.qa_timer = widget_add_timer(qp.view, qp_anim_tick, M1_FADE_MS);
+    if (!qp.qa_timer) qp.qa_kind = 0;
+}
+
 static void qp_paint(void *canvas) {
     int r0, r1, r, pass, off = qp_off(), room = qp_room(), hair = QP_TEXT_END - LIST_TEXT_X;
+    unsigned k = qp_k(), as;
     grid_tile_t *h = qp.hg.tiles ? grid_find(&qp.hg, 0) : (grid_tile_t *)0;
     if (h) grid_blit(canvas, &qp.hg, h, QP_COVER_X, qp.h + QP_COVER_Y - off, QP_WIN_H);
     qp_span(&r0, &r1);
+    if (k && qp.qa_kind == QA_REMOVE && r1 < (int)qp.n - 1)
+        ++r1; /* (the rows coming up: one more under the last in view) */
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = qp_tile(r);
-        int y = qp_row_y(r) - off;
+        int y = qp_row_y(r) - off + qp_dy(r, k);
         GRID_PRESS_FILL(canvas, qp.win, qp.press, qp_enc(r),
                         az_fill_h(canvas, 0, y, y + ROW - 1, QP_ROW_W, LIST_PRESS, QP_WIN_H));
+        as = grid_alpha_push(canvas, qp_alpha(r, k));
         grid_blit(canvas, &qp.g, t, LIST_ART_X, y + LIST_ART_Y, QP_WIN_H);
+        grid_alpha_pop(canvas, as);
         az_fill_h(canvas, LIST_TEXT_X, y + ROW - 1, y + ROW, hair, LIST_HAIR, QP_WIN_H);
         if (r >= 0 && qp.edit_on)
             rowmenu_paint(canvas, &qp.rm, RM_MORE_RIGHT, 0, y, ROW, QP_WIN_H); /* (no "..." on the block's rows) */
@@ -390,15 +449,18 @@ static void qp_paint(void *canvas) {
         widget_prepare_text_style(pass ? qp.st_sub : qp.st_title, canvas);
         for (r = r0; r <= r1; ++r) {
             grid_tile_t *t = qp_tile(r);
-            int y = qp_row_y(r) - off, fw = pass || (qp.hs && r < 0) ? 0 : qp_star_w(r); /* (History's rows: no star) */
+            int y = qp_row_y(r) - off + qp_dy(r, k),
+                fw = pass || (qp.hs && r < 0) ? 0 : qp_star_w(r); /* (History's rows: no star) */
             if (!pass && t->favw != fw) { /* the star's room changed: the title is cut again from the record */
                 void *rec = deque_at(qp.list, (unsigned)qp_idx(r));
                 t->favw = fw;
                 grid_set(t, qp_text(rec), cc_str(rec, REC_ARTIST), cc_album_key(rec)), t->fit = 0;
             }
+            as = grid_alpha_push(canvas, qp_alpha(r, k));
             grid_text(canvas, t, pass, LIST_TEXT_X, y + (pass ? LIST_SUB_Y : LIST_TITLE_Y), (r < 0 ? hair : room) - fw,
                       pass ? LIST_SUB_H : LIST_TITLE_H, 0);
             if (fw) fs_star_after(canvas, qp.win, t, LIST_TEXT_X, y + LIST_TITLE_Y, LIST_TITLE_H, QP_WIN_H);
+            grid_alpha_pop(canvas, as);
         }
     }
     if (qp.fold || qp.hs) qp_paint_folder(canvas, off);
@@ -991,6 +1053,7 @@ static void qp_place(void) {
 static void qp_load(int keep) {
     int at = keep ? qp_off() : 0, old = qp.h;
     void *list = *(void **)PLAY_QUEUE;
+    qp_anim_stop(); /* (rows read again: any motion is over) */
     if (qp.hdown)
         qp_hclear_end(); /* a press on History's Clear that a reload cut: no Clear at its release, the colour back */
     grid_drop(&qp.g);
@@ -1210,6 +1273,8 @@ static void qp_on_menu(int row, int act) {
     }
     if (r == POD_EDIT_DLNA) pod_toast(TR("Not available while DLNA is on"));
     qp_load(1);
+    if (r == POD_EDIT_OK && (act == RMQ_REMOVE || (unsigned)at != to))
+        qp_anim_start(act == RMQ_REMOVE ? QA_REMOVE : QA_MOVE, row, (int)to - qp.base);
 }
 
 static void qp_open_menu(int a) {
@@ -1240,7 +1305,8 @@ static int qp_on_down(void *ctx, void *e) {
     int a;
     (void)ctx;
     qp.down = qp.down_more = 0;
-    if (!e || !qp.view || (!qp.n && !qp.hist) || !qp_valid()) return RET_OK;
+    if (!e || !qp.view || (!qp.n && !qp.hist) || !qp_valid() || qp.qa_kind)
+        return RET_OK; /* (rows moving after an edit take no press) */
     if (qp_in_hclear(e)) { /* History's Clear: pressed (the Queue line's Clear's colour) until it is let go */
         qp.hdown = 1, m1_tap_at(&qp.tap, e);
         widget_set_state(qp.btn_clear, "pressed");

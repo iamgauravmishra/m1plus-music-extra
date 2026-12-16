@@ -1621,4 +1621,62 @@ def fav_star_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task
+def ripple_tests(ctx):
+    """8b. Select All's ripple (patch/selmode.c m1_sel_toggle_all / m1_sel_paint, docs/modules/selmode.md): every tick fades in over its ring, each row starting SEL_RIPPLE_STEP_MS after the row above."""
+    expect = ctx.expect
+    OFF = 200
+    m = album_machine(); m.page_window = m.window   # (the page's window: the fade's repaints)
+    sibling('rowmenu').with_menu(m, 0); open_album(m)
+    enter_select(m); scroll_to(m, OFF)
+    def per_row():
+        blits = paint(m)[0]
+        ys = [b[2][1] for b in blits if b[2][2] == O['SG_MARK']]
+        return [ys.count(row_y(i) + MK - OFF) for i in range(6)]
+    click(m, 'btn_selall')
+    expect(per_row() == [2] * 6, f'just after Select All: each row draws the ring and the fading tick ({per_row()})')
+    m.clock += O['SEL_TICK_MS']
+    got = per_row()
+    expect(got[0] == 1 and got[1:] == [2] * 5, f'one fade later: the top row is done, the rows below still fade, each a step later ({got})')
+    m.clock += 2 * O['SEL_RIPPLE_STEP_MS']
+    got = per_row()
+    expect(got[:3] == [1] * 3 and got[3:] == [2] * 3, f'two steps more: two more rows done ({got})')
+    m.clock += O['SEL_RIPPLE_ROWS'] * O['SEL_RIPPLE_STEP_MS']
+    expect(per_row() == [1] * 6, f'the ripple over: one mark per row ({per_row()})')
+    # Deselect All: no fade
+    click(m, 'btn_selall')
+    expect(per_row() == [1] * 6, 'Deselect All: the rings at once')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+def scrim_fade_tests(ctx):
+    """The dim behind a sheet fades (patch/common.c m1_scrim): in over M1_FADE_IN_MS from clear, out over M1_FADE_OUT_MS (insensitive at once, hidden at the end), the status bar's dim with it."""
+    expect = ctx.expect
+    SCRIM, TICK = 0x82000000, PSYMS['m1_scrim_tick']
+    m = album_machine(); m.scrim_fade = True
+    m.call(PSYMS['album_open_src'], a0=0, a1=ALBUMS, a2=m.row, count=900000000)
+    m.page_window = m.top_main = m.window
+    m.children[m.wm].append(m.window)
+    m.setword(m.bar + O['W_W'], 320); m.setword(m.bar + O['W_H'], SY0)
+    sc = m.widgets['rp_scrim']; m.props[(sc, 'visible')] = 0   # (hidden in the asset)
+    def bar_alpha():
+        fn, c = m.bound[(m.bar, O['EVT_AFTER_PAINT'])]
+        m.fills.clear(); m.call(fn, a0=c, a1=m.paint_event(), count=200000)
+        return [f[0] >> 24 for f in m.fills if f[0] & 0xffffff == 0]
+    op = lambda: m.props.get((sc, 'opacity'), 255)
+    click(m, 'btn_more')
+    expect(vis(m, 'rp_scrim') == (1, 1) and op() == 0 and bar_alpha() == [0] and any(v[1] == TICK for v in m.wtimers.values()), f'the "..." shows the scrim clear and sensitive, its timer running; the bar\'s dim clear too ({op()}, {bar_alpha()})')
+    m.run_wtimers(64, TICK); mid = op()
+    expect(0 < mid < 255 and bar_alpha() == [(SCRIM >> 24) * mid // 255], f'on its way in, the bar\'s dim follows it ({mid}, {bar_alpha()})')
+    m.run_wtimers(O['M1_FADE_IN_MS'] + 32, TICK)
+    expect(op() == 255 and bar_alpha() == [SCRIM >> 24] and not any(v[1] == TICK for v in m.wtimers.values()), f'faded in: whole, the bar\'s dim the scrim\'s, the timer gone ({op()}, {bar_alpha()})')
+    click(m, 'rp_scrim')
+    expect(vis(m, 'rp_scrim') == (1, 0), f'a tap on the scrim closes the sheet: insensitive at once, still shown while it fades ({vis(m, "rp_scrim")})')
+    m.run_wtimers(48, TICK); mid = op()
+    expect(0 < mid < 255 and bar_alpha() == [(SCRIM >> 24) * mid // 255], f'on its way out ({mid}, {bar_alpha()})')
+    click(m, 'btn_more')
+    expect(vis(m, 'rp_scrim') == (1, 1) and mid <= op() < 255, f'opened again mid-fade: it turns back from where it is ({op()})')
+    m.run_wtimers(O['M1_FADE_IN_MS'] + 32, TICK); click(m, 'rp_scrim'); m.run_wtimers(O['M1_FADE_OUT_MS'] + 32, TICK)
+    expect(vis(m, 'rp_scrim')[0] == 0 and op() == 255 and bar_alpha() == [], f'faded out: hidden, whole again for the next time, the bar lit ({vis(m, "rp_scrim")}, {bar_alpha()})')
+
+
+SECTIONS = [scrim_fade_tests, asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, ripple_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task

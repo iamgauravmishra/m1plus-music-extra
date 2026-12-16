@@ -135,7 +135,7 @@ Connecting line).
   rows, 24 px glyph at x 14, 18 px label from x 48, scrim `PL_DIM`. The Albums "..." sort card
   (50 px rows) and Playlists menu (20 px glyphs) are floating cards, not sheets.
 - **Scrims** (`modal_scrim`, any page-window dim) are shown and hidden with `m1_scrim`, never
-  `m1_show`: the status bar is a window of its own above the page and dims with it
+  `m1_show`: it fades them, and the status bar is a window of its own above the page and dims with it
   ([accent](accent.md) "Background").
 - **Item sheets** (an item's actions: the row menu's forms, [rowmenu](rowmenu.md)) are in groups, top to
   bottom, each only when the item has it: Play, Shuffle | Pin, Add to Playlist (or Download), Favorite,

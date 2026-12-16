@@ -19,7 +19,8 @@ typedef struct {
     void *pill[2]; /* the bar's pills (either may be NULL): sensitive only while something is marked */
     void *
         win; /* the page's window: a row just marked has its tick fade in (SEL_TICK_MS), the window repainted by a timer of its own */
-    int fade_i; /* that row */
+    int fade_i; /* that row; -1: Select All (every marked row, rippling down from the first painted) */
+    int rip_lo; /* Select All's ripple: the first row painted since (the ripple's top) */
     unsigned fade_t0, fade_timer; /* when it was marked (| 1; 0: no fade), the timer */
 } m1_sel_t;
 

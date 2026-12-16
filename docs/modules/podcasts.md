@@ -104,7 +104,9 @@ Back, the magnifier and Now Playing.
 
 - **Segmented control** (`m1_segmented`): a rounded track with a muted grey thumb for the
   selected segment, white labels on all. Neutral, no accent colour; the font has one
-  weight.
+  weight. On a tap the thumb slides to the new half (`m1_segmented_at`, `pg_seg_pos`,
+  `SEG_SLIDE_MS` 180, eased out, from where it is); the label it is mostly over takes the dark
+  style. No frame timer: it is there at once.
 - **Fetch:** a chart is fetched on its first view and kept in memory for the session (no card
   cache). A chart held for another region is asked again. The worker makes up to three requests
   (20 s time-out, one second apart). A **404 or an empty answer for a region other than the United

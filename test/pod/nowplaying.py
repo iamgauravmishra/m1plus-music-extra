@@ -2031,6 +2031,13 @@ def run(ctx):
     mm.setword(fav + O['WIDGET_STYLE'], mm.cstr('btn_imgfav_style')); mm.calls = []
     mm.call(PSYMS['np_on_fav'], a0=0, a1=0)
     expect([c for c in mm.calls if c[0] == 'widget_use_style'] == [('widget_use_style', fav, 'btn_imgsave_style')] and mm.props[(fav, 'style:pressed:icon')] == 'np_unsave_down', 'the click handler maps the style stock has just set, with no wait for a tick')
+    ops = [c[2] for c in mm.calls if c[0] == 'widget_set_opacity' and c[1] == fav]
+    soft = [v for v in mm.wtimers.values() if v[0] == fav and v[1] == PSYMS['m1_soft_tick']]
+    expect(ops[:1] == [0] and len(soft) == 1, f'the new glyph fades in (m1_soft_renew: from 0, one frame timer on the button) ({ops} {len(soft)})')
+    mm.clock += O['M1_SOFT_IN_MS'] // 2; mm.run_wtimers(O['M1_FADE_MS'], PSYMS['m1_soft_tick'])
+    half = mm.props.get((fav, 'opacity'))
+    mm.run_wtimers(O['M1_SOFT_IN_MS'] + 64, PSYMS['m1_soft_tick'])
+    expect(0 < half < 255 and mm.props.get((fav, 'opacity')) == 255 and not [v for v in mm.wtimers.values() if v[1] == PSYMS['m1_soft_tick']], f'half way part opaque, then opaque, the timer gone ({half})')
     mm.play([], -1); mm.setword(fav + O['WIDGET_STYLE'], mm.cstr('btn_imgsave_style')); mm.calls = []; mm.tick()
     expect([c for c in mm.calls if c[0] == 'widget_use_style'] == [('widget_use_style', fav, 'btn_imgfav_style')], 'nothing playing counts as music: the bookmark goes back to the star')
     expect(f('btn_playmode').get('style') == 'btn_imgrandom_style', 'btn_playmode keeps its stock style (the app swaps it)')
