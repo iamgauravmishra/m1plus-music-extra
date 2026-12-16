@@ -28,7 +28,7 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 
 | Area | Added in this edition |
 |---|---|
-| [Home](#home) | Your Months postcards, a Home cascade, a Daily Mix card that grows into its page |
+| [Home](#home) | Your Months postcards, a Home cascade, a Daily Mix card and album tiles that grow into their pages |
 | [Sound and meters](#sound-and-meters) | Signal Path with a Bit-Perfect verdict, four VU Meter faces, peak hold, DR from tags |
 | [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, Add and Delete Band |
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
@@ -50,10 +50,10 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **Home cascade:** when Home opens, its rows and tiles rise into place one after another, and the
   mini player fades in last. Taps work from the first frame.
 - **Daily Mix grows into its page:** tap the Made for You card and it grows into the Daily Mix
-  page. Back shrinks the page into the card again.
+  page. Back shrinks the page into the card again. An album tile in the Albums grid opens and
+  closes the same way.
 - **Sections:** Daily Mix, Your Months, Recently Played and Listening Stats can each be turned off
   or reordered in **Settings → Home Screen → Sections**.
-- The mini player sits at the same spot as the lock screen's.
 
 ### Sound and meters
 
@@ -110,8 +110,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 - **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
   Back button.
-- **Volume drawer:** tap the status bar's volume for a Volume panel that drops from the top. Push it
-  up and it follows your finger, then closes; a press on it never goes Home.
+- **Volume drawer:** tap the status bar's volume for a Volume panel that drops from the top. Swipe it
+  up to close it; a press on it never goes Home.
 - **Harder swipe to Home:** the swipe up from the bottom edge needs a little more travel, so it no
   longer fires by accident.
 - **Softer motion:** ease-out page slides, cards and menus that fade and rise, cover and list fades,
