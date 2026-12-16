@@ -828,12 +828,12 @@
  * writes it a little later). MB_PLAYING: mclGetPlayStatus() while playing.
  */
 #define MB_X 8
-#define MB_Y 340
+#define MB_Y 384
 #define MB_W 304
 #define MB_H 56
 #define MB_R 28
 #define MB_GAP 8
-#define MB_PAD 108         /* the list's bottom padding while the bar shows: a trailing spacer row pod_pad of this height, so the last row scrolls clear above the pill (WIN_H - HOME_PAD - (MB_Y - MB_GAP)) */
+#define MB_PAD 64          /* the list's bottom padding while the bar shows: a trailing spacer row pod_pad of this height, so the last row scrolls clear above the pill (WIN_H - HOME_PAD - (MB_Y - MB_GAP)) */
 #define MB_ART 36
 #define MB_ART_X 14
 #define MB_ART_Y 10
