@@ -2,8 +2,8 @@
  *
  * The section (tools/pod_ui.py months: pod_months, by default under the Daily Mix card; Settings > Home Screen > Sections orders it and turns it off) is hidden and
  * insensitive until there is a postcard. Under the heading "Your Months" (pod_ym_head) a stack of tilted postcards, newest first: a light paper with the album's cover,
- * the month ("November 2026") and the album; the month a year back has a small "a year ago" tag on its cover's top left corner. A swipe sideways moves the stack a postcard (the list keeps its
- * vertical drags); a tap on a side postcard brings it to the middle, a tap on the middle one plays its album (patch/pins.c pins_album_act, as a pinned album's Play).
+ * the month ("November 2026") and the album; the month a year back has a small "a year ago" tag on its cover's top left corner. A swipe sideways moves the stack a postcard and the list
+ * stays still until the release (a drag up or down is the list's and the stack stays); a tap on a side postcard brings it to the middle, a tap on the middle one plays its album (patch/pins.c pins_album_act, as a pinned album's Play).
  * Dots under the stack say where it is.
  *
  * Data: for each of the last YM_MONTHS calendar months, ls_stats_load(LSS_MONTH) (patch/lsstats.c) and the top of its album ranking, on a worker thread of the section's
@@ -27,6 +27,7 @@
 #include "listens.h"
 #include "rowmenu.h"
 #include "pins.h"
+#include "scroll.h"
 
 struct ym_card {
     int y, m; /* the month */
@@ -48,7 +49,7 @@ static struct {
 } ym_cache __attribute__((section(".scratch")));
 
 static struct {
-    void *win, *sec, *st_month, *st_album, *st_tag;
+    void *win, *sec, *sv, *st_month, *st_album, *st_tag; /* sv: the Home list's scroll_view (no vertical sliding while the stack is swiped) */
     unsigned timer, anim;
     struct ym_job *job;
     int fg, on, shown;
@@ -58,7 +59,7 @@ static struct {
     unsigned tag_w[YM_TEXT];
     int tag_n, tag_tw;
     int pos; /* the stack's place in px: postcard i is in the middle at i * YM_STEP */
-    int down, drag, x0, y0, pos0, from, to;
+    int down, drag, x0, y0, pos0, from, to, lock, slide; /* lock: the list's yslidable is off for a swipe (slide: its value before) */
     unsigned t0;
     m1_tap_t tap;
 } ym __attribute__((section(".scratch")));
@@ -467,6 +468,20 @@ static int ym_at(void *e, int *pt) {
     return pt[1] >= YM_CARD_Y && pt[1] < YM_CARD_Y + YM_BMP_H;
 }
 
+/* The direction lock: once a swipe is sideways the list does not slide (yslidable off, and m1_lift_sv keeps it off through a layout: patch/scroll.c) until the release; on = 0 gives it back. */
+static void ym_lock(int on) {
+    if (on && !ym.lock && ym.sv) {
+        ym.slide = widget_get_prop_int(ym.sv, "yslidable", 1);
+        widget_set_prop_int(ym.sv, "yslidable", 0);
+        m1_lift_sv = ym.sv;
+        ym.lock = 1;
+    } else if (!on && ym.lock) {
+        ym.lock = 0;
+        if (m1_lift_sv == ym.sv) m1_lift_sv = (void *)0;
+        widget_set_prop_int(ym.sv, "yslidable", ym.slide);
+    }
+}
+
 static int ym_on_down(void *ctx, void *e) {
     int pt[2];
     (void)ctx;
@@ -485,7 +500,10 @@ static int ym_on_move(void *ctx, void *e) {
     if (!ym.down || !e) return RET_OK;
     grid_ev_local(ym.sec, e, pt);
     dx = pt[0] - ym.x0, dy = pt[1] - ym.y0;
-    if (!ym.drag && (dx > YM_DRAG_PX || dx < -YM_DRAG_PX) && (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy)) ym.drag = 1;
+    if (!ym.drag && (dx > YM_DRAG_PX || dx < -YM_DRAG_PX) && (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy)) {
+        ym.drag = 1;
+        ym_lock(1); /* (this MOVE reaches the section before the list's own handler: the list never starts its drag) */
+    }
     if (!ym.drag) return RET_OK;
     ym.pos = ym.pos0 - dx;
     if (ym.pos < 0) ym.pos /= 3; /* past the ends: a third of the finger */
@@ -498,6 +516,7 @@ static int ym_on_up(void *ctx, void *e) {
     int pt[2], was = ym.down, dragged = ym.drag, cur = ym_cur();
     (void)ctx;
     ym.down = ym.drag = 0;
+    ym_lock(0);
     if (!was || !ym.win || !ym.shown) return RET_OK;
     if (dragged) {
         int moved = ym.pos - ym.pos0, at = ym.pos0 / YM_STEP;
@@ -528,12 +547,14 @@ static int ym_on_abort(void *ctx, void *e) {
     if (!ym.win) return RET_OK;
     if (ym.down) ym_go(ym_cur());
     ym.down = ym.drag = 0;
+    ym_lock(0);
     return RET_OK;
 }
 
 /* ---- the window */
 
 static void ym_stop(void) {
+    ym_lock(0);
     m1_timer_stop(&ym.timer);
     ym_release(ym.job); /* a load still running is its worker's now */
     ym_free_all();
@@ -551,6 +572,7 @@ static int ym_on_background(void *ctx, void *e) {
     if (!ym.win || ctx != ym.win) return RET_OK;
     ym.fg = 0;
     ym.down = ym.drag = 0;
+    ym_lock(0);
     return RET_OK;
 }
 
@@ -573,6 +595,7 @@ void months_start(void *win) {
     ym.st_month = widget_lookup(win, "pod_ym_month", 1);
     ym.st_album = widget_lookup(win, "pod_ym_album", 1);
     ym.st_tag = widget_lookup(win, "pod_ym_tag", 1);
+    ym.sv = widget_lookup(win, "pod_scrollview", 1); /* (none: no lock) */
     if (!ym.sec || !ym.st_month || !ym.st_album || !ym.st_tag) {
         memset(&ym, 0, sizeof ym);
         return;

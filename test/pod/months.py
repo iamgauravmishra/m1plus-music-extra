@@ -174,6 +174,18 @@ def touch_tests(ctx):
     send(m, DOWN, CX, y); calls = send(m, UP, CX, y)
     played = [c for c in calls if c[0] == 'play']
     expect(played and played[0][1] == 'Kind of Blue', f'a tap on the left one goes back a postcard ({played})')
+    # the direction lock: a sideways swipe turns the list's vertical sliding off until the release
+    SV, LIFT = m.widgets['pod_scrollview'], PSYMS['m1_lift_sv']
+    send(m, DOWN, CX, y); send(m, MOVE, CX - 9, y + 2)
+    locked = m.props.get((SV, 'yslidable')) == 0 and m.word(LIFT) == SV
+    send(m, MOVE, CX - 9, y + 40); send(m, UP, CX - 9, y + 40); sec_ticks(m, 30)
+    expect(locked and m.props.get((SV, 'yslidable')) == 1 and m.word(LIFT) == 0, f'a swipe 9 px sideways locks the list (yslidable 0, m1_lift_sv), the release gives it back ({m.props.get((SV, "yslidable"))})')
+    send(m, DOWN, CX, y); send(m, MOVE, CX - 9, y + 1)
+    fn, cx = m.bound[(m.widgets['pod_months'], O['EVT_POINTER_ABORT'])]; m.call(fn, a0=cx, a1=0, count=4000000); sec_ticks(m, 30)
+    expect(m.props.get((SV, 'yslidable')) == 1 and m.word(LIFT) == 0, 'an abort gives the list back too')
+    send(m, DOWN, CX, y); send(m, MOVE, CX + 3, y + 12)
+    expect(m.props.get((SV, 'yslidable'), 1) == 1 and m.word(LIFT) == 0, 'a move more up or down than sideways leaves the list alone')
+    send(m, UP, CX + 3, y + 12); sec_ticks(m, 30)
     # a vertical drag: the list takes it (abort), the stack stays
     send(m, DOWN, CX, y); send(m, MOVE, CX + 3, y + 40)
     fn, cx = m.bound[(m.widgets['pod_months'], O['EVT_POINTER_ABORT'])]; m.call(fn, a0=cx, a1=0, count=4000000); sec_ticks(m, 30)

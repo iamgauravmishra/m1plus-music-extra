@@ -2442,7 +2442,7 @@
 #define YM_DOT_OFF 0xff555555u
 #define YM_SEC_H 292 /* YM_DOT_Y + YM_DOT / 2 + 13 px of air */
 #define YM_RING 2 /* the postcards kept turned: the centred one and YM_RING each side; one more each side is freed */
-#define YM_DRAG_PX 12 /* a press that moves this far sideways, more than up or down, swipes the stack */
+#define YM_DRAG_PX 8 /* a press that moves this far sideways, more than up or down, swipes the stack (under the list's SC_DRAG_PX: the section decides first) */
 #define YM_SNAP_PX 30 /* a swipe this far goes to the next postcard */
 #define YM_SETTLE_MS 260 /* the stack eases to its postcard over this (cubic out) */
 #define YM_TICK_MS 16 /* the section's timer: the settle's frames and one postcard turned a tick */

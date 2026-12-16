@@ -57,8 +57,10 @@ shelf's `mn_section`), so it takes no height.
 
 ## Touch
 
-- **Swipe:** a drag past `YM_DRAG_PX` (12) that is more sideways than up or down moves the stack
-  with the finger (a third of it past the ends). On release it settles (`YM_SETTLE_MS`, cubic ease
+- **Swipe:** a drag past `YM_DRAG_PX` (8, under the list's 10 px drag threshold) that is more
+  sideways than up or down moves the stack with the finger (a third of it past the ends). From
+  then the list does not slide until the release (`ym_lock`: its `yslidable` off, kept off by
+  `m1_lift_sv` as a Home pin's lift does), so the page stays still. On release it settles (`YM_SETTLE_MS`, cubic ease
   out) to the next or previous postcard when it moved more than `YM_SNAP_PX` (30), else to the
   nearest. A drag up or down is the list's: it aborts the section's pointer and the stack settles
   where it was. A press on the stack cancels the Left-edge Back.
