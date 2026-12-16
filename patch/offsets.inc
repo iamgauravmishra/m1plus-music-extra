@@ -2317,14 +2317,6 @@
 #define VD_PANEL_H VD_LIST_H
 #define VD_SWIPE_PX 30
 #define VD_TAP_PX 12
-/* The push-up (patch/volume.c vd_follow): once the swipe is recognised the panel follows the finger over a picture of the window under it (BITMAP_T_SIZE, stock's window_manager_snap_prev_window);
- * at the release it goes up and closes when pushed VD_PUSH_PX or flicked up at VD_FLICK px/s (a finger that stood VD_FLICK_STALE_MS has no speed; a flick down keeps it), else it settles back.
- * The settle takes VD_SETTLE_MS for the whole window's height, its share for a shorter way, at least VD_SETTLE_MIN_MS, in NP_FRAME_MS frames (cubic ease out). */
-#define VD_PUSH_PX 120
-#define VD_FLICK 300
-#define VD_FLICK_STALE_MS 100
-#define VD_SETTLE_MS 250
-#define VD_SETTLE_MIN_MS 100
 #define BITMAP_T_SIZE 0x48 /* sizeof(bitmap_t): bitmap_create's tk_calloc(1, 0x48) @0x643f84; canvas_offline_bitmap_move_to_new_bitmap copies 0x48 bytes @0x64e6f4 */
 #define VB_W 276
 #define VB_H 52

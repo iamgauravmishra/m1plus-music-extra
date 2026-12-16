@@ -165,145 +165,29 @@ static void vp_bind(void *w, int evt, unsigned stock, void *win) {
     if (w && widget_on(w, evt, (void *)vp_after, win)) widget_on(w, evt, (void *)stock, win);
 }
 
-/* The drawer: the grabber, its touch (a press, then an upward swipe or a tap below the panel) and its look.
- *
- * The push-up: when the swipe is recognised, the screen under the drawer is painted into a picture (stock's window_manager_snap_prev_window, what the close slide's animator snaps) and from then
- * the panel follows the finger: the list and the grabber move up by the push and the picture shows in the strip they leave at the window's foot. The press under the finger is cancelled as a
- * scroll_view cancels it (EVT_POINTER_ABORT down the target chain: no click, no slider change, nothing left grabbed). At the release a page-owned timer eases the panel up and the window
- * closes with no slide (it is out of view, the picture is the screen it uncovers), or back down when it was pushed less than VD_PUSH_PX and not flicked up. Without the picture (none taken,
- * a window sliding) the release closes it with M1_PULL as before. The picture lives from the recognition to the end of the settle, or the window's end. */
+/* The drawer: the grabber, its touch (a press, then an upward swipe or a tap below the panel) and its look. */
 static struct {
-    void *win, *grab, *list;
-    int x0, y0, wy, wh, lx, on; /* on: 1 pressed, 2 swiping up (the moves are ours), 3 following the finger */
-    int d, from, to, ly,
-        vy; /* d: the push in px; a settle from `from` to `to`; ly, lt, vy: the last move and the speed up (px/s) */
-    unsigned t0, dur, lt, anim, snap,
-        self; /* anim: the settle's timer; snap: img holds the picture; self: our own abort is being dispatched */
-    unsigned img[BITMAP_T_SIZE / 4]; /* a bitmap_t */
+    void *win, *grab;
+    int x0, y0, wy, on; /* on: 1 pressed, 2 swiping up (the moves are ours) */
 } vd __attribute__((section(".scratch")));
 
 static int vd_abs(int v) { return v < 0 ? -v : v; }
 
 static int vd_paint(void *win, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
-    int w, src[4], dst[4];
-    if (!canvas || win != vd.win) return RET_OK;
-    w = widget_get_prop_int(win, "w", 320);
-    if (vd.grab) vp_blit(canvas, vd.grab, 0, VD_GRAB_W, VD_GRAB_H, (w - VD_GRAB_W) / 2, VD_GRAB_Y - vd.d);
-    if (vd.d > 0 && vd.snap) { /* the uncovered strip: the picture's rows under it, the screen as it will be */
-        src[0] = 0, src[1] = vd.wy + vd.wh - vd.d, src[2] = w, src[3] = vd.d;
-        dst[0] = 0, dst[1] = vd.wh - vd.d, dst[2] = w, dst[3] = vd.d;
-        canvas_draw_image(canvas, vd.img, src, dst);
-    }
+    if (canvas && win == vd.win && vd.grab)
+        vp_blit(canvas, vd.grab, 0, VD_GRAB_W, VD_GRAB_H, (widget_get_prop_int(win, "w", 320) - VD_GRAB_W) / 2,
+                VD_GRAB_Y);
     return RET_OK;
-}
-
-static void vd_unsnap(void) {
-    if (vd.snap) bitmap_destroy(vd.img); /* (the struct is ours: bitmap_destroy frees the pixels only) */
-    vd.snap = 0;
-}
-
-/* The picture of the screen under the drawer: 1 when it is there, as big as the screen down to the window's foot. */
-static int vd_snap(void) {
-    void *wm = window_manager(), *prev = wm ? window_manager_get_prev_window(wm) : (void *)0;
-    if (!prev || m1_sliding()) return 0;
-    memset(vd.img, 0, sizeof vd.img);
-    if (window_manager_snap_prev_window(wm, prev, vd.img) != RET_OK) return 0;
-    vd.snap = 1;
-    if ((int)vd.img[0] != widget_get_prop_int(vd.win, "w", 320) || (int)vd.img[1] < vd.wy + vd.wh) {
-        vd_unsnap();
-        return 0;
-    }
-    return 1;
-}
-
-static void vd_place(int d) {
-    if (d < 0) d = 0;
-    if (d > vd.wh) d = vd.wh;
-    if (d == vd.d) return;
-    vd.d = d;
-    widget_move(vd.list, vd.lx, -d);
-    widget_invalidate_force(vd.win, (void *)0);
-}
-
-static void vd_close_now(void) {
-    void *win = vd.win;
-    vd.anim = 0;
-    widget_set_prop_str(win, "close_anim_hint", ""); /* out of view already: no slide */
-    window_close(win);
-}
-
-static int vd_ease(unsigned el, unsigned dur) {
-    int r = el >= dur ? 0 : (int)((dur - el) * 1024 / dur);
-    return 1024 - r * r / 1024 * r / 1024;
-}
-
-static int vd_settle_tick(const void *timer) {
-    unsigned el = time_now_ms() - vd.t0;
-    (void)timer;
-    if (!vd.win || !vd.anim) return RET_REMOVE;
-    if (el < vd.dur) {
-        vd_place(vd.from + (vd.to - vd.from) * vd_ease(el, vd.dur) / 1024);
-        return RET_REPEAT;
-    }
-    if (vd.to) {
-        vd_place(vd.to);
-        vd_close_now();
-    } else {
-        vd.anim = 0;
-        vd_place(0);
-        vd_unsnap();
-    }
-    return RET_REMOVE;
-}
-
-/* The finger left (close: up and away, else back down), or the gesture was aborted (close 0). */
-static void vd_release(int close) {
-    int way;
-    vd.on = 0;
-    vd.from = vd.d, vd.to = close ? vd.wh : 0;
-    way = vd_abs(vd.to - vd.from);
-    vd.dur = (unsigned)(VD_SETTLE_MS * way / (vd.wh > 0 ? vd.wh : 1));
-    if (vd.dur < VD_SETTLE_MIN_MS) vd.dur = VD_SETTLE_MIN_MS;
-    vd.t0 = time_now_ms();
-    if (way && (vd.anim = widget_add_timer(vd.win, vd_settle_tick, NP_FRAME_MS)) != 0) return;
-    vd.anim = 0;
-    if (close) {
-        vd_place(vd.wh);
-        vd_close_now();
-        return;
-    }
-    vd_place(0);
-    vd_unsnap();
-}
-
-/* The swipe was recognised: the picture, then the press under the finger is cancelled. 1 when the panel follows from now. */
-static int vd_follow(void *e) {
-    unsigned ev[12];
-    int i;
-    if (!vd.list || !vd_snap()) return 0;
-    for (i = 0; i < 12; i++)
-        ev[i] = ((unsigned *)e)[i]; /* the pointer event (0x30 bytes), as the scroll_view's own abort sends it */
-    ev[0] = EVT_POINTER_ABORT;
-    vd.self = 1;
-    widget_dispatch_event_to_target_recursive(vd.win, ev);
-    vd.self = 0;
-    vd.lt = time_now_ms(), vd.vy = 0;
-    return 1;
 }
 
 static int vd_up_swipe(int dx, int dy) { return -dy >= VD_SWIPE_PX && -dy >= 2 * vd_abs(dx); }
 
 static int vd_touch(void *win, void *e) {
     int type = e ? *(int *)e : 0, x, y, dx, dy, on = vd.on;
-    unsigned now;
-    if (!e || win != vd.win || vd.self) return RET_OK;
-    if (vd.anim) return type == EVT_POINTER_ABORT ? RET_OK : RET_STOP; /* settling: the panel is the timer's */
+    if (!e || win != vd.win) return RET_OK;
     if (type == EVT_POINTER_ABORT) {
-        if (on == 3)
-            vd_release(0);
-        else
-            vd.on = 0;
+        vd.on = 0;
         return RET_OK;
     }
     x = *(int *)((char *)e + PE_X);
@@ -319,27 +203,12 @@ static int vd_touch(void *win, void *e) {
     if (!on) return RET_OK;
     dx = x - vd.x0, dy = y - vd.y0;
     if (type == EVT_POINTER_MOVE_BEFORE) {
-        if (on == 1 && vd_up_swipe(dx, dy)) {
-            vd.on = on = vd_follow(e)
-                             ? 3
-                             : 2; /* from here the moves are the drawer's: the bar under the finger stops following */
-            vd.ly = y;
-        }
-        if (on == 3) {
-            now = time_now_ms();
-            if (now != vd.lt) vd.vy = (vd.ly - y) * 1000 / (int)(now - vd.lt);
-            vd.ly = y, vd.lt = now;
-            vd_place(-dy);
-        }
-        return on >= 2 ? RET_STOP : RET_OK;
+        if (on == 1 && vd_up_swipe(dx, dy))
+            vd.on = on = 2; /* from here the moves are the drawer's: the bar under the finger stops following */
+        return on == 2 ? RET_STOP : RET_OK;
     }
     if (type != EVT_POINTER_UP_BEFORE) return RET_OK;
     vd.on = 0;
-    if (on == 3) {
-        int fresh = time_now_ms() - vd.lt <= VD_FLICK_STALE_MS;
-        vd_release(fresh && vd.vy <= -VD_FLICK ? 0 : (fresh && vd.vy >= VD_FLICK) || vd.d >= VD_PUSH_PX);
-        return RET_STOP;
-    }
     if (on == 2 || vd_up_swipe(dx, dy) || (vd.y0 >= VD_PANEL_H && vd_abs(dx) <= VD_TAP_PX && vd_abs(dy) <= VD_TAP_PX)) {
         m1_close_up(win);
         return RET_STOP;
@@ -351,12 +220,11 @@ static int vd_gone(void *win, void *e) {
     (void)e;
     if (win != vd.win) return RET_OK;
     if (vd.grab) bitmap_destroy(vd.grab);
-    vd_unsnap();
     memset(&vd, 0, sizeof vd);
     return RET_OK;
 }
 
-/* The page as a drawer under the status bar: no navbar (hidden, insensitive: names kept), the list at the window's top down to VD_LIST_H, the grabber in the strip under it, the push up and the tap below to close. Its open is M1_PULL
+/* The page as a drawer under the status bar: no navbar (hidden, insensitive: names kept), the list at the window's top down to VD_LIST_H, the grabber in the strip under it, the swipe up and the tap below to close. Its open is M1_PULL
  * (patch/m1plus.c open_page). DOWN last: a listener that cannot be bound leaves no gesture half bound. */
 static void vd_start(void *win) {
     void *nav = widget_lookup(win, "navigationbar_view", 1), *list = widget_lookup(win, "pod_listview", 1);
@@ -366,10 +234,8 @@ static void vd_start(void *win) {
     widget_move(list, widget_get_prop_int(list, "x", 0), 0);
     widget_resize(list, widget_get_prop_int(list, "w", 320),
                   VD_LIST_H); /* the rows stop above the grabber's strip (they scroll) */
-    vd.win = win, vd.list = list;
-    vd.lx = widget_get_prop_int(list, "x", 0);
+    vd.win = win;
     vd.wy = widget_get_prop_int(win, "y", 0);
-    vd.wh = widget_get_prop_int(win, "h", 450); /* (the client area under the status bar) */
     vd.grab = m1_asset_rgba(win, "drop_grabber", VD_GRAB_W, VD_GRAB_H, 0);
     widget_on(win, EVT_DESTROY, (void *)vd_gone, win);
     widget_on(win, EVT_AFTER_PAINT, (void *)vd_paint, win);

@@ -17,8 +17,7 @@ EVT_CHANGING, EVT_CLICK_, EVT_KEY, EVT_FG, EVT_BG = 0x11d, 0x10c, 0x113, 0x12d, 
 KEY_UP_, KEY_DOWN_, RET_STOP_ = 0xdc, 0xdd, 0xb
 TIMER_CB, ADD_TIMER, SLIDER_INTERNAL = 0x47e090, 0x66ce78, 0x635770   # stock's auto-close callback, widget_add_timer, slider_set_value_internal (the cap's pull-back)
 MINE = {'window_manager_get_top_window', 'window_manager_switch_to', 'window_open', 'window_close', 'navigator_to_with_context', 'widget_is_window_opened', 'widget_on', 'widget_get_prop', 'widget_set_prop', 'value_uint32',
-        'timer_count', 'timer_modify', 'widget_remove_timer', 'v_add_timer', 'v_slider_internal', 'window_manager_get_top_main_window',
-        'window_manager_get_prev_window', 'window_manager_snap_prev_window', 'widget_dispatch_event_to_target_recursive'}
+        'timer_count', 'timer_modify', 'widget_remove_timer', 'v_add_timer', 'v_slider_internal', 'window_manager_get_top_main_window'}
 WIDGETS = ('btn_return', 'btn_backtoplayer', 'vol_label', 'pod_volnum', 'pod_volinfo', 'vol_slider', 'btn_add', 'btn_dec', 'pod_volbar', 'pod_row0', 'pod_row1', 'pod_row2', 'pod_row3', 'pod_row4', 'pod_value0', 'pod_value1', 'pod_value2', 'pod_value3', 'navigationbar_view', 'pod_listview')
 PAGES_OF = {'m1plus_volume': 'm1plus_volume_page', 'm1plus_psgain': 'm1plus_psgain_page', 'm1plus_psmaxvol': 'm1plus_psmaxvol_page', 'm1plus_psbal': 'm1plus_psbal_page', 'm1plus_peq': 'm1plus_peq_page', 'm1plus_psvolume': 'm1plus_psvolume_page', 'm1plus_settings': 'm1plus_settings_page', 'm1plus_sleeptimer': 'm1plus_sleeptimer_page', 'm1plus_playset': 'm1plus_playset_page', 'm1plus_autoeq': 'm1plus_autoeq_page'}   # the assets the page's rows open, and their windows
 IMG = os.path.join('rootfs', 'release/assets/default/raw/images/xx')   # (under WORK)
@@ -51,7 +50,6 @@ class VM(PS.LM):
         self.stack, self.open_fail, self.win, self.bindings, self.closed = [], open_fail, None, {}, []
         self.active, self.removed, self.next_id, self.fg_pending = {}, [], 21, False
         self.dying, self.timer_fail, self.scoped = [], timer_fail, not page_widgets   # (page_widgets False: widget_lookup answers only what a test registered in self.lookups, as AWTK scopes it to the widget's subtree)
-        self.snap_fail, self.snap_wh, self.snaps = False, (320, 480), {}   # the drawer's picture of the window under it (window_manager_snap_prev_window): refused, its size; bitmap -> pixels
         for a, n in ((ADD_TIMER, 'v_add_timer'), (SLIDER_INTERNAL, 'v_slider_internal')): self.handlers[a] = n
         for n in WIDGETS if page_widgets else (): self.widget(n)
         self.load_image, self.images = 0, art()   # the bar's four images decode (m1_asset_rgba)
@@ -124,14 +122,6 @@ class VM(PS.LM):
             self.calls.append(('add_timer', a0, a1, a2))
             if not self.timer_fail: ret = self.next_id; self.next_id += 1; self.active[ret] = (a0, a1, a2)
         elif name == 'v_slider_internal': self.calls.append(('slider_internal', a0, struct.unpack('<d', struct.pack('<II', a2, a3))[0]))
-        elif name == 'window_manager_get_prev_window': ret = self.stack[-2][1] if len(self.stack) > 1 else 0
-        elif name == 'window_manager_snap_prev_window':   # (wm, prev, bitmap_t): w, h, the pixels at 0x14, should_free_data at 0x30; RET_OK
-            self.calls.append(('snap', self.name_of(a1), a2))
-            if self.snap_fail: ret = 3
-            else:
-                data = self.alloc(64); self.setword(a2, self.snap_wh[0]); self.setword(a2 + 4, self.snap_wh[1]); self.setword(a2 + 0x14, data)
-                self.u.mem_write(a2 + 0x30, b'\1'); self.snaps[a2] = data
-        elif name == 'widget_dispatch_event_to_target_recursive': self.calls.append(('abort_chain', a0, self.word(a1)))
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 
     def dispatch(self, w, evt, e=0):
@@ -282,12 +272,11 @@ def drawer_tests(ctx):
     expect(r != RET_STOP_ and NAME in m.names_(), 'a tap on the panel is the panel\'s (the drawer stays)')
     pointer(m, DOWN, 160, O['VD_PANEL_H'] + 8); r = pointer(m, UP, 158, O['VD_PANEL_H'] + 12)
     expect(r == RET_STOP_ and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == pull, 'a tap on the grabber\'s strip closes it upward')
-    m = page(); m.snap_fail = True
+    m = page()
     pointer(m, DOWN, 150, 300)
     expect(pointer(m, MOVE, 152, 290) != RET_STOP_, 'a short move is still the panel\'s')
-    expect(pointer(m, MOVE, 155, 240) == RET_STOP_ and m.seen('snap') and not m.seen('abort_chain') and not [c for c in m.seen('widget_move') if c[1] == lst],
-           'a swipe up takes the moves (the bar under the finger stops following); no picture of the page under it: the panel does not follow, nothing is cancelled')
-    expect(pointer(m, UP, 156, 200) == RET_STOP_ and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == pull, 'and its release closes the drawer upward with the slide')
+    expect(pointer(m, MOVE, 155, 240) == RET_STOP_, 'a swipe up takes the moves (the bar under the finger stops following)')
+    expect(pointer(m, UP, 156, 200) == RET_STOP_ and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == pull, 'and its release closes the drawer upward')
     m = page()
     pointer(m, DOWN, 100, 300); pointer(m, UP, 200, 280)
     expect(NAME in m.names_(), 'a sideways drag (the bar) does not close it')
@@ -295,88 +284,6 @@ def drawer_tests(ctx):
     m = page(); m.setword(BY, 472)
     pointer(m, DOWN, 160, 472)
     expect(m.word(BY) == 0, 'a press on the drawer (its grabber is in stock\'s bottom 30 px) clears the Home swipe\'s press y: a push-up from the grabber never goes Home')
-    push_tests(ctx, m, lst)
-
-
-def push_tests(ctx, m, lst):
-    """The push-up: the panel follows the finger over a picture of the window under it, and settles up (closed, no slide) or back down."""
-    expect = ctx.expect
-    DOWN, MOVE, UP = O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE']
-    RET_REPEAT = 8
-    moves = []
-    s32 = lambda v: v - (1 << 32) if v & 0x80000000 else v
-    def ptr(m, kind, x, y):
-        r = pointer(m, kind, x, y); moves.extend(s32(c[3]) for c in m.seen('widget_move') if c[1] == lst); return r
-    def settle(m, limit=200):
-        """The settle's frame timer, run with the clock moving on by its interval until it ends: its interval and the list's y at each frame."""
-        tid = max(m.active); w, cb, d = m.active[tid]
-        ys = []
-        for _ in range(limit):
-            m.clock += d; m.setword(m.timer_info + 0x24, w)
-            r = m.call(cb, a0=m.timer_info, count=6000000)
-            ys += [s32(c[3]) for c in m.seen('widget_move') if c[1] == lst]
-            if r != RET_REPEAT:
-                m.active.pop(tid, None); break
-        return d, ys
-    def paint(m):
-        e = m.alloc(0x20); m.u.mem_write(e, bytes(0x20)); m.setword(e + O['EVENT_PAINT_CANVAS'], m.alloc(0x40))
-        m.call(PSYMS['vd_paint'], a0=m.win, a1=e, count=2000000)
-        return [c for c in m.calls if c[0] == 'canvas_draw_image']
-    # a short push, let go slowly: it follows, then settles back down
-    m = page(('home_page', 'playing_page'))
-    ptr(m, DOWN, 150, 300)
-    expect(ptr(m, MOVE, 152, 290) != RET_STOP_ and not m.seen('snap'), 'a short move is still the panel\'s: no picture yet')
-    r = ptr(m, MOVE, 155, 240)
-    snap = m.seen('snap'); img = snap[0][2] if snap else 0
-    expect(r == RET_STOP_ and [s[1] for s in snap] == ['playing_page'] and moves[-1:] == [-60], f'the swipe up: one picture of the window under the drawer, and the list follows the finger up ({snap}, {moves})')
-    expect(m.seen('abort_chain') == [('abort_chain', m.win, O['EVT_POINTER_ABORT'])], f'the press under the finger is cancelled down the window\'s target chain (no click, no slider change) ({m.seen("abort_chain")})')
-    ptr(m, MOVE, 154, 200)
-    expect(moves[-1] == -100 and NAME in m.names_(), f'it keeps following: 100 px up, the page still open ({moves[-1:]})')
-    blits = paint(m)
-    expect(blits and blits[-1][1] == img, f'its paint: the picture in the strip the panel left, after the grabber ({blits})')
-    ptr(m, MOVE, 154, 380)
-    expect(moves[-1] == 0, f'pulled back below where it started: the panel stops at its place ({moves[-1:]})')
-    ptr(m, MOVE, 154, 200); m.clock += 300
-    expect(ptr(m, UP, 154, 200) == RET_STOP_ and m.active and NAME in m.names_(), 'let go after standing still at 100 px (short of VD_PUSH_PX): the release is the drawer\'s, a settle starts')
-    d, ys = settle(m)
-    expect(d == O['NP_FRAME_MS'] and ys and ys[-1] == 0 and all(a <= b for a, b in zip(ys, ys[1:])) and NAME in m.names_() and not m.seen('window_close'),
-           f'it eases back down in {d} ms frames and stays open ({ys})')
-    expect(('bitmap_destroy', img) in m.calls and not m.active, 'the picture is freed at the end of the settle, the timer ends')
-    expect(not [b for b in paint(m) if b[1] == img], 'and the paint has no picture again')
-    # pushed past VD_PUSH_PX: it goes up and the window closes with no slide
-    m = page(('home_page', 'playing_page')); moves.clear()
-    ptr(m, DOWN, 150, 400); ptr(m, MOVE, 150, 360); ptr(m, MOVE, 150, 400 - O['VD_PUSH_PX'] - 10); m.clock += 300
-    expect(ptr(m, UP, 150, 400 - O['VD_PUSH_PX'] - 10) == RET_STOP_ and NAME in m.names_(), 'pushed past VD_PUSH_PX and let go: a settle starts')
-    pre = m.props.get((m.win, 'close_anim_hint'))
-    expect(ptr(m, DOWN, 160, 200) == RET_STOP_ and ptr(m, UP, 160, 200) == RET_STOP_, 'a touch while it settles is the drawer\'s (no row is pressed)')
-    d, ys = settle(m)
-    expect(ys and ys[-1] == -450 and all(a >= b for a, b in zip(ys, ys[1:])) and NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == '' and pre != '',
-           f'it eases up out of view and the window closes with no slide ({ys[-3:]}, hint {m.props.get((m.win, "close_anim_hint"))!r})')
-    # a flick up: closes whatever the travel; a flick down keeps it
-    for flick, closes in ((-20, True), (20, False)):
-        m = page(('home_page', 'playing_page'))
-        ptr(m, DOWN, 150, 300); ptr(m, MOVE, 150, 260)
-        y = 260 + flick; m.clock += 20; ptr(m, MOVE, 150, y)
-        ptr(m, UP, 150, y); settle(m)
-        expect((NAME not in m.names_()) == closes, f'a flick {"up" if flick < 0 else "down"} (1000 px/s) at {300 - y} px: {"closes" if closes else "stays"}')
-    # an abort while it follows: back down
-    m = page(('home_page', 'playing_page'))
-    ptr(m, DOWN, 150, 400); ptr(m, MOVE, 150, 200)
-    e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e, O['EVT_POINTER_ABORT'])
-    m.dispatch(m.win, O['EVT_POINTER_ABORT'], e)
-    settle(m)
-    expect(NAME in m.names_() and m.snaps and all(('bitmap_destroy', b) in m.calls for b in m.snaps), 'an abort while it follows: it settles back down, open, the picture freed')
-    # the picture is not the screen's size: no follow
-    m = page(('home_page', 'playing_page')); m.snap_wh = (480, 320)
-    ptr(m, DOWN, 150, 300); ptr(m, MOVE, 150, 240)
-    expect(m.seen('snap') and not m.seen('abort_chain') and ('bitmap_destroy', m.seen('snap')[0][2]) in m.calls, 'a picture of another size is freed and the panel does not follow')
-    # the window goes while it follows: the picture goes with it
-    m = page(('home_page', 'playing_page'))
-    ptr(m, DOWN, 150, 300); ptr(m, MOVE, 150, 240)
-    gone = []
-    for fn, c in reversed(m.bindings.get((m.win, 0x0c), [])):
-        m.call(fn, a0=c, a1=0, count=1000000); gone += m.calls
-    expect(m.snaps and all(('bitmap_destroy', b) in gone for b in m.snaps), 'the window\'s end frees the picture')
 
 
 def open_tests(ctx):
