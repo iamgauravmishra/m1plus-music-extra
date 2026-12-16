@@ -79,14 +79,31 @@ def sec_ticks(m, n=40):
             if m.call(fn, a0=t, count=900000000) == O['RET_REMOVE']: m.wtimers.pop(i, None)
 
 
-def paint(m):
-    ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], m.alloc(0x80))
+def paint(m, fonts=True):
+    cv = m.alloc(0x80); m.u.mem_write(cv, bytes(0x80))
+    if fonts: m.canvas_mem = cv   # the canvas takes each style's font (the harness' block glyphs)
+    ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv)
     fn, cx = m.bound[(m.widgets['pod_months'], O['EVT_BEFORE_PAINT'])]
     m.blits, m.fills = [], []
     m.calls = []
     m.texts = []
     m.call(fn, a0=cx, a1=ev, count=40000000)
     return list(m.blits), list(m.fills), list(m.texts)
+
+
+def pixels(m, b):
+    data, w, h = m.bitmaps[b]
+    return w, h, struct.unpack(f'<{w * h}I', bytes(m.u.mem_read(data, w * h * 4)))
+
+
+def turned_at(m, blits, x):
+    """The turned postcard bitmap drawn with its centre at x."""
+    return next(b[0] for b in blits if b[2][2:] == (O['YM_BMP_W'], O['YM_BMP_H']) and b[2][0] + O['YM_BMP_W'] // 2 == x)
+
+
+def ink(px, w, x0, y0, x1, y1, rgb):
+    """How many pixels of the box are the colour rgb (alpha ignored)."""
+    return sum(1 for y in range(y0, y1) for x in range(x0, x1) if px[y * w + x] & 0xffffff == rgb & 0xffffff)
 
 
 def send(m, evt, x, y):
@@ -142,24 +159,37 @@ def paint_tests(ctx):
            f'turned: two postcards drawn as their bitmaps, the middle one and the next ({xs})')
     live = len([b for b in m.bitmaps])
     expect(live >= 3 and live <= 2 * O['YM_RING'] + 3, f'the ring: the middle one and {O["YM_RING"]} each side at most ({live} bitmaps)')
-    expect(len(texts) >= 4, f'the month and the album over each postcard ({len(texts)} lines)')
+    expect(not texts, f'the lines are in the turned postcards, not drawn over them ({texts})')
+    w, h, px = pixels(m, turned_at(m, blits, CX))
+    oy, ox = (h - O['YM_PAPER_H']) // 2, (w - PW) // 2
+    month_ink = ink(px, w, ox, oy + O['YM_MONTH_Y'], ox + PW, oy + O['YM_MONTH_Y'] + O['YM_MONTH_H'], O['YM_MONTH_RGB'])
+    album_ink = ink(px, w, ox, oy + O['YM_ALBUM_Y'], ox + PW, oy + O['YM_ALBUM_Y'] + O['YM_ALBUM_H'], O['YM_ALBUM_INK'])
+    expect(month_ink > 100 and album_ink > 50, f'the month and the album are inked into the paper under the cover, in their colours ({month_ink}, {album_ink} px)')
+    rows = [y for y in range(h) if any(px[y * w + x] & 0xffffff == O['YM_MONTH_RGB'] & 0xffffff for x in range(w))]
+    left = [min(x for x in range(w) if px[y * w + x] & 0xffffff == O['YM_MONTH_RGB'] & 0xffffff) for y in (rows[1], rows[-2])]
+    expect(abs(left[0] - left[1]) >= 1, f'the month line is turned with the postcard: its left edge moves from its top row to its bottom row ({left})')
+    m2 = home(fixture()); load(m2); paint(m2, fonts=False); sec_ticks(m2, 20)
+    _, _, texts2 = paint(m2, fonts=False)
+    expect(len(texts2) >= 4, f'without the fonts the lines are drawn level over each postcard ({len(texts2)} lines)')
     y = O['YM_CARD_Y'] + 80
+    m.glyphs = []
     for _ in range(3):   # to the last postcard, the month a year back
         send(m, O['EVT_POINTER_DOWN'], CX + PW // 2 + 10, y); send(m, O['EVT_POINTER_UP'], CX + PW // 2 + 10, y); sec_ticks(m, 30)
-    _, fills, texts = paint(m)
-    tag = [r for t, r in texts if t == 'a year ago']
-    month = [t for t, r in texts if t.startswith('December')]
-    top = O['YM_CARD_Y'] + (O['YM_BMP_H'] - O['YM_PAPER_H']) // 2 + O['YM_PAD'] + O['YM_TAG_INSET']
-    left = CX - PW // 2 + O['YM_PAD'] + O['YM_TAG_INSET'] + O['YM_TAG_PAD']
-    expect(len(tag) == 1 and abs(tag[0][1] - top) <= 3 and abs(tag[0][0] - left) <= 3 and month == ['December 2025'],
-           f'the month a year back: the tag on its cover\'s top left corner, the month line whole ({tag}, {month})')
+    blits, _, _ = paint(m)
+    w, h, px = pixels(m, turned_at(m, blits, CX))
+    oy, ox = (h - O['YM_PAPER_H']) // 2, (w - PW) // 2
+    t0 = O['YM_PAD'] + O['YM_TAG_INSET']
+    tag = ink(px, w, ox + t0, oy + t0, ox + t0 + 40, oy + t0 + O['YM_TAG_H'], O['YM_TAG_RGB'])
+    expect(tag > 100, f'the month a year back: the tag\'s capsule on its cover\'s top left corner ({tag} px)')
+    drawn = ''.join(chr(c) for c, _ in m.glyphs)
+    expect('December 2025' in drawn and 'a year ago' in drawn, f'its month line whole and the tag\'s words inked ({drawn[-60:]!r})')
 
 
 def touch_tests(ctx):
     expect = ctx.expect
     DOWN, MOVE, UP = O['EVT_POINTER_DOWN'], O['EVT_POINTER_MOVE'], O['EVT_POINTER_UP']
     y = O['YM_CARD_Y'] + 80
-    m = home(fixture()); load(m); sec_ticks(m, 20)
+    m = home(fixture()); load(m); paint(m); sec_ticks(m, 20)   # (the first paint lays the lines out: the postcards are turned after it)
     send(m, DOWN, CX, y)
     send(m, MOVE, CX - 20, y + 2); send(m, MOVE, CX - 60, y + 3); send(m, UP, CX - 60, y + 3)
     sec_ticks(m, 30)

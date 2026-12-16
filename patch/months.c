@@ -12,7 +12,8 @@
  * again only in another month (or after a failed read).
  *
  * The postcards are turned once each into a bitmap (the paper and the cover, rotated by a few tenths of a degree with smooth edges in the alpha), one a tick of the
- * section's timer and never while the stack moves, only for the middle one and YM_RING each side (the others are freed); the text is painted over it. The cover comes
+ * section's timer and never while the stack moves, only for the middle one and YM_RING each side (the others are freed); the lines are drawn into the flat paper first
+ * with the labels' fonts (ym_flat), so they tilt with it. The cover comes
  * from the cover cache (cc_decode), on the UI thread.
  */
 #include "offsets.inc"
@@ -58,6 +59,9 @@ static struct {
     int month_n[YM_MONTHS], album_n[YM_MONTHS], tag_x[YM_MONTHS], laid;
     unsigned tag_w[YM_TEXT];
     int tag_n, tag_tw;
+    void *font[3]; /* the month's, the album's and the tag's font and size, from the first paint's styles (the lines are drawn into the paper before it is turned) */
+    unsigned px[3];
+    unsigned char inked[YM_MONTHS]; /* postcard i's bitmap holds its lines (else they are drawn level over it) */
     int pos; /* the stack's place in px: postcard i is in the middle at i * YM_STEP */
     int down, drag, x0, y0, pos0, from, to, lock, slide; /* lock: the list's yslidable is off for a swipe (slide: its value before) */
     unsigned t0;
@@ -156,17 +160,89 @@ static unsigned ym_mix(unsigned a, unsigned b, unsigned w) {
     return r;
 }
 
-/* The paper's colour at (fx, fy) (16.16 px in the paper): the cover inside its square (bilinear, the paper round it), else the paper. */
-static unsigned ym_sample(const unsigned *art, int fx, int fy) {
-    int x = (fx >> 16) - YM_PAD, y = (fy >> 16) - YM_PAD;
+/* The flat paper's colour at (fx, fy) (16.16 px, pixel centres at whole numbers): bilinear, its edge pixels held past the edge. */
+static unsigned ym_sample(const unsigned *paper, int fx, int fy) {
+    int x = fx >> 16, y = fy >> 16, k;
     unsigned wx = (unsigned)(fx & 0xffff) >> 8, wy = (unsigned)(fy & 0xffff) >> 8, p[4];
-    int k;
-    if (x < -1 || y < -1 || x >= YM_ART || y >= YM_ART) return YM_PAPER_RGB;
     for (k = 0; k < 4; ++k) {
         int xx = x + (k & 1), yy = y + (k >> 1);
-        p[k] = xx < 0 || yy < 0 || xx >= YM_ART || yy >= YM_ART ? YM_PAPER_RGB : art[yy * YM_ART + xx] | 0xff000000u;
+        if (xx < 0) xx = 0;
+        if (yy < 0) yy = 0;
+        if (xx >= YM_PAPER_W) xx = YM_PAPER_W - 1;
+        if (yy >= YM_PAPER_H) yy = YM_PAPER_H - 1;
+        p[k] = paper[yy * YM_PAPER_W + xx];
     }
     return ym_mix(ym_mix(p[0], p[1], wx), ym_mix(p[2], p[3], wx), wy);
+}
+
+/* A line of text into the flat paper: the font's glyph alpha in rgb, the line's top at the middle of (y, h) less half the size (as the label's middle alignment draws it),
+ * clipped to x .. x + room. */
+static void ym_ink(unsigned *paper, int f, const unsigned *w, int n, int x, int y, int h, int room, unsigned rgb) {
+    void *font = ym.font[f];
+    unsigned size = ym.px[f];
+    short vm[4];
+    int i, top = y + h / 2 - ((int)size + 1) / 2, pen = x;
+    struct {
+        short x, y;
+        unsigned short w, h, advance;
+        unsigned char format, pitch;
+        const unsigned char *data;
+    } g;
+    font_get_vmetrics(vm, font, size);
+    for (i = 0; i < n; ++i) {
+        int r, c;
+        if (font_get_glyph(font, w[i], size, &g)) {
+            pen += 4;
+            continue;
+        }
+        if (g.data && g.format == GLYPH_FORMAT_ALPHA)
+            for (r = 0; r < g.h; ++r)
+                for (c = 0; c < g.w; ++c) {
+                    unsigned a = g.data[r * g.w + c];
+                    int gx = pen + g.x + c, gy = top + g.y + vm[0] + r;
+                    if (a && gx >= x && gx < x + room && gx < YM_PAPER_W && gy >= 0 && gy < YM_PAPER_H)
+                        paper[gy * YM_PAPER_W + gx] = m1_mix(paper[gy * YM_PAPER_W + gx], rgb, a);
+                }
+        pen += g.advance + 1;
+    }
+}
+
+/* The tag's capsule (h high, round ends) into the flat paper, its rounded rows' ends smoothed by a pixel of partial cover (m1_capsule's rule). */
+static void ym_pill(unsigned *paper, int x, int y, int w, int h, unsigned rgb) {
+    int r = h / 2, i, j;
+    for (i = 0; i < h; ++i) {
+        int dy = i < r ? 2 * (r - i) - 1 : i >= h - r ? 2 * (i - (h - r)) + 1 : 0, inset = 0, x0, fr;
+        if (dy) inset = r * 256 - (int)(m1_isqrt((unsigned)(4 * r * r - dy * dy) << 16) / 2);
+        x0 = inset >> 8, fr = inset & 255;
+        if (y + i < 0 || y + i >= YM_PAPER_H) continue;
+        for (j = x0; j < w - x0; ++j) {
+            int px = x + j;
+            unsigned a = (fr && (j == x0 || j == w - 1 - x0)) ? (unsigned)(255 - fr) : 255;
+            if (px >= 0 && px < YM_PAPER_W)
+                paper[(y + i) * YM_PAPER_W + px] = m1_mix(paper[(y + i) * YM_PAPER_W + px], rgb, a);
+        }
+    }
+}
+
+/* Postcard i flat: the paper, its cover from art (or the empty square), and its lines when the fonts are known. 1 when the lines are in it. */
+static int ym_flat(int i, unsigned *paper, const unsigned *art) {
+    int x, y;
+    for (y = 0; y < YM_PAPER_H; ++y)
+        for (x = 0; x < YM_PAPER_W; ++x) {
+            int ax = x - YM_PAD, ay = y - YM_PAD;
+            paper[y * YM_PAPER_W + x] = ax < 0 || ay < 0 || ax >= YM_ART || ay >= YM_ART ? YM_PAPER_RGB
+                                        : art                                            ? art[ay * YM_ART + ax] | 0xff000000u
+                                                                                         : YM_HOLE_RGB;
+        }
+    if (!ym.laid || !ym.font[0] || !ym.font[1] || !ym.font[2]) return 0;
+    ym_ink(paper, 0, ym.month_w[i], ym.month_n[i], YM_PAD, YM_MONTH_Y, YM_MONTH_H, YM_PAPER_W - 2 * YM_PAD, YM_MONTH_RGB);
+    ym_ink(paper, 1, ym.album_w[i], ym.album_n[i], YM_PAD, YM_ALBUM_Y, YM_ALBUM_H, YM_PAPER_W - 2 * YM_PAD, YM_ALBUM_INK);
+    if (ym.tag_x[i] >= 0) {
+        ym_pill(paper, ym.tag_x[i], YM_PAD + YM_TAG_INSET, ym.tag_tw + 2 * YM_TAG_PAD, YM_TAG_H, YM_TAG_RGB);
+        ym_ink(paper, 2, ym.tag_w, ym.tag_n, ym.tag_x[i] + YM_TAG_PAD, YM_PAD + YM_TAG_INSET, YM_TAG_H, ym.tag_tw + 2,
+               YM_PAPER_RGB);
+    }
+    return 1;
 }
 
 /* 0..256: how much of the paper covers the pixel whose centre is at (fx, fy) (16.16, the paper's coordinates): a pixel's width of smooth edge. */
@@ -184,35 +260,33 @@ static unsigned ym_cover(int fx, int fy) {
     return (unsigned)d >> 8;
 }
 
-/* Postcard i turned into its bitmap (the paper, its cover from art or the empty square), YM_BMP_W x YM_BMP_H RGBA. 0 without memory. */
+/* Postcard i turned into its bitmap (ym_flat's paper, its lines in it, rotated), YM_BMP_W x YM_BMP_H RGBA. 0 without memory. */
 static int ym_turn(int i, const unsigned *art) {
-    int t = ym_tilt[i % 6], s = t * 114, c = 65536 - (int)((long long)s * s / 131072), x, y;
-    void *b = bitmap_create_ex(YM_BMP_W, YM_BMP_H, YM_BMP_W * 4, BITMAP_RGBA8888);
+    int t = ym_tilt[i % 6], s = t * 114, c = 65536 - (int)((long long)s * s / 131072), x, y, inked;
+    unsigned *paper = (unsigned *)calloc(1, YM_PAPER_W * YM_PAPER_H * 4);
+    void *b = paper ? bitmap_create_ex(YM_BMP_W, YM_BMP_H, YM_BMP_W * 4, BITMAP_RGBA8888) : (void *)0;
     unsigned *px = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
     if (!px || bitmap_get_line_length(b) != YM_BMP_W * 4) {
         if (px) bitmap_unlock_buffer(b);
         if (b) bitmap_destroy(b);
+        free(paper);
         return 0;
     }
+    inked = ym_flat(i, paper, art);
     for (y = 0; y < YM_BMP_H; ++y)
         for (x = 0; x < YM_BMP_W; ++x) { /* the pixel's centre turned back into the paper */
             int dx = x * 2 + 1 - YM_BMP_W, dy = y * 2 + 1 - YM_BMP_H; /* (twice the distance from the middle, in px) */
             int fx = (int)(((long long)c * dx + (long long)s * dy) / 2) + YM_PAPER_W * 32768;
             int fy = (int)(((long long)c * dy - (long long)s * dx) / 2) + YM_PAPER_H * 32768;
-            unsigned a = ym_cover(fx, fy), col;
-            if (!a) {
-                px[y * YM_BMP_W + x] = 0;
-                continue;
-            }
-            col = art ? ym_sample(art, fx - 32768, fy - 32768) : YM_PAPER_RGB;
-            if (!art && fx >= YM_PAD * 65536 && fx < (YM_PAD + YM_ART) * 65536 && fy >= YM_PAD * 65536 &&
-                fy < (YM_PAD + YM_ART) * 65536)
-                col = YM_HOLE_RGB;
-            px[y * YM_BMP_W + x] = (col & 0xffffffu) | (a * 255 / 256) << 24;
+            unsigned a = ym_cover(fx, fy);
+            px[y * YM_BMP_W + x] =
+                a ? (ym_sample(paper, fx - 32768, fy - 32768) & 0xffffffu) | (a * 255 / 256) << 24 : 0;
         }
     bitmap_unlock_buffer(b);
+    free(paper);
     ym_unturn(i);
     ym.bmp[i] = b;
+    ym.inked[i] = (unsigned char)inked;
     return 1;
 }
 
@@ -242,6 +316,7 @@ static int ym_cur(void) {
 /* One postcard of the ring turned (the nearest missing one), the ones past it freed; 1 when one was turned. */
 static int ym_build_one(void) {
     int cur = ym_cur(), d, i;
+    if (!ym.laid) return 0; /* (the first paint lays the lines out and gives the fonts) */
     for (i = 0; i < ym_cache.n; ++i)
         if ((i < cur - YM_RING - 1 || i > cur + YM_RING + 1) && ym.bmp[i]) ym_unturn(i);
     for (d = 0; d <= YM_RING; ++d)
@@ -278,10 +353,19 @@ static const char *const ym_month_key[12] = {"January %d",   "February %d", "Mar
                                              "May %d",       "June %d",     "July %d",     "August %d",
                                              "September %d", "October %d",  "November %d", "December %d"};
 
-static void ym_lay(void) {
+static void ym_wake(void);
+
+static void ym_lay(void *canvas) {
     int i, room = YM_PAPER_W - 2 * YM_PAD;
     long now = ym_month_now();
     char buf[64];
+    void *st[3];
+    st[0] = ym.st_month, st[1] = ym.st_album, st[2] = ym.st_tag;
+    for (i = 0; i < 3; ++i) { /* the styles' fonts, for the lines drawn into the paper */
+        widget_prepare_text_style(st[i], canvas);
+        ym.font[i] = *(void **)((char *)canvas + CANVAS_FONT);
+        ym.px[i] = *(unsigned short *)((char *)canvas + CANVAS_FONT_SIZE);
+    }
     ym_fit(ym.st_tag, ym.tag_w, &ym.tag_n, TR("a year ago"), YM_ART - 2 * YM_TAG_INSET - 2 * YM_TAG_PAD);
     ym.tag_tw = ym.tag_n ? m1_text_w(ym.st_tag, ym.tag_w) : 0;
     for (i = 0; i < ym_cache.n; ++i) {
@@ -293,11 +377,13 @@ static void ym_lay(void) {
         ym_fit(ym.st_album, ym.album_w[i], &ym.album_n[i], c->name, room);
     }
     ym.laid = 1;
+    ym_wake(); /* the postcards are turned from now (with their lines) */
 }
 
 /* ---- paint */
 
-/* A line of text at (x, y) in the paper of the postcard centred at (cx, cy), turned by its tilt (the text itself stays level). */
+/* A line of text at (x, y) in the paper of the postcard centred at (cx, cy), its place turned by the tilt (the text itself level): a postcard not turned yet, or turned
+ * without the fonts. */
 static void ym_text(void *canvas, int i, int cx, int cy, const unsigned *w, int n, int x, int y, int wd, int h) {
     int t = ym_tilt[i % 6], s = t * 114, lx = x - YM_PAPER_W / 2, ly = y + h / 2 - YM_PAPER_H / 2, r[4];
     if (n <= 0) return;
@@ -320,6 +406,7 @@ static void ym_paint_card(void *canvas, int i, int cx) {
         canvas_set_fill_color(canvas, YM_HOLE_RGB);
         canvas_fill_rect(canvas, x + YM_PAD, y + YM_PAD, YM_ART, YM_ART);
     }
+    if (ym.bmp[i] && ym.inked[i]) return; /* its lines are in the bitmap, turned with it */
     widget_prepare_text_style(ym.st_month, canvas);
     ym_text(canvas, i, cx, cy, ym.month_w[i], ym.month_n[i], YM_PAD, YM_MONTH_Y, YM_PAPER_W - 2 * YM_PAD, YM_MONTH_H);
     widget_prepare_text_style(ym.st_album, canvas);
@@ -341,7 +428,7 @@ static int ym_on_paint(void *ctx, void *e) {
     int n = ym_cache.n, i, d, far, k, x;
     (void)ctx;
     if (!canvas || !ym.win || !ym.shown || n <= 0) return RET_OK;
-    if (!ym.laid) ym_lay();
+    if (!ym.laid) ym_lay(canvas);
     far = (YM_CX + YM_BMP_W / 2) / YM_STEP + 1;
     for (d = far; d >= 0; --d) /* the farther postcards first: the middle one on top */
         for (k = 0; k < (d ? 2 : 1); ++k) {

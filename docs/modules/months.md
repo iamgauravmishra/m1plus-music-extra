@@ -21,10 +21,14 @@ No stock hook and no boot work. Home's window events, the section's own events a
   `YM_ALBUM_Y`, each cut with an ellipsis to the paper's room. A month exactly twelve back carries
   an "a year ago" capsule (`pod_ym_tag`, `YM_TAG_RGB`) on its cover's top left corner, `YM_TAG_INSET` in.
 - **Tilt:** each postcard turns by its place in `ym_tilt` (-2.5 to +2 degrees, a six-step cycle).
-  `ym_turn` renders the paper and the cover once into a `YM_BMP_W` x `YM_BMP_H` (184 x 224) RGBA
-  bitmap: the pixel centres turned back into the paper, the cover sampled bilinearly, a pixel's
-  width of smooth edge. The text is drawn level at its turned anchor, in the section's paint.
-  A postcard not turned yet paints as a level paper with the cover's square empty.
+  `ym_flat` makes the flat paper (heap, freed after the turn): the cover, then the month, the
+  album and the tag drawn in with the labels' fonts (`font_get_glyph` alpha in `YM_MONTH_RGB`,
+  `YM_ALBUM_INK`, the paper colour on the tag; the fonts and sizes come from the first paint's
+  styles, so nothing is turned before it). `ym_turn` then renders it once into a `YM_BMP_W` x
+  `YM_BMP_H` (184 x 224) RGBA bitmap: the pixel centres turned back into the paper, sampled
+  bilinearly, a pixel's width of smooth edge, so the lines tilt with the postcard. A postcard not
+  turned yet, or turned without a font, paints as a level paper with its lines level at their
+  turned anchors.
 - **Stack:** the middle postcard at `YM_CX`, the others `YM_STEP` (148) px apart, so the
   neighbours peek in at the sides; the far ones are painted first, so the middle one is on top.
   Dots (`YM_DOT`, `m1_capsule`) at `YM_DOT_Y` under the stack, the current one `YM_DOT_ON`.

@@ -2430,6 +2430,8 @@
 #define YM_PAPER_RGB 0xffeaf1f4u /* #F4F1EA, a color_t word */
 #define YM_HOLE_RGB 0xff3a3a3au /* the cover's place before its art is there: #3A3A3A */
 #define YM_TAG_RGB 0xff2a2a2au /* the tag's fill: #2A2A2A */
+#define YM_MONTH_RGB 0xff222222u /* the month's ink (pod_ym_month's text colour, #222222) */
+#define YM_ALBUM_INK 0xff555555u /* the album's ink (pod_ym_album's, #555555) */
 #define YM_BMP_W 184 /* a postcard turned: the paper with YM_BMP_W - YM_PAPER_W px of room across and YM_BMP_H - YM_PAPER_H down, for its corners */
 #define YM_BMP_H 224
 #define YM_CARD_Y 46 /* the turned postcard's top */
