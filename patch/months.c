@@ -50,7 +50,8 @@ static struct {
 } ym_cache __attribute__((section(".scratch")));
 
 static struct {
-    void *win, *sec, *sv, *st_month, *st_album, *st_tag; /* sv: the Home list's scroll_view (no vertical sliding while the stack is swiped) */
+    void *win, *sec, *sv, *st_month, *st_album,
+        *st_tag; /* sv: the Home list's scroll_view (no vertical sliding while the stack is swiped) */
     unsigned timer, anim;
     struct ym_job *job;
     int fg, on, shown;
@@ -59,11 +60,13 @@ static struct {
     int month_n[YM_MONTHS], album_n[YM_MONTHS], tag_x[YM_MONTHS], laid;
     unsigned tag_w[YM_TEXT];
     int tag_n, tag_tw;
-    void *font[3]; /* the month's, the album's and the tag's font and size, from the first paint's styles (the lines are drawn into the paper before it is turned) */
+    void *font
+        [3]; /* the month's, the album's and the tag's font and size, from the first paint's styles (the lines are drawn into the paper before it is turned) */
     unsigned px[3];
     unsigned char inked[YM_MONTHS]; /* postcard i's bitmap holds its lines (else they are drawn level over it) */
     int pos; /* the stack's place in px: postcard i is in the middle at i * YM_STEP */
-    int down, drag, x0, y0, pos0, from, to, lock, slide; /* lock: the list's yslidable is off for a swipe (slide: its value before) */
+    int down, drag, x0, y0, pos0, from, to, lock,
+        slide; /* lock: the list's yslidable is off for a swipe (slide: its value before) */
     unsigned t0;
     m1_tap_t tap;
 } ym __attribute__((section(".scratch")));
@@ -231,12 +234,14 @@ static int ym_flat(int i, unsigned *paper, const unsigned *art) {
         for (x = 0; x < YM_PAPER_W; ++x) {
             int ax = x - YM_PAD, ay = y - YM_PAD;
             paper[y * YM_PAPER_W + x] = ax < 0 || ay < 0 || ax >= YM_ART || ay >= YM_ART ? YM_PAPER_RGB
-                                        : art                                            ? art[ay * YM_ART + ax] | 0xff000000u
-                                                                                         : YM_HOLE_RGB;
+                                        : art ? art[ay * YM_ART + ax] | 0xff000000u
+                                              : YM_HOLE_RGB;
         }
     if (!ym.laid || !ym.font[0] || !ym.font[1] || !ym.font[2]) return 0;
-    ym_ink(paper, 0, ym.month_w[i], ym.month_n[i], YM_PAD, YM_MONTH_Y, YM_MONTH_H, YM_PAPER_W - 2 * YM_PAD, YM_MONTH_RGB);
-    ym_ink(paper, 1, ym.album_w[i], ym.album_n[i], YM_PAD, YM_ALBUM_Y, YM_ALBUM_H, YM_PAPER_W - 2 * YM_PAD, YM_ALBUM_INK);
+    ym_ink(paper, 0, ym.month_w[i], ym.month_n[i], YM_PAD, YM_MONTH_Y, YM_MONTH_H, YM_PAPER_W - 2 * YM_PAD,
+           YM_MONTH_RGB);
+    ym_ink(paper, 1, ym.album_w[i], ym.album_n[i], YM_PAD, YM_ALBUM_Y, YM_ALBUM_H, YM_PAPER_W - 2 * YM_PAD,
+           YM_ALBUM_INK);
     if (ym.tag_x[i] >= 0) {
         ym_pill(paper, ym.tag_x[i], YM_PAD + YM_TAG_INSET, ym.tag_tw + 2 * YM_TAG_PAD, YM_TAG_H, YM_TAG_RGB);
         ym_ink(paper, 2, ym.tag_w, ym.tag_n, ym.tag_x[i] + YM_TAG_PAD, YM_PAD + YM_TAG_INSET, YM_TAG_H, ym.tag_tw + 2,

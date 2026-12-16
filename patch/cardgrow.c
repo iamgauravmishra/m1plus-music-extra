@@ -18,7 +18,8 @@
 #include "entries.h"
 
 static struct {
-    void *src, *page, *gone; /* gone: the page cg_back closed (until its end a second Back answers 1 and does nothing) */
+    void *src, *page,
+        *gone; /* gone: the page cg_back closed (until its end a second Back answers 1 and does nothing) */
     int (*open)(void);
     void (*tick)(void);
     int r[4]; /* the card's rectangle in the source window: x, y, w, h */
@@ -94,7 +95,8 @@ static void cg_frame(int dt, int *r, int *rad, unsigned *dim, unsigned *fill) {
     unsigned e;
     f[0] = 0, f[1] = 0, f[2] = cg.ww, f[3] = cg.wh;
     if (!cg.back) {
-        int press = CG_OPEN_MS * CG_PRESS_PCT / 100, dx = cg.r[2] * CG_PRESS_INSET / 200, dy = cg.r[3] * CG_PRESS_INSET / 200;
+        int press = CG_OPEN_MS * CG_PRESS_PCT / 100, dx = cg.r[2] * CG_PRESS_INSET / 200,
+            dy = cg.r[3] * CG_PRESS_INSET / 200;
         k[0] = cg.r[0] + dx, k[1] = cg.r[1] + dy, k[2] = cg.r[2] - 2 * dx, k[3] = cg.r[3] - 2 * dy;
         if (dt < press) {
             e = cg_ease(dt, press);
@@ -133,7 +135,8 @@ static int cg_paint(void *win, void *e) {
     cg_fill(canvas, r[0] + r[2], r[1], cg.ww - r[0] - r[2], r[3], 0xff000000u, dim);
     cg_fill(canvas, r[0], r[1] + rad, r[2], r[3] - 2 * rad, cg.rgb, fill);
     for (k = 0; k < rad; ++k) { /* the corner rows: a row's inset is r - sqrt(r^2 - (r - k - 1/2)^2) */
-        int d = 2 * (rad - k) - 1, in = rad - cg_isqrt(4 * rad * rad - d * d) / 2, top = r[1] + k, bot = r[1] + r[3] - 1 - k;
+        int d = 2 * (rad - k) - 1, in = rad - cg_isqrt(4 * rad * rad - d * d) / 2, top = r[1] + k,
+            bot = r[1] + r[3] - 1 - k;
         if (in < 0) in = 0;
         cg_fill(canvas, r[0], top, in, 1, 0xff000000u, dim);
         cg_fill(canvas, r[0] + r[2] - in, top, in, 1, 0xff000000u, dim);

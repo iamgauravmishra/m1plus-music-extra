@@ -886,7 +886,8 @@ static unsigned al_grow_rgb(int a) {
     void *rec = deque_at(al.albums, row);
     key = al.keys ? al.keys[row] : rec && !al_is_card(rec) ? cc_album_key(rec) : 0;
     if (!key || !m1_tone_get(key, &tone)) return pal_map(0xff000000u);
-    return 0xff000000u | m1_shade(pal_tone(tone) & 0xffffff, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
+    return 0xff000000u |
+           m1_shade(pal_tone(tone) & 0xffffff, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
 }
 
 static int al_on_up(void *ctx, void *e) {
