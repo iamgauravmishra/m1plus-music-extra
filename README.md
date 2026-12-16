@@ -61,10 +61,17 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ![The Field Olive and Black Glass VU Meter faces, and the VU Light style list](docs/screenshots/vu-faces.jpg)
 
+![Signal Path with EQ and Crossfeed on, and over Bluetooth, and the Idle Display choices](docs/screenshots/verdicts.jpg)
+
 - **Signal Path:** a page that follows the music from the file to the DAC (source, decode,
   processing, output) and gives a verdict: **Bit-Perfect**, or what changes the sound (EQ,
   Crossfeed, Bluetooth and so on). Open it from Now Playing → … → Display Mode, or use it as the
   Idle Display.
+- **Every verdict explained:** Signal Path says which step changes the sound. Navidrome streams, EQ,
+  Crossfeed, Line Out and Bluetooth each get their own line, so you can see at a glance why a
+  track is not bit-perfect.
+- **Idle Display:** Now Playing can switch to Signal Path or the VU Meter after 10 seconds, as well as
+  to the cover, Cassette, Vinyl or Lyrics.
 - **VU Meter:** four faces (Blue, Cream, Field Olive, Black Glass), a peak-hold pointer you can
   drag, a landscape view, and needles that rest at the start of the scale. The page remembers its
   look across restarts.
@@ -112,6 +119,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Playback and library
 
+![Sleep Timer End of Track and End of Album, Saved Views and Pocket Favorite](docs/screenshots/everyday.jpg)
+
 - **Sleep Timer:** End of Track and End of Album pause the music when the track or album ends. The
   Sleep Timer is on the first page of the … sheet.
 - **Pocket Favorite:** hold Play with the screen off to favourite the playing song.
@@ -131,14 +140,27 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Settings
 
+![Grouped Settings, Back Up and Restore Settings, and the Cover Flow page](docs/screenshots/settings.jpg)
+
 - **Back Up Settings / Restore Settings** to the SD card: appearance, library views, LED Light, the
   Home sections and more. Older backups still restore.
-- **Grouped Settings:** a Cover Flow page under Library, and Buttons, Screen and Power pages.
+- **Grouped Settings:** connections, Home Screen, Library and Now Playing up top, then Playback;
+  a Cover Flow page under Library (Landscape, Start At, the Slider, volume buttons that move
+  between albums), and Buttons, Screen and Power on one page.
 - **Accents:** Blue, Pink, Yellow and Mint join the M1+ Music colours, plus a pure Red and a deeper
   Orange. Navbar buttons take the accent colour.
 - **Classic boot logo:** the Shanling emblem and wordmark. Your own `boot-logo.jpg` on the card
   still replaces it.
 - **Software Update** installs new releases over Wi-Fi.
+
+### Smaller touches
+
+- The loading spinner waits a moment before it shows, so quick pages never flash it.
+- Songs reopens instantly; full-width Play and Shuffle buttons appear from the first frame.
+- The A–Z rail shows only on lists longer than the screen.
+- The Control Center's EQ tile lights up while the EQ is on.
+- The VU Meter's status line shows the playing format.
+- Selection ticks, page titles, the A–Z bubble and cover reveals fade in.
 
 ### Fixes
 

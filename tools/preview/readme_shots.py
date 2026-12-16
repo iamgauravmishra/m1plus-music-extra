@@ -18,10 +18,12 @@ SHEET_W, SHEET_H, GAP = 1280, 640, 32
 ROOT = Path(HERE).parents[1]
 
 
-def signal_path(c):
-    import preview_signalpath as SP
-    page = SP.Page(c.work)
-    return c.bar(page.render(SP.SAMPLES[0][1]).resize((W, H), Image.LANCZOS).crop((0, 0, W, H - 30)))
+def signal_path(k=0):
+    def shot(c):
+        import preview_signalpath as SP
+        page = SP.Page(c.work)
+        return c.bar(page.render(SP.SAMPLES[k][1]).resize((W, H), Image.LANCZOS).crop((0, 0, W, H - 30)))
+    return shot
 
 
 def vu_face(face):
@@ -40,15 +42,22 @@ def all_presets(c):
     return c.bar(PQ.peqlib_page(c.s, files, full=False))
 
 
-def page(key, **kw):
+def page(key, scroll=0, **kw):
+    """A cards page of the tree; scroll: px of its content scrolled up under the navbar's place (the list's own scroll)."""
     def shot(c):
         import preview_settings as PS
-        return c.bar(PS.draw_page(c.s, key, **kw).crop((0, 0, W, 450)))
+        im = PS.draw_page(c.s, key, full=bool(scroll), **kw)
+        if scroll:   # (the full page's red screen-bottom mark at y 450 painted over with the row above it; the glass navbar, 50 px, stays at the top)
+            if im.height > 450: im.paste(im.crop((0, 449, W, 450)), (0, 450))
+            head = im.crop((0, 0, W, 50)); im = im.crop((0, scroll, W, scroll + 450)); im.paste(head, (0, 0), head)
+        return c.bar(im.crop((0, 0, W, 450)))
     return shot
 
 
-EXTRA = {'signal-path': signal_path, 'vu-cream': vu_face('cream'), 'vu-olive': vu_face('olive'), 'vu-glass': vu_face('glass'),
-         'all-presets': all_presets, 'rgb-themes': page('m1plus_rgbtheme'), 'vu-light-styles': page('m1plus_vulightstyle')}
+EXTRA = {'signal-path': signal_path(0), 'signal-path-eq': signal_path(1), 'signal-path-bt': signal_path(2), 'vu-cream': vu_face('cream'), 'vu-olive': vu_face('olive'), 'vu-glass': vu_face('glass'),
+         'all-presets': all_presets, 'rgb-themes': page('m1plus_rgbtheme'), 'vu-light-styles': page('m1plus_vulightstyle'),
+         'sleep-ends': page('m1plus_sleeptimer', scroll=200), 'saved-views': page('m1plus_savedviews'), 'general': page('m1plus_general'),
+         'cf-settings': page('m1plus_cfset'), 'keys-power': page('m1plus_keyspower'), 'idle-view': page('m1plus_idleview')}
 
 # strip -> the three screens, left to right
 STRIPS = {
@@ -57,6 +66,9 @@ STRIPS = {
     'vu-faces': ('vu-olive', 'vu-glass', 'vu-light-styles'),
     'equalizer': ('eq-page', 'eq-10band', 'all-presets'),
     'lighting': ('led-settings', 'rgb-themes', 'accent-picker'),
+    'verdicts': ('signal-path-eq', 'signal-path-bt', 'idle-view'),
+    'everyday': ('sleep-ends', 'saved-views', 'keys-power'),
+    'settings': ('settings', 'general', 'cf-settings'),
 }
 
 

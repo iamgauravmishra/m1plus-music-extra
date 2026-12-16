@@ -35,7 +35,7 @@ STATE = {
     'm1plus_battery': {'values': {'pod_value1': '80%', 'pod_value2': 'On'}, 'switches': {'pod_switch0': True}},
     'm1plus_chargelimit': {'shown': {'pod_check0'}},
     'm1plus_display': {'values': {'pod_value0': '30s', 'pod_value3': 'Green'}, 'switches': {'pod_switch2': True}},   # Screen Timeout, LED Light; Screen Rotation on
-    'm1plus_sleeptimer': {'shown': {'pod_check0'}, 'hidden': {'pod_row7'}},   # a timer off: no Time Left card
+    'm1plus_sleeptimer': {'shown': {'pod_check0'}, 'hidden': {'pod_row9'}},   # a timer off: no Time Left card
     'm1plus_language': {'shown': {'pod_check0'}},
     'm1plus_datetime': {'values': {'pod_value1': 'Auckland', 'pod_value2': '2026-11-15', 'pod_value3': '14:05'}, 'switches': {'pod_switch0': False, 'pod_switch4': True}},
     'm1plus_lighttime': {'shown': {'pod_check2'}},
@@ -909,7 +909,7 @@ def main():
     # The pages of the second stock-settings round (docs/modules/settings.md): System list, Sleep Timer (off, running), Language, Display, Buttons & Power, Date & Time and its pickers (out/preview/stock2/)
     dim = {'pod_label2.color': '#606060', 'pod_label3.color': '#606060'}   # Set Automatically on: Date and Time dimmed (approximate grey)
     on = {'values': {'pod_value1': 'Auckland', 'pod_value2': '2026-11-15', 'pod_value3': '14:05', **dim}, 'switches': {'pod_switch0': True, 'pod_switch4': True}}
-    run = {'shown': {'pod_check3'}, 'values': {'pod_value7': '0:23'}}
+    run = {'shown': {'pod_check3'}, 'values': {'pod_value9': '0:23'}}
     s2 = os.path.join(os.path.dirname(out), 'stock2')
     for name, im in (('settings', draw_page(s, 'm1plus_settings', full=True)), ('general', draw_page(s, 'm1plus_general', full=True)), ('developer', draw_page(s, 'm1plus_developer', full=True)), ('sleeptimer-off', draw_page(s, 'm1plus_sleeptimer', full=True)), ('sleeptimer-running', draw_page(s, 'm1plus_sleeptimer', full=True, state=run)),
                      ('language', draw_page(s, 'm1plus_language', full=True)), ('display', draw_page(s, 'm1plus_display')), ('keyspower', draw_page(s, 'm1plus_keyspower', full=True)),
