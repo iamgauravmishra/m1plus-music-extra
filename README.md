@@ -32,10 +32,10 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 | [Sound and meters](#sound-and-meters) | Signal Path with a Bit-Perfect verdict, four VU Meter faces, peak hold, DR from tags |
 | [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, Add and Delete Band |
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
-| [Motion and gestures](#motion-and-gestures) | Left-edge Back, a pull-down Volume drawer, softer slides, fades, 60 fps iPod motion |
+| [Motion and gestures](#motion-and-gestures) | Key and wheel ripples, Left-edge Back, a pull-down Volume drawer, softer slides, fades |
 | [Playback and library](#playback-and-library) | Sleep Timer End of Track / Album, Pocket Favorite, Saved Views, waveform seek |
 | [Navidrome](#navidrome) | Smooth streams (background work pauses), lyrics saved with downloads, Now Playing on the server |
-| [Settings](#settings) | Settings Backup, grouped Settings, four more accent colours, a Classic boot logo |
+| [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
 | [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
 
 The screenshots below are drawn from the firmware's own page layouts with sample albums.
@@ -108,6 +108,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Motion and gestures
 
+- **Key ripples:** a press of Previous, Play / Pause or Next sends a soft ring in from the screen's
+  edge beside that key, and each step of the volume wheel one from the other edge, in your accent.
 - **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
   Back button.
 - **Volume drawer:** tap the status bar's volume for a Volume panel that drops from the top. Swipe it
@@ -115,7 +117,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **Harder swipe to Home:** the swipe up from the bottom edge needs a little more travel, so it no
   longer fires by accident.
 - **Softer motion:** ease-out page slides, cards and menus that fade and rise, cover and list fades,
-  Now Playing cross-fades, 20 fps spinners and 60 fps motion in the iPod theme.
+  Now Playing cross-fades, sheets that fade out, progress bars that glide, 20 fps spinners and
+  60 fps motion in the iPod theme.
 
 ### Playback and library
 
@@ -141,6 +144,12 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 ### Settings
 
 ![Grouped Settings, Back Up and Restore Settings, and the Cover Flow page](docs/screenshots/settings.jpg)
+
+- **Battery Saver:** one switch in Settings → Battery and the Control Center. It dims the screen,
+  turns it off after 30 seconds, pauses background downloads and scrobble uploads, and slows the
+  Vinyl, Cassette and VU Meter pages; turning it off puts your own choices back.
+
+![Battery Saver in Settings → Battery, and Battery History](docs/screenshots/battery.jpg)
 
 - **Back Up Settings / Restore Settings** to the SD card: appearance, library views, LED Light, the
   Home sections and more. Older backups still restore.

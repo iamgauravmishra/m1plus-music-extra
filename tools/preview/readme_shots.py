@@ -57,7 +57,8 @@ def page(key, scroll=0, **kw):
 EXTRA = {'signal-path': signal_path(0), 'signal-path-eq': signal_path(1), 'signal-path-bt': signal_path(2), 'vu-cream': vu_face('cream'), 'vu-olive': vu_face('olive'), 'vu-glass': vu_face('glass'),
          'all-presets': all_presets, 'rgb-themes': page('m1plus_rgbtheme'), 'vu-light-styles': page('m1plus_vulightstyle'),
          'sleep-ends': page('m1plus_sleeptimer', scroll=200), 'saved-views': page('m1plus_savedviews'), 'general': page('m1plus_general'),
-         'cf-settings': page('m1plus_cfset'), 'keys-power': page('m1plus_keyspower'), 'idle-view': page('m1plus_idleview')}
+         'cf-settings': page('m1plus_cfset'), 'keys-power': page('m1plus_keyspower'), 'idle-view': page('m1plus_idleview'),
+         'battery': page('m1plus_battery', state={'values': {'pod_value1': '80%', 'pod_value2': 'On'}, 'switches': {'pod_switch0': True, 'pod_switch3': True}})}   # Battery Saver on
 
 # strip -> the three screens, left to right
 STRIPS = {
@@ -69,6 +70,7 @@ STRIPS = {
     'verdicts': ('signal-path-eq', 'signal-path-bt', 'idle-view'),
     'everyday': ('sleep-ends', 'saved-views', 'keys-power'),
     'settings': ('settings', 'general', 'cf-settings'),
+    'battery': ('battery', 'battery-history', 'battery-activity'),
 }
 
 
