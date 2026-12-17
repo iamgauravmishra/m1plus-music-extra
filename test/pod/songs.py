@@ -3266,6 +3266,60 @@ def drag_checks(ctx, page, elay, said, asked, gone_ids, rid, upd):
     expect(art == want, f'dragged above the first row: slot 0, row 0 one down, row 1\'s place empty ({art} want {want})')
     abort(m, ry(0) - 10)
 
+    # the glide (patch/lift.c lf_anim_*): the fill eases in, the rows crossed slide, the dropped row lands from the finger into its slot; one frame timer, none at rest
+    AY, FBG = O['LIST_ART_Y'], O['SG_FLOAT_BG']
+    glider = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['lf_anim_tick']]
+    arts = lambda m: sorted(b[2][1] for b in paint(m)[0] if b[2][2] == O['LIST_ART'])
+    m = edit_page(off=0); m.motion = True
+    down(m, 0)
+    f0 = [f for f in paint(m)[3] if f[2] == ry(0) and f[3] == 320]
+    expect(len(glider(m)) == 1 and f0 and f0[0][0] != FBG, f'just lifted: one frame timer, the fill not yet in ({[hex(f[0]) for f in f0]})')
+    m.clock += O['M1_LIFT_IN_MS']
+    expect((FBG, 0, ry(0), 320, O['LIST_ROW_H'] - 1) in paint(m)[3], 'after M1_LIFT_IN_MS the lifted row has its full lighter background')
+    move(m, ry(2) + 10)
+    got = arts(m)
+    expect(got == sorted([ry(1) + AY, ry(2) + AY, ry(2) - 20 + AY]), f'the moment the slot changes the rows crossed are where they were ({got})')
+    m.clock += O['M1_LIFT_SLIDE_MS'] // 3
+    got = arts(m)
+    mid = [y for y in got if y != ry(2) - 20 + AY]
+    expect(len(mid) == 2 and ry(0) + AY < mid[0] < ry(1) + AY and ry(1) + AY < mid[1] < ry(2) + AY, f'a third of the slide: rows 1 and 2 between their old and new places ({got})')
+    n = m.run_wtimers(400, PSYMS['lf_anim_tick'])
+    got = arts(m)
+    expect(not glider(m) and got == sorted([ry(0) + AY, ry(1) + AY, ry(2) - 20 + AY]), f'the slide over ({n} frames): the rows in the places the instant lift shows, no timer ({got})')
+    # an abort mid-slide: the rows at once in their places, no timer, nothing written
+    move(m, ry(3) + 10); m.clock += 20
+    abort(m, ry(3) + 10)
+    got = arts(m)
+    expect(not glider(m) and len(got) >= 3 and got == [ry(i) + AY for i in range(len(got))] and not any(f[0] == FBG for f in paint(m)[3])
+           and not upd(m.calls), f'an abort mid-slide: every row in its place at once, no frame timer, nothing written ({got})')
+    # the drop: the same one transaction; the row lands from the finger into slot 3, and the last frame is the instant one
+    still = edit_page()
+    down(still, 1); move(still, ry(1) + 60); move(still, ry(3) + 30); still.calls = []
+    up(still, ry(3) + 30)
+    sql0 = upd(still.calls); final = arts(still)
+    m = edit_page(); m.motion = True
+    down(m, 1); move(m, ry(1) + 60); move(m, ry(3) + 30); m.calls = []
+    up(m, ry(3) + 20)
+    sql = upd(m.calls)
+    expect(sql == sql0 and len(sql) == 1 and titles_of(m) == ['Zed', 'Mike', 'Bravo', 'Alpha', 'Echo'], f'with the glide the drop writes the same one transaction at the release ({sql})')
+    fl = [f[2] for f in paint(m)[3] if f[3] == 320 and f[4] == O['LIST_ROW_H'] - 1 and f[0] >> 24 == 0xff and f[0] & 0xffffff and f[0] != O['LIST_SEL_FILL']]
+    expect(len(glider(m)) == 1 and fl == [ry(3) - 10 - 128], f'just released 10 px above the slot: the row is still where the finger left it ({fl})')
+    m.clock += O['M1_LIFT_GLIDE_MS'] // 3
+    y = [f[2] for f in paint(m)[3] if f[3] == 320 and f[4] == O['LIST_ROW_H'] - 1 and f[0] >> 24 == 0xff and f[0] & 0xffffff and f[0] != O['LIST_SEL_FILL']]
+    expect(len(y) == 1 and ry(3) - 10 - 128 < y[0] < ry(3) - 128, f'a third of the landing: the row between the release point and its slot ({y})')
+    n = m.run_wtimers(400, PSYMS['lf_anim_tick'])
+    expect(not glider(m) and arts(m) == final, f'landed ({n} frames): exactly the instant drop\'s rows, no timer ({arts(m)} want {final})')
+    # a press while it lands: in its slot at once, the press goes through
+    m = edit_page(); m.motion = True
+    down(m, 1); move(m, ry(3) + 30); up(m, ry(3) + 20)
+    m.clock += 30
+    mark(m, 0)
+    expect(not glider(m) and arts(m) == final and m.wtext[m.widgets['label_title']] == '1 Selected', 'a tap while the row lands: the rows in their places at once and the tap marks its row')
+    # a refused timer: today's instant drop
+    m = edit_page(); m.motion = True; m.wtimer_fail = True
+    down(m, 1); move(m, ry(3) + 30); up(m, ry(3) + 20)
+    expect(not glider(m) and arts(m) == final and (FBG, 0, ry(3) - 128 - 10, 320, O['LIST_ROW_H'] - 1) not in paint(m)[3], 'no frame timer: the drop is instant, as before the glide')
+
     # drag row 1 to slot 3: one transaction, the ids of the range rotated; the list read again in Edit, the sliding back, no timer
     m = edit_page()
     down(m, 1); move(m, ry(1) + 60); move(m, ry(3) + 30); m.calls = []

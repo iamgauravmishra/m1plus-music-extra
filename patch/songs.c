@@ -591,14 +591,15 @@ static void sg_handle_paint(void *canvas, int y) {
     canvas_draw_image(canvas, sg.handle, src, dst);
 }
 
-/* The lifted row, over everything the rows drew: the lighter background, its marks, cover, texts and handle at the finger (m1_lift_y). No shadow: the list is black around it. */
+/* The lifted (or landing) row, over everything the rows drew: the lighter background (m1_lift_bg: eased in, and out as it lands), its marks, cover, texts and handle at the finger or on its way
+ * to its slot (m1_lift_y). No shadow: the list is black around it. */
 static void sg_paint_float(void *canvas, int tx, int room) {
-    int r = sg.lift.on - 1, y = m1_lift_y(&sg.lift), pass, fw;
+    int r = m1_lift_fl(&sg.lift) - 1, y = m1_lift_y(&sg.lift), pass, fw;
     tile_t *t;
     if (r < 0 || r >= (int)sg.count) return;
     t = sg_tile(r);
     fw = sg_star_w(r, (const ls_row_t *)0);
-    az_fill(canvas, 0, y, y + ROW - 1, SG_W, SG_FLOAT_BG);
+    az_fill(canvas, 0, y, y + ROW - 1, SG_W, m1_lift_bg(&sg.lift));
     m1_sel_paint(&sg.sel, canvas, r, y, ROW, SG_W, SG_MARK_X, GRID_VIEW_H);
     grid_blit(canvas, &sg.g, t, sg_art_x(), y + LIST_ART_Y, GRID_VIEW_H);
     sg_title_room(t, r, fw);
@@ -636,7 +637,7 @@ static void sg_paint_rows(void *canvas) {
         m1_pill_paint(&sg.pill, canvas, PH_BTN_Y + sg.tsh - off); /* a playlist's Play pill text, over its picture */
     sg_span(&r0, &r1);
     if (src && r1 - r0 > 31) r1 = r0 + 31;
-    if (sg.lift.on) { /* (a row may be shown one position beside where it is) */
+    if (m1_lift_fl(&sg.lift)) { /* (a row may be shown one position beside where it is) */
         if (r0 > 0) --r0;
         if (r1 < (int)sg.count - 1) ++r1;
     }
@@ -655,8 +656,8 @@ static void sg_paint_rows(void *canvas) {
     }
     for (r = r0; r <= r1; ++r) {
         tile_t *t;
-        int y = sg_row_y(sg_vrow(r)) - off + grid_close_dy(&sg.gc, r);
-        if (sg.lift.on == r + 1) continue; /* (its slot stays empty) */
+        int y = sg_row_y(sg_vrow(r)) - off + grid_close_dy(&sg.gc, r) + m1_lift_dy(&sg.lift, r);
+        if (m1_lift_fl(&sg.lift) == r + 1) continue; /* (its slot stays empty) */
         t = sg_tile(r);
         if (src) {
             src->row(src, deque_at(sg.list, (unsigned)r), &xr[r - r0]);
@@ -683,8 +684,9 @@ static void sg_paint_rows(void *canvas) {
                                               : sg.st_subdim,
                                   canvas);
         for (r = r0; r <= r1; ++r) {
-            int y = sg_row_y(sg_vrow(r)) - off + grid_close_dy(&sg.gc, r), sub = pass & 1, pre = 0;
-            if (sg.lift.on == r + 1) continue;
+            int y = sg_row_y(sg_vrow(r)) - off + grid_close_dy(&sg.gc, r) + m1_lift_dy(&sg.lift, r), sub = pass & 1,
+                pre = 0;
+            if (m1_lift_fl(&sg.lift) == r + 1) continue;
             if (src && (int)(dim >> (r - r0) & 1) != pass >> 1) continue;
             if (sub && src) { /* the grey line: the marks first, then the artist */
                 ls_row_t *x = &xr[r - r0];
@@ -709,7 +711,7 @@ static void sg_paint_rows(void *canvas) {
         }
     }
     az_paint_heads(&sg.al, canvas); /* the section letters, then over everything the pinned band and its letter */
-    if (sg.lift.on) sg_paint_float(canvas, tx, room);
+    if (m1_lift_fl(&sg.lift)) sg_paint_float(canvas, tx, room);
 }
 
 /* A LIST_ART px mask of the Add Songs tile at (LIST_ART_X, y), cut at the view's edges. */
@@ -1902,14 +1904,14 @@ static void sg_lift_start(int a, void *e) {
 }
 
 /* Row `from` dropped on slot `to`: the rows of that range take their ids in the new order (so_reorder_rows), then the list is read again with Edit mode, its marks (moved with the row) and its place. A write that
- * did not run says so and changes nothing: the list in memory is as it was, so the row is back where it was. */
-static void sg_reorder(int from, int to) {
+ * did not run says so and changes nothing: the list in memory is as it was, so the row is back where it was. 1: written, 0: the list as it was, -1: another list (read again, nothing written). */
+static int sg_reorder(int from, int to) {
     int lo = from < to ? from : to, hi = from < to ? to : from, i, ok = 0;
     unsigned n = (unsigned)(hi - lo + 1);
     int *ids;
     if (!sg_valid()) { /* (another page's query replaced the list: it is read again, nothing is written) */
         sg_edit_reload();
-        return;
+        return -1;
     }
     ids = calloc(n, sizeof *ids);
     if (ids) {
@@ -1924,17 +1926,23 @@ static void sg_reorder(int from, int to) {
     }
     if (!ok) {
         pod_toast(TR("Can't reorder playlist"));
-        return;
+        return 0;
     }
     sg_updated();
     m1_sel_move(&sg.sel, from, to);
     sg_edit_reload();
+    return 1;
 }
 
-/* The release of a lift: the slot under it (the release's own point when it has one), the lift over, then the move. */
+/* The release of a lift: the slot under it (the release's own point when it has one), the lift over, then the move; the row then glides into its slot (m1_lift_glide), back where it
+ * was when nothing was written. Another list read meanwhile: nothing glides. */
 static void sg_lift_drop(void *e) {
-    int from, to;
-    if (m1_lift_drop(&sg.lift, e, &from, &to)) sg_reorder(from, to);
+    int from, to, done = 0;
+    if (m1_lift_drop(&sg.lift, e, &from, &to)) done = sg_reorder(from, to);
+    if (done < 0)
+        sg_lift_end(1);
+    else
+        m1_lift_glide(&sg.lift, done);
 }
 
 static int sg_on_move(void *ctx, void *e) {
@@ -1992,6 +2000,7 @@ static int sg_on_down(void *ctx, void *e) {
         grid_close_stop(&sg.gc);
         sg_redraw();
     }
+    m1_lift_settle(&sg.lift); /* (a dropped row still landing: in its slot at once, the press goes through) */
     sg.down_name = sg_in_name(e);
     sg.down_cover = sg_in_cover(e);
     if (sg.down_name || sg.down_cover) m1_tap_at(&sg.tap, e);

@@ -74,7 +74,20 @@ slot under its middle; within `SG_EDGE` of the list's top or the bar a timer (`l
 The page fills `m1_lift_t`: `row` (pitch), `top` (row 0's content y), `count`, `max` (the list's largest
 offset). It paints through `m1_lift_vrow` (the position of row r, the lifted row's own being the empty slot)
 and `m1_lift_row_at`, draws the lifted row last at `m1_lift_y` on `SG_FLOAT_BG`, and writes the new order at
-the drop, then calls `m1_sel_move` so the marks follow. Users: a playlist's Edit ([songs](songs.md)
+the drop, then calls `m1_sel_move` so the marks follow.
+
+**The glide** (`lf_anim_*`, one widget timer `lf_anim_tick` on the lift's view at `M1_FADE_MS`, found again by the
+view's prop `m1_lf`): the lifted row's fill eases in from black over `M1_LIFT_IN_MS` 150 (`m1_lift_bg`); each slot
+change slides the rows it crossed one place over `M1_LIFT_SLIDE_MS` 180, eased out (`m1_lift_dy`; at most
+`M1_LIFT_NT` 4 slides at once, the oldest ends where it was going). `m1_lift_drop` writes nothing and keeps the
+release point; the page saves and reads its list as before, then calls `m1_lift_glide(l, moved)`: the row lands
+from where the finger left it into its slot over `M1_LIFT_GLIDE_MS` 180, its fill easing out (moved 0: the list as
+it was, the row and its neighbours go back). The page paints the floating row `m1_lift_fl` (lifted or landing)
+last at `m1_lift_y` on `m1_lift_bg` and adds `m1_lift_dy` to the others. A tick repaints only the band of rows that
+move (a page of widget rows places them through `moved`, then lays out again at the end). A press while the row
+lands (`m1_lift_settle`), `m1_lift_end` (abort, background, select mode off, the list read again, destroy), a dark
+screen or a refused timer: every row in its place at once, as without the glide. The order is written at the
+release exactly as before. Users: a playlist's Edit ([songs](songs.md)
 "Reorder", patch/songs.c) and My Stations' Edit ([radio](radio.md), patch/radiopage.c) paint their rows; the Main Menu page ([menu](menu.md)
 "Main Menu page", patch/menu.c) and the Control Center page ([pulldown](pulldown.md), patch/pulldown.c) lift widget rows through the shared `m1_wl_*` code in `patch/lift.c`, which places them itself (`m1_lift_t.moved` is its hook for the edge timer).
 

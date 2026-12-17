@@ -284,13 +284,13 @@ static void rp_handle_paint(void *canvas, int y) {
             y + (LIST_ROW_H - 1 - SG_HANDLE_PX) / 2);
 }
 
-/* The lifted row, over everything the rows drew, as a playlist's (patch/songs.c sg_paint_float): the lighter background, its mark, logo, texts and handle at the finger. */
+/* The lifted (or landing) row, over everything the rows drew, as a playlist's (patch/songs.c sg_paint_float): the lighter background, its mark, logo, texts and handle at the finger. */
 static void rp_paint_float(void *canvas) {
-    int r = rp.lift.on - 1, y = m1_lift_y(&rp.lift), pass;
+    int r = m1_lift_fl(&rp.lift) - 1, y = m1_lift_y(&rp.lift), pass;
     grid_tile_t *t;
     if (r < 0 || r >= rp.nrows) return;
     t = rp_tile(r);
-    az_fill(canvas, 0, y, y + LIST_ROW_H - 1, RP_W, SG_FLOAT_BG);
+    az_fill(canvas, 0, y, y + LIST_ROW_H - 1, RP_W, m1_lift_bg(&rp.lift));
     m1_sel_paint(&rp.ms, canvas, r, y, LIST_ROW_H, RP_W, SG_MARK_X, GRID_VIEW_H);
     grid_blit(canvas, &rp.g, t, LIST_ART_X + SG_SEL_COL, y + LIST_ART_Y, GRID_VIEW_H);
     for (pass = 0; pass < 2; ++pass) {
@@ -305,27 +305,43 @@ static void rp_paint_float(void *canvas) {
     rp_handle_paint(canvas, y);
 }
 
-/* The stations in the list mode: the Albums list's rows (grid_list_paint), the first one rp_top() down the content. In Edit a mark and a handle on every row; a lifted row's slot stays
- * empty (the rows either side of it are painted as two runs) and the row floats over them. */
+/* Position p's offset down while rows slide (patch/lift.c m1_lift_dy of the row shown there). */
+static int rp_dy(int p) {
+    int r = m1_lift_row_at(&rp.lift, p);
+    return r < 0 ? 0 : m1_lift_dy(&rp.lift, r);
+}
+
+/* Positions p0..p1 as one run, or row by row while rows slide (each at its own offset). */
+static void rp_run(void *canvas, int p0, int p1, int co, int press, int shift) {
+    int p;
+    if (!m1_lift_moving(&rp.lift)) {
+        grid_list_paint(canvas, &rp.g, rp.st_title, rp.st_sub, p0, p1, co, GRID_VIEW_H, press, shift, 0, rp_tile_at,
+                        (void *)0);
+        return;
+    }
+    for (p = p0; p <= p1; ++p)
+        grid_list_paint(canvas, &rp.g, rp.st_title, rp.st_sub, p, p, co - rp_dy(p), GRID_VIEW_H, press, shift, 0,
+                        rp_tile_at, (void *)0);
+}
+
+/* The stations in the list mode: the Albums list's rows (grid_list_paint), the first one rp_top() down the content. In Edit a mark and a handle on every row; a lifted (or landing) row's
+ * slot stays empty (the rows either side of it are painted as two runs, row by row while they slide) and the row floats over them. */
 static void rp_paint_list(void *canvas) {
     int r0, r1, p, co = rp_off() - rp_top(), shift = rp.select ? SG_SEL_COL : 0, press = rp.select ? 0 : rp.press,
-                   s = rp.lift.on ? rp.lift.slot : -1;
+                   s = rp.lift.on ? rp.lift.slot : m1_lift_fl(&rp.lift) - 1;
     rp_span(&r0, &r1);
     if (r1 < r0) return;
     for (p = r0; rp.select && p <= r1; ++p) { /* the select look under the cover and text (the Playlists list's) */
         int r = m1_lift_row_at(&rp.lift, p);
-        if (r >= 0) m1_sel_paint(&rp.ms, canvas, r, p * LIST_ROW_H - co, LIST_ROW_H, RP_W, SG_MARK_X, GRID_VIEW_H);
+        if (r >= 0 && p != s)
+            m1_sel_paint(&rp.ms, canvas, r, p * LIST_ROW_H - co + rp_dy(p), LIST_ROW_H, RP_W, SG_MARK_X, GRID_VIEW_H);
     }
     if (s < r0 || s > r1) s = r1 + 1; /* no empty slot in view: one run */
-    if (s > r0)
-        grid_list_paint(canvas, &rp.g, rp.st_title, rp.st_sub, r0, s - 1, co, GRID_VIEW_H, press, shift, 0, rp_tile_at,
-                        (void *)0);
-    if (s < r1)
-        grid_list_paint(canvas, &rp.g, rp.st_title, rp.st_sub, s + 1, r1, co, GRID_VIEW_H, press, shift, 0, rp_tile_at,
-                        (void *)0);
+    if (s > r0) rp_run(canvas, r0, s - 1, co, press, shift);
+    if (s < r1) rp_run(canvas, s + 1, r1, co, press, shift);
     for (p = r0; rp_handles() && p <= r1; ++p)
-        if (p != s) rp_handle_paint(canvas, p * LIST_ROW_H - co);
-    if (rp.lift.on) rp_paint_float(canvas);
+        if (p != s) rp_handle_paint(canvas, p * LIST_ROW_H - co + rp_dy(p));
+    if (m1_lift_fl(&rp.lift)) rp_paint_float(canvas);
 }
 
 /* The stations in the grid mode: the Albums grid's cells (covers, then names, then captions). */
@@ -493,6 +509,7 @@ static void rp_show_level(int level, int keep) {
     if (!rp.note && rp.level != level) rp.sel[rp.level] = rp_off();
     if (rp.level != level) grid_reveal(&rp.g); /* another level fades in */
     rp.level = level, rp.note = 0, rp.loading = 0, rp.press = rp.down = 0;
+    m1_lift_settle(&rp.lift); /* (rows shown again: a landing row is in its place; a lift goes on) */
     grid_drop(&rp.g);
     rp.al.nsec = 0, rp.al.count = 0;
     if (level == L_ROOT) {
@@ -898,6 +915,7 @@ static int rp_on_down(void *ctx, void *e) {
     int a;
     (void)ctx;
     rp.down = 0;
+    m1_lift_settle(&rp.lift); /* (a dropped row still landing: in its slot at once, the press goes through) */
     if (!e || !rp.view || !rp.nrows || rp.note) return RET_OK;
     a = rp_item_of(e);
     if (a >= 0 && rp_handles() && m1_lift_zone(rp.view, e)) { /* Edit: the handle lifts the row at once */
@@ -925,9 +943,13 @@ static int rp_on_move(void *ctx, void *e) {
  * did not run says so and the row is back where it was. */
 static void rp_lift_drop(void *e) {
     int from, to, i;
-    if (!m1_lift_drop(&rp.lift, e, &from, &to) || !rp_my() || !rp.select) return;
+    if (!m1_lift_drop(&rp.lift, e, &from, &to) || !rp_my() || !rp.select) {
+        m1_lift_glide(&rp.lift, 0); /* (back into its slot) */
+        return;
+    }
     if (rd_fav_move(&rp.list, from, to) <= 0) {
         pod_toast(TR("Could not save My Stations"));
+        m1_lift_glide(&rp.lift, 0);
         return;
     }
     rp.serial = rd_serial();
@@ -935,6 +957,7 @@ static void rp_lift_drop(void *e) {
     for (i = 0; rp.g.tiles && i < rp.g.n; ++i)
         if (rp.g.tiles[i].album) rp.g.tiles[i].album = m1_moved(rp.g.tiles[i].album - 1, from, to) + 1;
     grid_sv_redraw(rp.sv);
+    m1_lift_glide(&rp.lift, 1); /* (into its new slot) */
 }
 
 static int rp_on_up(void *ctx, void *e) {

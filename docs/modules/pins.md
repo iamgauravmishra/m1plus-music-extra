@@ -80,6 +80,8 @@ Without `pod_scrollview` there is no lift: the hold only opens the sheet.
   (above or below), or aborted: the old order, nothing saved.
 - A move beyond `SC_DRAG_PX` **before** the hold fires cancels it (`rowmenu_hold_move`) and the list scrolls as usual.
 
+- The tiles do not glide: the others jump to their new cells and the dropped tile is in its cell at once (the list rows' glide, [selmode](selmode.md) "Reorder", is `patch/lift.c` only; pins keep their own grid lift).
+
 `tools/pod_pins_home.py`: `pin` appends, `move(entries, i, j)` is the model of a reorder.
 
 ## The file

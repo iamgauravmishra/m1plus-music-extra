@@ -1,10 +1,12 @@
 /* A list row lifted by its handle in an Edit mode (patch/lift.c, docs/modules/selmode.md "Reorder"): a playlist's songs (patch/songs.c) Radio's My Stations (patch/radiopage.c) and, with widget rows, the Main Menu page (patch/menu.c). The press in the
- * handle's zone lifts the row at once; it follows the finger, the others close up around its slot, a finger near the list's top or the select bar scrolls the list on a timer. The page paints the
+ * handle's zone lifts the row at once; it follows the finger, the others slide to close up around its slot, a finger near the list's top or the select bar scrolls the list on a timer; the dropped row glides into its slot. The page paints the
  * rows (m1_lift_vrow / m1_lift_row_at, m1_lift_y) and writes the new order at the drop.
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  */
 #pragma once
+
+#define M1_LIFT_NT 4 /* slides kept at once: an older one ends where it is going */
 
 typedef struct {
     void *sv, *view; /* the list and its content view */
@@ -15,7 +17,17 @@ typedef struct {
         slide; /* the slot the row would land in, the finger's offset on the row's top, the finger's y in the window (the list's top 0), the list's yslidable before */
     unsigned timer; /* the auto-scroll near the list's top or the select bar */
     void (*moved)(
-        void); /* optional: called after the edge timer scrolled the list (a page of widget rows places them; the painted lists leave it 0) */
+        void); /* optional: called after the edge timer scrolled the list and at each glide frame (a page of widget rows places them; the painted lists leave it 0) */
+    /* The glide (patch/lift.c lf_anim_*; all 0 at rest): one frame timer on view while the lifted row's fill eases in, a neighbour slides or the dropped row lands. No timer: every row in its place. */
+    unsigned at, t_lift; /* the frame timer (0: still), the lift's start */
+    int a, nt, drop; /* the lifted row (kept past the drop), the slides in tr, a drop m1_lift_glide may still land */
+    struct {
+        int s0, s1; /* the slot went from s0 to s1 ... */
+        unsigned t; /* ... at t: the rows between slide one place over M1_LIFT_SLIDE_MS */
+    } tr[M1_LIFT_NT];
+    int gl, gl_s, gl_y0,
+        gl_moved; /* the landing row + 1 in the list as it is now, the slot at the drop, the row's top then (content y), the list was reordered */
+    unsigned gl_t0;
 } m1_lift_t;
 
 /* Where row r is once row `from` has moved to `to` (the rows between shift by one). */
@@ -34,13 +46,25 @@ void m1_lift_start(m1_lift_t *l, int a, void *e);
 void m1_lift_follow(m1_lift_t *l, void *e);
 /* The release (e may be NULL): the slot under it, the lift over. 1 when the row landed in another slot: *from the row, *to the slot. */
 int m1_lift_drop(m1_lift_t *l, void *e, int *from, int *to);
-/* The lift is let go, nothing moved: the timer removed, the touch released, the list slides again. Safe at any time. */
+/* The lift is let go, nothing moved: the timers removed (a glide ends: every row in its place), the touch released, the list slides again. Safe at any time. */
 void m1_lift_end(m1_lift_t *l, int repaint);
 /* The position row r is shown at (the lifted row's own is the slot, drawn empty), and the row shown at position p (-1: the empty slot). */
 int m1_lift_vrow(const m1_lift_t *l, int r);
 int m1_lift_row_at(const m1_lift_t *l, int p);
-/* The lifted row's top in the window. */
-static inline int m1_lift_y(const m1_lift_t *l) { return l->fy - l->grab; }
+/* The floating row + 1 (lifted, or landing after the drop; 0: none): the page paints it last at m1_lift_y on m1_lift_bg and skips it among the rows. */
+int m1_lift_fl(const m1_lift_t *l);
+/* The floating row's top in the window: at the finger, or on its way from the release point to its slot. */
+int m1_lift_y(const m1_lift_t *l);
+/* Its background: SG_FLOAT_BG eased in from black over M1_LIFT_IN_MS at the lift, eased out while it lands (the full colour with no timer). */
+unsigned m1_lift_bg(const m1_lift_t *l);
+/* Row r's offset down from where the page puts it now (r: the list as the page paints it; 0 at rest and with no timer), and whether anything moves (the page may then paint row by row). */
+int m1_lift_dy(const m1_lift_t *l, int r);
+static inline int m1_lift_moving(const m1_lift_t *l) { return l->at != 0; }
+/* After m1_lift_drop and the page's save and list read again: the dropped row glides from where the finger left it into its slot (moved: the page wrote the new order, the row is at *to;
+ * else the list is as it was, the row and its neighbours go back). Does nothing without a drop just before; a refused timer or a dark screen: in place at once. */
+void m1_lift_glide(m1_lift_t *l, int moved);
+/* A press while the rows still move: they are in their places at once (moved called, the list repainted). */
+void m1_lift_settle(m1_lift_t *l);
 
 /* A page of widget rows edited in place (the Main Menu page, patch/menu.c; Settings > Control Center, patch/pulldown.c): the rows pod_row<i> with their select mark pod_mark<i>, handle
  * pod_handle<i> and veil pod_dim<i>, under the captions pod_hdr0 (shown) / pod_hdr1 (hidden). The page keeps the order (order[0..n) shown, then the hidden ones, ids < total) and

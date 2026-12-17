@@ -57,7 +57,7 @@ nine of ours (seventeen rows, at most eight shown). It is the Main Menu page's t
 "Main Menu page"): Edit-mode rows (`edit_rows`) with a select mark and, on shown rows, a reorder handle,
 under the captions "Included Controls" and "More Controls" (`PULLDOWN_TITLES`); a hidden row has the
 `pod_dim` veil and no handle. Layout and lift: shared `m1_wl_*` (`patch/lift.c`). A tap on a row shows or hides the tile (`pg_toggle`; shown
-joins the end); a drag by the handle moves a shown tile among the shown ones (`pg_reorder`). Each change
+joins the end); a drag by the handle moves a shown tile among the shown ones (`pg_reorder`); the rows crossed slide and the dropped row glides into its slot ([selmode](selmode.md) "Reorder", the glide). Each change
 is saved at once, atomically; a failed save is undone.
 
 - Row labels are short texts of ours: Wi-Fi, Bluetooth, Button Lock, Gain, USB Mode, Output,

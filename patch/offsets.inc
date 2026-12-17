@@ -1327,6 +1327,10 @@
 #define SG_EDGE 40              /* a finger this close to the list's top or to the select bar's top scrolls the list while a row is lifted */
 #define SG_EDGE_STEP 8          /* px per tick */
 #define SG_EDGE_MS 30           /* the tick */
+/* patch/lift.c's glide (eased out): the lifted row's fill comes in, a neighbour slides to its new place, the dropped row lands in its slot */
+#define M1_LIFT_IN_MS 150
+#define M1_LIFT_SLIDE_MS 180
+#define M1_LIFT_GLIDE_MS 180
 #define PH_SHIFT 96             /* an artist's page with no photo (patch/albums.c, docs/modules/albums.md): the circle's room, AL_PHOTO_Y + AL_PHOTO_D, is taken out - the name (AL_NAME_Y), the pills (AL_HEAD_PILL_Y), the rows (AL_HEAD_END) and the small title's AL_HEAD_COLLAPSE all move up by it and nothing else changes: the name at y 14, the pills at y 52 (SG_PILL_Y), the block ending at AL_PILLS_END */
 #define PH_COLLAPSE 204        /* the navbar shows the small title once the name's box (its bottom, y 204) has scrolled away */
 #define SG_FOOT_H 52            /* the song count under the last row ("25 songs"): this much content, the text box SG_FOOT_GAP below the row, SG_FOOT_TEXT_H high, from x SG_HDR_X */

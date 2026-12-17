@@ -3175,6 +3175,22 @@ def edit_tests(ctx):
     want = b'#EXTM3U\n#EXTINF:-1,Fav Two\nhttps://fav.example/2\n#EXTINF:-1,Fav Three\n#M1+:France\tAAC\t64\nhttp://fav.example/3\n#EXTINF:-1,Fav One\n#M1+:Germany\tMP3\t128\nhttp://fav.example/1\n'
     expect(m.fs[FAVS] == want, f'row 0 to slot 2: the file in the new order, info lines kept ({m.fs[FAVS]})')
     expect(rows_text(m) == ['Fav Two', 'Fav Three', 'Fav One'] and vis(m, 'rd_bar')[0] == 1 and slide(m) == 1 and not lifted(m) and not tl(m), f'the list shows it, Edit stays, no toast ({rows_text(m)}, {tl(m)})')
+    # the glide (patch/lift.c, rp_run row by row): the same file at the release, the row lands from the finger into its slot, the last frame is the instant drop's; the background ends it at once
+    glider = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['lf_anim_tick']]
+    logos = lambda m: sorted(b[2][1] for b in paint(m)[0] if b[2][2] == O['LIST_ART'])
+    still = edit_page(); down(still, 0); move(still, ry(2) + 10); up(still, ry(2) + 10)
+    final = logos(still)
+    m = edit_page(); m.motion = True
+    down(m, 0); move(m, ry(2) + 5)
+    mid = logos(m)
+    expect(len(glider(m)) == 1 and ry(1) + O['LIST_ART_Y'] in mid and ry(2) + O['LIST_ART_Y'] in mid, f'the slot changed: one frame timer, the rows crossed still where they were ({mid})')
+    up(m, ry(2) + 5)
+    fl = [f[2] for f in paint(m)[2] if f[0] == O['SG_FLOAT_BG']]
+    expect(m.fs[FAVS] == want and len(glider(m)) == 1 and fl == [ry(2) - 15], f'the drop writes the same file at the release; the row still where the finger left it ({fl})')
+    m.run_wtimers(400, PSYMS['lf_anim_tick'])
+    expect(not glider(m) and logos(m) == final and rows_text(m) == ['Fav Two', 'Fav Three', 'Fav One'], f'landed: exactly the instant drop\'s rows, no timer ({logos(m)} want {final})')
+    m = edit_page(); m.motion = True; down(m, 0); move(m, ry(2) + 5); m.call(PSYMS['rp_on_bg'], a0=0, a1=0, count=9000000)
+    expect(not glider(m) and m.fs[FAVS] == FAV_TEXT.encode() and not lifted(m), 'the window going to the background mid-slide: no timer, nothing written')
     # the marks follow the rows
     m = edit_page()
     tap(m, 150, ry(0) + 20)

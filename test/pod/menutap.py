@@ -176,6 +176,27 @@ def run(ctx):
     ys = [m.row_y(i) for i in (3, 1, 2, 4, 5)]
     expect(m.file() == b'31245\n' and ys == [HDR_H + k * ROW_H for k in range(5)] and m.word(PSYMS['m1_lift_sv']) == 0 and m.states.get(m.widgets['pod_row3']) == 'normal',
            f'the drop writes the order and the rows stay in it ({m.file()!r}, {ys})')
+    # the glide (patch/lift.c lf_anim_*, wl_float): the rows crossed slide, the dropped row lands from the finger; the same file at the release; an abort mid-slide is the final layout at once
+    glider = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['lf_anim_tick']]
+    m = TapMachine(); m.motion = True
+    m.play([('d', CX, y_at(3), 0), ('m', CX, y_at(3) - 2 * ROW_H + 20)])
+    y1 = m.row_y(1)
+    expect(len(glider(m)) == 1 and y1 == HDR_H, f'the slot changed: one frame timer, Library still where it was ({y1})')
+    m.run_wtimers(O['M1_LIFT_SLIDE_MS'] // 3, PSYMS['lf_anim_tick'])
+    y1 = m.row_y(1)
+    expect(HDR_H < y1 < HDR_H + ROW_H and m.file() is None, f'a third of the slide: Library between its old and new places ({y1}), nothing written')
+    m.play([('u', CX, y_at(3) - 2 * ROW_H + 20, 80)])
+    expect(m.file() == b'31245\n' and m.row_y(3) == HDR_H + 20 and len(glider(m)) == 1, f'the drop writes the same order at the release; the row is still where the finger left it ({m.file()!r}, {m.row_y(3)})')
+    m.run_wtimers(O['M1_LIFT_GLIDE_MS'] // 3, PSYMS['lf_anim_tick'])
+    expect(HDR_H < m.row_y(3) < HDR_H + 20, f'a third of the landing: between the release point and its slot ({m.row_y(3)})')
+    m.run_wtimers(400, PSYMS['lf_anim_tick'])
+    ys = [m.row_y(i) for i in (3, 1, 2, 4, 5)]
+    expect(not glider(m) and ys == [HDR_H + k * ROW_H for k in range(5)] and m.file() == b'31245\n', f'landed: every row in its new place, no timer ({ys})')
+    m = TapMachine(); m.motion = True
+    m.play([('d', CX, y_at(3), 0), ('m', CX, y_at(3) - 2 * ROW_H + 20)]); m.clock += 20
+    m.pointer('u', CX, y_at(3) - 2 * ROW_H + 20, 40, abort=True)
+    ys = [m.row_y(i) for i in (1, 2, 3, 4, 5)]
+    expect(not glider(m) and m.file() is None and ys == [HDR_H + k * ROW_H for k in range(5)], f'an abort mid-slide: every row in its place at once, no timer, nothing written ({ys})')
     m = TapMachine(); m.play([('d', CX, y_at(2), 0), ('m', CX, y_at(2) + 100), ('m', CX, y_at(2) + 2 * ROW_H), ('u', CX, y_at(2) + 2 * ROW_H, 80)])
     expect(m.file() == b'13425\n', f'a row dragged two places down (Albums below Songs and Playlists... two rows): {m.file()!r}')
     m = TapMachine(); m.play([('d', CX, y_at(1), 0), ('m', CX, y_at(1) + 400), ('u', CX, y_at(1) + 400, 80)])
