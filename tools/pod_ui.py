@@ -46,6 +46,36 @@ def styled(w, states, prop, value):
 
 OFFSETS = cdefs.defines(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'patch', 'offsets.inc'))
 
+ES = {k: OFFSETS['ES_' + k] for k in ('ICON', 'ICON_GAP', 'TITLE_W', 'TITLE_H', 'TITLE_PX', 'TITLE_GAP', 'TEXT_W', 'TEXT_H', 'TEXT_PX', 'PILL_GAP', 'PILL_W', 'PILL_H', 'PILL_PX')}
+# The empty-state pill: palette.ROLE_FILL (#EBEBEB one blue level up: the accent maps it, Neutral keeps the light grey), pressed a mid grey; the dark label of every accent fill.
+ES_PILL_RGB, ES_PILL_DOWN_RGB, ES_PILL_INK = '#EBEBEC', '#BDBDBD', '#141414'
+
+
+def es_layout(top, glyph=True, text=True, pill=True):
+    """The empty-state block's y's (window coordinates) as patch/libsrc.c ls_es_show stacks them: (icon, title, text, pill), None for a part the state does not have; the whole centred in the room under `top`."""
+    h = (ES['ICON'] + ES['ICON_GAP'] if glyph else 0) + ES['TITLE_H'] + (ES['TITLE_GAP'] + ES['TEXT_H'] if text else 0) + (ES['PILL_GAP'] + ES['PILL_H'] if pill else 0)
+    y = top + (CLIENT_H - top - h) // 2
+    ys = [None, None, None, None]
+    if glyph: ys[0], y = y, y + ES['ICON'] + ES['ICON_GAP']
+    ys[1], y = y, y + ES['TITLE_H']
+    if text: y += ES['TITLE_GAP']; ys[2], y = y, y + ES['TEXT_H']
+    if pill: ys[3] = y + ES['PILL_GAP']
+    return tuple(ys)
+
+
+def empty_block(top, glyph):
+    """The empty-state block of a list page (docs/modules/ui-rules.md "Empty and loading states"; patch/libsrc.c ls_es_bind / ls_es_show): the glyph (es_icon, a pod_ic_es_* image the accent tints),
+    the title (es_title, white), the grey line (es_text, up to three wrapped lines) and the pill in the accent (es_pill, the payload sets its text). Hidden and insensitive; the payload words, places and
+    shows the parts a state has. Put it after the list and before the sheets and cards."""
+    iy, ty, xy, py = es_layout(top)
+    icon = hidden(Widget('image', (SCREEN_W - ES['ICON']) // 2, iy, ES['ICON'], ES['ICON'], [('name', 'es_icon'), ('image', glyph), ('draw_type', 'center'), ('sensitive', 'false')]))
+    title = hidden(_oa_label('es_title', (SCREEN_W - ES['TITLE_W']) // 2, ty, ES['TITLE_W'], ES['TITLE_H'], ES['TITLE_PX'], INK_RGB))
+    text = hidden(_oa_label('es_text', (SCREEN_W - ES['TEXT_W']) // 2, xy, ES['TEXT_W'], ES['TEXT_H'], ES['TEXT_PX'], SUB_RGB, valign='top'))
+    pill = hidden(Widget('button', (SCREEN_W - ES['PILL_W']) // 2, py, ES['PILL_W'], ES['PILL_H'], [('name', 'es_pill'), ('enable', 'true'), ('text', '')]))
+    flat_pill(pill, ES_PILL_RGB, ES_PILL_DOWN_RGB, ES['PILL_H'] // 2, None, ES_PILL_INK, ES['PILL_PX'])
+    return [icon, title, text, pill]
+
+
 
 # The navbar toggle of the Pod pages (Albums grid, Artists), flush left of Now Playing (x 260): a plain white glyph
 # showing the view a tap switches to (the Albums page swaps the glyph with its mode, as the Artists page does).
@@ -527,6 +557,7 @@ def build_podcasts_page(page):
     status = hidden(label('label_status', 20, room_y(90), SCREEN_W - 40, 90, '', 18, HINT_RGB))
     styled(status, ('normal',), 'text_align_v', 'middle')
     root.children.append(status)
+    root.children += empty_block(NAVBAR_H, 'pod_ic_es_podcast')   # the Shows level with no show (patch/podcasts.c): under the navbar, the content hidden
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_sub', LIST_SUB_PX, SUB_RGB)))
     root.children += style_labels(PS_STYLES, {'label_ps_latest': INK_RGB})   # the dark label of the white pill: the contrast scan reads the label's own background
     bar = select_bar('pg_bar', [('pg_del', 'one'), ('pg_unsubp', 'one')])   # the select mode's bar: one Delete pill across it, as the Playlists page's; the Subscriptions page's Unsubscribe is a second pill in the same place (the payload shows one of them)
@@ -1039,6 +1070,7 @@ def build_playlists_page(page):
     from mod_icons import PL_MENU_ICONS
     root = build_grid_page(page, toggle=None, coverflow=False, more_left=True, plactions=True, names=('playlists_listview', 'playlists_scrollview'), title_name='pl_title', az=True)   # the list mode's A-Z rail in the Title order (patch/playlists.c pl_rail)
     root.children[0].children.append(selall_button())   # the navbar's select mode text (the card's Delete Playlists starts select mode: patch/playlists.c)
+    root.children += empty_block(NAVBAR_H + OFFSETS['SG_TITLE_H'], 'pod_ic_es_playlist')   # no playlists (patch/playlists.c): under the kept large title
     root.children.append(select_bar('pl_bar', [('pl_del', 'one')]))
     root.children.extend(view_sort_card(sort_keys=('Title', 'Date Added', 'Last Played', 'Updated'), act_keys=pod_pages.PLAYLIST_MENU, act_glyphs=[n for n, _ in PL_MENU_ICONS]))   # above the list, the bar and the navbar
     root.children.extend(row_menu(album=True))   # last: the long press sheet of a playlist (the album sheet's six rows with Pin Playlist / Unpin Playlist; patch/playlists.c, docs/modules/pins.md)
@@ -1545,6 +1577,7 @@ def build_songs_page(page):
     root.children.append(lv)
     root.children.append(nav_fade(shown=False))   # patch/songs.c shows it while yoffset > 0 (at rest it would darken the large title)
     root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
+    root.children += empty_block(NAVBAR_H + o['SG_TITLE_H'], 'pod_ic_es_download')   # a source's Downloaded list with nothing downloaded (patch/songs.c)
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_sub', LIST_SUB_PX, SUB_RGB),
                                    ('label_row_dim', LIST_TITLE_PX, DIM_RGB), ('label_row_subdim', LIST_SUB_PX, DIM_RGB),   # a source's rows that cannot play
                                    ('label_grid_title', GRID_ALBUM_PX, INK_RGB), ('label_grid_sub', GRID_ARTIST_PX, SUB_RGB)))   # the last two: Recently Added's album grid

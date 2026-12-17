@@ -7,7 +7,7 @@ import pod_pins_home as H_
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 
 ROOT = '/mnt/mmc/Podcasts'
-EMPTY_HINT = 'No podcasts. Copy a folder for each show into Podcasts on the card, or put subscriptions.txt there and choose Import from Card in the menu at the top right.'
+EMPTY_TEXT = 'Copy a folder for each show into Podcasts on the card, or import subscriptions.txt.'   # the empty Shows level's grey line (patch/podcasts.c, the empty-state block)
 STATE = '/mnt/mmc/.m1plus/podcasts'
 RING, SPEED, ORDER = STATE + '/resume', STATE + '/speed', STATE + '/order'
 PLAYSPEED_MODE = pod.DATA['PLAYSPEED_MODE'][0]
@@ -795,7 +795,7 @@ def cover_tests(ctx):
 SHEET_ROWS = [r[0] for r in pod_ui.PS_SHEET_ROWS]
 PG_WIDGETS = (['podcasts_listview', 'view_grid', 'label_status', 'label_title', 'img_nb_fade', 'label_row_title', 'label_row_sub', 'pg_big', 'img_ah_tint',
                'btn_return', 'btn_backtoplayer', 'btn_more', 'btn_globe', 'btn_search', 'ps_field', 'ps_hint', 'ps_text', 'ps_clear', 'ps_mag', 'btn_selall', 'pg_bar', 'pg_del', 'pg_unsubp', 'pod_pd_scrim', 'pod_pd_card', 'pod_pd_title', 'pod_pd_name', 'pod_pd_track', 'pod_pd_fill', 'pod_pd_count', 'pod_pd_cancel',
-               'pg_sh_scrim', 'pg_sh_card', 'pg_sh_speed_vl', 'pg_sh_refresh_vl', 'pg_sh_order_vl', 'pg_sh_filter_vl'] + [n for n, *_ in pod_ui.PS_STYLES] + [f'pg_sh_{r}{s}' for r in SHEET_ROWS for s in ('', '_tx', '_hr')] + ['pg_sh_pin_ic'])
+               'pg_sh_scrim', 'pg_sh_card', 'pg_sh_speed_vl', 'pg_sh_refresh_vl', 'pg_sh_order_vl', 'pg_sh_filter_vl', *ES_WIDGETS] + [n for n, *_ in pod_ui.PS_STYLES] + [f'pg_sh_{r}{s}' for r in SHEET_ROWS for s in ('', '_tx', '_hr')] + ['pg_sh_pin_ic'])
 T0 = 1700000000   # 2023-11-14 22:13:20 UTC
 DAY = 86400
 
@@ -1052,12 +1052,16 @@ def open_tests(ctx):
     # the empty states
     m3 = page_machine(lambda mm: mm.folder('/mnt/mmc/Music'))
     m3.call(PSYMS['podcasts_open'], count=40000000)
-    st = m3.widgets['label_status']
-    expect(('widget_set_tr_text', st, EMPTY_HINT) in m3.calls and m3.props.get((st, 'visible')) == 1 and m3.props.get((m3.view, 'visible')) == 0
-           and ('label_set_line_wrap', st, 1) in m3.calls and m3.props.get((m3.widgets['label_title'], 'visible')) == 0, 'no Podcasts folder: the hint shows, the list (and the large title) is hidden, the navbar has no title')
+    st, es = m3.widgets['label_status'], m3.widgets['es_title']
+    iy, ty, xy, _ = pod_ui.es_layout(50, pill=False)
+    expect(('widget_set_tr_text', es, 'No podcasts yet') in m3.calls and ('widget_set_tr_text', m3.widgets['es_text'], EMPTY_TEXT) in m3.calls and m3.props.get((es, 'visible')) == 1
+           and m3.props.get((st, 'visible'), 0) == 0 and m3.props.get((m3.view, 'visible')) == 0 and m3.props.get((m3.widgets['es_pill'], 'visible'), 0) == 0
+           and ('widget_move', m3.widgets['es_icon'], (320 - O['ES_ICON']) // 2, iy) in m3.calls and ('widget_move', es, 16, ty) in m3.calls
+           and ('label_set_line_wrap', m3.widgets['es_text'], 1) in m3.calls and m3.props.get((m3.widgets['label_title'], 'visible')) == 0,
+           'no Podcasts folder: the empty-state block under the navbar (no pill: nothing to import), the list (and the large title) is hidden, the navbar has no title')
     m4 = page_machine(lambda mm: mm.folder(ROOT))
     m4.call(PSYMS['podcasts_open'], count=40000000)
-    expect(m4.props.get((m4.widgets['label_status'], 'visible')) == 1, 'an empty Podcasts folder: the same hint')
+    expect(m4.props.get((m4.widgets['es_title'], 'visible')) == 1, 'an empty Podcasts folder: the same block')
     m5 = page_machine(); m5.calloc_fail_size = (O['PC_MAX_SHOWS'] + 1) * O['PC_SHOW_SIZE']
     m5.call(PSYMS['podcasts_open'], count=40000000)
     expect(('widget_set_tr_text', m5.widgets['label_status'], 'Not enough memory') in m5.calls, 'no memory for the shows: "Not enough memory"')

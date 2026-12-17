@@ -18,6 +18,11 @@ uses demo's libcurl. Shared request and download layer facts are in [network](ne
   Podcast Discover is on), Downloaded, Subscriptions and Saved. The Shows, Discover, Downloaded,
   Subscriptions and Saved levels open on a large title that collapses into the navbar's small
   title ([navbar](navbar.md)).
+- **No shows:** the content (and its large title) is hidden and the empty-state block shows under
+  the navbar ([ui-rules](ui-rules.md) "Empty and loading states"): the `podcast` glyph, "No podcasts
+  yet", the grey line on show folders and `subscriptions.txt`, and an **Import from Card** pill
+  (`pg_on_es_pill`, the sheet's Import from Card) only while the card has something to import.
+  `pg_hint_off` hides the hint and the block together when a level has rows.
 - **Refresh line:** a status, not a control: "Updated 1h ago", "Never refreshed" or "Refreshing
   2/5…". **Refresh All** is the first row of the Shows "..." sheet (then Import from Card while the
   card has something to import). Cancel is the refresh dialog's Cancel pill.

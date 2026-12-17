@@ -87,6 +87,7 @@ static struct {
         *del; /* the navbar's title, Back and Now Playing; the select mode's Select All text, bar and Delete pill (the last three optional: no select mode without them) */
     m1_sel_t sel; /* the select mode's marks and chrome (patch/selmode.c); pill: pl.del */
     int select; /* select mode (Delete Playlists in the menu) */
+    ls_es_t es; /* the empty-state block (patch/libsrc.h ls_es_bind) */
     void *st_ltitle, *st_lsub; /* the hidden labels whose styles are the list mode's two text styles */
     int list; /* 1 list mode, 0 grid */
     int press; /* list: the row under the finger, + 1 */
@@ -1038,9 +1039,15 @@ static void pl_load(void) {
     m1_sel_reset(&pl.sel, pl.count); /* none: no select mode (the menu's Delete opens the stock page) */
     {
         int st = pl.src && !pl.count && pl.src->state ? pl.src->state(pl.src, LS_PLAYLISTS, (void *)0) : LS_ST_READY;
+        int es = pl.es.title && !pl.count && !pick.on && st == LS_ST_READY;
         m1_show(pl.view, 1); /* (the large title stays when there are no rows) */
         ls_room(pl.status, pl.spin, LS_ROOM_NAV + SG_TITLE_H);
-        m1_show(pl.status, pl.count == 0 && (!(st == LS_ST_LOADING && pl.spin) || ls_wait_line(pl.status, pl.spin)));
+        ls_es_show(&pl.es, LS_ROOM_NAV + SG_TITLE_H, es ? "pod_ic_es_playlist" : (const char *)0,
+                   es ? "No playlists yet" : (const char *)0,
+                   pl.src ? "Playlists made on your server show here." : "Create one, or add songs from any list.",
+                   pl.src ? (const char *)0 : "New Playlist"); /* (a source's playlists are read-only) */
+        m1_show(pl.status,
+                pl.count == 0 && !es && (!(st == LS_ST_LOADING && pl.spin) || ls_wait_line(pl.status, pl.spin)));
         if (ls_spin(pl.spin, st == LS_ST_LOADING && pl.count == 0 && pl.spin != (void *)0) && pl.count)
             grid_reveal(&pl.g); /* the playlists came after the wait: they fade in */
         if (!pl.count) widget_set_tr_text(pl.status, pl.src ? ls_empty_key(st, "No playlists") : "No playlists");
@@ -1597,6 +1604,16 @@ static void pl_create(void) {
     keyboard_open(TR("playlist_create"), TR("msg_newplaylists"), (const char *)0, pl_named, (kb_cancel_fn)0, KB_DONE);
 }
 
+/* The empty page's New Playlist pill: the "..." card's New Playlist (the stock library's only). */
+static int pl_on_es_pill(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (pl.src || pick.on) return RET_OK;
+    *(int *)NAVIGATION_STATUS = 0;
+    pl_create();
+    return RET_OK;
+}
+
 /* The stock confirm dialog of the stock delete handler (@0x53f878: kind 1, the text at +8, msg_delplaylist): modal; 0xa (CONFIRM_YES) is Yes, anything else ends it (@0x53f8c0). */
 static int pl_ask(const char *text) {
     struct {
@@ -1896,6 +1913,7 @@ static int pl_open_page(const lib_src_t *src) {
     pl.sv = widget_lookup(pl.win, "playlists_scrollview", 1);
     pl.status = widget_lookup(pl.win, "label_status", 1);
     pl.spin = widget_lookup(pl.win, "pl_spin", 1); /* optional */
+    ls_es_bind(&pl.es, pl.win, pl_on_es_pill); /* optional: without it an empty page keeps its hint line */
     pl.fade = widget_lookup(pl.win, "img_nb_fade", 1); /* optional */
     pl.big = widget_lookup(pl.win, "pl_title", 1);
     pl.g.st_title = widget_lookup(pl.win, "label_grid_title", 1);

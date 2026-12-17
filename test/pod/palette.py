@@ -1317,7 +1317,7 @@ def own_roles_tests(ctx):
         for w in awtk_ui.parse(open(os.path.join(raw, f), 'rb').read()).walk():
             for k, v in w.props:
                 if isinstance(v, str) and 'color' in k and v[1:7].upper() in hits: hits[v[1:7].upper()].add((w.name, k.split(':')[1], v[7:].upper()))
-    expect({n for n, _, _ in hits['EBEBEC']} == {'pod_cache_fill', 'pod_pd_fill', 'up_pd_fill'}, f'#EBEBEC is only the three own progress fills ({sorted(hits["EBEBEC"])})')
+    expect({n for n, _, _ in hits['EBEBEC']} == {'pod_cache_fill', 'pod_pd_fill', 'up_pd_fill', 'es_pill'}, f'#EBEBEC is only the three own progress fills and the empty-state pill ({sorted(hits["EBEBEC"])})')
     expect(hits['FFFFFD'] and all(st == 'pressed' and a == '10' for _, st, a in hits['FFFFFD']), 'the sheet press (#FFFFFD10) is only a pressed background')
     expect({n for n, _, _ in hits['FFFFFD']} >= {'rm_item0', 'vs_item0', 'pq_item0'}, f'... on the Radio sheet, the sort card and the Save Changes dialog rows (and the other sheets) ({sorted({n for n, _, _ in hits["FFFFFD"]})[:12]})')
     srcs = {f'{d}/{f}': open(os.path.join(ROOT, d, f)).read() for d in ('patch', 'tools') for f in sorted(os.listdir(os.path.join(ROOT, d))) if f.endswith(('.c', '.h', '.inc', '.py')) and not f.startswith('preview')}

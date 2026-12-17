@@ -1225,6 +1225,21 @@
 #define WT_PILL_PAD 18
 #define WT_PILL_MID 160
 #define SG_PILL_PX_SMALL 16     /* a pill label too wide beside its glyph at 18 px is drawn at this size (patch/common.c m1_centre_pill) */
+/* The empty-state block of a list page with nothing in it (patch/libsrc.c ls_es_show, tools/pod_ui.py empty_block, the same numbers; docs/modules/ui-rules.md "Empty and loading states"): a glyph in the
+ * accent, a title, a grey line (three lines at most) and an optional pill in the accent, stacked and centred as a whole in the hint's room under window y `top` (ls_room). */
+#define ES_ICON 48
+#define ES_ICON_GAP 14
+#define ES_TITLE_W 288
+#define ES_TITLE_H 28
+#define ES_TITLE_PX 20
+#define ES_TITLE_GAP 4
+#define ES_TEXT_W 260
+#define ES_TEXT_H 60
+#define ES_TEXT_PX 15
+#define ES_PILL_GAP 20
+#define ES_PILL_W 220
+#define ES_PILL_H 40
+#define ES_PILL_PX 18
 #define SG_TOP 104
 #define SG_HDR_H 28
 #define SG_HDR_X 10

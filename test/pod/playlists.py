@@ -153,7 +153,7 @@ class PM:
         m.fs[SORT_FILE] = b'0\n'
         m.fs['/mnt/data/m1plus/appearance-index-rail'] = b'0\n'   # the Index Rail off: the page's rows as before the rail (rail_tests turns it on)
         m.load_image = 0
-        for w in ('btn_return', 'btn_backtoplayer', 'label_row_title', 'label_row_sub', 'view_grid', 'label_status', 'label_grid_title', 'label_grid_sub', 'label_title', 'pl_title', 'img_nb_fade', 'btn_selall', 'pl_bar', 'pl_del', 'btn_plactions', 'pl_spin') + CARD_WIDGETS: Machine.widget(m, w)
+        for w in ('btn_return', 'btn_backtoplayer', 'label_row_title', 'label_row_sub', 'view_grid', 'label_status', 'label_grid_title', 'label_grid_sub', 'label_title', 'pl_title', 'img_nb_fade', 'btn_selall', 'pl_bar', 'pl_del', 'btn_plactions', 'pl_spin') + CARD_WIDGETS + ES_WIDGETS: Machine.widget(m, w)
         m.setword(m.widgets['label_title'] + 8, O['NAV_CF_X'] - O['NAV_TITLE_X']); m.setword(m.widgets['pl_title'] + 8, O['SG_TITLE_W'])   # the labels' widths (az_fit cuts to them)
         m.label_text[m.widgets['pl_del']] = 'Delete'   # the text the asset gives the pill
         for i, text in enumerate(CARD_TEXTS): m.label_text[m.widgets[f'vs_label{i}']] = text
@@ -635,7 +635,9 @@ def src_tests(ctx):
            'and a gen move with nothing changed after that reads no playlist and decodes nothing')
     # no playlists: the empty page
     m = PM([]); src = m.fake_src(); m.call(PSYMS['playlists_open_src'], a0=src, count=60000000)
-    expect(vis(m, 'label_status')[0] == 1 and vis(m, 'pl_spin')[0] == 0 and ('widget_set_tr_text', m.widgets['label_status'], 'No playlists') in m.calls, 'a source without playlists shows the empty page')
+    expect(vis(m, 'label_status') == (0, 0) and vis(m, 'pl_spin')[0] == 0 and vis(m, 'es_title')[0] == 1 and vis(m, 'es_icon')[0] == 1 and vis(m, 'es_text')[0] == 1 and vis(m, 'es_pill') == (0, 0)
+           and ('widget_set_tr_text', m.widgets['es_title'], 'No playlists yet') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], 'Playlists made on your server show here.') in m.calls,
+           'a source without playlists shows the empty-state block: glyph, title and line, no pill (its playlists are read-only), no hint line')
     expect(('state', 3, 0) in m.fake_calls and vis(m, 'view_grid')[0] == 1, 'it asked src->state(LS_PLAYLISTS, NULL); the large title stays')
     # the list is on its way: the one spinner and no status line; the playlists arrive: the grid, no spinner
     m = PM([]); src = m.fake_src(); m.fake_state_all = 1
@@ -743,6 +745,15 @@ def stock_tests(ctx):
     expect(not over, f'every action label fits its {room} px room in all 13 languages ({over[:4]})')
     over = [(loc, w) for loc in pod_i18n.LOCALES for w in [StbText(font, 20).layout(built[loc]['No playlists'])[1]] if w > tree.find('label_status').w]
     expect(not over, f'"No playlists" fits the status line in all languages ({over})')
+    # the empty-state blocks' words (Downloaded, Playlists, Podcasts; patch/libsrc.c ls_es_show): the title on one line, the grey line in at most three wrapped lines, the pill's label inside the pill
+    import pod_wrap
+    es_titles, es_texts, es_pills = ('No downloads yet', 'No playlists yet', 'No podcasts yet'), ('Songs you download play without Wi-Fi.', 'Create one, or add songs from any list.',
+                                     'Playlists made on your server show here.', 'Copy a folder for each show into Podcasts on the card, or import subscriptions.txt.'), ('Browse Albums', 'New Playlist', 'Import from Card')
+    over = [(loc, k) for loc in pod_i18n.LOCALES for k in es_titles if StbText(font, O['ES_TITLE_PX']).layout(built[loc][k])[1] > O['ES_TITLE_W'] - 4]
+    over += [(loc, k) for loc in pod_i18n.LOCALES for k in es_pills if StbText(font, O['ES_PILL_PX']).layout(built[loc][k])[1] > O['ES_PILL_W'] - 2 * 16]
+    st = StbText(font, O['ES_TEXT_PX'])
+    over += [(loc, k) for loc in pod_i18n.LOCALES for k in es_texts for s in [built[loc][k]] if pod_wrap.wrap_spans(s, [st.layout(c)[1] for c in s], O['ES_TEXT_W'] - 8, 3, st.layout('…')[1])[1]]
+    expect(not over, f'the empty-state titles fit one line, the lines three, the pill labels the pill, in all 13 languages ({over[:6]})')
     over = [(loc, w) for loc in pod_i18n.LOCALES for w in [StbText(font, 20).layout(built[loc]['Playlists'])[1]] if tree.find('label_title').x + w > plactions.x]
     expect(not over, f'the title "Playlists" ends before the list-plus button in all languages, or the label ellipsizes there ({over})')
 
@@ -955,9 +966,14 @@ def stock_tests(ctx):
 
     # 10. The empty state: a centred line, no grid; the menu is still there
     m = PM([]); open_page(m)
-    expect(vis(m, 'view_grid')[0] == 1 and vis(m, 'label_status')[0] == 1 and ('widget_set_tr_text', m.widgets['label_status'], 'No playlists') in m.calls
-           and ('widget_move', m.widgets['label_status'], 10, 50 + O['SG_TITLE_H'] + (450 - 50 - O['SG_TITLE_H'] - 30) // 2) in m.calls,
-           'with no playlist the large title stays and the status line says "No playlists" under it')
+    iy, ty, xy, py = pod_ui.es_layout(50 + O['SG_TITLE_H'])
+    expect(vis(m, 'view_grid')[0] == 1 and vis(m, 'label_status') == (0, 0) and all(vis(m, n) == (1, 1) for n in ('es_icon', 'es_pill')) and vis(m, 'es_title')[0] == 1 and vis(m, 'es_text')[0] == 1
+           and ('widget_set_tr_text', m.widgets['es_title'], 'No playlists yet') in m.calls and ('widget_set_tr_text', m.widgets['es_pill'], 'New Playlist') in m.calls
+           and ('widget_move', m.widgets['es_icon'], (320 - O['ES_ICON']) // 2, iy) in m.calls and ('widget_move', m.widgets['es_pill'], (320 - O['ES_PILL_W']) // 2, py) in m.calls,
+           'with no playlist the large title stays and the empty-state block is centred under it: glyph, "No playlists yet", the line and the New Playlist pill')
+    m.calls = []
+    m.click('es_pill')
+    expect(('window_open', 'm1plus_keyboard') in m.calls, 'the pill asks for the new playlist\'s name, as the menu\'s New Playlist does')
     m.click('btn_more')
     expect(vis(m, 'vs_card') == (1, 1) and vis(m, 'vs_scrim') == (1, 1), 'the "..." menu opens on the empty page')
     m.click('vs_scrim'); m.click('btn_plactions')
@@ -1269,7 +1285,7 @@ def stock_tests(ctx):
            f'rows 0 and 2 shown are "2 mix" and "Alpha": the stock positions 3 and 1 are selected, in the stock list ({[c[1] for c in m.calls if c[0] == "set_selectindex"]}, {bd and bd[6]})')
     # the empty page: the card is there and the order is saved
     m = PM([]); open_page(m); m.click('btn_more'); m.click('vs_item0')
-    expect(m.fs.get(PLS) == b'a\n' and vis(m, 'vs_card') == (0, 0) and vis(m, 'label_status')[0] == 1, 'with no playlist the Name row still saves the order and the page stays as it was')
+    expect(m.fs.get(PLS) == b'a\n' and vis(m, 'vs_card') == (0, 0) and vis(m, 'es_title')[0] == 1, 'with no playlist the Name row still saves the order and the page stays as it was')
 
     # 15. The large title (pl_title, as the Albums page's): the first thing in the content, the navbar's small title hidden until the offset reaches SG_COLLAPSE,
     #     the fade while scrolled; the rows, the cells and the taps lie TOP px lower in the content, so the hits follow the scroll

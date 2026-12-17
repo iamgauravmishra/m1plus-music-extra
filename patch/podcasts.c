@@ -342,6 +342,7 @@ static struct {
     } cont[PP_SHELF_MAX];
     int ncont;
     int has_import; /* Podcasts/subscriptions.txt exists: the Shows level's "..." has Import from Card */
+    ls_es_t es; /* the empty-state block of the Shows level with no show (patch/libsrc.h ls_es_bind) */
     int has_line; /* some show has a feed: the refresh line shows */
     int y_shelf, y_srch, y_dl, y_sub, y_sav, y_shows, y_grid,
         home_h; /* the Shows level's blocks' tops (content y): the shelf's header (0: none), the Search row (0: none), the Downloads row, the Subscriptions row (0: none), the "Shows" header, the grid; the content's height */
@@ -2272,7 +2273,14 @@ static void pg_title(const char *key, const char *text) {
     if (pg.title) az_fit(pg.title, text);
 }
 
+/* The hint and the empty-state block hidden (a level with rows). */
+static void pg_hint_off(void) {
+    m1_show(pg.status, 0);
+    ls_es_show(&pg.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
+}
+
 static void pg_empty(const char *key) {
+    ls_es_show(&pg.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
     widget_move(pg.status, 20,
                 PG_LIST_Y +
                     (GRID_VIEW_H - 90) / 2); /* (centred in the room under the navbar: tools/pod_ui.py room_y(90)) */
@@ -2562,10 +2570,16 @@ static void pg_load_shows(int keep) {
     pg.rev = pc_rev();
     pg_title("Podcasts", (const char *)0);
     m1_show(pg.view, 1);
-    m1_show(pg.status, 0);
-    // clang-format off: a translation key stays on one line (test/pod/i18n.py reads the source)
-    if (!pg.nshows) pg_empty("No podcasts. Copy a folder for each show into Podcasts on the card, or put subscriptions.txt there and choose Import from Card in the menu at the top right.");
-    // clang-format on
+    pg_hint_off();
+    if (!pg.nshows &&
+        pg.es
+            .title) { /* the empty-state block under the navbar: the content (its large title too) is hidden, as for the hint */
+        m1_show(pg.view, 0);
+        ls_es_show(&pg.es, PG_LIST_Y, "pod_ic_es_podcast", "No podcasts yet",
+                   "Copy a folder for each show into Podcasts on the card, or import subscriptions.txt.",
+                   pg.has_import ? "Import from Card" : (const char *)0); /* (only with a file to import) */
+    } else if (!pg.nshows)
+        pg_empty("No podcasts yet");
     pg_nav();
     pg_home_shape(keep);
     pg_home_layout();
@@ -2838,10 +2852,10 @@ static void pg_dls_apply(void) {
         m1_show(
             pg.view,
             1); /* (the large title and the storage line stay, the hint is painted under them: the first frame is the last) */
-        m1_show(pg.status, 0);
+        pg_hint_off();
     } else {
         m1_show(pg.view, 1);
-        m1_show(pg.status, 0);
+        pg_hint_off();
     }
     pg_size();
     max = pg_content() - GRID_VIEW_H;
@@ -2969,7 +2983,7 @@ static void pg_open_show_with(int si, int off, pc_ep_t *all, int m) {
     pg_title((const char *)0, pg.shows[si].title);
     pg_nav();
     m1_show(pg.view, 1);
-    m1_show(pg.status, 0);
+    pg_hint_off();
     grid_shape(&pg.g, LIST_ART, LIST_R, 1);
     grid_shape(&pg.hg, PS_ART, PS_ART_R,
                1); /* (the corners are cut in the alpha: the page's tint shows through them) */
@@ -3027,7 +3041,7 @@ static void pg_eps_shown(void) {
     pg_det_refind(); /* (the episode page stays on its episode, wherever the list put it) */
     pg_cells_drop();
     pg_hdr_make();
-    m1_show(pg.status, 0);
+    pg_hint_off();
     pg_size();
     max = pg_content() - GRID_VIEW_H;
     if (max < 0) max = 0;
@@ -3122,7 +3136,7 @@ static void pg_srch_hint(const char *text, int busy) {
         grid_reveal(&pg.g); /* the rows came after Loading… or Searching…: they fade in */
     pg.htext = text;
     pg.hbusy = busy;
-    m1_show(pg.status, 0);
+    pg_hint_off();
     pg_spin_arm();
 }
 
@@ -4165,6 +4179,14 @@ static void pg_import(void) {
     pg_refresh(1);
 }
 
+/* The empty Shows level's Import from Card pill: the sheet's Import from Card. */
+static int pg_on_es_pill(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (pg.level == L_SHOWS && !pn_busy()) pg_import();
+    return RET_OK;
+}
+
 /* ---------------------------------------------------------------------------
  * Playing
  */
@@ -4516,7 +4538,7 @@ static void pg_dls_back(void) {
     grid_placeholder(&pg.g);
     pg_title(pg.saved ? "Saved" : "Downloaded", (const char *)0);
     m1_show(pg.view, 1);
-    m1_show(pg.status, 0);
+    pg_hint_off();
     if (pg.saved) { /* the episode may have been unsaved (or saved) since: the page is made again, at the offset it was left */
         pg_load_downloads(0);
         pg.want_off = off;
@@ -5850,6 +5872,7 @@ int podcasts_open(void) {
     pg.view = widget_lookup(pg.win, "view_grid", 1);
     pg.sv = widget_lookup(pg.win, "podcasts_scrollview", 1);
     pg.status = widget_lookup(pg.win, "label_status", 1);
+    ls_es_bind(&pg.es, pg.win, pg_on_es_pill); /* optional: without it the Shows level with no show keeps its hint */
     pg.title = widget_lookup(pg.win, "label_title", 1);
     pg.fade = widget_lookup(pg.win, "img_nb_fade", 1);
     pg.st_title = widget_lookup(pg.win, "label_row_title", 1);

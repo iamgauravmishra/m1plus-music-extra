@@ -2393,6 +2393,7 @@ def artists_tap(m, i, starts=(0, 1), dx=0, dy=0, count=30000000):
 
 
 # the Albums page's navbar buttons and "..." card (patch/viewsort.c): rows 0..3 the sorts, 4 Grid, 5 List, 6 Search, 7 Select (no tick); a tick on each but Search, a glyph on the view rows and Search, vs_hair between Search and Grid, a second line on the sorts
+ES_WIDGETS = ('es_icon', 'es_title', 'es_text', 'es_pill')   # the empty-state block of the list pages (tools/pod_ui.py empty_block)
 VS_WIDGETS = ('btn_more', 'vs_scrim', 'vs_card', 'vs_hair', 'vs_glyph4', 'vs_glyph5', 'vs_glyph6', 'vs_glyph7') + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4))
 
 

@@ -135,6 +135,16 @@ spinner, centred across the page and in the room between the kept header and the
 - large title's bottom on a source page that keeps the title (`ls_room`, `patch/libsrc.c`);
 - header's bottom on a Podcasts level (`pg_paint_hint`, [podcasts](podcasts.md)).
 
+Where an empty page is common and the mod owns it (a source's Downloaded list, Playlists, Podcasts
+with no shows) the line is an **empty-state block** instead, in the same room: a 48 px outline glyph
+(`pod_ic_es_*`, `mod_icons.EMPTY_ICONS`: the accent tints it, Neutral `#EEEEEC`), a 20 px white
+title, a 15 px grey line (three wrapped lines at most) and, where a next step already exists, a
+220 x 40 pill in the accent (`#EBEBEC`, the fill role; pressed `#BDBDBD`; dark 18 px label). One
+asset helper (`pod_ui.empty_block`: `es_icon`, `es_title`, `es_text`, `es_pill`) and one payload
+helper (`ls_es_bind`, `ls_es_show` in `patch/libsrc.c`) stack the parts a state has and centre
+them as a whole (`ES_*` in `offsets.inc`). Loading, offline and failed states keep the line.
+`tools/preview/preview_empty.py` draws them.
+
 Exceptions: keyboard pages (Search, AutoEq) centre the line between field and keyboard. A status
 belonging to a row stays in the row (Navidrome status line and Sync Now, Wi-Fi rows, login page's
 Connecting line).

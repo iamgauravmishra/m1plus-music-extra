@@ -732,13 +732,19 @@ def gone_tests(ctx):
 def empty_tests(ctx):
     """The empty library: the hint says how to start; Import appears in the "..." when subscriptions.txt exists; the Show level's hint for a subscription with no episode."""
     expect = ctx.expect
-    hint = PCP.EMPTY_HINT
     m = opened(lambda mm: mm.folder('/mnt/mmc/Music'), lambda mm: None)
-    st = m.widgets['label_status']
-    expect(('widget_set_tr_text', st, hint) in m.calls and flags(m, 'label_status')[0] == 1 and m.props.get((m.view, 'visible')) == 0 and flags(m, 'btn_more') == (0, 0),
-           'nothing at all: the hint (subscriptions.txt in Podcasts, or show folders; Import from Card in the menu) and no "..."')
-    m = opened(lambda mm: (mm.put(f'{RP}/subscriptions.txt', b'https://x.example/rss\n'), mm.present.add(CA), setattr(mm, 'wall', NOW)), lambda mm: None)
-    expect(flags(m, 'label_status')[0] == 1 and flags(m, 'btn_more') == (1, 1) and [t for t, _ in texts_of(m, 'label_ps_gtitle')] == [], 'subscriptions.txt and no show: the hint stays and the "..." has Import')
+    expect(('widget_set_tr_text', m.widgets['es_title'], 'No podcasts yet') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], PCP.EMPTY_TEXT) in m.calls
+           and flags(m, 'es_title')[0] == 1 and flags(m, 'es_icon')[0] == 1 and flags(m, 'es_pill') == (0, 0) and flags(m, 'label_status')[0] == 0 and m.props.get((m.view, 'visible')) == 0 and flags(m, 'btn_more') == (0, 0),
+           'nothing at all: the empty-state block (show folders or subscriptions.txt), no pill and no "..."')
+    subs = lambda mm: (mm.put(f'{RP}/subscriptions.txt', b'https://x.example/rss\n'), mm.present.add(CA), setattr(mm, 'wall', NOW))
+    m = opened(subs, lambda mm: None)
+    expect(flags(m, 'es_title')[0] == 1 and flags(m, 'es_pill') == (1, 1) and ('widget_set_tr_text', m.widgets['es_pill'], 'Import from Card') in m.calls and flags(m, 'btn_more') == (1, 1)
+           and [t for t, _ in texts_of(m, 'label_ps_gtitle')] == [], 'subscriptions.txt and no show: the block has the Import from Card pill and the "..." has Import')
+    mp = opened(subs, lambda mm: None)
+    mp.curl_site = lambda url, o: {'rc': 6}
+    mp.thread = None
+    PCP.click(mp, 'es_pill')
+    expect(toasts(mp) == ['1 added'] and mp.thread is not None, 'the pill imports as the sheet\'s row does')
     PCP.click(m, 'btn_more')
     expect([r for r in PCP.SHEET_ROWS if flags(m, f'pg_sh_{r}') == (1, 1)] == ['import'], 'its sheet: Import from Card')
     m.curl_site = lambda url, o: {'rc': 6}
@@ -747,7 +753,7 @@ def empty_tests(ctx):
     expect(toasts(m) == ['1 added'] and m.thread is not None, 'and it works with no show yet')
     m.call(m.thread[0], a0=m.thread[1], count=1 << 40)
     m.screen(True); m.call(PSYMS['pg_dlg_tick'], a0=0, count=40000000)
-    expect(flags(m, 'label_status')[0] == 0 and len(grid(m)) == 1, 'the imported show is listed and the hint is gone')
+    expect(flags(m, 'label_status')[0] == 0 and flags(m, 'es_title') == (0, 0) and flags(m, 'es_pill') == (0, 0) and len(grid(m)) == 1, 'the imported show is listed and the block is gone')
     # a subscription with no episode: its page's hint
     m = opened(lambda mm: mm.put(f'{RP}/Fresh/.show', f'M1PLUS-SHOW 1\ntitle=Fresh\nfeed={F["three"]}\nimage=\nchecked=0\n'.encode()), lambda mm: None)
     PCP.tap_show(m, 'Fresh')

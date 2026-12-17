@@ -333,6 +333,52 @@ void ls_room(void *status, void *spin, int top) {
     if (spin) widget_move(spin, (320 - 14) / 2, top + (450 - top - 14) / 2);
 }
 
+int ls_es_bind(ls_es_t *es, void *win, int (*on_pill)(void *, void *)) {
+    es->icon = widget_lookup(win, "es_icon", 1);
+    es->title = widget_lookup(win, "es_title", 1);
+    es->text = widget_lookup(win, "es_text", 1);
+    es->pill = m1_bind(win, "es_pill", on_pill, (void *)0);
+    if (!es->icon || !es->title || !es->text || !es->pill) {
+        es->icon = es->title = es->text = es->pill = (void *)0;
+        return 0;
+    }
+    label_set_line_wrap(es->text, 1);
+    widget_set_prop_bool(es->text, "word_wrap", 1);
+    return 1;
+}
+
+void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, const char *text, const char *pill) {
+    int on = es->title && title, y;
+    if (on) {
+        y = top + (450 - top -
+                   ((glyph ? ES_ICON + ES_ICON_GAP : 0) + ES_TITLE_H + (text ? ES_TITLE_GAP + ES_TEXT_H : 0) +
+                    (pill ? ES_PILL_GAP + ES_PILL_H : 0))) /
+                      2;
+        if (glyph) {
+            image_base_set_image(es->icon, glyph);
+            widget_move(es->icon, (320 - ES_ICON) / 2, y);
+            y += ES_ICON + ES_ICON_GAP;
+        }
+        widget_set_tr_text(es->title, title);
+        widget_move(es->title, (320 - ES_TITLE_W) / 2, y);
+        y += ES_TITLE_H;
+        if (text) {
+            y += ES_TITLE_GAP;
+            widget_set_tr_text(es->text, text);
+            widget_move(es->text, (320 - ES_TEXT_W) / 2, y);
+            y += ES_TEXT_H;
+        }
+        if (pill) {
+            widget_set_tr_text(es->pill, pill);
+            widget_move(es->pill, (320 - ES_PILL_W) / 2, y + ES_PILL_GAP);
+        }
+    }
+    m1_show(es->icon, on && glyph);
+    m1_show(es->title, on);
+    m1_show(es->text, on && text);
+    m1_show(es->pill, on && pill);
+}
+
 void ls_spin_end(void *img) {
     int k, live = 0;
     for (k = 0; img && k < 4; ++k)

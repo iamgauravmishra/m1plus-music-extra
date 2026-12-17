@@ -78,6 +78,7 @@
 #include "keyboard.h"
 #include "plmeta.h"
 #include "favset.h"
+#include "albums.h"
 
 #define ROW LIST_ROW_H
 #define SG_MARK_UP \
@@ -190,6 +191,8 @@ static struct {
     void *pk_add, *pk_done; /* the marks as bitmaps (sg_padd white, sg_pdone grey): alpha the coverage */
     int addrow; /* an empty stock playlist: its header and one Add Songs row (the tile, the text), no pills, no footer, no "No songs" (sg_load) */
     int add_down; /* the press began on the Add Songs row (drawn pressed) */
+    ls_es_t
+        es; /* the empty-state block (patch/libsrc.h ls_es_bind): a source's Downloaded list with nothing downloaded */
     void *add_note,
         *add_badge; /* the Add Songs tile's masks as bitmaps (sg_addnote grey, sg_addbadge white); 0: no Add Songs row */
     int reread; /* the page was under an Add Songs page: its fg handler reads the list again (Edit mode kept) */
@@ -1202,7 +1205,7 @@ static int sg_keep_ok(void) {
 
 static void sg_load(int keep) {
     unsigned i;
-    int at = keep ? sg_off() : 0, same = 0, st = LS_ST_READY, reuse;
+    int at = keep ? sg_off() : 0, same = 0, st = LS_ST_READY, reuse, es;
     void *list = (void *)0;
     song_t *old = sg.idx;
     unsigned old_n = sg.count;
@@ -1317,7 +1320,12 @@ static void sg_load(int keep) {
         sg.count != 0 || sg.wait || !sg.head ||
             sg.addrow); /* (a list still loading, or an empty one without a header: the title block, the spinner or the status line under it) */
     if (!sg.head) ls_room(sg.status, (void *)0, LS_ROOM_NAV + SG_TITLE_H);
-    m1_show(sg.status, sg.count == 0 && !(sg.wait && sg.spin) && !sg.addrow);
+    es = sg.es.title && !sg.count && !sg.head && !list && sg.src && sg.which == LS_DOWNLOADED && st == LS_ST_READY;
+    ls_es_show(&sg.es, LS_ROOM_NAV + SG_TITLE_H, es ? "pod_ic_es_download" : (const char *)0,
+               es ? "No downloads yet" : (const char *)0, "Songs you download play without Wi-Fi.",
+               lib_navidrome() == sg.src ? "Browse Albums"
+                                         : (const char *)0); /* (the albums of a saved server; signed out, no pill) */
+    m1_show(sg.status, sg.count == 0 && !(sg.wait && sg.spin) && !sg.addrow && !es);
     if (sg.foot)
         widget_set_visible(sg.foot, !sg.rv && !sg.wait && !sg.part && !sg.addrow,
                            0); /* (no count while a paged list is still growing) */
@@ -2478,10 +2486,19 @@ static int sg_split_next
     __attribute__((section(".scratch"))); /* songs_open_artist: the page about to open is an artist split's */
 static int gs_split_next
     __attribute__((section(".scratch"))); /* songs_open_genre_split: the page about to open is a genre split's */
+/* The empty Downloaded list's Browse Albums pill: the same source's Albums page over this one. */
+static int sg_on_es_pill(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (sg.src) albums_open_src(sg.src, (void *)0);
+    return RET_OK;
+}
+
 /* The library's whole list is one stock query that takes a while on a big card. Read in the open, it would hold the slide back until it is done; so the page slides in with
  * the spinner and "Loading..." and reads the list SG_FIRST_MS later, once the slide is over (sg_spinner then fades the rows in). A page that does not slide reads at once. */
 static void sg_wait_first(void) {
     sg.wait = 1;
+    ls_es_show(&sg.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
     m1_show(sg.view, 1);
     ls_room(sg.status, (void *)0, LS_ROOM_NAV + SG_TITLE_H);
     widget_set_tr_text(sg.status, "Loading…");
@@ -2566,6 +2583,7 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
     sg.sv = widget_lookup(sg.win, "songs_scrollview", 1);
     sg.status = widget_lookup(sg.win, "label_status", 1);
     sg.spin = widget_lookup(sg.win, "sg_spin", 1); /* optional */
+    ls_es_bind(&sg.es, sg.win, sg_on_es_pill); /* optional: without it an empty list keeps its hint line */
     sg.st_title = widget_lookup(sg.win, "label_row_title", 1);
     sg.st_sub = widget_lookup(sg.win, "label_row_sub", 1);
     sg.st_dim = widget_lookup(sg.win, "label_row_dim", 1);

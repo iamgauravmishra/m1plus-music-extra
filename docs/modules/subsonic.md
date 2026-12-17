@@ -357,7 +357,10 @@ the stall rule) is in [network](network.md). Subsonic's own behaviour:
   shows two sections ("Downloading", "Downloaded") with a grey **Clear** at the right of the first
   header (`LS_ACT_CANCEL_ALL_DL`). `dl_rows` moves only when a track joins or leaves the queue,
   never with progress. The footer counts finished downloads only; Play and Shuffle take the
-  whole list.
+  whole list. With nothing downloaded or waiting the large title stays over the empty-state block
+  ([ui-rules](ui-rules.md) "Empty and loading states"): the `download` glyph, "No downloads yet",
+  "Songs you download play without Wi-Fi." and, while a server is saved (`lib_navidrome()`), a
+  **Browse Albums** pill that opens the source's Albums page (`sg_on_es_pill`).
 
 ### Playback and the queue
 

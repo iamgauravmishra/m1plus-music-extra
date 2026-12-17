@@ -18,7 +18,7 @@ TEXT_X, TEXT_END, SEL = O['LIST_TEXT_X'], O['LIST_HAIR_END'] - O['SG_RAIL_INSET'
 RAIL_X, RAIL_W = O['SG_RAIL_X'], O['SG_RAIL_W']
 WIDGETS = ('btn_coverflow', 'btn_search', 'view_grid', 'sg_rail', 'sg_foot', 'sg_spin', 'sg_hname', 'sg_hname2', 'btn_return', 'btn_backtoplayer', 'btn_more', 'btn_select', 'btn_selall', 'btn_play', 'btn_shuffle', 'hd_play', 'hd_shuffle', 'sg_glyph', 'sg_play_text', 'sg_add', 'sg_del', 'sg_edel', 'sg_eplus', 'sg_hpencil',
            'label_title', 'sg_title', 'label_status', 'label_row_title', 'label_row_sub', 'label_row_dim', 'label_row_subdim', 'label_hdr', 'label_rail', 'label_rail_on', 'sg_bubble', 'sg_bubble_letter', 'sg_bar',
-           *VS_WIDGETS, 'vs_item8', 'vs_label8', 'vs_glyph8', 'vs_item9', 'vs_label9', 'vs_glyph9')   # (slots 8 and 9: a playlist's Clean Up Playlist and Pin / Unpin Playlist rows, only in this asset and the Playlists page's)
+           *VS_WIDGETS, *ES_WIDGETS, 'vs_item8', 'vs_label8', 'vs_glyph8', 'vs_item9', 'vs_label9', 'vs_glyph9')   # (slots 8 and 9: a playlist's Clean Up Playlist and Pin / Unpin Playlist rows, only in this asset and the Playlists page's)
 
 
 def colour(i): return 0xff000000 | (i * 37 % 256) | (i * 59 % 256) << 8 | (i * 83 % 256) << 16
@@ -2184,7 +2184,11 @@ def src_tests(ctx):
     m = list_machine(['Stock'])
     src = fake_source(m, {})
     m.call(OPEN, a0=src, a1=LS_DOWNLOADED, a2=m.cstr('Downloaded'), count=900000000)
-    expect(vis(m, 'label_status')[0] == 1 and vis(m, 'view_grid')[0] == 1 and vis(m, 'sg_title')[0] == 1 and ('widget_move', m.widgets['label_status'], 10, (50 + O['SG_TITLE_H']) + (450 - 50 - O['SG_TITLE_H'] - 30) // 2) in m.calls, 'an empty Downloaded list keeps the large title with the status line under it')
+    iy, ty, xy, _ = pod_ui.es_layout(50 + O['SG_TITLE_H'], pill=False)
+    expect(vis(m, 'label_status') == (0, 0) and vis(m, 'view_grid')[0] == 1 and vis(m, 'sg_title')[0] == 1 and vis(m, 'es_icon')[0] == 1 and vis(m, 'es_title')[0] == 1 and vis(m, 'es_text')[0] == 1
+           and vis(m, 'es_pill') == (0, 0) and ('widget_set_tr_text', m.widgets['es_title'], 'No downloads yet') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], 'Songs you download play without Wi-Fi.') in m.calls
+           and ('widget_move', m.widgets['es_icon'], (320 - O['ES_ICON']) // 2, iy) in m.calls and ('widget_move', m.widgets['es_title'], 16, ty) in m.calls and ('widget_move', m.widgets['es_text'], 30, xy) in m.calls,
+           'an empty Downloaded list keeps the large title with the empty-state block under it (glyph, title, line; no pill for a source that is not the saved server), no hint line')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     # an incomplete list: no rail, grows on gen without losing the place; complete: the rail comes
     n0 = 60

@@ -136,7 +136,15 @@ int ls_spin_tick(const void *arg); /* (the timer's callback; arg is stock's time
  * (LS_ROOM_NAV, where the asset builds them: tools/pod_ui.py room_y) or the bottom of the header the page keeps over no rows (LS_ROOM_NAV + SG_TITLE_H for the large title). */
 #define LS_ROOM_NAV 50
 void ls_room(void *status, void *spin, int top);
-/* While the page waits (after ls_room): the spinner and the hint's "Loading…" centred as one group on the hint's row, LS_WAIT_GAP apart, as Podcasts' busy line. 1: laid out (the page
+/* The empty-state block (docs/modules/ui-rules.md "Empty and loading states"; tools/pod_ui.py empty_block builds the four widgets es_icon, es_title, es_text and es_pill, hidden and insensitive):
+ * ls_es_bind looks them up in win and binds the pill's click to on_pill (1: all four are there; else the page keeps its one-line hint). ls_es_show stacks the parts a state has (ES_* of
+ * patch/offsets.inc) centred in the room under window y top: the glyph image (NULL: none), the title key, the text key (NULL: none) and the pill's key (NULL: no pill); title NULL hides the block. */
+typedef struct {
+    void *icon, *title, *text, *pill;
+} ls_es_t;
+int ls_es_bind(ls_es_t *es, void *win, int (*on_pill)(void *, void *));
+void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, const char *text, const char *pill);
+/* While the page waits (after ls_room):the spinner and the hint's "Loading…" centred as one group on the hint's row, LS_WAIT_GAP apart, as Podcasts' busy line. 1: laid out (the page
  * shows the hint with the spinner); 0: no measure, the spinner stays alone. */
 #define LS_WAIT_GAP 8
 int ls_wait_line(void *status, void *spin);
