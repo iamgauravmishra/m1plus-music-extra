@@ -19,6 +19,7 @@
 #include "sbnet.h"
 #include "sbapi.h"
 #include "fnv.h"
+#include "home.h" /* saver_hold */
 
 #define SBA_SLOTS SBA_QMAX
 #define SBA_STREAM_MS 1000 /* sba_stream_watch looks at most this often */
@@ -1881,7 +1882,7 @@ static void sba_wk_open(sba_wk_t *w, sbn_sink_t *sink) {
 static int sba_bg_step(sba_wk_t *w, sbn_sink_t *sink) {
     unsigned v[4], now;
     int r;
-    if (!sba.bg_want) return sba_bg_stop();
+    if (!sba.bg_want || saver_hold()) return sba_bg_stop(); /* (Battery Saver: held; its toggle kicks the fill again) */
     if (!w || !sink || !m1_card_mounted() || !sba.url[0]) return sba_bg_stop();
     if (bg.loaded && bg.cancel0 != sba.cancel) sba_bg_reset(); /* Sign Out or another server meanwhile */
     if (sba_dl_busy() || sba.streaming) { /* a download goes first, and a playing stream has the Wi-Fi to itself */

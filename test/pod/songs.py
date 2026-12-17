@@ -503,11 +503,11 @@ def open_and_paint_tests(ctx):
     open_page(m)
     expect(('navigator_back',) in m.calls and not any(c[0] == 'loadLocalClassList' for c in m.calls), 'an asset that is not ours: the page leaves again, nothing read')
 
-    # 3. Opening: the library's albums first, then the songs (both stock queries replace the stock list), the handlers, the sections
+    # 3. Opening: the songs alone (no albums query: a missing cover asks for its album's row, sg_rep_cover), the handlers, the sections
     m = songs_machine(TITLES)
     calls = open_page(m)
     queries = [c[1] for c in calls if c[0] == 'loadLocalClassList']
-    expect(queries == [O['CLASS_ALBUMS'], ALL], f'opening reads the albums (the cover lookup), then the songs, once each: {queries}')
+    expect(queries == [ALL], f'opening reads the songs once, and no albums: {queries}')
     expect(all((m.widgets[n], O['EVT_CLICK']) in m.bound for n in ('btn_return', 'btn_backtoplayer', 'btn_more', 'btn_select', 'btn_search', 'btn_selall', 'btn_play', 'btn_shuffle', 'hd_play', 'hd_shuffle', 'sg_add', 'sg_del', 'vs_scrim',
                                                                     'vs_item0', 'vs_item1', 'vs_item2', 'vs_item3', 'vs_item7'))
            and (m.view, O['EVT_AFTER_PAINT']) in m.bound and (m.rail, O['EVT_AFTER_PAINT']) in m.bound and (m.window, O['EVT_WINDOW_TO_FG']) in m.bound
@@ -1241,11 +1241,10 @@ def loader_tests(ctx):
     expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['sg_on_first'] for c in calls) and 'loadLocalClassList' in [c[0] for c in calls], 'a page that does not slide reads at once')
     # 16y. Songs again with nothing queried since: the kept list and albums, no query, the rows at once (even sliding); another query since, or another order: read afresh
     m = songs_machine(TITLES); open_page(m); m.call(PSYMS['sg_on_destroy'], count=4000000)
-    expect(('timer_add', PSYMS['sg_keep_end'], O['SG_KEEP_MS']) in m.calls, 'the closed page keeps its albums for SG_KEEP_MS')
+    expect(('timer_add', PSYMS['sg_keep_end'], O['SG_KEEP_MS']) in m.calls, 'the closed page keeps its list for SG_KEEP_MS')
     m.call(PSYMS['sg_keep_end'], count=4000000)
-    expect('deque_destroy' in m.names(), 'then the kept albums are freed')
     calls = open_page(m)
-    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [O['CLASS_ALBUMS'], ALL], 'and the next open reads afresh')
+    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [ALL], 'then it is let go: the next open reads afresh')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     m.slid = 1; calls = open_page(m)
     expect(not [c for c in calls if c[0] == 'loadLocalClassList'] and not any(c[0] == 'timer_add' and c[1] == PSYMS['sg_on_first'] for c in calls) and len(paint(m)[1]) > 0,
@@ -1253,10 +1252,10 @@ def loader_tests(ctx):
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     m.setword(pod.DATA['PDEQ_SHOWLIST'][0], m.new_deque(m.songs[:3]))   # another page's query since
     m.slid = 0; calls = open_page(m)
-    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [O['CLASS_ALBUMS'], ALL], 'another query since: the albums and the songs are read again')
+    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [ALL], 'another query since: the songs are read again')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     m.setword(SORT_FLAG, 1); calls = open_page(m)
-    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [O['CLASS_ALBUMS'], ALL], 'another order: read again')
+    expect([c[1] for c in calls if c[0] == 'loadLocalClassList'] == [ALL], 'another order: read again')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     lay = Layout(letters_of(TITLES))
     comp = [('Track A', 'Artist 0', 'Album 0', None), ('Track B', 'Other', 'Album 0', None), ('Track C', 'Lonely', 'Album 9', None)]

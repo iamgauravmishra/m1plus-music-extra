@@ -19,7 +19,8 @@ timer leaves Home as it was.
 - A grey 15 px label, a 4 px progress bar (track `#FFFFFF33`, fill in the accent role: a level off
   white under Neutral; same pair as the Podcasts refresh card) and the stop button `pod_cache_x`. No
   accent tint on the rest.
-- The fill's width follows `done / total` and changes only when the counter moved. The label text is
+- The fill's width follows `done / total` and changes only when the counter moved; a wider one
+  glides there (`m1_glide_w`, [ui-rules](ui-rules.md)). The label text is
   `TR("Preparing covers")` plus `done/total`, rebuilt at each poll that saw the counter move.
 - Showing it makes room: the stock list and its scroll view move down and shrink (`HC_H`), then
   `menu_arrange` clamps the scroll offset; hiding it puts them back. The first row is never covered.

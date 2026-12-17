@@ -45,7 +45,7 @@
 #include "favset.h"
 #include "lift.h"
 
-#define PD_N 16 /* every tile: the eight stock ones, then ours (ids '8', '9', 'a' ... 'f') */
+#define PD_N 17 /* every tile: the eight stock ones, then ours (ids '8', '9', 'a' ... 'g') */
 #define PD_STOCK 8 /* ids 0-7 are the stock tiles: the default shows them in this order */
 #define PD_SLOTS 8 /* the pull-down has room for eight tiles: a file that shows more is invalid */
 #define PD_FILE_MAX 20 /* tools/pod_pages.py PULLDOWN_FILE_MAX */
@@ -60,8 +60,9 @@ enum {
     PD_AIRPLAY,
     PD_DLNA,
     PD_TRANSFER,
-    PD_SHOT
-}; /* the ids of our tiles (AirPlay and DLNA are switches, not actions) */
+    PD_SHOT,
+    PD_SAVER
+}; /* the ids of our tiles (AirPlay, DLNA and Battery Saver are switches, not actions) */
 
 #define PD_ACT_WIFI (PD_N + 0u) /* long press on the Wi-Fi tile (img_wifiswitch) */
 #define PD_ACT_BT (PD_N + 1u) /* long press on the Bluetooth tile (img_btswitch) */
@@ -84,14 +85,14 @@ enum {
 #define PD_ACT_RD_SEARCH (PD_N + 24u)
 
 /* Our tiles' widgets are in the asset (tools/mod_pulldown.py), hidden and insensitive, named pod_tile_* / pod_cap_*. */
-static const char *const PD_IMG[PD_N] = {"img_wifiswitch",   "img_btswitch",      "img_keylockswitch", "img_gainswitch",
-                                         "img_usbmode",      "img_outputswitch",  "img_playset",       "img_sysset",
-                                         "pod_tile_sleep",   "pod_tile_settings", "pod_tile_eq",       "pod_tile_power",
-                                         "pod_tile_airplay", "pod_tile_dlna",     "pod_tile_transfer", "pod_tile_shot"};
-static const char *const PD_LAB[PD_N] = {"label_wifi",      "label_bt",         "label_lock",       "label_gain",
-                                         "label_usbmode",   "label_outputway",  "label_playset",    "label_sysset",
-                                         "pod_cap_sleep",   "pod_cap_settings", "pod_cap_eq",       "pod_cap_power",
-                                         "pod_cap_airplay", "pod_cap_dlna",     "pod_cap_transfer", "pod_cap_shot"};
+static const char *const PD_IMG[PD_N] = {
+    "img_wifiswitch",   "img_btswitch",  "img_keylockswitch", "img_gainswitch",    "img_usbmode",   "img_outputswitch",
+    "img_playset",      "img_sysset",    "pod_tile_sleep",    "pod_tile_settings", "pod_tile_eq",   "pod_tile_power",
+    "pod_tile_airplay", "pod_tile_dlna", "pod_tile_transfer", "pod_tile_shot",     "pod_tile_saver"};
+static const char *const PD_LAB[PD_N] = {
+    "label_wifi",      "label_bt",     "label_lock",       "label_gain",       "label_usbmode", "label_outputway",
+    "label_playset",   "label_sysset", "pod_cap_sleep",    "pod_cap_settings", "pod_cap_eq",    "pod_cap_power",
+    "pod_cap_airplay", "pod_cap_dlna", "pod_cap_transfer", "pod_cap_shot",     "pod_cap_saver"};
 
 static const char *pd_name(void *w);
 static void pd_close_subpages(const char *name);
@@ -100,7 +101,7 @@ static void *pd_by_name(const char *name);
 
 /* The id of a file character ('0'-'9', 'a'-'f'), or PD_N. */
 static unsigned pd_id(char c) {
-    return c >= '0' && c <= '9' ? (unsigned)(c - '0') : c >= 'a' && c <= 'f' ? (unsigned)(c - 'a') + 10u : PD_N;
+    return c >= '0' && c <= '9' ? (unsigned)(c - '0') : c >= 'a' && c <= 'g' ? (unsigned)(c - 'a') + 10u : PD_N;
 }
 
 /* The shown tiles in order (ord, at least PD_N long) from the saved file; the count. The default: the eight stock tiles in stock order
@@ -153,15 +154,18 @@ static unsigned pd_pending
  * the Network Service page's rows do), and the tile's picture follows the byte: the lit disc when it is on, the ring when off, as stock's Wi-Fi tile (the visitor 0x474540 sets drop_wifiopen / drop_wifi
  * from its flag when the dialog is built). The service itself is not touched: stock's network-status timer (on_wm_timer_networkstatus 0x4d009c: airplay_start, dmr_serverstart) starts or stops it to
  * match the byte within a second, and only while Wi-Fi is connected. The dialog stays open (nothing is pending, nothing quits). Switching on with no Wi-Fi keeps the preference and says so. */
-static int pd_is_switch(unsigned id) { return id == PD_AIRPLAY || id == PD_DLNA; }
+static int pd_is_switch(unsigned id) { return id == PD_AIRPLAY || id == PD_DLNA || id == PD_SAVER; }
 
+/* (Battery Saver is ours: patch/saver.c, the Settings > Battery row's switch; lit while its setting is on) */
 static int pd_switch_on(unsigned id) {
+    if (id == PD_SAVER) return saver_setting();
     return *(volatile unsigned char *)(id == PD_AIRPLAY ? AIRPLAY_FLAG : DLNA_FLAG) != 0;
 }
 
 static void pd_switch_art(unsigned id, void *img) {
     int on = pd_switch_on(id);
     image_base_set_image(img, id == PD_AIRPLAY ? (on ? "drop_airplayopen" : "drop_airplay")
+                              : id == PD_SAVER ? (on ? "drop_saveropen" : "drop_saver")
                                                : (on ? "drop_dlnaopen" : "drop_dlna"));
     widget_invalidate_force(img, (void *)0);
 }
@@ -177,6 +181,11 @@ static void pd_eq_art(void *img) {
 }
 
 static void pd_switch(unsigned id, void *img) {
+    if (id == PD_SAVER) {
+        saver_toggle();
+        pd_switch_art(id, img);
+        return;
+    }
     if (id == PD_AIRPLAY)
         airplay_switch();
     else
@@ -1265,6 +1274,7 @@ static int cc2_start(void *dlg) {
 #define PD_SLIDE_MS \
     300 /* a whole page's slide after the release; a shorter way takes its share, at least PD_SLIDE_MIN_MS */
 #define PD_SLIDE_MIN_MS 120
+#define PD_DOT_DIM (0x46 * 255 / 0xEB) /* the other page's dot: drop_dot_off's alpha, as a share of drop_dot_on's */
 #define PD_FLICK 300 /* px/s: a release this fast turns the page its way, whatever the travel */
 #define PD_FLICK_STALE_MS 100 /* a finger that stood this long before the release has no speed */
 static struct {
@@ -1283,7 +1293,9 @@ static struct {
 /* The page the last slide landed on (0 page 1, 1 page 2): the next open starts there. Memory only, so a power-on starts on page 1. */
 static int pd_last __attribute__((section(".scratch")));
 
-/* Both pages at page 1's offset `off` (page 2 PD_PAGE_W to its right); a page entirely off the dialog is hidden (m1_show: and insensitive). */
+static void pd_dots_at(int off);
+
+/* Both pages at page 1's offset `off` (page 2 PD_PAGE_W to its right), the dots with them; a page entirely off the dialog is hidden (m1_show: and insensitive). */
 static void pd_slide_place(int off) {
     int vis = (off > -PD_PAGE_W ? 1 : 0) | (off < 0 ? 2 : 0);
     unsigned i;
@@ -1295,13 +1307,21 @@ static void pd_slide_place(int off) {
         pd_pg.vis = vis;
     }
     pd_pg.off = off;
+    pd_dots_at(off);
 }
 
-static void pd_dots(int page) {
-    unsigned i;
+/* The dots follow the pages: both are the lit dot (drop_dot_on, alpha 0xEB), each at the opacity of its page's share in view, from PD_DOT_DIM (drop_dot_off's 0x46 of 0xEB) to 255, so
+ * the light moves from one to the other as the pages move (offset off of page 1). */
+static void pd_dots_at(int off) {
+    int f = -off * 1024 / PD_PAGE_W, i, a;
+    if (f < 0) f = 0;
+    if (f > 1024) f = 1024;
     for (i = 0; i < 2; i++) {
-        image_base_set_image(pd_pg.dot[i], (int)i == page ? "drop_dot_on" : "drop_dot_off");
-        widget_invalidate_force(pd_pg.dot[i], (void *)0);
+        a = PD_DOT_DIM + (255 - PD_DOT_DIM) * (i ? f : 1024 - f) / 1024;
+        if (a != (widget_get_prop_int(pd_pg.dot[i], "opacity", 255) & 255)) {
+            widget_set_opacity(pd_pg.dot[i], a);
+            widget_invalidate_force(pd_pg.dot[i], (void *)0);
+        }
     }
 }
 
@@ -1309,7 +1329,6 @@ static void pd_dots(int page) {
 static void pd_page_set(int page) {
     m1_timer_stop(&pd_pg.anim);
     pd_slide_place(page ? -PD_PAGE_W : 0);
-    pd_dots(page);
     pd_pg.page = pd_last = page;
     if (page)
         cc2_arm();
@@ -1337,7 +1356,7 @@ static int pd_slide_frame(const void *timer) {
     return RET_REPEAT;
 }
 
-/* The finger left (or the gesture was aborted, vx 0): a flick turns the page its way, else the nearer page wins. The dots show the page at once; the pages slide there, or land at once when no frame
+/* The finger left (or the gesture was aborted, vx 0): a flick turns the page its way, else the nearer page wins. The pages slide there (the dots with them), or land at once when no frame
  * timer is had or they are there. */
 static void pd_slide_release(int vx) {
     int page = vx < -PD_FLICK  ? 1
@@ -1349,7 +1368,6 @@ static void pd_slide_release(int vx) {
     dur = (unsigned)(PD_SLIDE_MS * d / PD_PAGE_W);
     if (dur < PD_SLIDE_MIN_MS) dur = PD_SLIDE_MIN_MS;
     pd_pg.page = page;
-    pd_dots(page);
     m1_timer_stop(&pd_pg.anim);
     if (d && (pd_pg.anim = timer_add(pd_slide_frame, (void *)0, NP_FRAME_MS)) != 0) {
         pd_pg.from = pd_pg.off;
@@ -1456,9 +1474,10 @@ static void pd_pages_start(void *dlg) {
     }
     pd_pg.vis = 1; /* page 1 shown, page 2 hidden: as the asset has them */
     for (i = 0; i < 2; i++) {
-        image_base_set_image(pd_pg.dot[i], i == 0 ? "drop_dot_on" : "drop_dot_off");
+        image_base_set_image(pd_pg.dot[i], "drop_dot_on"); /* (dimmed by its opacity: pd_dots_at) */
         m1_show(pd_pg.dot[i], 1);
     }
+    pd_dots_at(0);
     if (pd_last) pd_page_set(1); /* the last open ended on page 2: open there, before the first paint (no slide) */
 }
 

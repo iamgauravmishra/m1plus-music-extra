@@ -87,6 +87,8 @@ static int bp_external(void) {
 /* Stock's faces show the charging picture (external power and not full: 0x546ee4..0x546f5c): 1, else 0. */
 static int bp_charging(void) { return bp_external() && *(int *)PMUCHARGE_STATUS != 2; }
 
+int battery_charging(void) { return bp_charging(); }
+
 #define BP_NAMES(s) BP_LABEL##s, BP_BG##s, BP_LEVEL##s, BP_BOLT##s, BP_BOLT_S##s
 
 /* One battery of root (BP_NAMES: the status bar's, the pull-down's or the lock screen's). The percentage in the label `name` (the number as its text) over the lighter grey
@@ -204,7 +206,7 @@ int bp_light_on(int level) {
         if (wm) widget_invalidate_force(wm, (void *)0), window_manager_check_and_layout(wm), window_manager_paint(wm);
     }
     if (dark) vupage_on_wake(), signalpath_on_wake();
-    return toolSetBackLight(level);
+    return toolSetBackLight(saver_light(level)); /* (capped while Battery Saver is on: patch/saver.c) */
 }
 
 int bp_light_off(int level) {

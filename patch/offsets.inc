@@ -407,6 +407,25 @@
 #define M1_RISE_PX 8
 #define M1_SOFT_IN_MS 150  /* patch/common.c m1_soft: a piece of chrome fades in (eased out) ... */
 #define M1_SOFT_OUT_MS 180 /* ... and out */
+/* patch/keyripple.c: the key ripples. The screen y of each side key's centre and of the volume wheel's (portrait, before Screen Rotation; guesses until measured on a device), the ring's
+ * largest radius, its line, its start alpha and length, the wheel ring's drift, the keys' view spans from the highest key to the lowest, a ring's radius past each. */
+#define SCREEN_H 480
+#define KR_Y_PREV 146
+#define KR_Y_PLAY 206
+#define KR_Y_NEXT 266
+#define KR_Y_WHEEL 110
+#define KR_R 56
+#define KR_W KR_R
+#define KR_RING 4
+#define KR_ALPHA 150
+#define KR_MS 520
+#define KR_DRIFT 24
+/* patch/saver.c Battery Saver: the screen's light cap (of stock's 0 .. 100), the Screen Timeout index it shortens to (stock's 30 s), the slowest lit frame of the display pages */
+#define SV_LIGHT 30
+#define SV_TIMEOUT 2
+#define SV_FRAME_MS 100
+#define KR_STEP 2 /* rows per filled rect: a ring is drawn in bands this tall */
+#define M1_GLIDE_MS 400 /* patch/common.c m1_glide_w: a progress fill that grows eases to its new width this long (under the 500 ms polls that set it) */
 #define MB_XFADE_MS 220 /* patch/minibar.c: the mini players' (Home, lock screen) new cover fades in over the old one, the title and artist fade in, this long (eased out) */
 #define SEL_TICK_MS 160 /* patch/selmode.c: a row just marked has its tick fade in over the ring this long (eased out) */
 #define SEL_RIPPLE_STEP_MS 20 /* ... Select All: each row's fade starts this much after the row above */

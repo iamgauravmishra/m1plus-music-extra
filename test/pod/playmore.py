@@ -285,7 +285,7 @@ class PM(pulldown.SM):
         """Every handler the stock init registered is still registered, first and in order, and still the latest for its widget and event."""
         return self.stock_reg == self.reg[:len(self.stock_reg)] and all(self.bound[k] == v for k, v in self.stock_bound.items() if k not in ((self.rows[GO_ALBUM], O['EVT_CLICK']), (self.rows[GO_ARTIST], O['EVT_CLICK']), (self.rows[DELETE], O['EVT_CLICK']), (self.rows[ADD], O['EVT_CLICK'])))   # (Look up album, artist, Delete and Add to playlist are ours, bound after the stock ones)
     def handlers_of(self, w, e): return [(fn, ctx) for ww, ee, fn, ctx in self.reg if (ww, ee) == (w, e)]
-    def added(self): return [(self.name(w), e) for w, e, fn, ctx in self.reg[len(self.stock_reg):]]
+    def added(self): return [(self.name(w), e) for w, e, fn, ctx in self.reg[len(self.stock_reg):] if fn != PSYMS['m1_card_gone']]   # (the card fade's own destroy listener, patch/common.c, is not the hook's)
 
     # ---- reading the dialog
     def name(self, w): return self.read_cstr(self.word(w + 0x10)) if w else ''
@@ -660,7 +660,7 @@ def run(ctx):
 
     # -- 6. the end of the dialog, and a new one --------------------------------------------------------------------------------
     m = PM(); m.open(); m.click_more()
-    fn, c = m.bound[(m.dialog, O['EVT_DESTROY'])]
+    fn, c = next((f, x) for w, e, f, x in m.reg if w == m.dialog and e == O['EVT_DESTROY'] and f != PSYMS['m1_card_gone'])   # the hook's, not the card fade's
     m.call(fn, a0=c, a1=0, count=200000)
     m.sync(); before = m.shown(); top = m.top()
     for w, e in ((m.rows[MORE], O['EVT_CLICK']), (m.rows[BACK], O['EVT_CLICK']), (m.rows[TAPE], O['EVT_CLICK']), (m.rows[VINYL], O['EVT_CLICK']), (m.rows[MODE], O['EVT_CLICK']), (m.rows[LYR], O['EVT_CLICK']), (m.rows[VU], O['EVT_CLICK']), (m.lv, O['EVT_WINDOW_TO_BG'])):

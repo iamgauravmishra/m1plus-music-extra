@@ -358,6 +358,12 @@ void eb_cancel(
 int kp_key_map(
     int key,
     int value); /* the pod_keys_site stub: an event1 key code after stock's table and the event's value; previous and next swapped while kp_swap, chosen at key down */
+int kp_key_swapped(
+    void); /* 1 while the held previous / next keys are mapped swapped (patch/keyripple.c finds the physical key) */
+void kr_key(
+    int key,
+    int swapped); /* patch/keyripple.c: a side key's ripple, from its edge level with the key (lit screen only) */
+void kr_wheel(int up); /* ... a volume wheel step's, drifting up (1) or down */
 
 /* patch/sleeptimer.c: the Sleep Timer page, stock's byte sleepflag and word sleep_time */
 int st_choice(void); /* the row to check: 0 Off, 1 .. 6 a time, 7 End of Track, 8 End of Album, -1 none of them */

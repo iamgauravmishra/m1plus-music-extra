@@ -233,12 +233,12 @@ def pulldown_tests(ctx):
     lab = next(c for c in m.tree.find('pod_row0').children if c.type == 'hscroll_label')
     for x, what in ((4, 'the left edge'), (20, 'the mark'), (lab.x + 10, 'the label'), (HX - 1, 'the last pixel before the zone')):
         m = new(); m.tap(x, y_at(m, 3))
-        expect(m.file() == b'0124567-389abcdef\n' and m.clicked() == ['pod_row3'], f'a tap on {what} (x {x}) hides the tile and moves nothing ({m.file()!r})')
+        expect(m.file() == b'0124567-389abcdefg\n' and m.clicked() == ['pod_row3'], f'a tap on {what} (x {x}) hides the tile and moves nothing ({m.file()!r})')
     m = new(); m.tap(CX, y_at(m, 8))
     expect(m.file() is None and m.row_y(8) == HDR_H + S * ROW_H + HDR_H, 'a ninth tile is refused (the toast): nothing written, nothing moved')
     for x in (HX, CX, HX + HW - 1):
         m = new(b'01-234567\n'); m.tap(x, y_at(m, 2))
-        expect(m.file() == b'012-3456789abcdef\n' and m.row_y(2) == HDR_H + 2 * ROW_H, f'a hidden row has no handle: a tap in the zone (x {x}) shows it at the end ({m.file()!r})')
+        expect(m.file() == b'012-3456789abcdefg\n' and m.row_y(2) == HDR_H + 2 * ROW_H, f'a hidden row has no handle: a tap in the zone (x {x}) shows it at the end ({m.file()!r})')
     m = new(); m.play([('d', CX, y_at(m, 3), 0)])
     expect(m.word(PSYMS['m1_lift_sv']) == m.sv, 'a press in a shown row\'s handle zone lifts it at once')
     m.play([('u', CX, y_at(m, 3), 80)])
@@ -248,11 +248,11 @@ def pulldown_tests(ctx):
     ys = [m.row_y(i) for i in (0, 3, 1, 2, 4)]
     expect(ys == [HDR_H + k * ROW_H for k in range(5)] and m.file() is None, f'the lifted row is at its slot, the others closed up around it; nothing is written while it moves ({ys})')
     m.play([('u', CX, y3 - 2 * ROW_H, 80)])
-    expect(m.file() == b'03124567-89abcdef\n' and m.states.get(m.widgets['pod_row3']) == 'normal', f'the drop writes the order ({m.file()!r})')
+    expect(m.file() == b'03124567-89abcdefg\n' and m.states.get(m.widgets['pod_row3']) == 'normal', f'the drop writes the order ({m.file()!r})')
     m = new(); y1 = y_at(m, 1); m.play([('d', CX, y1, 0), ('m', CX, y1 + 600), ('u', CX, y1 + 600, 80)])
-    expect(m.file() == b'02345671-89abcdef\n', f'dragged far below: the last shown slot, never among the hidden rows ({m.file()!r})')
+    expect(m.file() == b'02345671-89abcdefg\n', f'dragged far below: the last shown slot, never among the hidden rows ({m.file()!r})')
     m = new(); y5 = y_at(m, 5); m.play([('d', CX, y5, 0), ('m', CX, y5 - 600), ('u', CX, y5 - 600, 80)])
-    expect(m.file() == b'50123467-89abcdef\n', f'dragged far above: the first slot ({m.file()!r})')
+    expect(m.file() == b'50123467-89abcdefg\n', f'dragged far above: the first slot ({m.file()!r})')
     m = new(); m.fail.add(('write', PD_FILE + '.tmp')); y3 = y_at(m, 3); m.play([('d', CX, y3, 0), ('m', CX, y3 - 2 * ROW_H), ('u', CX, y3 - 2 * ROW_H, 80)])
     expect(m.file() is None and m.row_y(3) == HDR_H + 3 * ROW_H and m.row_y(1) == HDR_H + ROW_H and m.word(PSYMS['m1_lift_sv']) == 0, 'a drop that could not be saved: the file as it was and the rows back in their places')
     m = new(); y3 = y_at(m, 3); m.play([('d', CX, y3, 0), ('m', CX, y3 - 2 * ROW_H)]); m.pointer('u', CX, y3 - 2 * ROW_H, 40, abort=True)
@@ -262,16 +262,16 @@ def pulldown_tests(ctx):
     # the navbar's restore button: the confirm, then the default tiles in the default order
     rb = next((c for c in m.tree.find('navigationbar_view').children if c.name == 'btn_restore'), None)
     expect(rb is not None and (rb.x, rb.w) == (O['NAV_VIEW_X'], O['NAV_VIEW_W']) and rb.get('style:normal:icon') == 'pod_nav_restore', 'the page has a restore button on the 214 slot with its own name')
-    saved = b'9a-012345678bcdef\n'
+    saved = b'9a-012345678bcdefg\n'
     m = new(saved); asked = m.restore(False)
     expect(asked == ['Restore the default controls?'] and m.file() == saved and m.row_y(9) == HDR_H, f'No: nothing is written, the rows stay ({asked}, {m.file()!r})')
     m = new(saved); m.props[(m.sv, 'yoffset')] = 120; m.restore(True)
-    expect(m.file() == b'01234567-89abcdef\n' and m.row_y(0) == HDR_H and m.row_y(7) == HDR_H + 7 * ROW_H and m.row_y(8) == HDR_H + S * ROW_H + HDR_H and m.props[(m.sv, 'yoffset')] == 0 and m.word(PSYMS['m1_lift_sv']) == 0,
+    expect(m.file() == b'01234567-89abcdefg\n' and m.row_y(0) == HDR_H and m.row_y(7) == HDR_H + 7 * ROW_H and m.row_y(8) == HDR_H + S * ROW_H + HDR_H and m.props[(m.sv, 'yoffset')] == 0 and m.word(PSYMS['m1_lift_sv']) == 0,
            f'Yes: the eight stock tiles in stock order, ours hidden, the list back at the top ({m.file()!r})')
     m = new(saved); m.fail.add(('write', PD_FILE + '.tmp')); m.restore(True)
     expect(m.file() == saved and m.row_y(9) == HDR_H, 'Yes with a failed save: the file and the rows as they were')
     m = new(); m.restore(True); m.tap(20, y_at(m, 3))
-    expect(m.file() == b'0124567-389abcdef\n', f'the page keeps working after a restore ({m.file()!r})')
+    expect(m.file() == b'0124567-389abcdefg\n', f'the page keeps working after a restore ({m.file()!r})')
 
 
 def sections_tests(ctx):

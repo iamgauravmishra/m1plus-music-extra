@@ -82,3 +82,7 @@ the drop, then calls `m1_sel_move` so the marks follow. Users: a playlist's Edit
 
 - `LIST_SEL_FILL` is alpha-blended by `canvas_fill_rect`.
 - New pages with a select mode use this module; stock multi-select stays only on the stock fallback pages.
+- Select All's ripple keeps the top row it started from (`rip_lo`, the first row painted after the
+  tap), so a scroll while it runs does not start the shown rows' fade again. Deselect All
+  (`fade_i` -2) ripples the other way: from the bottom row shown up, each row's tick and ring fading
+  out (eased in) `SEL_RIPPLE_STEP_MS` after the row below.

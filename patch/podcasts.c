@@ -4034,7 +4034,7 @@ static void pg_dlg_update(void) {
     if (px < 1) px = 1;
     if (px != pg.dlg_px) {
         pg.dlg_px = px;
-        widget_resize(pg.dlg_fill, (int)px, PD_BAR_H);
+        m1_glide_w(pg.dlg_fill, (int)px, PD_BAR_H); /* (it glides: m1_glide_w) */
     }
 }
 
@@ -4671,7 +4671,7 @@ static void pg_sheet_close(void) {
     if (!pg.sheet) return;
     pg.sheet = SH_NONE;
     m1_scrim(pg.sh_scrim, 0);
-    m1_show(pg.sh_card, 0);
+    m1_card_out(pg.sh_card); /* the card fades out with its dim */
 }
 
 /* The grey value of row i (a value label v: 0 speed, 1 refresh), right aligned to x PS_SHEET_VALUE_R, in the room the row's label leaves (the label keeps its whole text), cut with an ellipsis by

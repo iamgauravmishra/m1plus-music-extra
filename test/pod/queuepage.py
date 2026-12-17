@@ -1415,7 +1415,7 @@ def rowedit_tests(ctx):
 
 def motion_tests(ctx):
     """11b. The rows' motion after an edit (patch/queuepage.c qp_anim_*, docs/modules/queue.md "Row edit"): a removal's followers come up from a row lower, a move's rows between slide and the moved
-    row fades in, the rows end in their places and the frame timer goes; taps are ignored while the rows move; a refused timer puts them there at once."""
+    row fades in, the rows end in their places and the frame timer goes; a press while the rows move lands them at once and goes through; a refused timer puts them there at once."""
     expect = ctx.expect
     TY = O['LIST_TITLE_Y']; ZX = RM.RIGHT - RM.MORE_W + 22
     ys = lambda m: [r[1] for (t, r), s in paint(m)[1] if s == 'label_row_title']
@@ -1431,12 +1431,20 @@ def motion_tests(ctx):
     m.clock += O['QP_ANIM_MS'] // 2
     y1 = ys(m)
     expect(all(row_y(i) + TY < y1[i] < row_y(i) + ROW + TY for i in range(3)), f'half way: between the two places ({y1})')
-    m.calls.clear(); tap(m, 100, row_y(1) + 30)
-    expect(not [c for c in m.calls if c[0] == 'start_playqueue'], 'a tap while the rows move plays nothing')
     n = m.run_wtimers(O['QP_ANIM_MS'] + 64, PSYMS['qp_anim_tick'])
     expect(not anim(m) and n <= O['QP_ANIM_MS'] // O['M1_FADE_MS'] + 2 and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'the end: the timer gone after {n} frames, the rows in their places ({ys(m)})')
     tap(m, 100, row_y(1) + 30)
-    expect([c for c in m.calls if c[0] == 'start_playqueue'], 'and a tap plays again')
+    expect([c for c in m.calls if c[0] == 'start_playqueue'], 'and a tap plays')
+    destroy(m)
+
+    # a tap while the rows move: they land at once and the tap goes through to the row in its new place
+    m = opened(n=8, pos=1, menu=True); m.motion = True
+    edit(m, 0, 2)
+    m.clock += O['QP_ANIM_MS'] // 2
+    m.calls.clear(); tap(m, 100, row_y(1) + 30)
+    played = [c for c in m.calls if c[0] == 'start_playqueue']
+    expect(not anim(m) and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'a press ends the motion: the rows in their places ({ys(m)})')
+    expect(played, 'and the tap plays')
     destroy(m)
 
     # Play After from row 0: the rows between come up a row, the moved row (now last) fades in

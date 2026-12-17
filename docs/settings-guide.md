@@ -73,9 +73,9 @@ Daily Mix, Your Months, Recent Albums and the Listening Stats card are under **H
 on the next Home visit.
 
 Control Center holds up to eight tiles. Sleep Timer, Settings, Equalizer, Power Off, AirPlay,
-DLNA, Wi-Fi Transfer and Screenshot are available but hidden until enabled here. The **Wi-Fi Transfer** tile opens the Wi-Fi Transfer page (offline it says "Connect to Wi-Fi first"). **Sleep Timer** opens the same page as Now Playing's
+DLNA, Wi-Fi Transfer, Screenshot and Battery Saver are available but hidden until enabled here. The **Wi-Fi Transfer** tile opens the Wi-Fi Transfer page (offline it says "Connect to Wi-Fi first"). **Sleep Timer** opens the same page as Now Playing's
 More page. **Screenshot** works like Developer → Screenshot: it asks first, then counts down 5 or 10
-seconds. **Power Off** asks for confirmation. AirPlay and DLNA require Wi-Fi; the pull-down
+seconds. **Battery Saver** is the switch of Settings → Battery, lit while on. **Power Off** asks for confirmation. AirPlay and DLNA require Wi-Fi; the pull-down
 stays open after a tap, and those tiles cannot be used during an AirPlay session. The Playback
 Settings tile opens its hub and is dimmed on the hub and its Volume & Sound and Output pages. Hold the Wi-Fi or Bluetooth tile to open its Settings page.
 
@@ -221,6 +221,12 @@ on). At 100% there is no limit; a switched-off player charges fully.
 
 The estimates use the gauge's whole percentages. The card and charts appear once the first
 15-minute interval with data has closed.
+
+**Battery Saver** (off by default; also a Control Center tile) trades looks for battery while on: the
+screen wakes at a lower brightness, turns off after 30 seconds at most, Keep Screen On is ignored,
+the LED goes off with the screen, Navidrome's background loading and automatic scrobble uploads wait
+(uploads until the player charges), and Vinyl, Cassette and VU Meter animate at 10 frames a second.
+Turning it off puts your own Screen Timeout and Follow Screen back.
 
 ### Developer
 

@@ -59,6 +59,8 @@
     "/mnt/data/m1plus/nowplaying-shrink" /* "0" = the Now Playing cover stays full size while paused, anything else or missing: it shrinks (a spring; the default); docs/modules/nowplaying.md */
 #define NPAWAKE_FILE \
     "/mnt/data/m1plus/nowplaying-awake" /* "1" = keep the screen on while playing in a display mode (Album Cover, Cassette, Vinyl, Lyrics, VU Meter), anything else or missing off (the default); docs/modules/bigcover.md */
+#define SAVER_FILE \
+    "/mnt/data/m1plus/battery-saver" /* "1" = Battery Saver on, anything else or missing off (the default); patch/saver.c, docs/modules/battery.md "Battery Saver" */
 #define NPTIP_FILE \
     "/mnt/data/m1plus/nowplaying-tip" /* one digit, the Now Playing close tip's state: missing, invalid or "0" = the tip is still to be shown, any other digit = shown (np_tip_poll writes "1"); docs/modules/nowplaying.md "Close tip" */
 #define SWAPKEYS_FILE \
@@ -166,6 +168,15 @@ extern int stock_home_init_trampoline(void *win, void *ctx);
 /* patch/home.c */
 extern void home_boot(void *win);
 extern int home_off(void);
+/* Battery Saver (patch/saver.c): the setting (1 on), its toggle (the new value, or -1), in effect (on and no kill switch), the published flag a worker thread reads, a lit frame interval
+ * slowed to SV_FRAME_MS while on, the screen's wake level capped while on, and the boot's read. */
+int saver_setting(void);
+int saver_toggle(void);
+int saver_on(void);
+int saver_hold(void);
+unsigned saver_frame_ms(unsigned ms);
+int saver_light(int level);
+void saver_boot(void);
 /* patch/fontregion.c: the CJK forms of the UI language (default.ttf's regional cmaps), from the boot guard */
 extern void fr_boot(void);
 #define HOME_TMP_MAX 416 /* a path of up to 411 bytes (the longest stack paths are 400) plus ".tmp" and the NUL */

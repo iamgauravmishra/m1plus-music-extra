@@ -90,6 +90,7 @@ static struct {
  */
 static void mb_pad(int on) {
     int vh = widget_get_prop_int(mb.sv, "virtual_h", 0), max;
+    if (!widget_get_visible(mb.pad) == !on) return; /* (already so: a show before a hide's padding went) */
     widget_set_visible(mb.pad, on, 0); /* insensitive in the asset: it never takes a touch */
     vh += on ? MB_PAD : -MB_PAD;
     if (vh < 0) vh = 0;
@@ -122,6 +123,13 @@ static void mb_pause_look(int stop) {
 /* The pill paints while it shows, and while it fades out after it was hidden (still visible until the fade ends). */
 static int mb_painted(void) { return mb.shown || (mb.going && mb.bar && widget_get_visible(mb.bar)); }
 
+/* The list's bottom room goes once the pill's fade-out has ended, so the rows do not jump under a pill still fading (a show meanwhile keeps it). */
+static int mb_unpad(const void *timer) {
+    (void)timer;
+    if (!mb.shown) mb_pad(0);
+    return RET_REMOVE;
+}
+
 static void mb_hide(void) {
     if (!mb.shown) return;
     mb.shown = 0;
@@ -132,7 +140,7 @@ static void mb_hide(void) {
     mb.art.settle = 0;
     mb.going = 1; /* insensitive at once, faded out, then hidden (its cover and blur paint on until then: mb_painted) */
     m1_card_out(mb.bar);
-    mb_pad(0);
+    if (!widget_add_timer(mb.bar, mb_unpad, M1_FADE_OUT_MS + M1_FADE_MS)) mb_pad(0); /* no timer: at once */
 }
 
 static void mb_show(void) {
@@ -637,10 +645,14 @@ static void mb_radio_cover(void) {
 
 static void mb_glyph(void) {
     int playing = mb.radio ? mb_radio_playing() : mclGetPlayStatus() == MB_PLAYING;
+    int was = mb.playing;
     if (playing == mb.playing) return;
     mb.playing = playing;
     m1_show(mb.play, !playing);
     m1_show(mb.pause, playing);
+    if (was >= 0 && mb.shown)
+        mb_art_fade_in(&mb.art, playing ? mb.pause : mb.play,
+                       (void *)0); /* the other glyph fades in (the card's whole repaints: the blur) */
     widget_invalidate_force(mb.card, (void *)0); /* the whole pill, not the glyph's rectangle (see the blur) */
 }
 

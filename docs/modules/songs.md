@@ -278,10 +278,10 @@ A playlist's header is in [playlist header](playlist-header.md).
   then fade in. A page that does not slide, or a refused timer, reads at once. The foreground
   handler leaves the read to the timer; a page stacked over it first reads it.
 - **Reopened with nothing queried since** (`sg_keep`): a library page that closes keeps its list (the
-  stock one, in `*pdeq_showlist`), its order and its albums copy. The next library page takes them
-  when the stock list is still that list (`grid_list_same`) and the order is the same: no query, the
-  rows at once. Another order or another query reads afresh and frees the kept albums. Not reopened
-  within `SG_KEEP_MS` (3 minutes, `sg_keep_end`), the kept albums are freed too.
+  stock one, in `*pdeq_showlist`) and its order. The next library page takes them when the stock
+  list is still that list (`grid_list_same`) and the order is the same: no query, the rows at once.
+  Another order or another query reads afresh. A kept list not reopened within `SG_KEEP_MS`
+  (3 minutes, `sg_keep_end`) is let go.
 - **The stock list**: `loadLocalClassList(0xf001)` (`getAllMusic` into `*pdeq_showlist`, in the
   order of `sort_flag`), what `allmusic_page_init` runs. **The 20,000 songs of a big library are not
   copied**: the page keeps an 8 byte `song_t` per song (cover key and section letter) and reads title
@@ -290,14 +290,18 @@ A playlist's header is in [playlist header](playlist-header.md).
   `sg_valid` is the list pointer, its size and its first record. A paint over an invalid list draws
   no row and arms a one-shot timer (`sg_on_stale`, 100 ms) that reads again **only if the page is on
   top**; a page behind another reads when its window comes back (`EVT_WINDOW_TO_FG`). A tap on rows
-  that are not the page's plays nothing. The library's albums (`cc_albums`) are read first, once, for
-  the cover lookup.
+  that are not the page's plays nothing. The library list runs this one query: no albums query
+  (`getAllAlbum`) at open. The other song lists read the library's albums (`cc_albums`) first,
+  once, for the cover lookup.
 - **Sort order**: `sort_flag` (0 alphabetical, 1 file name, 2 format, 3 newest first, 4 oldest
   first) is persisted by the stock sort row handler as `write_int_config(.., "SYSSET", "SORTSELECT")`
   into `/mnt/data/config.ini`; the page does the same two writes. It affects class `0xf001` only,
   which is why sections and the rail exist only in order 0.
 - **Covers**: per song the Cover Flow key `cc_album_key`, computed at open. A song whose own key has
-  no cache file takes the library album's (`cc_cover_key`), looked up when its tile is made. The
+  no cache file takes its album's, looked up when its tile is made: on the library list
+  `sg_rep_cover` asks the album by name (`cc_album_rep_key`, a targeted query that leaves
+  `*pdeq_showlist` alone, the last album's answer kept for the next row of it), elsewhere
+  `cc_cover_key` over the albums copy. The
   ring is the Albums list's (`GRID_TILES` 12 tiles of 52 px, one decode per 16 ms tick for the row
   nearest the middle, nothing while the scroll_view moves, paint never decodes). The **background
   build** ([covercache](covercache.md)) makes the covers missing for the songs within `SG_BUILD_N` 64

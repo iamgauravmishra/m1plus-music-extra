@@ -319,6 +319,8 @@ class Machine:
         self.handlers[PSYMS['m1_rise_in']] = 'm1_slide_in'   # (likewise)
         if 'm1_card_out' in PSYMS: self.handlers[PSYMS['m1_card_out']] = 'm1_card_out'   # a card that goes is hidden at once in the page tests (test/pod/shared.py card_fade_tests runs the real fade)
         if 'grid_reveal' in PSYMS: self.handlers[PSYMS['grid_reveal']] = 'grid_reveal'   # (likewise for a page's rows after a wait: recorded)
+        for sym in ('kr_key', 'kr_wheel'):   # (plain returns: no key ripple in the page tests; test/pod/keyripple.py runs the real ones)
+            if sym in PSYMS: self.handlers[PSYMS[sym]] = 'm1_slide_in'
         if 'grid_press_in' in PSYMS: self.handlers[PSYMS['grid_press_in']] = 'm1_slide_in'   # (a plain return: a pressed row is full at once in the page tests; test/pod/shared.py press_fade_tests runs the real one)
         if 'grid_press_fade' in PSYMS: self.handlers[PSYMS['grid_press_fade']] = 'm1_slide_in'   # (a plain return: a row let go has no fade in the page tests; test/pod/shared.py press_fade_tests runs the real one)
         if 'grid_arrived' in PSYMS: self.handlers[PSYMS['grid_arrived']] = 'm1_slide_in'   # (a plain return: no fade, no repaint timer in the page tests)
@@ -732,7 +734,7 @@ class Machine:
             self.props[(a0, prop)] = val; self.calls.append(('widget_set_prop', a0, prop, val)); ret = 0
         elif name == 'widget_add_timer':
             self.calls.append(('widget_add_timer', a0, a1, a2))
-            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow) or (a1 == PSYMS.get('m1_scrim_tick') and not self.scrim_fade) or (a1 == PSYMS.get('m1_card_tick') and not self.card_fade) or (a1 in (PSYMS.get('qp_anim_tick'), PSYMS.get('pg_seg_tick')) and not self.motion): ret = 0   # (a scrim, the Queue's rows and the Podcasts control are at once unless a test lets them move)
+            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow) or (a1 == PSYMS.get('m1_scrim_tick') and not self.scrim_fade) or (a1 in (PSYMS.get('m1_card_tick'), PSYMS.get('mb_unpad')) and not self.card_fade) or (a1 in (PSYMS.get('m1_glide_tick'), PSYMS.get('lsp_count_tick')) and not getattr(self, 'glide', False)) or (a1 in (PSYMS.get('qp_anim_tick'), PSYMS.get('pg_seg_tick')) and not self.motion): ret = 0   # (a scrim, the Queue's rows and the Podcasts control are at once unless a test lets them move)
             else:
                 ret = self.next_wtid; self.next_wtid += 1
                 self.wtimers[ret] = (a0, a1, a2)

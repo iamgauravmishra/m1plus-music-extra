@@ -156,3 +156,33 @@ and by `bp_lock` at the page's init (`patch/lockscreen.c`, not with the kill swi
 is there in the first frame. The pull-down's `pod_pct_dd` is set the same way by `bp_pulldown` at the
 dialog's init (`patch/pulldown.c`, not with the kill switch). With the setting off or a bad gauge the
 label stays hidden.
+
+## Battery Saver
+
+One switch (`patch/saver.c`, `/mnt/data/m1plus/battery-saver`, `1` on, off by default): the last
+row of Settings > Battery with the note "Dims the screen, turns it off after 30 seconds and pauses
+background downloads", and the Control Center's tile `g` ([pulldown](pulldown.md), a switch lit
+while on). The setting is read once (`saver_boot` from `home_boot`) and kept by the toggle. The
+kill switch or the bad-boot note turns it off in effect (`saver_on`); the file stays.
+
+While on:
+
+- **Light:** the screen wakes at no more than `SV_LIGHT` (30 of stock's 0 .. 100): `bp_light_on`
+  passes its level through `saver_light`. Turning it on or off while lit sets the light at once.
+  The brightness setting is not changed, and the slider still sets the light while lit.
+- **Screen Timeout and Follow Screen:** Never, 1 min and 5 min become 30 s (`SV_TIMEOUT`, stock's
+  index 2; 15 s stays), and Follow Screen is on, so the lamp is off while the screen is (stock's
+  lamps and ours read the same byte). Both are written in memory only, never saved, so the config
+  keeps the user's choices and a boot loads them again before `saver_boot` applies the saver.
+  Off puts each back while it still holds the saver's value; a choice made while on is kept.
+- **Keep Screen On** ([bigcover](bigcover.md#keep-screen-on)) does nothing.
+- **Network:** the Navidrome Background fill stops at its next step (`saver_hold`, a flag the
+  worker reads; [subsonic](subsonic.md)), and the toggle off kicks it again (`sba_bg_kick`).
+  Automatic scrobble uploads wait until the player charges (`battery_charging`;
+  [scrobble](scrobble.md)).
+- **Display pages:** Vinyl, Cassette and VU Meter draw no faster than `SV_FRAME_MS` (100 ms, 10 a
+  second) while lit (`saver_frame_ms`); their idle and dark paces are unchanged.
+
+Not touched: the card transitions (a 16 ms tick for 100 to 300 ms after a tap cost too little), the
+lamp's own mode, Wi-Fi itself and streaming. Battery History ([batthist](batthist.md)) measures the
+gain.

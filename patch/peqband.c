@@ -403,7 +403,7 @@ static void bk_show_text(void) {
 static void bk_close(void) {
     bd.kopen = 0;
     m1_scrim(bd.kscrim, 0);
-    m1_show(bd.kcard, 0);
+    m1_card_out(bd.kcard); /* the keypad fades out with its dim */
 }
 
 /* A digit or the point. */

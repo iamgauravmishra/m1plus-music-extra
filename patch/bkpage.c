@@ -1367,7 +1367,7 @@ static void bk_sheet_close(void) {
     if (!bk.sheet) return;
     bk.sheet = 0;
     m1_scrim(bk.sh_scrim, 0);
-    m1_show(bk.sh_card, 0);
+    m1_card_out(bk.sh_card); /* the card fades out with its dim */
 }
 
 /* The sheet with the n fixed rows listed in rows (BH_*), top to bottom; the others are hidden. */

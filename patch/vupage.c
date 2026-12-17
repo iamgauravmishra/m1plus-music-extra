@@ -1121,7 +1121,7 @@ static unsigned vp_led_ms(void) {
 
 static unsigned vp_want_ms(void) {
     return !m1_screen_lit() ? (tl_vu_dark() ? vp_led_ms() : VU_LED_DARK_MS)
-           : vp_moving()    ? (vu.land ? VP_LAND_MS : VU_TICK_MS)
+           : vp_moving()    ? saver_frame_ms(vu.land ? VP_LAND_MS : VU_TICK_MS)
                             : VN_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/vinyl.md "Timer and idle power") */
 

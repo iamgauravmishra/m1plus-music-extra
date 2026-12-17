@@ -491,10 +491,19 @@ static int vh_stock(int ctx) { return navigator_to_with_context((const char *)VO
 
 /* The hook at on_wm_keyup_fun's navigator_to_with_context("dialog/volume_dialog", 1) (tools/pod.py VOLKEY_SITE, payload hook 46; a press of a key, never the boot path): a0 is the key event (stock's loads of a0 are nopped),
  * a1 = 1. Anything but a volume key over the top main window itself (a dialog or a popup in front would hold the strip under its snapshot, stock's own strip is one) or a strip that cannot be made: stock's call, no step. */
+/* The strip's rectangle in host's coordinates while it shows or slides on host (patch/common.c bar_scrim_paint leaves it out of the bar's dim); 0 when it is not there. */
+int vol_hud_rect(void *host, int *r) {
+    if (!host || !vh.view || vh.win != host || !(vh.up || vh.s_dir)) return 0;
+    r[0] = *(int *)((char *)vh.view + W_X), r[1] = *(int *)((char *)vh.view + W_Y);
+    r[2] = *(int *)((char *)vh.view + W_W), r[3] = *(int *)((char *)vh.view + W_H);
+    return 1;
+}
+
 int vol_key_open(void *event, int ctx) {
     void *wm = window_manager(), *win, *host;
     int key = event ? *(int *)((char *)event + EV_KEY) : 0, fw, shown;
     unsigned n;
+    if (access(KILL_SD, F_OK) == 0) return vh_stock(ctx); /* the kill switch: stock's dialog, as before the strip */
     if (!wm || (key != KEY_VOL_UP && key != KEY_VOL_DOWN)) return vh_stock(ctx);
     win = window_manager_get_top_main_window(wm);
     if (!win || window_manager_get_top_window(wm) != win) return vh_stock(ctx);
@@ -528,6 +537,7 @@ int vol_key_open(void *event, int ctx) {
     }
     vh_number();
     widget_invalidate_force(vh.view, (void *)0);
+    kr_wheel(key == KEY_VOL_UP); /* the wheel's ripple at the screen's other edge (patch/keyripple.c) */
     if (vh.timer) widget_remove_timer(vh.view, vh.timer);
     vh.timer = widget_add_timer(vh.view, vh_tick, VH_MS);
     if (!vh.timer) widget_set_visible(vh.view, 0, 0); /* (nothing would hide it) */

@@ -2176,7 +2176,7 @@ def run(ctx):
             mm, btn = mode_machine(path, speed)
             expect(mode_styles(mm, btn) == [f'btn_imgspeed{speed}_style'] and not [c for c in mm.calls if c[0] in ('widget_set_visible', 'widget_set_sensitive') and c[1] == btn],
                    f'{what} at speed {speed}: the button wears that speed\'s style and stays shown ({mode_styles(mm, btn)})')
-        binds = [c[1:] for c in mm.calls if c[0] == 'widget_on' and c[1] == btn]
+        binds = [c[1:] for c in mm.calls if c[0] == 'widget_on' and c[1] == btn and c[2] == O['EVT_CLICK']]   # (its paint listeners are the glyph fade's: m1_glyph_watch)
         expect(binds == [(btn, O['EVT_CLICK'], PSYMS['np_on_mode'], 0)], f'{what}: one click handler on the button, after stock\'s ({binds})')
         mm.calls = []; mm.tick(); mm.tick()
         expect(not mode_styles(mm, btn), f'{what}: later ticks set no style again')

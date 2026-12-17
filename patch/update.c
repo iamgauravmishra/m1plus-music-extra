@@ -220,7 +220,7 @@ static void up_popup(void) {
         if (px < 1) px = 1;
         if (px != up.px || !up.pop) {
             up.px = px;
-            widget_resize(up.pd_fill, (int)px, UP_PD_BAR_H);
+            m1_glide_w(up.pd_fill, (int)px, UP_PD_BAR_H); /* (it glides: m1_glide_w) */
         }
         widget_set_sensitive(up.pd_cancel, !up.cancelling);
     }

@@ -175,7 +175,9 @@ from (`open_page`'s stack).
   period's name, then the total (bold numbers, grey units: the translated `%d h %d min` cut at its
   `%d`s, the minutes two digits; `%d min` under an hour), the counts line ("96 plays · 41 songs ·
   17 artists") and the difference to the period before ("… more / less than the week before",
-  "The same as …" within a minute, nothing when the period before has no listen).
+  "The same as …" within a minute, nothing when the period before has no listen). As a load
+  lands the total counts up from 0 over `LSP_COUNT_MS` (400 ms, eased out; `lsp_total_count`, a
+  widget timer of the head); a dark screen, no timer or a zero total shows it at once.
 - **Total's baseline:** the head's `EVT_BEFORE_PAINT` draws the total's runs itself
   (`canvas_draw_text_in_rect` in the styles of the hidden labels `pod_ls_n0/u0/n1/u1`, the numbers'
   face from `ly_title_face`). Each run's rect is its px high, so the label's middle alignment adds

@@ -107,7 +107,10 @@ nothing, so the menu's first paint at boot is unchanged.
   the queue empties (`m1_card_out`: insensitive at once, hidden when the fade ends). `mb.going`
   keeps the cover and the blur painting until then (`mb_painted`). The blur writes its pixels with
   no alpha, so it runs only while the pill is opaque; during a fade the pill goes over the sharp
-  rows.
+  rows. The list's bottom room goes when the fade has ended (`mb_unpad`, a timer of the bar's
+  `M1_FADE_OUT_MS + M1_FADE_MS` after `mb_hide`; a pill shown again meanwhile keeps it), so the
+  list does not jump under the fading pill. No timer: at once.
+- **Glyph:** play and pause swap with a fade of the new one (`mb_art_fade_in`) while the pill shows.
 - **Server track:** the cover is the server's file, the one Now Playing draws (`sba_rec_cover`),
   never the library's album cache file. While it is fetched the card shows the placeholder and
   `mb_art_settle` keeps asking ([subsonic](subsonic.md)).

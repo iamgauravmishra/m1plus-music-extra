@@ -84,8 +84,8 @@ under it: Now Playing's progress, lyrics and the clock freeze, and the dialog gr
 `navigator_to_with_context("dialog/volume_dialog", 1)` call of `on_wm_keyup_fun`; the three loads of
 a0 before it (`0x4cdebc`, `0x4cded4`, delay slot `0x4cdee4`) are nops, so the hook gets the key event
 and 1. The key's backlight / key-lock gates and the `ROTATEMODE` swap of the key have already run;
-the hook reads the key at event + `0x18` and never writes the event. A key press, never the boot path;
-it does not read the kill switch (its fallback is stock's call).
+the hook reads the key at event + `0x18` and never writes the event. A key press, never the boot path.
+With `/mnt/mmc/m1plus-off` present it makes stock's call at once: no strip, no step of ours.
 
 - **When:** the key is `0xdc` / `0xdd`, a top main window exists, the window in front is that window
   (a dialog or popup in front would hold the strip under its snapshot) and it is not stock's
@@ -117,8 +117,8 @@ it does not read the kill switch (its fallback is stock's call).
   looks up the dialog's widget names (`label_vol`, `vol_slider`, ...) in it and finds none, whereas
   the Max Volume and Boot Volume pages carry those names. `volume_showpage` is not written. Then the
   number is set, the view invalidated and our 1500 ms timer restarted (`widget_remove_timer` + `widget_add_timer`).
-- **End:** the timer's callback only hides the view (`widget_set_visible`) and returns `RET_REMOVE`;
-  the view, its label and the two bitmaps stay until their host goes. The next press on the same
+- **End:** the timer's callback slides the view out (Motion), then hides it; the view, its label and
+  the two bitmaps stay until their host goes. The next press on the same
   host shows the same view again. On another host the old view is destroyed at once
   (`widget_destroy` from the window manager's key handler, never from its own callbacks) and a
   new one is made there. The view's `EVT_DESTROY` (`vh_gone`, also called just before that destroy)
@@ -130,6 +130,11 @@ it does not read the kill switch (its fallback is stock's call).
   120, `vh_fw`). A frame timer that will not start: the strip is in place, or hidden, at once.
 - **Limits:** no touch handling (the view is insensitive), no global paint hook and no
   main-loop work. With the screen off the step and the strip still run; the timer cleans up.
+- **Under a dim:** the bar's sheet dim (`bar_scrim_paint`, patch/common.c) leaves out the strip's
+  rectangle while it shows or slides on that bar (`vol_hud_rect`), so a key pressed while a sheet
+  dims the page shows the whole strip.
+- **Wheel ripple:** after each step the hook calls `kr_wheel`, a ring at the screen's right edge
+  level with the wheel, drifting the way it turned ([keyripple](keyripple.md)).
 
 ## Interfaces
 

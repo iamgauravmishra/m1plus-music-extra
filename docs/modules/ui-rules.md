@@ -34,7 +34,17 @@
   the row menu and the "..." card do): from 0, eased out over `M1_FADE_IN_MS` (160 ms) while it rises
   `M1_RISE_PX` (8 px) into place, on the card's own widget timer at 60 a second. A card that goes
   calls `m1_card_out` (the row menu, the sort card): insensitive at once, faded out over
-  `M1_FADE_OUT_MS` (100 ms), then hidden.
+  `M1_FADE_OUT_MS` (100 ms), then hidden; the sheets of Audiobooks, Radio, Radio Now Playing,
+  Podcasts and the PEQ band keyboard go this way too. A card destroyed mid-fade frees its
+  `m1_fades` slot at once (`m1_card_gone`, its `EVT_DESTROY`), so a new card at the same address
+  fades in.
+- **A swapped glyph cross-fades** (`m1_glyph_watch`, patch/common.c): a button whose glyph stock
+  swaps by its style (Now Playing's play / pause and play mode) fades the new glyph in over
+  `M1_SOFT_IN_MS`, from a style-name hash its paint keeps (`m1_gw_*` props); nothing else of the
+  button changes.
+- **Progress fills glide** (`m1_glide_w`): a fill that grows eases to its new width over
+  `M1_GLIDE_MS` (400 ms) instead of jumping at each poll (the Home cover build's pill, the podcast
+  download and the updater's popups); a shrink, a hidden fill or a dark screen is set at once.
 - **Covers and late rows fade in** (patch/grid.c, `GRID_FADE_MS`): a cover a loader makes calls
   `grid_arrived` and paints over the placeholder at `grid_cover_alpha`; a source page's rows that came
   after its spinner (`ls_spin` returns 1 as it stops) call `grid_reveal` and paint between

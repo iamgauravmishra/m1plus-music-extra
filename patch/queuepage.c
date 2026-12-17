@@ -1305,8 +1305,11 @@ static int qp_on_down(void *ctx, void *e) {
     int a;
     (void)ctx;
     qp.down = qp.down_more = 0;
-    if (!e || !qp.view || (!qp.n && !qp.hist) || !qp_valid() || qp.qa_kind)
-        return RET_OK; /* (rows moving after an edit take no press) */
+    if (qp.qa_kind) { /* rows still moving after an edit: they land at once and the press goes through */
+        qp_anim_stop();
+        grid_sv_redraw(qp.sv);
+    }
+    if (!e || !qp.view || (!qp.n && !qp.hist) || !qp_valid()) return RET_OK;
     if (qp_in_hclear(e)) { /* History's Clear: pressed (the Queue line's Clear's colour) until it is let go */
         qp.hdown = 1, m1_tap_at(&qp.tap, e);
         widget_set_state(qp.btn_clear, "pressed");

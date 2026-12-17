@@ -35,6 +35,7 @@
 #include "stock.h"
 #include "covercache.h"
 #include "home.h"
+#include "battery.h"
 #include "common.h"
 #include "podcasts.h"
 #include "scrobble.h"
@@ -235,6 +236,7 @@ static void sa_tick(void) {
         return;
     }
     if (sau.stop || !sa_on() || (!sau.pending && sau.old)) return;
+    if (saver_on() && !battery_charging()) return; /* Battery Saver: the listens wait for the charger */
     now = time_now_ms();
     if (now - sau.eval_ms < SA_EVAL * 1000u) return;
     sau.eval_ms = now;

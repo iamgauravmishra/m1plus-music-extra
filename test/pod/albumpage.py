@@ -1642,9 +1642,13 @@ def ripple_tests(ctx):
     expect(got[:3] == [1] * 3 and got[3:] == [2] * 3, f'two steps more: two more rows done ({got})')
     m.clock += O['SEL_RIPPLE_ROWS'] * O['SEL_RIPPLE_STEP_MS']
     expect(per_row() == [1] * 6, f'the ripple over: one mark per row ({per_row()})')
-    # Deselect All: no fade
+    # Deselect All: the ticks fade out, rippling up from the bottom row in view (the top row is the last)
     click(m, 'btn_selall')
-    expect(per_row() == [1] * 6, 'Deselect All: the rings at once')
+    expect(per_row() == [2] * 6, f'just after Deselect All: each row draws the ring and the fading tick ({per_row()})')
+    m.clock += O['SEL_TICK_MS']
+    expect(per_row()[0] == 2, f'one fade later: the top row still fades ({per_row()})')
+    m.clock += O['SEL_RIPPLE_ROWS'] * O['SEL_RIPPLE_STEP_MS']
+    expect(per_row() == [1] * 6, f'the ripple over: the rings alone ({per_row()})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 

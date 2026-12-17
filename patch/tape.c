@@ -828,7 +828,7 @@ static void tp_update(int force) {
  * The timer, the window's events
  */
 static unsigned tp_want_ms(void) {
-    return !m1_screen_lit() ? POD_DARK_MS : tp.playing ? TP_PLAY_MS : TP_IDLE_MS;
+    return !m1_screen_lit() ? POD_DARK_MS : tp.playing ? saver_frame_ms(TP_PLAY_MS) : TP_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/tape.md "Idle power") */
 
 static void tp_retime(void) {

@@ -845,9 +845,9 @@ def hud_fallback_tests(ctx):
     # a timer that will not start: the step is made, the view is hidden (nothing would hide it)
     m = hmachine(volume=30, timer_fail=True); press(m); m.settle()
     expect(m.words()[0] == 31 and not m.seen('nav_ctx') and ('widget_set_visible', hud(m), 0) in m.calls and not m.active, 'no timer: the volume still stepped and the HUD is hidden again, not destroyed')
-    # the kill switch is not read (hook 33's rule)
+    # the kill switch: the strip lives on the status bar of every screen, so the key goes to stock's dialog (docs/modules/safety.md)
     m = hmachine(volume=30); m.fs['/mnt/mmc/m1plus-off'] = b''; press(m)
-    expect(m.words()[0] == 31 and not m.seen('nav_ctx') and [c for c in m.calls if c[0] in ('access', 'stat', '__xstat', 'open') and 'off' in str(c)] == [], 'the hook does not read the kill switch')
+    expect(m.seen('nav_ctx') == [('nav_ctx', STOCK_STRIP, 1)] and not hud_alive(m), 'the kill switch: stock\'s call, no strip')
 
 
 def hud_motion_tests(ctx):

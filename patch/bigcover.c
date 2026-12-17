@@ -508,6 +508,6 @@ void idle_keep_awake(void) {
     if (ia.armed && (unsigned)(now - ia.last_ms) < IA_POLL_MS) return;
     ia.armed = 1;
     ia.last_ms = now;
-    if (!idle_awake_setting()) return;
+    if (!idle_awake_setting() || saver_on()) return; /* (Battery Saver: the screen times out) */
     reset_poweroptions_timer(0, 0, 1);
 }

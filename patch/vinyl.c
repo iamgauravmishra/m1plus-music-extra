@@ -694,7 +694,7 @@ static void vn_update(int force) {
  * The timer, the window's events
  */
 static unsigned vn_want_ms(void) {
-    return !m1_screen_lit() ? POD_DARK_MS : vn_moving() ? VN_PLAY_MS : VN_IDLE_MS;
+    return !m1_screen_lit() ? POD_DARK_MS : vn_moving() ? saver_frame_ms(VN_PLAY_MS) : VN_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/vinyl.md "Idle power") */
 
 static void vn_retime(void) {

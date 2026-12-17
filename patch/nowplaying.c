@@ -2332,6 +2332,8 @@ static void np_start(void *win) {
     np.fav = widget_lookup(win, "btn_fav", 1);
     if (np.fav) widget_on(np.fav, EVT_CLICK, np_on_fav, (void *)0);
     np.mode = widget_lookup(win, "btn_playmode", 1);
+    m1_glyph_watch(np.mode); /* a new play mode's glyph fades in */
+    m1_glyph_watch(widget_lookup(win, "btn_play", 1)); /* and play / pause's */
     np.prev = widget_lookup(win, "btn_prev", 1);
     np.next = widget_lookup(win, "btn_next", 1);
     if (np.prev && np.next) {

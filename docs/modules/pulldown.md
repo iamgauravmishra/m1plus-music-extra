@@ -45,7 +45,7 @@ dialog's init and one on touch down ([payload](payload.md)).
 ## Tiles: hide, show and reorder
 
 Settings > Appearance > **Control Center** (`m1plus_pulldown`) edits the eight stock tiles and the
-eight of ours (sixteen rows, at most eight shown). It is the Main Menu page's twin ([menu](menu.md)
+nine of ours (seventeen rows, at most eight shown). It is the Main Menu page's twin ([menu](menu.md)
 "Main Menu page"): Edit-mode rows (`edit_rows`) with a select mark and, on shown rows, a reorder handle,
 under the captions "Included Controls" and "More Controls" (`PULLDOWN_TITLES`); a hidden row has the
 `pod_dim` veil and no handle. Layout and lift: shared `m1_wl_*` (`patch/lift.c`). A tap on a row shows or hides the tile (`pg_toggle`; shown
@@ -61,7 +61,7 @@ is saved at once, atomically; a failed save is undone.
 **File** `/mnt/data/m1plus/pulldown-tiles`: `<shown ids in order>[-<hidden ids>]`, optional newline.
 Ids `0`-`7` are the stock slots in order (Wi-Fi, Bluetooth, button lock, gain, USB mode, output,
 playback, system); ours are `8` Sleep Timer, `9` Settings, `a` Equalizer,
-`b` Power Off, `c` AirPlay, `d` DLNA, `e` Wi-Fi Transfer.
+`b` Power Off, `c` AirPlay, `d` DLNA, `e` Wi-Fi Transfer, `f` Screenshot, `g` Battery Saver.
 
 - Invalid or missing means the default (the eight stock tiles in stock order, ours hidden): an unknown character, an id twice, a second `-`, an empty file, 20 bytes or more
   (`PULLDOWN_FILE_MAX`) or more than eight shown. A bare newline or `-` hides every tile.
@@ -86,7 +86,7 @@ dispatcher, the pointer binds and the tile visitor's click bind.
 - The file is read. Shown tile k takes the place of stock tile k (positions read from the widgets)
   and its caption keeps its own offset; the other tiles and captions get `visible=false` **and**
   `sensitive=false`. When **Control Labels** (Settings > Appearance, `/mnt/data/m1plus/pulldown-labels`,
-  `0` off, missing/other on) is off, all sixteen tile captions get `visible=false` and `sensitive=false`
+  `0` off, missing/other on) is off, all seventeen tile captions get `visible=false` and `sensitive=false`
   while the discs stay in their stock positions. The default files move nothing. No widget is renamed or deleted.
 - Stock handlers find tiles by name, so a moved or hidden tile keeps working. Stock code never sets
   a tile's visibility or position. The dialog binds pointer events only, so hardware keys cannot
@@ -139,7 +139,7 @@ set. Both tiles then stayed disabled everywhere until Home cleared the flags.
 
 ## Tiles of ours
 
-Eight tiles can take any of the eight slots (hidden by default): six are actions, two are switches.
+Nine tiles can take any of the eight slots (hidden by default): six are actions, three are switches.
 
 | Id | Tile | Art (`mod_icons.PD_OWN`) | Action |
 |---|---|---|---|
@@ -151,6 +151,7 @@ Eight tiles can take any of the eight slots (hidden by default): six are actions
 | `d` | DLNA | `drop_dlna` / `drop_dlnaopen` (Simple Icons mark) | a switch |
 | `e` | Wi-Fi Transfer | `drop_transfer` (`folder-sync`) | Wi-Fi Transfer page ([wifi-transfer](wifi-transfer.md)): `ns_transfer_ok()` (a toast "Connect to Wi-Fi first" and nothing else when offline), then `pd_open_page` (rooted) with `pod_open_wifitransfer`, as Network Services' row does, so both open one window; a page behind the player is restacked, and its `EVT_WINDOW_TO_FG` (`wt_front`) restarts the file server without a second `wt_opened` |
 | `f` | Screenshot | `drop_shot` (`camera`) | `shot_start()` ([screenshot](screenshot.md)): the same two-step confirm as Settings > Developer > Screenshot, no page; a second tap while counting asks to cancel |
+| `g` | Battery Saver | `drop_saver` / `drop_saveropen` (`feather`) | a switch: `saver_toggle()` ([battery](battery.md#battery-saver)), lit while on; the dialog stays open |
 
 Captions are keys of ours in 13 languages; AirPlay and DLNA are brand text. Wi-Fi Transfer's caption is the Network Services row's full text; its row on the Control Center page is the shorter `Transfer` (the full text is too long for the row label in six languages). Sleep Timer is too long
 for the row label in ja, fr, pl and ru (it ends in an ellipsis and scrolls when focused) and for the
@@ -159,13 +160,13 @@ caption box in ru; both are accepted. The Screenshot row label is too long in ja
 - **Widgets are in the asset.** `mod_pulldown.py` adds to `view_switchs` an image (`pod_tile_*`,
   56 x 56, clickable) and a caption (`pod_cap_*`, a copy of `label_playset`) for each, **hidden and
   insensitive**. So the default file, the kill switch or a failed hook leave them invisible, and no
-  widget is created at run time. The hook looks up all 28 widgets (any missing: nothing changes),
+  widget is created at run time. The hook looks up all 34 widgets (any missing: nothing changes),
   moves a shown tile with its caption, binds a tap and makes it visible. Stock's tile visitor knows
   tiles by name and ignores ours.
 - Art is the flat disc, off look only for the four plain actions; when the dialog opens Sleep Timer
   takes `drop_sleep` or `drop_sleepopen` (`pd_sleep_art`), Equalizer `drop_equalizer` or
   `drop_equalizeropen` (`pd_eq_art`), lit ones in `ACCENT_DISC`; a tap opens the page.
-- **The page** has sixteen rows (`pod_row0..15`) with glyphs from `POD_ROWS`.
+- **The page** has seventeen rows (`pod_row0..16`) with glyphs from `POD_ROWS`.
 - **Tap** (`pd_on_tile`, `pd_open_dialog`, payload hook 22). Stock's tiles never open a page from
   their click handler. They check three words (`DROPDOWN_BUSY`, `POWER_USBSTATE`,
   `airplayGetFlag()`; any equal to 2 = do nothing), call `dialog_quit(dialog, 0xd)` and set a flag.

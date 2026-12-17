@@ -34,6 +34,7 @@ Every choice the payload saves, where it lives and what its values mean.
 | `battery-charge-limit` | Charge Limit | `0` 80 %, `1` 85 %, `2` 90 %, `3` 95 %; missing/other 100 %, no limit (the default) ([charging](charging.md)) |
 | `battery-history` | Battery History | `1` on; missing/other off (the default); the data file `battery-history.bin` (820 bytes) is deleted when it goes off ([batthist](batthist.md)) |
 | `battery-percentage` | Battery Percentage | `1` on; missing/other off (the default) ([battery](battery.md)) |
+| `battery-saver` | Battery Saver | `1` on; missing/other off (the default) ([battery](battery.md#battery-saver)) |
 | `bluetooth-sync-volume` | Bluetooth > Sync Volume | `0` off; missing/other on (the default) ([btsync](btsync.md)) |
 | `cassette-theme` | Cassette Theme | `0` Normal, `1` Chrome, `2` Metal, `3` Auto (by the track's quality); missing/other Auto (the default) ([tape](tape.md)) |
 | `covers-rebuild` | Rebuild Covers request | exists while requested; written as `1\n`; removed when Home's cover build completes ([homecover](homecover.md#rebuild-covers)) |

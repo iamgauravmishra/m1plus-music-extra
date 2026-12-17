@@ -397,8 +397,8 @@ def run(ctx):
     m.calls = []; m.tick()
     expect(m.texts_set() == [(m.widgets['pod_mb_title'], 'So What'), (m.widgets['pod_mb_artist'], 'Miles Davis')], 'a new track: new labels')
     expect(len(m.bitmaps) == 2 and m.names().count('bitmap_create_ex') == 1, 'the one cover bitmap is reused; the picture before is kept in a second one for the cross-fade')
-    expect([c for c in m.calls if c[0] == 'widget_set_opacity'][:2] == [('widget_set_opacity', m.widgets['pod_mb_title'], 0), ('widget_set_opacity', m.widgets['pod_mb_artist'], 0)]
-           and any(c[0] == 'widget_add_timer' and c[1] == m.widgets['pod_mb_card'] for c in m.calls), 'the new title and artist fade in, on a timer of the card\'s that repaints it whole')
+    expect({('widget_set_opacity', m.widgets['pod_mb_title'], 0), ('widget_set_opacity', m.widgets['pod_mb_artist'], 0)} <= set(c for c in m.calls if c[0] == 'widget_set_opacity')
+           and any(v[0] == m.widgets['pod_mb_card'] for v in m.wtimers.values()), 'the new title and artist fade in, on a timer of the card\'s that repaints it whole (the pause glyph\'s, still running)')
     # another album: its cover
     m.track(title='Roygbiv', artist='Boards of Canada', album='Music Has the Right', path='/mnt/mmc/b/1.flac', name='1.flac')
     m.cover('Boards of Canada', 'Music Has the Right', rgb=(40, 200, 90))
@@ -971,6 +971,9 @@ def fade_tests(ctx):
     m.play_pos = -1; m.tick()
     expect(not m.sensitive('pod_minibar') and m.visible('pod_minibar') and len(ticks(m)) == 1, 'the queue emptied: insensitive at once, still visible, fading')
     expect(m.paint(), 'while it fades out it still paints its cover (mb_painted)')
+    expect(m.visible('pod_pad'), 'the list keeps its bottom room while the pill fades (no jump under it)')
     m.run_wtimers(400, PSYMS['m1_card_tick'])
     expect(not m.visible('pod_minibar') and not ticks(m), 'the fade ends hidden, the timer gone')
+    m.run_wtimers(400, PSYMS['mb_unpad'])
+    expect(not m.visible('pod_pad'), 'and then the bottom room goes')
     expect(not m.paint(), 'hidden: nothing painted')

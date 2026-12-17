@@ -383,6 +383,8 @@ the old path) does not stop the queue.
 - No cover tint. The playing track's `/tmp` cover is not used when the cache has no file.
 - Now Playing's idle countdown is not reset (the big-cover page opens only over `playing_page`).
 - Stock's unlocked readers on other threads can see a row mid-swap ([shuffle](shuffle.md)).
+- A press while the rows move after a Remove or a move (`QP_ANIM_MS` 220) lands them at once
+  (`qp_anim_stop`, a repaint) and goes through, so a quick second tap is not lost.
 
 Pinned stock: `tools/pod.py` `SONGS_PINS` (the queue button's handler, the drawer's row handler,
 prologues of `start_playqueue`, `mclGetPlayType`, `mclGetPlayPos`) and `SHUFFLE_PINS`

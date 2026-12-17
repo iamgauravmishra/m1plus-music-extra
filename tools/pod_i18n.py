@@ -829,6 +829,15 @@ TEXT = dict([
     _t('The exact charge beside the battery icon', '电池图标旁显示精确电量', '電池圖示旁顯示精確電量', 'バッテリーアイコンの横に正確な残量を表示', '배터리 아이콘 옆에 정확한 잔량 표시',
        'La charge exacte à côté de l’icône', 'Der genaue Ladestand neben dem Symbol', 'La carga exacta junto al icono', 'La carica esatta accanto all’icona',
        'ระดับแบตที่แน่นอนข้างไอคอน', 'Dokładny poziom obok ikony', 'Точный заряд рядом со значком', 'Точний заряд поруч зі значком'),
+    # Battery Saver (patch/saver.c, docs/modules/battery.md "Battery Saver"): Settings > Battery and the Control Center tile
+    _t('Battery Saver', '省电模式', '省電模式', 'バッテリーセーバー', '배터리 절약', 'Économiseur', 'Energiesparen',
+       'Ahorro de batería', 'Risparmio energetico', 'ประหยัดแบต', 'Oszczędzanie', 'Экономия заряда', 'Економія заряду'),
+    _t('Dims the screen, turns it off after 30 seconds and pauses background downloads', '调暗屏幕，30 秒后熄屏，并暂停后台下载', '調暗螢幕，30 秒後關閉螢幕，並暫停背景下載',
+       '画面を暗くし、30 秒で消灯し、バックグラウンドのダウンロードを一時停止', '화면을 어둡게 하고 30초 후 끄며 백그라운드 다운로드를 일시 중지',
+       'Assombrit l’écran, l’éteint après 30 secondes et suspend les téléchargements', 'Dimmt den Bildschirm, schaltet ihn nach 30 Sekunden aus und pausiert Downloads',
+       'Atenúa la pantalla, la apaga a los 30 segundos y pausa las descargas', 'Abbassa lo schermo, lo spegne dopo 30 secondi e sospende i download',
+       'หรี่หน้าจอ ปิดหลัง 30 วินาที และหยุดดาวน์โหลดเบื้องหลัง', 'Przyciemnia ekran, wyłącza go po 30 sekundach i wstrzymuje pobieranie',
+       'Затемняет экран, гасит его через 30 секунд и приостанавливает загрузки', 'Притемнює екран, вимикає його через 30 секунд і призупиняє завантаження'),
     # Battery History (patch/batthist.c, docs/modules/batthist.md): Settings > Battery
     _t('Battery History', '电池记录', '電池記錄', 'バッテリー履歴', '배터리 기록', 'Suivi batterie', 'Akkuverlauf',
        'Historial batería', 'Storico batteria', 'ประวัติแบตเตอรี่', 'Historia baterii', 'История заряда', 'Історія батареї'),

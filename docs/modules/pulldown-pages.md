@@ -13,7 +13,10 @@ after power-on), set before the first paint.
   below). The status bar copy and the grabber are on both pages.
 - **Dots:** `pod_cc2_dot0` / `pod_cc2_dot1`, 4 px images, Now Playing's page dots (`drop_dot_on` white at alpha
   `0xEB`, `drop_dot_off` at `0x46`, baked: a tiny round fill renders square on the device) at (153 / 163, 320), centres 155
-  and 165, hidden in the asset. The hook shows them and lights the current page's.
+  and 165, hidden in the asset. The hook shows them, both wearing `drop_dot_on`, and the light
+  follows the pages (`pd_dots_at`, from every placement): each dot's opacity runs from
+  `PD_DOT_DIM` (`drop_dot_off`'s share of `drop_dot_on`'s alpha) to 255 with its page's share in
+  view, so the light moves from one dot to the other as the finger and the slide do.
 - **Now Playing card** (`cc2_*` in `patch/pulldown.c`): `pod_cc2_top` is a button over the dialog's
   (10, 44)-(309, 163), `#1C1C1E`, radius 26. In it: the 96 px cover at (22, 56), painted in the
   card's `EVT_AFTER_PAINT` from a `mb_art_t` (size 96, corner radius 8; the Home bar's `mb_art_*`,
@@ -124,7 +127,7 @@ after power-on), set before the first paint.
   - During a swipe the pages follow the finger; past either end they move a third as far.
   - On release (`pd_slide_release`) a flick faster than 300 px/s picks the page in its direction,
     otherwise the page more than half in view wins. A finger that stood 100 ms before the release
-    has no speed; an abort is a release with no speed. The dots change at once.
+    has no speed; an abort is a release with no speed. The dots move with the slide.
   - The pages then slide there with an ease-out cubic, 300 ms for a whole page and its share for
     less, at least 120 ms, one frame every `NP_FRAME_MS` (16 ms, `pd_slide_frame`). On landing
     `pd_page_set` puts them in place, hides the other page and starts or stops page 2's timer. A

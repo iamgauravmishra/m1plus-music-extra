@@ -12,6 +12,7 @@
 #include "covercache.h"
 #include "palette.h"
 #include "entries.h"
+#include "grid.h"
 
 /* The library scan's folder walk (tools/pod.py SCAN_SITE, docs/modules/payload.md hook 5): stock skips a directory entry when strcmp(name, ".") is 0 (and then ".." and a list of
  * system folders); the call is replaced by `jal m1_scan_dir`, whose delay slot still loads a1 = ".". A hidden folder (a name starting with '.') counts as a match, so
@@ -482,9 +483,20 @@ static int m1_card_tick(const void *timer) {
     return RET_REPEAT;
 }
 
+/* A faded card's destroy (ctx: the card): its slot is freed at once, so a new card made at the same address finds no dead fade. */
+static int m1_card_gone(void *ctx, void *e) {
+    int i;
+    (void)e;
+    for (i = 0; i < M1_FADE_SLOTS; ++i)
+        if (m1_fades[i].card == ctx) memset(&m1_fades[i], 0, sizeof m1_fades[i]);
+    return RET_OK;
+}
+
 static int m1_fade_start(void *card, int dir) {
     int i = m1_fade_slot(card, 1);
     if (i < 0) return 0;
+    if (!widget_get_prop_int(card, "m1_fd_l", 0) && widget_on(card, EVT_DESTROY, m1_card_gone, card))
+        widget_set_prop_int(card, "m1_fd_l", 1); /* one destroy listener a card, for its life */
     if (!m1_fades[i].timer) {
         m1_fades[i].timer = widget_add_timer(card, m1_card_tick, M1_FADE_MS);
         if (!m1_fades[i].timer) {
@@ -567,6 +579,85 @@ void m1_soft_renew(void *w) {
         widget_set_prop_int(w, "m1_sf_t", 0);
         widget_set_opacity(w, 255);
     }
+}
+
+/* m1_glide_w: a progress fill growing to its new width eases there over M1_GLIDE_MS (one widget timer on the fill, its from / to / height / start in props); one that shrinks (a new
+ * job), a hidden one or a dark screen is set at once, and so is everything when no timer is had. */
+static int m1_glide_tick(const void *timer) {
+    void *w = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned t0 = (unsigned)widget_get_prop_int(w, "m1_gl_t", 0), dt;
+    int from = widget_get_prop_int(w, "m1_gl_f", 0), to = widget_get_prop_int(w, "m1_gl_to", 0),
+        h = widget_get_prop_int(w, "m1_gl_h", 0);
+    if (!t0) return RET_REMOVE;
+    dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0;
+    if (dt >= M1_GLIDE_MS) {
+        widget_set_prop_int(w, "m1_gl_t", 0);
+        widget_resize(w, to, h);
+        widget_invalidate_force(w, (void *)0);
+        return RET_REMOVE;
+    }
+    widget_resize(w, from + (to - from) * (int)m1_ease_out(dt, M1_GLIDE_MS) / 256, h);
+    widget_invalidate_force(w, (void *)0);
+    return RET_REPEAT;
+}
+
+void m1_glide_w(void *w, int to, int h) {
+    int cur, running;
+    if (!w) return;
+    cur = *(int *)((char *)w + W_W);
+    running = widget_get_prop_int(w, "m1_gl_t", 0) != 0;
+    if (to <= cur || !widget_get_visible(w) || !m1_screen_lit()) {
+        widget_set_prop_int(w, "m1_gl_t", 0); /* (a running glide ends at its next tick) */
+        widget_resize(w, to, h);
+        return;
+    }
+    widget_set_prop_int(w, "m1_gl_f", cur);
+    widget_set_prop_int(w, "m1_gl_to", to);
+    widget_set_prop_int(w, "m1_gl_h", h);
+    widget_set_prop_int(w, "m1_gl_t", (int)(time_now_ms() | 1));
+    if (!running && !widget_add_timer(w, m1_glide_tick, M1_FADE_MS)) { /* no timer: at once */
+        widget_set_prop_int(w, "m1_gl_t", 0);
+        widget_resize(w, to, h);
+    }
+}
+
+/* m1_glyph_watch: a button whose glyph stock swaps by its style (the play / pause, the play mode). Its paint compares the style name with the one it last painted; another one
+ * fades the new glyph in (m1_soft_renew), drawn clear in the very paint that first shows it (the canvas alpha 0 until the button's AFTER_PAINT puts it back). */
+static unsigned m1_gw_hash(void *w) {
+    const char *s = *(const char *const *)((char *)w + WIDGET_STYLE);
+    unsigned h = 2166136261u;
+    if (!s) return 1;
+    while (*s) h = (h ^ (unsigned char)*s++) * 16777619u;
+    return h | 1;
+}
+
+static int m1_gw_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    unsigned h = m1_gw_hash(ctx), was = (unsigned)widget_get_prop_int(ctx, "m1_gw_h", 0);
+    widget_set_prop_int(ctx, "m1_gw_a", 256);
+    if (h == was) return RET_OK;
+    widget_set_prop_int(ctx, "m1_gw_h", (int)h);
+    if (!was || !canvas || !m1_screen_lit()) return RET_OK; /* (the first look: as it is) */
+    m1_soft_renew(ctx);
+    if (widget_get_prop_int(ctx, "m1_sf_t", 0)) widget_set_prop_int(ctx, "m1_gw_a", (int)grid_alpha_push(canvas, 0));
+    return RET_OK;
+}
+
+static int m1_gw_after(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    unsigned saved = (unsigned)widget_get_prop_int(ctx, "m1_gw_a", 256);
+    if (canvas && saved != 256) grid_alpha_pop(canvas, saved);
+    widget_set_prop_int(ctx, "m1_gw_a", 256);
+    return RET_OK;
+}
+
+void m1_glyph_watch(void *btn) {
+    if (!btn || widget_get_prop_int(btn, "m1_gw_on", 0)) return;
+    /* the pop first: a refused one leaves no push behind it (an after listener alone does nothing) */
+    if (!widget_on(btn, EVT_AFTER_PAINT, m1_gw_after, btn) || !widget_on(btn, EVT_BEFORE_PAINT, m1_gw_before, btn))
+        return;
+    widget_set_prop_int(btn, "m1_gw_on", 1);
 }
 
 int m1_on_back(void *ctx, void *e) {
@@ -858,10 +949,20 @@ static int bar_scrim_paint(void *ctx, void *e) {
     bs.seen |= 1u << n;
     if (!canvas || !bs.bar || !top) return RET_OK;
     for (i = 0; i < BS_SCRIMS; ++i) {
+        int w = *(int *)((char *)bs.bar + W_W), h = *(int *)((char *)bs.bar + W_H), r[4];
         if (bs.win[i] != top) continue;
         /* the scrim's alpha scaled by its fade, through the palette as the scrim's style colour is */
         ui_fill_color(canvas, (M1_SCRIM_COLOR & 0xffffffu) | ((M1_SCRIM_COLOR >> 24) * bs.alpha[i] / 255) << 24);
-        canvas_fill_rect(canvas, 0, 0, *(int *)((char *)bs.bar + W_W), *(int *)((char *)bs.bar + W_H));
+        if (!vol_hud_rect(bs.bar, r)) {
+            canvas_fill_rect(canvas, 0, 0, w, h);
+            continue;
+        }
+        /* the volume strip stays undimmed: the dim goes around its rectangle */
+        if (r[1] > 0) canvas_fill_rect(canvas, 0, 0, w, r[1]);
+        if (r[1] + r[3] < h)
+            canvas_fill_rect(canvas, 0, r[1] + r[3] > 0 ? r[1] + r[3] : 0, w, h - (r[1] + r[3] > 0 ? r[1] + r[3] : 0));
+        if (r[0] > 0) canvas_fill_rect(canvas, 0, r[1], r[0], r[3]);
+        if (r[0] + r[2] < w) canvas_fill_rect(canvas, r[0] + r[2], r[1], w - r[0] - r[2], r[3]);
     }
     return RET_OK;
 }

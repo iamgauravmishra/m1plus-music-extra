@@ -114,8 +114,8 @@ void m1_sel_toggle_all(m1_sel_t *s) {
     if (!s->bits) return;
     s->nsel = m1_sel_all_can(s->bits, s->count, s->nsel, s->nmark, s->can, s->ctx);
     s->fade_t0 = 0;
-    if (s->nsel && s->win) { /* all marked: the ticks fade in, rippling down the rows in view */
-        s->fade_i = -1, s->rip_lo = 0x7fffffff, s->fade_t0 = time_now_ms() | 1;
+    if (s->win) { /* all marked: the ticks fade in, rippling down the rows in view; none (Deselect All): they fade out, rippling up from the bottom row in view */
+        s->fade_i = s->nsel ? -1 : -2, s->rip_lo = 0x7fffffff, s->fade_t0 = time_now_ms() | 1;
         if (!s->fade_timer) s->fade_timer = widget_add_timer(s->win, sm_tick, M1_FADE_MS);
         if (!s->fade_timer) s->fade_t0 = 0; /* (no timer: at once) */
     }
@@ -161,13 +161,28 @@ void m1_sel_paint(const m1_sel_t *s, void *canvas, int i, int y, int rh, int w, 
     unsigned dt = time_now_ms() - s->fade_t0, saved, late;
     if ((int)dt < 0) dt = 0; /* (the start is the clock | 1: a frame in that same millisecond) */
     if (m1_sel_is(s, i)) az_fill_h(canvas, 0, y, y + rh - 1, w, LIST_SEL_FILL, view_h);
-    if (s->fade_t0 && s->fade_i < 0 &&
-        m1_sel_is(s, i)) { /* Select All: this row's fade starts a step per row below the top */
-        if (i < s->rip_lo) ((m1_sel_t *)s)->rip_lo = i; /* (the rows are painted top down: the first is the top) */
-        late = (unsigned)(i - s->rip_lo < SEL_RIPPLE_ROWS ? i - s->rip_lo : SEL_RIPPLE_ROWS) * SEL_RIPPLE_STEP_MS;
+    if (s->fade_t0 && (s->fade_i == -1 ? m1_sel_is(s, i) : s->fade_i == -2 && !m1_sel_is(s, i))) {
+        /* Select All: this row's fade starts a step per row below the top; Deselect All: a step per row above the bottom row in view */
+        int k;
+        if (s->rip_lo == 0x7fffffff)
+            ((m1_sel_t *)s)->rip_lo =
+                i; /* (the rows are painted top down: the first is the top, fixed for the ripple, so a scroll does not restart it) */
+        k = s->fade_i == -1 ? i - s->rip_lo : s->rip_lo + (rh > 0 ? view_h / rh : 1) - 1 - i;
+        if (k < 0) k = 0;
+        if (k > SEL_RIPPLE_ROWS) k = SEL_RIPPLE_ROWS;
+        late = (unsigned)k * SEL_RIPPLE_STEP_MS;
         dt = dt > late ? dt - late : 0;
     }
-    if (s->fade_t0 && (i == s->fade_i || s->fade_i < 0) && m1_sel_is(s, i) &&
+    if (s->fade_t0 && s->fade_i == -2 && !m1_sel_is(s, i) &&
+        dt < SEL_TICK_MS) { /* Deselect All: the tick over the ring fading out (eased in) */
+        unsigned left = (SEL_TICK_MS - dt) * 255 / SEL_TICK_MS;
+        grid_mark_draw(canvas, s->mark[0], mark_x, y + (rh - SG_MARK) / 2, view_h);
+        saved = grid_alpha_push(canvas, left * left / 255);
+        grid_mark_draw(canvas, s->mark[1], mark_x, y + (rh - SG_MARK) / 2, view_h);
+        grid_reveal_end(canvas, saved);
+        return;
+    }
+    if (s->fade_t0 && (i == s->fade_i || s->fade_i == -1) && m1_sel_is(s, i) &&
         dt < SEL_TICK_MS) { /* just marked: the ring, the tick over it fading in (eased out) */
         unsigned left = (SEL_TICK_MS - dt) * 255 / SEL_TICK_MS;
         grid_mark_draw(canvas, s->mark[0], mark_x, y + (rh - SG_MARK) / 2, view_h);

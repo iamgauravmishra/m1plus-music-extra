@@ -357,6 +357,8 @@ int kp_key_map(int key, int value) {
     return kp_map == 2 ? key ^ (KEY_PREV ^ KEY_NEXT) : key;
 }
 
+int kp_key_swapped(void) { return kp_map == 2; }
+
 /* Hold to Seek (SEEKKEYS_FILE, default on): long-pressing prev/next (0xd6 / 0xd7) seeks audibly via mclSetSeek
  * anywhere — including while the screen is off, on bigcover_page, Lock Screen, Idle Displays and library pages.
  * Bound on window_manager() once in kp_seek_boot() (called from home_boot). While lit on playing_page, stock's own
@@ -365,6 +367,12 @@ int kp_key_map(int key, int value) {
 static int kp_seek_state __attribute__((section(".scratch")));
 static int kp_seek_bound __attribute__((section(".scratch")));
 static unsigned char kp_pocket_down __attribute__((section(".scratch")));
+/* The side keys down (bit 0 play/pause, 1 previous, 2 next, by code): a ripple at each key's first down, none at its repeats (patch/keyripple.c). */
+static unsigned char kp_rip_held __attribute__((section(".scratch")));
+
+static unsigned kp_rip_bit(unsigned key) {
+    return key == KEY_PLAY_PAUSE ? 1u : key == KEY_PREV ? 2u : key == KEY_NEXT ? 4u : 0u;
+}
 static unsigned char kp_pocket_consumed __attribute__((section(".scratch")));
 static struct {
     unsigned char active, swallow_mask;
@@ -477,7 +485,11 @@ static int kp_seek_tick(const void *info) {
 static int kp_seek_key_down(void *ctx, void *e) {
     (void)ctx;
     if (!e) return RET_OK;
-    unsigned key = *(unsigned *)((char *)e + EV_KEY);
+    unsigned key = *(unsigned *)((char *)e + EV_KEY), rb = kp_rip_bit(key);
+    if (rb && !(kp_rip_held & rb)) {
+        kp_rip_held |= (unsigned char)rb;
+        kr_key((int)key, kp_key_swapped());
+    }
     if (key == KEY_PLAY_PAUSE) {
         if (kp_pocket_consumed) return RET_STOP;
         kp_pocket_down = !m1_screen_lit();
@@ -536,6 +548,7 @@ static int kp_seek_key_up(void *ctx, void *e) {
     (void)ctx;
     if (!e) return RET_OK;
     unsigned key = *(unsigned *)((char *)e + EV_KEY);
+    kp_rip_held &= (unsigned char)~kp_rip_bit(key);
     if (key == KEY_PLAY_PAUSE) {
         kp_pocket_down = 0;
         if (!kp_pocket_consumed) return RET_OK;

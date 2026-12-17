@@ -36,6 +36,7 @@
 #include "coverflow.h"
 
 #define LSP_MS 100 /* the timer that looks for the job's end */
+#define LSP_COUNT_MS 400 /* the total counts up from 0 this long as a load lands (eased out) */
 #define LSP_PATH 512
 #define LSP_CARD_GREY 28
 #define LSP_HAIR 51 /* a row's hairline (#333333) */
@@ -547,6 +548,40 @@ static void lsp_select(int i) {
     lsp_chart_show(lsp_shown(), first, days);
 }
 
+/* The total counts up from 0 as a load lands (LSP_COUNT_MS, eased out, a widget timer of the head; its target and start are props of the head); a dark screen, no timer or nothing to
+ * count shows it at once. */
+static int lsp_count_tick(const void *timer) {
+    void *h = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned t0 = (unsigned)widget_get_prop_int(h, "lsp_cu_t", 0), dt;
+    long secs = widget_get_prop_int(h, "lsp_cu_s", 0);
+    if (!t0 || h != lsp.head) return RET_REMOVE;
+    dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0;
+    if (dt >= LSP_COUNT_MS) {
+        widget_set_prop_int(h, "lsp_cu_t", 0);
+        lsp_total(secs);
+        return RET_REMOVE;
+    }
+    lsp_total(secs * (long)m1_ease(dt, LSP_COUNT_MS) / 256);
+    return RET_REPEAT;
+}
+
+static void lsp_total_count(long secs) {
+    int running = lsp.head && widget_get_prop_int(lsp.head, "lsp_cu_t", 0) != 0;
+    if (secs <= 0 || !lsp.head || !m1_screen_lit()) {
+        if (lsp.head) widget_set_prop_int(lsp.head, "lsp_cu_t", 0); /* (a running count ends at its next tick) */
+        lsp_total(secs);
+        return;
+    }
+    widget_set_prop_int(lsp.head, "lsp_cu_s", (int)secs);
+    widget_set_prop_int(lsp.head, "lsp_cu_t", (int)(time_now_ms() | 1));
+    lsp_total(0);
+    if (!running && !widget_add_timer(lsp.head, lsp_count_tick, M1_FADE_MS)) { /* no timer: at once */
+        widget_set_prop_int(lsp.head, "lsp_cu_t", 0);
+        lsp_total(secs);
+    }
+}
+
 /* The page for the period shown: s NULL while it loads (the layout kept, no numbers, both arrows dim). */
 static void lsp_render(const struct lsp_job *j) {
     const struct ls_stats *s = j && !j->rc ? &j->st : (const struct ls_stats *)0;
@@ -558,7 +593,7 @@ static void lsp_render(const struct lsp_job *j) {
     lsp.earlier = s && (s->flags & LSS_EARLIER);
     lsp.later = s && (s->flags & LSS_LATER) && ls_stats_step(lsp.kind, lsp.day, 1) <= ls_stats_today();
     lsp_chevrons();
-    lsp_total(j ? (long)(s ? s->secs : 0) : -1);
+    lsp_total_count(j ? (long)(s ? s->secs : 0) : -1);
     if (s && s->plays)
         lsp_counts(s);
     else

@@ -314,11 +314,11 @@ static void hc_text(void) {
     widget_invalidate_force(hc.lab, (void *)0);
     total = cc_build_total();
     w = total > 0 ? HC_BW * cc_build_done() / total : 0;
-    widget_resize(hc.fill,
-                  w < HC_BH   ? HC_BH
-                  : w > HC_BW ? HC_BW
-                              : w,
-                  HC_BH); /* the bar's fill: done/total of the track, never thinner than it is tall */
+    m1_glide_w(hc.fill,
+               w < HC_BH   ? HC_BH
+               : w > HC_BW ? HC_BW
+                           : w,
+               HC_BH); /* the bar's fill: done/total of the track, never thinner than it is tall */
     widget_invalidate_force(hc.pill, (void *)0);
 }
 

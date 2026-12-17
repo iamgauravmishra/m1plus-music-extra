@@ -61,6 +61,11 @@ void m1_card_out(void *card);
 void m1_soft(void *w, int on);
 /* A shown widget whose picture just changed fades in again from clear (M1_SOFT_IN_MS), as m1_soft shows one; a hidden one is left. */
 void m1_soft_renew(void *w);
+void m1_glide_w(
+    void *w, int to,
+    int h); /* a progress fill to width to (height h): growing, it eases there over M1_GLIDE_MS; shrinking, at once */
+void m1_glyph_watch(
+    void *btn); /* a button whose glyph stock swaps by its style: each new glyph fades in (M1_SOFT_IN_MS) */
 void m1_open_now_playing(void); /* Radio Now Playing while a station plays, else the stock player */
 int m1_on_player(void *ctx, void *e); /* click handler: the stock "back to the player" button */
 int m1_scan_dir(
@@ -205,6 +210,9 @@ void m1_bar_scrim(void *win, void *scrim, int on);
 /* The status bar's 1 s tick (patch/lineout.c, the real bar): repaints the bar once when its paints drew another number of scrim layers than the window in front has now.
  * Nothing until a scrim has been shown. */
 void m1_bar_scrim_tick(void *bar);
+int vol_hud_rect(
+    void *host,
+    int *r); /* patch/volume.c: the volume strip's rectangle on host while it shows (left out of the bar's dim) */
 void *m1_bind(void *win, const char *name, int (*fn)(void *, void *), const void *ctx);
 /* The flat pill's glyph and label (a button whose style has the glyph as its icon) centred as a pair SG_PILL_GAP apart in a pill pw px wide (the Songs, Folders and artist pages' Play / Shuffle pills, the select bars' pills; AWTK puts the glyph in a square as high as the button at margin_left and the text at the square's end plus the spacer); a label too wide beside
  * the glyph steps down to SG_PILL_PX_SMALL. Needs the button's text (widget_get_text) to be set. */

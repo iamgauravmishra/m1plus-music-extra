@@ -138,8 +138,10 @@ static struct {
     int sort; /* sort_flag as the page last read it */
     int rev; /* the library's Title, File Name and Format orders run Z-A (SONGS_SORT_FILE): the stock list is reversed in place after the query */
     az_t al; /* the sections and the rail (patch/azlist.c); al.nsec is 0 for a plain list */
-    void *albums; /* the library's albums (cc_albums), for the cover lookup */
+    void *
+        albums; /* the library's albums (cc_albums), for the cover lookup; never loaded for the library list (sg_rep_cover) */
     int albums_tried;
+    unsigned rep_h, rep_key; /* sg_rep_cover's last album: its name's hash and its album row's cover key (0: none) */
     int press; /* the row under the finger, + 1 */
     int seen, dir, noscroll;
     int down; /* the row a press began on, + 1 */
@@ -789,6 +791,20 @@ static void sg_kick(void) {
         sg.more_timer = timer_add(sg_on_load, (void *)0, SG_MORE_MS);
 }
 
+/* The library list's cover lookup with no album list: the song's own key's file, else the file of its album's row (cc_album_rep_key: one targeted query, which leaves
+ * *pdeq_showlist alone), the last album's answer kept so a run of its songs asks once. url as cc_cover_key fills it (empty: none). */
+static unsigned sg_rep_cover(unsigned key, const char *album, char *url) {
+    unsigned h;
+    if (cc_url(url, key)) return key;
+    url[0] = 0;
+    if (!album || !*album) return key;
+    h = cc_fnv(FNV_SEED, album);
+    if (h != sg.rep_h) sg.rep_h = h, sg.rep_key = cc_album_rep_key(album);
+    if (sg.rep_key && cc_url(url, sg.rep_key)) return sg.rep_key;
+    url[0] = 0;
+    return key;
+}
+
 /* The cover of a tile: its own key's file, else the library album's (cc_cover_key); a tile with neither shows the placeholder. */
 static void sg_art(tile_t *t) {
     char url[80];
@@ -808,7 +824,10 @@ static void sg_art(tile_t *t) {
         }
         return;
     }
-    t->ckey = cc_cover_key(sg.albums, t->ckey, cc_str(deque_at(sg.list, (unsigned)(t->album - 1)), REC_ALBUM), url);
+    if (sg_lib())
+        t->ckey = sg_rep_cover(t->ckey, cc_str(deque_at(sg.list, (unsigned)(t->album - 1)), REC_ALBUM), url);
+    else
+        t->ckey = cc_cover_key(sg.albums, t->ckey, cc_str(deque_at(sg.list, (unsigned)(t->album - 1)), REC_ALBUM), url);
     grid_art_url(&sg.g, t, *url ? url : (const char *)0);
 }
 
@@ -1177,7 +1196,7 @@ static int sg_keep_end(const void *unused) {
 static int sg_keep_ok(void) {
     int sort = *(int *)SORT_FLAG;
     if (sort < 0 || sort > 4) sort = 0;
-    return sg_lib() && sg_keep.list && sg_keep.albums && sg_keep.sort == sort && sg_keep.flip == (sg.rev && sort < 3) &&
+    return sg_lib() && sg_keep.list && sg_keep.sort == sort && sg_keep.flip == (sg.rev && sort < 3) &&
            grid_list_same(*(void **)PDEQ_SHOWLIST, sg_keep.list, sg_keep.count, sg_keep.first);
 }
 
@@ -1201,7 +1220,8 @@ static void sg_load(int keep) {
     sg.idx = (song_t *)0, sg.list = sg.first = (void *)0, sg.count = 0, m1_sel_reset(&sg.sel, 0), sg.al.count = 0,
     sg.al.nsec = 0, sg.press = sg.down = 0, sg.wait = 0;
     reuse = !sg.albums_tried && sg_keep_ok();
-    if (!sg.albums_tried && !sg.src) {
+    if (!sg.albums_tried && !sg.src &&
+        !sg_lib()) { /* (the library list asks for an album's row only when a song's own cover is missing: sg_rep_cover) */
         sg.albums_tried = 1;
         if (reuse)
             sg.albums = sg_keep.albums, sg_keep.albums = (void *)0;
@@ -2408,8 +2428,7 @@ static int sg_on_destroy(void *ctx, void *e) {
     grid_free(&sg.rg);
     free(sg.rrow);
     free(sg.htmp);
-    if (sg_lib() && sg.count && sg.albums &&
-        sg_valid()) { /* the library page: its list and albums kept for the next one (sg_keep_ok) */
+    if (sg_lib() && sg.count && sg_valid()) { /* the library page: its list kept for the next one (sg_keep_ok) */
         sg_keep_drop();
         sg_keep.list = sg.list, sg_keep.first = sg.first, sg_keep.count = sg.count, sg_keep.sort = sg.sort,
         sg_keep.flip = sg_flipped(), sg_keep.albums = sg.albums;
