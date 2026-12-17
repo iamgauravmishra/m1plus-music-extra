@@ -57,6 +57,14 @@
 - **A pressed row fades in** (`GRID_PRESS_IN_MS` 80, `grid_press_in`, its own widget timer) **and eases back** (`GRID_PRESS_MS` 150): `grid_set_press` hands the row let go to
   `grid_press_fade` (one row on the screen, a widget timer on its window); the row's `LIST_PRESS`
   fill goes through `GRID_PRESS_FILL` (the canvas alpha, so the accent hook still sees the colour).
+- **A removed row closes up** (`patch/grid.c` `grid_close_*`): the page keeps the row's tile
+  (`grid_close_take`, before the edit), makes its edit and reads its list again as before, then
+  `grid_close_start`: the kept row fades in its old place (`GRID_CLOSE_FADE_MS` 140) while the rows
+  after it stay a row lower, then they come up (`GRID_CLOSE_MS` 200, eased out). One widget timer
+  on the content view. A press lands the rows at once and goes through; a reload, another level,
+  the page's destroy, a dark screen or a refused timer end it (`grid_close_stop`: the rows in
+  their places, the tile freed). Used by Queue's Remove, a playlist's Remove from Playlist and the
+  Podcasts Downloads lists; select-mode deletes stay instant.
 - **Play / Shuffle pills:** always the full width (`AL_PLAY_*` / `AL_SHUFFLE_*`, 145 each), in
   the assets themselves, so nothing resizes them after the page is up (no narrow first frame). A page with pills and an A-Z rail sets
   `az_t.rail_top` to the pills' row, so the rail is centred below it and never covers Shuffle.

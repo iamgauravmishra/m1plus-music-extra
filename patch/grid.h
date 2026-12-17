@@ -241,6 +241,28 @@ unsigned grid_alpha_since(unsigned t0);
             grid_alpha_pop((canvas), ps_); \
         } \
     } while (0)
+/* A removed row closes up (the painted list pages: Queue, a playlist's songs, the Podcasts Downloads lists): the row the page took out fades where it was over GRID_CLOSE_FADE_MS (its tile kept
+ * as the ghost), then the rows that followed it come up a row into their places over GRID_CLOSE_MS, eased out. One widget timer on the list's content view; the page paints the ghost
+ * (grid_close_alpha) at the removed row's place and adds grid_close_dy to the rows from `at`. The edit and the list read again are the page's, as before: only the look moves. */
+typedef struct {
+    void *view, *sv; /* the content view (the timer's) and the scroll view redrawn each frame */
+    int at, pitch; /* the first row that comes up (the removed row's index in the list read again), the rows' pitch */
+    int gy; /* the ghost's top: the removed row's place before the edit, in the page's content coordinates */
+    unsigned t0, timer,
+        fade; /* the start, the frame timer (0: still), the ghost's fade (0: no ghost, the rows come up at once) */
+    grid_tile_t ghost; /* the removed row's tile: its texts and its cover (owned; freed at the end) */
+} grid_close_t;
+/* Before the edit: *keep becomes a copy of tile t, whose cover it takes (t is reset: the ring makes it again for whatever row comes to that place). */
+void grid_close_take(grid_tile_t *keep, grid_tile_t *t);
+/* After the edit and the list read again: the motion of row at starts (pitch px rows); keep (may be NULL) is the ghost, taken over (freed at once when nothing moves), faded at gy. A refused timer or a
+ * dark screen: the rows are in their places at once. */
+void grid_close_start(grid_close_t *c, void *view, void *sv, int at, int pitch, grid_tile_t *keep, int gy);
+/* The motion over: the timer removed, the ghost freed. Safe at any time: a press, a reload, the page's EVT_DESTROY (its views are still there then). */
+void grid_close_stop(grid_close_t *c);
+/* Row r's offset down from its place now (0: still), and the ghost's alpha (0: none to paint). */
+int grid_close_dy(const grid_close_t *c, int r);
+unsigned grid_close_alpha(const grid_close_t *c);
+static inline int grid_close_on(const grid_close_t *c) { return c->timer != 0; }
 /* A row pressed now fades in over GRID_PRESS_IN_MS (its own widget timer on the window; none: it is full at once). */
 void grid_press_in(void *sv, int row);
 /* *press = p, the view redrawn when it changed; a row pressed fades in, a row let go fades out. */

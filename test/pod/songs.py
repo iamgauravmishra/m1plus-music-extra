@@ -2841,6 +2841,46 @@ def edit_tests(ctx):
            f'Remove from Playlist: that row\'s id alone leaves the table, no dialog, "Removed from Playlist", delete_flag set; the other playlist keeps the song ({gone_ids(calls)})')
     expect([c[1] for c in calls if c[0] == 'loadLocalClassList'][-1:] == [pls] and m.wtext[m.widgets['sg_foot']] == '4 songs' and vis(m, 'rm_card') == (0, 0),
            'the sheet closes and the page reads the playlist again ("4 songs")')
+    # the close-up (patch/grid.c grid_close_*): the removed row fades where it was while the rows after it stay a row lower, then they come up; the last frame is the instant one; the timer goes
+    F, C, TY = O['GRID_CLOSE_FADE_MS'], O['GRID_CLOSE_MS'], O['LIST_TITLE_Y']
+    closer = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['grid_close_tick']]
+    def rows(m):
+        _, texts, styles, _ = paint(m)
+        return [(t, r[1]) for (t, r), s in zip(texts, styles) if s == 'label_row_title']
+    def removed(motion):
+        m = page(n=6); m.motion = motion
+        before = dict(rows(m)); sheet(m, 1); m.calls = []
+        m.click('rm_item6', count=900000000)
+        return m, before
+    still, _ = removed(False)
+    final = rows(still)
+    expect(not closer(still) and [t for t, _ in final] == [titles[i] for i in (0, 2)], f'no frame timer (refused): the rows in their places at once, the removed row not painted ({final})')
+    m, before = removed(True)
+    fd, P = dict(final), before['Alpha'] - before['Zed']   # (the rows' pitch)
+    f0 = rows(m)
+    expect(len(closer(m)) == 1 and ('Alpha', before['Alpha']) in f0 and ('Zed', before['Zed']) in f0 and ('Mike', fd['Mike'] + P) in f0,
+           f'just removed: one frame timer, the removed row in its place, the rows after it where they were (a row lower than their new places) ({f0})')
+    m.clock += F // 2
+    m.u.mem_write(m.canvas + O['CANVAS_ALPHA'], bytes([255])); m.calls = []
+    f1 = rows(m)
+    a = [c[2] for c in m.calls if c[0] == 'canvas_set_global_alpha']
+    expect(('Alpha', before['Alpha']) in f1 and ('Mike', fd['Mike'] + P) in f1 and any(0 < v < 255 for v in a), f'mid-fade: the removed row half seen ({a}), the others still ({f1})')
+    m.clock += F // 2 + C // 2
+    f2 = dict(rows(m))
+    expect('Alpha' not in f2 and f2['Zed'] == fd['Zed'] and fd['Mike'] < f2['Mike'] < fd['Mike'] + P, f'closing: the removed row gone, the rows between their old and new places ({f2})')
+    n = m.run_wtimers(F + C + 64, PSYMS['grid_close_tick'])
+    expect(not closer(m) and rows(m) == final, f'the end ({n} frames): the timer gone, the frame the instant removal shows ({rows(m)})')
+    # a tap while the rows move: they land at once and the tap plays the row now under it
+    for wait in (F // 2, F + C // 2):
+        m, before = removed(True)
+        m.clock += wait; m.calls = []
+        calls = tap(m, 150, before['Alpha'] - TY + 30)
+        played = [c[1] for c in calls if c[0] == 'loadSongList']
+        expect(not closer(m) and rows(m) == final and played[:1] == ['3.flac'], f'a tap at {wait} ms: the rows land at once and it plays the row now under it ({played})')
+    # the page closing while the row fades: the timer is removed
+    m, _ = removed(True)
+    m.call(PSYMS['sg_on_destroy'], count=90000000)
+    expect(not closer(m), 'the page closing mid-motion leaves no frame timer')
     # the menu's copy: rows shifting under the open sheet do not move the removal to another row; a list read again closes the sheet
     m = page()
     sheet(m, 2)

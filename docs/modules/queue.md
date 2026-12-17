@@ -308,11 +308,12 @@ of the album in order to `upnext_add`. Continue with Next Album also uses `upnex
 - **The action** (`qp_on_menu`): `pod_queue_move(at, pos + 1)`, `pod_queue_move(at, size - 1)` or
   `pod_queue_remove(at)`, then `qp_load(1)` (scroll offset kept). No confirmation, no toast on
   success. `POD_EDIT_DLNA` shows "Not available while DLNA is on"; any other refusal only reloads.
-- **Motion** (`qp_anim_start`, `QP_ANIM_MS` 220, eased out, one widget timer of the view): after
-  a successful edit the rows move into their new places. A removal's followers come up from a row
-  lower. A move slides the rows between its two places by a row and fades the moved row in at its
-  new place (`grid_alpha_push`). Presses are ignored while the rows move. A reload stops it, as
-  does a timer that will not start (the rows are then in place at once).
+- **Motion:** a Remove is the shared close-up ([ui-rules](ui-rules.md), `qp.gc`): the row fades
+  in its place (its tile kept before the edit), then the rows after it come up a row. A move
+  (`qp_anim_start`, `QP_ANIM_MS` 220, eased out, one widget timer of the view) slides the rows
+  between its two places by a row and fades the moved row in at its new place
+  (`grid_alpha_push`). A reload stops either, as does a timer that will not start (the rows are
+  then in place at once).
 - **Row identity:** the sheet remembers the row's path pointer (`qp.mid`). The action does nothing
   unless the queue is still the page's, the play position is unchanged and the record at `at` has
   that path pointer, so a stale sheet never edits another track.
@@ -383,8 +384,8 @@ the old path) does not stop the queue.
 - No cover tint. The playing track's `/tmp` cover is not used when the cache has no file.
 - Now Playing's idle countdown is not reset (the big-cover page opens only over `playing_page`).
 - Stock's unlocked readers on other threads can see a row mid-swap ([shuffle](shuffle.md)).
-- A press while the rows move after a Remove or a move (`QP_ANIM_MS` 220) lands them at once
-  (`qp_anim_stop`, a repaint) and goes through, so a quick second tap is not lost.
+- A press while the rows move after a Remove or a move lands them at once (`qp_anim_stop`, a
+  repaint) and goes through to the row now under it, so a quick second tap is not lost.
 
 Pinned stock: `tools/pod.py` `SONGS_PINS` (the queue button's handler, the drawer's row handler,
 prologues of `start_playqueue`, `mclGetPlayType`, `mclGetPlayPos`) and `SHUFFLE_PINS`

@@ -348,7 +348,9 @@ clean-up does. No file is ever deleted and no other playlist's copy of the song 
   last and in a group of its own ([rowmenu](rowmenu.md)). The page
   registers it with `rowmenu_set_remove`; a tap removes the row the menu's record copy is of (its
   `REC_ID`, refused when its `REC_DISC` is not this playlist), without a dialog, toasts "Removed
-  from Playlist" and reads the list again with its scroll offset kept. A list read again under the
+  from Playlist" and reads the list again with its scroll offset kept. The row then closes up
+  ([ui-rules](ui-rules.md) "A removed row closes up", `sg.gc`) unless the list has section
+  headers or a lifted row (then at once). A list read again under the
   sheet closes it, so a stale row is never removed by index.
 - **Select mode trash**: `pod_confirm` "Remove N song(s) from this playlist?" (the key by 1 / more),
   the marked rows' ids taken before the dialog (`so_marked_ids`), then "Removed from Playlist",

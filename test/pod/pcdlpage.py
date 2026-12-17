@@ -731,4 +731,52 @@ def width_tests(ctx):
     print('  a played Downloaded row leaves the show\'s name less than 40 px (so the name is left out and the line is the date and size) in', [loc for loc, w in worst.items() if w['tail'] > O['LIST_TEXT_W'] - O['PS_BADGE_CHECK_W'] - 40])
 
 
-SECTIONS = [page_tests, scan_tests, inprogress_tests, ring_tests, open_tests, select_tests, played_tests, heads_tests, off_tests, width_tests]
+def closeup_tests(ctx):
+    """A row that leaves the Downloads level (patch/podcasts.c pg_close_keep / pg_close_go, patch/grid.c grid_close_*): Cancel Download on an In Progress row fades it in its place (GRID_CLOSE_FADE_MS) while the
+    rows after it wait a row lower, then they come up (GRID_CLOSE_MS); the last frame is the one an instant removal shows; a tap while they move lands them and opens the row now under it; the page closing
+    removes the timer; a refused timer is the instant removal."""
+    expect = ctx.expect
+    F, C, ROW = O['GRID_CLOSE_FADE_MS'], O['GRID_CLOSE_MS'], O['PC_ROW_H']
+    L4, L3 = lay(4, 7)['rows'], lay(3, 7)['rows']
+    closer = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['grid_close_tick']]
+    tops_now = lambda m: {t: r[1] + 100 - TY for t, r in texts_at(m, 'label_row_title', 100)}   # (scrolled 100 px: the rows from the last In Progress one down)
+    def cancelled(motion):
+        m = page(ip_state)
+        to_page(m)
+        m.motion = motion
+        tap_dots(m, 3, 4, 7)
+        PCP.click(m, 'pg_sh_dlcancel')
+        return m
+    still = cancelled(False)
+    final = tops_now(still)
+    first = next(t for t, y in final.items() if y == L3[3])   # (the first Downloaded row: it comes up into the removed row's place)
+    expect(not closer(still) and 'Ep D' not in final, f'no frame timer (refused): the rows in their places at once ({final})')
+    m = cancelled(True)
+    f0 = tops_now(m)
+    expect(len(closer(m)) == 1 and f0.get('Ep D') == L4[3] and f0.get(first) == L3[3] + ROW and f0.get('Ep F') == L4[2],
+           f'just cancelled: one frame timer, the row in its place, the rows after it a row lower, the rows above still ({f0})')
+    m.clock += F // 2
+    m.u.mem_write(m.canvas + O['CANVAS_ALPHA'], bytes([255])); m.calls = []
+    f1 = tops_now(m)
+    a = [c[2] for c in m.calls if c[0] == 'canvas_set_global_alpha']
+    expect(f1.get('Ep D') == L4[3] and f1.get(first) == L3[3] + ROW and any(0 < v < 255 for v in a), f'mid-fade: the row half seen ({a}), the others still ({f1})')
+    m.clock += F // 2 + C // 2
+    f2 = tops_now(m)
+    expect('Ep D' not in f2 and L3[3] < f2.get(first, -1) < L3[3] + ROW, f'closing: the row gone, the rows after it between their old and new places ({f2})')
+    m.run_wtimers(F + C + 64, PSYMS['grid_close_tick'])
+    expect(not closer(m) and tops_now(m) == final, f'the end: the timer gone, the frame the instant removal shows ({tops_now(m)})')
+    # a tap while the rows move lands them and opens the row now under it, as the instant page does
+    tap_row(still, 3, 3, 7)
+    want = title(still)
+    for wait in (F // 2, F + C // 2):
+        m = cancelled(True)
+        m.clock += wait
+        tap_row(m, 3, 3, 7)
+        expect(not closer(m) and title(m) == want and want != 'Downloaded', f'a tap at {wait} ms opens the row now under it ({title(m)}, {want})')
+    # the page closing while the row fades: the timer is removed
+    m = cancelled(True)
+    fn, c_ = m.bound[(m.window, O['EVT_DESTROY'])]; m.call(fn, a0=c_, a1=0, count=90000000)
+    expect(not closer(m), 'the page closing mid-motion leaves no frame timer')
+
+
+SECTIONS = [page_tests, scan_tests, inprogress_tests, ring_tests, open_tests, select_tests, played_tests, heads_tests, off_tests, width_tests, closeup_tests]

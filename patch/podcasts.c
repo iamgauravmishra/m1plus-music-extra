@@ -330,6 +330,8 @@ static struct {
         det_off; /* the episode page is open on episode det - 1 of eps (0: the list); the list's scroll offset to come back to */
     unsigned det_key; /* pg_ep_key of that episode: it is found again when the episodes are read again */
     grid_t g; /* the tiles: an episode's show's cover and texts (the Downloads level's rows) */
+    grid_close_t
+        gc; /* the Downloads level: a row that left fades and the rows after it close up (patch/grid.c grid_close_*) */
     grid_t hg; /* the Show header's cover (one tile) */
     grid_t
         gg; /* the Shows level's grid: the shows' GRID_COVER px covers and their captions (the Albums grid's tiles and loader) */
@@ -1849,9 +1851,22 @@ static void pg_paint_dls(void *canvas) {
         }
     }
     pg_span(&r0, &r1);
+    if (grid_close_on(&pg.gc) && r1 >= 0 && r1 < pg.nrows - 1)
+        ++r1; /* (the rows coming up: one more under the last in view) */
+    if (grid_close_alpha(&pg.gc)) { /* the row that left, fading where it was (the rows after it still a row lower) */
+        int y = pg.gc.gy - off;
+        unsigned as = grid_alpha_push(canvas, grid_close_alpha(&pg.gc));
+        grid_blit(canvas, &pg.g, &pg.gc.ghost, LIST_ART_X, y + LIST_ART_Y, GRID_VIEW_H);
+        for (pass = 0; pass < 2; ++pass) {
+            widget_prepare_text_style(pass ? pg.st_sub : pg.st_title, canvas);
+            grid_text(canvas, &pg.gc.ghost, pass, LIST_TEXT_X, y + (pass ? LIST_SUB_Y : LIST_TITLE_Y), LIST_TEXT_W,
+                      pass ? LIST_SUB_H : LIST_TITLE_H, GRID_VIEW_H);
+        }
+        grid_alpha_pop(canvas, as);
+    }
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = pg_tile(r);
-        int y = pg_dy(r) - off;
+        int y = pg_dy(r) - off + grid_close_dy(&pg.gc, r);
         if (!pg.select)
             GRID_PRESS_FILL(canvas, pg.win, pg.press, pg.ord[r] + 1,
                             az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS));
@@ -1867,12 +1882,13 @@ static void pg_paint_dls(void *canvas) {
             if (pg_is_ip(r) && !pg.select) w = LIST_TEXT_W_CHEV; /* (the "..." is on the right) */
             if (pass && pg_played_row(r)) x += PS_BADGE_CHECK_W, w -= PS_BADGE_CHECK_W;
             if (pass && pg_ip_ring(r, &lr)) x += ls_marks_w(&lr) + LS_MK_GAP, w -= ls_marks_w(&lr) + LS_MK_GAP;
-            grid_text(canvas, pg_tile(r), pass, x, pg_dy(r) - off + (pass ? LIST_SUB_Y : LIST_TITLE_Y), w,
+            grid_text(canvas, pg_tile(r), pass, x,
+                      pg_dy(r) - off + grid_close_dy(&pg.gc, r) + (pass ? LIST_SUB_Y : LIST_TITLE_Y), w,
                       pass ? LIST_SUB_H : LIST_TITLE_H, GRID_VIEW_H);
         }
     }
     for (r = r0; r <= r1; ++r) {
-        int y = pg_dy(r) - off;
+        int y = pg_dy(r) - off + grid_close_dy(&pg.gc, r);
         ls_row_t lr;
         if (pg_played_row(r))
             pg_glyph(canvas, PA_CHECK, LIST_TEXT_X + shift - 1, y + LIST_SUB_Y + LIST_SUB_H / 2 - PA_G_PX / 2);
@@ -1939,7 +1955,7 @@ static void pg_paint_disc(void *canvas) {
 
 /* The page shows another level: it fades in (a level read again in place does not). */
 static void pg_level(int level) {
-    if (pg.level != level) grid_reveal(&pg.g);
+    if (pg.level != level) grid_reveal(&pg.g), grid_close_stop(&pg.gc); /* (a close-up is the Downloads level's) */
     pg.level = level;
 }
 
@@ -2632,6 +2648,32 @@ static void pg_ord_build(void) {
     pg.nrows = n;
 }
 
+/* The close-up of a Downloads level row that leaves (docs/modules/podcasts.md "The Downloaded page"): before the edit, display row a's tile is kept and whether the In Progress header shows; after it and
+ * the lists made again, the rows after a come up (pg_close_go; cx: the header then, the row's y) when the headers are as they were and a row is left (else at once, as before). -1: no row of the list. */
+static int pg_close_keep(int a, grid_tile_t *keep, int *cx) {
+    memset(keep, 0, sizeof *keep);
+    cx[0] = pg_dheads(), cx[1] = 0;
+    if (pg.level != L_DLS || pg.subs || pg.select || a < 0 || a >= pg.nrows || !pg.g.tiles) return -1;
+    cx[1] = pg_dy(
+        a); /* (it fades in its place before: the section gap may lie between it and the row that comes up into it) */
+    grid_close_take(keep, pg_tile(a));
+    return a;
+}
+
+/* The display row of the Downloaded file with ring key hash, -1 when none. */
+static int pg_dld_row(unsigned hash) {
+    int a;
+    for (a = pg.nip; hash && a < pg.nrows; ++a)
+        if (pg_row(a)->hash == hash) return a;
+    return -1;
+}
+
+static void pg_close_go(int a, const int *cx, grid_tile_t *keep) {
+    if (a >= 0 && pg.level == L_DLS && pg.nrows && pg_dheads() == cx[0])
+        grid_close_start(&pg.gc, pg.view, pg.sv, a, PC_ROW_H, keep, cx[1]);
+    grid_free_art(keep);
+}
+
 /* A slot's tile is made again (its row changed hands). */
 static void pg_tile_forget(int slot) {
     grid_tile_t *t = pg.g.tiles ? grid_find(&pg.g, slot) : (grid_tile_t *)0;
@@ -2896,6 +2938,7 @@ static void pg_dls_sync(void) {
  * select mode, other rows). keep (the Subscriptions page only): the scroll position stays when the rows are made again; the Downloads page reads the worker and the card through pg_dls_sync instead. */
 static void pg_load_downloads(int keep) {
     int off = keep && (pg.subs || pg.saved) ? pg_off() : 0;
+    grid_close_stop(&pg.gc); /* (the rows made again: a close-up is over) */
     if (!pg.dls || !pg.ord) {
         pod_toast(TR("Not enough memory"));
         return;
@@ -4450,6 +4493,11 @@ static int pg_on_down(void *ctx, void *e) {
     (void)ctx;
     pg.down = 0;
     rowmenu_hold_stop();
+    if (grid_close_on(
+            &pg.gc)) { /* rows still closing up after a removal: they land at once and the press goes through */
+        grid_close_stop(&pg.gc);
+        pg_redraw();
+    }
     if (!e || !pg.view) return RET_OK;
     a = pg_hit(e, &part);
     pg.down = a + 1; /* (-1: nothing) */
@@ -5202,13 +5250,15 @@ static int pg_on_sheet_scrim(void *ctx, void *e) {
  * download is no longer in the state the row was for. Cancel Download is what the select mode's Delete does to the row: the download leaves the queue, its .part goes, its failure is forgotten; no confirm. */
 static void pg_ip_sheet_act(int id) {
     unsigned got, total;
-    int i, code, st, run;
+    int i, code, st, run, a, cx[2];
+    grid_tile_t keep;
     char path[PC_FILE * 3 + 24];
     for (i = 0; i < pg.nip && pg_row(i)->key != pg.sh_key; ++i) {
     }
     if (i >= pg.nip) return;
     st = pn_dl_state(pg.sh_key, &code, &got, &total);
     run = st == PN_DL_ACTIVE || st == PN_DL_WAIT;
+    a = id == SR_CANCEL ? pg_close_keep(i, &keep, cx) : pg_close_keep(-1, &keep, cx);
     if (id == SR_CANCEL) {
         if (pg_join(path, sizeof path - 6, pg_row(i)->dir, pg_row(i)->file))
             pg_dl_discard(pg.sh_key, path, sizeof path, 0);
@@ -5216,6 +5266,7 @@ static void pg_ip_sheet_act(int id) {
     } else if (run == (id == SR_PAUSE))
         pg_dl_toggle(pg_row(i)->dir, pg_row(i)->file);
     pg_dls_sync();
+    pg_close_go(a, cx, &keep);
 }
 
 /* A row of the episode-file sheet (it has closed; the episode is pg.fl). Play: the queue of the episode's show, as the show's own pill builds it, and the page stays where it is. Save / Unsave: on the Saved page the row leaves at once.
@@ -5224,13 +5275,16 @@ static void pg_ip_sheet_act(int id) {
 static void pg_file_act(int id) {
     unsigned rec[PG_REC_SIZE / 4];
     char path[PC_FILE * 3 + 24];
-    int si = pg_show_of(pg.fl.dir);
+    int si = pg_show_of(pg.fl.dir), a, cx[2];
+    grid_tile_t keep; /* a row that leaves: its look, kept for its fade (pg_close_keep) */
     if (id == SR_PLAY) {
         if (si >= 0) pg_play_local(si, pg.fl.hash);
     } else if (id == SR_SAVE) {
         if (pg_file_rec(rec) && !pg_rec_toggle(rec) && pg.fl.src == SF_SAV && pg.level == L_DLS && pg.saved) {
+            a = pg_close_keep(pg_dld_row(pg.fl.hash), &keep, cx);
             pg_dld_drop(pg.fl.hash);
             pg_dls_apply();
+            pg_close_go(a, cx, &keep);
         }
     } else if (id == SR_MARK || id == SR_UNMARK) {
         pc_mark(pg.fl.hash, id == SR_MARK);
@@ -5255,11 +5309,13 @@ static void pg_file_act(int id) {
         if (pg.fl.src == SF_CONT) {
             pg_load_shows(1);
         } else if (pg.level == L_DLS && !pg.subs) {
+            a = pg_close_keep(pg_dld_row(pg.fl.hash), &keep, cx);
             pg_dld_drop(pg.fl.hash);
             if (pg.saved)
                 pg_dls_apply();
             else
                 pg_dls_sync();
+            pg_close_go(a, cx, &keep);
         }
     }
 }
@@ -5785,6 +5841,7 @@ static int pg_on_bg(void *ctx, void *e) {
 static int pg_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
+    grid_close_stop(&pg.gc);
     m1_timer_stop(&pg.timer);
     m1_timer_stop(&pg.load_timer);
     m1_timer_stop(&pg.dlg_timer);

@@ -61,8 +61,11 @@ uses demo's libcurl. Shared request and download layer facts are in [network](ne
     Continue Listening item makes the shelf again; on a Downloaded or Saved row it repaints.
     Go to Show opens the show's page; Back returns to the list at its offset (`from_dls`, as a
     Downloaded row's tap does; Continue Listening returns to the Shows level). Remove Download is
-    the show sheet's (the playing file is kept with a toast, no confirm): the row leaves at once,
-    the resume place and played mark are forgotten.
+    the show sheet's (the playing file is kept with a toast, no confirm): the row leaves, the
+    resume place and played mark are forgotten. A Downloaded or Saved row that leaves here (Remove
+    Download, Unsave) closes up ([ui-rules](ui-rules.md) "A removed row closes up",
+    `pg_close_keep` / `pg_close_go`, `pg.gc`) when the In Progress header is as it was and a row
+    is left; else at once. The row fades at its old place (`gc.gy`).
   - a **show tile** of the Shows level and a **Subscriptions** (or All Shows) row: the **show
     sheet** (`SH_TILE`, `pg_tile_open`): **Play Latest** (the newest episode on the card, whatever
     the show's order; left out when none is) | **Refresh Feed**, **Mark All as Played** (while
@@ -344,7 +347,8 @@ first).
   arrow while waiting), and "42%" or "Waiting". A failed or paused row has no ring and says
   "Failed: <why>" or "Paused".
 - **"..." sheet** on every In Progress row: **Pause** (running or waiting), **Resume** (paused) or
-  **Retry** (failed), then **Cancel Download** (unlinks the `.part`, no confirm). The sheet keeps
+  **Retry** (failed), then **Cancel Download** (unlinks the `.part`, no confirm; the row closes up
+  as a Remove Download does). The sheet keeps
   the download's key, so a row moving under it is safe. A tap on the row toggles it. Downloaded rows
   have no "...".
 

@@ -696,6 +696,66 @@ unsigned grid_alpha_push(void *canvas, unsigned a) {
     return was;
 }
 
+/* grid_close_*: the close-up of a removed row (grid.h). The page's struct is found from the timer's view by the prop m1_gc (its address). */
+void grid_close_take(grid_tile_t *keep, grid_tile_t *t) {
+    *keep = *t;
+    memset(t, 0, sizeof *t); /* (its cover is the ghost's now) */
+}
+
+static unsigned grid_close_dt(const grid_close_t *c) {
+    unsigned dt = time_now_ms() - c->t0;
+    return (int)dt < 0 ? 0 : dt;
+}
+
+void grid_close_stop(grid_close_t *c) {
+    if (c->timer && c->view) widget_remove_timer(c->view, c->timer);
+    c->timer = 0, c->fade = 0;
+    grid_free_art(&c->ghost);
+}
+
+static int grid_close_tick(const void *timer) {
+    void *view = *(void *const *)((const char *)timer + TIMER_CTX);
+    grid_close_t *c = (grid_close_t *)(unsigned)widget_get_prop_int(view, "m1_gc", 0);
+    if (!c || c->view != view || !c->timer) return RET_REMOVE;
+    if (grid_close_dt(c) >= c->fade + GRID_CLOSE_MS) {
+        c->timer = 0; /* (removed by the return) */
+        grid_close_stop(c);
+        grid_sv_redraw(c->sv);
+        return RET_REMOVE;
+    }
+    grid_sv_redraw(c->sv);
+    return RET_REPEAT;
+}
+
+void grid_close_start(grid_close_t *c, void *view, void *sv, int at, int pitch, grid_tile_t *keep, int gy) {
+    grid_close_stop(c);
+    if (keep) c->ghost = *keep, memset(keep, 0, sizeof *keep);
+    if (!view || !sv || at < 0 || !m1_screen_lit()) {
+        grid_free_art(&c->ghost);
+        return;
+    }
+    c->view = view, c->sv = sv, c->at = at, c->pitch = pitch, c->gy = gy, c->t0 = time_now_ms();
+    c->fade = keep ? GRID_CLOSE_FADE_MS : 0;
+    widget_set_prop_int(view, "m1_gc", (int)(unsigned)c);
+    c->timer = widget_add_timer(view, grid_close_tick, M1_FADE_MS);
+    if (!c->timer) grid_close_stop(c); /* (no timer: the rows are in their places at once) */
+}
+
+int grid_close_dy(const grid_close_t *c, int r) {
+    unsigned dt;
+    if (!c->timer || r < c->at) return 0;
+    dt = grid_close_dt(c);
+    if (dt < c->fade) return c->pitch;
+    return c->pitch * (int)(256 - m1_ease(dt - c->fade, GRID_CLOSE_MS)) / 256;
+}
+
+unsigned grid_close_alpha(const grid_close_t *c) {
+    unsigned dt;
+    if (!c->timer || !c->fade) return 0;
+    dt = grid_close_dt(c);
+    return dt >= c->fade ? 0 : 255 - m1_ease(dt, c->fade) * 255 / 256;
+}
+
 void grid_reveal_end(void *canvas, unsigned saved) {
     if (saved < 256) canvas_set_global_alpha(canvas, (unsigned char)saved);
 }

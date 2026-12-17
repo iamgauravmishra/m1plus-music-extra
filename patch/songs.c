@@ -200,6 +200,8 @@ static struct {
     void *
         handle; /* Edit mode's reorder handle (sg_handle) as a bitmap: alpha the coverage, colour SG_HANDLE_RGB; 0: no handles, no reorder */
     m1_lift_t lift; /* Edit mode: the row lifted by its handle (patch/lift.c) */
+    grid_close_t
+        gc; /* Remove from Playlist: the row fades and the rows after it close up (patch/grid.c grid_close_*) */
     void *hpencil, *edel,
         *eplus; /* Edit mode: the grey pencil after the name (sg_hpencil), the bar's Delete and + (sg_edel, sg_eplus) */
     const lib_src_t *
@@ -638,9 +640,22 @@ static void sg_paint_rows(void *canvas) {
         if (r0 > 0) --r0;
         if (r1 < (int)sg.count - 1) ++r1;
     }
+    if (grid_close_on(&sg.gc) && r1 < (int)sg.count - 1)
+        ++r1; /* (the rows coming up: one more under the last in view) */
+    if (grid_close_alpha(&sg.gc)) { /* the removed row fading where it was (the rows after it still a row lower) */
+        int y = sg.gc.gy - off;
+        unsigned as = grid_alpha_push(canvas, grid_close_alpha(&sg.gc));
+        grid_blit(canvas, &sg.g, &sg.gc.ghost, sg_art_x(), y + LIST_ART_Y, GRID_VIEW_H);
+        for (pass = 0; pass < 2; ++pass) {
+            widget_prepare_text_style(pass ? sg.st_sub : sg.st_title, canvas);
+            grid_text(canvas, &sg.gc.ghost, pass, tx, y + (pass ? LIST_SUB_Y : LIST_TITLE_Y),
+                      room - (pass ? 0 : sg.gc.ghost.favw), pass ? LIST_SUB_H : LIST_TITLE_H, 0);
+        }
+        grid_alpha_pop(canvas, as);
+    }
     for (r = r0; r <= r1; ++r) {
         tile_t *t;
-        int y = sg_row_y(sg_vrow(r)) - off;
+        int y = sg_row_y(sg_vrow(r)) - off + grid_close_dy(&sg.gc, r);
         if (sg.lift.on == r + 1) continue; /* (its slot stays empty) */
         t = sg_tile(r);
         if (src) {
@@ -668,7 +683,7 @@ static void sg_paint_rows(void *canvas) {
                                               : sg.st_subdim,
                                   canvas);
         for (r = r0; r <= r1; ++r) {
-            int y = sg_row_y(sg_vrow(r)) - off, sub = pass & 1, pre = 0;
+            int y = sg_row_y(sg_vrow(r)) - off + grid_close_dy(&sg.gc, r), sub = pass & 1, pre = 0;
             if (sg.lift.on == r + 1) continue;
             if (src && (int)(dim >> (r - r0) & 1) != pass >> 1) continue;
             if (sub && src) { /* the grey line: the marks first, then the artist */
@@ -1218,6 +1233,7 @@ static void sg_load(int keep) {
                      *)0; /* (the library is big: its old index is not held beside the new one, and it is read again only when it changed) */
     m1_timer_stop(&sg.more_timer);
     sg_lift_end(0);
+    grid_close_stop(&sg.gc); /* (rows read again: a close-up is over) */
     sg_build_end();
     rowmenu_close(&sg.rm); /* (a menu's row is an index of the list that is read again) */
     sg.idx = (song_t *)0, sg.list = sg.first = (void *)0, sg.count = 0, m1_sel_reset(&sg.sel, 0), sg.al.count = 0,
@@ -1809,13 +1825,22 @@ static void sg_add_one(int row) {
 /* Remove from Playlist for one row (the sheet's last row on a stock playlist): the row leaves by the row id of the menu's copy (so a list read again under the sheet cannot point it at another
  * row; a copy of another playlist's row is refused), no dialog, then the toast and the list read again with its scroll offset. */
 static void sg_remove_one(void *rec) {
-    int id = I(rec, REC_ID);
+    int id = I(rec, REC_ID), at = -1, i;
     unsigned done;
+    grid_tile_t keep; /* the row's look, kept for its fade (patch/grid.c grid_close_take) */
     if (!sg_cleans() || !sg.view || I(rec, REC_DISC) != sg.pl_id) return;
+    memset(&keep, 0, sizeof keep);
+    if (!sg.al.nsec && !sg.lift.on && sg.list &&
+        sg_valid()) /* (no section headers: they would not move with the rows) */
+        for (i = 0; i < (int)sg.count && at < 0; ++i)
+            if (I(deque_at(sg.list, (unsigned)i), REC_ID) == id) at = i;
+    if (at >= 0) grid_close_take(&keep, sg_tile(at));
     done = so_remove_ids(&id, 1);
     if (done) sg_updated();
     pod_toast(TR(done ? "Removed from Playlist" : "Can't remove from playlist"));
     if (done) sg_load(1);
+    if (done && at >= 0 && !sg.al.nsec) grid_close_start(&sg.gc, sg.view, sg.sv, at, ROW, &keep, sg_row_y(at));
+    grid_free_art(&keep); /* (refused, or nothing moves: the kept cover goes) */
 }
 
 static void sg_open_menu(int a) {
@@ -1962,6 +1987,11 @@ static int sg_on_down(void *ctx, void *e) {
     int a;
     (void)ctx;
     sg.down = sg.down_more = 0;
+    if (grid_close_on(
+            &sg.gc)) { /* rows still closing up after a removal: they land at once and the press goes through */
+        grid_close_stop(&sg.gc);
+        sg_redraw();
+    }
     sg.down_name = sg_in_name(e);
     sg.down_cover = sg_in_cover(e);
     if (sg.down_name || sg.down_cover) m1_tap_at(&sg.tap, e);
@@ -2415,6 +2445,7 @@ static int sg_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     sg_lift_end(0);
+    grid_close_stop(&sg.gc);
     if (sg.handle) bitmap_destroy(sg.handle);
     if (sg.pk_add) bitmap_destroy(sg.pk_add);
     if (sg.pk_done) bitmap_destroy(sg.pk_done);

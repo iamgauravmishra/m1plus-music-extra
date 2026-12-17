@@ -1414,38 +1414,49 @@ def rowedit_tests(ctx):
 
 
 def motion_tests(ctx):
-    """11b. The rows' motion after an edit (patch/queuepage.c qp_anim_*, docs/modules/queue.md "Row edit"): a removal's followers come up from a row lower, a move's rows between slide and the moved
-    row fades in, the rows end in their places and the frame timer goes; a press while the rows move lands them at once and goes through; a refused timer puts them there at once."""
+    """11b. The rows' motion after an edit (patch/queuepage.c, patch/grid.c grid_close_*, docs/modules/queue.md "Row edit"): a removed row fades where it was (GRID_CLOSE_FADE_MS), then its
+    followers come up from a row lower (GRID_CLOSE_MS); a move's rows between slide and the moved row fades in; the rows end in their places and the frame timer goes; a press while the rows
+    move lands them at once and goes through to the row now under it; a refused timer puts them there at once; the destroy leaves no timer."""
     expect = ctx.expect
     TY = O['LIST_TITLE_Y']; ZX = RM.RIGHT - RM.MORE_W + 22
+    F, C = O['GRID_CLOSE_FADE_MS'], O['GRID_CLOSE_MS']
     ys = lambda m: [r[1] for (t, r), s in paint(m)[1] if s == 'label_row_title']
-    anim = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['qp_anim_tick']]
+    anim = lambda m: [v for v in m.wtimers.values() if v[1] in (PSYMS['qp_anim_tick'], PSYMS['grid_close_tick'])]
     def edit(m, k, act):
         tap(m, ZX, row_y(k) + 30); click(m, f'rm_item{act}')
+    def alphas(m):
+        m.u.mem_write(m.canvas + O['CANVAS_ALPHA'], bytes([255])); m.calls.clear(); paint(m)
+        return [c[2] for c in m.calls if c[0] == 'canvas_set_global_alpha']
 
-    # Remove row 0: the rows from its place start a row lower and come up, ending in their places; the timer goes
+    # Remove row 0: the row fades in its place, the rows after it a row lower; then they come up and end in their places; the timer goes
     m = opened(n=8, pos=1, menu=True); m.motion = True
     edit(m, 0, 2)
     y0 = ys(m)
-    expect(len(anim(m)) == 1 and y0[:3] == [row_y(i) + ROW + TY for i in range(3)], f'just removed: one frame timer, the rows a row lower ({y0})')
-    m.clock += O['QP_ANIM_MS'] // 2
-    y1 = ys(m)
-    expect(all(row_y(i) + TY < y1[i] < row_y(i) + ROW + TY for i in range(3)), f'half way: between the two places ({y1})')
-    n = m.run_wtimers(O['QP_ANIM_MS'] + 64, PSYMS['qp_anim_tick'])
-    expect(not anim(m) and n <= O['QP_ANIM_MS'] // O['M1_FADE_MS'] + 2 and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'the end: the timer gone after {n} frames, the rows in their places ({ys(m)})')
-    tap(m, 100, row_y(1) + 30)
-    expect([c for c in m.calls if c[0] == 'start_playqueue'], 'and a tap plays')
+    expect(len(anim(m)) == 1 and y0[0] == row_y(0) + TY and y0[1:4] == [row_y(i) + ROW + TY for i in range(3)],
+           f'just removed: one frame timer, the removed row in its place, the rows after it a row lower ({y0})')
+    m.clock += F // 2
+    a = alphas(m); y1 = ys(m)
+    expect(any(0 < v < 255 for v in a) and y1[0] == row_y(0) + TY and y1[1:4] == [row_y(i) + ROW + TY for i in range(3)],
+           f'mid-fade: the removed row half seen ({a}), the others still a row lower ({y1})')
+    m.clock += F // 2 + C // 2
+    y2 = ys(m)
+    expect(len(y2) == len(y0) - 1 and all(row_y(i) + TY < y2[i] < row_y(i) + ROW + TY for i in range(3)), f'closing: the removed row gone, the rows between their two places ({y2})')
+    n = m.run_wtimers(F + C + 64, PSYMS['grid_close_tick'])
+    expect(not anim(m) and n <= (F + C) // O['M1_FADE_MS'] + 2 and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'the end: the timer gone after {n} frames, the rows in their places ({ys(m)})')
+    m.calls.clear(); tap(m, 100, row_y(1) + 30)
+    expect(('start_playqueue', 3) in m.calls, 'and a tap plays the row now there (queue index 3)')
     destroy(m)
 
-    # a tap while the rows move: they land at once and the tap goes through to the row in its new place
-    m = opened(n=8, pos=1, menu=True); m.motion = True
-    edit(m, 0, 2)
-    m.clock += O['QP_ANIM_MS'] // 2
-    m.calls.clear(); tap(m, 100, row_y(1) + 30)
-    played = [c for c in m.calls if c[0] == 'start_playqueue']
-    expect(not anim(m) and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'a press ends the motion: the rows in their places ({ys(m)})')
-    expect(played, 'and the tap plays')
-    destroy(m)
+    # a tap while the row fades or the rows move: they land at once and the tap goes through to the row in its new place
+    for wait in (F // 2, F + C // 2):
+        m = opened(n=8, pos=1, menu=True); m.motion = True
+        edit(m, 0, 2)
+        m.clock += wait
+        m.calls.clear(); tap(m, 100, row_y(1) + 30)
+        played = [c for c in m.calls if c[0] == 'start_playqueue']
+        expect(not anim(m) and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'a press at {wait} ms ends the motion: the rows in their places ({ys(m)})')
+        expect(played == [('start_playqueue', 3)], f'and the tap plays the row now under it (queue index 3: {played})')
+        destroy(m)
 
     # Play After from row 0: the rows between come up a row, the moved row (now last) fades in
     m = opened(n=5, pos=0, menu=True); m.motion = True
@@ -1467,14 +1478,14 @@ def motion_tests(ctx):
     expect(vis(m, 'rm_card') == (1, 1), 'the sheet opens again once they are still')
     destroy(m)
 
-    # the destroy while moving removes the timer; a refused timer: the rows are there at once
+    # the destroy while moving leaves no timer and frees the kept row; a refused timer: the rows are there at once, no removed row painted
     m = opened(n=6, pos=0, menu=True); m.motion = True
     edit(m, 0, 2); m.calls.clear()
     destroy(m)
-    expect(any(c[0] == 'timer_remove' for c in m.calls) or not anim(m), 'the destroy while the rows move removes their timer')
+    expect(not anim(m), 'the destroy while the row fades removes its frame timer')
     m = opened(n=6, pos=0, menu=True)
     edit(m, 0, 2)
-    expect(not anim(m) and ys(m)[:3] == [row_y(i) + TY for i in range(3)], f'the timer refused: the rows in their places at once ({ys(m)})')
+    expect(not anim(m) and ys(m)[:3] == [row_y(i) + TY for i in range(3)] and len(ys(m)) == 4, f'the timer refused: the rows in their places at once, the removed row not painted ({ys(m)})')
     destroy(m)
 
 

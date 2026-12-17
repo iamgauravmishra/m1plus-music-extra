@@ -529,7 +529,10 @@
 #define QP_ASSET "m1plus_queue"
 #define QP_WINDOW "m1plus_queue_page" /* the root widget's name (tools/pod_pages.py QUEUE_PAGE) */
 #define QP_WIN_H 450
-#define QP_ANIM_MS 220 /* patch/queuepage.c: the rows move into their new places after a Remove or a move (eased out) */
+#define QP_ANIM_MS 220 /* patch/queuepage.c: the rows move into their new places after a move (eased out) */
+/* patch/grid.c grid_close_*: a removed row fades where it was, then the rows after it come up a row (eased out) */
+#define GRID_CLOSE_FADE_MS 140
+#define GRID_CLOSE_MS 200
 #define QP_VIEW_W 320
 #define QP_COVER 64
 #define QP_COVER_X 10
