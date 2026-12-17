@@ -235,6 +235,15 @@ curves as presets. Stock's own `af_equalizer` is not used. The state is in the r
 - **Preamp page:** **Auto** in a card of its own with the note "Auto reduces the level to help
   prevent distortion from EQ boosts.", then `0 dB`, `-1 dB` ... `-12 dB` (no positive values). Auto's grey value is the cut it makes now
   (`0.0 dB` for a flat curve, else the cut at 48 kHz).
+- **Curve morph:** when the whole curve changes at once (a Curve pick, Reset, another output's
+  record), the graph eases from the shape it shows to the new one over 250 ms (`TB_MORPH_MS`,
+  out cubic, `m1_ease`), one widget timer on the graph view every `M1_FADE_MS`, each frame
+  redrawing only that view. Each column moves as a fraction of its range, so a scale change moves
+  smoothly; the scale labels change at once and the last frame is the new curve exactly. It is
+  drawing only: the record is saved and the player told at once, as before. A drag, a step or a
+  touch on the sliders stops it and draws the curve at once; with no timer, no memory or the kill
+  switch, or when the shape is the same, the new curve is drawn at once. A frame that finds the
+  editor closed or replaced ends its timer and draws nothing.
 - **Reset:** sets Flat with Auto preamp. On Custom it asks first ("Reset 10-Band EQ?") because it
   erases the user's curve; on a built-in curve it resets at once.
 - **Save as Preset:** writes the ten gains and preamp as a new file in `/mnt/mmc/EQ` (ten `PK`

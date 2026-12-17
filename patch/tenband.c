@@ -39,6 +39,7 @@
 #define MINUS "\xe2\x88\x92" /* U+2212: the sign of a cut */
 #define DOT " \xc2\xb7 "
 #define TB_GRAPH_MS 60 /* the graph is made again at most this often while a slider is dragged */
+#define TB_MORPH_MS 250 /* a whole new curve (Curve page, Reset, another output) eases into place over this long */
 #define TB_SEND_MS 150 /* the record is saved and the player told at most this often while a slider is dragged */
 #define TB_GREY_VAL "#8A8A8A"
 #define TB_PREAMP_ROWS 14 /* the Preamp page: Auto, then 0 .. -12 dB */
@@ -53,6 +54,9 @@ static struct {
     int drag, dirty, last_graph, last_send, sent,
         slide; /* drag: the column being dragged, -1 none; slide: yslidable before the gesture */
     int graph_due;
+    float *
+        mor; /* a morph's columns (heap, while it runs): GR_PW from (dB / range, the shape drawn when it began), GR_PW to (dB); NULL none */
+    unsigned mt0, mtimer; /* its start (time_now_ms) and its widget timer on the graph view */
     int replaced; /* a drag has switched playback from a preset file to the 10-Band EQ (the message waits for the release) */
     int y0, s0, moved; /* the gesture: the DOWN's card y, the band's step then, whether it has moved past TB_SLOP */
     int pick, rep_dir,
@@ -222,14 +226,81 @@ static void tb_value_label(int c) {
     widget_set_text_utf8(tb.vlab[c], text);
 }
 
-/* The graph again from the bands, and its scale. */
-static void tb_graph(void) {
+/* A morph ends where it is: its timer removed, its columns freed (g.db is left as the caller then sets it). */
+static void tb_morph_stop(void) {
+    if (tb.mtimer && tb.graph) widget_remove_timer(tb.graph, tb.mtimer);
+    tb.mtimer = 0;
+    free(tb.mor);
+    tb.mor = (float *)0;
+}
+
+/* g.db and g.range from the bands, and the scale labels. */
+static void tb_curve(void) {
     peq_preset p;
     peq_tenband(&p, tb.st.gain, 0); /* (the graph leaves the preamp out: a fixed 0 needs no peak search) */
     peq_graph_curve(&tb.g, &p);
     peq_graph_scale(&tb.g, tb.gtop, tb.gbot);
+}
+
+static void tb_draw(void) {
     peq_graph_draw(&tb.g);
-    widget_invalidate_force(tb.graph, (void *)0);
+    widget_invalidate_force(tb.graph, (void *)0); /* (the graph view alone) */
+}
+
+/* The graph again from the bands, at once (a drag, a step, an open): a morph that runs stops. */
+static void tb_graph(void) {
+    tb_morph_stop();
+    tb_curve();
+    tb_draw();
+    tb.graph_due = 0;
+}
+
+/* A morph frame, a widget timer on the graph view every M1_FADE_MS: each column eased (m1_ease, out cubic) from the shape drawn when it began to the new curve, both
+ * as a fraction of their range so a change of scale moves smoothly too; the last frame is the new curve exactly. Drawing only: the record and the player were done at once. */
+static int tb_morph_tick(const void *timer) {
+    void *w = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned e;
+    int c;
+    if (!tb.win || w != tb.graph || !tb.mor) { /* (an editor replaced by a newer one, or a morph stopped) */
+        if (w == tb.graph) tb.mtimer = 0;
+        return RET_REMOVE;
+    }
+    e = m1_ease(time_now_ms() - tb.mt0, TB_MORPH_MS);
+    for (c = 0; c < GR_PW; ++c) {
+        float from = tb.mor[c], to = tb.mor[GR_PW + c];
+        tb.g.db[c] = e >= 256 ? to : (from + (to / tb.g.range - from) * (float)e / 256) * tb.g.range;
+    }
+    tb_draw();
+    if (e < 256) return RET_REPEAT;
+    tb.mtimer = 0;
+    free(tb.mor);
+    tb.mor = (float *)0;
+    return RET_REMOVE;
+}
+
+/* The graph to a whole new curve (the Curve page, Reset, another output): it eases there over TB_MORPH_MS from what is drawn now (a morph that runs goes on from where it
+ * is). At once instead with no bitmap yet, the kill switch, no memory, no timer or the same shape. The scale labels change at once. */
+static void tb_graph_morph(void) {
+    float *m = tb.mor;
+    int c, same = 1;
+    if (!tb.g.bmp || home_off() || (!m && !(m = calloc(2 * GR_PW, sizeof *m)))) {
+        tb_graph();
+        return;
+    }
+    tb.mor = m;
+    for (c = 0; c < GR_PW; ++c) m[c] = tb.g.db[c] / tb.g.range;
+    tb_curve();
+    for (c = 0; c < GR_PW; ++c) {
+        m[GR_PW + c] = tb.g.db[c];
+        if (m[c] != tb.g.db[c] / tb.g.range) same = 0;
+        tb.g.db[c] = m[c] * tb.g.range; /* (what is drawn, until the first frame) */
+    }
+    if (!same && !tb.mtimer) tb.mtimer = widget_add_timer(tb.graph, tb_morph_tick, M1_FADE_MS);
+    if (same || !tb.mtimer) {
+        tb_graph(); /* (no timer: the new curve at once) */
+        return;
+    }
+    tb.mt0 = time_now_ms();
     tb.graph_due = 0;
 }
 
@@ -241,14 +312,18 @@ static void tb_rows(void) {
     widget_set_text_utf8(tb.pre_val, text);
 }
 
-/* Everything from the record: the graph, the ten values, the two rows, the sliders. */
-static void tb_refresh(void) {
+/* Everything from the record: the graph (morph: eased into place, else at once), the ten values, the two rows, the sliders. */
+static void tb_show(int morph) {
     int c;
     for (c = 0; c < TB_COLS; ++c) tb_value_label(c);
-    tb_graph();
+    if (morph)
+        tb_graph_morph();
+    else
+        tb_graph();
     tb_rows();
     widget_invalidate_force(tb.view, (void *)0);
 }
+static void tb_refresh(void) { tb_show(0); }
 
 /* Reads the record again: what the Curve and Preamp pages (or a failed save) left. */
 static void tb_reload(void) { peq_state_load(&tb.st); }
@@ -609,7 +684,7 @@ static int tb_on_reset(void *ctx, void *e) {
     tb.st.preamp = PEQ_PREAMP_AUTO;
     for (i = 0; i < PEQ_TENBAND; ++i) tb.st.gain[i] = 0;
     tb_commit();
-    tb_refresh();
+    tb_show(1);
     return RET_OK;
 }
 
@@ -643,7 +718,7 @@ static int tb_on_fg(void *ctx, void *e) {
     if (!tb.win) return RET_OK;
     if (tb.drag >= 0) tb_end();
     tb_reload();
-    tb_refresh();
+    tb_show(1); /* (a new curve from the Curve page eases into place) */
     return RET_OK;
 }
 
@@ -659,7 +734,7 @@ static int tb_on_bg(void *ctx, void *e) {
 void tenband_output_changed(void) {
     if (!tb.win) return;
     tb_reload();
-    tb_refresh();
+    tb_show(1);
 }
 
 /* The editor's bitmaps and graph go, the state is cleared. */
@@ -671,6 +746,7 @@ static void tb_release(void) {
     if (tb.thumb) bitmap_destroy(tb.thumb);
     if (tb.pill) bitmap_destroy(tb.pill);
     peq_graph_free(&tb.g);
+    free(tb.mor); /* (its widget timer goes with the graph view, or finds tb.win changed and ends) */
     memset(&tb, 0, sizeof tb);
 }
 

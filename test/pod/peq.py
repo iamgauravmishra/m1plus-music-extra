@@ -3394,4 +3394,70 @@ def output_edit_tests(ctx):
     expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Not saved'], 'Delete Preset with a slot that cannot be rewritten: "Not saved"')
 
 
-SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_curve_tests, tenband_preamp_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]
+def tenband_morph_tests(ctx):
+    """A whole new curve (Reset, the Curve page, another output) eases into place on the graph over TB_MORPH_MS (patch/tenband.c tb_graph_morph): drawing only, the record and the player at once."""
+    expect = ctx.expect
+    rock = [float(g) for g in CURVES[2]]
+    def gpx(m):   # the bitmap the graph view's paint blits
+        fn, c = m.bound[(m.widgets['pod_graph'], O['EVT_BEFORE_PAINT'])]
+        ev = m.alloc(0x40); m.setword(ev + O['EVENT_PAINT_CANVAS'], m.alloc(0x100))
+        n, calls = len(m.blits), list(m.calls); m.call(fn, a0=c, a1=ev, count=1 << 30)
+        data, w, h = m.bitmaps[m.blits[n][0]]; del m.blits[n:]; m.calls = calls   # (the paint is not part of what a test looks at)
+        return struct.unpack(f'<{w * h}I', m.u.mem_read(data, w * h * 4))
+    def tick(m, t):
+        (i, (w, cb, ms)), = [(i, v) for i, v in m.wtimers.items() if v[1] == PSYMS['tb_morph_tick']]
+        m.clock = t
+        e = m.alloc(0x60); m.u.mem_write(e, bytes(0x60)); m.setword(e + O['TIMER_CTX'], w)
+        r = m.call(cb, a0=e, count=1 << 40)
+        if r == O['RET_REMOVE']: m.wtimers.pop(i, None)
+        return r
+    def morphs(m): return [i for i, v in m.wtimers.items() if v[1] == PSYMS['tb_morph_tick']]
+    def reset(m):
+        fn, c = m.bound[(m.widgets['pod_row2'], O['EVT_CLICK'])]
+        m.call(fn, a0=c, count=1 << 40)
+    flat = gpx(tpage(tenband([0.0] * 10, -1, 0)))
+    m = tpage(tenband(rock, -1, 2)); m.morph = True
+    old = gpx(m); m.calls = []; m.clock = 1000
+    reset(m)
+    expect(sent(m) == 1 and saves(m) == 1 and rec_fields(m.fs[STATE])[0] == 0, 'Reset: the record saved and the player told at once, as before')
+    expect(('widget_add_timer', m.widgets['pod_graph'], PSYMS['tb_morph_tick'], O['M1_FADE_MS']) in m.calls and gpx(m) == old,
+           'the graph view gets one frame timer (M1_FADE_MS); until its first frame the old curve shows')
+    m.calls = []
+    expect(tick(m, 1100) == O['RET_REPEAT'], 'a frame mid-way repeats')
+    mid = gpx(m)
+    expect(mid != old and mid != flat and ('widget_invalidate_force', m.widgets['pod_graph']) in [c[:2] for c in m.calls],
+           '... and draws a curve between Rock and Flat, invalidating the graph view alone')
+    expect(tick(m, 1260) == O['RET_REMOVE'] and gpx(m) == flat and not morphs(m), 'past TB_MORPH_MS: the last frame is Flat exactly, the timer ends')
+    expect(not [c for c in m.calls if c[0] in ('rename', 'set_equalizer_value', 'write_int_config')], 'the frames touch neither the record nor the player')
+
+    # the Curve page: back in front with a new curve morphs too; a drag mid-way lands at once
+    m = tpage(tenband([0.0] * 10, -1, 0)); m.morph = True; m.clock = 1000
+    m.fs[STATE] = tenband(rock, -1, 2)
+    fn, c = m.bound[(m.window, O['EVT_WINDOW_TO_FG'])]
+    m.calls = []; m.call(fn, a0=c, count=1 << 40)
+    expect(len(morphs(m)) == 1 and sent(m) == 0, 'back from the Curve page on Rock: the graph morphs, nothing sent (the Curve page did it)')
+    tick(m, 1100); rock_px = gpx(tpage(tenband(rock, -1, 2)))
+    expect(gpx(m) not in (flat, rock_px), '... a frame between Flat and Rock')
+    sl_drag(m, 0, 2, t=5000)
+    edited = [1.0] + rock[1:]
+    expect(rec_fields(m.fs[STATE])[2:12] == tuple(edited) and not morphs(m) and gpx(m) == gpx(tpage(tenband(edited, -1, 9, edited))),
+           'a drag mid-morph stops it (its timer removed) and the graph follows the band at once')
+
+    # no timer, the kill switch, the same curve: at once
+    for what, setup in (('no timer', lambda m: setattr(m, 'morph', False)), ('the kill switch', lambda m: m.fs.update({KILL: b''}))):
+        m = tpage(tenband(rock, -1, 2)); m.morph = True; setup(m); m.calls = []
+        reset(m)
+        expect(not morphs(m) and gpx(m) == flat and sent(m) == 1, f'{what}: Flat drawn at once, sent at once')
+    m = tpage(tenband([0.0] * 10, -1, 0)); m.morph = True; m.calls = []
+    reset(m)
+    expect(not [c for c in m.calls if c[0] == 'widget_add_timer' and c[2] == PSYMS['tb_morph_tick']] and gpx(m) == flat, 'Reset on Flat: the same curve, no morph')
+
+    # the page closes mid-morph: the frame that comes finds no editor and ends, drawing nothing
+    m = tpage(tenband(rock, -1, 2)); m.morph = True; m.clock = 1000
+    reset(m)
+    fn, c = m.bound[(m.window, O['EVT_DESTROY'])]
+    m.call(fn, a0=c, count=1 << 40); m.calls = []
+    expect(tick(m, 1100) == O['RET_REMOVE'] and not [x for x in m.calls if x[0] in ('widget_invalidate_force', 'bitmap_lock_buffer_for_write')], 'closed mid-morph: the next frame ends its timer and draws nothing')
+
+
+SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_morph_tests, tenband_curve_tests, tenband_preamp_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]
