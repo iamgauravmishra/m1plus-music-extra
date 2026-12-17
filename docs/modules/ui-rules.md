@@ -63,8 +63,8 @@
   after it stay a row lower, then they come up (`GRID_CLOSE_MS` 200, eased out). One widget timer
   on the content view. A press lands the rows at once and goes through; a reload, another level,
   the page's destroy, a dark screen or a refused timer end it (`grid_close_stop`: the rows in
-  their places, the tile freed). Used by Queue's Remove, a playlist's Remove from Playlist and the
-  Podcasts Downloads lists; select-mode deletes stay instant.
+  their places, the tile freed). Used by Queue's Remove, a playlist's Remove from Playlist, the
+  Podcasts Downloads lists and Unsupported Files; select-mode deletes stay instant.
 - **Play / Shuffle pills:** always the full width (`AL_PLAY_*` / `AL_SHUFFLE_*`, 145 each), in
   the assets themselves, so nothing resizes them after the page is up (no narrow first frame). A page with pills and an A-Z rail sets
   `az_t.rail_top` to the pills' row, so the rail is centred below it and never covers Shuffle.
@@ -185,6 +185,31 @@ level's Shows | Episodes ([podcasts](podcasts.md)).
 ## Confirm dialog
 
 Yes/no questions use the stock confirm dialog: [overlays](overlays.md) "Confirm dialog".
+
+**Undo toast instead of a delete confirm** (`patch/undotoast.c`, `ut_offer`). A delete of one item whose
+data can stay on disk until later asks nothing: the item leaves its list at once (the shared close-up where
+the list is painted) and a card at the bottom of the window reads "Deleted “name”" with **Undo** in the accent
+over a thin accent bar that shrinks over 4 s (`UT_*` in `patch/offsets.inc`; preview
+`tools/preview/preview_undotoast.py`).
+
+- The real delete is the page's commit, run once, when the toast ends without Undo: after `UT_MS`, at once
+  when the window is no longer the top main window (another page in front), the screen goes dark, another
+  toast is offered, the window closes (`m1_close_as` calls `ut_closing`; the view's `EVT_DESTROY` too) or the
+  power-off page opens (`pwr_shutdown_image` calls `ut_flush`). Undo calls the page's undo and nothing is
+  deleted.
+- The page passes a key (at most `UT_KEY` bytes) that names the item by a stable identity, never a row index;
+  the helper keeps a copy. The commit uses only the key, never the page's widgets or state.
+- One toast at a time; one view per window (the last child, hidden between toasts) and one widget timer
+  (`UT_FRAME_MS`) while it shows. A failed commit with the page in front toasts "Storage unavailable".
+- The kill switch (or a toast that cannot be made) gives the old confirm and an immediate delete.
+- **Known gap:** if the player loses power while a toast is up, nothing is deleted; the item is back on
+  the next visit.
+- Used by: Unsupported Files' rows ([settings](settings.md)) and Delete View
+  ([saved views](libraryviews.md)). Confirms stay where the delete cannot wait or is not one item: every
+  select-mode delete (playlists, songs, folders, stations, podcasts), Delete Book and Unsubscribe (their
+  files and other screens read them at once), Delete Preset and Delete Band (the playing EQ follows at
+  once), Settings Files' settings file (its setting reads it), the "Delete all" and "Clear" actions, and
+  stock's own dialogs.
 
 ## Polish decisions
 

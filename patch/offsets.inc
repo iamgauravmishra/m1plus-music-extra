@@ -441,6 +441,23 @@
 #define SV_TIMEOUT 2
 #define SV_FRAME_MS 100
 #define KR_STEP 2 /* rows per filled rect: a ring is drawn in bands this tall */
+/* patch/undotoast.c, the Undo toast (docs/modules/ui-rules.md "Confirm dialog"): a UT_W x UT_H card (UT_CARD, UT_R corners) UT_BOTTOM above the window's bottom, centred; the message from UT_PAD in
+ * UT_TEXT_PX UT_INK, "Undo" in the accent ending UT_PAD from the right, its hit area the card's last UT_BTN_W px; a UT_BAR_H accent bar UT_BAR_Y down that shrinks from UT_W - 2 * UT_PAD to nothing over
+ * UT_MS, one frame every UT_FRAME_MS. */
+#define UT_MS 4000
+#define UT_FRAME_MS 50
+#define UT_W 296
+#define UT_H 52
+#define UT_BOTTOM 16
+#define UT_R 12
+#define UT_PAD 16
+#define UT_BTN_W 96
+#define UT_GAP 12
+#define UT_TEXT_PX 18
+#define UT_BAR_H 2
+#define UT_BAR_Y 46
+#define UT_CARD 0xff2e2c2cu /* #2C2C2E as a color_t word (the More sheet's raised surface) */
+#define UT_INK 0xffeeeeeeu /* #EEEEEE */
 /* patch/common.c m1_switch: a tapped on/off switch glides this long (eased out). The switch image (tools/mod_theme.py TOGGLE_*): M1_SW_W x M1_SW_H, the pill's left at
  * M1_SW_PILL_X, its centre row M1_SW_MID, the knob M1_SW_KNOB wide and M1_SW_TRAVEL px from its off end (the left) to its on end. */
 #define M1_SW_MS 180

@@ -243,6 +243,10 @@ TEXT = dict([
        'Estadísticas', 'Statistiche', 'สถิติ', 'Statystyki', 'Статистика', 'Статистика'),
     _t('Your Months', '你的月份', '你的月份', 'あなたの毎月', '나의 달', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
        'Tus meses', 'I tuoi mesi', 'เดือนของคุณ', 'Twoje miesiące', 'Ваши месяцы', 'Ваші місяці'),
+    # the Undo toast of a deferred delete (patch/undotoast.c, docs/modules/ui-rules.md "Confirm dialog"); machine translations, unreviewed
+    _t('Deleted “%s”', '已删除“%s”', '已刪除「%s」', '「%s」を削除しました', '“%s” 삭제됨', '« %s » supprimé', '„%s“ gelöscht',
+       '«%s» eliminado', '«%s» eliminato', 'ลบ “%s” แล้ว', 'Usunięto „%s”', '«%s» удалено', '«%s» видалено'),
+    _t('Undo', '撤销', '復原', '元に戻す', '실행 취소', 'Annuler', 'Rückgängig', 'Deshacer', 'Annulla', 'เลิกทำ', 'Cofnij', 'Отменить', 'Скасувати'),
     # the Home Continue card's kind line (patch/contcard.c); machine translations, unreviewed
     _t('Continue · Audiobook', '继续 · 有声书', '繼續 · 有聲書', '続きから · オーディオブック', '이어서 · 오디오북', 'Reprendre · Livre audio', 'Fortsetzen · Hörbuch',
        'Continuar · Audiolibro', 'Continua · Audiolibro', 'ฟังต่อ · หนังสือเสียง', 'Kontynuuj · Audiobook', 'Продолжить · Аудиокнига', 'Продовжити · Аудіокнига'),

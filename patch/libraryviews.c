@@ -456,12 +456,47 @@ static void lv_input(int i) {
     keyboard_open(TR(lv_labels[i]), lv_hint(i), initial, lv_entered, (kb_cancel_fn)0, KB_DONE);
 }
 
+static int lv_eq(const lv_filter_t *a, const lv_filter_t *b) {
+    return !strcmp(a->name, b->name) && !strcmp(a->genre, b->genre) && a->decade == b->decade &&
+           a->format == b->format && a->history == b->history;
+}
+
 static int lv_same(const lv_filter_t *a, const lv_filter_t *b) {
     for (unsigned i = 0; i < LV_SLOTS; ++i, ++a, ++b)
-        if (strcmp(a->name, b->name) || strcmp(a->genre, b->genre) || a->decade != b->decade ||
-            a->format != b->format || a->history != b->history)
-            return 0;
+        if (!lv_eq(a, b)) return 0;
     return 1;
+}
+
+/* Delete View's Undo toast (patch/undotoast.c): the key is the view itself (its whole record: names are unique) and the slot it had. The commit reads the file again, takes out the record
+ * equal to it wherever it is now (none: nothing to do) and writes the file; it touches no page state (it may run from the window's destroy). Undo puts the view back in its slot. */
+typedef struct {
+    lv_filter_t view;
+    int slot;
+} lv_del_t;
+
+static int lv_del_commit(const void *key) {
+    const lv_del_t *d = (const lv_del_t *)key;
+    lv_filter_t items[LV_SLOTS];
+    int i, j;
+    if (!lv_load(items)) return 0;
+    for (j = 0; j < LV_SLOTS && !(items[j].name[0] && lv_eq(&items[j], &d->view)); ++j) {
+    }
+    if (j == LV_SLOTS) return 1;
+    for (i = j; i < LV_SLOTS - 1; ++i) items[i] = items[i + 1];
+    memset(items + LV_SLOTS - 1, 0, sizeof *items);
+    return lv_store(items);
+}
+
+static void lv_del_undo(const void *key) {
+    const lv_del_t *d = (const lv_del_t *)key;
+    int i, k = d->slot;
+    if (!lv.win || lv.item[LV_SLOTS - 1].name[0]) return;
+    for (i = 0; i < k && lv.item[i].name[0]; ++i) {
+    }
+    k = i; /* (no gap: at most after the last view) */
+    for (i = LV_SLOTS - 1; i > k; --i) lv.item[i] = lv.item[i - 1];
+    lv.item[k] = d->view;
+    lv_paint();
 }
 
 static void lv_commit(int remove) {
@@ -472,6 +507,18 @@ static void lv_commit(int remove) {
         return;
     }
     if (remove) {
+        lv_del_t d;
+        memset(&d, 0, sizeof d);
+        if (k >= 0 && k < LV_SLOTS) d.view = lv.item[k], d.slot = k;
+        if (d.view.name[0] && ut_offer(lv.win, d.view.name, lv_del_commit, lv_del_undo, &d, sizeof d)) {
+            for (i = k; i < LV_SLOTS - 1; ++i)
+                lv.item[i] = lv.item[i + 1]; /* (the file keeps it until the toast ends) */
+            memset(lv.item + LV_SLOTS - 1, 0, sizeof *lv.item);
+            lv.editing = 0;
+            widget_set_prop_int(lv.sv, "yoffset", 0);
+            lv_paint();
+            return;
+        }
         if (!pod_confirm(TR("Delete this saved view?"))) return;
         if (!lv_load(items) || !lv_same(items, lv.item)) {
             pod_toast(TR("Saved views changed. Reopen the page."));
@@ -510,6 +557,7 @@ static int lv_on_row(void *ctx, void *e) {
     int i = (int)(long)ctx;
     (void)e;
     if (!lv.win || !m1_is_top(lv.win)) return RET_OK;
+    ut_flush(); /* a deleted view waiting for its toast goes now: every edit reads and writes the file */
     if (!lv.editing) {
         lv.slot = i - 1;
         if (i && !lv.item[i - 1].name[0]) return RET_OK;

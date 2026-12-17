@@ -76,7 +76,9 @@ void *m1plus_check_cpumem(void *arg) {
  * 320 x 480 the page draws. No file, a failed decode or another size keeps stock's picture. ROTATEMODE needs nothing: AWTK turns the page, so the upright copy is it. */
 void *pwr_shutdown_image(void *win, const char *name, int recursive) {
     unsigned bitmap[32]; /* bitmap_t is 0x48 bytes */
-    void *w = widget_lookup(win, name, recursive);
+    void *w;
+    ut_flush(); /* powering off: an Undo toast's delete happens now (patch/undotoast.c) */
+    w = widget_lookup(win, name, recursive);
     if (!w || access(PWR_SHUTDOWN_LOGO, F_OK)) return w;
     memset(bitmap, 0, sizeof bitmap);
     if (widget_load_image(w, "file://" PWR_SHUTDOWN_LOGO, bitmap)) return w;

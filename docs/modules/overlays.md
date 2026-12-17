@@ -71,6 +71,8 @@ and others) use the stock `dialog/confirminfo_dialog`, opened with `navigator_to
   must not be used for a long message.
 - Only `CONFIRM_YES` (`0xa`, `btn_enter`) acts; No or a failed dialog does nothing.
 - Stock's equalizer reset uses the same dialog.
+- A delete of one item that can wait asks nothing and shows the Undo toast instead
+  ([UI rules](ui-rules.md) "Confirm dialog").
 
 ## Wi-Fi and Bluetooth together
 

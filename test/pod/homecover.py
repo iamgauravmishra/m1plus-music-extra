@@ -1253,28 +1253,31 @@ def unsupported_tests(ctx):
     m = files_machine(RET)
     list_geometry(m)
     tap(m, COUNT, True)
-    m.confirm_yes = False
+    m.top_main = m.cl_win
     m.calls.clear()
     tap_row(m, 1, 1000)
-    expect(confirms(m) == [ASK_ONE] and not unlinks(m) and D + 'm1plus-albums.tmp' in m.fs, 'a tap on a row asks; No unlinks nothing')
-    m.confirm_yes = True
-    m.calls.clear()
-    tap_row(m, 1, 2000)
-    expect(unlinks(m) == [D + 'm1plus-albums.tmp'] and D + 'm1plus-albums.tmp' not in m.fs and D + 'm1plus-albums' in m.fs, 'Yes: exactly that file is unlinked')
-    expect(paint(m) == ['m1plus-albums', 'm1plus-kbzh', 'recently-played'] + ['/mnt/data', '/mnt/data', '/mnt/data/m1plus'], 'its row is gone, the others are redrawn in order')
+    expect(not confirms(m) and not unlinks(m) and D + 'm1plus-albums.tmp' in m.fs and m.wtimers, 'a tap on a row asks nothing and unlinks nothing yet: the Undo toast shows')
+    expect(paint(m) == ['m1plus-albums', 'm1plus-kbzh', 'recently-played'] + ['/mnt/data', '/mnt/data', '/mnt/data/m1plus'], 'its row is gone at once, the others are redrawn in order')
+    m.run_wtimers(O['UT_MS'] + 100, PSYMS['ut_tick'])
+    expect(unlinks(m) == [D + 'm1plus-albums.tmp'] and D + 'm1plus-albums.tmp' not in m.fs and D + 'm1plus-albums' in m.fs, 'the toast ends: exactly that file is unlinked')
     m.calls.clear()
     m.call(PSYMS['on_page_fg'], a0=P.FILES_PAGE_INDEX, a1=0, count=3000000)
     expect(shown(m, COUNT) == '3' and chevron(m) == 1, 'back on Settings Files the count reads 3 (no file is read again)')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
 
-    # 4. Emptying the list: the last file goes, the status says No unsupported files and the view hides.
+    # 4. Emptying the list: the last file goes, the status says No unsupported files and the view hides; under the kill switch the confirm is asked and the file goes at once.
     m = files_machine([D + 'm1plus-kbzh'])
     list_geometry(m)
     tap(m, COUNT, True)
+    m.present.add('/mnt/mmc/m1plus-off')
+    m.confirm_yes = False
+    m.calls.clear()
+    tap_row(m, 0, 2000)
+    expect(confirms(m) == [ASK_ONE] and not unlinks(m) and D + 'm1plus-kbzh' in m.fs, 'kill switch: a tap asks the confirm as before; No unlinks nothing')
     m.confirm_yes = True
     m.calls.clear()
     tap_row(m, 0, 3000)
-    expect(unlinks(m) == [D + 'm1plus-kbzh'] and ('widget_set_tr_text', m.widgets['label_status'], 'No unsupported files') in m.calls and ('widget_set_visible', m.widgets['view_grid'], 0) in m.calls,
+    expect(confirms(m) == [ASK_ONE] and unlinks(m) == [D + 'm1plus-kbzh'] and ('widget_set_tr_text', m.widgets['label_status'], 'No unsupported files') in m.calls and ('widget_set_visible', m.widgets['view_grid'], 0) in m.calls,
            'the last file: deleted, the status says No unsupported files, the list view hides')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
 
@@ -1304,12 +1307,81 @@ def unsupported_tests(ctx):
     for r, off, want_off in ((8, 176, 112), (7, 112, 48), (6, 48, 0)):
         m.calls.clear()
         tap_at(r, off, 1000 * (r + 1))
-        expect(unlinks(m) and m.word(sv + O['SC_YOFF']) == want_off and ('widget_set_prop_int', sv, 'yoffset', want_off) in m.calls,
+        expect(m.word(sv + O['SC_YOFF']) == want_off and ('widget_set_prop_int', sv, 'yoffset', want_off) in m.calls,
                f'delete at offset {off}: the offset is {want_off} (rows {r}) ({m.word(sv + O["SC_YOFF"])})')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
 
+    # 7. The Undo toast (patch/undotoast.c): its text, Undo putting the row back with nothing unlinked, and each way it ends committing exactly once, the right file.
+    def toast_machine():
+        m = files_machine(RET)
+        list_geometry(m)
+        tap(m, COUNT, True)
+        m.top_main = m.cl_win
+        return m
+
+    def undo_tap(m, view, t0):
+        x, y = m.word(view) + O['UT_W'] - 40, m.word(view + 4) + 20
+        for kind, fn, t in (('down', 'ut_on_down', t0), ('up', 'ut_on_up', t0 + 80)):
+            e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30))
+            m.setword(e, {'down': 0xff, 'up': 0x103}[kind]); m.setword(e + 8, t); m.setword(e + 0x18, x); m.setword(e + 0x1c, y)
+            m.call(PSYMS[fn], a0=view, a1=e, count=4000000)
+
+    rows = lambda m: paint(m)[:len(paint(m)) // 2]
+    m = toast_machine()
+    m.calls.clear()
+    tap_row(m, 2, 1000)
+    view = [c[1] for c in m.calls if c[0] == 'widget_set_name' and c[2] == 'pod_undotoast']
+    texts = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8']
+    expect(view and 'Deleted “m1plus-kbzh”'.encode().decode('latin-1') in texts and 'Undo' in texts and ('widget_set_visible', view[0], 1) in m.calls,
+           f'the toast reads Deleted “m1plus-kbzh” with Undo ({texts})')
+    view = view[0]
+    m.run_wtimers(2000, PSYMS['ut_tick'])
+    expect(not unlinks(m) and D + 'm1plus-kbzh' in m.fs, 'half way through the toast nothing is unlinked')
+    m.calls.clear()
+    undo_tap(m, view, 5000)
+    hid = ('widget_set_visible', view, 0) in m.calls and not unlinks(m)
+    expect(hid and rows(m) == titles and all(p in m.fs for p in RET) and not m.wtimers,
+           f'Undo: the row is back in its place, nothing unlinked, the toast gone ({rows(m)})')
+    m.run_wtimers(O['UT_MS'] + 100, PSYMS['ut_tick'])
+    m.call(PSYMS['ut_flush'], count=3000000)
+    expect(not unlinks(m) and all(p in m.fs for p in RET), 'after Undo nothing is ever unlinked')
+
+    m.calls.clear()
+    tap_row(m, 0, 6000)
+    tap_row(m, 0, 7000)   # (the next row, now at the top: the first toast's file goes)
+    expect(unlinks(m) == [D + 'm1plus-albums'] and rows(m) == titles[2:], f'a second delete commits the first, that file only ({unlinks(m)})')
+    m.calls.clear()
+    m.call(PSYMS['ut_closing'], a0=0x5550000, count=3000000)   # (patch/common.c m1_close_as: another window closing)
+    expect(not unlinks(m), 'another window closing commits nothing')
+    m.call(PSYMS['ut_closing'], a0=m.cl_win, count=3000000)   # (m1_close_as: the page closing; the harness stubs m1_back)
+    expect(unlinks(m) == [D + 'm1plus-albums.tmp'], f'leaving the page commits the waiting one ({unlinks(m)})')
+    m.call(PSYMS['ut_flush'], count=3000000)
+    again = unlinks(m)
+    m.run_wtimers(O['UT_MS'] + 100, PSYMS['ut_tick'])
+    expect(not again and not unlinks(m), 'and only once')
+    m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
+
+    for what, end in (('a dark screen', lambda m: m.screen(0)), ('another page in front', lambda m: setattr(m, 'top_main', 0x5550000))):
+        m = toast_machine()
+        tap_row(m, 3, 1000)
+        m.calls.clear()
+        end(m)
+        n = m.run_wtimers(200, PSYMS['ut_tick'])
+        expect(unlinks(m) == [S + 'recently-played'] and n == 1 and not m.wtimers, f'{what}: the delete is committed at the next frame ({unlinks(m)})')
+        m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
+    m = toast_machine()
+    tap_row(m, 3, 1000)
+    m.calls.clear()
+    m.call(PSYMS['ut_gone'], a0=[c for c in m.wtimers.values()][0][0], count=3000000)   # the window destroyed with its toast
+    expect(unlinks(m) == [S + 'recently-played'], 'the window destroyed: the delete is committed')
+    m = toast_machine()
+    tap_row(m, 3, 1000)
+    m.calls.clear()
+    m.call(PSYMS['pwr_shutdown_image'], a0=m.cl_win, a1=m.cstr('img_shutdown'), a2=1, count=3000000)
+    expect(unlinks(m) == [S + 'recently-played'], 'the power-off page commits it')
+
     m.set_language('zh_CN')
-    expect(all(m.tr(k) != k for k in ('Unsupported Files', 'Delete Unsupported Files', ASK_ONE, ASK_ALL, 'Unsupported files deleted', 'No unsupported files')), 'the new texts are translated')
+    expect(all(m.tr(k) != k for k in ('Unsupported Files', 'Delete Unsupported Files', ASK_ONE, ASK_ALL, 'Unsupported files deleted', 'No unsupported files', 'Deleted “%s”', 'Undo')), 'the new texts are translated')
 
 
 def reset_tests(ctx):

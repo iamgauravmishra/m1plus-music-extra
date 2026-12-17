@@ -23,6 +23,7 @@
 #include "common.h"
 #include "grid.h"
 #include "i18n.h"
+#include "entries.h"
 
 #define CV_W 320 /* the content's width: the list_view's */
 #define CV_RING 12 /* tiles: the rows in view are at most GRID_VIEW_H / LIST_ROW_H + 2 */
@@ -40,6 +41,8 @@ static struct {
     grid_t
         g; /* all zero: no bitmaps, no placeholder (grid_blit draws nothing); the painter only wants it for the cover */
     grid_tile_t ring[CV_RING];
+    grid_close_t
+        gc; /* Unsupported Files: a row that left fades and the rows after it close up (patch/grid.c grid_close_*) */
 } cv __attribute__((section(".scratch")));
 
 /* The tile of row r: its texts made when the ring slot held another row. */
@@ -66,6 +69,12 @@ static grid_tile_t *cv_tile(void *ctx, int r) {
     return t;
 }
 
+static grid_tile_t *cv_ghost(void *ctx, int r) {
+    (void)ctx;
+    (void)r;
+    return &cv.gc.ghost;
+}
+
 static int cv_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off = grid_sv_off(cv.sv), r0, r1;
@@ -76,8 +85,20 @@ static int cv_on_paint(void *ctx, void *e) {
     if (r1 > (int)cv.n - 1) r1 = (int)cv.n - 1;
     if (r1 < r0) return RET_OK;
     I(canvas, CANVAS_OY) += off;
-    grid_list_paint(canvas, &cv.g, cv.st_title, cv.st_sub, r0, r1, off, GRID_VIEW_H, cv.press, CV_TEXT_X - LIST_TEXT_X,
-                    1, cv_tile, (void *)0);
+    if (grid_close_alpha(&cv.gc)) { /* the row that left, fading where it was (the rows after it still a row lower) */
+        unsigned as = grid_alpha_push(canvas, grid_close_alpha(&cv.gc));
+        grid_list_paint(canvas, &cv.g, cv.st_title, cv.st_sub, 0, 0, off - cv.gc.gy, GRID_VIEW_H, 0,
+                        CV_TEXT_X - LIST_TEXT_X, 1, cv_ghost, (void *)0);
+        grid_alpha_pop(canvas, as);
+    }
+    if (grid_close_on(&cv.gc)) { /* each row at its offset while they come up (one more under the last in view) */
+        if (r1 < (int)cv.n - 1) ++r1;
+        for (; r0 <= r1; ++r0)
+            grid_list_paint(canvas, &cv.g, cv.st_title, cv.st_sub, r0, r0, off - grid_close_dy(&cv.gc, r0), GRID_VIEW_H,
+                            cv.press, CV_TEXT_X - LIST_TEXT_X, 1, cv_tile, (void *)0);
+    } else
+        grid_list_paint(canvas, &cv.g, cv.st_title, cv.st_sub, r0, r1, off, GRID_VIEW_H, cv.press,
+                        CV_TEXT_X - LIST_TEXT_X, 1, cv_tile, (void *)0);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
 }
@@ -104,6 +125,7 @@ static int cv_on_down(void *ctx, void *e) {
     (void)ctx;
     cv.down = 0;
     if (!e || !cv.view) return RET_OK;
+    grid_close_stop(&cv.gc); /* (rows still coming up land at once) */
     r = cv_row_of(e);
     cv.down = r + 1, m1_tap_at(&cv.tap, e);
     grid_set_press(&cv.press, r + 1, cv.sv);
@@ -119,18 +141,14 @@ static void cv_clamp_off(void) {
     if (at != off) widget_set_prop_int(cv.sv, "yoffset", at);
 }
 
-/* Unsupported Files: a tap on row r asks, then deletes that file and takes its row away (the view is resized; the last one shows the empty state). */
-static void cv_file_ask(int r) {
-    unsigned i;
-    if (!pod_confirm(TR("Delete this unsupported file?"))) return;
-    if (setfiles_old_delete(cv.idx[r]) != 0) {
-        pod_toast(TR("Storage unavailable"));
-        return;
-    }
-    for (i = (unsigned)r; i + 1 < cv.n; i++) cv.idx[i] = cv.idx[i + 1];
-    cv.n--;
-    memset(cv.ring, 0, sizeof cv.ring); /* the tiles are keyed by row: the rows below moved up */
+/* The rows changed (cv.n): the view resized, or hidden with the empty state when none is left; shown again when one came back. */
+static void cv_rows_changed(void) {
+    memset(cv.ring, 0, sizeof cv.ring); /* the tiles are keyed by row: the rows moved */
     if (cv.n) {
+        widget_set_visible(cv.status, 0, 0);
+        widget_set_sensitive(cv.status, 0);
+        widget_set_visible(cv.view, 1, 0);
+        widget_set_sensitive(cv.view, 1);
         widget_resize(cv.view, CV_W, (int)cv.n * LIST_ROW_H);
         widget_set_prop_int(cv.sv, "virtual_h", (int)cv.n * LIST_ROW_H);
     } else {
@@ -142,6 +160,60 @@ static void cv_file_ask(int r) {
     }
     cv_clamp_off();
     grid_sv_redraw(cv.sv);
+}
+
+/* Row r leaves the list (its file stays until the commit): its look kept for the close-up, the rows after it come up. */
+static void cv_drop_row(int r) {
+    grid_tile_t keep;
+    unsigned i;
+    grid_close_stop(&cv.gc);
+    grid_close_take(&keep, cv_tile((void *)0, r));
+    for (i = (unsigned)r; i + 1 < cv.n; i++) cv.idx[i] = cv.idx[i + 1];
+    cv.n--;
+    cv_rows_changed();
+    if (cv.n)
+        grid_close_start(&cv.gc, cv.view, cv.sv, r, LIST_ROW_H, &keep, r * LIST_ROW_H);
+    else
+        grid_free_art(&keep);
+}
+
+/* The Undo toast's ends (patch/undotoast.c): the key is the retired entry's number, its identity in setfiles.c's fixed table. The commit unlinks that entry (no page state: it may run from the
+ * window's destroy); Undo puts its row back where table order puts it. */
+static int cv_file_commit(const void *key) { return setfiles_old_delete(*(const unsigned short *)key) == 0; }
+
+static void cv_file_undo(const void *key) {
+    unsigned short k = *(const unsigned short *)key;
+    unsigned i, at;
+    if (!cv.win || !cv.files || !cv.idx || cv.n >= setfiles_old_n()) return;
+    for (i = 0; i < cv.n; i++)
+        if (cv.idx[i] == k) return;
+    for (at = 0; at < cv.n && cv.idx[at] < k; ++at) {
+    }
+    for (i = cv.n; i > at; i--) cv.idx[i] = cv.idx[i - 1];
+    cv.idx[at] = k;
+    cv.n++;
+    grid_close_stop(&cv.gc);
+    cv_rows_changed();
+}
+
+/* Unsupported Files: a tap on row r takes its row away at once and shows the Undo toast "Deleted “name”"; the file is unlinked when the toast ends without Undo. Under the kill switch
+ * (or with no toast) the confirm is asked first and the file goes at once, as before. */
+static void cv_file_ask(int r) {
+    char path[96], *base = path, *p;
+    unsigned short k = cv.idx[r];
+    setfiles_old_name(k, path, sizeof path);
+    for (p = path; *p; p++)
+        if (*p == '/') base = p + 1;
+    if (ut_offer(cv.win, base, cv_file_commit, cv_file_undo, &k, sizeof k)) {
+        cv_drop_row(r);
+        return;
+    }
+    if (!pod_confirm(TR("Delete this unsupported file?"))) return;
+    if (setfiles_old_delete(k) != 0) {
+        pod_toast(TR("Storage unavailable"));
+        return;
+    }
+    cv_drop_row(r);
 }
 
 static int cv_on_up(void *ctx, void *e) {
@@ -172,6 +244,7 @@ static int cv_on_abort(void *ctx, void *e) {
 static int cv_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
+    grid_close_stop(&cv.gc);
     if (cv.albums) deque_destroy(cv.albums);
     free(cv.order);
     free(cv.idx);

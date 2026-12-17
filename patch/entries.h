@@ -368,6 +368,19 @@ void kr_key(
     int swapped); /* patch/keyripple.c: a side key's ripple, from its edge level with the key (lit screen only) */
 void kr_wheel(int up); /* ... a volume wheel step's, drifting up (1) or down */
 
+/* patch/undotoast.c: the Undo toast of a deferred delete (docs/modules/ui-rules.md "Confirm dialog"). ut_offer shows "Deleted “name”" with Undo on the top main window win and keeps a copy of
+ * key (n bytes, at most UT_KEY); 0 (nothing shown, nothing kept) under the kill switch or when the toast cannot be made: the caller asks its confirm as before. The pending delete before it is
+ * committed first. commit(key) runs once, when the toast ends without Undo (UT_MS, the window no longer the top main one, a dark screen, ut_flush); it must not touch the page's widgets (it may run
+ * from the window's destroy) and answers 0 when the delete failed. undo(key) runs on a tap of Undo, while the page is up. */
+#define UT_KEY 160
+int ut_offer(void *win, const char *name, int (*commit)(const void *key), void (*undo)(const void *key),
+             const void *key, unsigned n);
+void ut_flush(
+    void); /* the pending delete committed now (the power-off page, a page's own edit that needs the disk current) */
+void ut_closing(
+    void *win); /* patch/common.c m1_close_as: win closes; the toast's delete is committed when the toast is on it */
+int ut_pending(void); /* a delete waits for its toast's end */
+
 /* patch/sleeptimer.c: the Sleep Timer page, stock's byte sleepflag and word sleep_time */
 int st_choice(void); /* the row to check: 0 Off, 1 .. 6 a time, 7 End of Track, 8 End of Album, -1 none of them */
 int st_set(int v);

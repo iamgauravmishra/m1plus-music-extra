@@ -22,7 +22,7 @@ Symbols, not line numbers: `grep -n` for them.
 | Home sections (`SC_*`), their backup orders | `patch/menu.c`; `backup_orders` |
 | Emulator harness and its stubbed stock calls | `test/pod/harness.py` |
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
-| Multi-select on a list page (`m1_sel_*`); drag to reorder in an Edit mode (`m1_lift_*`) | `patch/selmode.c`, `patch/lift.c`; [select mode](modules/selmode.md) |
+| Multi-select (`m1_sel_*`); reorder drag (`m1_lift_*`); Undo toast (`ut_offer`) | `patch/selmode.c`, `lift.c`, `undotoast.c`; [select mode](modules/selmode.md) |
 
 `uv run python -I tools/check.py --list` lists the test sections.
 

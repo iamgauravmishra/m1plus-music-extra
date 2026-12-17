@@ -360,7 +360,9 @@ void m1_rise_in(void *win) {
 static void m1_close_as(void *win, const char *anim) {
     void *wm = window_manager(), *top = win ? win : wm ? window_manager_get_top_main_window(wm) : (void *)0;
     unsigned n;
-    int hint = m1_own(top) && m1_slide_free(wm);
+    int hint;
+    ut_closing(top); /* a page closing: its Undo toast's delete happens now (patch/undotoast.c) */
+    hint = m1_own(top) && m1_slide_free(wm);
     if (hint) widget_set_prop_str(top, "close_anim_hint", anim);
     if (win)
         window_close(win);

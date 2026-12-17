@@ -15,3 +15,10 @@ frames. Re-run it after changing tags or music files. It writes the index under
 `patch/libraryviews.c` checks exact track paths and contributor identities when reading the
 bounded card indexes. Both features pass matching local scan records to Songs and use its normal
 queue controls. Saved filters are stored as a small, versioned, atomically replaced SD file.
+
+**Delete View** asks nothing: the view leaves the list at once and the Undo toast shows
+([UI rules](ui-rules.md) "Confirm dialog"). The file is written only when the toast ends without Undo;
+the commit reads the file again and removes the record equal to the deleted view (names are unique),
+wherever it is now. Undo puts the view back in its slot. Any row tap on the page first commits a waiting
+delete, because every edit compares the page with the file. Under the kill switch Delete View asks
+"Delete this saved view?" as before.
