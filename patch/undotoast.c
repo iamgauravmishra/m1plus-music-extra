@@ -202,8 +202,8 @@ static void ut_fit(void *w, const char *pre, unsigned npre, const char *name, co
     }
 }
 
-int ut_offer(void *win, const char *name, int (*commit)(const void *key), void (*undo)(const void *key), const void *key,
-             unsigned n) {
+int ut_offer(void *win, const char *name, int (*commit)(const void *key), void (*undo)(const void *key),
+             const void *key, unsigned n) {
     const char *f = TR("Deleted “%s”"), *s;
     unsigned wn, h, tw;
     int room, mw;

@@ -43,9 +43,7 @@ int contcard_toggle(void) {
     return home_write_atomic(CONT_FILE, next ? "1\n" : "0\n") == 0 ? next : -1;
 }
 
-static int cn_stale(void) {
-    return !cn_cache.valid || cn_cache.rev != pc_rev() || cn_cache.gen != pc_resume_gen();
-}
+static int cn_stale(void) { return !cn_cache.valid || cn_cache.rev != pc_rev() || cn_cache.gen != pc_resume_gen(); }
 
 /* The card bitmap (BHC_W x CN_H): the settings card's fill (pressed: the raised grey), BHC_R corners in the alpha, and the progress bar: the track, the part played in the accent (white under
  * Neutral). */
@@ -65,7 +63,8 @@ static void cn_bake(void) {
         for (x = 0; x < BHC_W; ++x) {
             double a = 1;
             if ((x < BHC_R || x >= BHC_W - BHC_R) && (y < BHC_R || y >= CN_H - BHC_R)) {
-                double dx = x + 0.5 - (x < BHC_R ? BHC_R : BHC_W - BHC_R), dy = y + 0.5 - (y < BHC_R ? BHC_R : CN_H - BHC_R),
+                double dx = x + 0.5 - (x < BHC_R ? BHC_R : BHC_W - BHC_R),
+                       dy = y + 0.5 - (y < BHC_R ? BHC_R : CN_H - BHC_R),
                        d = BHC_R - __builtin_sqrt(dx * dx + dy * dy) + 0.5;
                 a = d < 0 ? 0 : d > 1 ? 1 : d;
             }
@@ -123,8 +122,8 @@ static int cn_on_paint(void *ctx, void *e) {
         canvas_set_fill_color(canvas, CN_TRACK_RGB);
         canvas_fill_rect(canvas, CN_PAD, CN_PAD, CN_ART, CN_ART);
     }
-    cn_text(canvas, cn.st_kind, cn_cache.r.book ? TR("Continue · Audiobook") : TR("Continue · Podcast"),
-            CN_TEXT_X, CN_KIND_Y, CN_TEXT_W, CN_KIND_H);
+    cn_text(canvas, cn.st_kind, cn_cache.r.book ? TR("Continue · Audiobook") : TR("Continue · Podcast"), CN_TEXT_X,
+            CN_KIND_Y, CN_TEXT_W, CN_KIND_H);
     cn_text(canvas, cn.st_title, cn_cache.r.name, CN_TEXT_X, CN_TITLE_Y, CN_TEXT_W, CN_TITLE_H);
     cn_sub(sub, sizeof sub);
     cn_text(canvas, cn.st_sub, sub, CN_TEXT_X, CN_SUB_Y, CN_TEXT_W, CN_SUB_H);
@@ -156,7 +155,8 @@ static void cn_lookup(void) {
 static void cn_cover(void) {
     char url[PC_RECENT_PATH + 140];
     grid_tile_t *t = &cn.g.tiles[0];
-    const char *u = cn_cache.r.book ? bk_art_cover(cn_cache.r.path, url, sizeof url) : pc_show_cover(cn_cache.r.path, url, sizeof url);
+    const char *u = cn_cache.r.book ? bk_art_cover(cn_cache.r.path, url, sizeof url)
+                                    : pc_show_cover(cn_cache.r.path, url, sizeof url);
     grid_free_art(t);
     grid_art_url(&cn.g, t, u);
     if (t->art != 1 && !cn.g.placeholder) grid_placeholder(&cn.g);
