@@ -1656,6 +1656,9 @@
 #define PC_SLOT_SIZE 16
 #define PC_RING_HEAD 8            /* "PCR1" and the slot count */
 #define PC_SPEED_SLOTS 64         /* per-show speed modes: 8 bytes each (show hash, mode), after "PCS1" and the count */
+#define PC_RECENT_MAX 8           /* the spoken items last started that .m1plus/podcasts/recent keeps (the Home Continue card's candidates) */
+#define PC_RECENT_PATH 296        /* a path in it, the NUL included (pc_note's own path buffer: a longer path is not kept) */
+#define PC_RECENT_BYTES 4096      /* the file is read up to this */
 #define PC_EDGE_S 30              /* within this many seconds of either end a place is forgotten (q2-pod RESUME_EDGE_S): near the start nothing is saved, near the end the episode is played */
 #define PC_SAVE_MS 30000          /* the ring is written at most this often while an episode plays (also at a track change, a pause and the page's own actions) */
 #define PC_SEEK_MAX 5             /* a saved place is jumped to only while the episode has played less than this (q2-pod RESUME_START_S) */
@@ -2527,3 +2530,33 @@
 #define YM_MS 100 /* the timer that starts the load and looks for its end */
 #define YM_PATH 512 /* a postcard's album's track path (for the play), bytes with the NUL */
 #define YM_TEXT 64 /* a line's wide characters at most */
+/* The Continue card on Home (patch/contcard.c cn_*, tools/pod_ui.py cont(), docs/modules/contcard.md). The section pod_cont (SH_W x CN_SEC_H, first of the Home sections by default; Settings > Home
+ * Screen > Sections orders it) holds the card view pod_cn_card (BHC_W x CN_H at BHC_X, CN_TOP: the settings card, BHC_R corners, painted with everything on it in its EVT_AFTER_PAINT) and the play
+ * disc pod_cn_play (CN_DISC square at CN_DISC_X, CN_DISC_Y of the card, a later sibling: it takes its own taps). In the card: the cover (CN_ART square, CN_ART_R corners) at CN_PAD, CN_PAD; the
+ * texts from CN_TEXT_X, CN_TEXT_W wide: the kind line (CN_KIND_Y, CN_KIND_H high), the title (CN_TITLE_Y), the time left and the chapter or episode (CN_SUB_Y); the progress bar CN_BAR_H high at
+ * CN_BAR_Y, CN_TEXT_W long (a #3A3A3C track, the played part in the accent, white under Neutral). Text styles: the hidden labels pod_cn_kind, pod_cn_title, pod_cn_sub. */
+#define CN_TOP 12 /* the section's air above the card (it has no heading: the kind line says what it is) */
+#define CN_H 88
+#define CN_SEC_H 108 /* CN_TOP + CN_H + 8 px of air under the card (the Daily Mix section's DM_BOTTOM) */
+#define CN_PAD 12
+#define CN_ART 64
+#define CN_ART_R 8
+#define CN_TEXT_X 88 /* CN_PAD + CN_ART + 12 */
+#define CN_TEXT_W 148 /* to 12 px before the play disc */
+#define CN_KIND_Y 8
+#define CN_KIND_H 18
+#define CN_KIND_PX 13
+#define CN_TITLE_Y 26
+#define CN_TITLE_H 24
+#define CN_TITLE_PX 18
+#define CN_SUB_Y 50
+#define CN_SUB_H 20
+#define CN_SUB_PX 14
+#define CN_BAR_Y 74
+#define CN_BAR_H 3
+#define CN_TRACK_RGB 0xff3c3a3au /* the bar's track: #3A3A3C, a color_t word */
+#define CN_DISC 40 /* the play disc: white, a dark play glyph (pressed a light grey) */
+#define CN_DISC_X 248 /* BHC_W - CN_PAD - CN_DISC */
+#define CN_DISC_Y 24 /* (CN_H - CN_DISC) / 2 */
+#define CN_DISC_GLYPH 16
+#define CN_MS 120 /* after Home opens (and after each return to the front) the item is looked up and the cover made on this timer, not before the first frame */

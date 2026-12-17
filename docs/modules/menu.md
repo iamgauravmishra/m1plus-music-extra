@@ -38,14 +38,14 @@ place when a page returns to the foreground. The scroll bar and hit tests follow
 
 ## Home content
 
-Child order is the Home pins, shown rows, the four sections, hidden rows, spacer. The sections are the Daily Mix section, Your Months, the Recently Played shelf and the Listening Stats card (ids `SC_DAILY` 0, `SC_MONTHS` 3, `SC_SHELF` 1, `SC_WEEK` 2; letters `SC_CHARS` d, y, r, l), in that order unless the
+Child order is the Home pins, shown rows, the five sections, hidden rows, spacer. The sections are the Continue card, the Daily Mix section, Your Months, the Recently Played shelf and the Listening Stats card (ids `SC_CONT` 4, `SC_DAILY` 0, `SC_MONTHS` 3, `SC_SHELF` 1, `SC_WEEK` 2; letters `SC_CHARS` c, d, y, r, l), in that order unless the
 Sections page ([below](#sections-page)) saved another; `mn_arrange` reads `SECTIONS_FILE` each time and stacks and places them in that order. The pins are first, so the rows sit below their height (`PIN_H`, 130 or 256 px; [pins](pins.md)).
-`menu_pins`, `menu_daily`, `menu_months`, `menu_shelf` and `menu_lsweek` share `mn_section` to show/resize/hide their section and
-arrange again without losing scroll position. A hidden section contributes no height; each shown one adds its own (the card's is `LHC_SEC_H`, Your Months' `YM_SEC_H`), and the spacer follows the last.
+`menu_pins`, `menu_cont`, `menu_daily`, `menu_months`, `menu_shelf` and `menu_lsweek` share `mn_section` to show/resize/hide their section and
+arrange again without losing scroll position. A hidden section contributes no height; each shown one adds its own (the card's is `LHC_SEC_H`, Your Months' `YM_SEC_H`, the Continue card's `CN_SEC_H`), and the spacer follows the last.
 
 The mini player is hidden/insensitive `pod_minibar`, at (8, 384), 304 × 56, followed only by the
 Home pins' long press sheet (`rm_scrim`, `rm_card`, [pins](pins.md)); it is the last child apart from those. A queued track shows it and the 64 px `pod_pad` spacer, letting the final list item
-scroll above the floating pill. Details: [mini player](minibar.md), [Home pins](pins.md), [Daily Mix](dailymix.md),
+scroll above the floating pill. Details: [mini player](minibar.md), [Home pins](pins.md), [Continue card](contcard.md), [Daily Mix](dailymix.md),
 [Your Months](months.md), [Recently Played](recent.md), the [Listening Stats card](listens.md#home-card) and the [cover build line](homecover.md).
 
 ### Home cascade
@@ -60,13 +60,13 @@ Nothing turns insensitive, so a tap works from the first frame. The one timer is
 ## Sections page
 
 Settings → Home Screen → **Sections** (`m1plus_sections`, kind `sections`, `menu_sections_opened`; the last page in `PAGE_ORDER`) holds the Home sections' switches. It is the Main Menu page's
-look with one caption, `pod_hdr0` "Below the Menu" (`SECTIONS_TITLES`), and four `edit_rows` (ids 0 Daily Mix, 1 Recent Albums, 2 Listening Stats, glyph `pod_ic_lsstats`, 3 Your Months, glyph `pod_ic_months`; shown in the saved order), each with a handle. The code is the single-list mode of `m1_wl_*` in
+look with one caption, `pod_hdr0` "Below the Menu" (`SECTIONS_TITLES`), and five `edit_rows` (ids 0 Daily Mix, 1 Recent Albums, 2 Listening Stats, glyph `pod_ic_lsstats`, 3 Your Months, glyph `pod_ic_months`, 4 Continue Listening, glyph `pod_ic_audiobooks`; shown in the saved order), each with a handle. The code is the single-list mode of `m1_wl_*` in
 `patch/lift.c` (`m1_wl_open_list`: one caption, `n == total`, marks and veils by the `on_bits` of each id, so an off row stays in place and keeps its handle). A tap toggles the row's own
-setting (`dailymix_toggle`, `recent_toggle`, `lshome_toggle`, `months_toggle`; their files `home-daily-mix`, `home-recent-albums`, `home-listening-stats`, `home-your-months`: [dailymix](dailymix.md), [recent](recent.md), [listens](listens.md#home-card), [Your Months](months.md)); a lift by the handle moves the row (`sc_reorder`, `m1_moved`) and
-saves the order. The restore button asks "Restore the default sections?" and, on Yes, turns all four on and saves the default order `dyrl` (`SC_DEF`). Home applies the changes when it is next laid out (to-foreground),
+setting (`dailymix_toggle`, `recent_toggle`, `lshome_toggle`, `months_toggle`, `contcard_toggle`; their files `home-daily-mix`, `home-recent-albums`, `home-listening-stats`, `home-your-months`, `home-continue`: [dailymix](dailymix.md), [recent](recent.md), [listens](listens.md#home-card), [Your Months](months.md), [Continue card](contcard.md)); a lift by the handle moves the row (`sc_reorder`, `m1_moved`) and
+saves the order. The restore button asks "Restore the default sections?" and, on Yes, turns all five on and saves the default order `cdyrl` (`SC_DEF`). Home applies the changes when it is next laid out (to-foreground),
 as the switches did. Back on the Home Screen page, **Regenerate Daily Mix** follows the Daily Mix setting (`page_refresh`, [settings](settings.md)).
 
-`/mnt/data/m1plus/home-sections` (`SECTIONS_FILE`) holds the section letters in order (`sc_save` always writes all four and a newline, e.g. `rdyl`, default `dyrl`). `mn_sections` reads the file's letters in turn, skips unknown or repeated ones, then adds the sections it does not name: Daily Mix, Recent Albums and This Week in that order at the end, then Your Months right after Daily Mix (so an order saved before it existed gains it there). No file is `dyrl`, `r` is `rdyl`, `l` is `ldyr`, `rdl` is `rdyl`, `y` is `ydrl`, `x` is `dyrl`. A failed save leaves the file and the rows as they were.
+`/mnt/data/m1plus/home-sections` (`SECTIONS_FILE`) holds the section letters in order (`sc_save` always writes all five and a newline, e.g. `crdyl`, default `cdyrl`). `mn_sections` reads the file's letters in turn, skips unknown or repeated ones, then adds the sections it does not name: Daily Mix, Recent Albums and This Week in that order at the end, then Your Months right after Daily Mix, then the Continue card first (so an order saved before either existed gains it there). No file is `cdyrl`, `r` is `crdyl`, `l` is `cldyr`, `rdl` is `crdyl`, `y` is `cydrl`, `x` is `cdyrl`, `rdc` is `rdycl`. A failed save leaves the file and the rows as they were.
 
 ## Saved menu
 

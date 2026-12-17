@@ -120,8 +120,9 @@ DPAGE = ['dp_back', 'dp_back_down', 'dp_pill', 'dp_pill_down', 'dp_add', 'dp_add
 DP_BACK_PX, DP_BACK_GLYPH, DP_PILL_PX, DP_PILL_INK, DP_PILL_DOWN = 40, 20, (148, 40), AH_PLAY_INK, (0xD6, 0xD6, 0xD8)   # patch/offsets.inc DP_BACK_DISC, DP_PILL_H, DP_PLAY_W
 DP_ADD_GLYPH = 'plus'
 DP_ADDED_GLYPH = 'check'
-DAILY = ['dm_disc', 'dm_disc_down'] + DPAGE   # the Daily Mix card's play disc and the page's images (DPAGE) (patch/dailymix.c, tools/pod_ui.py): a 48 px glass disc with a 22 px white play glyph, one px right of centre (a triangle's weight sits left of its box)
+DAILY = ['dm_disc', 'dm_disc_down', 'cn_play', 'cn_play_down'] + DPAGE   # the Daily Mix card's play disc and the page's images (DPAGE) (patch/dailymix.c, tools/pod_ui.py): a 48 px glass disc with a 22 px white play glyph, one px right of centre (a triangle's weight sits left of its box)
 DM_DISC_PX, DM_PLAY_GLYPH = 48, 22     # patch/offsets.inc DM_DISC, tools/pod_dailymix.py DM_PLAY_GLYPH
+CN_DISC_PX, CN_PLAY_GLYPH = 40, 16     # the Home Continue card's play disc (patch/contcard.c, offsets.inc CN_DISC, CN_DISC_GLYPH): white (pressed DP_PILL_DOWN), a dark play glyph one px right of centre
 # The iPod page's click wheel (patch/ipod.c, docs/modules/ipod.md): light/dark 220 px images, a ring with a 90 px centre button and the four labels drawn in; the corners are transparent
 # (the window's colour shows). IP_WHEEL_D / IP_HUB_R in patch/offsets.inc are these numbers (test/pod/ipod.py checks them).
 IPOD = ['ipod_wheel', 'ipod_wheel_dark', 'ipod_mode_shuffle', 'ipod_mode_repeat', 'ipod_mode_repeat1', 'ipod_playing', 'ipod_placeholder', 'ipod_podcasts', 'ipod_shuffle_big']
@@ -285,7 +286,7 @@ POD_ROWS = {'Now Playing': ('pod_ic_nowplaying', 'audio-lines'), 'Cover Flow': (
             'Playlists': ('pod_ic_playlists', 'list-music'), 'Subsonic': ('pod_ic_navidrome', 'server'), 'Settings': ('pod_ic_prefs', 'sliders-horizontal'), 'Extras': ('pod_ic_extras', 'ellipsis'),
             'Shuffle Songs': ('pod_ic_songs', 'music'), 'Shuffle Albums': ('pod_ic_albums', 'disc-3'),   # the library rows' own images: one file per glyph
             'Shuffle Folders': ('pod_ic_folders', 'folder'),
-            'Daily Mix': ('pod_ic_shuffle', 'shuffle'), 'Recent Albums': ('pod_ic_recent', 'history'), 'Listening Stats': ('pod_ic_lsstats', 'chart-column'), 'Your Months': ('pod_ic_months', 'gallery-horizontal'),   # the Sections page's rows
+            'Daily Mix': ('pod_ic_shuffle', 'shuffle'), 'Recent Albums': ('pod_ic_recent', 'history'), 'Listening Stats': ('pod_ic_lsstats', 'chart-column'), 'Your Months': ('pod_ic_months', 'gallery-horizontal'), 'Continue Listening': ('pod_ic_audiobooks', 'book-headphones'),   # the Sections page's rows
             # the Extras page (the stock Home tiles the menu does not repeat; glyphs as the Home grid's)
             'Favorites': ('pod_ic_fav', 'star'), 'Recently Added': ('pod_ic_recentadd', 'clock-plus'),
             'Recently Played': ('pod_ic_recent', 'history'), 'Most Played': ('pod_ic_most', 'flame'),
@@ -788,6 +789,12 @@ def pill(size, rgb, ss=4):
     ImageDraw.Draw(big).rounded_rectangle((0, 0, w * ss - 1, h * ss - 1), radius=h * ss // 2, fill=255)
     im = Image.new('RGBA', (w, h), rgb + (0,)); im.putalpha(big.resize((w, h), Image.LANCZOS)); return im
 
+def cn_disc(pressed=False):
+    """The Home Continue card's play disc (cn_play, cn_play_down): CN_DISC_PX white (pressed DP_PILL_DOWN), the dark play glyph (AH_PLAY_INK) one px right of centre."""
+    g = glyph_fit('play:filled', CN_PLAY_GLYPH, CN_PLAY_GLYPH, AH_PLAY_INK, 0)
+    d = disc(CN_DISC_PX, DP_PILL_DOWN if pressed else (255, 255, 255))
+    d.alpha_composite(g, ((CN_DISC_PX - g.width) // 2 + 1, (CN_DISC_PX - g.height) // 2)); return d
+
 def on_disc(g, size, rgb):
     d = disc(size, rgb); d.alpha_composite(g, ((size - g.width) // 2, (size - g.height) // 2)); return d
 
@@ -1281,6 +1288,7 @@ def album_images():
     for n, pressed in (('dm_disc', False), ('dm_disc_down', True)):
         d = glass_image(DM_DISC_PX, DM_DISC_PX, DM_DISC_PX // 2, pressed)
         d.alpha_composite(g, ((DM_DISC_PX - g.width) // 2 + 1, (DM_DISC_PX - g.height) // 2)); f[n] = d
+    for n, pressed in (('cn_play', False), ('cn_play_down', True)): f[n] = cn_disc(pressed)
     chev = glyph_fit('chevron-left', DP_BACK_GLYPH, DP_BACK_GLYPH, WHITE, 0)
     for n, pressed in (('dp_back', False), ('dp_back_down', True)):   # the page's back disc: the same glass, a chevron optically centred (its weight sits left of its box: one px right of centre)
         d = glass_image(DP_BACK_PX, DP_BACK_PX, DP_BACK_PX // 2, pressed)

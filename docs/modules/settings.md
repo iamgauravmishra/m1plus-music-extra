@@ -110,7 +110,7 @@ the look moves.
 
 ## Page notes
 
-- **Home Screen.** Main Menu, Sections (the four sections, on or off, in order) and Extras links (Edit-mode pages,
+- **Home Screen.** Main Menu, Sections (the five sections, on or off, in order) and Extras links (Edit-mode pages,
   [menu](menu.md)), then **Regenerate Daily Mix** in a card of its own: it requests a new seed (toast "New mix when
   Home opens"). The row and its note are hidden (`regen_show`) while no mix can be made: Daily Mix off, or a library
   under `MIX_MIN_LIB`; `page_refresh` follows Daily Mix when the page is back in front.
@@ -267,7 +267,7 @@ card above Developer. Firmware Update, Regulatory, Format Storage and Reset are 
 
 **Back Up Settings** replaces `.m1plus/settings-backup` on a mounted SD card after confirmation.
 `M1SB4` (42 records): appearance, library views, visual preferences, LED Light (four files, then stock's
-lamp byte), the Home sections' order (an index of the 30: the six three-section orders, then the 24 with Your Months), Listening Stats card, Auto-Delete Played, the
+lamp byte), the Home sections' order (an index of the 150: the six three-section orders, the 24 with Your Months, then the 120 with the Continue card), Listening Stats card, Auto-Delete Played, the
 VU page's view.
 Unreadable: saved as "keep" (254), left alone. **Restore Settings** checks each entry against an
 allowlist and asks; an absent preference restores its default; then restart. No credentials, music,

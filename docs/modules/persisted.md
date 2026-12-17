@@ -44,8 +44,9 @@ Every choice the payload saves, where it lives and what its values mean.
 | `coverflow-slider` | Cover Flow Slider | `0` no row of ticks on the main page; missing/other shown (the default) ([coverflow](coverflow.md) "Scrubber") |
 | `folders-sort` | Folders order | `0` Name, `1` Date Modified, `2` Type, or `a` `b` `c` for the same order reversed; missing/other Name A-Z; one order for every level ([folders](folders.md)) |
 | `home-daily-mix` | Daily Mix | `0` off; missing/other on ([dailymix](dailymix.md)) |
-| `home-sections` | Home sections order | letters `d` `y` `r` `l` in order, the rest follow; default `dyrl` ([menu](menu.md) "Sections page") |
+| `home-sections` | Home sections order | letters `c` `d` `y` `r` `l` in order, the rest follow; default `cdyrl` ([menu](menu.md) "Sections page") |
 | `home-your-months` | Home Screen > Sections > Your Months | `0` off; missing/other on ([Your Months](months.md)) |
+| `home-continue` | Home Screen > Sections > Continue Listening | `0` off; missing/other on (the Home [Continue card](contcard.md)) |
 | `home-listening-stats` | Home Screen > Sections > Listening Stats | `0` off; missing/other on (the Listening Stats card, [Listening Stats](listens.md#home-card)) |
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
 | `buttons-swap` | Swap Prev / Next | `1` on; missing/other off (the default) ([keyspower](keyspower.md) "Swap Prev / Next") |

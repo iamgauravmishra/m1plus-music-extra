@@ -123,6 +123,9 @@ Levels switch in place; Back goes up a level, and the Library returns at its off
 before the tapped part. Play starts part 1, Resume the part `bk_progress` found, a tapped part
 starts there (a played part restarts), Play Again forgets every mark. The book's speed is applied
 first. For a LibriVox book with parts to come, only the parts on the card are queued.
+`books_play_path` does the same for one part's path without the page (Home's [Continue
+card](contcard.md)): `bk_book_at` builds that book alone, no library scan, then its parts are
+loaded and queued from that part (`bk_play_in`).
 
 **The book's own art.** A book with no usable cover file shows the art of its first part: the
 embedded picture, else a picture in that file's folder (a loose file: beside it). The cover cache's

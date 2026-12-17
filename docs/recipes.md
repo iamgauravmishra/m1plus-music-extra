@@ -19,11 +19,12 @@ Symbols, not line numbers: `grep -n` for them.
 | Shared declarations: setting file paths (`*_FILE`), `pod_open_*` | `patch/home.h` |
 | Payload entry points called across files, hook functions; stock offsets and shared C constants | `patch/entries.h`; `patch/offsets.inc` |
 | Settings Files list (every persisted file) | `patch/setfiles.c` |
+| Home sections (`SC_*`), their backup orders | `patch/menu.c`; `backup_orders` |
 | Emulator harness and its stubbed stock calls | `test/pod/harness.py` |
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
 | Multi-select on a list page (`m1_sel_*`); drag to reorder in an Edit mode (`m1_lift_*`) | `patch/selmode.c`, `patch/lift.c`; [select mode](modules/selmode.md) |
 
-`uv run python -I tools/check.py --list` lists every test section; run the ones named below.
+`uv run python -I tools/check.py --list` lists the test sections.
 
 ## Switch row (a persisted on/off setting)
 
@@ -31,13 +32,13 @@ Precedent: Now Playing > Keep Screen On (`git show 27bbf6d`).
 
 1. `tools/pod_pages.py`: new `ACT_<X> = <next unused id above the maximum>`, commented with
    where it is used. Add it to `SWITCH_ACTIONS` and a `Row('<Label>', ACT_<X>)` to the page's
-   `layout`. If persisted, append its file name to `SETTING_FILES`, then increase `INFO_DUR` and
-   `INFO_SFOLD` by one. The id is written only here: `tools/pod.py` generates `acts.h`.
+   `layout`. If persisted, append its file name to `SETTING_FILES` and raise `INFO_DUR` and
+   `INFO_SFOLD` by one. `tools/pod.py` generates `acts.h`.
 2. `patch/m1plus.c`: add `{ACT_<X>, <x>_setting, <x>_toggle}` to the `pod_switch` table. Own pages:
    `m1_switch`.
 3. `patch/home.h`: `<X>_FILE` (`/mnt/data/m1plus/<name>`; state about library items goes on the
-   card in `/mnt/mmc/.m1plus/`), plus the setter and getter declarations. Implement them in the
-   feature's `.c` file with `home_write_atomic` or `home_set_digit` (temp file, then rename).
+   card in `/mnt/mmc/.m1plus/`), the setter and getter declarations. Implement them with
+   `home_write_atomic` or `home_set_digit` (temp file, then rename).
 4. `patch/setfiles.c`: add `{<X>_FILE, K_CHAR}` and bump the count in the comment.
 5. `tools/pod_i18n.py`: `_t(...)` for the label and any note; `tools/mod_icons.py`: the row icon.
 6. A visual preference joins Settings Backup: append a record to `backup_settings` in

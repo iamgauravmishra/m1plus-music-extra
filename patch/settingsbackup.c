@@ -25,12 +25,21 @@ typedef struct {
     const char *const *texts;
 } backup_setting_t;
 
-/* The Home sections' orders (SECTIONS_FILE, patch/menu.c sc_save writes every letter): the three-letter ones from before Your Months first (their indices are in older backups), then
- * the four-letter ones. */
-static const char *const backup_orders[] = {"drl",  "dlr",  "rdl",  "rld",  "ldr",  "lrd",  "dyrl", "dylr",
-                                            "dryl", "drly", "dlyr", "dlry", "ydrl", "ydlr", "yrdl", "yrld",
-                                            "yldr", "ylrd", "rdyl", "rdly", "rydl", "ryld", "rldy", "rlyd",
-                                            "ldyr", "ldry", "lydr", "lyrd", "lrdy", "lryd"};
+/* The Home sections' orders (SECTIONS_FILE, patch/menu.c sc_save writes every letter): the three-letter ones from before Your Months first, then the four-letter ones from before the Continue card
+ * (their indices are in older backups), then the five-letter ones. */
+static const char *const backup_orders[] = {
+    "drl",   "dlr",   "rdl",   "rld",   "ldr",   "lrd",   "dyrl",  "dylr",  "dryl",  "drly",  "dlyr",  "dlry",  "ydrl",
+    "ydlr",  "yrdl",  "yrld",  "yldr",  "ylrd",  "rdyl",  "rdly",  "rydl",  "ryld",  "rldy",  "rlyd",  "ldyr",  "ldry",
+    "lydr",  "lyrd",  "lrdy",  "lryd",  "cdyrl", "cdylr", "cdryl", "cdrly", "cdlyr", "cdlry", "cydrl", "cydlr", "cyrdl",
+    "cyrld", "cyldr", "cylrd", "crdyl", "crdly", "crydl", "cryld", "crldy", "crlyd", "cldyr", "cldry", "clydr", "clyrd",
+    "clrdy", "clryd", "dcyrl", "dcylr", "dcryl", "dcrly", "dclyr", "dclry", "dycrl", "dyclr", "dyrcl", "dyrlc", "dylcr",
+    "dylrc", "drcyl", "drcly", "drycl", "drylc", "drlcy", "drlyc", "dlcyr", "dlcry", "dlycr", "dlyrc", "dlrcy", "dlryc",
+    "ycdrl", "ycdlr", "ycrdl", "ycrld", "ycldr", "yclrd", "ydcrl", "ydclr", "ydrcl", "ydrlc", "ydlcr", "ydlrc", "yrcdl",
+    "yrcld", "yrdcl", "yrdlc", "yrlcd", "yrldc", "ylcdr", "ylcrd", "yldcr", "yldrc", "ylrcd", "ylrdc", "rcdyl", "rcdly",
+    "rcydl", "rcyld", "rcldy", "rclyd", "rdcyl", "rdcly", "rdycl", "rdylc", "rdlcy", "rdlyc", "rycdl", "rycld", "rydcl",
+    "rydlc", "rylcd", "ryldc", "rlcdy", "rlcyd", "rldcy", "rldyc", "rlycd", "rlydc", "lcdyr", "lcdry", "lcydr", "lcyrd",
+    "lcrdy", "lcryd", "ldcyr", "ldcry", "ldycr", "ldyrc", "ldrcy", "ldryc", "lycdr", "lycrd", "lydcr", "lydrc", "lyrcd",
+    "lyrdc", "lrcdy", "lrcyd", "lrdcy", "lrdyc", "lrycd", "lrydc"};
 
 /* Records in file order. Format 2 is format 1's records followed by the LED Light ones, format 3 format 2's followed by three Home and Podcasts ones, format 4 format 3's followed by the VU view;
  * never reorder, only append. */
@@ -105,7 +114,7 @@ static int backup_accepts(const backup_setting_t *setting, unsigned v) {
 
 /* A present preference must contain one known choice and at most one newline. -1: unreadable or unknown. */
 static int backup_choice(const backup_setting_t *setting) {
-    char buf[6];
+    char buf[7];
     int fd, n, k;
     unsigned v = 0;
     if (!setting->path) return '0' + disp_led();

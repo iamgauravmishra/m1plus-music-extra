@@ -105,11 +105,13 @@
 #define DAILY_SET_FILE \
     "/mnt/data/m1plus/home-daily-mix" /* the Daily Mix card: "0" = off, anything else or missing = on (Settings > Home Screen) */
 #define SECTIONS_FILE \
-    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'd' Daily Mix, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
+    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'c' the Continue card, 'd' Daily Mix, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
 #define LSHOME_FILE \
     "/mnt/data/m1plus/home-listening-stats" /* the Listening Stats card on Home (patch/lspage.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define MONTHS_FILE \
     "/mnt/data/m1plus/home-your-months" /* Your Months on Home (patch/months.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
+#define CONT_FILE \
+    "/mnt/data/m1plus/home-continue" /* the Continue card on Home (patch/contcard.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define SHUFFLE_FILE \
     "/mnt/data/m1plus/playback-shuffle" /* Shuffle (patch/shuffle.c): "1" = songs, "2" = albums, anything else or missing = off; stock's play mode is never 2 */
 #define REBUILD_FILE \
@@ -225,6 +227,11 @@ extern void menu_months(void *win, int on); /* patch/menu.c: the same for Your M
 extern void months_start(void *win);
 extern int months_setting(void);
 extern int months_toggle(void);
+extern void menu_cont(void *win, int on); /* patch/menu.c: the same for the Continue card (patch/contcard.c) */
+/* patch/contcard.c: the Continue card of the Home instance of the menu (called by home_menu_opened), and its setting (CONT_FILE, the Continue Listening row of Settings > Home Screen > Sections) */
+extern void contcard_start(void *win);
+extern int contcard_setting(void);
+extern int contcard_toggle(void);
 extern int pod_open_listens(
     void); /* patch/m1plus.c: open_page(POD_LISTENS_PAGE), Listening Stats (on Week, this week); 0 once its window is up */
 

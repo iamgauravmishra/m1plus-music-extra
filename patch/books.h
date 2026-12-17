@@ -88,6 +88,8 @@ int bk_root(char *out);
 /* The books, sorted by title (ASCII case-insensitive, a leading "The " aside, then the folder name); at most max, and in any case BK_MAX_BOOKS (the card's own order
  * decides which survive when there are more). Returns the count. */
 int bk_scan_books(bk_book_t *out, int max);
+/* The one book the part at path is in, without a scan of the others (the Home Continue card's play disc): dir, title, cover, hash and loose as bk_scan_books has them, parts and kb 0. 1 when it is on the card. */
+int bk_book_at(const char *path, bk_book_t *out);
 /* The parts of a book in reading order (natural order of the path, bk_natcmp); at most max, and in any case BK_MAX_PARTS. Returns the count. */
 int bk_load_parts(const bk_book_t *b, bk_part_t *out, int max);
 /* The cover of the book an Audiobooks path is in as "file://<path>" in url (size, 80 at least): its cover.* / folder.* file, else its own art in the cover cache; NULL for none (the

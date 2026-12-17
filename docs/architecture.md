@@ -54,6 +54,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Recently Played](modules/recent.md) | History file, covers, shelf |
 | [Daily Mix](modules/dailymix.md) | Selection job, stored mix, page |
 | [Your Months](modules/months.md) | Home postcards: each past month's longest heard album, a swipeable stack |
+| [Continue card](modules/contcard.md) | Home card: the audiobook or episode left part-way, resume or open it |
 | [Playlists](modules/playlists.md) | Mosaics, list mode, cleanup |
 | [Playlist covers](modules/plcover.md) | Generated cover styles from album tones |
 | [Add to Playlist](modules/picker.md) | Own picker replacing stock |

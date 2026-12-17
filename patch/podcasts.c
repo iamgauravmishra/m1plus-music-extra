@@ -6031,16 +6031,17 @@ int podcasts_open_show(unsigned hash) {
 
 /* A Home pin's Play Latest: the newest episode on the card of the show with folder hash `hash` plays as the show tile's Play Latest does (the show's local episodes are the queue, Now Playing opens); the page need not be open. -1 when the show is
  * gone or has no episode on the card (nothing said). */
-int podcasts_play_latest(unsigned hash) {
+static int pg_play_key(unsigned hash, unsigned ep) {
     pc_show_t s;
     pc_ep_t *eps;
     char root[PC_FILE + 20];
     int n = 0, k, i, at = -1, idx = 0;
     void *queue;
     if (!pc_show_find(hash, &s) || !pc_root(root) || !(eps = pc_load_recent(&s, &n))) return -1;
-    for (k = 0; k < n && at < 0; ++k) { /* the newest end of the show's order */
+    for (k = 0; k < n && at < 0;
+         ++k) { /* the newest end of the show's order (ep 0), or the episode whose file has ring key ep */
         i = pc_order_get(s.hash) ? n - 1 - k : k;
-        if (eps[i].state == PC_LOCAL) at = i;
+        if (eps[i].state == PC_LOCAL && (!ep || eps[i].hash == ep)) at = i;
     }
     queue = at >= 0 ? pg_episode_queue(root, &s, eps, n, at, &idx) : (void *)0;
     free(eps);
@@ -6049,6 +6050,14 @@ int podcasts_play_latest(unsigned hash) {
     pod_start_player(queue, idx, CLASS_ALL_SONGS);
     deque_destroy(queue);
     return 0;
+}
+
+int podcasts_play_latest(unsigned hash) { return pg_play_key(hash, 0); }
+
+/* The Home Continue card's play disc (patch/contcard.c): the episode at path plays from its place as a Continue Listening item does (the show's local episodes are the queue, pg_episode_queue: pc_restart, the
+ * show's speed; pc_note jumps to the place); the page need not be open. -1 when the show or the file is gone (nothing said). */
+int podcasts_play_path(const char *path) {
+    return pc_is_path(path) ? pg_play_key(pc_show_of(path), pc_hash(path)) : -1;
 }
 
 /* The Control Center's Podcasts shortcuts (patch/pulldown.c, after the dialog has quit): the Podcasts page at its Shows level (path 0), at the Show page of the episode path belongs to (notes 0), or at that

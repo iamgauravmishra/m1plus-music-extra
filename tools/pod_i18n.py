@@ -243,6 +243,11 @@ TEXT = dict([
        'Estadísticas', 'Statistiche', 'สถิติ', 'Statystyki', 'Статистика', 'Статистика'),
     _t('Your Months', '你的月份', '你的月份', 'あなたの毎月', '나의 달', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
        'Tus meses', 'I tuoi mesi', 'เดือนของคุณ', 'Twoje miesiące', 'Ваши месяцы', 'Ваші місяці'),
+    # the Home Continue card's kind line (patch/contcard.c); machine translations, unreviewed
+    _t('Continue · Audiobook', '继续 · 有声书', '繼續 · 有聲書', '続きから · オーディオブック', '이어서 · 오디오북', 'Reprendre · Livre audio', 'Fortsetzen · Hörbuch',
+       'Continuar · Audiolibro', 'Continua · Audiolibro', 'ฟังต่อ · หนังสือเสียง', 'Kontynuuj · Audiobook', 'Продолжить · Аудиокнига', 'Продовжити · Аудіокнига'),
+    _t('Continue · Podcast', '继续 · 播客', '繼續 · 播客', '続きから · ポッドキャスト', '이어서 · 팟캐스트', 'Reprendre · Podcast', 'Fortsetzen · Podcast',
+       'Continuar · Podcast', 'Continua · Podcast', 'ฟังต่อ · พอดแคสต์', 'Kontynuuj · Podcast', 'Продолжить · Подкаст', 'Продовжити · Подкаст'),
     _t('a year ago', '一年前', '一年前', '1年前', '1년 전', 'il y a un an', 'vor einem Jahr',   # its tag on the month a year back
        'hace un año', 'un anno fa', 'หนึ่งปีก่อน', 'rok temu', 'год назад', 'рік тому'),
     _t('View Stats', '查看统计', '查看統計', '統計を表示', '통계 보기', 'Voir les stats', 'Statistik anzeigen',

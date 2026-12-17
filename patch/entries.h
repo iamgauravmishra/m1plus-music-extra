@@ -152,6 +152,9 @@ int books_open(void); /* patch/bkpage.c: the books in Audiobooks on the card and
 int books_goto(
     const char *
         path); /* the Control Center's shortcut: the Library (path 0) or the Book level of the book path is in; 0 once the page is up, -1 when it could not open */
+int books_play_path(
+    const char *
+        path); /* patch/bkpage.c: the Home Continue card's play disc: the part at path and the rest of its book from its place; -1 when it is gone */
 unsigned ip_fit(void *canvas, unsigned *s, int maxw); /* the wide string cut with an ellipsis to maxw px */
 
 /* patch/ipod_cf.c */

@@ -136,6 +136,20 @@ typedef struct { /* an episode partly played, for Continue Listening */
 /* The episodes partly played, the most recently played first (the ring's order), at most max, found among the shows' files (docs/modules/podcasts.md "Pages and controls"). Returns the count. */
 int pc_continue(const pc_show_t *shows, int nshows, pc_cont_t *out, int max);
 
+/* The spoken item to continue (the Home Continue card, patch/contcard.c): of the episodes and book parts last started (.m1plus/podcasts/recent, written by pc_note at a spoken track change,
+ * at most PC_RECENT_MAX), the one with a place (PC_PROGRESS) played most recently (the ring's order) whose file is on the card. name: the show or the book (the record's album, else the folder, a
+ * loose book's file name without its extension); item: the episode or the part (the record's title, else the file name without its extension). The file is read once, then kept in memory;
+ * at most PC_RECENT_MAX ring lookups and as many access() calls, no folder read. */
+typedef struct {
+    char path[PC_RECENT_PATH], name[PC_TITLE], item[PC_TITLE];
+    unsigned hash, pos, len;
+    int book; /* 1: an Audiobooks part, 0: a podcast episode */
+} pc_resume_t;
+int pc_resume_pick(
+    pc_resume_t *out); /* 1 with out set, 0 for none (no file, nothing in progress, the files gone, no memory) */
+unsigned pc_resume_gen(
+    void); /* moves each time the list of items last started changes (with pc_rev, what tells a reader its pick may be stale) */
+
 /* Per-show speed: playspeed_mode 0..3 (1x, 1.25x, 1.5x, 2x). pc_speed_set saves at once (0 when it could not be written). */
 int pc_speed_get(unsigned show);
 int pc_speed_set(unsigned show, int mode);
@@ -178,6 +192,8 @@ int podcasts_go(void);
  * already up). podcasts_play_latest: the show's newest episode on the card plays as the show tile's Play Latest does (Now Playing opens, the page need not be open); -1 when there is none. */
 int podcasts_open_show(unsigned hash);
 int podcasts_play_latest(unsigned hash);
+int podcasts_play_path(
+    const char *path); /* the Home Continue card: the episode at path from its place; -1 when it is not on the card */
 int podcasts_goto(
     const char *path,
     int notes); /* the Control Center's shortcuts: the Shows level (path 0), the Show page of the episode path, or (notes) its own page */

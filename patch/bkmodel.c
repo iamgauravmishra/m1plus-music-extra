@@ -339,6 +339,32 @@ int bk_scan_books(bk_book_t *out, int max) {
     return count;
 }
 
+/* The book the part at path (an Audiobooks path) is in, as bk_scan_books makes it but without its part count and size (no walk of its folder): 1 when it is there. */
+int bk_book_at(const char *path, bk_book_t *out) {
+    static const char prefix[] = BM_ROOT "/audiobooks/";
+    char root[BK_FILE + 20], full[BM_PATH];
+    const char *p;
+    unsigned n = 0;
+    if (!bk_is_path(path)) return 0;
+    p = path + sizeof prefix - 1;
+    while (p[n] && p[n] != '/') ++n;
+    if (!n || n >= BK_FILE || !bk_root(root)) return 0;
+    memset(out, 0, sizeof *out);
+    memcpy(out->dir, p, n), out->dir[n] = 0;
+    if (!bm_name_ok(out->dir) || !bm_join(full, sizeof full, root, out->dir, (const char *)0)) return 0;
+    if (!p[n]) { /* a loose file */
+        if (!bm_audio(out->dir) || access(full, F_OK)) return 0;
+        out->loose = 1, out->parts = 1;
+        bm_title_of(out->title, BK_TITLE, out->dir);
+    } else {
+        if (!bm_is_dir(full)) return 0;
+        bm_title(out->title, BK_TITLE, out->dir, -1);
+        bm_find_cover(root, out->dir, out->cover);
+    }
+    out->hash = bm_book_hash(out->dir);
+    return 1;
+}
+
 /* ---------------------------------------------------------------------------
  * The parts
  */

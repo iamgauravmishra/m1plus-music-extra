@@ -3222,6 +3222,27 @@ def lsweek():
     return sec
 
 
+# The Continue card on the menu's Home instance (patch/contcard.c, docs/modules/contcard.md; CN_* of patch/offsets.inc): a transparent view the width of the list with no heading, hidden and insensitive until
+# there is an audiobook or episode to continue; first of the sections by default. The card view pod_cn_card (the payload paints the card, the cover, the three lines and the bar in its EVT_AFTER_PAINT and takes
+# its taps) and, a later sibling, the white play disc pod_cn_play (a button: its own taps). The lines' styles are the hidden labels': the kind (pod_cn_kind, grey), the book or show (pod_cn_title, ink) and the
+# time left and the part or episode (pod_cn_sub, grey).
+CN_NAMES = ('pod_cont', 'pod_cn_card', 'pod_cn_play', 'pod_cn_kind', 'pod_cn_title', 'pod_cn_sub')
+
+
+def cont():
+    o = OFFSETS
+    sec = hidden(Widget('view', 0, 0, SH_W, o['CN_SEC_H'], [('name', 'pod_cont')]))
+    for st in STATES: styled(sec, (st,), 'bg_color', '#00000000')
+    card = Widget('view', o['BHC_X'], o['CN_TOP'], o['BHC_W'], o['CN_H'], [('name', 'pod_cn_card')])
+    for st in STATES: styled(card, (st,), 'bg_color', '#00000000')
+    play = Widget('button', o['BHC_X'] + o['CN_DISC_X'], o['CN_TOP'] + o['CN_DISC_Y'], o['CN_DISC'], o['CN_DISC'], [
+        ('name', 'pod_cn_play'), ('enable', 'true'), ('style', 'img_btn_style'),
+        ('style:pressed:icon', 'cn_play_down'), ('style:normal:icon', 'cn_play'), ('style:over:icon', 'cn_play')])
+    sec.children = [card, play]
+    sec.children += style_labels((('pod_cn_kind', o['CN_KIND_PX'], SUB_RGB), ('pod_cn_title', o['CN_TITLE_PX'], INK_RGB), ('pod_cn_sub', o['CN_SUB_PX'], SUB_RGB)))
+    return sec
+
+
 # Your Months on the menu's Home instance (patch/months.c, docs/modules/months.md; YM_* of patch/offsets.inc): a transparent view the width of the list, hidden and insensitive until there is a postcard.
 # Its heading "Your Months" (pod_ym_head) is the Recently Played shelf's; the payload paints the postcards and the dots in its EVT_BEFORE_PAINT, the lines in the three hidden labels' styles:
 # the month (pod_ym_month) and the album (pod_ym_album) dark on the paper, the "a year ago" tag (pod_ym_tag) light on its dark capsule.
@@ -4143,6 +4164,7 @@ def build_page(page):
         sv = lv.children[0]
         assert sv.w == SH_W
         sv.children.append(pins())   # the Home pins (the payload puts them first, above the rows, and shows them when something is pinned)
+        sv.children.append(cont())   # the Continue card (the payload places it in the Sections order, by default first under the rows, and shows it when there is something to continue)
         sv.children.append(daily())   # after the rows, before the shelf: the Daily Mix card (the payload moves it below the last shown row and shows it when there is a mix)
         sv.children.append(shelf())   # then the shelf (the payload moves it below the last shown row and shows it when there are albums to show)
         sv.children.append(months())   # Your Months (the payload places it in the Sections order, by default under Daily Mix, and shows it when there is a postcard)

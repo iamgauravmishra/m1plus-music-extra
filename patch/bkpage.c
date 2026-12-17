@@ -1559,9 +1559,8 @@ static int bk_on_sheet_row(void *ctx, void *e) {
  * Playing
  */
 /* An stSongInfo of our own for part p of the open book (strings duplicated; the deque copies them again and the caller frees these). */
-static void bk_record(unsigned *rec, const bk_part_t *p, const char *path) {
+static void bk_record(unsigned *rec, const bk_book_t *b, const bk_part_t *p, const char *path) {
     const char *name = path, *s;
-    const bk_book_t *b = &bk.books[bk.sel];
     for (s = path; *s; ++s)
         if (*s == '/') name = s + 1;
     memset(rec, 0, REC_SIZE);
@@ -1580,9 +1579,9 @@ static void bk_record_free(unsigned *rec) {
     for (i = 0; i < sizeof field / sizeof *field; ++i) free(*(char **)((char *)rec + field[i]));
 }
 
-/* Parts `from` to the end as the queue, Now Playing. again: the book's marks and places are forgotten first (Play Again). Nothing starts, and a toast says why, when the first part is not on the card or
- * any part is an MP4 the guard refuses. */
-static void bk_play(int from, int again) {
+/* Parts `from` to the end of book b (its n parts) as the queue, Now Playing. again: the book's marks and places are forgotten first (Play Again). Nothing starts, and a toast says why, when the
+ * first part is not on the card or any part is an MP4 the guard refuses. */
+static void bk_play_in(const bk_book_t *b, const bk_part_t *parts, int nparts, int from, int again) {
     void *queue;
     int i, ok = 0;
     char path[BK_FILE * 2 + BK_REL + 8];
@@ -1590,13 +1589,12 @@ static void bk_play(int from, int again) {
         void *dq;
         int idx, cls, mode;
     } context;
-    const bk_book_t *b = &bk.books[bk.sel];
-    if (from < 0 || from >= bk.nparts || !bk_part_path(b, &bk.parts[from], path, sizeof path) || access(path, F_OK)) {
+    if (from < 0 || from >= nparts || !bk_part_path(b, &parts[from], path, sizeof path) || access(path, F_OK)) {
         pod_toast(TR("Storage unavailable"));
         return;
     }
-    for (i = from; i < bk.nparts; ++i) {
-        if (!bk_part_path(b, &bk.parts[i], path, sizeof path)) continue;
+    for (i = from; i < nparts; ++i) {
+        if (!bk_part_path(b, &parts[i], path, sizeof path)) continue;
         if (!bk_mp4_fits(path)) {
             pod_toast(TR("Too long. Split it into parts."));
             return;
@@ -1605,10 +1603,10 @@ static void bk_play(int from, int again) {
     queue = _create_deque("stSongInfo");
     if (!queue) return;
     deque_init(queue);
-    for (i = from; i < bk.nparts; ++i) {
+    for (i = from; i < nparts; ++i) {
         unsigned rec[REC_SIZE / 4];
-        if (!bk_part_path(b, &bk.parts[i], path, sizeof path)) continue; /* (the model refused such names: the belt) */
-        bk_record(rec, &bk.parts[i], path);
+        if (!bk_part_path(b, &parts[i], path, sizeof path)) continue; /* (the model refused such names: the belt) */
+        bk_record(rec, b, &parts[i], path);
         _deque_push_back(queue, rec);
         bk_record_free(rec);
         ++ok;
@@ -1619,15 +1617,33 @@ static void bk_play(int from, int again) {
         return;
     }
     if (again) {
-        for (i = 0; i < bk.nparts; ++i) pc_mark(bk.parts[i].hash, 0);
+        for (i = 0; i < nparts; ++i) pc_mark(parts[i].hash, 0);
     } else
-        pc_restart(bk.parts[from].hash);
+        pc_restart(parts[from].hash);
     pc_speed_apply(b->hash);
     pod_set_in_order();
     *(int *)G_CLASS_TYPE = CLASS_ALL_SONGS;
     context.dq = queue, context.idx = 0, context.cls = CLASS_ALL_SONGS, context.mode = PLAY_MODE;
     navigator_to_with_context("playing_page", &context); /* start_player copies the queue */
     deque_destroy(queue);
+}
+
+static void bk_play(int from, int again) { bk_play_in(&bk.books[bk.sel], bk.parts, bk.nparts, from, again); }
+
+/* The Home Continue card's play disc (patch/contcard.c): the book part at path and the parts after it as the queue, as a tap on the part's row does (bk_play_in: pc_restart, the book's speed; pc_note
+ * jumps to the place); the page need not be open, and an open one is left as it is. Only the part's own book is read (bk_book_at, bk_load_parts). -1 when the book or the part is gone, or no memory. */
+int books_play_path(const char *path) {
+    bk_book_t b;
+    bk_part_t *parts;
+    unsigned h = pc_hash(path);
+    int n, i, from = -1;
+    if (!bk_book_at(path, &b) || !(parts = calloc(BK_MAX_PARTS, sizeof *parts))) return -1;
+    n = bk_load_parts(&b, parts, BK_MAX_PARTS);
+    for (i = 0; i < n; ++i)
+        if (parts[i].hash == h) from = i;
+    if (from >= 0) bk_play_in(&b, parts, n, from, 0);
+    free(parts);
+    return from >= 0 ? 0 : -1;
 }
 
 static void bk_play_button(void) {

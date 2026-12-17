@@ -346,8 +346,8 @@ def text_tests(ctx):
     lab_w = lambda r: next(w for w in r.children if w.type == 'hscroll_label').w
     secs = awtk_ui.parse(open(os.path.join(raw, 'ui', 'm1plus_sections.bin'), 'rb').read())
     sec_rows = [w for w in secs.find('pod_scrollview').children if w.type == 'list_item']
-    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(4)] and [r.name for r in sec_rows] == ['pod_row0', 'pod_row1', 'pod_row2', 'pod_row3'] and lab_w(sec_rows[1]) == lab_w(sec_rows[0]) == lab_w(sec_rows[2]) == lab_w(sec_rows[3]),
-           'Settings > Home Screen has four rows (Regenerate Daily Mix the last); the Sections page has the rows Daily Mix, Recent Albums, Listening Stats and Your Months with one label box')
+    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(4)] and [r.name for r in sec_rows] == [f'pod_row{i}' for i in range(5)] and len({lab_w(r) for r in sec_rows}) == 1,
+           'Settings > Home Screen has four rows (Regenerate Daily Mix the last); the Sections page has the rows Daily Mix, Recent Albums, Listening Stats, Your Months and Continue Listening with one label box')
     sw_room, act_room = lab_w(sec_rows[0]), lab_w(rows[3])
     over = []
     for l in D.LOCALES:

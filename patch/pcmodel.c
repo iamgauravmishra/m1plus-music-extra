@@ -1357,6 +1357,155 @@ int pc_continue(const pc_show_t *shows, int nshows, pc_cont_t *out, int max) {
 }
 
 /* ---------------------------------------------------------------------------
+ * The spoken items last started (PM_RECENT_FILE, docs/modules/podcasts.md "Files and model"): the ring keys a place by a hash, so the paths the Home Continue card resumes are kept here. Text: the
+ * header line, then one line per item, the most recently started first, at most PC_RECENT_MAX: the path, the title and the album (the show or the book) of the record that played, tab-separated.
+ * Read once (pr_load), then kept in memory; pc_note puts a path that starts first and writes the file, only when it was not first already.
+ */
+#define PM_RECENT_FILE PM_STATE_DIR "/recent"
+#define PM_RECENT_MAGIC "M1PLUS-RECENT 1"
+
+typedef struct {
+    char path[PC_RECENT_PATH], title[PC_TITLE], album[PC_TITLE];
+} pm_recent_t;
+
+static int pm_empty_or_unknown(const char *s);
+
+static struct {
+    pm_recent_t *e;
+    unsigned n, gen;
+    int loaded;
+} pr __attribute__((section(".scratch")));
+
+/* Field k (0 path, 1 title, 2 album) of the line p (len bytes) into out. */
+static void pr_field(const char *p, unsigned len, int k, char *out, unsigned size) {
+    unsigned at = 0, end;
+    int k0 = k;
+    while (k && at < len)
+        if (p[at++] == '\t') --k;
+    for (end = at; end < len && p[end] != '\t'; ++end) {
+    }
+    if (k || (!k0 && end - at >= size))
+        out[0] = 0; /* (a path that does not fit is no path) */
+    else
+        pm_cpy_n(out, size, p + at, (int)(end - at));
+}
+
+static void pr_load(void) {
+    char *buf;
+    const char *p, *stop, *next;
+    int fd, n = -1;
+    if (pr.loaded) return;
+    pr.loaded = 1;
+    pr.e = calloc(PC_RECENT_MAX, sizeof *pr.e);
+    buf = pr.e ? calloc(1, PC_RECENT_BYTES) : (char *)0;
+    if (!buf) return;
+    fd = open(PM_RECENT_FILE, O_RDONLY, 0);
+    if (fd >= 0) {
+        n = read(fd, buf, PC_RECENT_BYTES);
+        close(fd);
+    }
+    if (n > 0 && pm_header(buf, (unsigned)n, PM_RECENT_MAGIC, &p))
+        for (stop = buf + n; p < stop && pr.n < PC_RECENT_MAX; p = next) {
+            unsigned len = m1_line(p, stop, &next);
+            pm_recent_t *e = &pr.e[pr.n];
+            pr_field(p, len, 0, e->path, sizeof e->path);
+            if (!e->path[0] || !pc_spoken_path(e->path)) continue;
+            pr_field(p, len, 1, e->title, sizeof e->title);
+            pr_field(p, len, 2, e->album, sizeof e->album);
+            ++pr.n;
+        }
+    free(buf);
+}
+
+static void pr_save(void) {
+    char *buf = calloc(1, PC_RECENT_BYTES);
+    unsigned i;
+    if (!buf) return;
+    buf[0] = 0;
+    pm_cat(buf, PC_RECENT_BYTES, PM_RECENT_MAGIC "\n");
+    for (i = 0; i < pr.n; ++i) /* (8 lines of at most 490 bytes fit) */
+        if (!pm_cat(buf, PC_RECENT_BYTES, pr.e[i].path) || !pm_cat(buf, PC_RECENT_BYTES, "\t") ||
+            !pm_cat(buf, PC_RECENT_BYTES, pr.e[i].title) || !pm_cat(buf, PC_RECENT_BYTES, "\t") ||
+            !pm_cat(buf, PC_RECENT_BYTES, pr.e[i].album) || !pm_cat(buf, PC_RECENT_BYTES, "\n"))
+            break;
+    m1_card_write(PM_STATE_DIR, PM_RECENT_FILE, buf, (unsigned)strlen(buf), (const void *)0, 0);
+    free(buf);
+}
+
+/* The spoken track of the record t (its path) has started: first in the list (written when it was not first already). */
+static void pr_note(const char *path, void *t) {
+    pm_recent_t keep;
+    unsigned at;
+    pr_load();
+    if (!pr.e || strlen(path) >= PC_RECENT_PATH || (pr.n && !strcmp(pr.e[0].path, path))) return;
+    memset(&keep, 0, sizeof keep);
+    pm_cpy(keep.path, sizeof keep.path, path);
+    pm_cpy(keep.title, sizeof keep.title, t ? cc_str(t, REC_TITLE) : "");
+    pm_cpy(keep.album, sizeof keep.album, t ? cc_str(t, REC_ALBUM) : "");
+    for (at = 0; at < pr.n && strcmp(pr.e[at].path, path); ++at) {
+    }
+    if (at == pr.n) {
+        if (pr.n < PC_RECENT_MAX) ++pr.n;
+        at = pr.n - 1; /* (a full list: the oldest goes) */
+    }
+    memmove(&pr.e[1], &pr.e[0], at * sizeof *pr.e);
+    memcpy(&pr.e[0], &keep, sizeof keep);
+    ++pr.gen;
+    pr_save();
+}
+
+unsigned pc_resume_gen(void) { return pr.gen; }
+
+/* The last path segment of path without its extension into out. */
+static void pr_stem(char *out, unsigned size, const char *path) {
+    const char *name = path, *s, *dot = (const char *)0;
+    for (s = path; *s; ++s)
+        if (*s == '/') name = s + 1;
+    for (s = name; *s; ++s)
+        if (*s == '.') dot = s;
+    pm_cpy_n(out, size, name, dot && dot > name ? (int)(dot - name) : -1);
+}
+
+int pc_resume_pick(pc_resume_t *out) {
+    unsigned i, pos, len, best = PC_RECENT_MAX, h;
+    int rank, top = 0x7fffffff;
+    pr_load();
+    for (i = 0; pr.e && i < pr.n; ++i) {
+        h = pc_hash(pr.e[i].path);
+        if (pc_state(h, &pos, &len) != PC_PROGRESS || !len) continue;
+        rank = pc_recent_rank(h);
+        if (rank < 0 || rank >= top || access(pr.e[i].path, F_OK)) continue;
+        best = i, top = rank;
+    }
+    if (best == PC_RECENT_MAX) return 0;
+    {
+        const pm_recent_t *e = &pr.e[best];
+        const char *a = e->album, *p;
+        unsigned n = 0;
+        memset(out, 0, sizeof *out);
+        pm_cpy(out->path, sizeof out->path, e->path);
+        out->hash = pc_hash(e->path);
+        pc_state(out->hash, &out->pos, &out->len);
+        out->book = bk_is_path(e->path);
+        if (e->title[0])
+            pm_cpy(out->item, sizeof out->item, e->title);
+        else
+            pr_stem(out->item, sizeof out->item, e->path);
+        if (*a && !pm_empty_or_unknown(a))
+            pm_cpy(out->name, sizeof out->name, a);
+        else { /* the folder after the root (a loose book: its file name without the extension) */
+            p = e->path + (out->book ? sizeof PM_ROOT "/audiobooks/" : sizeof PM_ROOT "/podcasts/") - 1;
+            while (p[n] && p[n] != '/') ++n;
+            if (p[n])
+                pm_cpy_n(out->name, sizeof out->name, p, (int)n);
+            else
+                pr_stem(out->name, sizeof out->name, p);
+        }
+    }
+    return 1;
+}
+
+/* ---------------------------------------------------------------------------
  * Speed per show
  */
 /* A small table of (show hash, value) pairs in a file on the card: magic, count, then the pairs. The speed table (PCS1) and the episode order table (PCO1) share the code and the slot count. */
@@ -1571,6 +1720,7 @@ void pc_note(void *t) {
         if (h) {
             unsigned p, l;
             pc_speed_apply(pcs.book ? bk_book_of(path) : pc_show_of(path));
+            pr_note(path, t); /* (first in the items last started: the Home Continue card) */
             if (pc_state(h, &p, &l) == PC_PROGRESS && p >= PC_EDGE_S) pcs.pend = 1, pcs.pend_pos = p, pcs.pend_ms = now;
         }
     }

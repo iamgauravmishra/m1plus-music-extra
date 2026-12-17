@@ -208,6 +208,7 @@ extensions: mp3, m4a, m4b, aac, ogg, opus, flac, wav, wma. A show can supply `co
 | `.notes` | Long descriptions keyed by episode identity (`patch/pcnotes.c`) |
 | `<filename>.part` | Incomplete download, kept for resume |
 | `.m1plus/podcasts/resume` | PCR1 ring: count plus 16-byte hash/position/length/flags slots, most recent first |
+| `.m1plus/podcasts/recent` | `M1PLUS-RECENT 1` text: up to 8 lines `path<TAB>title<TAB>album` of the spoken items last started, newest first; written by `pc_note` when a new one starts, read by the Home [Continue card](contcard.md) |
 | `.m1plus/podcasts/speed` | PCS1: count plus show-hash/mode pairs |
 | `.m1plus/podcasts/order` | PCO1: count plus show-hash/value pairs (0 newest first, 1 oldest first). The key is the show folder's hash, so renaming a folder resets its order. Same 64 slots and eviction as speed |
 
@@ -374,7 +375,8 @@ first).
 - `pc_note`, called by Now Playing, the mini player and the Podcasts page timer, records positions
   only while those pages tick. Positions from 30 s are saved; within 30 s of the end or past 95 %
   the episode is marked played. Writes are limited to every 30 s, with immediate flushes on pause,
-  track change, page actions and backgrounding.
+  track change, page actions and backgrounding. A spoken track that starts and is not already
+  first in `.m1plus/podcasts/recent` is put there (the [Continue card](contcard.md)'s list).
 - A saved position resumes once playback reaches 1..4 s; it is abandoned after 15 s if it cannot be
   applied. Played episodes restart at zero. Starting the episode the player is already on
   (`pc_restart`) saves its current position first and resumes there, unless it was marked
