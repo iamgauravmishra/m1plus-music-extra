@@ -552,6 +552,16 @@ def rows_tests(ctx):
            'the wave is #EEEEEC where the image has ink, transparent elsewhere')
     ip = [c for c in m.calls if c[0] == 'is_playing']
     expect(ip and all(c[1] == LIB and c[2] == 0 for c in ip), 'is_playing is asked with the browsing class and the CUE start, as the stock row builder does')
+    # lit and playing: the playing bars (patch/grid.c grid_bars_*) in the wave's square, on the shared frame timer on the page's window
+    m.screen(1); m.play_status = 2
+    blits, texts, fills = paint(m)
+    wx, wy = 12 + O['ROW_NUM_W'] - O['AB_WAVE'], row_y(1) + O['AB_WAVE_Y']
+    bars = [f for f in fills if wx <= f[1] and f[1] + f[3] <= wx + O['AB_WAVE'] and f[2] + f[4] == wy + O['AB_WAVE']]
+    wv = [b for b in blits if b[2][2] == O['AB_WAVE'] and b[2][3] == O['AB_WAVE']]
+    tm = [v for v in m.wtimers.values() if v[1] == PSYMS['gb_tick']]
+    expect(len(bars) == 3 and not wv and tm == [(m.window, PSYMS['gb_tick'], O['GB_MS'])],
+           f'lit and playing: three bars stand in the wave\'s square, no wave bitmap; one frame timer on the window ({bars} {tm})')
+    m.screen(0); m.play_status = 1
     # three-digit numbers: a 32 px column, the title 10 px further
     big = opened(n=130, titles=[f'T{i}' for i in range(130)])
     scroll_to(big, HDR + 97 * ROW)

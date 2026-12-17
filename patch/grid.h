@@ -174,7 +174,16 @@ unsigned grid_reveal_begin(void *canvas, const grid_t *g);
 void grid_reveal_end(void *canvas, unsigned saved);
 /* The playing marker (ah_wave, AB_WAVE px) as a bitmap in the accent or Neutral fill, the album page's: NULL when it did not decode; the caller destroys it. grid_wave_draw: at (x, top) of the window, only when wholly inside 0..view_h (a NULL wave draws nothing). */
 void *grid_wave_make(void *win);
-void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h);
+/* The wave of window win's paint is the playing bars when they can be had (grid_bars_draw), else the bitmap. */
+void grid_wave_draw(void *canvas, void *win, void *wave, int x, int top, int view_h);
+/* The playing bars (docs/modules/rows.md "The playing bars"): three bars in a side x side square at (x, y) of the canvas, in the accent's fill (Neutral's light fill), moving while the
+ * player plays and the screen is lit, still at rest while paused. One widget timer for the whole screen, on the window that painted them last, repaints only their square, and
+ * goes when a frame paints none (the row scrolled away, a page in front), the screen goes dark, Battery Saver is on or the window closes; the next paint that draws them starts it.
+ * grid_bars_start(win): 1 when window win's paint may draw them now (lit, the timer had), 0: draw the still marker (the screen dark, Battery Saver, the kill switch, no timer).
+ * grid_bars_paint draws them after a start of 1; grid_bars_draw is the two (0: nothing drawn). */
+int grid_bars_start(void *win);
+void grid_bars_paint(void *canvas, int x, int y, int side);
+int grid_bars_draw(void *canvas, void *win, int x, int y, int side);
 /* A w x h piece of bmp from (sx, sy) at (x, y) of the window, the rows outside 0..view_h cut by hand (view_h 0: no bottom cut); NULL bmp draws nothing. */
 void grid_blit_from(void *canvas, void *bmp, int sx, int sy, int w, int h, int x, int y, int view_h);
 /* The SG_MARK x SG_MARK select mark bmp at (x, top), only when wholly inside 0..view_h. */

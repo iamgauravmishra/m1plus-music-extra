@@ -80,6 +80,36 @@ makes the stock call, then hides `img_icon` for any name but `icon_playing` and 
 - Folders (icons tell folders from files), Search (types) and Playlists (a playlist is not a
   track) are untouched.
 
+## The playing bars
+
+While the player plays, the playing marker is three bars in the accent's fill (`pal_fill`, Neutral's
+`#EEEEEC`, through `ui_ink`) instead of the wave. Each eases between `GB_LOW` (40 %) and full height
+over its own period (`GB_P0..2`: 700, 900, 1100 ms; a smoothed triangle). Paused, they stand still at
+`GB_REST0..2` (55, 90, 70 %). The code is `grid_bars_*` in `patch/grid.c`; the constants are in
+`offsets.inc`.
+
+- **Where:** every list that marks the playing row through `rows_track_icon` (Songs and its family,
+  the Queue, Artists / Genres / Composers) and the two pages that paint `grid_wave_draw` (an album's
+  or playlist's page, an audiobook's parts). On a row the marker widget's `EVT_BEFORE_PAINT` hides the
+  image (canvas alpha 0), and its `EVT_AFTER_PAINT` draws the bars in the wave's `ROW_BARS` square.
+  Folders draws its own menu glyph and keeps it.
+- **The wave instead:** the screen dark, Battery Saver on (`saver_on`), the kill switch, the player
+  stopped, a refused timer.
+- **One timer:** a paint that draws the bars puts the timer on its window. `gb` holds that window,
+  the timer and the square in window coordinates. A paint on another window moves the timer there
+  (the old one is removed). A frame (`GB_MS`, 90 ms) invalidates only that square (the union if two
+  were painted). Paused, the frame timer becomes a poll (`GB_IDLE_MS`, 500 ms) that repaints nothing
+  until play resumes. The timer goes when a frame painted no bars (the row scrolled away or is cut at
+  the list's edge, a page in front), when the screen goes dark (the wake repaint starts it again),
+  when Battery Saver comes on or the player stops (one repaint shows the wave), and with its window
+  (`EVT_DESTROY` clears `gb`).
+- **Cost:** while a playing row is on the lit screen, 11 small repaints a second (a 20 px or 12 px
+  square, three `canvas_fill_rect`s plus whatever sits under the square); while paused there, 2 polls
+  a second that paint nothing. Nothing when the row is off screen, the screen is dark or Battery Saver
+  is on.
+- **Limits:** no timer runs while stopped, so a play that starts from stopped while the page is in
+  front shows the bars at the next repaint of the marker.
+
 ## Safety
 
 `tools/reach.py` walks an over-approximate call graph of stock demo from `main` and

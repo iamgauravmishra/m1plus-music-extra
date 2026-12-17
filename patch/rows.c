@@ -33,6 +33,7 @@
 #include "stock.h"
 #include "home.h"
 #include "common.h"
+#include "grid.h"
 
 typedef int (*layout_fn)(void *, void *);
 
@@ -169,6 +170,38 @@ static int is_place_icon(const char *name) {
            strcmp(name, "icon_otg") == 0;
 }
 
+/* The playing row's marker as the playing bars (grid_bars_*, docs/modules/rows.md "The playing bars"): its BEFORE_PAINT hides the image (the canvas alpha 0) when the bars can be had,
+ * its AFTER_PAINT puts the alpha back and draws them in the wave's square (ROW_BARS at the right end of the ROW_MARKER_W x ROW_MARKER_H image, drawn centred). Else the wave as it is.
+ * m1_rb: the widget is the playing marker now (a recycled row rebound to another track clears it); m1_rb_a: the alpha to put back (256: none). */
+static int rows_bars_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    widget_set_prop_int(ctx, "m1_rb_a", 256);
+    if (!canvas || !widget_get_prop_int(ctx, "m1_rb", 0) || !grid_bars_start(widget_get_window(ctx))) return RET_OK;
+    widget_set_prop_int(ctx, "m1_rb_a", (int)grid_alpha_push(canvas, 0));
+    return RET_OK;
+}
+
+static int rows_bars_after(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    unsigned saved = (unsigned)widget_get_prop_int(ctx, "m1_rb_a", 256);
+    if (!canvas || saved == 256) return RET_OK;
+    grid_alpha_pop(canvas, saved);
+    widget_set_prop_int(ctx, "m1_rb_a", 256);
+    grid_bars_paint(canvas, (I(ctx, W_W) - ROW_MARKER_W) / 2 + ROW_MARKER_W - ROW_BARS,
+                    (I(ctx, W_H) - ROW_MARKER_H) / 2, ROW_BARS);
+    return RET_OK;
+}
+
+static void rows_bars(void *img, int on) {
+    widget_set_prop_int(img, "m1_rb", on);
+    if (!on || widget_get_prop_int(img, "m1_rb_h", 0)) return;
+    /* the pop first: a refused one leaves no push behind it */
+    if (!widget_on(img, EVT_AFTER_PAINT, rows_bars_after, img) ||
+        !widget_on(img, EVT_BEFORE_PAINT, rows_bars_before, img))
+        return;
+    widget_set_prop_int(img, "m1_rb_h", 1);
+}
+
 __attribute__((used, retain)) void rows_track_icon(void *img, const char *name) {
     int show, playing, moved = 0;
     void *row;
@@ -181,6 +214,7 @@ __attribute__((used, retain)) void rows_track_icon(void *img, const char *name) 
     n = row ? widget_count_children(row) : 0;
     /* where the marker sits: last in the flow, but before a chevron button the row ends with (Artists, Genres, Composers) */
     end = n > 2 && m1_is_type(widget_get_child(row, n - 1), "button") ? n - 2 : n - 1;
+    rows_bars(img, playing && n > 1);
     if (playing && n > 1) {
         /* The playing row's marker: not the red disc at the left but a small wave at the right end, so every title starts
          * at the same margin. The same widget, last in the row's flow (after the text, which the layout narrows by its

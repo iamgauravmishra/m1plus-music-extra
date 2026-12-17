@@ -11,6 +11,7 @@
 #include "azlist.h"
 #include "pcwrap.h"
 #include "palette.h"
+#include "home.h"
 
 void grid_shape(grid_t *g, int side, int round, int blend) {
     if (round > GRID_MAX_ROUND) round = GRID_MAX_ROUND;
@@ -502,9 +503,121 @@ void *grid_wave_make(void *win) {
     return b;
 }
 
-void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h) {
+/* The playing bars. gb.win: the window whose paint drew them last and that holds the one timer (gb.timer its id, 0: none; gb.slow: the paused poll); gb.seen: a paint drew them since
+ * the last tick; gb.r: their square in that window's coordinates (the union of a frame's). */
+static struct {
+    void *win;
+    unsigned timer;
+    int slow, seen;
+    int r[4];
+} gb __attribute__((section(".scratch")));
+
+static int gb_playing(void) { return mclGetPlayStatus() == MB_PLAYING; }
+/* The wave itself: the kill switch, Battery Saver, or the player neither playing nor paused (stopped). */
+static int gb_still(void) {
+    return home_off() || saver_on() || (mclGetPlayStatus() != MB_PLAYING && mclGetPlayStatus() != MB_PAUSED);
+}
+static void gb_dirty(void) {
+    if (gb.win && gb.r[2] > 0) widget_invalidate_force(gb.win, gb.r);
+}
+
+static int gb_gone(void *ctx, void *e) {
+    (void)e;
+    if (gb.win == ctx) memset(&gb, 0, sizeof gb); /* (its timer went with it) */
+    return RET_OK;
+}
+
+static int gb_tick(const void *timer) {
+    void *w = *(void *const *)((const char *)timer + TIMER_CTX);
+    int playing = gb_playing(), seen = gb.seen, lit = m1_screen_lit();
+    if (w != gb.win) return RET_REMOVE;
+    gb.seen = 0;
+    if (!lit || gb_still() ||
+        (!gb.slow &&
+         !seen)) { /* dark; Battery Saver or stopped (the wave once more); or no frame painted them: off screen, covered */
+        if (lit && (seen || gb.slow)) gb_dirty();
+        gb.timer = 0;
+        return RET_REMOVE;
+    }
+    if (playing == !gb.slow) {
+        if (playing) gb_dirty(); /* the next frame */
+        return RET_REPEAT;
+    }
+    gb_dirty(); /* paused: the bars at rest, then the slow poll; playing again: moving, at the frame pace */
+    gb.slow = !playing;
+    gb.timer = widget_add_timer(w, gb_tick, playing ? GB_MS : GB_IDLE_MS);
+    return RET_REMOVE;
+}
+
+int grid_bars_start(void *win) {
+    int playing;
+    if (!win || gb_still()) return 0;
+    if (!m1_screen_lit()) return 0; /* (the wake repaint draws them, lit, and starts the timer) */
+    if (gb.win != win) {
+        if (gb.win && gb.timer) widget_remove_timer(gb.win, gb.timer);
+        memset(&gb, 0, sizeof gb);
+        if (!widget_get_prop_int(win, "m1_gb", 0)) {
+            if (!widget_on(win, EVT_DESTROY, gb_gone, win)) return 0;
+            widget_set_prop_int(win, "m1_gb", 1);
+        }
+        gb.win = win;
+    }
+    if (!gb.timer) {
+        playing = gb_playing();
+        gb.timer = widget_add_timer(win, gb_tick, playing ? GB_MS : GB_IDLE_MS);
+        gb.slow = !playing, gb.seen = 0;
+    }
+    return gb.timer != 0;
+}
+
+/* A bar's height in 0 .. 256 of its range: a triangle over its period, smoothed (eased in and out at both ends). */
+static int gb_level(unsigned now, unsigned period) {
+    unsigned s = now % period, t = s * 2 < period ? s * 512 / period : (period - s) * 512 / period;
+    return (int)(t * t * (768 - 2 * t) >> 16);
+}
+
+void grid_bars_paint(void *canvas, int x, int y, int side) {
+    static const unsigned short period[3] = {GB_P0, GB_P1, GB_P2};
+    static const unsigned char rest[3] = {GB_REST0, GB_REST1, GB_REST2};
+    int bw = side / 5, gap = (side - 3 * bw) / 2, x0 = x + (side - 3 * bw - 2 * gap) / 2, i;
+    int moving = gb_playing();
+    unsigned now = time_now_ms();
+    if (!canvas || bw < 1) return;
+    if (m1_screen_lit() && gb.win) {
+        int r[4];
+        r[0] = *(const int *)((const char *)canvas + CANVAS_OX) + x - widget_get_prop_int(gb.win, "x", 0);
+        r[1] = *(const int *)((const char *)canvas + CANVAS_OY) + y - widget_get_prop_int(gb.win, "y", 0);
+        r[2] = r[3] = side;
+        if (gb.seen && gb.r[2] > 0) { /* (two in one frame: both) */
+            int x1 = gb.r[0] + gb.r[2], y1 = gb.r[1] + gb.r[3];
+            if (r[0] + side > x1) x1 = r[0] + side;
+            if (r[1] + side > y1) y1 = r[1] + side;
+            if (gb.r[0] < r[0]) r[0] = gb.r[0];
+            if (gb.r[1] < r[1]) r[1] = gb.r[1];
+            r[2] = x1 - r[0], r[3] = y1 - r[1];
+        }
+        memcpy(gb.r, r, sizeof r);
+        gb.seen = 1;
+    }
+    canvas_set_fill_color(canvas, ui_ink(pal_fill()) | 0xffu << 24);
+    for (i = 0; i < 3; ++i) {
+        int pct = moving ? GB_LOW + (100 - GB_LOW) * gb_level(now, period[i]) / 256 : rest[i];
+        int h = (side * pct + 50) / 100;
+        if (h < 1) h = 1;
+        canvas_fill_rect(canvas, x0 + i * (bw + gap), y + side - h, bw, h);
+    }
+}
+
+int grid_bars_draw(void *canvas, void *win, int x, int y, int side) {
+    if (!canvas || !grid_bars_start(win)) return 0;
+    grid_bars_paint(canvas, x, y, side);
+    return 1;
+}
+
+void grid_wave_draw(void *canvas, void *win, void *wave, int x, int top, int view_h) {
     int src[4], dst[4];
     if (!wave || top < 0 || top + AB_WAVE > view_h) return;
+    if (grid_bars_draw(canvas, win, x, top, AB_WAVE)) return;
     src[0] = src[1] = 0, src[2] = src[3] = AB_WAVE;
     dst[0] = x, dst[1] = top, dst[2] = dst[3] = AB_WAVE;
     canvas_draw_image(canvas, wave, src, dst);

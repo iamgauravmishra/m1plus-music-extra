@@ -834,7 +834,7 @@ static void bk_paint_book(void *canvas) {
     }
     if (bk.pl_row >= r0 && bk.pl_row <= r1 &&
         bk.wave) /* the playing part: the album page's wave in the ring's slot, centred on the grey line */
-        grid_wave_draw(canvas, bk.wave, BK_PART_X,
+        grid_wave_draw(canvas, bk.win, bk.wave, BK_PART_X,
                        bk.y_list + bk.pl_row * PC_ROW_H - off + LIST_SUB_Y + LIST_SUB_H / 2 - AB_WAVE / 2, GRID_VIEW_H);
     if (now >= r0 && now <= r1) { /* the download ring before the grey line of the part being fetched */
         ls_row_t lr;

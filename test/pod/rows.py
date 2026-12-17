@@ -166,7 +166,9 @@ class RowMachine(Machine):
             items = self.deques.get(a0, []); ret = items[a1] if a1 < len(items) else 0
         elif name == 'getFormatString':
             self.u.mem_write(a1, self.read_cstr(a0).encode('latin-1') + b'\0'); ret = a1
-        # get_indexrecord, is_playing, is_otherplaying, trims, image calls, widget_on: 0, recorded
+        elif name == 'widget_on':   # recorded; bound as the base machine binds it (the playing marker's paint handlers), an id back
+            self.calls.append((name, a0, a1)); self.bound[(a0, a1)] = (a2, self.u.reg_read(UC_MIPS_REG_A3)); ret = 1
+        # get_indexrecord, is_playing, is_otherplaying, trims, image calls: 0, recorded
         else: self.calls.append((name, a0, a1))
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff)
         u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
@@ -587,6 +589,100 @@ def class_icon_tests(expect):
     expect(all(m.geo(c)[3] == 60 for c in m.kids(btn) if m.visible(c)) and m.geo(row)[3] == 64, 'every visible child is on the 60 px body, the row stays 64 px')
 
 
+def bars_tests(expect):
+    """The playing row's marker as the playing bars (patch/rows.c rows_bars_*, patch/grid.c grid_bars_*): moving while the player plays and the screen is lit, on one
+    widget timer on the page window that repaints only their square; still while paused; the wave itself when dark, under Battery Saver or for another track."""
+    def setup(saver=False):
+        m = row_machine()
+        if saver: m.fs['/mnt/data/m1plus/battery-saver'] = b'1'
+        table = m.new_widget('table_client', 0, 0, 0, 310, 400)
+        m.call(ROW_BUILDERS['music_create_tablerow'], a0=table, count=400000)
+        row = m.kids(table)[0]; bind_normal(m, row)
+        img = m.find(row, 'img_icon')
+        m.call(PSYMS['rows_track_icon'], a0=img, a1=m.cstr('icon_playing'), count=100000)
+        m.page_window = m.window
+        m.canvas = m.alloc(0x80); m.u.mem_write(m.canvas, bytes(0x80))
+        m.screen(1); m.play_status = 2
+        return m, img
+    tick = PSYMS['gb_tick']
+    def paint(m, img, ox=100, oy=200):
+        """One paint of the marker widget with the canvas at (ox, oy): its BEFORE and AFTER handlers. The bars' fills (x, y, w, h) and the alphas set."""
+        m.setword(m.canvas + O['CANVAS_OX'], ox); m.setword(m.canvas + O['CANVAS_OY'], oy); m.u.mem_write(m.canvas + O['CANVAS_ALPHA'], bytes([255]))
+        m.fills, m.paint_calls = [], []
+        for ev in ('EVT_BEFORE_PAINT', 'EVT_AFTER_PAINT'):
+            fn, ctx = m.bound.get((img, O[ev]), (0, 0))
+            if fn: m.call(fn, a0=ctx, a1=m.paint_event(), count=4000000); m.paint_calls += m.calls
+        return [f[1:] for f in m.fills], [c[2] for c in m.paint_calls if c[0] == 'canvas_set_global_alpha']
+    timers = lambda m: [v for v in m.wtimers.values() if v[1] == tick]
+    m, img = setup()
+    ix, iy, iw, ih = m.geo(img)
+    sq = (100 + (iw - O['ROW_MARKER_W']) // 2 + O['ROW_MARKER_W'] - O['ROW_BARS'], 200 + (ih - O['ROW_MARKER_H']) // 2, O['ROW_BARS'], O['ROW_BARS'])
+    inside = lambda bars: all(sq[0] - 100 <= x and x + w <= sq[0] - 100 + sq[2] and y + h == sq[1] - 200 + sq[3] for x, y, w, h in bars)   # (the canvas at the widget)
+    lo, hi = O['ROW_BARS'] * O['GB_LOW'] // 100, O['ROW_BARS']
+    b0, al = paint(m, img)
+    expect(len(b0) == 3 and inside(b0) and all(lo <= h <= hi for *_, h in b0) and al == [0, 255] and m.fill_color == m.call(PSYMS['pal_fill']) | 0xff000000,
+           f'playing, lit: the wave hidden (alpha 0, then back) and three bars in the accent fill, standing on the bottom of the wave\'s 20 px square, {lo}..{hi} px high ({b0}, {al})')
+    expect(timers(m) == [(m.window, tick, O['GB_MS'])], f'one frame timer, on the page window, every GB_MS ({timers(m)})')
+    m.inval = []; m.run_wtimers(16, tick)
+    expect(m.inval == [(m.window, sq)], f'a frame repaints the bars\' square alone, in the window\'s coordinates ({m.inval} {sq})')
+    heights = {tuple(h for *_, h in b0)}
+    for _ in range(6):
+        m.clock += 130; heights.add(tuple(h for *_, h in paint(m, img)[0])); m.run_wtimers(16, tick)
+    expect(len(heights) >= 5 and len({len(timers(m))}) == 1 and len(timers(m)) == 1, f'the bars move between frames, at their own rates; still one timer ({heights})')
+    paint(m, img); m.call(PSYMS['rows_track_icon'], a0=img, a1=m.cstr('icon_playing'), count=100000); paint(m, img)
+    expect(len(timers(m)) == 1, 'a rebind and more paints: still the one timer')
+    m.run_wtimers(16, tick); m.inval = []; m.run_wtimers(16, tick)
+    expect(timers(m) == [] and m.inval == [], 'a frame that painted no bars (the row scrolled away, a page in front): the timer goes, nothing repainted')
+    # paused: still at rest, the slow poll; playing again: moving
+    paint(m, img); m.play_status = 3; m.inval = []; m.run_wtimers(16, tick)
+    expect(m.inval == [(m.window, sq)] and timers(m) == [(m.window, tick, O['GB_IDLE_MS'])], f'paused: one last repaint (the bars at rest), then the slow poll ({timers(m)})')
+    r1 = paint(m, img)[0]; m.clock += 333; r2 = paint(m, img)[0]
+    expect(r1 == r2 and [h for *_, h in r1] == [(O['ROW_BARS'] * p + 50) // 100 for p in (O['GB_REST0'], O['GB_REST1'], O['GB_REST2'])],
+           f'paused: the bars stand still at their rest heights ({r1})')
+    m.inval = []; m.run_wtimers(48, tick)
+    expect(m.inval == [] and len(timers(m)) == 1, 'paused: the poll repaints nothing')
+    m.play_status = 2; m.run_wtimers(16, tick)
+    expect(m.inval == [(m.window, sq)] and timers(m) == [(m.window, tick, O['GB_MS'])], 'playing again: a repaint and the frame timer')
+    # dark: the timer goes; a paint while dark is the wave (no timer)
+    paint(m, img); m.screen(0); m.run_wtimers(16, tick)
+    expect(timers(m) == [], 'the screen goes dark: the timer goes')
+    bars, al = paint(m, img)
+    expect(bars == [] and al == [] and timers(m) == [], 'a paint while dark: the wave as it is, no timer')
+    m.screen(1); paint(m, img)
+    expect(len(timers(m)) == 1, 'lit again (the wake repaint): the timer is back')
+    # another window paints the bars: the timer moves there; the page closes: forgotten
+    other = m.alloc(0x80); m.u.mem_write(other, bytes(0x80)); m.page_window = other; paint(m, img)
+    expect(timers(m) == [(other, tick, O['GB_MS'])] and any(c[0] == 'widget_remove_timer' and c[1] == m.window for c in m.paint_calls),
+           f'another window\'s bars: the first window\'s timer is removed, one timer on the new one ({timers(m)})')
+    m.fire(O['EVT_DESTROY'], other); m.wtimers.clear()   # (AWTK drops a widget's timers with it)
+    m.page_window = m.window; paint(m, img)
+    expect(timers(m) == [(m.window, tick, O['GB_MS'])], 'the window closed: a later paint starts afresh')
+    # a recycled row bound to another track: the handlers stay but draw nothing
+    m.call(PSYMS['rows_track_icon'], a0=img, a1=m.cstr('icon_flac'), count=100000); m.set_visible(img, 1)
+    bars, al = paint(m, img)
+    expect(bars == [] and al == [], 'another track\'s row: no bars, the image untouched')
+    # no timer: the wave
+    m, img = setup(); m.wtimer_fail = True
+    bars, al = paint(m, img)
+    expect(bars == [] and al == [], 'no timer: the wave as it is')
+    # stopped: the wave; paused, then stopped: one repaint (the wave) and the poll goes
+    m, img = setup(); m.play_status = 1
+    bars, al = paint(m, img)
+    expect(bars == [] and al == [] and timers(m) == [], 'stopped: the wave as it is, no timer')
+    m.play_status = 3; paint(m, img); m.play_status = 1; m.inval = []; m.run_wtimers(16, tick)
+    expect(timers(m) == [] and m.inval == [(m.window, sq)], f'paused, then stopped: the square repainted once (the wave) and the poll goes ({m.inval})')
+    # Battery Saver: the wave, no timer; turned on while they move: one repaint (the wave) and the timer goes
+    m, img = setup(saver=True)
+    bars, al = paint(m, img)
+    expect(bars == [] and al == [] and timers(m) == [], 'Battery Saver on: the wave as it is, no timer')
+    m, img = setup(); paint(m, img)
+    m.call(PSYMS['saver_toggle'], count=4000000); m.inval = []; m.run_wtimers(16, tick)
+    expect(timers(m) == [] and m.inval == [(m.window, sq)], f'Battery Saver turned on while they move: the square repainted once (the wave) and the timer goes ({m.inval})')
+    bars, al = paint(m, img)
+    expect(bars == [], 'and the next paint is the wave')
+
+
 def run(ctx):
     rows_tests(ctx.expect)
+    bars_tests(ctx.expect)
     class_icon_tests(ctx.expect)

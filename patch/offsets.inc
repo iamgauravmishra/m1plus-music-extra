@@ -337,6 +337,20 @@
 #define ROW_ART_INSET 4         /* the cover's left inset on x=0 rows */
 #define ROW_SEPARATOR 4         /* list_item_style draws a 4 px separator under each list_item row */
 #define ROW_MARKER_IMAGE "np_row_playing"   /* the playing row's marker: 40 x 20, a 20 px wave at its right end (tools/mod_icons.py NP) */
+#define ROW_MARKER_W 40        /* ... its size, drawn centred in the widget, and the wave's square at its right end: where the playing bars go */
+#define ROW_MARKER_H 20
+#define ROW_BARS 20
+/* The playing bars (patch/grid.c grid_bars_*, docs/modules/rows.md "The playing bars"): three bars in the marker's square, each easing between GB_LOW % and full height and back
+ * over its own period while the player plays; one frame every GB_MS on one widget timer for the whole screen, the paused poll every GB_IDLE_MS; still at GB_REST_* % while paused. */
+#define GB_MS 90
+#define GB_IDLE_MS 500
+#define GB_LOW 40
+#define GB_P0 700
+#define GB_P1 900
+#define GB_P2 1100
+#define GB_REST0 55
+#define GB_REST1 90
+#define GB_REST2 70
 #define ROW_NUM_W 20           /* the album page's number column (patch/albumpage.c): measured with StbFont.width on default.ttf at AB_NUM_PX (17): "99" = 18, +2 */
 #define ROW_NUM_W3 28          /* the column of a 3-digit number (a 100+ track album): "999" = 27, +1 */
 #define ROW_MAX_CHILDREN 16   /* the row fit leaves anything with more children to the stock layout */
@@ -898,6 +912,7 @@
 #define MB_TICK_MS 500
 #define MB_SETTLE 3
 #define MB_PLAYING 2
+#define MB_PAUSED 3 /* mclGetPlayStatus while paused (1 stopped) */
 #define MB_GREY 0xff2b2b2bu
 /* The backdrop blur behind the glass (EXPERIMENTAL, patch/minibar.c mb_blur, tools/pod_blur.py, docs/modules/minibar.md): the pixels under the pill are
  * read from and written to the lcd's drawing buffer in the card's EVT_BEFORE_PAINT, only when every pin below holds at run time.

@@ -331,8 +331,12 @@ def book_tests(ctx):
     wave_at = lambda i: (BK['BK_PART_X'], H['row'](i) - off + O['LIST_SUB_Y'] + O['LIST_SUB_H'] // 2 - W // 2, W, W)
 
     def waves(mm):
+        """The marker's squares: the wave bitmap, or (lit and playing) the playing bars standing in it (patch/grid.c grid_bars_*: three fills on its bottom)."""
         b_, t_, s_, f_ = PCP.paint(mm, off)
-        return [tuple(b[2]) for b in b_ if tuple(b[2][2:]) == (W, W) and b[2][0] == BK['BK_PART_X']]
+        bars = [f for f in f_ if BK['BK_PART_X'] <= f[1] and f[1] + f[3] <= BK['BK_PART_X'] + W and f[3] == W // 5]
+        sq = sorted({(BK['BK_PART_X'], f[2] + f[4] - W, W, W) for f in bars})
+        assert len(bars) == 3 * len(sq), bars
+        return [tuple(b[2]) for b in b_ if tuple(b[2][2:]) == (W, W) and b[2][0] == BK['BK_PART_X']] + sq
 
     def subx(mm, i):
         y_ = H['row'](i) - off + O['LIST_SUB_Y']

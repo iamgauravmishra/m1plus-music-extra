@@ -284,7 +284,7 @@ static void ab_number(void *canvas, int i, int y) {
 
 /* The playing track's marker is the shared wave (grid_wave_make / grid_wave_draw in grid.c), right-aligned in the number column. */
 static void ab_paint_wave(void *canvas, int i, int y) {
-    grid_wave_draw(canvas, ab.wave, AB_NUM_X + ab_shift() + ab_numw(i) - AB_WAVE, y + AB_WAVE_Y, AH_WIN_H);
+    grid_wave_draw(canvas, ab.win, ab.wave, AB_NUM_X + ab_shift() + ab_numw(i) - AB_WAVE, y + AB_WAVE_Y, AH_WIN_H);
 }
 
 static void ab_paint_pill(void *canvas, int off);

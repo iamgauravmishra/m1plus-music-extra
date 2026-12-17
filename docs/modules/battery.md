@@ -183,6 +183,9 @@ While on:
 - **Display pages:** Vinyl, Cassette and VU Meter draw no faster than `SV_FRAME_MS` (100 ms, 10 a
   second) while lit (`saver_frame_ms`); their idle and dark paces are unchanged.
 - **Status bar:** a leaf beside the battery ([The status bar leaf](#the-status-bar-leaf)).
+- **Playing bars:** the playing row shows the still wave, with no frame timer
+  ([rows](rows.md#the-playing-bars); otherwise about 11 small repaints a second while a playing row
+  is on the lit screen).
 
 Not touched: the card transitions (a 16 ms tick for 100 to 300 ms after a tap cost too little), the
 lamp's own mode, Wi-Fi itself and streaming. Battery History ([batthist](batthist.md)) measures the
