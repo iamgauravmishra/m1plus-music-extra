@@ -373,10 +373,12 @@ The Artists page behind compares `ap_epoch` when it is in front again (`ar_on_fg
 
 The stock scroll view owns drag, fling and end stops; [gestures](gestures.md) handles coasting
 catches. A release on the original cell within 10 px on both axes opens the album. In the grid the
-tile grows into its album first (`cg_grow` on the tile's cover square, `al_tile_rect`, in the
-colour of the album page's tint halfway down its header when the tone cache has the album, else
-black; `al_open_item` at its end), and the album page's Back shrinks it into the tile again
-(`cg_back`), as the [Daily Mix card](dailymix.md#opening-from-the-card) does. Drag, abort,
+tile grows into its album first (`cg_grow` on the tile's cover square, `al_tile_rect`;
+`al_open_item` at its end), and the album page's Back shrinks it into the tile again (`cg_back`),
+as the [Daily Mix card](dailymix.md#opening-from-the-card) does. The grow's colour (`al_grow_rgb`)
+is the album page's tint halfway down its header. Its tone comes from the tone cache, else from the
+cover file reduced to one pixel and put in the cache, so a first open grows in the cover's colour
+and the page then finds the tone waiting; it is black only without a cover file. Drag, abort,
 backgrounding or a touch that stops coasting clears the press and opens nothing. List presses use
 `#333334` (`LIST_PRESS`). See [album-page](album-page.md) for album opening, [coverflow](coverflow.md)
 for the shared cache worker and [rows](rows.md) for common library styling.

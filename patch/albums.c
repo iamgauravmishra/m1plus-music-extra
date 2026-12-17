@@ -880,11 +880,21 @@ static int al_tile_rect(int a, int *r) {
     return 1;
 }
 
-/* The album page's colour before it opens, for the grow: the tone cache's tone of the album, shaded as the page's tint is halfway down its header; black without one. */
+/* The album page's colour before it opens, for the grow: the album's tone, shaded as the page's tint is halfway down its header; black without one. The tone is the tone
+ * cache's, else the cover file's average (the album page's own decode, ab_tint_cover, done here first and remembered, so a first open grows in the cover's colour
+ * and the page then finds the tone in the cache). */
 static unsigned al_grow_rgb(int a) {
-    unsigned row = al.order ? al.order[a] : (unsigned)a, key, tone;
+    unsigned row = al.order ? al.order[a] : (unsigned)a, key, tone, px;
     void *rec = deque_at(al.albums, row);
+    char url[80];
     key = al.keys ? al.keys[row] : rec && !al_is_card(rec) ? cc_album_key(rec) : 0;
+    if (key && !m1_tone_get(key, &tone)) {
+        memcpy(url, "file://", 8);
+        if ((al.src ? al.src->cover(al.src, rec, key, url + 7, sizeof url - 7) == 1
+                    : cc_url(url, key) != (const char *)0) &&
+            cc_decode(al.win, url, 1, 1, 1, &px))
+            m1_tone_put(key, m1_tone(px & 255, px >> 8 & 255, px >> 16 & 255));
+    }
     if (!key || !m1_tone_get(key, &tone)) return pal_map(0xff000000u);
     return 0xff000000u |
            m1_shade(pal_tone(tone) & 0xffffff, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);

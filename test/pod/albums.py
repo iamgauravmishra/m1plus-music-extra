@@ -3032,6 +3032,14 @@ def grow_tests(ctx):
     m.grow = False
     calls = tap_at(m, MARGIN + 10, TOP + RGAP + 10)
     expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], 0) in calls, 'no timer for the grow: the album opens at once, as before')
+    # the first open of an album whose tone is not known yet: the cover file's tone, not black (the device showed a brown wash the first time, the right colour after)
+    m = albums_machine(11); open_grid(m); settle(m)
+    root = m.alloc(0x80); m.u.mem_write(root, bytes(0x80)); m.setword(m.win + 0x44, root)
+    m.grow, m.clock = True, 100000
+    tap_at(m, MARGIN + CPITCH + 10, TOP + RGAP + 10)   # album 1: a dark blue cover (colour(1))
+    tick(); tick()
+    fill = [f[0] for f in frame() if f[0] & 0xffffff]
+    expect(fill and (fill[0] >> 16 & 255) > (fill[0] & 255), f'a first open grows in the cover\'s colour (blue), not the black fallback ({[hex(v) for v in fill[:2]]})')
 
 
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests, long_press_tests, grow_tests]   # tools/check.py runs each as its own task
