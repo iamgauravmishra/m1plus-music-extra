@@ -25,6 +25,9 @@ of its own.
 
 - A ring of `KR_RING` px grows from the edge to `KR_R` (56 px) over `KR_MS` (520 ms), eased out, its
   disc filled at a quarter of the ring's alpha; both fade from `KR_ALPHA` (150) to 0 as it grows. A
+  On the Tinted background (its dark neutrals hold 12 % of the accent, [accent](accent.md)) the
+  colour goes `KR_TINT_LIFT` (45 %) of the way to white and starts from `KR_TINT_ALPHA` (220), so
+  the ring stands off a page of its own hue. A
   wheel ring's centre moves `KR_DRIFT` (24 px) up for volume up, down for down.
 - Drawn as bands `KR_STEP` (2) px tall, two `canvas_fill_rect` a band (the disc, the ring).
 - Up to `KR_N` (3) rings per edge at once; a fourth press reuses the oldest.

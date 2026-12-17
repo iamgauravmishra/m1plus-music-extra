@@ -50,8 +50,15 @@ static int kr_gone(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The ring colour at alpha a: the accent's fill, as the volume strip's bar. */
-static unsigned kr_color(int a) { return (pal_fill() & 0xffffffu) | ((unsigned)(a < 0 ? 0 : a > 255 ? 255 : a) << 24); }
+/* The ring colour at alpha a: the accent's fill, as the volume strip's bar; on the Tinted background (an accent washes the page) lifted KR_TINT_LIFT % toward white, so the ring stands
+ * off a page of its own hue. */
+static int kr_tinted(void) { return pal_bg_mode() == 1 && pal_accent(); }
+static unsigned kr_color(int a) {
+    unsigned c = pal_fill(), r = c & 0xff, g = (c >> 8) & 0xff, b = (c >> 16) & 0xff;
+    if (kr_tinted())
+        r += (255 - r) * KR_TINT_LIFT / 100, g += (255 - g) * KR_TINT_LIFT / 100, b += (255 - b) * KR_TINT_LIFT / 100;
+    return r | g << 8 | b << 16 | (unsigned)(a < 0 ? 0 : a > 255 ? 255 : a) << 24;
+}
 
 /* One ring in view coordinates (the edge at x 0 or w): its band of rows KR_STEP tall, the disc at a quarter of the ring's alpha. */
 static void kr_ring_paint(void *canvas, int w, int right, int cy, int rad, int a) {
@@ -87,7 +94,7 @@ static int kr_paint(void *ctx, void *e) {
         if (!r->t0 || (int)dt >= KR_MS) continue;
         ez = m1_ease((int)dt < 0 ? 0 : dt, KR_MS);
         kr_ring_paint(canvas, KR_W, kr[k].right, r->y + r->drift * (int)ez / 256 - kr[k].top, KR_R * (int)ez / 256,
-                      KR_ALPHA * (256 - (int)ez) / 256);
+                      (kr_tinted() ? KR_TINT_ALPHA : KR_ALPHA) * (256 - (int)ez) / 256);
     }
     return RET_OK;
 }

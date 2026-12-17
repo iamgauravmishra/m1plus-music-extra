@@ -418,6 +418,8 @@
 #define KR_W KR_R
 #define KR_RING 4
 #define KR_ALPHA 150
+#define KR_TINT_LIFT 45 /* Tinted background (its dark neutrals hold 12 % of the accent): the ring goes this percent of the way to white, its alpha KR_TINT_ALPHA, so it stands off the wash */
+#define KR_TINT_ALPHA 220
 #define KR_MS 520
 #define KR_DRIFT 24
 /* patch/saver.c Battery Saver: the screen's light cap (of stock's 0 .. 100), the Screen Timeout index it shortens to (stock's 30 s), the slowest lit frame of the display pages */

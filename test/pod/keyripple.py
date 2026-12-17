@@ -136,4 +136,24 @@ def handler_tests(ctx):
     expect(not starts(ev(down, VUP)), 'the volume keys are not side keys (their ripple comes with the strip)')
 
 
-SECTIONS = [view_tests, guard_tests, wheel_tests, swap_rotation_tests, handler_tests]
+def tinted_tests(ctx):
+    """The Tinted background washes the page with the accent: the ring is lifted toward white and stronger, so it stands off a page of its own hue."""
+    expect = ctx.expect
+
+    def ring(bg):
+        m = setup()
+        m.fs['/mnt/data/m1plus/appearance-accent'] = b'4\n'   # Teal
+        if bg is not None: m.fs['/mnt/data/m1plus/appearance-background'] = bg
+        v = key(m, PREV)[0]
+        return max(rings(m, v, MS // 6), key=lambda f: f[0] >> 24)[0]
+    black, tint = ring(b'0\n'), ring(b'1\n')
+    ch = lambda c: [(c >> s) & 0xff for s in (0, 8, 16)]
+    lift = O['KR_TINT_LIFT']
+    expect(all(t == b + (255 - b) * lift // 100 for b, t in zip(ch(black), ch(tint))),
+           f'Tinted: each channel goes KR_TINT_LIFT % of the way to white ({ch(black)} -> {ch(tint)})')
+    expect((tint >> 24) > (black >> 24) and (black >> 24) <= O['KR_ALPHA'] and (tint >> 24) <= O['KR_TINT_ALPHA'],
+           f'and its alpha starts from KR_TINT_ALPHA, not KR_ALPHA ({black >> 24}, {tint >> 24})')
+    expect(ring(None) == black, 'no background file: Black, the plain accent')
+
+
+SECTIONS = [view_tests, guard_tests, wheel_tests, swap_rotation_tests, handler_tests, tinted_tests]
