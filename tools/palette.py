@@ -97,7 +97,7 @@ ACCENT_GLYPH = ('pod_ic_', 'fo_ic_', 'pod_ci_', 'rm_ic_', 'pod_sb_download')
 ACCENT_GLYPH_STOCK = ('player_albuminfo', 'player_songerinfo', 'p_add', 'p_multiple', 'p_abrepeat', 'p_delete',
                       'pc_ic_import', 'pc_ic_speed', 'pc_ic_refresh', 'pc_ic_select', 'pc_ic_check', 'pc_ic_down', 'pc_ic_undo', 'pc_ic_trash',
                       'pl_ic_new', 'pl_ic_import', 'pl_ic_export', 'pl_ic_delete', 'batchadd_fav', 'batchadd_playlist', 'sg_tick', 'mulselected',
-                      'ah_pill_down', 'dp_pill_down')
+                      'ah_pill_down', 'dp_pill_down', 'pod_bar_saver')   # (the status bar's Battery Saver leaf: tools/status_art.py)
 # TILE: the Podcasts Library rows' tiles (patch/podcasts.c; a #1C1C1E rounded square, ACC_TILE, with a white glyph on it): white goes to the accent, the square stays exactly #1C1C1E, the antialiased glyph edge
 # between blends by lightness (the disc rule with the tile's grey as the fixed end). Their pod_ic_ prefix is why they are in GLYPH_NOT (the glyph rule would paint the whole square).
 ACCENT_TILE = ('pod_ic_dltile', 'pod_ic_subtile', 'pod_ic_savetile', 'pod_ic_discovertile')

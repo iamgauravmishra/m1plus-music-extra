@@ -205,6 +205,7 @@ static int pd_on_tile(void *ctx, void *e) {
     if (k >= PD_N - PD_STOCK || !pd_tile[k].dlg || pd_blocked()) return RET_OK;
     if (pd_is_switch(pd_tile[k].id)) { /* stays open */
         pd_switch(pd_tile[k].id, pd_tile[k].img);
+        if (pd_tile[k].id == PD_SAVER) lo_saver_refresh(pd_tile[k].dlg); /* the bar copy's leaf at once */
         return RET_OK;
     }
     pd_pending = pd_tile[k].id + 1;

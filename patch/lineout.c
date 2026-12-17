@@ -8,7 +8,7 @@
  * lo_set_text runs stock's function first; then, if the text is exactly "LO" and the kill switch /mnt/mmc/m1plus-off is absent, it hides label_volume (visible and sensitive off) and shows the sibling pill
  * `pod_lo` (an image in the same group, hidden and insensitive in the UI files); otherwise it restores the label and hides the pill. It runs in both timers right where stock sets the text, so
  * nothing lags and nothing flickers (the label is shown and hidden inside one timer call, before any paint). The group's layouter skips an invisible child, so the pill takes the label's place.
- * The same call also hides the screenshot camera pod_shot when the row loses its room (lo_shot), toggles the status bar's sync icon pod_sync (lo_sync) from one volatile flag of patch/covercache.c, and the Sleep Timer moon pod_sleep (lo_sleep). Cost: one access and a few lookups by name per second per bar
+ * The same call also hides the screenshot camera pod_shot when the row loses its room (lo_shot), toggles the status bar's sync icon pod_sync (lo_sync) from one volatile flag of patch/covercache.c, the Sleep Timer moon pod_sleep (lo_sleep) and the Battery Saver leaf pod_saver (lo_saver). Cost: one access and a few lookups by name per second per bar
  * (six or seven more while the camera, a build or a Sleep Timer shows, for the room test); no allocation, no state. Not on the boot path. On the real bar it also lets the palette repaint the bar when the window in front
  * is painted otherwise (pal_bar_follow, patch/palette.c: one top-window lookup per second).
  */
@@ -42,11 +42,12 @@ static int lo_bt_ink(void *bt) {
 
 /* Room for a mark of the right group (lineout.h BAR_ROOM_12H / BAR_ROOM_24H, by stock's 24-Hour Time byte): the mark's box, every visible peer above it, the Wi-Fi glyph and the Bluetooth box's ink stay within
  * the room left of the clock. `rank` orders the marks that yield: stock's SyncLink (LO_RANK_LINK) counts Bluetooth and Wi-Fi only, the camera (LO_RANK_SHOT) SyncLink too, the sync icon (LO_RANK_SYNC) the
- * camera too, the moon (LO_RANK_MOON) the sync icon too; so the moon yields first and SyncLink last. */
+ * camera too, the moon (LO_RANK_MOON) the sync icon too, the Battery Saver leaf (LO_RANK_LEAF) the moon too; so the leaf yields first and SyncLink last. */
 #define LO_RANK_LINK 0
 #define LO_RANK_SHOT 1
 #define LO_RANK_SYNC 2
 #define LO_RANK_MOON 3
+#define LO_RANK_LEAF 4
 static int lo_fits(void *bar, void *ind, int rank) {
     void *bt = widget_lookup(bar, SLEEP_BT, 1);
     int used = ((int *)ind)[W_W / 4];
@@ -54,6 +55,7 @@ static int lo_fits(void *bar, void *ind, int rank) {
     if (rank > LO_RANK_LINK) used += lo_peer(bar, SLEEP_SYNCLINK);
     if (rank > LO_RANK_SHOT) used += lo_peer(bar, SLEEP_SHOT);
     if (rank > LO_RANK_SYNC) used += lo_peer(bar, SYNC_IND);
+    if (rank > LO_RANK_MOON) used += lo_peer(bar, SLEEP_IND);
     if (bt && widget_get_visible(bt)) used += SLEEP_GAP + lo_bt_ink(bt);
     return used <= (*(volatile unsigned char *)TIME_24H ? BAR_ROOM_24H : BAR_ROOM_12H);
 }
@@ -106,6 +108,23 @@ static void lo_sleep(void *bar, int kill) {
     if (!widget_get_visible(ind) != !on) m1_show(ind, on);
 }
 
+/* The Battery Saver leaf (docs/modules/battery.md "The status bar leaf"): pod_saver, the right group's last child (so it sits BAT_GAP px left of the battery), shown while Battery Saver is on in effect
+ * (saver_on: the setting, already read, and then the kill switch and the bad-boot note; off costs no file access), the kill switch is absent and the row has room for it beside every other mark (lo_fits,
+ * LO_RANK_LEAF: it yields first). Runs after lo_sleep, which it counts. Set only when it changes. A bar without the widget is left alone. */
+static void lo_saver(void *bar, int kill) {
+    void *ind;
+    int on;
+    if (!bar) return;
+    ind = widget_lookup(bar, SAVER_IND, 1);
+    if (!ind) return;
+    on = !kill && saver_on();
+    if (on) on = lo_fits(bar, ind, LO_RANK_LEAF);
+    if (!widget_get_visible(ind) != !on) m1_show(ind, on);
+}
+
+/* patch/saver.c and patch/pulldown.c, as Battery Saver is switched: win's leaf at once, where the next face tick would come up to a second later. saver_on reads the kill switch. */
+void lo_saver_refresh(void *win) { lo_saver(win, 0); }
+
 /* The EQ mark (docs/modules/lineout.md "EQ mark"): pod_eq in the bar's left group, shown while the Equalizer switch is on (stock's equalizer_flag, the byte the Equalizer page and the per-output EQ keep) and the kill
  * switch is absent. Hidden while stock's digital-out glyph shows: with both, the group would run into the clock. Stock sets that glyph later in the same tick, so on the timer path the mark follows it one tick late; a window's init covers its first paint (lo_bar_refresh).
  * Set only when it changes. A bar without the widget is left alone. */
@@ -124,6 +143,7 @@ void lo_bar_refresh(void *win) {
     void *left = widget_lookup(win, LO_GROUP, 1);
     if (left) lo_eq(left, 0);
     lo_sleep(win, 0);
+    lo_saver(win, 0);
 }
 
 /* The hooks (tools/pod.py LINEOUT_SITES): stock's widget_set_text_utf8(label, text), then the pill swap. */
@@ -137,9 +157,11 @@ int lo_set_text(void *label, const char *text) {
     kill = access(KILL_SD, F_OK) == 0;
     bar = (void *)((int *)parent)[LO_W_PARENT / 4];
     if (bar)
-        lo_shot(bar); /* our marks by rank: the camera, the sync icon, then the moon, each counting the ones before */
+        lo_shot(
+            bar); /* our marks by rank: the camera, the sync icon, the moon, then the leaf, each counting the ones before */
     lo_sync(parent, kill);
     lo_sleep(bar, kill);
+    lo_saver(bar, kill);
     if (bar && m1_is_type(bar, "system_bar")) {
         pal_bar_follow(
             bar); /* the real bar (not the pull-down's copy) repainted when the window in front is painted otherwise */

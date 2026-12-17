@@ -17,7 +17,9 @@
     "pod_sync" /* the hidden sync icon tools/statusbar.py puts in view_bar_right (both bar copies); shown while a cover or duration build runs */
 #define SLEEP_IND \
     "pod_sleep" /* the hidden moon icon tools/statusbar.py puts in view_bar_right (both bar copies); shown while a Sleep Timer is running */
-/* The room test for the right group's marks that yield (patch/lineout.c lo_fits): stock's SyncLink (hook 40), the screenshot camera, the sync icon, then the moon show only if the group's visible ink, the mark included, spans at most
+#define SAVER_IND \
+    "pod_saver" /* the hidden leaf tools/statusbar.py puts last in view_bar_right, beside the battery (both bar copies); shown while Battery Saver is on */
+/* The room test for the right group's marks that yield (patch/lineout.c lo_fits): stock's SyncLink (hook 40), the screenshot camera, the sync icon, the moon, then the Battery Saver leaf show only if the group's visible ink, the mark included, spans at most
  * the room left of the centred clock, so they never push the Bluetooth box into it. The group lays out right-aligned with SLEEP_GAP spacing; each visible peer counts its box, the Bluetooth box only its ink
  * (the glyph or codec badge at the box's right edge; an image not listed counts the whole box). */
 #define BAR_ROOM_12H \
@@ -49,3 +51,7 @@ int lo_shot_fits(
 void lo_bar_refresh(
     void *
         win); /* a window's bar copy at its init: the EQ mark follows stock's digital-out glyph at once (patch/lineout.c) */
+
+void lo_saver_refresh(
+    void *
+        win); /* the Battery Saver leaf of win's bar copy at once, as the saver is switched (patch/saver.c, patch/pulldown.c) */

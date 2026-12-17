@@ -9,7 +9,8 @@
  *    stock's config keeps the user's choices; off puts each back when it is still the saver's value (a choice made while on is kept), and a boot loads the user's from the config again;
  *  - makes Keep Screen On (patch/bigcover.c) do nothing;
  *  - holds the Navidrome Background fill (patch/sbapi.c sba_bg_step, a published flag the worker reads) and, unless the player charges, the automatic scrobble upload (patch/scrobble.c);
- *  - slows the Vinyl, Cassette and VU Meter pages' lit frames to SV_FRAME_MS (saver_frame_ms).
+ *  - slows the Vinyl, Cassette and VU Meter pages' lit frames to SV_FRAME_MS (saver_frame_ms);
+ *  - shows a leaf beside the status bar's battery (patch/lineout.c lo_saver; the toggle sets it at once).
  * The kill switch or the bad-boot note (home_off) turns it off in effect; the file is kept. The setting is read once (saver_boot, from home_boot) and kept by the toggle. */
 #include "offsets.inc"
 #include "stock.h"
@@ -18,6 +19,7 @@
 #include "entries.h"
 #include "battery.h"
 #include "sbapi.h"
+#include "lineout.h"
 
 static struct {
     int state; /* the setting: 0 not read yet, 1 off, 2 on */
@@ -77,5 +79,6 @@ int saver_toggle(void) {
     __atomic_store_n(&sv.state, v ? 2 : 1, __ATOMIC_RELEASE);
     sv_apply(v && !home_off());
     if (!v) sba_bg_kick(); /* the fill goes on where it stopped */
+    lo_saver_refresh(m1_status_bar()); /* the status bar's leaf at once */
     return v;
 }

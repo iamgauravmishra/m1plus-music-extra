@@ -54,7 +54,7 @@ def run(ctx):
     lab, pill = m.label, m.pill
     expect(m.names()[0] == 'widget_set_text_utf8' and log(m, 'widget_set_text_utf8') == [(lab, 'LO')], 'stock\'s widget_set_text_utf8 runs first, with the text unchanged')
     expect(log(m, 'widget_set_visible') == [(lab, 0), (pill, 1)] and log(m, 'widget_set_sensitive') == [(lab, 0), (pill, 1)], 'LO: label_volume hidden and insensitive, the pill visible and sensitive')
-    expect(sorted(c[1] for c in m.calls if c[0] == 'widget_lookup') == sorted([PILL, DEFS['SLEEP_SHOT'], DEFS['SYNC_IND'], DEFS['SLEEP_IND'], DEFS['EQ_IND']]), 'the pill, the camera, the sync icon, the sleep icon and the EQ mark are looked up by name (once each)')
+    expect(sorted(c[1] for c in m.calls if c[0] == 'widget_lookup') == sorted([PILL, DEFS['SLEEP_SHOT'], DEFS['SYNC_IND'], DEFS['SLEEP_IND'], DEFS['SAVER_IND'], DEFS['EQ_IND']]), 'the pill, the camera, the sync icon, the sleep icon, the leaf and the EQ mark are looked up by name (once each)')
     expect(m.icount < 1000, f'cost: {m.icount} instructions')
 
     # 3. A number, or anything else: stock's label, the pill hidden.
@@ -95,7 +95,7 @@ def run(ctx):
                and kids.index(PILL) == kids.index('label_volume') + 1 and sum(c.name == PILL for c in bar.walk()) == 1 and statusbar.LO_WIDGET == PILL,
                f'{what}: {PILL} is one hidden, insensitive image right after label_volume ({kids})')
     stock_bar = awtk_ui.parse(open(os.path.join(paths.find_stock(paths.ZIP), 'rootfs', 'release/assets/default/raw/ui/system_bar.bin'), 'rb').read())
-    expect({n.name for n in stock_bar.walk()} == {n.name for n in bars[0][1].walk()} - {PILL, 'pod_shot', 'pod_bat_bg', 'pod_pct_bg', 'pod_pct', 'pod_chg_lvl', 'pod_chg_bolt', 'pod_chg_bolts', 'pod_sync', 'pod_sleep', 'pod_eq'}, 'no stock widget is renamed or removed')
+    expect({n.name for n in stock_bar.walk()} == {n.name for n in bars[0][1].walk()} - {PILL, 'pod_shot', 'pod_bat_bg', 'pod_pct_bg', 'pod_pct', 'pod_chg_lvl', 'pod_chg_bolt', 'pod_chg_bolts', 'pod_sync', 'pod_sleep', 'pod_saver', 'pod_eq'}, 'no stock widget is renamed or removed')
 
     # 7. The image: amber, not the Accent Orange, a full pill, and no tint or flip touches it.
     png = os.path.join(rootfs, 'release/assets/default/raw/images/xx', statusbar.LO_IMAGE + '.png')
@@ -289,7 +289,7 @@ def run(ctx):
         kids = [k.name for k in g.children]
         expect(c.x + c.w // 2 == 160 and c.get('style:normal:text_align_h') == 'center', f'{what}: the clock box is centred on the 320 px bar and its text centred in it, so the 12 h and the 24 h clock are both centred ({c.x}, {c.w})')
         expect(g.x + g.w - ends(c, H12) - 3 == DEFS['BAR_ROOM_12H'] and g.x + g.w - ends(c, H24) - 3 == DEFS['BAR_ROOM_24H'] and DEFS['SLEEP_GAP'] == statusbar.RGAP and f's={statusbar.RGAP}' in g.get('children_layout')
-               and kids[0] == DEFS['SLEEP_BT'] and set(kids) - {DEFS['SLEEP_BT'], SLEEP} <= peers,
+               and kids[0] == DEFS['SLEEP_BT'] and set(kids) - {DEFS['SLEEP_BT'], SLEEP, DEFS['SAVER_IND']} <= peers,
                f'{what}: BAR_ROOM_12H / _24H are the group\'s end less the 12 h / 24 h clock\'s ink end and 3 px, and every other child of the group is a counted peer ({kids})')
     expect('SLEEP_PCT' not in DEFS and 'SLEEP_PCT_DD' not in DEFS and DEFS['SLEEP_SHOT'] == 'pod_shot', 'the battery percentage is no peer (it sits inside the battery); the screenshot mark is')
     expect(bt_ink[DEFS['SLEEP_BT_APTXHD']] == 44 and max(v for k, v in bt_ink.items() if k != DEFS['SLEEP_BT_APTXHD']) == 38, 'the widest tags: aptX HD 44 px, then LDAC 38 px')
@@ -389,3 +389,88 @@ def run(ctx):
     expect(paint and quiet and inv == [bar], 'the status bar\'s tick: its paints are listened to, steady under Now Playing, then the Sleep Timer page in front repaints the bar once')
     paint, quiet, inv, bar = follow_machine('view')
     expect(not paint and not inv, 'the pull-down\'s bar copy (a view in the dialog, which paints itself whole) is not followed')
+
+    # 11. The Battery Saver leaf (hook 20's fifth job, docs/modules/battery.md "The status bar leaf"): pod_saver, the right group's last mark, visible and sensitive iff Battery Saver is on in effect, the kill switch is
+    # absent and the row has room beside every other mark (it yields first); set only on a change; set at once by the toggle and the pull-down's init.
+    SAVER, SAVER_FILE = DEFS['SAVER_IND'], '/mnt/data/m1plus/battery-saver'
+
+    def saver_machine(on, **kw):
+        m = machine(**kw); m.leaf = m.widget(SAVER); m.props[(m.leaf, 'visible')] = 0; m.setword(m.leaf + 8, statusbar.SAVER_W)   # (hidden in the asset)
+        if on is not None: m.fs[SAVER_FILE] = b'1' if on else b'0'
+        return m
+
+    def leaf_log(m): return [(c[0], c[2]) for c in m.calls if c[0] in ('widget_set_visible', 'widget_set_sensitive') and c[1] == m.leaf]
+    SHOW, HIDE = [('widget_set_visible', 1), ('widget_set_sensitive', 1)], [('widget_set_visible', 0), ('widget_set_sensitive', 0)]
+
+    for on in (None, False):
+        m = saver_machine(on); tick(m, '50')
+        expect(not leaf_log(m), f'Battery Saver off ({on}): the leaf stays hidden, nothing is set')
+    m = saver_machine(True); tick(m, '50')
+    expect(leaf_log(m) == SHOW, f'Battery Saver on: pod_saver is visible and sensitive ({leaf_log(m)})')
+    m.calls = []; tick(m, 'LO')
+    expect(not leaf_log(m) and log(m, 'widget_set_visible')[-1] == (m.pill, 1), 'a steady saver sets nothing again (no relayout each second), and the Line Out pill still works beside it')
+    m.fs[SAVER_FILE] = b'0'; m.calls = []; tick(m, '50')
+    expect(not leaf_log(m), 'the setting is read once (saver_boot): a file changed behind its back changes nothing')
+    m = saver_machine(True); m.present.add(KILL); tick(m, '50')
+    expect(not leaf_log(m), 'kill switch: hidden')
+    m = saver_machine(True); tick(m, '50'); m.present.add(KILL); m.calls = []; tick(m, '50')
+    expect(leaf_log(m) == HIDE, 'the kill switch appearing hides a shown leaf on the next tick')
+    m = saver_machine(True); m.present.add('/mnt/data/m1plus-off'); tick(m, '50')
+    expect(not leaf_log(m), 'the bad-boot note (saver_on off in effect): hidden')
+    m = machine(); m.fs[SAVER_FILE] = b'1'; tick(m, '50')
+    expect(not [c for c in m.calls if c[0] == 'widget_set_visible' and c[1] not in (m.label, m.pill)], 'no leaf in the bar (an older asset): nothing else is touched')
+    m = saver_machine(True); m.call(PSYMS['lo_bar_refresh'], a0=m.alloc(0x80), count=20000)
+    expect(leaf_log(m) == SHOW, 'lo_bar_refresh sets pod_saver on the pull-down\'s first frame')
+    m = saver_machine(True); m.call(PSYMS['lo_saver_refresh'], a0=m.alloc(0x80), count=20000)
+    expect(leaf_log(m) == SHOW, 'lo_saver_refresh (the pull-down tile) sets it at once')
+    m = saver_machine(True); m.call(PSYMS['lo_saver_refresh'], a0=0, count=20000)
+    expect(not leaf_log(m), 'lo_saver_refresh without a bar does nothing')
+    # the toggle (Settings > Battery and the tile both call saver_toggle) sets the real bar's leaf at once, on and off
+    m = saver_machine(None); bar = m.alloc(0x80); m.types[bar] = 'system_bar'; m.children[m.wm] = [bar]
+    m.call(PSYMS['saver_toggle'], count=4000000); first = leaf_log(m); m.calls = []
+    m.call(PSYMS['saver_toggle'], count=4000000)
+    expect(first == SHOW and leaf_log(m) == HIDE, f'saver_toggle shows the status bar\'s leaf at once, and hides it again ({first}, {leaf_log(m)})')
+    m = saver_machine(None); m.children[m.wm] = []; m.call(PSYMS['saver_toggle'], count=4000000)
+    expect(not leaf_log(m), 'no status bar window: the toggle touches no widget')
+    # room: the leaf counts every other mark (the moon too) and yields first
+    def leaf_row(bt, h24=0, moon=False, wifi=True):
+        m = saver_machine(True); m.u.mem_write(pod.DATA['TIME_24H'][0], bytes([h24]))
+        for name, vis, width in ((DEFS['SLEEP_BT'], bt is not None, 47), (DEFS['SLEEP_WIFI'], wifi, statusbar.WIFI_W)):
+            m.setword(m.widget(name) + 8, width); m.props[(m.widget(name), 'visible')] = int(vis)
+        if bt: m.props[(m.widget(DEFS['SLEEP_BT']), 'image')] = m.cstr(bt)
+        if moon:
+            m.sleep = m.widget(SLEEP); m.props[(m.sleep, 'visible')] = 0; m.setword(m.sleep + 8, statusbar.SLEEP_W)
+            m.u.mem_write(pod.DATA['SLEEP_FLAG'][0], b'\1'); m.setword(pod.DATA['SLEEP_TIME'][0], 900)
+        tick(m, '50'); return leaf_log(m) == SHOW, moon and bool(m.props[(m.sleep, 'visible')])
+    expect(leaf_row('bar_bt') == (True, False) and leaf_row('bar_ldac') == (True, False), 'Bluetooth or LDAC (41 px) beside Wi-Fi: 15 + 19 + 41 = 75 of 77, the leaf shows')
+    expect(leaf_row('bar_aptxhd') == (False, False) and leaf_row('bar_aptxhd', h24=1) == (True, False), 'aptX HD beside Wi-Fi: 81 px, no room left of the 12 h clock, room left of the 24 h one')
+    expect(leaf_row('bar_aac', moon=True) == (False, True) and leaf_row('bar_aac', moon=True, h24=1) == (True, True),
+           'AAC, Wi-Fi and the moon (88 px with the leaf): the moon keeps its place and the leaf yields under the 12 h clock; both show under the 24 h one')
+    wrong = []
+    import itertools
+    for h24, bt, moon, wifi in itertools.product((0, 1), BTS, (False, True), (False, True)):
+        shown, moon_shown = leaf_row(bt, h24, moon, wifi)
+        names = ({DEFS['SLEEP_BT']} if bt else set()) | ({DEFS['SLEEP_WIFI']} if wifi else set()) | ({SLEEP} if moon_shown else set()) | {SAVER}
+        order = [n for n in [c.name for c in group.children] if n in names]
+        start = group.x + group.w - sum(w_box[n] for n in order) - statusbar.RGAP * (len(order) - 1) + (47 - bt_ink[bt] if order[0] == DEFS['SLEEP_BT'] else 0)
+        if shown != (start >= ends(clock, H24 if h24 else H12) + 3): wrong.append((h24, bt, moon, wifi, shown))
+    expect(not wrong, f'every clock mode, Bluetooth image, moon and Wi-Fi: the leaf shows exactly when the row, laid out with it, stays 3 px clear of the clock (wrong: {wrong[:4]})')
+    m = saver_machine(True); tick(m, '50'); m.calls = []; tick(m, '50')
+    expect(m.icount < 3000, f'cost with the leaf shown: {m.icount} instructions')
+    # the assets: one hidden, insensitive 15 px image, the right group's last mark (only the screenshot camera, system bar only, may follow it), in both bar copies; the group ends BAT_GAP px before the battery
+    for what, bar in bars:
+        right = bar.find('view_bar_right'); kids = [c.name for c in right.children]; lf = bar.find(SAVER); img = bar.find('img_battery')
+        expect(lf is not None and lf.type == 'image' and lf.get('visible') == 'false' and lf.get('sensitive') == 'false' and lf.get('image') == statusbar.SAVER_IMAGE == 'pod_bar_saver'
+               and lf.w == statusbar.SAVER_W == 15 and statusbar.SAVER_WIDGET == SAVER and sum(c.name == SAVER for c in bar.walk()) == 1
+               and kids.index(SAVER) > kids.index(DEFS['SLEEP_WIFI']) and set(kids[kids.index(SAVER) + 1:]) <= {DEFS['SLEEP_SHOT']},
+               f'{what}: {SAVER} is one hidden, insensitive 15 px image after Wi-Fi, the last mark of view_bar_right ({kids})')
+        expect(right.get('children_layout').startswith('default(') and 'a=right' in right.get('children_layout') and right.x + right.w + statusbar.BAT_GAP == img.x == 282,
+               f'{what}: the group is right-aligned and ends {statusbar.BAT_GAP} px before the battery at x {img.x}, so the leaf, laid out inside it, never reaches the battery ({right.x}+{right.w})')
+    png = os.path.join(rootfs, 'release/assets/default/raw/images/xx', statusbar.SAVER_IMAGE + '.png')
+    expect(open(png, 'rb').read() == open(os.path.join(mod_icons.PNG, statusbar.SAVER_IMAGE + '.png'), 'rb').read() and statusbar.SAVER_IMAGE == mod_icons.SAVER_BAR and statusbar.SAVER_IMAGE in mod_icons.pod_names(),
+           'pod_bar_saver is added from the committed PNG')
+    im = Image.open(png).convert('RGBA'); px = im.load(); bb = im.getchannel('A').getbbox()
+    ink = [px[x, y] for x in range(im.width) for y in range(im.height) if px[x, y][3] > 0]
+    expect(im.size == (statusbar.SAVER_W, 16) and bb[2] == im.width and bb[0] >= 1 and bb[3] - bb[1] == status_art.GLYPH_H and ink and all(c[:3] == (255, 255, 255) for c in ink),
+           f'a white leaf {status_art.GLYPH_H} px tall (the other status marks\' height) at the right of its 15 x 16 canvas, inside its box ({bb})')
+    expect(palette.accent_kind(statusbar.SAVER_IMAGE) == 'glyph' and statusbar.SAVER_IMAGE in palette.ACCENT_GLYPH_STOCK, 'the accent tints the leaf at decode (every colour the accent; Neutral keeps it white)')

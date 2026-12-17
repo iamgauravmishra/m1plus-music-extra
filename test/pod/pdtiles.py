@@ -175,8 +175,8 @@ def hook_tests(ctx):
            and all(c[2] == 0 for c in m.calls if c[0] in ('widget_set_visible', 'widget_set_sensitive')),
            'every tile not listed is hidden, ours too (a listed hidden id adds nothing)')
     lookups = {c[1] for c in m.calls if c[0] == 'widget_lookup'}
-    expect(lookups - {'view_bar_left', 'pod_sleep', 'bar_dclock', *PAGE1, *PAGE2} == set(IMG + LAB) and not any(c[0] in ('widget_destroy_children', 'widget_set_prop_str', 'widget_set_text_utf8', 'widget_set_tr_text') for c in m.calls),
-           'only the thirty-four tiles and captions (and the bar refresh: view_bar_left, pod_sleep; the 12 h clock: bar_dclock) are looked up; nothing is renamed, destroyed or re-labelled')
+    expect(lookups - {'view_bar_left', 'pod_sleep', 'pod_saver', 'bar_dclock', *PAGE1, *PAGE2} == set(IMG + LAB) and not any(c[0] in ('widget_destroy_children', 'widget_set_prop_str', 'widget_set_text_utf8', 'widget_set_tr_text') for c in m.calls),
+           'only the thirty-four tiles and captions (and the bar refresh: view_bar_left, pod_sleep, pod_saver; the 12 h clock: bar_dclock) are looked up; nothing is renamed, destroyed or re-labelled')
 
     # -- 3b. the bar copy at the dialog's init: the Battery Percentage and the EQ mark are there in the first frame, not one timer tick later ---------
     bp, lo = (cdefs.defines(os.path.join(ROOT, 'patch', f), strings=True) for f in ('battery.h', 'lineout.h'))

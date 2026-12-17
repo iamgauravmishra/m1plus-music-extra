@@ -95,6 +95,23 @@ def moon():
     k = SS; d.ellipse((0, 0, 14 * k - 1, 14 * k - 1), fill=255); d.ellipse((3.4 * k, -3.6 * k, 16.6 * k, 9.6 * k), fill=0)
     c.im.paste(Image.new('RGBA', c.im.size, ON), (0, 0), m); return c.done()
 
+def leaf():
+    """The Battery Saver leaf: a solid lens from the lower left to the upper right corner (two discs' overlap), the vein a cut along its
+    axis, and a short stalk out of its lower end; 14 x 14, white (the accent tints it at decode)."""
+    from PIL import Image, ImageDraw, ImageChops
+    c = _C(14); k = SS
+    a, b, s = (2.2, 11.8), (14, 0), 3.9           # the lens's ends and its half width
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; h = math.hypot(b[0] - a[0], b[1] - a[1]) / 2
+    r = (s * s + h * h) / (2 * s); d = r - s; nx, ny = (b[1] - a[1]) / (2 * h), -(b[0] - a[0]) / (2 * h)   # radius, centre offset, the axis's normal
+    def disc(cx, cy):
+        m = Image.new('L', c.im.size, 0); ImageDraw.Draw(m).ellipse(((cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k), fill=255); return m
+    body = ImageChops.multiply(disc(mx + d * nx, my + d * ny), disc(mx - d * nx, my - d * ny))
+    vein = _C(14); vein.line([(5.2, 8.8), (11.6, 2.4)], 1.3, ON)
+    body = ImageChops.subtract(body, vein.im.getchannel('A'))
+    c.im.paste(Image.new('RGBA', c.im.size, ON), (0, 0), body)
+    c.line([(0.9, 13.1), (4.6, 9.4)], 1.8, ON)   # the stalk
+    return c.done()
+
 def sync():
     c = _C(15); cx, cy, r = 7.5, 7, 5.1
     c.arc(cx, cy, r, 300, 420, 1.9, ON); c.arc(cx, cy, r, 120, 240, 1.9, ON)
@@ -146,7 +163,7 @@ def images():
          'bar_bt': place(ink_crop(bluetooth(False)), 47, 20, 'r'), 'bar_btcon': place(ink_crop(bluetooth(True)), 47, 20, 'r'),
          'bar_digital': place(plug(), 18, 18),
          'bar_synclink': place(synclink(False), 16, 16, 'r'), 'bar_synclinkcon': place(synclink(True), 16, 16, 'r'),
-         'pod_bar_shot': place(camera(), 16, 16), 'pod_bar_sync': place(sync(), 16, 18, 'r'), 'pod_bar_sleep': place(moon(), 17, 16, 'r'),
+         'pod_bar_shot': place(camera(), 16, 16), 'pod_bar_sync': place(sync(), 16, 18, 'r'), 'pod_bar_sleep': place(moon(), 17, 16, 'r'), 'pod_bar_saver': place(leaf(), 15, 16, 'r'),
          'pod_bar_lo': place(lo_pill(), 26, 16), 'pod_bar_chg': battery_art.bolt(False), 'pod_bar_chgs': battery_art.bolt(True)}
     for i in range(5):
         f[f'bar_vol{i}'] = place(speaker(i), 24, 18, 'l'); f[f'bar_wifi{i}'] = place(wifi(i), 16, 16)

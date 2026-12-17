@@ -182,7 +182,28 @@ While on:
   [scrobble](scrobble.md)).
 - **Display pages:** Vinyl, Cassette and VU Meter draw no faster than `SV_FRAME_MS` (100 ms, 10 a
   second) while lit (`saver_frame_ms`); their idle and dark paces are unchanged.
+- **Status bar:** a leaf beside the battery ([The status bar leaf](#the-status-bar-leaf)).
 
 Not touched: the card transitions (a 16 ms tick for 100 to 300 ms after a tap cost too little), the
 lamp's own mode, Wi-Fi itself and streaming. Battery History ([batthist](batthist.md)) measures the
 gain.
+
+## The status bar leaf
+
+While Battery Saver is on in effect (`saver_on`), a 14 px solid leaf (`tools/status_art.py` `leaf`, the
+bar's filled set rather than the outline Lucide glyph; `pod_bar_saver`, 15 x 16, 1 px empty on the left)
+shows in the status bar and the pull-down's bar copy. It is `pod_saver`, the last child of the
+right-aligned `view_bar_right` (`tools/statusbar.py`), so it sits right of Wi-Fi, 5 px before the
+battery at x 282, and the other marks move 18 px left while it shows; it never overlaps the battery or
+the clock. White, tinted to the Accent at decode (`tools/palette.py` `ACCENT_GLYPH_STOCK`); Neutral
+keeps it white like the other status glyphs.
+
+- **When:** hook 20's face tick (`lo_set_text`, both bars, 1 s) calls `lo_saver` after the moon; it
+  sets the widget only on a change. `saver_toggle` sets the real bar at once (`lo_saver_refresh` on
+  `m1_status_bar`), the pull-down's tile its bar copy, and the pull-down's init its first frame
+  (`lo_bar_refresh`). No timer of its own; instant, no fade. After a boot the first tick shows it.
+- **Room:** it yields first (`lo_fits` rank `LO_RANK_LEAF`, counting every other mark, the moon too;
+  [lineout](lineout.md)): with aptX HD and Wi-Fi under a 12 h clock, or AAC, Wi-Fi and the moon, it
+  hides.
+- **Off:** with `/mnt/mmc/m1plus-off` or the bad-boot note it stays hidden (the tick's kill switch read
+  and `saver_on`); a bar without the widget is left alone.
