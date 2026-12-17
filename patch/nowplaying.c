@@ -207,6 +207,18 @@ static struct {
     int dop, dfrom; /* transition progress 0 (Center Info) .. 255 (dots), and where the current transition started */
     int ddop, diop; /* opacities last applied to dots and label_index (-1 unset) */
     int svd, svx, svy; /* slide_view pointer tracking: horizontal drag brings the dots in early */
+    void *ret; /* btn_return, the grabber: a close drag ends in its click */
+    int cd; /* the close drag (np_cd_*): 0 none, 1 a press that may become one, 2 claimed: the content follows the finger */
+    void *cdsrc; /* where the press began: np.sv (the cover page) or np.ret */
+    int cdx, cdy, coff, cgrab; /* the press point (screen), the content's offset now, 1 while np.sv holds our grab */
+    int cly, cvy; /* the last sample's y and the flick's reference y */
+    unsigned clt, cvt; /* their times (the events' ms) */
+    int cfrom, cab; /* where the spring back started; 1 while our own ABORT is dispatched */
+    unsigned ct0, ctimer,
+        cshut; /* the spring's start, its frame timer (0 none), time_now_ms | 1 of the close's click (0 none) */
+    int tdn, tdx, tdy; /* 1 while the press may be a tap on the cover, and its point */
+    int tap1, tx1, ty1; /* a first tap waiting for its second: 1 + its half (1 left, 2 right), 0 none; its point */
+    unsigned tt1; /* its release time */
     unsigned dt0, dtimer; /* the transition's start (time_now_ms), its frame timer (0 none) */
     unsigned ift0, iftimer; /* Audio Quality track-change fade-in start and frame timer (0 none) */
 } np __attribute__((section(".scratch")));
@@ -1743,24 +1755,223 @@ static int np_on_page(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* Horizontal drag on slide_view: bring the dots in as soon as a page swipe begins, rather than waiting for the slide to land. */
+/* A click on btn (the grabber, btn_prev, btn_next) as AWTK's button sends it (pointer_event_init(EVT_CLICK, button, x, y)): every handler of the tap runs, ours and stock's. */
+static void np_click(void *btn) {
+    unsigned ev[12];
+    unsigned long long now = (unsigned long long)time_now_ms();
+    memset(ev, 0, sizeof ev);
+    ev[0] = EVT_CLICK, ev[1] = sizeof ev;
+    memcpy(&ev[2], &now, sizeof now);
+    ev[4] = (unsigned)btn;
+    ev[PE_X / 4] = (unsigned)(widget_get_prop_int(btn, "w", 0) / 2);
+    ev[PE_Y / 4] = (unsigned)(widget_get_prop_int(btn, "h", 0) / 2);
+    widget_dispatch(btn, ev);
+}
+
+/* The press under the finger is cancelled below w as a scroll_view cancels one (the pointer event as EVT_POINTER_ABORT down w's target chain, w itself not included): no click,
+ * nothing left pressed or grabbed. Our own ABORT listeners ignore it (np.cab). */
+static void np_abort(void *w, void *e) {
+    unsigned ev[12];
+    memcpy(ev, e, sizeof ev);
+    ev[0] = EVT_POINTER_ABORT;
+    np.cab = 1;
+    widget_dispatch_event_to_target_recursive(w, ev);
+    np.cab = 0;
+}
+
+/* The content (view_local) off px below its place: the page follows the finger down, never up. */
+static void np_close_put(int off) {
+    if (off < 0) off = 0;
+    if (off == np.coff || !np.tiplocal) return;
+    np.coff = off;
+    widget_move(np.tiplocal, 0, off);
+}
+
+static int np_close_frame(const void *timer) {
+    unsigned el;
+    (void)timer;
+    if (!np.win || !np.ctimer) return RET_OK;
+    el = time_now_ms() - np.ct0;
+    np_close_put(np.cfrom - np.cfrom * (int)m1_ease(el, NP_CLOSE_BACK_MS) / 256);
+    if (el < NP_CLOSE_BACK_MS) return RET_REPEAT;
+    np.ctimer = 0; /* RET_OK ends this timer */
+    return RET_OK;
+}
+
+/* The content goes back to its place: eased over NP_CLOSE_BACK_MS (animate), or at once (no frame timer: at once too). */
+static void np_close_back(int animate) {
+    m1_timer_stop(&np.ctimer);
+    np.cshut = 0;
+    if (!np.coff) return;
+    if (animate) {
+        np.cfrom = np.coff, np.ct0 = time_now_ms();
+        if ((np.ctimer = timer_add(np_close_frame, (void *)0, NP_FRAME_MS)) != 0) return;
+    }
+    np_close_put(0);
+}
+
+/* The flick's samples: the reference is the sample before the newest once the newest is NP_FLICK_MS past it. */
+static void np_cd_sample(int y, unsigned t) {
+    if (t - np.cvt > NP_FLICK_MS) np.cvy = np.cly, np.cvt = np.clt;
+    np.cly = y, np.clt = t;
+}
+
+/* A press that may become a close drag: on src (np.sv or np.ret) at (x, y), time t. */
+static void np_cd_down(void *src, int x, int y, unsigned t) {
+    np.cd = 0;
+    if (!np.ret || !np.tiplocal || np.ctimer || np.cshut || m1_sliding()) return;
+    np.cd = 1, np.cdsrc = src, np.cdx = x, np.cdy = y, np.cgrab = 0;
+    np.cly = np.cvy = y, np.clt = np.cvt = t;
+}
+
+/* The press goes no further as a close drag: np.sv's grab is given back. */
+static void np_cd_drop(void) {
+    if (np.cgrab && np.sv) widget_ungrab(*(void **)((char *)np.sv + W_PARENT), np.sv);
+    np.cgrab = 0, np.cd = 0;
+}
+
+/* The release of a claimed close drag at y, time t: far or fast enough clicks the grabber (the page drops away as its tap does), else the content eases back up. */
+static void np_cd_end(int y, unsigned t) {
+    int dy = y - np.cdy, dt, v;
+    np_cd_sample(y, t);
+    dt = (int)(t - np.cvt);
+    v = dt > 0 ? (y - np.cvy) * 1000 / dt : 0;
+    np_cd_drop();
+    if (dy >= NP_CLOSE_PX || (dy >= NP_FLICK_PX && v >= NP_FLICK_V)) {
+        np.cshut = time_now_ms() | 1;
+        np_click(np.ret);
+        return;
+    }
+    np_close_back(1);
+}
+
+/* The grabber's own pointer events (btn_return holds the grab from its press, so every move and the release come here). A tap stays the button's. A drag is ours from its first move:
+ * every move answers RET_STOP, so neither the button nor the window manager's on_wm_tsmove_fun (whose pull-down gate the press's y would pass) sees it, and PRESSDOWN_Y goes out of
+ * the gate's reach as well. Once NPI_TAP_PX down (more down than sideways) the content follows the finger; the release then cancels the button's press and closes or springs back. */
+static int np_on_grab(void *ctx, void *e) {
+    int type, x, y;
+    unsigned t;
+    (void)ctx;
+    if (!e || !np.win) return RET_OK;
+    type = *(int *)e, x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y),
+    t = *(unsigned *)((char *)e + EV_TIME);
+    if (type == EVT_POINTER_DOWN_BEFORE) {
+        np_cd_down(np.ret, x, y, t);
+        return RET_OK;
+    }
+    if (!np.cd || np.cdsrc != np.ret) return RET_OK;
+    if (type == EVT_POINTER_MOVE_BEFORE) {
+        *(volatile int *)PRESSDOWN_Y = NP_PD_OFF;
+        np_cd_sample(y, t);
+        if (np.cd == 1 && y - np.cdy >= NPI_TAP_PX && y - np.cdy > m1_abs(x - np.cdx)) np.cd = 2;
+        if (np.cd == 2) np_close_put(y - np.cdy);
+        return RET_STOP;
+    }
+    if (type == EVT_POINTER_UP_BEFORE) {
+        if (np.cd != 2) {
+            np.cd = 0;
+            return RET_OK; /* a tap: the button's click */
+        }
+        np_abort(np.win, e); /* the button's press goes, so its release is no click */
+        np_cd_end(y, t);
+        return RET_STOP;
+    }
+    if (type == EVT_POINTER_ABORT && !np.cab) {
+        np.cd = 0;
+        np_close_back(1);
+    }
+    return RET_OK;
+}
+
+/* The double tap's press on the cover page at (x, y), time t, and its release: Previous for the left half of the cover, Next for the right (btn_prev's or btn_next's click, so a
+ * spoken track's skip buttons seek as their taps do). A single tap does what it did before (nothing): no wait. */
+static void np_tap_down(int x, int y, unsigned t) {
+    int wy = y - widget_get_prop_int(np.win, "y", 0);
+    np.tdn = x >= NP_ART_X && x < NP_ART_X + NP_ART && wy >= NP_ART_Y && wy < NP_ART_Y + NP_ART;
+    np.tdx = x, np.tdy = y;
+    if (np.tap1 && (t - np.tt1 > NP_DTAP_MS || m1_abs(x - np.tx1) > NP_DTAP_PX || m1_abs(y - np.ty1) > NP_DTAP_PX))
+        np.tap1 = 0;
+}
+
+static void np_tap_up(int x, int y, unsigned t) {
+    int half = 1 + (x >= NP_ART_X + NP_ART / 2);
+    void *btn;
+    if (!np.tdn) return;
+    np.tdn = 0;
+    if (m1_abs(x - np.tdx) >= NPI_TAP_PX || m1_abs(y - np.tdy) >= NPI_TAP_PX) {
+        np.tap1 = 0;
+        return;
+    }
+    if (np.tap1 != half) {
+        np.tap1 = half, np.tx1 = x, np.ty1 = y, np.tt1 = t;
+        return;
+    }
+    np.tap1 = 0;
+    btn = half == 1 ? np.prev : np.next;
+    if (btn) np_click(btn);
+}
+
+/* The slide view's pointer events (the _BEFORE copies, before its children and itself):
+ * - a horizontal drag brings the dots in as soon as a page swipe begins, rather than waiting for the slide to land;
+ * - on the cover page (NP_ART_PAGE) a press below NP_PD_Y that goes NPI_TAP_PX down, more down than sideways, is a close drag: the press is cancelled under the finger (np_abort below
+ *   the slide view, which keeps its own undragged press), the slide view takes the grab, every move answers RET_STOP (no page swipe, no pull-down) and the content follows the finger;
+ *   the release closes or springs back (np_cd_end) and goes on to the slide view, which lets go. Sideways first, or up, leaves the press to the page. The lyrics and info pages never arm it;
+ * - taps on the cover make the double tap (np_tap_*). */
 static int np_on_sv_touch(void *ctx, void *e) {
     int type, x, y;
+    unsigned t;
     (void)ctx;
     if (!e || !np.win) return RET_OK;
     type = *(int *)e;
-    x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y);
+    x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y), t = *(unsigned *)((char *)e + EV_TIME);
     if (type == EVT_POINTER_DOWN_BEFORE) {
+        int art = np.sv && widget_get_prop_int(np.sv, "value", NP_ART_PAGE) == NP_ART_PAGE;
         np.svd = 1, np.svx = x, np.svy = y;
-    } else if (type == EVT_POINTER_MOVE_BEFORE && np.svd) {
-        if (m1_abs(x - np.svx) >= NPI_TAP_PX && m1_abs(x - np.svx) > m1_abs(y - np.svy)) {
-            np.svd = 0;
-            np_dots_flash();
-        } else if (m1_abs(y - np.svy) >= NPI_TAP_PX) {
-            np.svd = 0; /* vertical scroll (info / notes / lyrics): not a page swipe */
+        if (art && y >= NP_PD_Y)
+            np_cd_down(np.sv, x, y, t);
+        else
+            np.cd = 0;
+        np.tdn = 0;
+        if (art) np_tap_down(x, y, t);
+    } else if (type == EVT_POINTER_MOVE_BEFORE) {
+        if (np.cd && np.cdsrc == np.sv) {
+            int dx = x - np.cdx, dy = y - np.cdy;
+            np_cd_sample(y, t);
+            if (np.cd == 1) {
+                if (dy >= NPI_TAP_PX && dy > m1_abs(dx)) {
+                    np.cd = 2, np.svd = 0, np.tdn = 0;
+                    np_abort(np.sv, e);
+                    np.cgrab = widget_grab(*(void **)((char *)np.sv + W_PARENT), np.sv) == RET_OK;
+                } else if (m1_abs(dx) >= NPI_TAP_PX || dy <= -NPI_TAP_PX) {
+                    np.cd = 0; /* sideways (a page swipe) or up: the page's */
+                }
+            }
+            if (np.cd == 2) {
+                np_close_put(dy);
+                return RET_STOP;
+            }
         }
-    } else if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) {
+        if (np.svd) {
+            if (m1_abs(x - np.svx) >= NPI_TAP_PX && m1_abs(x - np.svx) > m1_abs(y - np.svy)) {
+                np.svd = 0;
+                np_dots_flash();
+            } else if (m1_abs(y - np.svy) >= NPI_TAP_PX) {
+                np.svd = 0; /* vertical scroll (info / notes / lyrics): not a page swipe */
+            }
+        }
+    } else if (type == EVT_POINTER_UP_BEFORE) {
         np.svd = 0;
+        if (np.cd == 2 && np.cdsrc == np.sv)
+            np_cd_end(y, t);
+        else if (np.cdsrc == np.sv)
+            np.cd = 0;
+        np_tap_up(x, y, t);
+    } else if (type == EVT_POINTER_ABORT && !np.cab) {
+        np.svd = 0, np.tdn = 0;
+        if (np.cd && np.cdsrc == np.sv) {
+            np_cd_drop();
+            np_close_back(1);
+        }
     }
     return RET_OK;
 }
@@ -2164,6 +2375,8 @@ static int np_tick(const void *timer) {
     int lit;
     (void)timer;
     if (!np.win) return RET_OK; /* not ours any more: a timer that returns RET_OK ends */
+    if (np.cshut && time_now_ms() - np.cshut >= NP_CLOSE_WAIT_MS && !m1_sliding())
+        np_close_back(1); /* a close drag's click that left the page in front: the content goes back up */
     lit = m1_screen_lit();
     np_dark_set(!lit, 0);
     want = lit ? NP_TICK_MS : POD_DARK_MS;
@@ -2188,6 +2401,7 @@ static void np_stop(void) {
     m1_timer_stop(&np.btimer);
     m1_timer_stop(&np.dtimer);
     m1_timer_stop(&np.iftimer);
+    m1_timer_stop(&np.ctimer);
     if (np.sbmp) bitmap_destroy(np.sbmp);
     mb_art_free(&np.ia);
     memset(&np, 0, sizeof np);
@@ -2268,6 +2482,9 @@ static int np_on_background(void *ctx, void *e) {
     (void)e;
     if (!np.win || ctx != np.win) return RET_OK;
     np_scrub_look(0, 0); /* a touch the new window took: the progress bar is thin again, at once */
+    if (np.cd)
+        np_cd_drop(); /* and a close drag ends: the content is back in place at once (not under a close's drop) */
+    if (!np.cshut) np_close_back(0);
     if (np.barok) np.fg = 0;
     np.tipw = 0; /* not shown on this open: the page was left first */
     np_bar_black();
@@ -2401,7 +2618,14 @@ static void np_start(void *win) {
     m1_bind(win, "dlnabtn_return", np_on_return, (void *)0);
     np.tip = widget_lookup(win, "np_tip", 1);
     np.tiptext = widget_lookup(win, "np_tip_text", 1);
-    np.tiplocal = widget_lookup(win, "view_local", 1);
+    np.tiplocal = widget_lookup(win, "view_local", 1); /* also what a close drag moves */
+    np.ret = widget_lookup(win, "btn_return", 1);
+    if (np.ret && widget_on(np.ret, EVT_POINTER_UP_BEFORE, np_on_grab, (void *)0) &&
+        widget_on(np.ret, EVT_POINTER_ABORT, np_on_grab, (void *)0) &&
+        widget_on(np.ret, EVT_POINTER_MOVE_BEFORE, np_on_grab, (void *)0))
+        widget_on(
+            np.ret, EVT_POINTER_DOWN_BEFORE, np_on_grab,
+            (void *)0); /* the drag down closes too (np_on_grab); DOWN last, so a refused bind leaves no half gesture */
     c = set_read(NPTIP_FILE, '0');
     if ((c < '0' || c > '9' || c == '0') && np.tip && np.tiptext && widget_on(np.tip, EVT_CLICK, np_on_tip, (void *)0))
         np.tipw = 1;

@@ -2558,4 +2558,165 @@ def title_tests(ctx):
     expect(tick(m) == [('show_player_face', WIN, 0), ('show_player_face', WIN, 1)], 'lit again: stock\'s wake refresh, then the change seen while dark is caught up on the first lit tick')
 
 
-SECTIONS = [run, title_tests]
+def gesture_tests(ctx):
+    """The close drag (np_on_sv_touch on the cover page, np_on_grab on the grabber) and the double tap on the cover (docs/modules/nowplaying.md "Close drag", "Double tap")."""
+    expect = ctx.expect
+    D, MV, U, AB = O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE'], O['EVT_POINTER_ABORT']
+    STOP, CLICK, PRESS_Y = O['RET_STOP'], O['EVT_CLICK'], pod.DATA['PRESSDOWN_Y'][0]
+    TOP = 30   # the window's screen y, under the status bar
+
+    class GM(NowMachine):
+        """widget_dispatch (a click) and the target-chain dispatch (an abort) recorded with the event's type."""
+        def _hook(self, u, address, size, _):
+            name = self.handlers.get(address)
+            if name not in ('widget_dispatch', 'widget_dispatch_event_to_target_recursive'): return super()._hook(u, address, size, _)
+            a0, a1 = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1)
+            self.calls.append(('click' if name == 'widget_dispatch' else 'abort_chain', a0, self.word(a1)))
+            u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+
+    def setup(page=0):
+        m = GM(); m.page()
+        for n in ('btn_return', 'view_local', 'slide_view', 'slide_view_view', 'btn_prev', 'btn_next'): m.widget(n)
+        m.setword(m.widgets['slide_view'] + O['W_PARENT'], m.widgets['slide_view_view'])
+        m.props[(WIN, 'y')] = TOP; m.props[(m.widgets['slide_view'], 'value')] = page
+        m.init(); m.log = []
+        return m
+
+    def ev(m, w, kind, x, y, t):
+        fn, c = m.bound[(m.widgets[w], kind)]
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30))
+        m.setword(e, kind); m.setword(e + 4, 0x30); m.setword(e + 8, t); m.setword(e + O['PE_X'], x); m.setword(e + O['PE_Y'], y)
+        m.calls = []; r = m.call(fn, a0=c, a1=e, count=2000000); m.log += m.calls
+        return r - (1 << 32) if r >= 1 << 31 else r
+
+    def drag(m, w, x0, y0, pts, t0=1000):
+        """A press at (x0, y0) at t0, moves to (x0 + dx, y0 + dy) at t0 + dt, the release at the last one; (the moves' answers, the release's answer)."""
+        m.log = []; ev(m, w, D, x0, y0, t0)
+        moves = [ev(m, w, MV, x0 + dx, y0 + dy, t0 + dt) for dx, dy, dt in pts]
+        dx, dy, dt = pts[-1] if pts else (0, 0, 0)
+        return moves, ev(m, w, U, x0 + dx, y0 + dy, t0 + dt + 8)
+
+    def clicks(m): return [(c[1], c[2]) for c in m.log if c[0] == 'click']
+    def aborts(m): return [c[1] for c in m.log if c[0] == 'abort_chain']
+    def off(m): return m.props.get((m.widgets['view_local'], 'y'), 0)
+    def spring(m):
+        """Run the spring's frames (time_now_ms advancing) until it ends; the offsets it set."""
+        seen = []
+        for _ in range(40):
+            m.clock += O['NP_FRAME_MS']; m.calls = []; m.call(PSYMS['np_close_frame'], count=400000)
+            if m.calls and m.calls[-1][0] == 'widget_move': seen.append(m.calls[-1][3])
+            if off(m) == 0: break
+        return seen
+
+    m = setup()
+    ret, sv = m.widgets['btn_return'], m.widgets['slide_view']
+    expect(all(m.bound.get((ret, k), (0,))[0] == PSYMS['np_on_grab'] for k in (D, MV, U, AB)), 'the grabber listens to its DOWN, MOVE, UP (before) and ABORT')
+    expect(all(m.bound.get((sv, k), (0,))[0] == PSYMS['np_on_sv_touch'] for k in (D, MV, U, AB)), 'the slide view listens to its DOWN, MOVE, UP (before) and ABORT')
+    expect(m.bound[(ret, CLICK)][0] == PSYMS['np_on_return'], 'the grabber\'s click is np_on_return (the drop), then stock\'s back')
+    seq = [c[2] for c in m.calls if c[0] == 'widget_on' and c[1] == ret and c[2] != CLICK]
+    expect(seq == [U, AB, MV, D], f'the grabber binds DOWN last ({seq})')
+
+    # ---- the cover page: a slow swipe down past NP_CLOSE_PX closes through the grabber's click
+    m = setup(); X, Y = 160, TOP + 150
+    moves, up = drag(m, 'slide_view', X, Y, [(1, 6, 16), (2, 12, 32)])
+    expect(moves == [0, STOP] and up == 0, f'under 10 px the moves are the page\'s; the one that reaches 10 px down is claimed (RET_STOP); the release goes on to the slide view ({moves}, {up})')
+    m = setup()
+    pts = [(1, 6, 16), (2, 12, 32)] + [(2, 12 + 10 * i, 32 + 60 * i) for i in range(1, 11)]
+    m.log = []; ev(m, 'slide_view', D, X, Y, 1000)
+    r = [ev(m, 'slide_view', MV, X + dx, Y + dy, 1000 + dt) for dx, dy, dt in pts[:2]]
+    expect(aborts(m) == [sv] and ('widget_grab', m.widgets['slide_view_view'], sv) in m.log, f'the claim cancels the press below the slide view and the slide view takes the grab ({m.log})')
+    expect(off(m) == 12, f'the content follows the finger ({off(m)})')
+    r += [ev(m, 'slide_view', MV, X + dx, Y + dy, 1000 + dt) for dx, dy, dt in pts[2:]]
+    expect(r[1:] == [STOP] * (len(pts) - 1) and off(m) == 112 and not clicks(m), f'every claimed move is stopped and followed, nothing clicked yet ({off(m)})')
+    m.log = []; up = ev(m, 'slide_view', U, X + 2, Y + 112, 1000 + 32 + 600 + 400)
+    expect(up == 0 and clicks(m) == [(ret, CLICK)], f'a slow release 112 px down clicks the grabber: the page drops away as its tap does ({m.log})')
+    expect(('widget_ungrab', m.widgets['slide_view_view'], sv) in m.log and off(m) == 112, 'the grab is given back; the content stays where the drop starts')
+    m.calls = []; m.tick()
+    expect(off(m) == 112 and not any(c[0] == 'timer_add' and c[1] == PSYMS['np_close_frame'] for c in m.calls), 'a tick soon after the close leaves it alone')
+    m.clock += O['NP_CLOSE_WAIT_MS']; m.calls = []; m.tick()
+    expect(any(c[0] == 'timer_add' and c[1] == PSYMS['np_close_frame'] for c in m.calls), 'a close that left the page in front a second later: the content eases back')
+    s = spring(m)
+    expect(off(m) == 0 and s == sorted(s, reverse=True) and len(s) > 3, f'eased back to its place ({s})')
+
+    # a short slow swipe springs back; a fast flick closes
+    m = setup()
+    moves, up = drag(m, 'slide_view', X, Y, [(0, 10 * i, 100 * i) for i in range(1, 7)])
+    expect(moves[0] == STOP and up == 0 and not clicks(m) and off(m) == 60, f'a slow swipe of 60 px: no close ({clicks(m)})')
+    s = spring(m)
+    expect(off(m) == 0 and s and s[0] < 60, f'the content springs back ({s})')
+    m = setup()
+    moves, up = drag(m, 'slide_view', X, Y, [(0, 12, 16), (0, 30, 32), (0, 50, 48)])
+    expect(clicks(m) == [(ret, CLICK)], f'a flick of 50 px in 56 ms closes ({m.log})')
+    m = setup()
+    moves, up = drag(m, 'slide_view', X, Y, [(0, 12, 16), (0, 20, 32), (0, 25, 48)])
+    expect(not clicks(m), 'a quick flick of only 25 px does not')
+
+    # the lyrics and info pages never close; sideways and upward drags stay the page's; a press in the pull-down's reach is the pull-down's
+    for page, what in ((1, 'lyrics'), (2, 'info')):
+        m = setup(page)
+        moves, up = drag(m, 'slide_view', X, Y, [(0, 20 * i, 30 * i) for i in range(1, 9)])
+        expect(moves == [0] * 8 and up == 0 and not clicks(m) and off(m) == 0 and not aborts(m), f'the {what} page: a vertical drag is its scroll, never a close ({moves})')
+    m = setup()
+    moves, up = drag(m, 'slide_view', X, Y, [(6, 2, 16), (14, 4, 32), (30, 12, 48), (60, 40, 64), (60, 150, 200)])
+    expect(moves == [0] * 5 and not clicks(m) and off(m) == 0 and not aborts(m), f'sideways first: the slide view\'s page swipe, never a close ({moves})')
+    m = setup()
+    moves, up = drag(m, 'slide_view', X, Y, [(0, -12, 16), (0, 150, 300)])
+    expect(moves == [0, 0] and not clicks(m) and off(m) == 0, 'up first: the page\'s')
+    m = setup()
+    moves, up = drag(m, 'slide_view', X, O['NP_PD_Y'] - 1, [(0, 12, 16), (0, 150, 300)])
+    expect(moves == [0, 0] and not clicks(m) and off(m) == 0, 'a press above NP_PD_Y: the pull-down\'s drag, as in stock')
+    m.setword(PRESS_Y, 60); drag(m, 'slide_view', 20, TOP + 10, [(0, 30, 50)])
+    expect(m.word(PRESS_Y) == 60, 'the top edge beside the grabber keeps the pull-down: PRESSDOWN_Y is left alone')
+    m = setup()
+    ev(m, 'slide_view', D, X, Y, 1000); ev(m, 'slide_view', MV, X, Y + 40, 1050)
+    m.log = []; ev(m, 'slide_view', AB, X, Y + 40, 1060)
+    expect(('widget_ungrab', m.widgets['slide_view_view'], sv) in m.log and m.timers[-1][0] == PSYMS['np_close_frame'], 'an abort of a claimed drag: the grab goes, the content springs back')
+    m = setup()
+    ev(m, 'slide_view', D, X, Y, 1000); ev(m, 'slide_view', MV, X, Y + 40, 1050)
+    m.calls = []; m.call(PSYMS['np_on_background'], a0=WIN, a1=0, count=400000)
+    expect(off(m) == 0, 'another window over the page mid-drag: the content is back at once')
+
+    # ---- the grabber: a drag down closes and never reaches the pull-down; a tap stays the button's
+    m = setup(); GX, GY = 160, TOP + 20
+    m.setword(PRESS_Y, GY)
+    moves, up = drag(m, 'btn_return', GX, GY, [(0, 4, 16)] + [(0, 12 + 12 * i, 16 + 40 * i) for i in range(10)])
+    expect(moves == [STOP] * 11 and m.word(PRESS_Y) == O['NP_PD_OFF'], f'every move of a grabber press is stopped and PRESSDOWN_Y leaves the pull-down\'s reach ({moves})')
+    expect(up == STOP and aborts(m) == [WIN] and clicks(m) == [(ret, CLICK)], f'released 120 px down: the button\'s press is cancelled, then its click closes the page ({m.log})')
+    m = setup(); m.setword(PRESS_Y, GY)
+    moves, up = drag(m, 'btn_return', GX, GY, [])
+    expect(up == 0 and not clicks(m) and m.word(PRESS_Y) == GY, 'a tap on the grabber: the button\'s own click, as before')
+    m = setup()
+    moves, up = drag(m, 'btn_return', GX, GY, [(0, 4, 16), (0, 3, 300)])
+    expect(moves == [STOP, STOP] and up == 0 and not clicks(m) and not aborts(m), 'a wobble under 10 px: still the button\'s tap')
+    m = setup()
+    moves, up = drag(m, 'btn_return', GX, GY, [(0, 15 * i, 100 * i) for i in range(1, 4)])
+    expect(up == STOP and aborts(m) == [WIN] and not clicks(m) and off(m) == 45, 'a short slow drag: the press is cancelled, no close')
+    spring(m)
+    expect(off(m) == 0, 'and the content springs back')
+
+    # ---- the double tap
+    def tap(m, x, y, t): ev(m, 'slide_view', D, x, y, t); ev(m, 'slide_view', U, x, y, t + 60)
+    PX, NX = O['NP_ART_X'] + 40, O['NP_ART_X'] + O['NP_ART'] - 40
+    for x, btn in ((PX, 'btn_prev'), (NX, 'btn_next')):
+        m = setup(); m.log = []
+        tap(m, x, Y, 1000)
+        expect(not clicks(m), 'a single tap on the cover: nothing, as before (no wait either: nothing is pending to run)')
+        tap(m, x + 8, Y + 6, 1250)
+        expect(clicks(m) == [(m.widgets[btn], CLICK)], f'a double tap on the cover\'s {"left" if btn == "btn_prev" else "right"} half: one click of {btn} ({m.log})')
+        tap(m, x, Y, 1450)
+        expect(len(clicks(m)) == 1, 'a third tap starts a new pair')
+    m = setup(); m.log = []
+    tap(m, PX, Y, 1000); tap(m, PX, Y, 1060 + O['NP_DTAP_MS'] + 20)
+    expect(not clicks(m), 'a slow second tap: two single taps')
+    tap(m, PX, Y, 3000); tap(m, PX + 30, Y, 3150)
+    expect(not clicks(m), 'a second tap 30 px away: two single taps')
+    tap(m, 150, Y, 5000); tap(m, 170, Y, 5150)
+    expect(not clicks(m), 'two taps on different halves: nothing')
+    tap(m, PX, TOP + O['NP_ART_Y'] + O['NP_ART'] + 10, 7000); tap(m, PX, TOP + O['NP_ART_Y'] + O['NP_ART'] + 10, 7150)
+    expect(not clicks(m), 'under the cover (the title): nothing')
+    m = setup(1); m.log = []
+    tap(m, PX, Y, 1000); tap(m, PX, Y, 1150)
+    expect(not clicks(m), 'the lyrics page: nothing')
+
+
+SECTIONS = [run, title_tests, gesture_tests]

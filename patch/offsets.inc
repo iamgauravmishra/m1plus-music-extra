@@ -758,6 +758,22 @@
 #define NPI_PAGE 2
 #define NPN_PAGE 1 /* the notes page: the slide view's second page, the lyrics slot while spoken audio plays (np_notes_layout: the hairline at NPI_ROW_Y plus the title shift, the notes NPN_GAP under it and NPN_GAP of air under the last line; its header, scrim, scroll and fades are the info page's) */
 #define NPN_GAP 12
+/* The close drag (np_cd_*; docs/modules/nowplaying.md "Close drag"): a press on the cover page (from screen y NP_PD_Y: above it stock's pull-down takes a drag down, on_wm_tsmove_fun's
+ * pinned slti 0x51) or on the grabber that goes NPI_TAP_PX down, more down than sideways, is claimed and the content (view_local) follows the finger. A release NP_CLOSE_PX or more down, or
+ * NP_FLICK_PX or more down at NP_FLICK_V px/s or faster (measured over about the last NP_FLICK_MS), clicks the grabber; any other eases back up over NP_CLOSE_BACK_MS. A close that left
+ * the page in front NP_CLOSE_WAIT_MS later eases back too. The grabber's moves set PRESSDOWN_Y to NP_PD_OFF, out of the pull-down's reach.
+ * The double tap (np_tap_*): two taps (each moving under NPI_TAP_PX) on the cover, the second pressed within NP_DTAP_MS of the first's release and NP_DTAP_PX of its point, on the
+ * same half: Previous (left) or Next (right). */
+#define NP_PD_Y 81
+#define NP_PD_OFF 480
+#define NP_CLOSE_PX 100
+#define NP_FLICK_PX 30
+#define NP_FLICK_V 600
+#define NP_FLICK_MS 100
+#define NP_CLOSE_BACK_MS 220
+#define NP_CLOSE_WAIT_MS 1000
+#define NP_DTAP_MS 300
+#define NP_DTAP_PX 20
 #define NP_SCRIM_Y 8
 #define NP_SCRIM_H 364
 #define NP_SCRIM_ALPHA 128

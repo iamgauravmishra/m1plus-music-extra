@@ -219,8 +219,9 @@ payload the cover is square.
 
 ## Close tip
 
-The only way back is the grabber, `btn_return` (120 x 44 at window (100, 0), the pill in its image).
-New users miss it, so the page teaches it once: a tip, once.
+The way back is the grabber, `btn_return` (120 x 44 at window (100, 0), the pill in its image), tapped or
+dragged down, or a swipe down on the cover ("Close drag"). New users miss it, so the page teaches it once: a
+tip, once.
 
 - **State.** `/mnt/data/m1plus/nowplaying-tip` (`NPTIP_FILE`) holds one digit, read once in `np_start`
   (`set_read`) and written with `home_set_digit`. Missing, invalid or `0`: this open shows the tip and writes
@@ -261,6 +262,49 @@ before the corners; a widget timer on the cover repaints it meanwhile.
 A tap on the grabber (`btn_return`, or `dlnabtn_return` on the DLNA view) drops the page down out
 of view: `np_on_return`, bound after stock's handler and so run before it, calls `m1_drop_hint`
 ([boot](boot.md#m1-page-slides)); stock's `on_back_onclick` then goes back as before.
+
+## Close drag
+
+A drag down closes the page as the grabber's tap does: its release sends `btn_return` the click AWTK's
+button sends (`np_click`), so `np_on_return` and stock's `on_back_onclick` run as for a tap. The constants
+(`NP_*` in `patch/offsets.inc`) are with the code.
+
+- **Where.** On the cover page (`slide_view` value `NP_ART_PAGE`), from `np_on_sv_touch` (the slide view's
+  `_BEFORE` events), for a press from screen y `NP_PD_Y` (81) down; and on the grabber, from `np_on_grab`
+  (its own `_BEFORE` events and `EVT_POINTER_ABORT`). The lyrics, notes and info pages never arm it, so
+  their vertical drags stay their scrolls.
+- **The claim.** A press that goes `NPI_TAP_PX` down, more down than sideways, is claimed. Sideways first is
+  the slide view's page swipe and up first is the page's; either gives the press back for good. On the
+  cover the claim cancels the press below the slide view (`EVT_POINTER_ABORT` down its target chain, so a
+  star or More pressed under the finger does not click), the slide view takes the grab (given back at the
+  release or an abort), and every later move answers `RET_STOP`: no page swipe, and the window manager's own
+  move handler (the pull-down) never sees it.
+- **Following.** While claimed, `view_local` (the whole page under the status bar) is moved down with the
+  finger (`widget_move`, never above its place); the window's own colour shows above it. Moving the window
+  itself was not used: its paint and the close animation's snapshot depend on its place.
+- **The release.** `NP_CLOSE_PX` (100) or more down, or `NP_FLICK_PX` (30) or more down at `NP_FLICK_V`
+  (600) px/s or faster over about the last `NP_FLICK_MS`, clicks the grabber; the drop starts from where the
+  content is. Anything shorter eases back up over `NP_CLOSE_BACK_MS`. A click that left the page in front
+  `NP_CLOSE_WAIT_MS` later (nothing sliding) eases it back too. Another window coming over puts it back at
+  once.
+- **The grabber and the pull-down.** Stock's `on_wm_tsmove_fun` opens the pull-down for a press under
+  screen y 81 that moves 11 px down, and the grabber (screen y 30..74) is in that zone, so in stock a drag
+  down from it opened the pull-down. Every move of a grabber press now answers `RET_STOP` and sets
+  `PRESSDOWN_Y` to `NP_PD_OFF` (as the Control Center's hold does, [pulldown](pulldown.md)). A tap (moves
+  under `NPI_TAP_PX`) is still the button's own click. A claimed release cancels the button's press down the
+  window's target chain (so it is no click and nothing stays grabbed), then closes or springs back. The rest
+  of the top edge, including the cover's top above screen y 81, still opens the pull-down.
+- **Unchanged.** The DLNA view's `dlnabtn_return` keeps only its tap. The Left-edge Back claims a rightward
+  press first and aborts it for us; the swipe up to Home stops every move in its zone before any child.
+
+## Double tap
+
+Two taps on the cover (`img_playcover`'s full square), each moving under `NPI_TAP_PX`, on the same half,
+the second pressed within `NP_DTAP_MS` (300) of the first's release and `NP_DTAP_PX` (20) of its point:
+the left half clicks `btn_prev`, the right `btn_next` (`np_tap_*`, from `np_on_sv_touch`), so their
+handlers run as for a tap (an episode's or book part's skip buttons seek). A single tap on the cover did
+nothing before and does nothing now, with no wait. A slow second tap, one 20 px away or on the other half
+starts a new pair; a third tap starts a new pair too. Only on the cover page.
 
 ## Status bar
 
