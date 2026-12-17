@@ -135,7 +135,8 @@ static void *kr_view(int k, void *win, int right, int top, int h) {
         widget_set_name(v, k ? "pod_kripple1" : "pod_kripple0");
         widget_set_sensitive(v, 0);
     }
-    if (kr[k].right != right || kr[k].top != top || kr[k].h != h) memset(kr[k].r, 0, sizeof kr[k].r); /* (the rotation changed: the rings in flight are dropped) */
+    if (kr[k].right != right || kr[k].top != top || kr[k].h != h)
+        memset(kr[k].r, 0, sizeof kr[k].r); /* (the rotation changed: the rings in flight are dropped) */
     kr[k].right = right, kr[k].top = top, kr[k].h = h;
     widget_move(v, (right ? SCREEN_W - KR_W : 0) - wx, top - wy);
     widget_resize(v, KR_W, h);
@@ -183,4 +184,6 @@ void kr_key(int key, int swapped) {
 }
 
 /* A step of the volume wheel: up 1 drifts the ring up, else down. */
-void kr_wheel(int up) { kr_start(1, KR_Y_WHEEL, up ? -KR_DRIFT : KR_DRIFT, KR_Y_WHEEL - KR_R - KR_DRIFT, KR_Y_WHEEL + KR_R + KR_DRIFT); }
+void kr_wheel(int up) {
+    kr_start(1, KR_Y_WHEEL, up ? -KR_DRIFT : KR_DRIFT, KR_Y_WHEEL - KR_R - KR_DRIFT, KR_Y_WHEEL + KR_R + KR_DRIFT);
+}

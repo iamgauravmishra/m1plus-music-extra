@@ -407,13 +407,13 @@
 #define M1_RISE_PX 8
 #define M1_SOFT_IN_MS 150  /* patch/common.c m1_soft: a piece of chrome fades in (eased out) ... */
 #define M1_SOFT_OUT_MS 180 /* ... and out */
-/* patch/keyripple.c: the key ripples. The screen y of each side key's centre and of the volume wheel's (portrait, before Screen Rotation; guesses until measured on a device), the ring's
+/* patch/keyripple.c: the key ripples. The screen y of each side key's centre and of the volume wheel's (portrait, before Screen Rotation), the ring's
  * largest radius, its line, its start alpha and length, the wheel ring's drift, the keys' view spans from the highest key to the lowest, a ring's radius past each. */
 #define SCREEN_H 480
-#define KR_Y_PREV 146
-#define KR_Y_PLAY 206
-#define KR_Y_NEXT 266
-#define KR_Y_WHEEL 110
+#define KR_Y_PREV 75 /* (measured on a device, 2026-12-17: the rings were 10, 5 and 3 mm below the keys and the wheel's 3 mm low; the 3.2 inch 320 x 480 panel is about 7.1 px a mm) */
+#define KR_Y_PLAY 171
+#define KR_Y_NEXT 245
+#define KR_Y_WHEEL 89
 #define KR_R 56
 #define KR_W KR_R
 #define KR_RING 4
