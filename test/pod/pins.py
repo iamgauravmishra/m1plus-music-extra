@@ -744,6 +744,116 @@ def reorder_tests(ctx):
 
 
 
+def glide_tests(ctx):
+    """The reorder glide (patch/pins.c pn_anim_* on one frame timer, pn_reflow, pn_land): the lifted tile's grow eases in, the tiles whose cell changed slide there, the dropped tile lands from the finger into
+    its cell; the order written at the release as without the glide; an abort, the background or a press: every tile in its cell at once, no timer; a refused timer: the instant lift."""
+    expect = ctx.expect
+    RM = sibling('rowmenu')
+    n, C, LIFT = 4, O['PIN_COVER'], O['PIN_LIFT']
+    cell = lambda i: (pod_ui.pin_x(i, n), O['PIN_TOP'] + i // O['PIN_COLS'] * O['PIN_PITCH'])
+    cells = sorted(cell(i) for i in range(n))
+    glider = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['pn_anim_tick']]
+    order = lambda m: [e[1] for e in H.parse(m.fs[PINS])]
+
+    def mk(motion=True):
+        m = PH(entries=ENTRIES[:n])
+        for nm in SHEET_WIDGETS: Machine.widget(m, nm)
+        m.images['rm_dots'] = (RM.DOTS, RM.DOTS, RM.dots_pixels())
+        m.begin(); tiles_decode(m)
+        m.motion = motion
+        return m
+
+    def at(m, i, dx=0, dy=0):
+        x, y = cell(i)
+        return (x + C // 2 + dx, O['HOME_PAD'] + m.y_of(m.pins) - m.yoff() + y + C // 2 + dy)
+
+    def hold(m, i):
+        m.gesture([('d', *at(m, i), 0)])
+        m.call(PSYMS['rm_on_hold'], count=900000000)
+
+    def drawn(m):
+        """The covers painted: [(x, y, size)] in paint order (the floating tile last)."""
+        e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e + O['EVENT_PAINT_CANVAS'], 0x22220000)
+        m.blits.clear()
+        m.call(PSYMS['pn_on_paint'], a0=0, a1=e, count=40000000)
+        return [(b[2][0], b[2][1], b[2][2]) for b in m.blits if b[2][2] == b[2][3] and C <= b[2][2] <= C + 2 * LIFT]
+
+    still = lambda m: sorted((x, y) for x, y, s in drawn(m)) == cells and all(s == C for *_, s in drawn(m))
+
+    # the hold: one frame timer, the grow eases in
+    m = mk(); hold(m, 0)
+    f = drawn(m)[-1]
+    expect(len(glider(m)) == 1 and f[2] < C + 2 * LIFT, f'just lifted: one frame timer, the grow not yet full ({f})')
+    m.clock += O['M1_LIFT_IN_MS']
+    f = drawn(m)[-1]
+    expect(f == (cell(0)[0] - LIFT, cell(0)[1] - LIFT, C + 2 * LIFT), f'after M1_LIFT_IN_MS the full grow ({f})')
+    # dragged to slot 3: tiles 1, 2, 3 slide one cell back from where they were
+    m.gesture([('m', *at(m, 0, 30, 0), 20), ('m', *at(m, 3), 20)])
+    got = sorted((x, y) for x, y, s in drawn(m)[:-1])
+    expect(got == sorted(cell(i) for i in (1, 2, 3)), f'the moment the slot changes the tiles are where they were ({got})')
+    m.clock += O['M1_LIFT_SLIDE_MS'] // 3
+    got = {(x, y) for x, y, s in drawn(m)[:-1]}
+    t1 = [p for p in got if p[1] == cell(0)[1] and cell(0)[0] < p[0] < cell(1)[0]]
+    t3 = [p for p in got if p[0] == cell(2)[0] and cell(2)[1] < p[1] < cell(3)[1]] if cell(2)[0] == cell(3)[0] else [p for p in got if cell(2)[1] < p[1] < cell(3)[1]]
+    expect(len(t1) == 1 and len(t3) == 1 and glider(m), f'a third of the slide: tile 1 between cells 1 and 0, tile 3 between cells 3 and 2 ({sorted(got)})')
+    inv, leaf = [], m.leaf   # (widget_invalidate_force is a stock leaf here: its rectangle recorded)
+    m.leaf = lambda name, a0, a1, *r: (inv.append(struct.unpack('<4i', m.u.mem_read(a1, 16)) if a1 else None) if name == 'widget_invalidate_force' and a0 == m.pins else None, leaf(name, a0, a1, *r))[1]
+    m.run_wtimers(O['M1_FADE_MS'], PSYMS['pn_anim_tick'])
+    m.leaf = leaf
+    expect(inv and all(r is not None and r[2] * r[3] < O['PIN_W'] * pod_ui.PIN_HMAX for r in inv), f'a frame repaints only the moving tiles\' area ({inv})')
+    m.run_wtimers(400, PSYMS['pn_anim_tick'])
+    got = sorted((x, y) for x, y, s in drawn(m)[:-1])
+    expect(not glider(m) and got == sorted(cell(i) for i in (0, 1, 2)), f'the slide over: the tiles in the cells the instant lift shows, no timer ({got})')
+    # the release 10 px off the cell: the same order written at the release; the tile lands from there
+    inst = mk(motion=False); hold(inst, 0)
+    inst.gesture([('m', *at(inst, 0, 30, 0), 20), ('m', *at(inst, 3, 6, 10), 20), ('u', *at(inst, 3, 6, 10), 30)])
+    m.gesture([('m', *at(m, 3, 6, 10), 20), ('u', *at(m, 3, 6, 10), 30)])
+    f = drawn(m)[-1]
+    expect(m.fs[PINS] == inst.fs[PINS] and order(m) == [e[1] for e in H.move(ENTRIES[:n], 0, 3)] and not glider(inst) and still(inst),
+           f'with the glide the release writes the same file at the same moment ({order(m)}); without the timer the tiles are in their cells at once')
+    expect(len(glider(m)) == 1 and f == (cell(3)[0] + 6 - LIFT, cell(3)[1] + 10 - LIFT, C + 2 * LIFT), f'just released: the tile is still where the finger left it, grown ({f})')
+    m.clock += O['M1_LIFT_GLIDE_MS'] // 3
+    f = drawn(m)[-1]
+    expect(cell(3)[0] - LIFT < f[0] < cell(3)[0] + 6 - LIFT and cell(3)[1] - LIFT < f[1] < cell(3)[1] + 10 - LIFT and C < f[2] < C + 2 * LIFT,
+           f'a third of the landing: between the release point and its cell, shrinking ({f})')
+    m.run_wtimers(400, PSYMS['pn_anim_tick'])
+    expect(not glider(m) and still(m) and drawn(m) == drawn(inst), f'landed: exactly the instant drop\'s tiles, no timer ({drawn(m)})')
+    # an abort mid-slide: every tile in its cell at once, no timer, nothing written
+    m = mk(); before = m.fs[PINS]; hold(m, 0)
+    m.gesture([('m', *at(m, 0, 30, 0), 20), ('m', *at(m, 3), 20)]); m.clock += 20
+    m.gesture([('a', *at(m, 3))])
+    expect(not glider(m) and still(m) and m.fs[PINS] == before, f'an abort mid-slide: every tile in its cell, no timer, nothing written ({drawn(m)})')
+    # the window going behind while it lands, a press while it lands
+    for how in ('background', 'press'):
+        m = mk(); hold(m, 0)
+        m.gesture([('m', *at(m, 0, 30, 0), 20), ('m', *at(m, 3, 6, 10), 20), ('u', *at(m, 3, 6, 10), 30)]); m.clock += 30
+        saved = m.fs[PINS]
+        if how == 'background': m.call(PSYMS['pn_on_background'], a0=m.root, a1=0, count=8000000)
+        else: m.gesture([('d', *at(m, 1), 0)])
+        expect(len(glider(m)) == 0 and still(m) and m.fs[PINS] == saved, f'{how} while it lands: every tile in its cell at once, no timer, the saved order kept')
+    # a tap on another tile while it lands: settled at once, the tap does what it does without the glide
+    taps = []
+    for motion in (True, False):
+        m = mk(motion); hold(m, 0)
+        m.gesture([('m', *at(m, 0, 30, 0), 20), ('m', *at(m, 3, 6, 10), 20), ('u', *at(m, 3, 6, 10), 30)]); m.clock += 30
+        got = m.gesture([('d', *at(m, 2), 0), ('u', *at(m, 2), 60)])
+        taps.append((not glider(m), toasts(m)[-1:], [c[0] for c in got if c[0] in ('navigator_to_with_context', 'toast')]))
+    expect(taps[0] == taps[1] and taps[0][0] and taps[0][2], f'a tap while it lands goes through as without the glide ({taps})')
+    # a dark screen ends it at the next frame
+    m = mk(); hold(m, 0)
+    m.gesture([('m', *at(m, 0, 30, 0), 20), ('m', *at(m, 3), 20)])
+    m.screen(False); m.run_wtimers(O['M1_FADE_MS'], PSYMS['pn_anim_tick'])
+    expect(not glider(m), 'a dark screen: the frame timer goes at its next tick')
+    # a refused timer: the instant lift (grow at once, no slide, the drop in its cell)
+    m = mk(); m.wtimer_fail = True; hold(m, 0)
+    f = drawn(m)[-1]
+    m.gesture([('m', *at(m, 0, 30, 0), 20), ('m', *at(m, 3), 20)])
+    got = sorted((x, y) for x, y, s in drawn(m)[:-1])
+    m.gesture([('u', *at(m, 3, 6, 10), 30)])
+    expect(f[2] == C + 2 * LIFT and got == sorted(cell(i) for i in (0, 1, 2)) and not glider(m) and still(m) and order(m) == [e[1] for e in H.move(ENTRIES[:n], 0, 3)],
+           f'no frame timer: full grow at once, the tiles close up at once, the drop in its cell ({f}, {got})')
+
+
 ARTISTS = ('Miles Davis', 'Nina Simone', 'The Beatles')
 
 
@@ -1466,4 +1576,4 @@ def show_tests(ctx):
     expect(H.parse(m.fs[PINS]) == [s2, ENTRIES[0]], 'Unpin Show removes the line')
 
 
-SECTIONS = [constants_and_asset_tests, file_and_api_tests, section_tests, sheet_tests, reorder_tests, recent_sheet_tests, artist_tests, read_error_tests, artist_scope_tests, cue_and_album_tests, pin_write_tests, folder_tests, show_tests]   # tools/check.py runs each as its own task
+SECTIONS = [constants_and_asset_tests, file_and_api_tests, section_tests, sheet_tests, reorder_tests, glide_tests, recent_sheet_tests, artist_tests, read_error_tests, artist_scope_tests, cue_and_album_tests, pin_write_tests, folder_tests, show_tests]   # tools/check.py runs each as its own task

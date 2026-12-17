@@ -26,7 +26,8 @@
  *   touch    a tile is its cover and its name; a press that begins on one and is released closer than SC_DRAG_PX to it on the same tile opens it (an album: our album page, as
  *            Recently Played does; a playlist: our Songs page on it, as the Playlists page does). A press held RM_LONG_MS opens the sheet (the Queue page's three-row sheet with
  *            other words: Play, Shuffle, and Unpin Album / Unpin Playlist by the tile's type), opened when the held press is released where it was.
- *            Held and then dragged SC_DRAG_PX, the tile (drawn larger) follows the finger, the others close up around the slot under it and the release saves the new order; the
+ *            Held and then dragged SC_DRAG_PX, the tile (drawn larger) follows the finger, the others slide to close up around the slot under it, the release saves the new order and
+ *            the tile glides into its cell (pn_anim_*: one frame timer while something moves, M1_LIFT_* as patch/lift.c; none: all at once); the
  *            list's yslidable is off and the touch grabbed at the list for the lift (pn_lift_end gives both back on a release, an abort, the window leaving). Before the hold a
  *            drag is the scroll view's. The section never consumes an event.
  */
@@ -91,6 +92,15 @@ static struct {
     m1_tap_t tap;
     int lift, drag, slot, fx, fy,
         slide; /* a tile lifted by the hold (tile + 1, 0 none), dragged (moved SC_DRAG_PX), the slot it would land in, the finger in section coordinates, yslidable before the lift */
+    /* The glide (pn_anim_*; all 0 at rest): one frame timer on the section while the lifted tile grows, a tile slides to its new cell or the dropped tile lands. No timer: every tile in its cell. */
+    unsigned at, t_lift, gl_t0; /* the frame timer (0: still), the lift's start, the landing's start */
+    int gl, gl_x, gl_y,
+        gl_g; /* the landing tile + 1, where its cover's top left left from (section coordinates), its grow then (px) */
+    struct {
+        int x, y; /* tile i slides from (x, y) ... */
+        unsigned
+            t; /* ... from t (time_now_ms | 1; 0: in its cell) to the cell it shows in now, over M1_LIFT_SLIDE_MS */
+    } mv[PIN_MAX];
     grid_t g; /* the tiles (PIN_MAX, tile i shows entry i), the placeholder, the rounded corners: patch/grid.c */
     char tkind[PIN_MAX]; /* the pin each tile was made for: kind, key and cover keys */
     char tph
@@ -939,8 +949,11 @@ static void pn_kick(void) {
 /* ---------------------------------------------------------------------------
  * The section as the file says
  */
+static void pn_anim_stop(void);
+
 static void pn_apply(void) {
     int want = pn.n > 0;
+    pn_anim_stop(); /* (the tiles may be redone in another order: every tile in its cell) */
     pn_tiles();
     if (want)
         widget_resize(
@@ -985,13 +998,154 @@ static int pn_slot(int x, int y) {
     return a < pn_cells() ? a : pn_cells() - 1;
 }
 
-/* The lifted tile's cover PIN_LIFT px larger on each side (the bitmap scaled). */
-static void pn_lifted(void *canvas, const grid_tile_t *t, int x, int y) {
+/* ---- the glide: one frame timer on the section (lift.c's constants and easing) while the lifted tile grows, a tile slides to its new cell or the dropped tile lands */
+
+/* 0 .. 256 along len ms from t0 (256: done). */
+static unsigned pn_k(unsigned t0, unsigned len) {
+    unsigned dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0;
+    return dt >= len ? 256 : m1_ease(dt, len);
+}
+
+/* The slot tile t shows in now. */
+static int pn_cell_of(int t) {
+    int p, n = pn_cells();
+    for (p = 0; p < n; ++p)
+        if (pn_tile_in(p) == t) return p;
+    return t;
+}
+
+/* Tile t's cover's top left in cell p (the slot it shows in): the cell, or on its way there while it slides. */
+static void pn_pos_in(int t, int p, int *x, int *y) {
+    unsigned k;
+    *x = pn_x(p), *y = pn_y(p);
+    if (!pn.at || !pn.mv[t].t) return;
+    k = pn_k(pn.mv[t].t, M1_LIFT_SLIDE_MS);
+    if (k >= 256) return;
+    *x = pn.mv[t].x + (*x - pn.mv[t].x) * (int)k / 256, *y = pn.mv[t].y + (*y - pn.mv[t].y) * (int)k / 256;
+}
+
+/* The lifted tile's grow (px each side): PIN_LIFT eased in over M1_LIFT_IN_MS (at once with no timer). */
+static int pn_grow(void) { return pn.at ? PIN_LIFT * (int)pn_k(pn.t_lift, M1_LIFT_IN_MS) / 256 : PIN_LIFT; }
+
+/* The floating tile (lifted, or landing; -1 none), its cover's top left and its grow. */
+static int pn_float(int *x, int *y, int *g) {
+    int t = pn.lift - 1;
+    unsigned k;
+    if (t >= 0) {
+        *x = pn.drag ? pn.fx - PIN_COVER / 2 : pn_x(t), *y = pn.drag ? pn.fy - PIN_COVER / 2 : pn_y(t), *g = pn_grow();
+        return t;
+    }
+    t = pn.at ? pn.gl - 1 : -1;
+    if (t < 0) return -1;
+    k = pn_k(pn.gl_t0, M1_LIFT_GLIDE_MS);
+    *x = pn.gl_x + (pn_x(t) - pn.gl_x) * (int)k / 256, *y = pn.gl_y + (pn_y(t) - pn.gl_y) * (int)k / 256;
+    *g = pn.gl_g * (int)(256 - k) / 256;
+    return t;
+}
+
+static int pn_busy(void) {
+    int i;
+    if (pn.lift && pn_k(pn.t_lift, M1_LIFT_IN_MS) < 256) return 1;
+    if (pn.gl && pn_k(pn.gl_t0, M1_LIFT_GLIDE_MS) < 256) return 1;
+    for (i = 0; i < PIN_MAX; ++i)
+        if (pn.mv[i].t && pn_k(pn.mv[i].t, M1_LIFT_SLIDE_MS) < 256) return 1;
+    return 0;
+}
+
+/* The timer removed and every tile in its cell (the caller repaints). */
+static void pn_anim_stop(void) {
+    if (pn.at && pn.sec) widget_remove_timer(pn.sec, pn.at);
+    pn.at = 0, pn.gl = 0;
+    memset(pn.mv, 0, sizeof pn.mv);
+}
+
+/* The area the glide paints, repainted: each sliding tile's way (from where it left to its cell), the floating tile's way and grow; nothing else of Home. */
+static void pn_anim_inval(void) {
+    int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20), i, t, x, y, g, r[4], ax[2], ay[2], n = pn_cells(),
+        h = PIN_H((pn_cells() + PIN_COLS - 1) / PIN_COLS);
+    for (i = 0; i <= n; ++i) {
+        if (i < n) {
+            t = pn_tile_in(i);
+            if (!pn.mv[t].t || t == pn.lift - 1) continue;
+            ax[0] = pn.mv[t].x, ay[0] = pn.mv[t].y, ax[1] = pn_x(i), ay[1] = pn_y(i), g = 0;
+        } else {
+            if (pn_float(&x, &y, &g) < 0) break;
+            ax[0] = ax[1] = x, ay[0] = ay[1] = y, g = PIN_LIFT; /* lifted: where it is, at its full grow */
+            if (!pn.lift) /* landing: its whole way */
+                ax[0] = pn.gl_x, ay[0] = pn.gl_y, ax[1] = pn_x(pn.gl - 1), ay[1] = pn_y(pn.gl - 1);
+        }
+        for (t = 0; t < 2; ++t) {
+            if (ax[t] - g < x0) x0 = ax[t] - g;
+            if (ay[t] - g < y0) y0 = ay[t] - g;
+            if (ax[t] + PIN_COVER + g > x1) x1 = ax[t] + PIN_COVER + g;
+            if (ay[t] + PIN_COVER + g + PIN_TGAP + PIN_TH > y1) y1 = ay[t] + PIN_COVER + g + PIN_TGAP + PIN_TH;
+        }
+    }
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > PIN_W) x1 = PIN_W;
+    if (y1 > h) y1 = h;
+    if (x1 <= x0 || y1 <= y0) return;
+    r[0] = x0, r[1] = y0, r[2] = x1 - x0, r[3] = y1 - y0;
+    widget_invalidate_force(pn.sec, r);
+}
+
+static int pn_anim_tick(const void *timer) {
+    (void)timer;
+    if (!pn.at || !pn.win || !pn.sec) return RET_REMOVE;
+    if (!m1_screen_lit()) { /* a dark screen: every tile in its cell */
+        pn.at = 0; /* (removed by the return) */
+        pn_anim_stop();
+        widget_invalidate_force(pn.sec, (void *)0);
+        return RET_REMOVE;
+    }
+    pn_anim_inval(); /* (the last frame too: every tile in its cell) */
+    if (pn_busy()) return RET_REPEAT;
+    pn.at = 0;
+    pn_anim_stop();
+    return RET_REMOVE;
+}
+
+/* The frame timer, when there is none yet (0: refused, the window behind or a dark screen: the tiles are in their cells at once). */
+static unsigned pn_anim_arm(void) {
+    if (pn.at || !pn.sec || !pn.fg || !m1_screen_lit()) return pn.at;
+    pn.at = widget_add_timer(pn.sec, pn_anim_tick, M1_FADE_MS);
+    return pn.at;
+}
+
+/* A press while tiles still move: they are in their cells at once. */
+static void pn_anim_settle(void) {
+    if (!pn.at) return;
+    pn_anim_stop();
+    widget_invalidate_force(pn.sec, (void *)0);
+}
+
+/* The lifted tile goes over slot `slot` (dragged): every tile whose cell changed slides there from where it is drawn now. */
+static void pn_reflow(int slot) {
+    int x[PIN_MAX], y[PIN_MAX], i, n = pn_cells(), lt = pn.lift - 1, any = 0;
+    unsigned now = time_now_ms() | 1;
+    if (pn.drag && slot == pn.slot) return;
+    for (i = 0; i < n; ++i) pn_pos_in(i, pn_cell_of(i), &x[i], &y[i]);
+    pn.drag = 1, pn.slot = slot;
+    for (i = 0; i < n; ++i) {
+        int p = pn_cell_of(i);
+        if (i == lt || (x[i] == pn_x(p) && y[i] == pn_y(p))) {
+            pn.mv[i].t = 0;
+            continue;
+        }
+        pn.mv[i].x = x[i], pn.mv[i].y = y[i], pn.mv[i].t = now, any = 1;
+    }
+    if (any && !pn_anim_arm()) memset(pn.mv, 0, sizeof pn.mv);
+}
+
+/* The lifted tile's cover grown g px on each side (the bitmap scaled). */
+static void pn_lifted(void *canvas, const grid_tile_t *t, int x, int y, int g) {
     void *bmp = t->art == 1 ? t->bmp : pn.g.placeholder;
     int src[4], dst[4];
     if (!bmp) return;
     src[0] = src[1] = 0, src[2] = src[3] = PIN_COVER;
-    dst[0] = x - PIN_LIFT, dst[1] = y - PIN_LIFT, dst[2] = dst[3] = PIN_COVER + 2 * PIN_LIFT;
+    dst[0] = x - g, dst[1] = y - g, dst[2] = dst[3] = PIN_COVER + 2 * g;
     canvas_draw_image(canvas, bmp, src, dst);
 }
 
@@ -999,28 +1153,27 @@ static void pn_lifted(void *canvas, const grid_tile_t *t, int x, int y) {
  * bar's pill (a later sibling, painted over it), is cut exactly as a row is. */
 static int pn_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
-    int i, n = pn_cells(), lt = pn.lift - 1, t, lx, ly;
+    int i, n = pn_cells(), lt, t, lx, ly, g, x[PIN_MAX], y[PIN_MAX];
     (void)ctx;
     if (!canvas || !pn.win || !pn.shown || !pn.g.tiles) return RET_OK;
-    for (i = 0; i < n; ++i) { /* the lifted tile is drawn last, over the others; a dragged one leaves its slot empty */
+    lt = pn_float(&lx, &ly, &g);
+    for (i = 0; i < n;
+         ++i) { /* the lifted (or landing) tile is drawn last, over the others; a dragged one leaves its slot empty */
         t = pn_tile_in(i);
-        if (t != lt) grid_blit(canvas, &pn.g, &pn.g.tiles[t], pn_x(i), pn_y(i), 0);
+        pn_pos_in(t, i, &x[i], &y[i]);
+        if (t != lt) grid_blit(canvas, &pn.g, &pn.g.tiles[t], x[i], y[i], 0);
     }
     for (i = 0; i < n; ++i) {
         t = pn_tile_in(i);
-        if (t != lt && pn.tkind[t] == 'p')
-            grid_plc_name(canvas, &pn.g, &pn.g.tiles[t], pn.ent[t].name, pn_x(i), pn_y(i), 0);
+        if (t != lt && pn.tkind[t] == 'p') grid_plc_name(canvas, &pn.g, &pn.g.tiles[t], pn.ent[t].name, x[i], y[i], 0);
     }
     widget_prepare_text_style(pn.st_title, canvas);
     for (i = 0; i < n; ++i) {
         t = pn_tile_in(i);
-        if (t != lt)
-            grid_text(canvas, &pn.g.tiles[t], 0, pn_x(i), pn_y(i) + PIN_COVER + PIN_TGAP, PIN_COVER, PIN_TH, 0);
+        if (t != lt) grid_text(canvas, &pn.g.tiles[t], 0, x[i], y[i] + PIN_COVER + PIN_TGAP, PIN_COVER, PIN_TH, 0);
     }
     if (lt >= 0 && lt < n) {
-        lx = pn.drag ? pn.fx - PIN_COVER / 2 : pn_x(lt);
-        ly = pn.drag ? pn.fy - PIN_COVER / 2 : pn_y(lt);
-        pn_lifted(canvas, &pn.g.tiles[lt], lx, ly);
+        pn_lifted(canvas, &pn.g.tiles[lt], lx, ly, g);
         if (pn.tkind[lt] == 'p') grid_plc_name(canvas, &pn.g, &pn.g.tiles[lt], pn.ent[lt].name, lx, ly, 0);
         widget_prepare_text_style(pn.st_title, canvas);
         grid_text(canvas, &pn.g.tiles[lt], 0, lx, ly + PIN_COVER + PIN_TGAP, PIN_COVER, PIN_TH, 0);
@@ -1648,7 +1801,10 @@ static void pn_on_hold(int row) {
         pn_open_sheet(row);
         return;
     }
+    pn_anim_stop(); /* (a landing still running ends in its cell) */
     pn.lift = row + 1, pn.drag = 0, pn.slot = row;
+    pn.t_lift = time_now_ms() | 1;
+    pn_anim_arm(); /* (the grow eases in; no timer: it is there at once) */
     m1_lift_sv = pn.sv;
     pn.fx = pn_x(row) + PIN_COVER / 2, pn.fy = pn_y(row) + PIN_COVER / 2;
     widget_grab(
@@ -1680,6 +1836,28 @@ static void pn_commit(int from, int to) {
     pn_apply();
 }
 
+/* After the release (and the save): every tile goes from where it was drawn (x, y of the n tiles before, by their pins kind / key) to its cell now; the dropped tile `lt` lands from
+ * (fx, fy), its grow g easing out. Nothing to move, a refused timer or the window behind: every tile in its cell at once. */
+static void pn_land(int n, const char *kind, const unsigned *key, const int *x, const int *y, int lt, int fx, int fy,
+                    int g) {
+    int i, j, m = pn_cells(), any = 0;
+    unsigned now = time_now_ms() | 1;
+    if (!pn.win || !pn.shown) return;
+    for (j = 0; j < m; ++j)
+        for (i = 0; i < n; ++i) {
+            if (kind[i] != pn.tkind[j] || key[i] != pn.tkey[j]) continue;
+            if (i == lt) {
+                if (fx != pn_x(j) || fy != pn_y(j) || g)
+                    pn.gl = j + 1, pn.gl_x = fx, pn.gl_y = fy, pn.gl_g = g, pn.gl_t0 = now, any = 1;
+            } else if (x[i] != pn_x(j) || y[i] != pn_y(j))
+                pn.mv[j].x = x[i], pn.mv[j].y = y[i], pn.mv[j].t = now, any = 1;
+            break;
+        }
+    if (any && pn_anim_arm()) return; /* (pn_lift_end or pn_apply repainted the section) */
+    pn.gl = 0;
+    memset(pn.mv, 0, sizeof pn.mv);
+}
+
 /* A move while lifted: past SC_DRAG_PX the tile follows the finger and the others close up around the slot under it. */
 static void pn_follow(void *e) {
     int pt[2];
@@ -1687,24 +1865,32 @@ static void pn_follow(void *e) {
     pn.fx = pt[0], pn.fy = pt[1];
     if (!pn.drag && m1_tap_near(&pn.tap, e)) return;
     if (!pn.drag) rowmenu_close(&pn.rm); /* the drag takes over from the sheet */
-    pn.drag = 1;
-    pn.slot = pn_slot(pt[0], pt[1]);
+    pn_reflow(pn_slot(pt[0], pt[1])); /* (dragged; the tiles whose cell changed slide there) */
     widget_invalidate_force(pn.sec, (void *)0);
 }
 
 /* The release of a lift: not moved, the sheet (open since the hold) stays; dragged, the sheet closes and the new order is saved (a release outside the section cancels). A release SC_DRAG_PX or more from
  * the press is a drag even when no move event said so. */
 static void pn_drop_lift(void *e) {
-    int row = pn.lift - 1, drag = pn.drag, pt[2], in = 0;
+    int row = pn.lift - 1, drag = pn.drag, pt[2], in = 0, i, n = pn_cells(), x[PIN_MAX], y[PIN_MAX], fx, fy, g;
+    char kind[PIN_MAX];
+    unsigned key[PIN_MAX];
     if (e && !m1_tap_near(&pn.tap, e)) drag = 1;
     if (e) {
         pn_pt(e, pt);
         in = pt[0] >= 0 && pt[0] < PIN_W && pt[1] >= 0 && pt[1] < PIN_H((pn_cells() + PIN_COLS - 1) / PIN_COLS);
     }
+    for (i = 0; i < n;
+         ++i) /* where each tile is drawn now, by its pin (the commit may redo the tiles in another order) */
+        pn_pos_in(i, pn_cell_of(i), &x[i], &y[i]), kind[i] = pn.tkind[i], key[i] = pn.tkey[i];
+    pn_float(&fx, &fy, &g);
+    pn_anim_stop(); /* (until the landing below nothing moves) */
     pn_lift_end(1);
-    if (!drag) return;
-    rowmenu_close(&pn.rm);
-    if (in && pn.win && pn.shown) pn_commit(row, pn_slot(pt[0], pt[1]));
+    if (drag) {
+        rowmenu_close(&pn.rm);
+        if (in && pn.win && pn.shown) pn_commit(row, pn_slot(pt[0], pt[1])); /* (written here, as without the glide) */
+    }
+    pn_land(n, kind, key, x, y, row, fx, fy, g);
 }
 
 static int pn_on_down(void *ctx, void *e) {
@@ -1712,6 +1898,7 @@ static int pn_on_down(void *ctx, void *e) {
     (void)ctx;
     pn.down = 0;
     if (!e || !pn.win) return RET_OK;
+    pn_anim_settle(); /* (tiles still moving: in their cells at once, the press goes through) */
     a = pn_local(e);
     pn.down = a + 1;
     m1_tap_at(&pn.tap, e);
@@ -1748,6 +1935,7 @@ static int pn_on_abort(void *ctx, void *e) {
     rowmenu_hold_stop();
     pn.down = 0;
     if (pn.lift) rowmenu_close(&pn.rm); /* a cancelled hold takes its sheet with it */
+    pn_anim_stop(); /* (every tile in its cell at once) */
     pn_lift_end(1); /* the order as it was, nothing saved */
     return RET_OK;
 }
@@ -1757,6 +1945,7 @@ static int pn_on_abort(void *ctx, void *e) {
  */
 static void pn_stop(void) {
     if (pn.win) pn_lift_end(0);
+    pn_anim_stop();
     pn_unarm();
     rowmenu_free(&pn.rm);
     grid_free(&pn.g);
@@ -1775,6 +1964,7 @@ static int pn_on_background(void *ctx, void *e) {
     if (!pn.win || ctx != pn.win) return RET_OK;
     pn.fg = 0;
     pn.down = 0;
+    pn_anim_stop();
     pn_lift_end(0);
     pn_unarm();
     rowmenu_close(&pn.rm);

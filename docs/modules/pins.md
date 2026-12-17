@@ -80,7 +80,7 @@ Without `pod_scrollview` there is no lift: the hold only opens the sheet.
   (above or below), or aborted: the old order, nothing saved.
 - A move beyond `SC_DRAG_PX` **before** the hold fires cancels it (`rowmenu_hold_move`) and the list scrolls as usual.
 
-- The tiles do not glide: the others jump to their new cells and the dropped tile is in its cell at once (the list rows' glide, [selmode](selmode.md) "Reorder", is `patch/lift.c` only; pins keep their own grid lift).
+- **Glide** (`pn_anim_*`, the constants and easing of the list rows' glide, [selmode](selmode.md) "Reorder"; pins keep their own grid lift, not `patch/lift.c`): one frame timer on the section (`pn_anim_tick`, `M1_FADE_MS`) runs only while something moves. The lifted tile's grow eases in over `M1_LIFT_IN_MS`; at each slot change (`pn_reflow`) every tile whose cell changed slides there from where it is drawn, `M1_LIFT_SLIDE_MS` eased out; at the release the order is written exactly as without the glide, then `pn_land` (tiles matched by their pin, as the commit may redo them) lands the dropped tile from where the finger left it into its cell, its grow easing out, over `M1_LIFT_GLIDE_MS`, while the others slide to their cells (back, when nothing was saved). A frame repaints only the moving tiles' way (`pn_anim_inval`). An abort, the window behind, its end, a press on the section, a redo of the tiles (`pn_apply`), a new hold or a dark screen: every tile in its cell at once, no timer. A refused timer: the instant lift (full grow, tiles in their cells, the drop in its cell).
 
 `tools/pod_pins_home.py`: `pin` appends, `move(entries, i, j)` is the model of a reorder.
 

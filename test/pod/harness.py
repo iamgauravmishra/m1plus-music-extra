@@ -349,7 +349,7 @@ class Machine:
         self.next_wtid = 0x900
         self.wtimer_fail = False
         self.grow = False   # patch/cardgrow.c's grow may run (its source timer is refused otherwise: a tap opens its page at once, as most tests want)
-        self.motion = False   # the list rows' close-up after a removal (grid_close_tick), a lifted row's glide (lf_anim_tick), the Queue's rows after a move and the Podcasts Shows | Episodes thumb move (their frame timers are refused otherwise)
+        self.motion = False   # the list rows' close-up after a removal (grid_close_tick), a lifted row's glide (lf_anim_tick), a Home pin's glide (pn_anim_tick), the Queue's rows after a move and the Podcasts Shows | Episodes thumb move (their frame timers are refused otherwise)
         self.card_fade = True   # patch/common.c m1_card_in's fade (False: its frame timer is refused, the card is shown at once; m1_card_out is a handler above)
         self.scrim_fade = False   # patch/common.c m1_scrim fades (its frame timer is refused otherwise: a scrim shows and hides at once, as most tests want)
         self.create_fail = set()    # widget constructors (view_create, ..) that return 0
@@ -734,7 +734,7 @@ class Machine:
             self.props[(a0, prop)] = val; self.calls.append(('widget_set_prop', a0, prop, val)); ret = 0
         elif name == 'widget_add_timer':
             self.calls.append(('widget_add_timer', a0, a1, a2))
-            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow) or (a1 == PSYMS.get('m1_scrim_tick') and not self.scrim_fade) or (a1 in (PSYMS.get('m1_card_tick'), PSYMS.get('mb_unpad')) and not self.card_fade) or (a1 in (PSYMS.get('m1_glide_tick'), PSYMS.get('lsp_count_tick')) and not getattr(self, 'glide', False)) or (a1 in (PSYMS.get('qp_anim_tick'), PSYMS.get('pg_seg_tick'), PSYMS.get('grid_close_tick'), PSYMS.get('lf_anim_tick')) and not self.motion) or (a1 == PSYMS.get('tb_morph_tick') and not getattr(self, 'morph', False)): ret = 0   # (a scrim, the Queue's rows and the Podcasts control are at once unless a test lets them move)
+            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow) or (a1 == PSYMS.get('m1_scrim_tick') and not self.scrim_fade) or (a1 in (PSYMS.get('m1_card_tick'), PSYMS.get('mb_unpad')) and not self.card_fade) or (a1 in (PSYMS.get('m1_glide_tick'), PSYMS.get('lsp_count_tick')) and not getattr(self, 'glide', False)) or (a1 in (PSYMS.get('qp_anim_tick'), PSYMS.get('pg_seg_tick'), PSYMS.get('grid_close_tick'), PSYMS.get('lf_anim_tick'), PSYMS.get('pn_anim_tick')) and not self.motion) or (a1 == PSYMS.get('tb_morph_tick') and not getattr(self, 'morph', False)): ret = 0   # (a scrim, the Queue's rows and the Podcasts control are at once unless a test lets them move)
             else:
                 ret = self.next_wtid; self.next_wtid += 1
                 self.wtimers[ret] = (a0, a1, a2)
