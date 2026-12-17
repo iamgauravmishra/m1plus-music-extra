@@ -583,6 +583,7 @@ def home_tests(ctx):
 
 RANK = ['pod_lkhead','pod_lklist', 'pod_scrollview', 'pod_lk_period', 'pod_note0', 'pod_note1', 'pod_lk_son', 'pod_lk_soff', 'pod_lk_rk', 'pod_lk_rg', 'pod_lk_nm', 'pod_lk_sb', 'pod_lk_tm', 'pod_lk_pl']
 RET_REPEAT = 8
+SHEET = ['rm_scrim', 'rm_card'] + [f'rm_{k}{i}' for k in ('item', 'label', 'icon') for i in range(3)] + ['rm_hair0', 'rm_hair1']
 
 
 def rank(fs=None, row=0, loc='en_US', worker=True):
@@ -594,6 +595,8 @@ def rank(fs=None, row=0, loc='en_US', worker=True):
         w[n] = m.alloc(0x100); m.u.mem_write(w[n], bytes(0x100)); m.lookups[(win, n)] = w[n]
         if n.startswith('pod_lk'): m.widgets[n] = w[n]
     for n in ('pod_note0', 'pod_note1'): m.props[(w[n], 'visible')] = 0
+    for n in SHEET: w[n] = m.alloc(0x100); m.u.mem_write(w[n], bytes(0x100)); m.lookups[(win, n)] = w[n]; m.widgets[n] = w[n]   # the long press sheet (tools/pod_ui.py row_menu(pins=True))
+    m.images['rm_dots'] = (24, 24, bytes((0xee, 0xee, 0xee, 255)) * (24 * 24))
     m.load_image = 0; m.images['albumcover_s'] = (64, 64, bytes((90, 90, 96, 255)) * (64 * 64))   # the no-cover picture, opaque
     hook, at = m._hook, PSYMS['pod_open_lsrank']
     def trap(u, a, s, d):
@@ -782,7 +785,120 @@ def rank_tests(ctx):
     made = len([1 for _, w, h in m.bitmaps.values() if (w, h) == (O['LSR_ART'], O['LSR_ART'])])
     fn, c = m.bound[(m.rkwin, O['EVT_DESTROY'])]
     m.calls = []; m.call(fn, a0=c, a1=0, count=4000000)
-    expect(made and m.names().count('bitmap_destroy') == made and ('free', m.rkjob) in m.calls, f'closed: its {made} bitmaps destroyed and the job freed')
+    expect(made and m.names().count('bitmap_destroy') == made + 1 and ('free', m.rkjob) in m.calls, f'closed: its {made} bitmaps and the sheet\'s "..." glyph destroyed and the job freed')
 
 
-SECTIONS = [entry_tests, open_tests, load_tests, bitmap_tests, text_tests, baseline_tests, chart_touch_tests, state_tests, title_tests, rank_tests, home_tests]
+def rank_stub(m, name, ret, seen):
+    """name returns ret(seen) instead of running; its arguments (and the strings it was given) go into seen."""
+    hook, at = m._hook, PSYMS[name]
+    def trap(u, a, s, d):
+        if a != at: return hook(u, a, s, d)
+        a0, a1, a2, a3 = (u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3))
+        seen[name] = (a0, a1, a2, a3)
+        if name == 'dailymix_play_paths': seen['want'] = m.read_cstr(a2)
+        elif name in ('cc_find_album', 'artists_find', 'pins_album_act'): seen.setdefault('names', []).append(m.read_cstr(a0))
+        elif name == 'fo_album_of':
+            seen['path'] = m.read_cstr(a0)
+            if seen.get('album'): m.u.mem_write(a2, seen['album'].encode() + b'\0')
+        elif name == 'pod_toast': seen.setdefault('toasts', []).append(m.read_cstr(a0))
+        u.reg_write(UC_MIPS_REG_V0, ret(seen) & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+    m._hook = trap; m.handlers[at] = name
+
+
+def sheet_tests(ctx):
+    """The ranking rows' long press (docs/modules/listens.md "Ranking page"): a press fills the row (LIST_PRESS) and arms RM_LONG_MS; held, the sheet opens with the row's actions (a song: Play | Go to Album,
+    Go to Artist; an album: Play | Go to Album; an artist: Play | Go to Artist), each calling the page's open or play path; a drag or an abort never opens it; a song without a path has no Go to Album; a name
+    the library lacks says "Not in Library"."""
+    expect = ctx.expect
+    fs = LS.week_fixture()
+    want = stats(fs, 0, LS.dayno(2026, 12, 6))
+    LH = O['LKR_H']
+    shown = lambda m: m.props.get((m.rk['rm_card'], 'visible'), 0) == 1
+    words = lambda m: [m.wtext.get(m.rk[f'rm_label{i}']) for i in range(3) if m.props.get((m.rk[f'rm_item{i}'], 'visible'), 0) == 1]
+    def down(m, r, x=150):
+        m.calls = []; send(m, 'pod_lklist', 'EVT_POINTER_DOWN', x, r * LH + LH // 2)
+        return [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['rm_on_hold']]
+    def held(m, r):
+        down(m, r); m.call(PSYMS['rm_on_hold'], count=900000000)
+    def songs(): return rank(fs, 0)
+    def kind(k):
+        m = rank(fs, 0)
+        tap(m, 'pod_lkhead', O['BHC_X'] + (O['BHC_W'] // 2 if k == 1 else O['BHC_W'] - 20), O['LKH_SEG_Y'] + 18)
+        return m
+    m = songs()
+    t = down(m, 2)
+    paint(m); fills = [f for f in m.fills if f[1] == 0 and f[2] == 2 * LH and f[3] == O['BHC_LIST_W']]
+    expect(len(t) == 1 and t[0][2] == O['RM_LONG_MS'] and not shown(m), f'a press on a row arms one {O["RM_LONG_MS"]} ms timer; nothing is open yet')
+    expect(len(fills) == 1 and fills[0][0] & 0xffffff == O['LIST_PRESS'] & 0xffffff, f'the pressed row is filled LIST_PRESS ({fills})')
+    m.call(PSYMS['rm_on_hold'], count=900000000)
+    paint(m)
+    expect(shown(m) and words(m) == ['Play', 'Go to Album', 'Go to Artist'] and m.props.get((m.rk['rm_hair0'], 'visible'), 0) == 1 and not [f for f in m.fills if f[2] == 2 * LH and f[3] == O['BHC_LIST_W']],
+           f'held on a song: Play | Go to Album, Go to Artist; the press fill gone ({words(m)})')
+    seen = {}
+    rank_stub(m, 'dailymix_play_paths', lambda s: 0, seen)
+    send(m, 'pod_lklist', 'EVT_POINTER_UP', 150, 2 * LH + LH // 2)
+    expect(not seen, 'the release after the sheet opened does nothing')
+    m.click('rm_item0', count=900000000)
+    expect(not shown(m) and seen.get('want'), f'Play: the sheet closes and the ranking is queued from the song ({seen.get("want")})')
+    path2 = seen.get('want')
+    # Go to Album: the album tag of the song's file, then the library album of that name
+    m = songs(); seen = {'album': 'Kind of Blue'}
+    for n, r in (('fo_album_of', lambda s: 1), ('cc_find_album', lambda s: 5), ('cc_open_album', lambda s: 0), ('pod_toast', lambda s: 0)): rank_stub(m, n, r, seen)
+    held(m, 2); m.click('rm_item1', count=900000000)
+    expect(seen.get('path') == path2 and seen.get('names') == ['Kind of Blue'] and seen.get('cc_open_album', (0, 0, 0))[2] == 5 and not seen.get('toasts'),
+           f'Go to Album: the album tag of the song\'s file opens its library album ({seen.get("path")}, {seen.get("names")})')
+    m = songs(); seen = {}
+    for n, r in (('fo_album_of', lambda s: 0), ('cc_find_album', lambda s: 5), ('cc_open_album', lambda s: 0), ('pod_toast', lambda s: 0)): rank_stub(m, n, r, seen)
+    held(m, 2); m.click('rm_item1', count=900000000)
+    expect('cc_open_album' not in seen and seen.get('toasts') == ['Not in Library'], 'Go to Album: the file not in the library: "Not in Library", nothing opened')
+    # Go to Artist: the song's artist
+    m = songs(); seen = {}
+    for n, r in (('artists_find', lambda s: 0), ('albums_open_artist', lambda s: 0), ('pod_toast', lambda s: 0)): rank_stub(m, n, r, seen)
+    held(m, 2); m.click('rm_item2', count=900000000)
+    expect(seen.get('names') == [want['top'][0][2][3]] and 'albums_open_artist' not in seen and seen.get('toasts') == ['Not in Library'],
+           f'Go to Artist: the song\'s artist looked up; not in the library: "Not in Library", nothing opened ({seen.get("names")})')
+    # a song without a path in the ledger: no Go to Album
+    N = min(len(want['top'][0]), O['LSS_TOP'])
+    nopath = [i for i, r in enumerate(want['top'][0][:N]) if r[2] in ('no tags', 'Long path')]
+    m = songs(); held(m, nopath[0])
+    expect(shown(m) and 'Go to Album' not in words(m) and words(m)[0] == 'Play', f'a song with no path: no Go to Album ({words(m)})')
+    # before the paths are read: no Go to Album either
+    m = rank(fs, 0, worker=False); held(m, 2)
+    expect(shown(m) and 'Go to Album' not in words(m), f'before the paths are read: no Go to Album ({words(m)})')
+    # a drag and an abort never open it
+    m = songs(); down(m, 2); m.calls = []
+    send(m, 'pod_lklist', 'EVT_POINTER_MOVE', 150, 2 * LH + LH // 2 + O['SC_DRAG_PX'] + 2)
+    expect([c for c in m.calls if c[0] == 'timer_remove'], 'a move past SC_DRAG_PX (the list\'s drag) stops the hold timer')
+    m = songs(); down(m, 2); m.calls = []
+    send(m, 'pod_lklist', 'EVT_POINTER_ABORT'); stopped = [c for c in m.calls if c[0] == 'timer_remove']; paint(m)
+    expect(stopped and not [f for f in m.fills if f[2] == 2 * LH and f[3] == O['BHC_LIST_W']], 'an abort (the scroll view took the drag) stops the timer and the press fill')
+    m = songs(); down(m, 2); m.calls = []
+    send(m, 'pod_lklist', 'EVT_POINTER_MOVE', 150, 2 * LH + LH // 2 + 3)
+    expect(not [c for c in m.calls if c[0] == 'timer_remove'], 'a drift under SC_DRAG_PX keeps the hold')
+    # an album: Play | Go to Album
+    m = kind(2); seen = {}
+    for n, r in (('pins_album_act', lambda s: 0), ('cc_find_album', lambda s: 3), ('cc_open_album', lambda s: 0), ('pod_toast', lambda s: 0)): rank_stub(m, n, r, seen)
+    held(m, 0)
+    expect(shown(m) and words(m) == ['Play', 'Go to Album'], f'held on an album: Play | Go to Album ({words(m)})')
+    m.click('rm_item0', count=900000000)
+    expect(seen.get('names') == [want['top'][2][0][2]] and seen['pins_album_act'][3] == 0, 'an album\'s Play: the library album of that name plays (pins_album_act RMA_PLAY)')
+    seen.clear(); held(m, 0); m.click('rm_item1', count=900000000)
+    expect(seen.get('names') == [want['top'][2][0][2]] and seen.get('cc_open_album', (0, 0, 0))[2] == 3, 'an album\'s Go to Album: its library album page')
+    # an artist: Play | Go to Artist; not in the library: "Not in Library"
+    m = kind(1); seen = {}
+    for n, r in (('artists_find', lambda s: 0), ('songs_play_artist', lambda s: 0), ('albums_open_artist', lambda s: 0), ('pod_toast', lambda s: 0)): rank_stub(m, n, r, seen)
+    held(m, 0)
+    expect(shown(m) and words(m) == ['Play', 'Go to Artist'], f'held on an artist: Play | Go to Artist ({words(m)})')
+    m.click('rm_item0', count=900000000)
+    expect(seen.get('names') == [want['top'][1][0][2]] and 'songs_play_artist' not in seen and seen.get('toasts') == ['Not in Library'], 'an artist\'s Play, not in the library: "Not in Library", nothing plays')
+    seen.clear(); held(m, 0); m.click('rm_item1', count=900000000)
+    expect(seen.get('names') == [want['top'][1][0][2]] and 'albums_open_artist' not in seen and seen.get('toasts') == ['Not in Library'], 'an artist\'s Go to Artist, not in the library: "Not in Library", nothing opened')
+    # the scrim closes it; the window going behind another closes it
+    m = songs(); held(m, 0); m.click('rm_scrim', count=900000000)
+    expect(not shown(m), 'the scrim closes the sheet')
+    m = songs(); held(m, 0)
+    fn, c = m.bound[(m.rkwin, O['EVT_WINDOW_TO_BG'])]; m.call(fn, a0=c, a1=0, count=4000000)
+    expect(not shown(m), 'the window going to the background closes the sheet')
+
+
+SECTIONS = [entry_tests, open_tests, load_tests, bitmap_tests, text_tests, baseline_tests, chart_touch_tests, state_tests, title_tests, rank_tests, sheet_tests, home_tests]

@@ -86,6 +86,7 @@ The Queue page ([queue](queue.md) "Row edit") reuses this menu for its Up Next r
 | Playlist (`rowmenu_open_playlist`: the library's Playlists long press, a playlist pin on Home, a Search result) | The album sheet's six rows with Pin Playlist / Unpin Playlist; the album form of the asset |
 | Home: a pinned artist, a Search artist result | Play, Shuffle \| Unpin Artist (Search: Pin Artist when not pinned) |
 | Home: a pinned song | Play \| Unpin Song |
+| Listening Stats ranking: a row's long press (`lsk_on_hold`, [listens](listens.md) "Ranking page"; the three-row form) | Play \| Go to Album, Go to Artist (a song), Play \| Go to Album (an album), Play \| Go to Artist (an artist) |
 | Folders: a folder row (`fo_on_hold`; the track sheet's widgets) | Play, Shuffle \| Add to Playlist \| Play Next, Play After (`RMA_*`); the last group is left out while `upnext_refusal()` is not 0 |
 
 **`rowmenu_t.no_next`** (set by the page before each `rowmenu_open_src`; the Folders page sets it from `upnext_refusal()`) leaves Play Next, Play After and the break before them out of the track sheet: Pin Song, Add to Playlist, Favorite, Get Info on the four-row glass. Any other page leaves it 0.

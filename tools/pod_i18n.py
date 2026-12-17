@@ -251,6 +251,9 @@ TEXT = dict([
        'Guarda en la tarjeta las canciones que escuchas, para estadísticas', 'Salva sulla scheda i brani ascoltati, per le statistiche', 'เก็บเพลงที่คุณเล่นไว้ในการ์ด สำหรับสถิติการฟัง', 'Zapisuje odtwarzane utwory na karcie do statystyk słuchania', 'Сохраняет прослушанные песни на карте для статистики', 'Зберігає прослухані пісні на картці для статистики'),
     # the Listening Stats page (patch/lspage.c, docs/modules/listens.md "Page"); machine translations, unreviewed. The period's names are the Podcasts dates' month keys
     # ('Nov %d') and LS_MONTH_KEYS below; the durations '%d h %d min', '%d h', '%d min'; the counts '%d play(s)', '%d song(s)' and the two artist keys here.
+    # the ranking page's long press sheet (patch/lspage.c lsk_on_hold); machine translations, unreviewed
+    _t('Go to Album', '前往专辑', '前往專輯', 'アルバムへ移動', '앨범으로 이동', "Aller à l'album", 'Zum Album', 'Ir al álbum', "Vai all'album", 'ไปที่อัลบั้ม', 'Przejdź do albumu', 'Перейти к альбому', 'Перейти до альбому'),
+    _t('Go to Artist', '前往艺人', '前往藝人', 'アーティストへ移動', '아티스트로 이동', "Aller à l'artiste", 'Zum Künstler', 'Ir al artista', "Vai all'artista", 'ไปที่ศิลปิน', 'Przejdź do wykonawcy', 'Перейти к исполнителю', 'Перейти до виконавця'),
     _t('Week', '周', '週', '週', '주', 'Semaine', 'Woche', 'Semana', 'Settimana', 'สัปดาห์', 'Tydzień', 'Неделя', 'Тиждень'),
     _t('Daily average', '日均', '日均', '1日平均', '일 평균', 'Moyenne par jour', 'Tagesdurchschnitt', 'Media diaria', 'Media giornaliera', 'เฉลี่ยต่อวัน', 'Średnio dziennie', 'В среднем за день', 'У середньому за день'),
     _t('Top Song', '最常听的歌曲', '最常聽的歌曲', 'トップソング', '최다 재생 곡', 'Titre favori', 'Top-Titel', 'Canción top', 'Brano top', 'เพลงยอดนิยม', 'Top utwór', 'Топ песня', 'Топ пісня'),

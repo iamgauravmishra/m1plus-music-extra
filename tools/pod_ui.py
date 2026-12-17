@@ -3024,6 +3024,8 @@ def build_cards_page(page):
         sv.children[-1].y = y   # (the layouter sets it again: the asset says the same)
     root.children.append(lv)
     root.children.append(nav_fade(shown=False))   # the first card is 10 px under the bar: the fade would dim its top at rest, so it stays hidden (the content clips at the bar)
+    if any(isinstance(it, pod_pages.LkList) for it in page.layout):
+        root.children.extend(row_menu(pins=True))   # last: the ranking rows' long press sheet (patch/lspage.c lsk_on_hold; the three-row form, reworded)
     return root
 
 

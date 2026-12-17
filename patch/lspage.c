@@ -34,6 +34,9 @@
 #include "artists.h"
 #include "albums.h"
 #include "coverflow.h"
+#include "rowmenu.h"
+#include "songops.h"
+#include "pins.h"
 
 #define LSP_MS 100 /* the timer that looks for the job's end */
 #define LSP_COUNT_MS 400 /* the total counts up from 0 this long as a load lands (eased out) */
@@ -1030,6 +1033,8 @@ static struct {
     struct lsk_row *rows; /* LSS_TOP, heap */
     grid_t g; /* LSS_TOP tiles keyed by the row: the name and the sub line, the art */
     m1_tap_t tap;
+    int press; /* the pressed row + 1 (its LIST_PRESS fill) */
+    rowmenu_t rm; /* a row's long press sheet (the asset's three-row form, reworded: lsk_on_hold) */
 } lsk __attribute__((section(".scratch")));
 
 static void lsk_release(struct lsk_job *j) {
@@ -1202,6 +1207,8 @@ static int lsk_on_paint(void *ctx, void *e) {
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = grid_find(&lsk.g, r);
         int y = r * LKR_H;
+        GRID_PRESS_FILL(canvas, lsk.win, lsk.press, r + 1,
+                        az_fill(canvas, 0, y, y + LKR_H - 1, BHC_LIST_W, LIST_PRESS));
         if (t && t->art == 1) peq_blit(canvas, t->bmp, LSR_ART, LSR_ART, LKR_ART_X, y + LKR_ART_Y);
         if (r < lsk.n - 1)
             az_fill_h(canvas, LKR_TEXT_X, y + LKR_H - 1, y + LKR_H, BHC_LIST_W - LKR_TEXT_X, CARD_HAIR, lsk.n * LKR_H);
@@ -1307,6 +1314,71 @@ static void lsk_album(const char *name) {
     if (row < 0 || cc_open_album((void *)0, 0, row) < 0) pod_toast(TR("Not in Library"));
 }
 
+/* The sheet's acts (lsk_on_hold). */
+#define LK_ACT_PLAY 0
+#define LK_ACT_ALBUM 1
+#define LK_ACT_ARTIST 2
+
+/* An artist's Play: all the library's songs of that artist in order (the Artists page's sheet's Play). */
+static void lsk_play_artist(const char *name) {
+    void *one = artists_find(name);
+    int ok = one && !cc_nocase(cc_str(deque_at(one, 0), REC_TITLE), name);
+    if (ok && songs_play_artist(deque_at(one, 0), CLASS_ARTISTS, SO_IN_ORDER) < 0) pod_toast(TR("Can't play"));
+    if (!ok) pod_toast(TR("Not in Library"));
+    if (one) deque_destroy(one);
+}
+
+/* A song's Go to Album: the library album of its file's album tag. */
+static void lsk_song_album(int r) {
+    char album[LSS_NAME];
+    if (!fo_album_of(lsk.job->path[r], 0, album, sizeof album) || !*album)
+        pod_toast(TR("Not in Library"));
+    else
+        lsk_album(album);
+}
+
+/* A row of the sheet (it has closed) for row r of the kind shown. */
+static void lsk_sheet(int r, int act) {
+    const struct lsk_job *j = lsk.job;
+    const struct ls_rank *e;
+    if (!lsk.win || !j || r < 0 || r >= lsk.n) return;
+    e = &j->st.top[lsk.kind][r];
+    if (act == LK_ACT_PLAY) {
+        if (lsk.kind == LSS_SONG)
+            lsk_play(r);
+        else if (lsk.kind == LSS_ARTIST)
+            lsk_play_artist(e->name);
+        else
+            pins_album_act(e->name, 0, "", RMA_PLAY);
+    } else if (act == LK_ACT_ALBUM) {
+        if (lsk.kind == LSS_SONG)
+            lsk_song_album(r);
+        else
+            lsk_album(e->name);
+    } else
+        lsk_artist(lsk.kind == LSS_SONG ? e->sub : e->name);
+}
+
+/* A press held RM_LONG_MS on a row: its sheet opens while the finger is down; the press is forgotten, so the release does nothing. A song: Play | Go to Album (its path read), Go to Artist
+ * (an artist tag); an album: Play | Go to Album; an artist: Play | Go to Artist. */
+static void lsk_on_hold(int r) {
+    const struct lsk_job *j = lsk.job;
+    rowmenu_row_t rows[4];
+    int n = 0;
+    lsk.rdown = 0;
+    grid_set_press(&lsk.press, 0, lsk.sv);
+    if (!lsk.win || !j || r < 0 || r >= lsk.n) return;
+    rows[n++] = (rowmenu_row_t){"Play", "rm_ic_pplay", LK_ACT_PLAY};
+    rows[n++] = (rowmenu_row_t)RM_GROUP;
+    if (lsk.kind == LSS_ALBUM || (lsk.kind == LSS_SONG && j->done && j->has[r]))
+        rows[n++] = (rowmenu_row_t){"Go to Album", "pod_ic_albums", LK_ACT_ALBUM};
+    if (lsk.kind == LSS_ARTIST ||
+        (lsk.kind == LSS_SONG && *j->st.top[LSS_SONG][r].sub && strcmp(j->st.top[LSS_SONG][r].sub, "Unknown")))
+        rows[n++] = (rowmenu_row_t){"Go to Artist", "pod_ic_artists", LK_ACT_ARTIST};
+    if (n == 2) --n; /* (no second group: no break) */
+    rowmenu_open_rows(&lsk.rm, r, rows, n, lsk_sheet);
+}
+
 static int lsk_on_list_down(void *ctx, void *e) {
     int pt[2];
     (void)ctx;
@@ -1315,13 +1387,23 @@ static int lsk_on_list_down(void *ctx, void *e) {
     grid_ev_local(lsk.list, e, pt);
     lsk.rdown = lsk_row_at(pt[1]) + 1;
     m1_tap_at(&lsk.tap, e);
+    if (!lsk.rdown) return RET_OK;
+    grid_set_press(&lsk.press, lsk.rdown, lsk.sv);
+    if (rowmenu_on(&lsk.rm)) rowmenu_hold_start(lsk.rdown - 1, lsk_on_hold);
+    return RET_OK;
+}
+
+static int lsk_on_list_move(void *ctx, void *e) {
+    (void)ctx;
+    if (lsk.rdown && e) rowmenu_hold_move(&lsk.tap, e); /* a drift of SC_DRAG_PX or more is a drag, not a long press */
     return RET_OK;
 }
 
 static int lsk_on_list_up(void *ctx, void *e) {
     int pt[2], r = lsk.rdown - 1;
     (void)ctx;
-    lsk.rdown = 0;
+    rowmenu_hold_stop();
+    grid_press_end(&lsk.rdown, &lsk.press, lsk.sv);
     if (r < 0 || !e || !lsk.win || !lsk.job || !m1_tap_near(&lsk.tap, e))
         return RET_OK; /* (a drag of the scroll_view is not a tap) */
     grid_ev_local(lsk.list, e, pt);
@@ -1338,11 +1420,19 @@ static int lsk_on_list_up(void *ctx, void *e) {
 static int lsk_on_abort(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    lsk.rdown = 0;
+    rowmenu_hold_stop();
+    grid_press_end(&lsk.rdown, &lsk.press, lsk.sv);
     return RET_OK;
 }
 
+/* The window goes behind another: the sheet and a press end. */
+static int lsk_on_bg(void *ctx, void *e) {
+    if (lsk.rm.open) rowmenu_close(&lsk.rm);
+    return lsk_on_abort(ctx, e);
+}
+
 static void lsk_free(void) {
+    rowmenu_free(&lsk.rm);
     m1_timer_stop(&lsk.timer);
     lsk_release(lsk.job);
     grid_free(&lsk.g);
@@ -1398,8 +1488,11 @@ static int lsk_init(void *win) {
     widget_on(lsk.head, EVT_POINTER_UP, lsk_on_up, (void *)0);
     widget_on(lsk.list, EVT_BEFORE_PAINT, lsk_on_paint, (void *)0);
     widget_on(lsk.list, EVT_POINTER_DOWN, lsk_on_list_down, (void *)0);
+    widget_on(lsk.list, EVT_POINTER_MOVE, lsk_on_list_move, (void *)0);
     widget_on(lsk.list, EVT_POINTER_UP, lsk_on_list_up, (void *)0);
     widget_on(lsk.list, EVT_POINTER_ABORT, lsk_on_abort, (void *)0);
+    widget_on(win, EVT_WINDOW_TO_BG, lsk_on_bg, (void *)0);
+    rowmenu_bind_queue(&lsk.rm, win); /* the long press sheet (an asset without it: no long press) */
     widget_on(win, EVT_DESTROY, lsk_on_destroy, win);
     return 1;
 bad: /* an asset that is not ours, or no memory: the job stays the tap's (lsp_open_rank lets it go) */
