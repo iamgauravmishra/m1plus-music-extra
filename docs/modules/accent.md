@@ -106,7 +106,7 @@ change. `tools/palette_audit.py WORKDIR` lists the tinted names.
 | Kind | What is tinted | Rule |
 |---|---|---|
 | FILL | slider and progress fills, `pod_check`, `np_row_playing` | each pixel goes from its colour to the accent by how light its red is (51 to 238): the grey track stays and edges blend |
-| SWITCH | `sset_on` | the `#EEEEEC` track becomes the accent, the `#141414` knob white |
+| SWITCH | `sset_on` | the `#EEEEEC` track becomes the accent, the `#141414` knob white; a tap's glide (`m1_switch`, [settings](settings.md#switch-glide)) is made from the two images as decoded, so its frames take the same tint |
 | PRESS | `pod_cd_*_down` (pressed settings card) | `mix(#1C1C1E, accent, 22 %)` |
 | DISC | the pull-down's ON tiles and page 2's lit discs | `#141414` stays, white becomes the accent, by lightness; off (`#3A3A3C`) and disabled (`#2C2C2E`) tiles are untouched |
 | GLYPH | row glyphs (below) | every colour becomes the accent, alpha kept |

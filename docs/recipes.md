@@ -29,11 +29,12 @@ Symbols, not line numbers: `grep -n` for them.
 
 Precedent: Now Playing > Keep Screen On (`git show 27bbf6d`).
 
-1. `tools/pod_pages.py`: new `ACT_<X> = <next unused id above the maximum>` with a comment saying
+1. `tools/pod_pages.py`: new `ACT_<X> = <next unused id above the maximum>`, commented with
    where it is used. Add it to `SWITCH_ACTIONS` and a `Row('<Label>', ACT_<X>)` to the page's
    `layout`. If persisted, append its file name to `SETTING_FILES`, then increase `INFO_DUR` and
    `INFO_SFOLD` by one. The id is written only here: `tools/pod.py` generates `acts.h`.
-2. `patch/m1plus.c`: add `{ACT_<X>, <x>_setting, <x>_toggle}` to the `pod_switch` table.
+2. `patch/m1plus.c`: add `{ACT_<X>, <x>_setting, <x>_toggle}` to the `pod_switch` table. Own pages:
+   `m1_switch`.
 3. `patch/home.h`: `<X>_FILE` (`/mnt/data/m1plus/<name>`; state about library items goes on the
    card in `/mnt/mmc/.m1plus/`), plus the setter and getter declarations. Implement them in the
    feature's `.c` file with `home_write_atomic` or `home_set_digit` (temp file, then rename).

@@ -114,6 +114,8 @@ static void bp_card(int first, int n, int extra, int *y) {
 }
 
 static void bp_spinner(void);
+static int bp_tap __attribute__((section(
+    ".scratch"))); /* the switch a tap is flipping in this layout (1 Bluetooth, 2 Sync Volume): it glides (m1_switch) */
 
 /* The rows as the state says, read again now: moved into place, the unused ones hidden. */
 static void bp_layout(void) {
@@ -132,7 +134,7 @@ static void bp_layout(void) {
         else if (!bp.dev[i].paired && no < BP_OTH)
             bp.map[BP_MY + no++] = i;
     }
-    image_base_set_image(bp.sw_img, bp.on ? "sset_on" : "sset_off");
+    m1_switch(bp.sw_img, bp.on, bp_tap == 1);
     wp_piece(bp.sw_row, &bp.piece[BP_ROWS], bp.on ? WP_P_TOP : WP_P_SINGLE);
     wp_vis(bp.sw_hair, bp.on);
     wp_put(bp.sw_row, &y, BP_ROW_H, 1);
@@ -141,9 +143,7 @@ static void bp_layout(void) {
         bp_value_fit();
         wp_piece(bp.codec_row, &bp.piece[BP_ROWS + 1], WP_P_MID);
         wp_put(bp.codec_row, &y, BP_ROW_H, 1);
-        image_base_set_image(bp.sync_img,
-                             btsync_on() ? "sset_on"
-                                         : "sset_off"); /* Sync Volume: the headset's own volume (patch/btsync.c) */
+        m1_switch(bp.sync_img, btsync_on(), bp_tap == 2); /* Sync Volume: the headset's own volume (patch/btsync.c) */
         wp_piece(bp.sync_row, &bp.piece[BP_ROWS + 3], WP_P_BOT);
         wp_put(bp.sync_row, &y, BP_ROW_H, 1);
     } else {
@@ -234,7 +234,7 @@ static int bp_on_switch(void *ctx, void *e) {
     if (bs_modal()) return RET_OK;
     bs_toggle();
     if (!bs_on()) bs_close(); /* (switching off stops the search; stock's off path does it too) */
-    bp_layout();
+    bp_tap = 1, bp_layout(), bp_tap = 0;
     return RET_OK;
 }
 
@@ -243,7 +243,7 @@ static int bp_on_sync(void *ctx, void *e) {
     (void)e;
     if (bs_modal() || !bp.on) return RET_OK;
     btsync_toggle();
-    bp_layout();
+    bp_tap = 2, bp_layout(), bp_tap = 0;
     return RET_OK;
 }
 

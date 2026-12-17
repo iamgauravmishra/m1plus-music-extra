@@ -486,4 +486,83 @@ def backup_led_tests(ctx):
     expect(toasts(m) == ['Cannot read settings backup'], 'a format 4 backup with a VU view past the sixteen is refused')
 
 
-SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests]
+def switch_glide_tests(ctx):
+    """A tapped switch glides (patch/common.c m1_switch): the new image is set at once and the setting written as before; then for M1_SW_MS the switch's after-paint draws frames with the
+    knob between its two ends and the colours between the images', and the last paint is the image alone. Opening or refreshing the page sets it at once; a dark screen, the kill switch,
+    images that do not decode or a refused timer: at once. The timer is the switch widget's own, so it goes with the page."""
+    import mod_theme
+    expect, P = ctx.expect, pod_pages
+    page, r_i = P.PSVOLUME_PAGE, next(i for i, r in enumerate(P.PSVOLUME_PAGE.rows) if r.action == P.ACT_MONO)
+    sw, tick = f'pod_switch{r_i}', PSYMS['m1_sw_tick']
+
+    def open_page(lit=True, kill=False, images=True):
+        m = settings_page_machine(page)
+        if images: switch_glide_ready(m)
+        m.canvas = 0x22220000
+        if kill: m.fs['/mnt/mmc/m1plus-off'] = b''
+        m.screen(lit)
+        return m
+
+    def images(m): return [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets[sw]]
+
+    def timers(m): return [v for v in m.wtimers.values() if v[1] == tick]
+
+    def frame(m):
+        """One after-paint of the switch: the knob's centre on the middle row (None: nothing drawn) and the frame's track colour."""
+        fn, ctx_ = m.bound[(m.widgets[sw], O['EVT_AFTER_PAINT'])]
+        m.blits = []
+        m.call(fn, a0=ctx_, a1=m.paint_event(), count=4000000)
+        if not m.blits: return None
+        b, src, dst = m.blits[-1]
+        data, w, h = m.bitmaps[b]
+        row = [struct.unpack('<I', m.u.mem_read(data + (O['M1_SW_MID'] * w + x) * 4, 4))[0] for x in range(w)]
+        track = row[O['M1_SW_PILL_X'] + 1]
+        diff = [x for x in range(w) if row[x] >> 24 == 255 and sum(abs((row[x] >> s & 255) - (track >> s & 255)) for s in (0, 8, 16)) > 60]
+        return (sum(diff) / len(diff) if diff else None, track & 0xffffff, src == dst == (0, 0, w, h))
+
+    off_c = O['M1_SW_PILL_X'] + O['M1_SW_INSET'] + O['M1_SW_KNOB'] / 2 - 0.5
+    on_c = off_c + O['M1_SW_TRAVEL']
+    m = open_page()
+    expect(images(m) == ['sset_off'] and not timers(m) and (m.widgets[sw], O['EVT_AFTER_PAINT']) not in m.bound, 'opening the page sets the switch at once: no glide, no handler')
+    m.click(f'pod_row{r_i}')
+    expect(images(m) == ['sset_on'] and m.call(PSYMS['stereo_mono'], count=2000000) == 1, 'a tap: the setting is applied and the final image set at once, as before')
+    expect(len(timers(m)) == 1 and timers(m)[0][0] == m.widgets[sw] and timers(m)[0][2] == O['M1_FADE_MS'] and (m.widgets[sw], O['EVT_AFTER_PAINT']) in m.bound,
+           'and one frame timer on the switch widget itself (it goes with the page), the switch\'s after-paint on')
+    got, t = [], 0
+    while timers(m) and t < 400:
+        m.run_wtimers(O['M1_FADE_MS'], tick); t += O['M1_FADE_MS']
+        got.append(frame(m))
+    mid = [f for f in got if f]
+    xs = [f[0] for f in mid]
+    expect(len(mid) >= 6 and all(f[2] for f in mid) and all(x is not None and off_c - 1 < x < on_c + 1 for x in xs) and any(off_c + 4 < x < on_c - 4 for x in xs)
+           and xs == sorted(xs) and xs[-1] > on_c - 3,
+           f'the frames: the knob slides from the off end to the on end, eased, always between them ({[round(x, 1) for x in xs]}; ends {off_c}, {on_c})')
+    on_track, off_track = mod_theme.TOGGLE_COLOURS[True][0], mod_theme.TOGGLE_COLOURS[False][0]
+    tr = [tuple(f[1] >> s & 255 for s in (0, 8, 16)) for f in mid]
+    expect(tr[0] != tuple(on_track) and all(off_track[0] <= c[0] <= on_track[0] for c in tr) and tr[-1][0] > (off_track[0] + on_track[0]) // 2,
+           f'and the track colour moves from the off image\'s to the on image\'s ({tr[0]} .. {tr[-1]})')
+    expect(got[-1] is None and not timers(m) and m.props.get((m.widgets[sw], 'm1_sw_t')) == 0 and t <= O['M1_SW_MS'] + 2 * O['M1_FADE_MS'],
+           f'after M1_SW_MS ({t} ms) the timer is gone and the last paint is the sset_on image alone')
+    m.click(f'pod_row{r_i}')
+    expect(images(m) == ['sset_off'] and len(timers(m)) == 1, 'a tap back glides the other way')
+    m.run_wtimers(3 * O['M1_FADE_MS'], tick)
+    a = frame(m)[0]
+    m.click(f'pod_row{r_i}')
+    shown = images(m)
+    m.run_wtimers(O['M1_FADE_MS'], tick)
+    b = frame(m)
+    expect(len(timers(m)) == 1 and shown == ['sset_on'] and b and b[0] is not None and b[0] < on_c - 4 and abs(b[0] - a) < 8,
+           f'a tap mid-glide reverses from where the knob is, on the same timer ({a:.1f} then {b[0] if b else None})')
+    m.call(PSYMS['pod_page_refresh'], a0=P.PAGES.index(page), count=4000000)
+    expect(len(timers(m)) == 1 and m.props.get((m.widgets[sw], 'm1_sw_t')), 'the page\'s refresh showing the same state leaves the glide running')
+    for what, kw, setup in (('a dark screen', dict(lit=False), None), ('the kill switch', dict(kill=True), None), ('images that do not decode', dict(images=False), None),
+                            ('a refused timer', {}, 'wtimer_fail')):
+        m = open_page(**kw)
+        if setup: setattr(m, setup, True)
+        m.click(f'pod_row{r_i}')
+        shown = images(m)
+        drawn = (m.widgets[sw], O['EVT_AFTER_PAINT']) in m.bound and frame(m)
+        expect(shown == ['sset_on'] and not timers(m) and not drawn, f'{what}: the final image at once, no timer, nothing drawn over it')
+
+
+SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests, switch_glide_tests]

@@ -1655,7 +1655,10 @@ def info_tests(ctx):
     # Auto-Join
     m = page(); opened(m); m.supp.log = []
     open_info(m, 'Home')
+    expect(not switch_gliding(m, m.widgets['wi_auto_img']), 'opening the network\'s page sets Auto-Join at once')
+    switch_glide_ready(m)
     m.tap('wi_row_auto')
+    expect(switch_gliding(m, m.widgets['wi_auto_img']), 'a tap on Auto-Join glides it (patch/common.c m1_switch)')
     expect(m.cmds()[:2] == ['DISABLE_NETWORK 0', 'SAVE_CONFIG'] and 'disabled=1' in m.fs[WF_CONF].decode(), f'Auto-Join off: DISABLE_NETWORK and a save: {m.cmds()[:2]}')
     expect(m.image('wi_auto_img') == 'sset_off' and m.supp.nets[0]['dis'] == 1, 'the switch shows off at once')
     m.tick(4)
@@ -1744,8 +1747,11 @@ def info_tests(ctx):
 def switch_tests(ctx):
     expect = ctx.expect
     m = page(); opened(m); m.sock = []
+    expect(not switch_gliding(m, m.widgets['wf_sw_img']), 'the page opens with the switch set at once')
+    switch_glide_ready(m)
     m.tap('wf_row_sw')
     expect([x for x in m.sock if x[0] in ('wifi_switch', 'switchBluetooth', 'usleep')] == [('wifi_switch', 1, 1)], 'Wi-Fi on: the stock switch is called with 1 (it turns Wi-Fi off)')
+    expect(switch_gliding(m, m.widgets['wf_sw_img']), 'the tapped switch glides (patch/common.c m1_switch)')
     expect(m.image('wf_sw_img') == 'sset_off' and not m.visible('wf_hdr_my') and not m.visible('wf_hdr_net') and not m.visible('wf_row_other') and not any(m.visible(f'wf_row{i}') for i in range(WP_ROWS))
            and m.piece('wf_row_sw') == 'pod_cd_single' and m.props[(m.widgets['wifi_scrollview'], 'virtual_h')] == 72, 'off: the switch row alone')
     m.supp.log = []

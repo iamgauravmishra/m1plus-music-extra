@@ -384,9 +384,10 @@ def layout_tests(ctx):
 def action_tests(ctx):
     expect = ctx.expect
     # the switch: off to on (stock's call, then the rows), on to off (the search stopped)
-    m = page(flag=0); opened(m)
+    m = page(flag=0); opened(m); switch_glide_ready(m)
     m.log = []; m.tap('bt_row_sw')
     expect([e[:3] for e in m.stock('switchBluetooth')] == [('switchBluetooth', 0, 1)], f'off -> on: switchBluetooth(0, 1) ({m.log})')
+    expect(switch_gliding(m, m.widgets['bt_sw_img']) and not switch_gliding(m, m.widgets['bt_sync_img']), 'the tapped switch glides (patch/common.c m1_switch); Sync Volume, shown by the same layout, appears at once')
     expect(m.image('bt_sw_img') == 'sset_on' and m.visible('bt_row_codec') and m.visible('bt_hdr_oth_spin') and not m.visible('bt_row_search') and m.rows() == [], 'on: the rows appear, the header spinner turns while the init runs (stock\'s start)')
     m = page(flag=1, paired=PAIRED); opened(m)
     m.log = []; m.tap('bt_row_sw')
@@ -404,8 +405,10 @@ def action_tests(ctx):
     sync = '/mnt/data/m1plus/bluetooth-sync-volume'
     m = page(flag=1, paired=PAIRED); opened(m)
     expect(m.image('bt_sync_img') == 'sset_on' and sync not in m.fs, 'Sync Volume starts on with no file')
+    switch_glide_ready(m)
     m.tap('bt_row_sync')
     expect(m.fs.get(sync, b'').strip() == b'0' and m.image('bt_sync_img') == 'sset_off' and not m.stock('switchBluetooth'), 'a tap turns it off: the file says 0, the picture follows, Bluetooth is untouched')
+    expect(switch_gliding(m, m.widgets['bt_sync_img']) and not switch_gliding(m, m.widgets['bt_sw_img']), 'Sync Volume glides; the Bluetooth switch beside it stays as it is')
     m.tap('bt_row_sync')
     expect(m.fs.get(sync, b'').strip() == b'1' and m.image('bt_sync_img') == 'sset_on', 'and on again')
     m = page(flag=1); m.fs[sync] = b'0\n'; opened(m)

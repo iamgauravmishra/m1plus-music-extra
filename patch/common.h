@@ -64,6 +64,9 @@ void m1_soft_renew(void *w);
 void m1_glide_w(
     void *w, int to,
     int h); /* a progress fill to width to (height h): growing, it eases there over M1_GLIDE_MS; shrinking, at once */
+/* A settings switch shown on (sset_on) or off (sset_off) at once; tap 1 (a user's tap that flipped it): the knob glides across and the colours cross-fade over M1_SW_MS on the way.
+ * Every switch image goes through it, so it knows the state shown. */
+void m1_switch(void *img, int on, int tap);
 void m1_glyph_watch(
     void *btn); /* a button whose glyph stock swaps by its style: each new glyph fades in (M1_SOFT_IN_MS) */
 void m1_open_now_playing(void); /* Radio Now Playing while a station plays, else the stock player */

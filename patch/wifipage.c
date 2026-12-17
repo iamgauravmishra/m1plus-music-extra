@@ -217,6 +217,8 @@ void wp_clamp(void *sv, int content) {
 
 static void wp_spinner(void);
 static void wi_refresh(void);
+static int wp_tap __attribute__((section(
+    ".scratch"))); /* the switch a tap is flipping in this layout (1 Wi-Fi, 2 a network's Auto-Join): it glides (m1_switch) */
 
 /* The wf_sig N of a level 0..4 (0: not in range): N = 3 wifi, 2 wifi-high, 1 wifi-low (levels 1 and 2), 0 all dim. */
 static int wp_bars(int level) { return level >= 4 ? 3 : level == 3 ? 2 : level > 0 ? 1 : 0; }
@@ -263,7 +265,7 @@ static void wp_layout(void) {
         else if (no < WP_OTH)
             wp.map[WP_CUR + WP_MY + no++] = i;
     }
-    image_base_set_image(wp.sw_img, on ? "sset_on" : "sset_off");
+    m1_switch(wp.sw_img, on, wp_tap == 1);
     wp_piece(wp.sw_row, &wp.piece[WP_ROWS], ncur ? WP_P_TOP : WP_P_SINGLE);
     wp_vis(wp.sw_hair, ncur);
     wp_put(wp.sw_row, &y, WP_ROW_H, 1);
@@ -798,7 +800,7 @@ static void wi_layout(void) {
     }
     if (saved) {
         wp_put(wi.gap[1], &y, WI_GAP_H, 0);
-        image_base_set_image(wi.auto_img, wi.net.off ? "sset_off" : "sset_on");
+        m1_switch(wi.auto_img, !wi.net.off, wp_tap == 2);
         wp_piece(wi.auto_row, &wi.piece[WI_FIELDS + 1], WP_P_SINGLE);
         wp_put(wi.auto_row, &y, WP_ROW_H, 1);
         wp_vis(wi.gap[2], 0), m1_show(wi.join, 0);
@@ -857,7 +859,7 @@ static int wi_on_auto(void *ctx, void *e) {
     snprintf(c, sizeof c, wi.net.off ? "ENABLE_NETWORK %d" : "DISABLE_NETWORK %d", wi.net.id);
     if (wf_ok(c)) wp_save();
     if (wi.net.off == 0 && wp.want_id == wi.net.id) wp.want_id = -1;
-    wp_poll();
+    wp_tap = 2, wp_poll(), wp_tap = 0;
     return RET_OK;
 }
 
@@ -1326,7 +1328,7 @@ static int wp_on_switch(void *ctx, void *e) {
     memset(&wp.st, 0, sizeof wp.st);
     wp.st.id = -1;
     wp_spinner();
-    wp_layout();
+    wp_tap = 1, wp_layout(), wp_tap = 0;
     return RET_OK;
 }
 

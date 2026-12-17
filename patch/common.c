@@ -622,6 +622,133 @@ void m1_glide_w(void *w, int to, int h) {
     }
 }
 
+/* m1_switch: a settings switch's image (sset_on / sset_off), set at once as before. On a tap that flips it, the switch's own EVT_AFTER_PAINT draws an in-between frame over the
+ * new image for M1_SW_MS: the knob slides between its ends and the track and knob colours move from one image's to the other's, both eased out. A frame is made from the two images
+ * as they are decoded (tinted by the accent, or not under Neutral): the pill's alpha, the knob's cover at its off end, and each image's track and knob colours, so the look follows
+ * whatever the palette made of them. The widget's props hold the state it shows (m1_sw: 1 off, 2 on, 0 not known), the glide's start (m1_sw_t: t0 | 1, 0 none), the position it
+ * started from (m1_sw_f, 0 off .. 256 on) and whether the paint handler is on (m1_sw_h); its one widget timer and the handler go with it. No glide (instant, a running one ended)
+ * when it is not a tap, the state was not known, the screen is dark, the kill switch is there, the images do not decode as expected, or no timer is had. */
+static struct {
+    unsigned char a[M1_SW_H][M1_SW_W]; /* the pill's alpha */
+    unsigned char k[M1_SW_H][M1_SW_W]; /* the knob's cover at its off end, 0 .. 255 */
+    unsigned c[4]; /* r | g << 8 | b << 16: off track, off knob, on track, on knob */
+    int cross; /* the knob is lighter than its track in one image and darker in the other (Neutral): a mix would lose it against the track part way */
+    void *frame; /* the in-between frame, M1_SW_W x M1_SW_H RGBA8888 (kept for the next glide) */
+} m1_sw __attribute__((section(".scratch")));
+
+static unsigned m1_sw_px(const unsigned *p, int x, int y) { return p[y * M1_SW_W + x] & 0xffffff; }
+static int m1_sw_sum(unsigned c) { return (int)((c & 255) + (c >> 8 & 255) + (c >> 16 & 255)); }
+
+/* The layers from the two images as decoded now; 0 when they cannot be had or the off knob cannot be told from its track. */
+static int m1_sw_layers(void *w) {
+    void *b[2];
+    const unsigned *p[2] = {(const unsigned *)0, (const unsigned *)0};
+    int i, x, y, ok = 0, d;
+    b[0] = m1_asset_rgba(w, "sset_off", M1_SW_W, M1_SW_H, 0);
+    b[1] = b[0] ? m1_asset_rgba(w, "sset_on", M1_SW_W, M1_SW_H, 0) : (void *)0;
+    for (i = 0; i < 2; ++i)
+        if (b[i]) p[i] = (const unsigned *)bitmap_lock_buffer_for_read(b[i]);
+    if (p[0] && p[1]) {
+        int off_knob = M1_SW_PILL_X + M1_SW_INSET + M1_SW_KNOB / 2, on_knob = off_knob + M1_SW_TRAVEL;
+        m1_sw.c[0] = m1_sw_px(p[0], on_knob, M1_SW_MID), m1_sw.c[1] = m1_sw_px(p[0], off_knob, M1_SW_MID);
+        m1_sw.c[2] = m1_sw_px(p[1], off_knob, M1_SW_MID), m1_sw.c[3] = m1_sw_px(p[1], on_knob, M1_SW_MID);
+        d = m1_sw_sum(m1_sw.c[1]) - m1_sw_sum(m1_sw.c[0]);
+        m1_sw.cross = (d > 0) != (m1_sw_sum(m1_sw.c[3]) > m1_sw_sum(m1_sw.c[2]));
+        if (d > 24 || d < -24) {
+            for (y = 0; y < M1_SW_H; ++y)
+                for (x = 0; x < M1_SW_W; ++x) {
+                    unsigned v = p[0][y * M1_SW_W + x];
+                    int k = 0;
+                    m1_sw.a[y][x] = (unsigned char)(p[1][y * M1_SW_W + x] >> 24);
+                    if (v >> 24 == 255) k = (m1_sw_sum(v & 0xffffff) - m1_sw_sum(m1_sw.c[0])) * 255 / d;
+                    m1_sw.k[y][x] = (unsigned char)(k < 0 ? 0 : k > 255 ? 255 : k);
+                }
+            ok = 1;
+        }
+    }
+    for (i = 0; i < 2; ++i)
+        if (b[i]) {
+            if (p[i]) bitmap_unlock_buffer(b[i]);
+            bitmap_destroy(b[i]);
+        }
+    if (ok && !m1_sw.frame) m1_sw.frame = bitmap_create_ex(M1_SW_W, M1_SW_H, M1_SW_W * 4, BITMAP_RGBA8888);
+    return ok && m1_sw.frame && bitmap_get_line_length(m1_sw.frame) == M1_SW_W * 4;
+}
+
+static unsigned m1_sw_mix(unsigned a, unsigned b, int t) { /* t 0 .. 256 from a to b, per channel */
+    unsigned out = 0, s;
+    for (s = 0; s < 24; s += 8) {
+        int ca = (int)(a >> s & 255), cb = (int)(b >> s & 255);
+        out |= (unsigned)(ca + (cb - ca) * t / 256) << s;
+    }
+    return out;
+}
+
+/* The glide's position now (0 off .. 256 on), -1 when none runs. */
+static int m1_sw_pos(void *w) {
+    unsigned t0 = (unsigned)widget_get_prop_int(w, "m1_sw_t", 0), dt;
+    int from = widget_get_prop_int(w, "m1_sw_f", 0), to = widget_get_prop_int(w, "m1_sw", 0) == 2 ? 256 : 0;
+    if (!t0) return -1;
+    dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0;
+    if (dt >= M1_SW_MS) return -1;
+    return from + (to - from) * (int)m1_ease_out(dt, M1_SW_MS) / 256;
+}
+
+static int m1_sw_paint(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    int pos = m1_sw_pos(ctx), x, y, dx, src[4];
+    unsigned track, knob, *px;
+    if (!canvas || pos < 0 || !m1_sw.frame) return RET_OK;
+    px = (unsigned *)bitmap_lock_buffer_for_write(m1_sw.frame);
+    if (!px) return RET_OK;
+    track = m1_sw_mix(m1_sw.c[0], m1_sw.c[2], pos), knob = m1_sw_mix(m1_sw.c[1], m1_sw.c[3], pos);
+    if (m1_sw
+            .cross) { /* the knob in whichever image's colour stands further off the track now: it never fades into it */
+        int t = m1_sw_sum(track), a = m1_sw_sum(m1_sw.c[1]) - t, b = m1_sw_sum(m1_sw.c[3]) - t;
+        knob = a * a >= b * b ? m1_sw.c[1] : m1_sw.c[3];
+    }
+    dx = (M1_SW_TRAVEL * pos + 128) / 256;
+    for (y = 0; y < M1_SW_H; ++y)
+        for (x = 0; x < M1_SW_W; ++x) {
+            int k = x - dx >= 0 ? m1_sw.k[y][x - dx] : 0;
+            px[y * M1_SW_W + x] = m1_sw_mix(track, knob, k + (k >> 7)) | (unsigned)m1_sw.a[y][x] << 24;
+        }
+    bitmap_unlock_buffer(m1_sw.frame);
+    src[0] = src[1] = 0, src[2] = M1_SW_W, src[3] = M1_SW_H;
+    canvas_draw_image(canvas, m1_sw.frame, src,
+                      src); /* (over the new image, at the widget's origin as its default draw puts it) */
+    return RET_OK;
+}
+
+static int m1_sw_tick(const void *timer) {
+    void *w = *(void *const *)((const char *)timer + TIMER_CTX);
+    widget_invalidate_force(w, (void *)0);
+    if (m1_sw_pos(w) >= 0) return RET_REPEAT;
+    widget_set_prop_int(w, "m1_sw_t", 0); /* (the last paint is the image alone) */
+    return RET_REMOVE;
+}
+
+void m1_switch(void *img, int on, int tap) {
+    int was, pos, running;
+    if (!img) return;
+    on = on != 0;
+    was = widget_get_prop_int(img, "m1_sw", 0) - 1;
+    pos = m1_sw_pos(img), running = widget_get_prop_int(img, "m1_sw_t", 0) != 0;
+    image_base_set_image(img, on ? "sset_on" : "sset_off");
+    widget_set_prop_int(img, "m1_sw", on + 1);
+    if (!tap || was != !on || !widget_get_visible(img) || !m1_screen_lit() || home_off() || !m1_sw_layers(img) ||
+        (!widget_get_prop_int(img, "m1_sw_h", 0) && !widget_on(img, EVT_AFTER_PAINT, (void *)m1_sw_paint, img))) {
+        if (running && was != on) widget_set_prop_int(img, "m1_sw_t", 0), widget_invalidate_force(img, (void *)0);
+        return; /* at once (a refresh that shows the same state leaves a glide running) */
+    }
+    widget_set_prop_int(img, "m1_sw_h", 1);
+    widget_set_prop_int(img, "m1_sw_f", pos >= 0 ? pos : on ? 0 : 256); /* (a reversal starts from where the knob is) */
+    widget_set_prop_int(img, "m1_sw_t", (int)(time_now_ms() | 1));
+    if (!running && !widget_add_timer(img, m1_sw_tick, M1_FADE_MS)) widget_set_prop_int(img, "m1_sw_t", 0);
+    widget_invalidate_force(img, (void *)0);
+}
+
 /* m1_glyph_watch: a button whose glyph stock swaps by its style (the play / pause, the play mode). Its paint compares the style name with the one it last painted; another one
  * fades the new glyph in (m1_soft_renew), drawn clear in the very paint that first shows it (the canvas alpha 0 until the button's AFTER_PAINT puts it back). */
 static unsigned m1_gw_hash(void *w) {

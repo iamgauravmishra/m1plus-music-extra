@@ -545,10 +545,6 @@ static void *pod_fg[POD_PAGE_COUNT] __attribute__((section(".scratch")));
 /* The window pod_fg[i] replaced when a second window of the same page opened (Home tile, then Settings by the Control Center: two Update Library windows): it takes the slot back when the newer one closes. */
 static void *pod_fg_prev[POD_PAGE_COUNT] __attribute__((section(".scratch")));
 
-static void switch_show(void *img, int on) {
-    if (img) image_base_set_image(img, on ? "sset_on" : "sset_off");
-}
-
 /* Settings > Home Screen > Regenerate Daily Mix: its row and its note are hidden (not visible, not sensitive: the list_view layouter skips them and the rows below close up, though
  * there are none) while no mix can be made (Daily Mix off on the Sections page, or a library under MIX_MIN_LIB songs); the page follows when it is back in front (page_refresh). The row is a card of its own
  * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and fourth note (pod_note3; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
@@ -707,7 +703,7 @@ static int on_switch(void *ctx, void *e) {
     (void)e;
     if (!s || !s->sw) return RET_OK;
     on = s->sw->toggle();
-    if (on >= 0) switch_show(s->img, on);
+    if (on >= 0) m1_switch(s->img, on, 1);
     if (s->sw->action == ACT_PCSEARCH) pcdir_show();
     if (s->sw->action == ACT_BATTHIST)
         pod_page_refresh(POD_BATTHIST_PAGE); /* the charts show and hide with the switch */
@@ -1074,7 +1070,7 @@ static void page_refresh(void *win, const struct pod_page *page) {
                     value_fit(win, (unsigned)i, w, POD_INFO_RIGHT, POD_INFO_MAX, POD_INFO_LABEL_X);
         } else if (switch_of(row->action) >= 0) {
             snprintf(name, sizeof name, "pod_switch%d", i);
-            switch_show(widget_lookup(win, name, 1), sw_tab[switch_of(row->action)].state());
+            m1_switch(widget_lookup(win, name, 1), sw_tab[switch_of(row->action)].state(), 0);
         } else if (row->action == ACT_CCLIST || row->action == ACT_SFOLD) {
             /* Cache's No art / Missing, and Unsupported Files: a value; the chevron and the tap only while there is a list to open */
             int on = row->action == ACT_SFOLD ? setfiles_old_count() > 0 : homecover_tappable(row->arg - INFO_CC);

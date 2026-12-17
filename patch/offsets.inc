@@ -427,6 +427,16 @@
 #define SV_TIMEOUT 2
 #define SV_FRAME_MS 100
 #define KR_STEP 2 /* rows per filled rect: a ring is drawn in bands this tall */
+/* patch/common.c m1_switch: a tapped on/off switch glides this long (eased out). The switch image (tools/mod_theme.py TOGGLE_*): M1_SW_W x M1_SW_H, the pill's left at
+ * M1_SW_PILL_X, its centre row M1_SW_MID, the knob M1_SW_KNOB wide and M1_SW_TRAVEL px from its off end (the left) to its on end. */
+#define M1_SW_MS 180
+#define M1_SW_W 57
+#define M1_SW_H 28
+#define M1_SW_PILL_X 11
+#define M1_SW_MID 14
+#define M1_SW_KNOB 18
+#define M1_SW_INSET 3
+#define M1_SW_TRAVEL 22 /* the pill's 46 less two insets and the knob */
 #define M1_GLIDE_MS 400 /* patch/common.c m1_glide_w: a progress fill that grows eases to its new width this long (under the 500 ms polls that set it) */
 #define MB_XFADE_MS 220 /* patch/minibar.c: the mini players' (Home, lock screen) new cover fades in over the old one, the title and artist fade in, this long (eased out) */
 #define SEL_TICK_MS 160 /* patch/selmode.c: a row just marked has its tick fade in over the ring this long (eased out) */

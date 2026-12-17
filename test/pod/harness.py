@@ -2499,6 +2499,19 @@ def built_demo_bytes():
     return open(DEMO, 'rb').read()
 
 
+def switch_glide_ready(m):
+    """The two switch images decode (tools/mod_theme.py toggle_image) and the screen is lit, so a tapped switch glides (patch/common.c m1_switch)."""
+    import mod_theme
+    m.images = {**m.images, **{('sset_on' if on else 'sset_off'): (O['M1_SW_W'], O['M1_SW_H'], mod_theme.toggle_image(on).tobytes()) for on in (True, False)}}
+    m.load_image = 0
+    m.screen(1)
+
+
+def switch_gliding(m, img):
+    """The switch image widget img has its glide's frame timer (patch/common.c m1_sw_tick)."""
+    return any(v[0] == img and v[1] == PSYMS['m1_sw_tick'] for v in m.wtimers.values())
+
+
 def paint(m):
     """One EVT_AFTER_PAINT on the touch layer, as stock's widget_paint dispatches it."""
     event = m.alloc(0x40); m.u.mem_write(event, bytes(0x40))

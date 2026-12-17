@@ -164,11 +164,12 @@ static void pq_scan(void) {
 
 /* The switch and the checks as the flag and the record are: 10-Band EQ, or the row of the file that plays (none when that file
  * is gone from the card: the record still plays it). */
+static int pq_tap __attribute__((section(".scratch"))); /* a tap on the switch flipped it: it glides (m1_switch) */
 static void pq_marks(void) {
     int i;
     if (!pq.win)
         return; /* (the AutoEq page selects a preset while this page is under it: always up, but nothing is drawn without it) */
-    image_base_set_image(pq.sw, *(volatile unsigned char *)EQ_FLAG ? "sset_on" : "sset_off");
+    m1_switch(pq.sw, *(volatile unsigned char *)EQ_FLAG, pq_tap);
     for (i = 1; i < PQ_N; i++) {
         int on = i == 1 ? pq.st.mode == PEQ_TENBAND_MODE
                         : i - PQ_FIRST < pq.n && pq.st.mode == PEQ_FILE && !strcmp(pq.st.name, pq.name[i - PQ_FIRST]);
@@ -290,7 +291,7 @@ static int pq_on_switch(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     pq_set_flag(!*(volatile unsigned char *)EQ_FLAG);
-    pq_marks();
+    pq_tap = 1, pq_marks(), pq_tap = 0;
     return RET_OK;
 }
 

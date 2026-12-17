@@ -61,7 +61,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   |---|---|
   | link | chevron `pod_chev` (10 x 16, `#8A8A8A`) at x 288, label ending at 278 |
   | value | grey `#AAAAAA` 18 px text 8 px left of the chevron; the payload sizes it and gives the label the rest (`value_fit`) |
-  | switch | stock `sset_on` / `sset_off` image |
+  | switch | stock `sset_on` / `sset_off` image, set by `m1_switch`; a tap glides it (below) |
   | picker row | no glyph; a check on the chosen row |
   | action | nothing (Update Library, Regenerate Daily Mix, Rebuild rows, Open Shanling Home, Screenshot) |
 
@@ -80,6 +80,33 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   one of the two), `BigCard()` (one tall card with a large centred label the payload fills),
   `Note(center=True)` (a centred wrapping footer at the note size) and `QrPill(text)` (a small flat pill the
   payload sizes to its label).
+
+## Switch glide
+
+Every on/off switch image goes through `m1_switch(img, on, tap)` (`patch/common.c`): the settings rows'
+`pod_switch` table (`on_switch` taps, `page_refresh` at once), the Equalizer page's switch
+(`pq_marks`), Bluetooth and Sync Volume (`bp_layout`), Wi-Fi and a network's Auto-Join (`wp_layout`,
+`wi_layout`). The final image is set at once and the setting is written and applied as before; only
+the look moves.
+
+- **A tap that flips it** glides for `M1_SW_MS` (180 ms, eased out): the switch's own
+  `EVT_AFTER_PAINT` draws a frame over the new image with the knob between its ends and the track and
+  knob colours between the two images'. After the last frame the image alone shows, so a still frame
+  is always the stock image. A tap mid-glide reverses from where the knob is.
+- **Frames come from the images as decoded** (tinted by the accent, untouched under Neutral or
+  flipped under Light): the pill's alpha, the knob's cover at its off end and each image's track and
+  knob colours (`M1_SW_*` geometry, `tools/mod_theme.py` `TOGGLE_*`). Where the knob is lighter than
+  its track in one image and darker in the other (Neutral), it takes whichever image's colour stands
+  further off the track, so it never fades into it. Nothing outside the switch is painted.
+- **At once instead:** a change that is not a tap on that switch (the page opening or back in front,
+  a file read, a preset turning the Equalizer on, Bluetooth or Wi-Fi changing by itself), a dark
+  screen, the kill switch, images that do not decode as expected, or a refused timer. A refresh that
+  shows the same state leaves a running glide alone.
+- **One widget timer** (`M1_FADE_MS`) on the switch and the paint handler, both the widget's, so a page
+  that closes mid-glide takes them with it. State is in the widget's props (`m1_sw`, `m1_sw_t`,
+  `m1_sw_f`, `m1_sw_h`); one shared 57 x 28 frame bitmap is kept for the next glide.
+- Bluetooth's and Wi-Fi's switches glide only when the stock state changes within the tap; a change
+  that lands later shows at once.
 
 ## Page notes
 

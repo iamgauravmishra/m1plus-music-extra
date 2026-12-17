@@ -666,10 +666,15 @@ def page_tests(ctx):
     tap(m, 1)
     expect(struct.unpack_from('<i', m.fs[STATE], 8)[0] == 0 and marks(m) == [1] and ('set_equalizer_value', 4, 1) in m.calls and recent(m)[0] == 'akg k371.TXT', '10-Band EQ: mode 0 saved, the gains sent, the history as it was')
     m.calls = []
+    switch_glide_ready(m)
     tap(m, 0)
     expect(m.u.mem_read(pod.DATA['EQ_FLAG'][0], 1)[0] == 0 and [c for c in m.calls if c[0] in ('write_int_config', 'set_equalizer_value')]
            == [('write_int_config', 0, 'PLAYSET', 'EQFLAG'), ('set_equalizer_value', 4, 0)] and switch(m) == ['sset_off'],
            'the switch row is stock\'s switch: flag off, saved, and set_equalizer_value closes the equalizer')
+    expect(switch_gliding(m, m.widgets['pod_switch0']) and m.props.get((m.widgets['pod_switch0'], 'm1_sw_t')), 'and the tapped switch glides (patch/common.c m1_switch)')
+    tap(m, 2)
+    expect(switch(m) == ['sset_on'] and m.props.get((m.widgets['pod_switch0'], 'm1_sw_t')) == 0, 'a preset\'s tap that turns the switch on sets it at once (only a tap on the switch glides)')
+    tap(m, 0)
 
     # the All Presets row opens its page (patch/peqlib.c) and changes nothing else; the Download from AutoEq row is on that page (presets_page_tests)
     m.calls = []
