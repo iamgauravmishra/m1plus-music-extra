@@ -750,6 +750,7 @@ class PT(SF):
 
 def own_tests(ctx):
     expect, P = ctx.expect, pod_pages
+    PRESS = (PSYMS['pd_on_press'], PSYMS['pd_on_press_paint'])   # the pressed look's listeners (pages_tests)
     # -- the asset: ours are in view_switchs, hidden and insensitive, in the stock tile's size and the caption's look
     tree = awtk_ui.parse(open(os.path.join(WORK, UI), 'rb').read())
     view, ref = tree.find('view_switchs'), tree.find('label_playset')
@@ -771,7 +772,7 @@ def own_tests(ctx):
         err = check_layout(m, order)
         bound = {n for n in IMG[8:] if (m.widgets[n], O['EVT_CLICK']) in m.bound}
         expect(err is None and bound == {IMG[t] for t in order if t >= 8}, f'{fs!r}: {order} shown at the slots, ours visible and bound, the others of ours hidden ({err}, {sorted(bound)})')
-        expect(not any(c[0] == 'widget_on' and c[1] == m.widgets[IMG[t]] for c in m.calls for t in range(2, 8)), f'{fs!r}: no stock tile besides Wi-Fi/BT hold is bound again (stock bound them)')
+        expect(not any(c[0] == 'widget_on' and c[1] == m.widgets[IMG[t]] and c[3] not in PRESS for c in m.calls for t in range(2, 8)), f'{fs!r}: no stock tile besides Wi-Fi/BT hold is bound again but for the pressed look (stock bound them)')
     m = PD(fs=None); m.open()
     expect(m.touched() == [] and {c[1] for c in m.calls if c[0] == 'widget_on' and c[2] == O['EVT_CLICK']} == {m.widgets[IMG[0]], m.widgets[IMG[1]]},
            'the default: nothing moved, ours stay hidden as the asset has them, only Wi-Fi and Bluetooth get the hold click guard')
@@ -1538,7 +1539,7 @@ def hold_tests(ctx):
         expect(got_t == want_t, f'{fs!r}: hold bound only on shown Wi-Fi/BT tiles ({got_t} == {want_t})')
     for fail_ev in (O['EVT_POINTER_MOVE'], O['EVT_POINTER_UP'], O['EVT_POINTER_ABORT'], O['EVT_CLICK']):
         m = PD(fs=None); m.widget_on_fail = frozenset({fail_ev}); m.open()
-        expect(all((m.widgets[IMG[t]], O['EVT_POINTER_DOWN']) not in m.bound for t in (0, 1)),
+        expect(all(m.bound.get((m.widgets[IMG[t]], O['EVT_POINTER_DOWN']), (0,))[0] != PSYMS['pd_on_hold_touch'] for t in (0, 1)),   # (the pressed look's own down may be bound)
                f'when bind of {fail_ev:#x} fails, DOWN is not bound (no un-cancellable timer)')
 
     # -- short tap: DOWN arms RM_LONG_MS timer, UP removes it, CLICK returns RET_OK so stock's toggle runs
@@ -1905,6 +1906,51 @@ def pages_tests(ctx):
     expect(state(m) == P1 and dots(m)[:2] == ['drop_dot_on', 'drop_dot_off'], 'a power-on (a fresh machine) opens on page 1')
     m = PD(pages=True); m.open(); gesture(m, [(250, 100), (200, 100), (120, 100)]); m.present.add('/mnt/mmc/m1plus-off'); reopen(m)
     expect(not {*PAGE1, *PAGE2} & {c[1] for c in m.calls if c[0] == 'widget_lookup'} and vis(m, 'pod_cc2') == OFF, 'kill switch: page 2 is not restored')
+
+    # -- the pressed look (patch/pulldown.c pd_on_press): a tile's disc is brighter while a finger is down on it, painted in its own EVT_AFTER_PAINT; up, abort and a page swipe clear it
+    PD_DOWN, PD_UP, PD_ABORT, PAINT = (O[n] for n in ('EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT', 'EVT_AFTER_PAINT'))
+    def tile_ev(m, n, kind, x=160, y=100):
+        fn, c = m.bound[(m.widgets[n], kind)]
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, kind); m.setword(e + 0x18, x); m.setword(e + 0x1c, y)
+        return m.call(fn, a0=c, a1=e, count=2000000)
+    def painted(m, n):
+        """The rows the pressed look paints over widget n (x, y, w, h), and the global alpha it paints at; [] when it paints nothing."""
+        m.props[(m.widgets[n], 'w')] = m.props[(m.widgets[n], 'h')] = 56
+        fn, c = m.bound[(m.widgets[n], PAINT)]
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, PAINT); m.setword(e + O['EVENT_PAINT_CANVAS'], m.alloc(0x40))
+        m.fills = []; m.call(fn, a0=c, a1=e, count=2000000)
+        alpha = [a for k, _, a in (x for x in m.calls if x[0] == 'canvas_set_global_alpha')]
+        return [(x, y, w, h) for col, x, y, w, h in m.fills if col == 0xffffffff], alpha
+    TILE = 'img_keylockswitch'
+    m = opened()
+    expect(all((m.widgets[TILE], k) in m.bound for k in (PD_DOWN, PD_UP, PD_ABORT, PAINT)) and all((m.widgets[n], PAINT) in m.bound for n in ('pod_cc2_playmode', 'pod_cc2_upnext', 'pod_cc2_artistgo', 'pod_cc2_albumgo')),
+           'the shown tiles and page 2\'s four clickable discs listen for the pressed look')
+    expect(painted(m, TILE)[0] == [], 'at rest a tile paints nothing over its picture')
+    m.inval = []; ev(m, DOWN, 160, 100); tile_ev(m, TILE, PD_DOWN)
+    rows, alpha = painted(m, TILE)
+    widths = [w for _, _, w, _ in rows]
+    expect((m.widgets[TILE], None) in m.inval and len(rows) > 40 and all(h == 1 and 0 < x and x + w < 56 for x, _, w, h in rows) and widths[0] < max(widths) == widths[len(widths) // 2]
+           and alpha == [26, 0xff], f'a press repaints the tile, which paints a translucent white disc inside its own (rows {len(rows)}, alpha {alpha})')
+    m.inval = []; tile_ev(m, TILE, PD_UP)
+    expect((m.widgets[TILE], None) in m.inval and painted(m, TILE)[0] == [], 'the release repaints it without the look')
+    ev(m, UP, 160, 100)
+    ev(m, DOWN, 160, 100); tile_ev(m, TILE, PD_DOWN); tile_ev(m, TILE, PD_ABORT)
+    expect(painted(m, TILE)[0] == [], 'an abort on the tile clears the look')
+    tile_ev(m, TILE, PD_DOWN); ev(m, ABORT, 0, 0)
+    expect(painted(m, TILE)[0] == [], 'an abort on the dialog (it goes to the background) clears the look')
+    m = opened(); ev(m, DOWN, 160, 100); tile_ev(m, TILE, PD_DOWN); ev(m, MOVE, 150, 100)
+    expect(painted(m, TILE)[0] != [], 'a small move keeps the look')
+    m.inval = []; r = ev(m, MOVE, 120, 100)
+    expect(r == STOP and (m.widgets[TILE], None) in m.inval and painted(m, TILE)[0] == [], 'the move that makes it a page swipe clears the look at once (the tile never gets its release)')
+    ev(m, UP, 120, 100); settle(m)
+    m = opened(); ev(m, DOWN, 160, 100); tile_ev(m, TILE, PD_DOWN); ev(m, MOVE, 162, 140)
+    expect(painted(m, TILE)[0] != [], 'a vertical move leaves the press to the tile: the look stays until its release')
+    ev(m, UP, 162, 140); tile_ev(m, TILE, PD_UP)
+    expect(painted(m, TILE)[0] == [], 'and goes with it')
+    m = opened(); tile_ev(m, 'pod_cc2_upnext', PD_DOWN)
+    expect(painted(m, 'pod_cc2_upnext')[0] != [] and painted(m, TILE)[0] == [], 'page 2\'s Up Next disc shows the look while pressed, and only it')
+    m = PD(pages=True); m.present.add('/mnt/mmc/m1plus-off'); m.open()
+    expect(not any(c[0] == 'widget_on' and c[3] in (PSYMS['pd_on_press'], PSYMS['pd_on_press_paint']) for c in m.calls), 'kill switch: no pressed look is bound')
 
 
 class CC(PT):

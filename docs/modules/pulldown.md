@@ -39,6 +39,14 @@ dialog's init and one on touch down ([payload](payload.md)).
   disc with a white glyph, on a white disc with a `#141414` glyph, disabled a `#2C2C2E` disc with a
   `#636366` glyph (lighter than the `#1C1C1E` cards for the panel). Gain has custom 2- and 5-bar glyphs, Output the text "PO" / "LO" in Inter Medium
   20 px. With an accent the ON disc is the accent ([accent](accent.md)).
+- **Pressed look:** while a finger is down on a shown tile, or on one of page 2's four clickable
+  discs (Play Mode, Up Next, Go to Artist, Go to Album), white at alpha 26 is painted over its disc
+  (`#3A3A3C` shows as `#4E4E51`, about 1.35 times; the white ON disc is unchanged). Each picture
+  listens to its own down, up and abort (`pd_on_press`) and paints the look in its own
+  `EVT_AFTER_PAINT` (`pd_on_press_paint`): a disc inscribed in its box less 1 px each side, by
+  rows, so the picture's antialiased edge stays. Up, abort, an abort on the dialog, a recognised
+  page swipe and a fired long press clear it. No timer, no global paint; the listeners are bound
+  before the long press's and only with the kill switch off. The disc does not shrink.
 - **Grabber:** `pod_grabber`, an image widget showing `drop_grabber` (a baked, antialiased 36 x 5 pill) at
   (142, 328) in the dialog, white at alpha 110 like Now Playing's grabber (`mod_icons.GRABBER`, the `ghost` tone), insensitive.
 

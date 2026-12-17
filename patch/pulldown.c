@@ -212,6 +212,58 @@ static int pd_on_tile(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The pressed look: while a finger is down on a tile of page 1 or on one of page 2's four clickable discs, its disc is a little brighter (white at PD_PRESS_A over it: the #3A3A3C disc shows
+ * as #4E4E51, about 1.35 times). Each picture tracks its own down, up and abort and paints the look in its own EVT_AFTER_PAINT (widget coordinates: a disc inscribed in its box less 1 px each side,
+ * drawn by rows, so the picture's antialiased edge is left as it is). A recognised page swipe, an abort on the dialog and a fired long press clear it. Bound with the kill switch off only. */
+#define PD_PRESS_A 26
+static void *pd_press_on __attribute__((section(".scratch"))); /* the pressed picture, NULL: none */
+
+static void pd_press_set(void *w) {
+    void *was = pd_press_on;
+    if (w == was) return;
+    pd_press_on = w;
+    if (was) widget_invalidate_force(was, (void *)0);
+    if (w) widget_invalidate_force(w, (void *)0);
+}
+
+static int pd_on_press(void *ctx, void *e) {
+    int type = e ? *(int *)e : 0;
+    if (type == EVT_POINTER_DOWN)
+        pd_press_set(ctx);
+    else if (ctx == pd_press_on) /* UP or ABORT */
+        pd_press_set((void *)0);
+    return RET_OK;
+}
+
+static int pd_on_press_paint(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    int d, r, i, k, s;
+    if (!canvas || !ctx || ctx != pd_press_on) return RET_OK;
+    d = widget_get_prop_int(ctx, "w", 0);
+    i = widget_get_prop_int(ctx, "h", 0);
+    if (i < d) d = i;
+    r = d - 2; /* the overlay's diameter */
+    if (r <= 0) return RET_OK;
+    canvas_set_global_alpha(canvas, PD_PRESS_A);
+    canvas_set_fill_color(canvas, 0xffffffffu);
+    for (i = 0; i < d; i++) { /* row i's centre is k / 2 px from the disc's; its chord is sqrt(r^2 - k^2) */
+        k = 2 * i + 1 - d;
+        if (k * k >= r * r) continue;
+        s = (int)m1_isqrt((unsigned)(r * r - k * k));
+        if (s > 0) canvas_fill_rect(canvas, (d - s) / 2, i, s, 1);
+    }
+    canvas_set_global_alpha(canvas, 0xff);
+    return RET_OK;
+}
+
+static void pd_bind_press(void *w) {
+    if (!w) return;
+    /* DOWN last: a press that could not be cleared is never shown */
+    if (widget_on(w, EVT_AFTER_PAINT, pd_on_press_paint, w) && widget_on(w, EVT_POINTER_UP, pd_on_press, w) &&
+        widget_on(w, EVT_POINTER_ABORT, pd_on_press, w))
+        widget_on(w, EVT_POINTER_DOWN, pd_on_press, w);
+}
+
 /* Long press on the stock Wi-Fi (0) and Bluetooth (1) tiles (same RM_LONG_MS hold and SC_DRAG_PX move limit as Home Screen pins, patch/pins.c):
  * holding fires while the finger is still down, stores PD_ACT_WIFI / PD_ACT_BT in pd_pending and quits the dialog with PD_QUIT so pd_open_dialog opens
  * or restacks the page once the modal dialog returns. Our EVT_CLICK listener is bound after stock's (so runs first) and answers RET_STOP after a fired
@@ -237,6 +289,7 @@ static int pd_on_hold_fire(const void *info) {
     pd_hold.down = 0;
     if (!which || !dlg || pd_blocked()) return RET_OK;
     pd_hold.fired = which;
+    pd_press_set((void *)0);
     pd_pending = (which == 1 ? PD_ACT_WIFI : PD_ACT_BT) + 1;
     if (dialog_quit(dlg, PD_QUIT) == RET_OK)
         *(volatile int *)PRESSDOWN_Y = 480;
@@ -538,6 +591,7 @@ int pd_open_dialog(const char *name) {
     unsigned act;
     ret = navigator_to(name);
     pd_hold_reset();
+    pd_press_on = (void *)0; /* (the dialog is gone: nothing to repaint) */
     cc2_stop(); /* (the dialog's destroy has run it; this one only makes sure) */
     act = pd_pending;
     pd_pending = 0;
@@ -553,12 +607,14 @@ int pd_labels_toggle(void) {
     return home_write_atomic(PDLABELS_FILE, next ? "1\n" : "0\n") != 0 ? -1 : next;
 }
 
-static void pd_start(void *dlg) {
+/* press: bind the pressed look (the kill switch is off) */
+static void pd_start(void *dlg, int press) {
     void *img[PD_N], *lab[PD_N];
     int px[PD_N], py[PD_N], dx[PD_N], dy[PD_N];
     unsigned char ord[PD_N];
     unsigned i, n, shown = 0;
     int labels;
+    pd_press_on = (void *)0;
     for (i = 0; i < PD_N; i++) {
         img[i] = widget_lookup(dlg, PD_IMG[i], 1);
         lab[i] = widget_lookup(dlg, PD_LAB[i], 1);
@@ -571,6 +627,9 @@ static void pd_start(void *dlg) {
     labels = pd_labels_setting();
     n = pd_load(ord);
     for (i = 0; i < n; i++) shown |= 1u << ord[i];
+    if (press) /* (before the hold: a listener bound later runs first, and these only paint) */
+        for (i = 0; i < PD_N; i++)
+            if (shown >> i & 1) pd_bind_press(img[i]);
     pd_bind_hold(dlg, img, shown);
     for (i = 0; i < n; i++)
         if (ord[i] != i) break;
@@ -1400,8 +1459,9 @@ static void pd_swipe_begin(void) {
     pd_pg.mode = 2;
     pd_pg.off0 = pd_pg.off;
     pd_pg.vx = 0;
-    m1_timer_stop(&pd_hold.timer); /* the tile under the finger will not see this move */
+    m1_timer_stop(&pd_hold.timer); /* the tile under the finger will not see this move, nor its release */
     pd_hold.down = 0;
+    pd_press_set((void *)0);
     if (!cc2.timer) cc2_arm(); /* page 2 comes into view: its card up to date */
 }
 
@@ -1443,6 +1503,7 @@ static int pd_on_swipe(void *ctx, void *e) {
     } else if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) {
         int swipe = pd_pg.mode == 2;
         pd_pg.mode = 0;
+        if (type == EVT_POINTER_ABORT) pd_press_set((void *)0);
         if (!swipe) return RET_OK;
         pd_slide_release(type == EVT_POINTER_ABORT || time_now_ms() - pd_pg.lt > PD_FLICK_STALE_MS ? 0 : pd_pg.vx);
         return type == EVT_POINTER_ABORT ? RET_OK : RET_STOP;
@@ -1481,20 +1542,31 @@ static void pd_pages_start(void *dlg) {
     if (pd_last) pd_page_set(1); /* the last open ended on page 2: open there, before the first paint (no slide) */
 }
 
+/* The pressed look on page 2's four clickable discs, while page 2 is had (page 1's tiles are bound by pd_start). */
+static void pd_press_start(void) {
+    if (!cc2.dlg) return;
+    pd_bind_press(cc2.pm);
+    pd_bind_press(cc2.up);
+    pd_bind_press(cc2.goart);
+    pd_bind_press(cc2.goalb);
+}
+
 /* The hook (tools/pod.py PULLDOWN_INIT): the flags, then stock, then ours. */
 int m1plus_pulldown_init(void *dlg, void *ctx) {
-    int ret;
+    int ret, on;
     pd_reconcile();
     ret = stock_pulldown_init_trampoline(dlg, ctx);
     if (ret == RET_OK && dlg) {
         widget_on(dlg, EVT_WINDOW_CLOSE, pd_on_close, dlg); /* a refused bind leaves stock's behaviour */
-        pd_start(dlg);
-        if (access(KILL_SD, F_OK) != 0) {
+        on = access(KILL_SD, F_OK) != 0;
+        pd_start(dlg, on);
+        if (on) {
             bp_pulldown(
                 dlg); /* the Battery Percentage and the EQ mark of the bar copy at once, before the first paint */
             lo_bar_refresh(dlg);
             pd_clock(dlg);
             pd_pages_start(dlg);
+            pd_press_start();
         }
     }
     return ret;

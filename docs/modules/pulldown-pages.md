@@ -142,8 +142,8 @@ after power-on), set before the first paint.
   Once its travel exceeds 20 px horizontally and more than vertically it is a page swipe: that
   move, the later moves and the release return `RET_STOP`, so the tile or slider under the finger
   gets no move and no release (no click, no hold) and stock's handlers see nothing. A press that goes vertical first is
-  left to stock whole. The Wi-Fi / Bluetooth long-press timer is stopped when the swipe is
-  recognised.
+  left to stock whole. The Wi-Fi / Bluetooth long-press timer is stopped and the pressed look
+  cleared when the swipe is recognised.
 - **Stock's drag:** the dialog's handlers (`0x47575c` down, `0x475bf8` move, `0x475900` up) act only
   for a press at y >= 280 (`0x118`, `pressdown_y`) moving up: the down only cancels the 10 ms slide
   timer (`0x47596c`), the move drags the dialog (states 1, 2), the up starts the slide timer only in
@@ -155,5 +155,6 @@ after power-on), set before the first paint.
   widgets) or a refused bind (the card's, the swipe's): no swipe is bound, the dots stay hidden and page 2 is never shown, the dialog is exactly the stock one. The
   down is bound last, so a half-bound swipe cannot start. A swipe that ends in an abort (the dialog
   goes to the background) is read like a release.
-- **Known limitation:** a swipe's pressed tile never gets its release, so it keeps its pressed
-  state until the next press; the tiles have no pressed look.
+- **Pressed tile:** a swipe's tile never gets its release, so stock's own pressed flag on it stays set
+  until the next press. Nothing shows it: the pressed look ([pull-down](pulldown.md) "Look") is
+  cleared when the swipe is recognised, and no click fires without a release.
