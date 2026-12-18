@@ -60,6 +60,30 @@ EXTRA = {'signal-path': signal_path(0), 'signal-path-eq': signal_path(1), 'signa
          'cf-settings': page('m1plus_cfset'), 'keys-power': page('m1plus_keyspower'), 'idle-view': page('m1plus_idleview'),
          'battery': page('m1plus_battery', state={'values': {'pod_value1': '80%', 'pod_value2': 'On'}, 'switches': {'pod_switch0': True, 'pod_switch3': True}})}   # Battery Saver on
 
+def continue_card(c):
+    import preview, preview_contcard as CC, preview_dailymix as PD
+    s = PD.side(c.work)
+    bar = ('Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190))
+    im = preview.minibar_page(s, *bar, shelf=(preview.SHELF_ALBUMS,), daily=PD.section_image(s, PD.PALETTES[0][1]), cont=CC.section_image(s, *CC.SAMPLES[0]),
+                                  scroll=(len(preview.P.DEFAULT_MENU) + 1) * CC.U.ROW_H - 60)   # scrolled to the rows' foot: the card above the mini player
+    return c.bar(im)
+
+
+def empty_state(k):
+    def shot(c):
+        import preview_empty as PE
+        return c.bar(PE.Page(c.work, 'en_US').panel(PE.PANELS[k], 'neutral').crop((0, PE.BAR, W, H)))
+    return shot
+
+
+def undo_toast(c):
+    import preview_undotoast as UT, preview_dailymix as PD
+    s = PD.side(c.work)
+    return c.bar(UT.toast(s, '90s FLAC', UT.O['UT_MS'] * 3 // 4, UT.NEUTRAL).crop((0, 30, W, H)))
+
+
+EXTRA.update({'continue-card': continue_card, 'empty-playlists': empty_state(1), 'undo-toast': undo_toast})
+
 # strip -> the three screens, left to right
 STRIPS = {
     'home': ('your-months', 'your-months-year', 'daily-mix'),
@@ -71,6 +95,7 @@ STRIPS = {
     'everyday': ('sleep-ends', 'saved-views', 'keys-power'),
     'settings': ('settings', 'general', 'cf-settings'),
     'battery': ('battery', 'battery-history', 'battery-activity'),
+    'touches': ('continue-card', 'empty-playlists', 'undo-toast'),
 }
 
 

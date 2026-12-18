@@ -28,11 +28,11 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 
 | Area | Added in this edition |
 |---|---|
-| [Home](#home) | Your Months postcards, a Home cascade, a Daily Mix card and album tiles that grow into their pages |
+| [Home](#home) | A Continue card, Your Months postcards, a Home cascade, a Daily Mix card and album tiles that grow |
 | [Sound and meters](#sound-and-meters) | Signal Path with a Bit-Perfect verdict, four VU Meter faces, peak hold, DR from tags |
 | [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, Add and Delete Band |
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
-| [Motion and gestures](#motion-and-gestures) | Key and wheel ripples, Left-edge Back, a pull-down Volume drawer, softer slides, fades |
+| [Motion and gestures](#motion-and-gestures) | Now Playing swipe down and double-tap, key ripples, gliding switches and reorders, Left-edge Back |
 | [Playback and library](#playback-and-library) | Sleep Timer End of Track / Album, Pocket Favorite, Saved Views, waveform seek |
 | [Navidrome](#navidrome) | Smooth streams (background work pauses), lyrics saved with downloads, Now Playing on the server |
 | [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
@@ -52,8 +52,10 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **Daily Mix grows into its page:** tap the Made for You card and it grows into the Daily Mix
   page. Back shrinks the page into the card again. An album tile in the Albums grid opens and
   closes the same way.
-- **Sections:** Daily Mix, Your Months, Recently Played and Listening Stats can each be turned off
-  or reordered in **Settings → Home Screen → Sections**.
+- **Continue card:** the audiobook or podcast episode you were in, with its time left and a play
+  button, under the menu rows. Tap the card to open the book or show.
+- **Sections:** Continue Listening, Daily Mix, Your Months, Recently Played and Listening Stats can each be
+  turned off or reordered in **Settings → Home Screen → Sections**.
 
 ### Sound and meters
 
@@ -108,6 +110,15 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Motion and gestures
 
+![The Continue card on Home, an empty Playlists page and the Undo toast](docs/screenshots/touches.jpg)
+
+- **Now Playing gestures:** swipe down on the cover page, or drag the grabber, to close Now Playing;
+  the page follows your finger. Double-tap the left or right half of the cover for the previous or
+  next song (or 15 seconds back and 30 forward in a podcast or audiobook).
+- **Gliding switches and reorders:** switches slide their knob, and rows glide into place when you
+  reorder a playlist, stations, Home pins, the Main Menu, Home Sections or the Control Center.
+- **Rows close up:** a removed Queue, playlist or podcast row fades and the rows below close up.
+- **The EQ curve morphs** between presets on the 10-Band editor.
 - **Key ripples:** a press of Previous, Play / Pause or Next sends a soft ring in from the screen's
   edge beside that key, and each step of the volume wheel one from the other edge, in your accent.
 - **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
@@ -130,6 +141,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **Saved Views:** up to seven named filters (genre, decade, format, listening history) under
   Extras → Collections, and tag-based contributor browsing.
 - **Waveform seek:** an optional waveform in Now Playing, prepared on a computer.
+- **Playing row:** the playing song's row shows small moving bars while music plays.
+- **Listening Stats:** hold a ranking row for Play, Go to Album and Go to Artist.
 - **Folders:** an album grid and track numbers. Play counts are kept.
 - **Playlists:** an A–Z rail on the local and Navidrome Playlists lists.
 
@@ -164,6 +177,9 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Smaller touches
 
+- Empty Downloaded, Playlists and Podcasts pages say what goes there, with a button to start.
+- Deleting an Unsupported Files row or a Saved View shows an Undo toast instead of a confirm.
+- A leaf in the status bar while Battery Saver is on; Control Center tiles show a press.
 - The loading spinner waits a moment before it shows, so quick pages never flash it.
 - Songs reopens instantly; full-width Play and Shuffle buttons appear from the first frame.
 - The A–Z rail shows only on lists longer than the screen.
@@ -173,6 +189,7 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Fixes
 
+- An album tile in the Albums grid grows in its cover's colour on its first open too.
 - A short message such as "Network Disconnected" no longer stays on screen for good when the
   Control Center opens over it.
 - The Update Library scan window closes when the scan ends, even with the Control Center open.
