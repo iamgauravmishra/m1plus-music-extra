@@ -16,7 +16,7 @@
 #include "sbapi.h"
 
 #define SBS_SONGS_MAX \
-    10000 /* rows of the Songs list held as records (about 3.4 MB with 36 character ids); songs.idx may hold more, the list stops here and is then complete */
+    20000 /* rows of the Songs list held as records (about 6.8 MB with 36 character ids, 340 bytes a row; read 32 rows at a time); songs.idx may hold more, the list stops here and is then complete */
 
 extern const lib_src_t
     lib_nd; /* the Navidrome source; lib_navidrome() (patch/libsrc.h) hands it out while a server is saved */

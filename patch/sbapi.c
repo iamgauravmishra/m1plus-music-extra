@@ -34,12 +34,14 @@
 #define SBA_TERM 80
 #define SBA_MIX SBA_DIR "/mix.idx" /* the last Instant Mix or Shuffle All (sba_fetch_mix) */
 #define SBA_MIX_N 100 /* songs a getSimilarSongs or getTopSongs asks for */
-#define SBA_STARRED_MAX 3000 /* tracks of getStarred2 kept (the answer is one response of at most SBN_RESPONSE_MAX) */
-#define SBA_ARTISTS_MAX 6000
-#define SBA_PLAYLISTS_MAX 500
+#define SBA_STARRED_MAX \
+    5000 /* tracks of getStarred2 kept (the answer is one response of at most SBN_RESPONSE_MAX, about 5,000 rows at 0.8 KB; the page side keeps 8 bytes a track) */
+#define SBA_ARTISTS_MAX 10000 /* (328 bytes a row: 3.3 MB read whole by the Artists page and parsed once by the sync) */
+#define SBA_PLAYLISTS_MAX 1000
 #define SBA_FOLDER_DIR SBA_DIR "/nd/dir" /* the Folders levels: <key>.idx */
 #define SBA_FOLDERS 64 /* music folders of getMusicFolders kept */
-#define SBA_ALBUM_TRACKS 3000 /* tracks of one getAlbum / getPlaylist kept */
+#define SBA_ALBUM_TRACKS \
+    5000 /* tracks of one getAlbum / getPlaylist kept (the 4 MiB response holds about as many; parsed into 5000 x 820 bytes = 4.1 MB on the worker, one list at a time) */
 #define SBA_KEEP_BODY \
     (256u * \
      1024) /* a response buffer larger than this is freed after the request; a phase-2 page (about 140 KB) is kept */

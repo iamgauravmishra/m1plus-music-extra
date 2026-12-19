@@ -45,7 +45,7 @@ Open **Extras → Subsonic** to browse, stream and cache music from any Subsonic
 - **Download for offline listening:** Choose **… → Download Album** on an album or **… → Download** on a song. Files save to `Subsonic/<artist>/<album>/` and also appear in your local library. Open **Downloaded** to view finished tracks and the **Downloading** queue (resumes automatically across restarts).
 - Open the main Subsonic page's **…** menu for **Sync Now** and **Server Settings** (edit account or **Sign Out**—signing out clears the cache while keeping finished downloads).
 
-> **Limits:** Subsonic lists hold up to 10,000 songs; playlists and favourites hold up to 3,000 songs; a single play queue holds up to 500 songs.
+> **Limits:** Subsonic lists hold up to 20,000 songs; playlists and favourites hold up to 5,000 songs; a single play queue holds up to 500 songs.
 
 ## Listening Stats and Scrobbling
 

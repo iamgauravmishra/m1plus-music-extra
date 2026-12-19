@@ -236,7 +236,7 @@ server is not hammered; an answer with no rows is final. A cover does not move `
 them; the UI thread never does. The cache keeps 4 MiB free. A star goes through a 32-entry
 **star overlay** so the heart flips at once; the worker edits the files, asks the server and puts
 the files back if it refuses. **`starred.idx` is the truth for every heart**: the page side holds
-its ids as sorted 32-bit hash pairs (at most 3,000) and sets `starred` from them on every track
+its ids as sorted 32-bit hash pairs (at most 5,000) and sets `starred` from them on every track
 list read, so a song starred from another client shows a heart.
 
 ### Background fill
@@ -253,7 +253,7 @@ open on data instead of a spinner. It runs only with Wi-Fi, in stages kept in `b
    `songCount`), 16 albums a step, from an in-memory index of 8 bytes a song.
 2. **Covers.** Every album's cover, one `getCoverArt` a step; files already there and empty
    markers are skipped. A cover that fails three times in a run is left for the next run.
-3. **Artist pictures.** The same over `artists.idx` (at most 6,000).
+3. **Artist pictures.** The same over `artists.idx` (at most 10,000).
 4. **Done.** Nothing runs until the library signature changes (song count, seconds, album count
    and the newest album's creation time, stored in `sync.txt`) or `SBA_BG_MAX_AGE` (7 days)
    passes.
@@ -448,9 +448,24 @@ download) calls `reset_poweroptions_timer(1, 1, 0)` while the player plays a ser
 ### Songs memory
 
 `songs.idx` rows are 820 bytes (41 MB at 50,000), so the Songs list is read 32 rows at a time
-(`sba_songs_window`) and holds records for the first `SBS_SONGS_MAX` 10,000 rows (about 3.4 MB).
-Past the cap `songs.idx` is not read further, the list counts as complete and the A-Z rail
-appears.
+(`sba_songs_window`) and holds records for the first `SBS_SONGS_MAX` 20,000 rows (about 6.8 MB,
+340 bytes a record). Past the cap `songs.idx` is not read further, the list counts as complete, the
+A-Z rail appears and "Showing the first 20,000 songs" is toasted once.
+
+### Why the caps are where they are
+
+The player has 128 MiB of RAM, shared by the kernel, `hciplayer` and `demo` (the UI and this
+payload). The caps keep each list's worst case to a few MB, one list at a time:
+
+- **Songs** 20,000 records, about 6.8 MB while the Songs page is open; the file is read in 26 KB
+  windows, never whole.
+- **Album and playlist tracks, Favorites** 5,000: about what the 4 MiB response holds at 0.8 KB a
+  row, so a larger cap would add nothing. The worker parses one list at a time into 4.1 MB
+  (5,000 rows of 820 bytes) next to the 4 MiB body, about 8 MB at its peak, freed after the
+  request; the page holds about 1.7 MB of records. Favorites' hearts cost 8 bytes a track.
+- **Artists** 10,000 rows of 328 bytes: 3.3 MB, read whole by the Artists page and parsed once by
+  the sync. **Playlists** 1,000 rows of 328 bytes. **Albums** stay at 20,000 (the album cover
+  index is 16 bytes an album).
 
 ## Files on the card
 
@@ -466,10 +481,10 @@ appears.
 
 | Limit | Value |
 |---|---|
-| Songs list | first 10,000 rows held (`SBS_SONGS_MAX`); `songs.idx` cut at 50,000 (`SBA_MAX_TRACKS`) |
-| Albums / artists / playlists | 20,000 (`SBA_MAX_ALBUMS`) / 6,000 / 500 |
-| Favorites | 3,000 tracks (`SBA_STARRED_MAX`) |
-| Playlist / album tracks | 3,000 a list (`SBA_ALBUM_TRACKS`), parsed whole |
+| Songs list | first 20,000 rows held (`SBS_SONGS_MAX`); `songs.idx` cut at 50,000 (`SBA_MAX_TRACKS`) |
+| Albums / artists / playlists | 20,000 (`SBA_MAX_ALBUMS`) / 10,000 / 1,000 |
+| Favorites | 5,000 tracks (`SBA_STARRED_MAX`) |
+| Playlist / album tracks | 5,000 a list (`SBA_ALBUM_TRACKS`), parsed whole |
 | Play queue | 500 tracks; queue map 1,024 ids |
 | Response | 4 MiB (`SBN_RESPONSE_MAX`); a larger one fails whole, except `getPlaylist` and `getStarred2` (below) |
 | Download queue | 1,024 files (`SBA_DLMAX`), one at a time |
@@ -497,7 +512,7 @@ and an after-transfer observer through `sbn_init`.
 - A server's `getPlaylist` and `getStarred2` have no paging. For these two `sbn_get` sets the sink's
   `clip`: a body over 4 MiB stops at the cap, is cut back to its last whole row and closed
   (`sbn_json_close`), and parses as a shorter answer: the list shows its first rows (about 5,000 at
-  0.8 KB a row, of which 3,000 are kept) instead of failing.
+  0.8 KB a row, all of which `SBA_ALBUM_TRACKS` / `SBA_STARRED_MAX` keep) instead of failing.
 
 ## Folders
 
@@ -508,6 +523,6 @@ The server's folder browsing is in [navidrome folders](subsonic-folders.md).
 
 - Instant Mix from an artist's page (`getSimilarSongs2` with the artist's id), and a seed song at
   the head of a song's mix. Ratings (`setRating`) are not planned.
-- Bigger list caps (`SBS_SONGS_MAX`, `SBA_ALBUM_TRACKS`, `SBA_STARRED_MAX`, the album, artist and
-  playlist caps), sized from the RAM headroom measured on the player; two downloads at a time when
-  no stream plays (the stream hold still pauses both).
+- Two downloads at a time when no stream plays: the worker is built around one transfer (one
+  `.part` and resume record, one stall clock, "the running one" in the Downloaded list), so it
+  needs a second transfer slot in the worker, not a second worker.

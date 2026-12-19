@@ -1627,10 +1627,10 @@ def big(ctx):
     frees = [c for c in calls if c[0] == 'free']
     expect(frees and any(c[1] != 0 for c in frees), 'and the grown buffer was freed after the request')
     # the same list is the album page's: SBA_ALBUM_TRACKS rows are kept
-    site = Site(getAlbum={'body': ok_json(album={'id': 'al1', 'name': 'A', 'song': entries(3200)}), 'chunk': 65536})
+    site = Site(getAlbum={'body': ok_json(album={'id': 'al1', 'name': 'A', 'song': entries(5200, 'x')}), 'chunk': 65536})
     m = machine(site=site)
     run_one(m, 'sba_fetch_album', 'al1')
-    expect(len(read_rows(m, f'{ND}/al/al1.idx', 'track') or []) == 3000, 'an album or playlist keeps at most 3000 tracks')
+    expect(len(read_rows(m, f'{ND}/al/al1.idx', 'track') or []) == 5000, 'an album or playlist keeps at most 5000 tracks')
     # a response over the cap fails the transfer and keeps nothing
     over = ok_json(playlist={'id': 'p1', 'entry': []}) + b' ' * (CAP + 1)
     exact = bytearray(ok_json(playlist={'id': 'p1', 'entry': []})); exact += b' ' * (CAP - 1 - len(exact))
@@ -1665,7 +1665,7 @@ def big(ctx):
     m = machine(site=site)
     run_one(m, 'sba_fetch_playlist', 'p1')
     rows = read_rows(m, f'{ND}/pl/p1.idx', 'track')
-    expect(state(m, K['PLAYLIST'], 'p1') == (ST['OK'], 0) and rows and len(rows) == 3000 and rows[2999][0] == 't2999', f'a 6000-track playlist over 4 MiB opens with its first 3000 tracks ({len(rows or [])} rows)')
+    expect(state(m, K['PLAYLIST'], 'p1') == (ST['OK'], 0) and rows and len(rows) == 5000 and rows[4999][0] == 't4999', f'a 6000-track playlist over 4 MiB opens with its first 5000 tracks ({len(rows or [])} rows)')
     star = ok_json(starred2={'album': [{'id': 'a3', 'name': 'Album 3'}], 'song': entries(6000, 'x' * 640)})
     site = Site(getAlbumList2={'body': ok_json(albumList2={'album': []})}, getArtists={'body': ok_json(artists={'index': []})}, getPlaylists={'body': ok_json(playlists={'playlist': []})},
                 getStarred2={'body': star, 'chunk': 65536}, search3={'body': songs_json([])})
@@ -1673,7 +1673,7 @@ def big(ctx):
     m.wall = 1800000000
     run_one(m, 'sba_sync')
     rows = read_rows(m, f'{ND}/starred.idx', 'track')
-    expect(state(m, K['SYNC']) == (ST['OK'], 0) and rows and len(rows) == 3000 and rows[0][0] == 't0', f'favourites over 4 MiB: the sync keeps the first 3000 ({len(rows or [])})')
+    expect(state(m, K['SYNC']) == (ST['OK'], 0) and rows and len(rows) == 5000 and rows[0][0] == 't0', f'favourites over 4 MiB: the sync keeps the first 5000 ({len(rows or [])})')
     site = Site(getAlbum={'body': ok_json(album={'id': 'al1', 'name': 'A', 'song': entries(6000, 'x' * 640)}), 'chunk': 65536})
     m = machine(site=site)
     run_one(m, 'sba_fetch_album', 'al1')

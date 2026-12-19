@@ -18,7 +18,7 @@ F_LIST, F_RECID, F_PLAY, F_COVER, F_SECONDS, F_ROW, F_ACT, F_GEN, F_COMPLETE = (
 F_CAPS, F_COUNT = 48, 52   # lib_src_t.caps and .count, after queue_row (44)
 ACT_DOWNLOAD, ACT_DELETE, ACT_FAVORITE, ACT_UNFAVORITE, ACT_DOWNLOAD_ALL = 1, 2, 3, 5, 6
 REC_ID, REC_NAME, REC_PATH, REC_TITLE, REC_ALBUM, REC_ARTIST, REC_META, REC_YEAR, REC_TYPE, REC_CLASS, REC_TRACK, REC_DISC, REC_CREATED = (0, 8, 0xc, 0x10, 0x14, 0x18, 0x28, 0x30, 0x34, 0x38, 0x3c, 0x40, 0x50)
-SONGS_MAX = 10000
+SONGS_MAX = 20000
 OPEN = PSYMS['pod_open_player']
 LIB = PSYMS['lib_nd']
 S32 = lambda v: v - (1 << 32) if v >= 1 << 31 else v
@@ -313,7 +313,7 @@ def songs(ctx):
     expect(asked == [], 'the list is at its cap: no page is asked for')
     expect(callocs and max(callocs) <= 32 * 820 + 4096, f'songs.idx is read 32 rows at a time (largest calloc {max(callocs)} bytes, not the 41 MB file)')
     print(f'  Songs list at the cap: {len(rs)} rows, heap model {cost / 1048576:.2f} MiB ({cost / len(rs):.0f} bytes a row), largest transient {max(callocs) / 1024:.0f} KiB')
-    expect(cost < 4 * 1048576, f'the Songs list at the cap holds under 4 MiB of heap ({cost / 1048576:.2f} MiB)')
+    expect(cost < 8 * 1048576, f'the Songs list at the cap holds under 8 MiB of heap ({cost / 1048576:.2f} MiB)')
     expect(call(m, F_COMPLETE, LIB, LS_SONGS) == 1, 'complete: the list is at its cap, it will not grow')
     expect(call(m, F_COMPLETE, LIB, LS_ALBUMS) == 1, 'every other list is always complete')
     # a part: more to come

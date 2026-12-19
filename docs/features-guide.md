@@ -97,9 +97,9 @@ with Wi-Fi connected to continue, including partially downloaded files.
 
 ### Limits
 
-- Songs lists show up to 10,000 songs.
+- Songs lists show up to 20,000 songs.
 - A play queue holds up to 500 songs in list order; for a longer list it starts at the song you tapped.
-- Playlists and favorites lists hold up to 3,000 songs.
+- Playlists and favorites lists hold up to 5,000 songs.
 
 ## Display modes and Pod
 

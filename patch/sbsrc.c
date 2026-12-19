@@ -293,7 +293,7 @@ static void *nl_songs(void) {
     void *q;
     nl_ask_songs(cached);
     if (cached > SBS_SONGS_MAX || (cached == SBS_SONGS_MAX && sba_songs_more())) {
-        if (!nl.songs_limit_notified) pod_toast(TR("Showing the first 10,000 songs"));
+        if (!nl.songs_limit_notified) pod_toast(TR("Showing the first 20,000 songs"));
         nl.songs_limit_notified = 1;
     } else
         nl.songs_limit_notified = 0;
