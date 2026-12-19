@@ -1579,6 +1579,8 @@ class Machine:
             else: self.u.mem_write(a1, struct.pack('<ii', getattr(self, 'clock_ids', {}).get(a0, 0), 0))
         elif name == 'mclGetPlayStatus':   # the player's status word: 1 stopped, 2 playing, 3 paused (a test sets play_status)
             ret = getattr(self, 'play_status', 1)
+        elif name == 'mclLoadExLyric':   # stock's lyric reload (patch/sbapi.c, a stream's lyrics arrived): logged
+            self.calls.append(('mclLoadExLyric',)); ret = 0
         # ---- Card Script (patch/cardrun.c): the runner is started detached and stopped with signals. fork returns the next of fork_seq (0 = the child; none left: a parent whose child is pid 4242);
         # kill(pid, 0) answers from the set `alive`, a SIGTERM takes the pid (or the group's) out of it while kill_ends; usleep calls on_usleep(n) so that a test can write the runner's files meanwhile
         elif name == 'fork':

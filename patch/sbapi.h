@@ -179,7 +179,8 @@ enum {
     SBA_K_COVER, /* id = the coverArt id */
     SBA_K_STAR, /* id = the track */
     SBA_K_SCROBBLE, /* id = the track; no status record (nobody waits for it) */
-    SBA_K_FOLDER /* id = a Folders level key (SBA_FOLDER_ROOT, SBA_FOLDER_MF + a music folder id, or a directory id) */
+    SBA_K_FOLDER, /* id = a Folders level key (SBA_FOLDER_ROOT, SBA_FOLDER_MF + a music folder id, or a directory id) */
+    SBA_K_LYRICS /* id = the streamed track (getLyricsBySongId into memory, sba_stream_lyrics); no status record */
 };
 
 unsigned sba_gen(
@@ -382,6 +383,11 @@ int sba_dl_busy(void); /* the download worker runs */
 void sba_stream_watch(
     int radio); /* the UI thread's idle pass: whether a network stream plays (the fill and downloads wait) */
 int sba_stream_hold(void); /* a network stream plays: the workers wait (patch/sbapi.c sba_stream_watch) */
+#define SBA_LYR_CAP (48 * 1024) /* the largest lyrics text a stream keeps in memory (as SBD_LRC_CAP) */
+#define SBA_LYR_DELAY_MS 3000 /* a streamed track is asked for its lyrics once it has played this long */
+/* The server's lyrics of the streamed track rec stands for (UI thread: the stock .lrc reader's hook, patch/lyrics.c ly_lrc_access): a heap copy (the caller frees it) of the .lrc text
+ * sba_stream_watch keeps for the playing server stream, its length in *n; NULL when rec is not that track or none came. */
+char *sba_stream_lyrics(void *rec, unsigned *n);
 int sba_dl_pending(
     void); /* UI thread: the downloads not done yet: the running one, the waiting ones and the one a stopped worker left to try again (sba_dl_resume); reads the queue the card kept */
 /* The downloads still to come as tracks (sba_free_tracks): the running one first, then the waiting ones in the order the worker takes them, and the one a stopped worker left to try again; their rows are

@@ -64,6 +64,8 @@ without replacing the saved sign-in, leave the password field empty.
   Previously loaded levels appear at once and refresh in the background.
 - Tap a song to stream the original file; there is no transcoding. DSD needs a download first:
   tapping it asks **Download to Play?**.
+- Lyrics the server has for a streamed song (OpenSubsonic servers such as Navidrome) show on Now
+  Playing a few seconds after it starts. They are kept in memory only.
 - A song's **…** menu offers **Play Next**, **Play After**, **Download**, **Favorite** and **Get Info**.
   Favorites use the server's stars and stay in sync with it.
 - The main page's **…** menu has **Sync Now** and **Server Settings**, where you can edit the account

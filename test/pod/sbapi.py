@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PCN = sibling('pcnet')   # the card machine and scripted libcurl the podcast network tests use
 CONF, ND, COVERS, CA = '/mnt/mmc/.m1plus/subsonic.conf', '/mnt/mmc/.m1plus/subsonic', '/mnt/mmc/.m1plus/subsonic/covers', '/etc/m1plus-cacert.pem'
 R = dict(OK=0, NOCONF=1, NOWIFI=2, NOCLOCK=3, NOCERT=4, CERT=5, NET=6, AUTH=7, NOTFOUND=8, HTTP=9, PARSE=10, STORAGE=11, MEM=12, QFULL=13, CARDFULL=14, NOTAUDIO=15, WRITE=16, CANCELLED=17)
-K = dict(PING=0, SYNC=1, ALBUM=2, ARTIST=3, PLAYLIST=4, SONGS=5, SEARCH=6, COVER=7, STAR=8, SCROBBLE=9, FOLDER=10)
+K = dict(PING=0, SYNC=1, ALBUM=2, ARTIST=3, PLAYLIST=4, SONGS=5, SEARCH=6, COVER=7, STAR=8, SCROBBLE=9, FOLDER=10, LYRICS=11)
 ST = dict(NONE=0, LOAD=1, OK=2, FAIL=3)
 KIND = dict(track=1, album=2, artist=3, playlist=4)
 TRACK = '<64s192s192s192s64s64s12s9I2B2x'      # sba_track_t
@@ -1809,7 +1809,96 @@ def plays(ctx):
     m.call(PSYMS['sba_play_later'], a0=m.cstr('bad id'), a1=1, count=2000000)
     expect(m.fs.get(f'{ND}/plays.txt') == b't3 1790000100\nt4 1790000200\n', 'an id with a space is never written')
 
-SECTIONS = [plays, conf, guard, cache, trial, worker, sync, songs, folders, star, hearts, cover, play, urls, bg, big]
+def status(m, v):
+    """The player's status (mclGetPlayStatus: 2 playing, 3 paused; the podcasts machine's word, test/pod/podcasts.py)."""
+    m.status = v
+
+
+def lyrics_json(synced=True, lines=(('one', 1000), ('two', 2500))):
+    return ok_json(lyricsList={'structuredLyrics': [{'synced': synced, 'line': [{'value': v, 'start': t} for v, t in lines]}]})
+
+
+def lyrics(ctx):
+    """Lyrics for a stream (sba_stream_watch, sba_stream_lyrics): asked once a server stream has played 3 s, kept in memory for that track only, the lyrics loaded again on arrival."""
+    expect = ctx.expect
+    want = b'[00:01.00]one\n[00:02.50]two\n'
+    def setup(body=lyrics_json(), rid_track='t1'):
+        site = Site(getLyricsBySongId={'body': body})
+        m = machine(site=site)
+        tracks = m.alloc(struct.calcsize(TRACK) * 2)
+        for i, ident in enumerate(('t1', 't2')):
+            m.u.mem_write(tracks + i * struct.calcsize(TRACK), row('track', id=ident, cover=f'cv-{ident}', title=ident, album_id='al-1', suffix='flac', size=1000))
+        recs = m.alloc(8)
+        call(m, 'sba_queue_note', tracks, 2, recs)
+        rid = [struct.unpack('<i', bytes(m.u.mem_read(recs + 4 * i, 4)))[0] for i in range(2)]
+        m.recs = [m.record(path=f'{URL}/rest/stream.view?id={t}&s=x&t=y', rid=r) for t, r in zip(('t1', 't2'), rid)]
+        m.play(m.recs, 0); status(m, 2); m.clock = 10000
+        return m, site
+    def watch(m, step=1000):
+        m.clock += step; m.thread = None
+        call(m, 'sba_stream_watch', 0)
+        return m.thread
+    def take(m, i=None):
+        n = m.alloc(4)
+        p = call(m, 'sba_stream_lyrics', m.recs[m.play_pos if i is None else i], n)
+        return bytes(m.u.mem_read(p, m.word(n))) if p else None
+    m, site = setup()
+    th = [watch(m), watch(m), watch(m)]
+    expect(th == [None, None, None] and not site.urls, f'nothing is asked in the stream\'s first 3 s ({th})')
+    th = watch(m)
+    expect(th is not None and state(m, K['LYRICS'], 't1')[0] == ST['NONE'], 'at 3 s one request is queued (no status record: nobody waits for it)')
+    expect(watch(m) is None, 'and not again')
+    drain(m, th)
+    q = site.query(0)
+    expect(site.views() == ['getLyricsBySongId'] and q['id'] == 't1' and not [p for p in m.fs if 'lrc' in p or 'lyric' in p.lower()], f'getLyricsBySongId for the track; nothing is written ({site.views()})')
+    expect(take(m) is None, 'the answer is the UI thread\'s only once it took it')
+    m.calls = []; watch(m)
+    names = [c[0] for c in m.calls]
+    expect(take(m) == want and 'mclLoadExLyric' in names and m.u.mem_read(pod.DATA['FORCE_REFRESH'][0], 1)[0] == 1, f'taken on the next look: the lyrics are loaded again and Now Playing rebuilds its rows ({take(m)!r})')
+    expect(take(m, 1) is None, 'another record: none')
+    # stock's reader then finds no .lrc beside the address: its .LRC access hook (patch/lyrics.c ly_lrc_access) hands it the text
+    buf = m.alloc(0x400); m.u.mem_write(buf, b'http://x/stream.view.LRC\0')
+    m.written, base = {}, m._hook
+    def hook(u, address, size, d):   # fwrite keeps the bytes (as test/pod/lyrics.py PlainMachine)
+        if m.handlers.get(address, '') == 'fwrite':
+            a0, a1, a2 = (u.reg_read(x) for x in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2))
+            m.written[m.fh[1]] = m.written.get(m.fh[1], b'') + bytes(u.mem_read(a0, a1 * a2))
+            u.reg_write(UC_MIPS_REG_V0, a2); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        return base(u, address, size, d)
+    m._hook = hook
+    r = m.call(PSYMS['ly_lrc_access'], a0=buf, a1=4, count=1 << 30); r = r - (1 << 32) if r >= 1 << 31 else r
+    m._hook = base
+    expect(r == 0 and m.read_cstr(buf) == '/tmp/m1plus-embedded.lrc' and m.written.get('/tmp/m1plus-embedded.lrc') == b'\xef\xbb\xbf' + want,
+           f'the reader\'s .LRC access: the server\'s lyrics as UTF-8 after a BOM in /tmp, the path buffer names them ({r}, {m.read_cstr(buf)}, {m.written.get("/tmp/m1plus-embedded.lrc")!r})')
+    status(m, 3); watch(m)
+    expect(take(m) == want, 'paused: kept')
+    m.play_pos = 1; th = [watch(m) for _ in range(4)]
+    expect(th == [None] * 4, f'paused on the next track: nothing asked ({th})')
+    expect(take(m, 0) is None and take(m) is None, 'the next track: the old text is dropped')
+    status(m, 2); th = [watch(m) for _ in range(4)]
+    expect(th[:3] == [None] * 3 and th[3] is not None, f'and the next track is asked for after its own 3 s of playing (paused time does not count) ({th})')
+    th = th[3]
+    m.play_pos = 0; watch(m); drain(m, th); m.calls = []; watch(m)
+    expect(take(m) is None and 'mclLoadExLyric' not in [c[0] for c in m.calls], 'an answer for a track no longer playing is dropped')
+    # no lyrics, a server without the extension, plain lyrics
+    for name, body, got in (('no lyrics', ok_json(lyricsList={}), None), ('no extension', err_json(70), None),
+                            ('plain', lyrics_json(False, (('first', 0), ('second', 0))), b'first\nsecond\n')):
+        m, site = setup(body)
+        for _ in range(3): watch(m)
+        th = watch(m); drain(m, th); watch(m)
+        expect(take(m) == got, f'{name}: {got!r} ({take(m)!r})')
+    # a local track and a downloaded server track: never asked
+    m, site = setup()
+    m.recs = [m.record(path='/mnt/mmc/Subsonic/a/1.flac', rid=m.word(m.recs[0] + O['REC_ID']))]; m.play(m.recs, 0)
+    for _ in range(6): expect(watch(m) is None, 'a file on the card (downloaded): no request')
+    # the kill switch: the answer is not used
+    m, site = setup()
+    for _ in range(3): watch(m)
+    th = watch(m); drain(m, th); m.present.add('/mnt/mmc/m1plus-off'); m.calls = []; watch(m)
+    expect(take(m) is None and 'mclLoadExLyric' not in [c[0] for c in m.calls], 'the kill switch: the answer is dropped')
+
+
+SECTIONS = [plays, conf, guard, cache, trial, worker, sync, songs, folders, star, hearts, cover, play, lyrics, urls, bg, big]
 
 
 def run(ctx):

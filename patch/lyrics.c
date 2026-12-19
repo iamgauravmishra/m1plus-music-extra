@@ -47,6 +47,7 @@
 #include "fnv.h"
 #include "covercache.h"
 #include "lyrtag.h"
+#include "sbapi.h"
 #include "i18n.h"
 
 /* The text size (Settings > Now Playing > Lyrics Text Size, the file LYRSIZE_FILE: "0" Small, "1" Medium, "2" Large, also for a missing or invalid file): the font px, the text row pitch LYH (the font plus the
@@ -243,7 +244,8 @@ int ly_lrc_access(char *path, int mode) {
     void *f;
     ly_emb_drop();
     if (!r || !access(KILL_SD, F_OK)) return r;
-    t = lt_track(cc_playing(), &n, &raw);
+    t = sba_stream_lyrics(cc_playing(), &n); /* a server stream: the lyrics the server gave (patch/sbapi.c), UTF-8 */
+    if (!t) t = lt_track(cc_playing(), &n, &raw);
     if (!t) return r;
     f = fopen(LY_EMB_TMP, "w");
     ok = f &&

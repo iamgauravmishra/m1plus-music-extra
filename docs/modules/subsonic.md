@@ -105,7 +105,8 @@ never shown, hashed, looked up or used as a key.
   with `RET_STOP` because it would write the stream address and token into the local `myfav`.
   The star follows the cache, so a refused star puts itself back.
 - **Find Cover & Lyrics** is dimmed and refuses to open ([onlineart](onlineart.md)): a stream has
-  no album key or file to write beside. Lyrics show what stock loaded (nothing for a stream).
+  no album key or file to write beside. A stream's lyrics come from the server
+  ([Lyrics for streams](#lyrics-for-streams)); a downloaded track's from its `.lrc`.
 - **Queue page**: `qp_stream` tests the player's class word for stock streams; a server queue is
   opened from a list class, so it is this page's.
 - **Info page**: File Size and Location show the server size (`sba_rec_size`) and address, never
@@ -347,7 +348,7 @@ the stall rule) is in [network](network.md). Subsonic's own behaviour:
   `sba_parse_lyrics`' text beside the file as `<name>.lrc` (`.tmp`, fsync, rename; at most
   `SBD_LRC_CAP` 48 KB): the first synced entry as `[mm:ss.cc]` lines, else plain lines (unsynced).
   An `.lrc` already there is kept and nothing is asked; no extension, no lyrics or a failure writes
-  nothing. Remove Download deletes it with the file. Streams get no server lyrics.
+  nothing. Remove Download deletes it with the file.
 - **Downloads are in the local library too**: the worker calls stock's `scanSpecFolder` once a
   folder (when it moves on, when the queue drains, when it stops), so the files show under the
   local Albums, Artists and Songs as well as in Subsonic > Downloaded. Remove Download does not
@@ -402,6 +403,24 @@ heard by the device scrobbler (`scrobble.c`) is always kept this way. After each
 `sba_plays_send` renames the file to `plays.send` and reports each line with `time=<start>000`. A
 line the server answers (or refuses as unknown or unparsable) is done. On a connection failure that
 line and the rest are kept again for the next sync.
+
+### Lyrics for streams
+
+A server track that streams has no `.lrc`. `sba_stream_watch` (the UI thread, once a second) asks
+`getLyricsBySongId` for it once it has played `SBA_LYR_DELAY_MS` (3 s; paused time does not
+count), so the stream's start has the Wi-Fi first. The request is `SBA_K_LYRICS` on the metadata
+worker (no status record, `sba_gen` does not move); `sba_parse_lyrics` turns the answer into
+`.lrc` text, the first synced entry or plain lines, at most `SBA_LYR_CAP` (48 KB).
+
+- **Memory only.** The worker hands the text over in a heap block of its own size through an
+  atomic exchange (`lyr_new`); the UI thread keeps one block, for the track playing, and frees it
+  when another track plays. Nothing is written to the card.
+- **Shown** as Find Cover & Lyrics does after a save: `mclLoadExLyric`, `force_refreshflag`, then
+  `ly_reload`. Stock's reader finds no `.lrc` beside the address and its `.LRC` access hook
+  (`ly_lrc_access`, [lyrics](lyrics.md) "Embedded lyrics") takes the text from
+  `sba_stream_lyrics` instead of the tags, so synced lines show synced and plain ones unsynced.
+- An answer for a track no longer playing is dropped, and so is one under the kill switch. No
+  extension, no lyrics or a failure: nothing shows, and the track is not asked again.
 
 **Keep awake.** `nl_awake_tick` (a 1 s timer, armed by a play, Play Next / After or a queued
 download) calls `reset_poweroptions_timer(1, 1, 0)` while the player plays a server stream or
@@ -465,3 +484,12 @@ and an after-transfer observer through `sbn_init`.
 
 The server's folder browsing is in [navidrome folders](subsonic-folders.md).
 
+
+## Possible improvements
+
+- Instant Mix from a song's or artist's "..." menu (`getSimilarSongs2`, with `getTopSongs` as an
+  artist's fallback) and a Random / Shuffle All entry (`getRandomSongs`), each building a server
+  queue through the existing queue map. Ratings (`setRating`) are not planned.
+- Bigger list caps (`SBS_SONGS_MAX`, `SBA_ALBUM_TRACKS`, `SBA_STARRED_MAX`, the album, artist and
+  playlist caps), sized from the RAM headroom measured on the player; two downloads at a time when
+  no stream plays (the stream hold still pauses both).

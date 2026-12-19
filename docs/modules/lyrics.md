@@ -233,7 +233,8 @@ path buffer, tries `access`, then `<track>.LRC`, and returns with no lyrics when
 
 - **The reader's `.LRC` access** (hook 49, `ly_lrc_access`): stock's `access` first, so a file
   beside the track always wins. When it fails, the playing track (`cc_playing`, the record the
-  reader itself used) is read with `lt_track`; its lyrics are written to
+  reader itself used) is read with `lt_track` (a server stream: the server's lyrics in memory,
+  `sba_stream_lyrics`, [Subsonic](subsonic.md#lyrics-for-streams)); its lyrics are written to
   `/tmp/m1plus-embedded.lrc` and that path is copied into the buffer, so the reader opens it as a
   `.lrc`, then hook 43 runs, so timed text shows synced and text without time tags unsynced.
   UTF-8 text is written after a BOM: without one the reader guesses (`mclIsUtf8WithoutBOM`), and
@@ -263,8 +264,8 @@ path buffer, tries `access`, then `<track>.LRC`, and returns with no lyrics when
 - **Pod lyrics view** (`ip_lyr_load`, [iPod](ipod.md)): with no `.lrc` / `.LRC`, the same
   `lt_track` text; encoding-0 text kept as GBK bytes is not shown there.
 
-Not read: Ogg / Opus, DSF, APE, WMA, ID3 `SYLT`, ID3 tags at the end of a file, online and
-streamed tracks.
+Not read: Ogg / Opus, DSF, APE, WMA, ID3 `SYLT`, ID3 tags at the end of a file, online
+tracks.
 
 ## Pins and safety
 

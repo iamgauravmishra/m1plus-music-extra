@@ -20,6 +20,7 @@
 #include "sbapi.h"
 #include "fnv.h"
 #include "home.h" /* saver_hold */
+#include "lyrics.h" /* ly_reload */
 
 #define SBA_SLOTS SBA_QMAX
 #define SBA_STREAM_MS 1000 /* sba_stream_watch looks at most this often */
@@ -143,7 +144,21 @@ static struct {
      * wait, so the player's own stream has the Wi-Fi (sba_stream_watch, the UI thread; read by both workers). */
     volatile int streaming;
     unsigned stream_at; /* sba_stream_watch's last look (ms) */
+    /* Lyrics for a stream (docs/modules/subsonic.md "Lyrics for streams"): lyr_new is the worker's answer, handed over by an atomic exchange (whoever takes it owns it); lyr the UI
+     * thread's, for the track playing; lyr_id the server track playing (UI thread), lyr_at when it was first seen playing (ms, 0 not yet), lyr_asked once it was asked for. */
+    struct sba_lyr *volatile lyr_new;
+    struct sba_lyr *lyr;
+    char lyr_id[SBA_ID];
+    unsigned lyr_at;
+    int lyr_asked;
 } sba __attribute__((section(".scratch")));
+
+/* One track's lyrics as an .lrc text (sba_parse_lyrics), n bytes and a NUL. */
+typedef struct sba_lyr {
+    char id[SBA_ID];
+    unsigned n;
+    char text[1];
+} sba_lyr_t;
 
 /* ---------------------------------------------------------------------------
  * Small helpers
@@ -1299,8 +1314,10 @@ typedef struct {
 static void sba_fin(sba_slot_t *s, int code) {
     int cover = s->kind == SBA_K_COVER; /* (read before the slot is free: a new request may take it) */
     if (s->kind == SBA_K_SEARCH && code != SBA_CANCELLED) sba.search_done = sba_fnv(s->term);
-    int quiet = s->kind == SBA_K_SCROBBLE; /* no status record and no list behind it */
-    if (code == SBA_CANCELLED)
+    int quiet = s->kind == SBA_K_SCROBBLE || s->kind == SBA_K_LYRICS; /* no status record and no list behind it */
+    if (quiet)
+        ;
+    else if (code == SBA_CANCELLED)
         sba_stat_set(s->kind, s->id, SBA_ST_NONE, 0);
     else
         sba_stat_set(s->kind, s->id, code ? SBA_ST_FAIL : SBA_ST_OK, code);
@@ -1323,6 +1340,26 @@ static int sba_pick(void) {
             best = i;
     }
     return best >= 0 ? best : cover;
+}
+
+/* A streamed track's lyrics (OpenSubsonic getLyricsBySongId, as sbd_lyrics asks after a download) into a heap block of their own size, handed to the UI thread through lyr_new (one
+ * not taken yet is replaced). Nothing is written. A server without the extension, a song without lyrics or a failure hands nothing over. */
+static int sba_run_lyrics(sba_wk_t *w, const char *id) {
+    char *text;
+    sba_lyr_t *l = (sba_lyr_t *)0;
+    int n = 0, code = sba_get(w, "getLyricsBySongId", id, 0);
+    if (code) return code;
+    if (!(text = (char *)calloc(1, SBA_LYR_CAP))) return SBA_MEM;
+    n = sba_parse_lyrics(w->sink->data, w->sink->used, text, SBA_LYR_CAP, (int *)0);
+    if (n > 0 && (l = (sba_lyr_t *)calloc(1, sizeof *l + (unsigned)n)) != 0) {
+        sba_copy(l->id, sizeof l->id, id);
+        l->n = (unsigned)n;
+        memcpy(l->text, text, (unsigned)n);
+        l->text[n] = 0;
+        free(__sync_lock_test_and_set(&sba.lyr_new, l));
+    }
+    free(text);
+    return n > 0 && !l ? SBA_MEM : SBA_OK;
 }
 
 /* One request on the worker. A star's row travels in a heap block (the slot's arg), freed here. */
@@ -1373,6 +1410,8 @@ static int sba_run(sba_wk_t *w, sba_slot_t *s) {
             sba_play_later(s->id, (unsigned)time((long *)0)); /* the play is kept and reported after the next sync */
         return code;
     }
+    case SBA_K_LYRICS:
+        return sba_run_lyrics(w, s->id);
     case SBA_K_STAR: {
         sba_star_arg_t *st = (sba_star_arg_t *)(unsigned long)s->arg;
         int code;
@@ -1936,6 +1975,51 @@ static int sba_bg_step(sba_wk_t *w, sbn_sink_t *sink) {
  * plays now. A queue track whose path is an address (a server track that is not downloaded: sba_stream_url) while the
  * player plays, or Radio playing (`radio`). The library fill (sba_bg_step) and the downloads (patch/sbdl.c sbd_main,
  * between files) wait while it is set, and go on by themselves when it clears. */
+static int sba_ask(int kind, const char *id, unsigned arg, const char *term, int covers_cap);
+
+static int sba_is_http(const char *p) { return p && p[0] == 'h' && p[1] == 't' && p[2] == 't' && p[3] == 'p'; }
+
+/* The server track a queue record streams (its path an http address, its REC_ID in the queue map), "" for anything else. */
+static const char *sba_lyr_track(void *rec) {
+    return rec && sba_is_http(cc_str(rec, REC_PATH)) ? sba_rec_track(*(int *)((char *)rec + REC_ID)) : "";
+}
+
+/* Lyrics for a stream, from sba_stream_watch (UI thread, once a second). A server stream that has played SBA_LYR_DELAY_MS is asked for once (its start has the Wi-Fi first); the
+ * answer is kept for that track alone (any other track drops it) and the playing track's lyrics are loaded again, as Find Cover & Lyrics does after a save: stock's reader then finds
+ * no .lrc, and its .LRC access hook (ly_lrc_access) takes the text from sba_stream_lyrics. */
+static void sba_lyr_watch(void *playing, unsigned now) {
+    sba_lyr_t *got = __sync_lock_test_and_set(&sba.lyr_new, (sba_lyr_t *)0);
+    const char *id = sba_lyr_track(cc_playing());
+    if (strcmp(id, sba.lyr_id)) {
+        sba_copy(sba.lyr_id, sizeof sba.lyr_id, id);
+        sba.lyr_at = 0, sba.lyr_asked = 0;
+    }
+    if (sba.lyr && strcmp(sba.lyr->id, id)) free(sba.lyr), sba.lyr = (sba_lyr_t *)0;
+    if (got) {
+        if (id[0] && !strcmp(got->id, id) && access(KILL_SD, F_OK)) {
+            free(sba.lyr);
+            sba.lyr = got;
+            mclLoadExLyric();
+            *(volatile unsigned char *)FORCE_REFRESH = 1;
+            ly_reload();
+        } else
+            free(got);
+    }
+    if (!id[0] || sba.lyr_asked || !playing) return;
+    if (!sba.lyr_at) sba.lyr_at = now ? now : 1;
+    if (now - sba.lyr_at < SBA_LYR_DELAY_MS) return;
+    if (sba.lyr || sba_ask(SBA_K_LYRICS, id, 0, 0, 0) != SBA_QFULL) sba.lyr_asked = 1;
+}
+
+char *sba_stream_lyrics(void *rec, unsigned *n) {
+    const char *id = sba_lyr_track(rec);
+    char *t;
+    if (!id[0] || !sba.lyr || strcmp(sba.lyr->id, id) || !(t = (char *)calloc(1, sba.lyr->n + 1))) return (char *)0;
+    memcpy(t, sba.lyr->text, sba.lyr->n + 1);
+    if (n) *n = sba.lyr->n;
+    return t;
+}
+
 void sba_stream_watch(int radio) {
     unsigned now = (unsigned)time_now_ms();
     void *rec;
@@ -1944,7 +2028,8 @@ void sba_stream_watch(int radio) {
     sba.stream_at = now ? now : 1;
     rec = mclGetPlayStatus() == SBA_PLAYING ? cc_playing() : (void *)0;
     p = rec ? cc_str(rec, REC_PATH) : "";
-    sba.streaming = radio || (p[0] == 'h' && p[1] == 't' && p[2] == 't' && p[3] == 'p');
+    sba.streaming = radio || sba_is_http(p);
+    sba_lyr_watch(rec, now);
 }
 
 int sba_stream_hold(void) { return sba.streaming; }
@@ -2047,13 +2132,13 @@ static int sba_enqueue(int kind, const char *id, unsigned arg, const char *term,
     s->kind = kind, s->arg = arg, s->seq = ++sba.seq;
     sba_copy(s->id, sizeof s->id, id ? id : "");
     sba_copy(s->term, sizeof s->term, term ? term : "");
-    if (kind != SBA_K_SCROBBLE) {
+    if (kind != SBA_K_SCROBBLE && kind != SBA_K_LYRICS) {
         sba_stat_make(kind, s->id);
         sba_stat_set(kind, s->id, SBA_ST_LOAD, 0);
     }
     __sync_synchronize();
     s->state = SLOT_WAIT;
-    if (kind != SBA_K_COVER && kind != SBA_K_SCROBBLE)
+    if (kind != SBA_K_COVER && kind != SBA_K_SCROBBLE && kind != SBA_K_LYRICS)
         sba_bump(); /* (a cover or a scrobble is not a change of any list: the pages poll for their covers) */
     if (__sync_bool_compare_and_swap(&sba.busy, 0, 1) && pthread_create(&th, (const void *)0, sba_main, (void *)0)) {
         unsigned st = SLOT_WAIT;
