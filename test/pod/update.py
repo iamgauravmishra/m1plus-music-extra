@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import build
 from harness import sibling
 
-# The one place the stock version and the package prefix come from: tools/build.py (STOCK_VERSION, PKG_PREFIX, TAG).
+# The one place the stock version and the package prefix come from: tools/workflow.py via tools/build.py (STOCK_VERSION, PKG_PREFIX, TAG).
 PFX = build.PKG_PREFIX + "-"
 STOCK = build.STOCK_VERSION
 DEV = build.PKG_PREFIX + 'z'

@@ -23,7 +23,7 @@ The literal (`demo` `.rodata` `0x74babc`) has four readers.
 package version with `"about_version"` (`0x74baac`, an AWTK widget key; no package tag can equal
 it). The literal is untouched, so:
 
-- official V2.3, `V2.1R`, our releases (`V2.1-x.y.z`) and dev tags all install over the mod;
+- official V2.3, `V2.3R`, our releases (`V2.3-x.y.z`) and dev tags all install over the mod;
 - the online check still compares against `"V2.3"`, as in stock;
 - the stock About row keeps showing `V2.3`; our About card shows the build tag
   ([settings](settings.md) "About").

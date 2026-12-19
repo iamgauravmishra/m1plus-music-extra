@@ -1,7 +1,7 @@
 # Build pipeline
 
 `tools/build.py` builds the release from the pinned official zip (`firmware/`, SHA-256 in
-`build.py`); `--restore` repacks stock with tag V2.1R. Every step edits one work tree in place
+`build.py`); `--restore` repacks stock with tag V2.3R. Every step edits one work tree in place
 (`work/mod-release`, per checkout); inputs resolve through `tools/paths.py`. uv owns the Python
 environment; this module only resolves data. Everyday commands: [`../workflow.md`](../workflow.md).
 

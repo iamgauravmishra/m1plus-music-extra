@@ -133,7 +133,7 @@ Precedent: `tools/mod_bluealsa.py` (call-site hooks and a C payload in `bluealsa
 
 ## New stock firmware version
 
-1. Put the package in `firmware/`, pin its SHA-256 in `tools/build.py`, set `STOCK_VERSION`, unpack
+1. Put the package in `firmware/`, pin its hash (`tools/build.py`) and `STOCK_VERSION` (`workflow.py`), unpack
    it, then update the base steps and `DEMO_SHA` in `tools/mod_space.py`.
 2. `tools/stockmap.py inventory`, `apply --write`, `verify`; `residual` lists the sites inside
    functions stock rewrote, which need reading.

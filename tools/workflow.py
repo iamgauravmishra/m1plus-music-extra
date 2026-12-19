@@ -10,10 +10,10 @@ import paths
 ROOT = Path(paths.ROOT)
 IGNORED_INPUTS = ('docs/', 'README.md', 'AGENTS.md', 'LICENSE', 'test/golden.sha256')
 BUILD_IGNORED = IGNORED_INPUTS + ('test/',)   # the tree build (tools/build.py, pod.py) never reads test/
-# The prefix of every package tag (firmware_v20.info line 2: <prefix>-<version>, a dev build's <prefix>z<LETTERS>).
-# TODO: switch it to the stock version (build.STOCK_VERSION) in a later release. It stays V2.1 while builds up to
-# 1.11.1 are in use: they accept only V2.1- / V2.1z over the air. Later builds accept any V<n>.<n> (patch/upver.c).
-PKG_PREFIX = 'V2.1'
+STOCK_VERSION = 'V2.3'  # the official firmware this mod is built on (its built-in version literal; tools/build.py)
+# The prefix of every package tag (firmware_v20.info line 2: <prefix>-<version>, a dev build's <prefix>z<LETTERS>):
+# the stock version. Installed builds accept any V<n>.<n> prefix over the air (patch/upver.c).
+PKG_PREFIX = STOCK_VERSION
 
 
 def sha(path):

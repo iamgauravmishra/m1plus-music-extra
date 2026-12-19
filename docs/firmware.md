@@ -34,8 +34,8 @@ The unsigned, unencrypted package is handled by `demo`'s `update_firmware`
 4. line 2 must contain the letter `V` (`strchr`) and must NOT equal the built-in `"V2.3"`
    (identical version is refused with error -14; there is no "newer than" check). The mod points this
    compare at another string, so official V2.3 installs too ([version](modules/version.md)). Our package
-   tags are `V2.1-<semver>` / `V2.1R` / `V2.1z...` (`PKG_PREFIX` in `tools/workflow.py`, `STOCK_VERSION`
-   in `tools/build.py`); installed builds accept any `V<n>.<n>` prefix over the air
+   tags are `V2.3-<semver>` / `V2.3R` / `V2.3z...` (`PKG_PREFIX`, the `STOCK_VERSION` of
+   `tools/workflow.py`); installed builds accept any `V<n>.<n>` prefix over the air
 5. MD5 of `recovery-update/xImage` and `rootfs.squashfs` must match lines 3 and 4
 6. `flash_erase /dev/mtd6` ; write marker `ota:kernel2` to mtd6 with `nandwrite` ; reboot
 
@@ -82,7 +82,7 @@ The installed version string stays "V2.3" (the online check and About read it), 
 `update_firmware`'s own compare is repointed ([version](modules/version.md)). So:
 
 - the TF-card updater accepts any package tag, including Shanling's official V2.3, which is the
-  user's way back to stock; `V2.1R` (`build.py --restore`) stays a developer tool;
+  user's way back to stock; `V2.3R` (`build.py --restore`) stays a developer tool;
 - any future official release installs normally.
 
 The lock screen page is owned by [lockscreen](modules/lockscreen.md). Stock behaviour it relies

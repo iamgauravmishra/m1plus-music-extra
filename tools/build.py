@@ -23,7 +23,7 @@ from pathlib import Path
 ZIP = paths.ZIP     # this checkout's firmware/, else the main checkout's (tools/paths.py)
 ZIP_SHA = 'eddbec78d1994e64973461fe46ebcfad5022a448bde529fd0cbadbf6e183aef4'
 VERSION = '1.26.0'  # major.minor.patch: the release, its git tag and GitHub release, About
-STOCK_VERSION = 'V2.3'  # the official firmware this mod is built on (its built-in version literal)
+STOCK_VERSION = workflow.STOCK_VERSION  # the official firmware this mod is built on (tools/workflow.py)
 PKG_PREFIX = workflow.PKG_PREFIX  # the package's line-2 prefix (tools/workflow.py)
 TAG = PKG_PREFIX + '-' + VERSION  # what the updater compares (firmware_v20.info line 2: must contain V and differ from the stock version)
 REPO = 'iamgauravmishra/m1plus-music-updates'  # the GitHub repository whose releases Software Update fetches (patch/pcnet.c; docs/modules/update.md); the payload gets it as M1PLUS_REPO (tools/pod.py)

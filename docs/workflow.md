@@ -72,11 +72,11 @@ use the same tree; About, the preview and the package use its tag.
 - Only a fully passing build becomes `latest`; a failed run leaves the previous one. `BUILD=out/dev/<tag>` picks another.
 - `make flash` verifies the full test receipt, package, target card and read-back hash. It never
   rebuilds. `VOLUME=/Volumes/Name` picks another card; `DRY_RUN=1` checks without copying.
-- Dev tags are `V2.1z` plus four checkout-namespace letters and four counter letters. Keep the
+- Dev tags are `V2.3z` plus four checkout-namespace letters and four counter letters. Keep the
   gitignored `.dev-number.json`; never reset the counter or reuse an output directory (collisions,
   moved worktrees and exhausted counters fail).
-- Release tags are `V2.1-<VERSION>` (`PKG_PREFIX`, `tools/workflow.py`). Over the air, 1.11.1
-  and older take only `V2.1`; later builds any `V<n>.<n>`.
+- Release tags are `V2.3-<VERSION>` (`PKG_PREFIX`, the stock version, `tools/workflow.py`).
+  Installed builds take any `V<n>.<n>` over the air.
 - `make test` and `make dev` skip the instruction budgets and stress-scale inputs unless `PERF=1`;
   `make check` always runs them.
 - `JOBS=4` limits workers (default one per CPU). Worktrees share one set of machine-wide test
@@ -108,7 +108,7 @@ Feature branches leave `VERSION`, goldens and history unchanged. GitHub releases
 the plain `VERSION` without a `v`; dev About shows the dev tag.
 
 At integration, bump `VERSION` in `tools/build.py` (patch for fixes, minor for features, major by
-decision). `TAG = V2.1-<VERSION>` is the package version the updater compares; About shows the
+decision). `TAG = V2.3-<VERSION>` is the package version the updater compares; About shows the
 plain `VERSION`. Then run:
 
 ```sh
@@ -134,7 +134,7 @@ uv run python -I tools/fwtool.py verify out/M1Plus-<tag>-release-update.bin
 uv run python -I tools/flash_sd.py out/M1Plus-<tag>-release-update.bin
 ```
 
-The `V2.1R` restore package (stock images, own tag) is a developer tool. Users restore with
+The `V2.3R` restore package (stock images, own tag) is a developer tool. Users restore with
 Shanling's official V2.3 ([version](modules/version.md)).
 
 ## Publish
