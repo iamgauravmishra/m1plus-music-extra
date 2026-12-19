@@ -159,6 +159,8 @@ static void kr_start(int k, int y, int drift, int lo, int hi) {
     if (!m1_screen_lit() || home_off() || !wm) return;
     win = window_manager_get_top_main_window(wm);
     if (!win || window_manager_get_top_window(wm) != win || m1_sliding()) return;
+    if (lo < 0) lo = 0; /* (the band stays on the screen: a ring near an end is cut there) */
+    if (hi > SCREEN_H) hi = SCREEN_H;
     if (rot) { /* 180 degrees: y and the drift flip, the band with them */
         int t = lo;
         y = SCREEN_H - y, drift = -drift, lo = SCREEN_H - hi, hi = SCREEN_H - t;

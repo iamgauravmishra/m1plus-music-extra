@@ -39,7 +39,7 @@ def rings(m, v, ms):
 
 
 def centre(fills):
-    ys = [f[2] for f in fills]
+    ys = [f[2] - (1 << 32) if f[2] >= 1 << 31 else f[2] for f in fills]   # (signed: a ring near the screen's end paints above the view's top)
     return (min(ys) + max(ys) + O['KR_STEP']) / 2 if ys else None
 
 
@@ -98,12 +98,27 @@ def wheel_tests(ctx):
         m.call(PSYMS['kr_wheel'], a0=up, count=4000000)
         vs = views(m)
         v = vs[0] if vs else 0
-        top = WY - R - DRIFT
-        expect(len(vs) == 1 and (m.props.get((v, 'x')), m.props.get((v, 'y')), m.props.get((v, 'w'))) == (SW - W, top, W),
+        top = max(0, WY - R - DRIFT)   # (the band stays on the screen)
+        expect(len(vs) == 1 and (m.props.get((v, 'x')), m.props.get((v, 'y')), m.props.get((v, 'w')), m.props.get((v, 'h'))) == (SW - W, top, W, WY + R + DRIFT - top),
                f'wheel {"up" if up else "down"}: a view at the right edge around the wheel ({[m.props.get((v, k)) for k in "xyw"]})')
         f = rings(m, v, MS * 2 // 3)
         expect(f and max(x + w for _, x, _, w, _ in f) == W and min(x for _, x, _, _, _ in f) >= 0, 'the ring grows from the right edge')
         expect(sign * (centre(f) - (WY - top)) > DRIFT // 2, f'and drifts {"up" if up else "down"} ({centre(f)}, {WY - top})')
+    cs = []   # both rings start from the one point, KR_Y_WHEEL: at any moment the up and down rings sit evenly either side of it
+    for up in (1, 0):
+        m = setup()
+        m.call(PSYMS['kr_wheel'], a0=up, count=4000000)
+        cs.append(centre(rings(m, views(m)[0], MS // 4)))
+    top = max(0, WY - R - DRIFT)
+    expect(None not in cs and cs[0] < cs[1] and abs((cs[0] + cs[1]) / 2 - (WY - top)) <= O['KR_STEP'], f'the up and down rings start from the one point ({cs}, {WY - top})')
+    m = setup(rot=1)
+    m.call(PSYMS['kr_wheel'], a0=0, count=4000000)
+    v = views(m)[0]
+    hi = min(H, WY + R + DRIFT)
+    expect((m.props.get((v, 'x')), m.props.get((v, 'y')), m.props.get((v, 'h'))) == (0, H - hi, hi - max(0, WY - R - DRIFT)),
+           f'Screen Rotation: the wheel\'s view at the left edge, its band mirrored and on the screen ({[m.props.get((v, k)) for k in "xyh"]})')
+    f = rings(m, v, MS * 2 // 3)
+    expect(centre(f) - (H - WY - (H - hi)) < -DRIFT // 2, f'and volume down drifts up the screen there, as mirrored ({centre(f)})')
 
 
 def swap_rotation_tests(ctx):

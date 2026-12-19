@@ -35,8 +35,9 @@ of its own.
 ## Where
 
 The screen y of each key's centre and of the wheel's, portrait: `KR_Y_PREV` 75, `KR_Y_PLAY` 171,
-`KR_Y_NEXT` 245, `KR_Y_WHEEL` 89, set from measurements on a player (the 3.2 inch 320 x 480
-panel is about 7.1 px a mm). With Swap Prev / Next on, the physical key is found from the mapping in
+`KR_Y_NEXT` 245, set from measurements on a player (the 3.2 inch 320 x 480 panel is about 7.1 px
+a mm), and `KR_Y_WHEEL` 61, the one point both wheel rings start from (4 mm above the key level
+measured for the wheel, so neither ring reads as starting lower). With Swap Prev / Next on, the physical key is found from the mapping in
 use (`kp_key_swapped`). Under Screen Rotation (`ROTATEMODE` 1) the keys and the wheel are on the
 other edges, upside down: x and y are mirrored and the drift turns.
 

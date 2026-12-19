@@ -427,7 +427,7 @@
 #define KR_Y_PREV 75 /* (measured on a device, 2026-12-17: the rings were 10, 5 and 3 mm below the keys and the wheel's 3 mm low; the 3.2 inch 320 x 480 panel is about 7.1 px a mm) */
 #define KR_Y_PLAY 171
 #define KR_Y_NEXT 245
-#define KR_Y_WHEEL 89
+#define KR_Y_WHEEL 61 /* (both wheel rings start here, 4 mm above where the volume-down ring started at 89, 2026-12-19) */
 #define KR_R 56
 #define KR_W KR_R
 #define KR_RING 4
