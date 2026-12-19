@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The asset of the Navidrome root page (patch/ndroot.c, docs/modules/subsonic.md ND-11): the stock navbar (Back, the "..." capsule's left cap on the 214 slot, then Now Playing's
-right cap; the hidden Search button is the capsule's left cap on the 168 slot while a server is saved) over a stock list holding one column: the large title, a grey status line under it (a 14 px glyph, nd_st_icon / the spinner nd_st_spin, then "Synced 5m ago"), seven menu rows (Albums, Artists, Songs, Playlists, Folders,
-Favorites, Downloaded: the Main Menu rows' look, a 24 px glyph, the 21 px label, the shared chevron, a hairline) and a grey footer (nd_foot: "2431 songs", the library's footer) under them. The "..." card is the shared view-sort card
+right cap; the hidden Search button is the capsule's left cap on the 168 slot while a server is saved) over a stock list holding one column: the large title, a grey status line under it (a 14 px glyph, nd_st_icon / the spinner nd_st_spin, then "Synced 5m ago"), eight menu rows (Albums, Artists, Songs, Playlists, Folders,
+Favorites, Downloaded, Shuffle All: the Main Menu rows' look, a 24 px glyph, the 21 px label, the shared chevron, a hairline) and a grey footer (nd_foot: "2431 songs", the library's footer) under them. The "..." card is the shared view-sort card
 with two action rows, Sync Now and Server Settings (patch/ndroot.c; vs_item6 / vs_item7). Hidden over the list, the shared empty state of a page with no server
 saved (the Find Cover & Lyrics block: tools/pod_ui.py OA_ES_*): a plug, "Not Connected", one sentence and the Add Server pill, and its own copy of the large title. The rows are named pod_row0..5
 (the payload binds them); nothing here has a colour of its own (white, the grey of the cards and the Main Menu's hairline)."""
@@ -23,7 +23,7 @@ HAIR_RGB = '#222222'          # patch/offsets.inc LIST_HAIR
 STATUS_PX = 15
 GREY = SUB_RGB            # the empty state's sentence: the secondary grey (tools/pod_ui.py SUB_RGB)
 ROW_GREY = SUB_RGB        # the status line: the grey must pass the build's 4.5:1 check on black (tools/mod_theme.py)
-ROWS = (('Albums', 'pod_ic_albums'), ('Artists', 'pod_ic_artists'), ('Songs', 'pod_ic_songs'), ('Playlists', 'pod_ic_playlists'), ('Folders', 'pod_ic_folders'), ('Favorites', 'pod_ic_fav'), ('Downloaded', 'pod_sb_download'))
+ROWS = (('Albums', 'pod_ic_albums'), ('Artists', 'pod_ic_artists'), ('Songs', 'pod_ic_songs'), ('Playlists', 'pod_ic_playlists'), ('Folders', 'pod_ic_folders'), ('Favorites', 'pod_ic_fav'), ('Downloaded', 'pod_sb_download'), ('Shuffle All', 'pod_ic_shuffle'))
 
 
 def column():

@@ -190,6 +190,8 @@ static void rm_queue_src(rowmenu_t *rm, int after) {
     rowmenu_upnext_toast(r, after);
 }
 
+static void rm_mix(rowmenu_t *rm);
+
 /* Pin Song / Unpin Song on the row's copy. The pins' own toast says when six are pinned already. */
 static void rm_pin_song(rowmenu_t *rm) {
     void *rows = rm->rows, *rec = rows ? deque_at(rows, 0) : (void *)0;
@@ -236,7 +238,10 @@ static int rm_on_item(void *ctx, void *e) {
     if (s->k == RM_REMOVE_ROW) {
         rm_remove(rm);
     } else if (s->k == RM_PIN_ROW) {
-        if (rm->pin) rm_pin_song(rm);
+        if (rm->pin)
+            rm_pin_song(rm);
+        else if (rm->mix)
+            rm_mix(rm);
     } else if (rm->src && s->k == 2) {
         rm_download(rm);
     } else if (rm->src && s->k < 2) {
@@ -508,6 +513,16 @@ static void rm_third(rowmenu_t *rm, const ls_row_t *x) {
     if (rm->dl_icon) widget_set_prop_str(rm->dl_icon, "image", icon);
 }
 
+/* Instant Mix: the source makes and plays the mix of the row's song (its toasts say how it goes); the sheet closes first. */
+static void rm_mix(rowmenu_t *rm) {
+    const lib_src_t *src = rm->src;
+    void *rows = rm->rows;
+    rm->rows = (void *)0;
+    rowmenu_close(rm);
+    if (rows && deque_size(rows) == 1) src->act(src, deque_at(rows, 0), LS_ACT_MIX);
+    if (rows) deque_destroy(rows);
+}
+
 /* The track sheet's rows in three groups: Pin Song / Unpin Song (a song of the card: no source, a path the pins can hold), Add to Playlist (a source's Download row), Favorite, Get Info | Play Next,
  * Play After (left out when the page sets no_next) | Remove from Playlist (a page that has it, rowmenu_set_remove, for a playlist song record: REC_ID over PL_MAX). The glass is as many rows high as are shown. */
 static void rm_track_rows(rowmenu_t *rm, void *rec) {
@@ -516,6 +531,13 @@ static void rm_track_rows(rowmenu_t *rm, void *rec) {
     int len = 0;
     rm->pin =
         !rm->src && rm->pin_label && rm->pin_icon && rm->item[RM_PIN_ROW] && pins_song_ok(path, I(rec, REC_CUE_START));
+    rm->mix = rm->src && (ls_caps(rm->src) & LS_CAP_MIX) && rm->src->act && rm->pin_label && rm->pin_icon &&
+              rm->item[RM_PIN_ROW];
+    if (rm->mix) { /* a server song: Instant Mix heads the first group, where a card song has Pin Song */
+        widget_set_tr_text(rm->pin_label, "Instant Mix");
+        widget_set_prop_str(rm->pin_icon, "image", "rm_ic_pshuffle");
+        seq[len++] = RM_PIN_ROW;
+    }
     if (rm->pin) {
         int has = pins_has_song(path, I(rec, REC_CUE_START));
         widget_set_tr_text(rm->pin_label, has ? "Unpin Song" : "Pin Song");

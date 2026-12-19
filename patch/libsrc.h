@@ -55,12 +55,18 @@ enum {
     LS_ACT_CANCEL_DL,
     LS_ACT_UNFAVORITE, /* Undo Favorite: LS_ACT_FAVORITE sets the star, this clears it (the caller's wish, not a toggle of what the source thinks) */
     LS_ACT_DOWNLOAD_ALL, /* Download Album: `rec` is not a record but the page's list (a deque of records, list order); every track not on the card and not already queued is queued, and the one toast is the source's */
-    LS_ACT_CANCEL_ALL_DL /* the Downloaded page's Clear: every waiting and running download leaves the queue (rec is not read) */
+    LS_ACT_CANCEL_ALL_DL, /* the Downloaded page's Clear: every waiting and running download leaves the queue (rec is not read) */
+    LS_ACT_MIX /* Instant Mix: a queue of songs like the record's, played when the source has it (LS_CAP_MIX) */
 }; /* (cancel: a waiting or running download) */
 
 /* The controls a source's pages offer in their navbar and cards (lib_src_t.caps): a page shows one only when the source has it. The stock library (a NULL source, or &lib_stock) has them
  * all; Navidrome's pages have Search only (Cover Flow needs the stock cache worker, and the source's Select is not finished). */
-enum { LS_CAP_COVERFLOW = 1u << 0, LS_CAP_SEARCH = 1u << 1, LS_CAP_SELECT = 1u << 2 };
+enum {
+    LS_CAP_COVERFLOW = 1u << 0,
+    LS_CAP_SEARCH = 1u << 1,
+    LS_CAP_SELECT = 1u << 2,
+    LS_CAP_MIX = 1u << 3
+}; /* LS_CAP_MIX: the track sheet's Instant Mix (not the stock library's) */
 #define LS_CAP_ALL (LS_CAP_COVERFLOW | LS_CAP_SEARCH | LS_CAP_SELECT)
 
 typedef struct lib_src lib_src_t;

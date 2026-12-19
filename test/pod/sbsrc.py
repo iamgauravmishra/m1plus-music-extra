@@ -171,7 +171,7 @@ def lists(ctx):
     expect = ctx.expect
     m = machine()
     expect(m.read_cstr(m.word(LIB)) == 'navidrome', 'lib_nd is named "navidrome"')
-    expect(m.word(LIB + F_CAPS) == 2 and member(m, F_COUNT) != 0, 'lib_nd: caps LS_CAP_SEARCH only (its pages show Search, no Cover Flow or Select yet); a count member')
+    expect(m.word(LIB + F_CAPS) == 2 | 8 and member(m, F_COUNT) != 0, 'lib_nd: caps LS_CAP_SEARCH and LS_CAP_MIX (its pages show Search and the track sheet Instant Mix, no Cover Flow or Select yet); a count member')
     expect(m.call(PSYMS['lib_navidrome'], count=2000000) == LIB and machine(conf=False).call(PSYMS['lib_navidrome'], count=2000000) == 0, 'lib_navidrome(): the source while a server is saved, NULL otherwise')
     # albums
     seed(m, 'albums.idx', 'album', [alb(1), alb(2, name='Zed', artist='Other')])
@@ -1194,7 +1194,46 @@ def playrecord(ctx):
     expect(run('http://nd.example:4533/rest/stream.view?id=t1', kill=True) == 1, '/mnt/mmc/m1plus-off: stock\'s call whatever plays')
 
 
-SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord]
+def mixplay(ctx):
+    """Instant Mix / Shuffle All on the UI thread (sbs_mix): the request, "Loading…", a 250 ms poll, then the mix as the queue in its order (DSD left out); one at a time; an empty mix, a
+    failure and a server that never answers are toasts."""
+    expect = ctx.expect
+    def body(ids): return SA.ok_json(similarSongs={'song': [{'id': i, 'title': f'Song {i}', 'albumId': 'al1', 'suffix': 'dsf' if i.startswith('d') else 'flac'} for i in ids]})
+    def start(m, ident='t1', artist='A'):
+        m.thread = None; m.calls = []
+        r = S32(m.call(PSYMS['sbs_mix'], a0=m.cstr(ident) if ident else 0, a1=m.cstr(artist) if artist else 0, count=1 << 40))
+        return r, m.thread
+    def tick(m):
+        cb = [t for t in m.timers if t[1] == 250][-1][0]
+        m.calls = []
+        return m.call(cb, a0=0, count=1 << 40)
+    def toasts(m): return [c[1].encode('latin-1').decode() for c in m.calls if c[0] == 'toast']
+    m = machine(site=quiet_site(getSimilarSongs={'body': body(['s1', 'd1', 's2'])}))
+    r, th = start(m)
+    expect(r == 0 and th is not None and toasts(m) == ['Loading…'] and [t for t in m.timers if t[1] == 250], f'a tap: the request, "Loading…", a 250 ms poll ({toasts(m)})')
+    expect(start(m) == (0, None) and toasts(m) == ['Loading…'], 'a second tap while it comes: "Loading…" again, no second request')
+    m.played = None
+    expect(tick(m) == O['RET_REPEAT'] and m.played is None, 'the poll before the answer: it goes on')
+    SA.drain(m, th)
+    r = tick(m)
+    q = queue_of(m)
+    expect(r == O['RET_REMOVE'] and q and [x['path'].split('id=')[1].split('&')[0] for x in q] == ['s1', 's2'], f'the answer: the mix plays in its order, the DSD track left out ({[x["path"] for x in (q or [])]})')
+    m = machine(site=quiet_site(getSimilarSongs={'body': body(['d1'])}))
+    r, th = start(m, artist=None); SA.drain(m, th); tick(m)
+    expect(toasts(m) == ['No Mix Available'], f'only DSD songs: No Mix Available ({toasts(m)})')
+    m = machine(site=lambda url, o: {'rc': 7})
+    r, th = start(m, None, None); SA.drain(m, th); tick(m)
+    expect(toasts(m) == ["Can't connect to the server"], f'Shuffle All with no answer: the request\'s message ({toasts(m)})')
+    m = machine(site=quiet_site(getSimilarSongs={'body': body(['s1'])}))
+    r, th = start(m)
+    m.clock += 30001
+    expect(tick(m) == O['RET_REMOVE'] and toasts(m) == ["Can't connect to the server"], f'a worker that never answers: the poll gives up after 30 s ({toasts(m)})')
+    m = machine(wifi=-1)
+    r, th = start(m)
+    expect(r != 0 and th is None and toasts(m) == ['Connect to Wi-Fi first'], f'no Wi-Fi: refused with its message ({toasts(m)})')
+
+
+SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay]
 
 
 def run(ctx):

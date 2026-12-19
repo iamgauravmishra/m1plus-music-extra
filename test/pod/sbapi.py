@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PCN = sibling('pcnet')   # the card machine and scripted libcurl the podcast network tests use
 CONF, ND, COVERS, CA = '/mnt/mmc/.m1plus/subsonic.conf', '/mnt/mmc/.m1plus/subsonic', '/mnt/mmc/.m1plus/subsonic/covers', '/etc/m1plus-cacert.pem'
 R = dict(OK=0, NOCONF=1, NOWIFI=2, NOCLOCK=3, NOCERT=4, CERT=5, NET=6, AUTH=7, NOTFOUND=8, HTTP=9, PARSE=10, STORAGE=11, MEM=12, QFULL=13, CARDFULL=14, NOTAUDIO=15, WRITE=16, CANCELLED=17)
-K = dict(PING=0, SYNC=1, ALBUM=2, ARTIST=3, PLAYLIST=4, SONGS=5, SEARCH=6, COVER=7, STAR=8, SCROBBLE=9, FOLDER=10, LYRICS=11)
+K = dict(PING=0, SYNC=1, ALBUM=2, ARTIST=3, PLAYLIST=4, SONGS=5, SEARCH=6, COVER=7, STAR=8, SCROBBLE=9, FOLDER=10, LYRICS=11, MIX=12)
 ST = dict(NONE=0, LOAD=1, OK=2, FAIL=3)
 KIND = dict(track=1, album=2, artist=3, playlist=4)
 TRACK = '<64s192s192s192s64s64s12s9I2B2x'      # sba_track_t
@@ -1898,7 +1898,47 @@ def lyrics(ctx):
     expect(take(m) is None and 'mclLoadExLyric' not in [c[0] for c in m.calls], 'the kill switch: the answer is dropped')
 
 
-SECTIONS = [plays, conf, guard, cache, trial, worker, sync, songs, folders, star, hearts, cover, play, lyrics, urls, bg, big]
+def mix(ctx):
+    """Instant Mix and Shuffle All (sba_fetch_mix into mix.idx): random songs, a track's similar songs, its artist's top songs when there are none, refusals as an empty mix."""
+    expect = ctx.expect
+    def songs(view, ids): return ok_json(**{view: {'song': [{'id': i, 'title': f'Song {i}', 'albumId': 'al1', 'artist': 'A B', 'suffix': 'flac'} for i in ids]}})
+    def mixed(m):
+        out = m.alloc(8)
+        n = call(m, 'sba_mix_tracks', out)
+        return [unrow('track', bytes(m.u.mem_read(m.word(out + 4) + i * struct.calcsize(TRACK), struct.calcsize(TRACK))))[0] for i in range(max(n, 0))]
+    site = Site(getRandomSongs={'body': songs('randomSongs', ['r1', 'r2', 'r3'])})
+    m = machine(site=site)
+    r = run_one(m, 'sba_fetch_mix', 0, 0)
+    q = site.query(0)
+    expect(r == 0 and site.views() == ['getRandomSongs'] and q['size'] == '500' and 'id' not in q and state(m, K['MIX'], '') == (ST['OK'], 0) and mixed(m) == ['r1', 'r2', 'r3'],
+           f'Shuffle All: getRandomSongs of 500, the rows in mix.idx ({site.views()}, {mixed(m)})')
+    site = Site(getSimilarSongs={'body': songs('similarSongs', ['s1', 's2'])})
+    m = machine(site=site)
+    r = run_one(m, 'sba_fetch_mix', 't1', 'A B')
+    q = site.query(0)
+    expect(r == 0 and site.views() == ['getSimilarSongs'] and q['id'] == 't1' and q['count'] == '100' and state(m, K['MIX'], 't1') == (ST['OK'], 0) and mixed(m) == ['s1', 's2'],
+           f'Instant Mix: getSimilarSongs for the track, 100 asked ({site.views()}, {mixed(m)})')
+    for name, similar in (('no similar songs', {'body': ok_json(similarSongs={})}), ('similar songs refused', {'body': err_json(70)})):
+        site = Site(getSimilarSongs=similar, getTopSongs={'body': songs('topSongs', ['p1'])})
+        m = machine(site=site)
+        run_one(m, 'sba_fetch_mix', 't1', 'A B')
+        q = site.query(1)
+        expect(site.views() == ['getSimilarSongs', 'getTopSongs'] and q['artist'] == 'A B' and 'artist=A%20B' in site.urls[1] and q['count'] == '100' and mixed(m) == ['p1'],
+               f'{name}: the artist\'s getTopSongs (the name encoded) ({site.views()}, {mixed(m)})')
+    site = Site(getSimilarSongs={'body': err_json(70)}, getTopSongs={'body': err_json(0)})
+    m = machine(site=site)
+    m.put(f'{ND}/mix.idx', cache_file('track', [row('track', id='old')]))
+    run_one(m, 'sba_fetch_mix', 't1', 'A B')
+    expect(state(m, K['MIX'], 't1') == (ST['OK'], 0) and mixed(m) == [], 'both refused: an empty mix (not a failure), the last mix gone')
+    m = machine(site=Site(getSimilarSongs={'body': ok_json(similarSongs={})}))
+    run_one(m, 'sba_fetch_mix', 't1', '')
+    expect(m.curl_site.views() == ['getSimilarSongs'] and mixed(m) == [], 'no artist: no fallback, an empty mix')
+    m = machine(site=lambda url, o: {'rc': 7})
+    run_one(m, 'sba_fetch_mix', 't1', 'A B')
+    expect(state(m, K['MIX'], 't1')[0] == ST['FAIL'], 'no answer: the request fails (no fallback)')
+
+
+SECTIONS = [plays, conf, guard, cache, trial, worker, sync, songs, folders, star, hearts, cover, play, lyrics, mix, urls, bg, big]
 
 
 def run(ctx):

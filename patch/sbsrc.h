@@ -45,6 +45,9 @@ int sbs_playing_server(
     void); /* 1 when the player is on a Navidrome track streaming from the server (a downloaded file does not count) */
 /* The full track a record stands for (Get Info, a download, a star): the record's own data, completed from the album's cache file when that has the track (sizes, bit rate). 1 for a track record, else 0. */
 int sbs_track(void *rec, sba_track_t *out);
+/* Instant Mix (a track's id and artist) or Shuffle All (id NULL): the server's mix (sba_fetch_mix) played as a queue once it is in, "Loading…" meanwhile; a refusal or an empty mix is
+ * the toast. One at a time. 0 asked, else the SBA_* that refused it (shown). */
+int sbs_mix(const char *id, const char *artist);
 /* A cover file of the source by key (the 8 hex digits of its name, sba_cover_hash): "file://<path>" in out (80 bytes) when the file is there with a picture, else NULL. grid_t.url for a page whose tiles hold such keys. */
 const char *sbs_cover_url(char *out, unsigned key);
 /* The cover keys of a list of tracks for a mosaic (the Playlists page, a playlist's header): the first four distinct cover files among the first PL_SCAN tracks, as sbs_cover_url keys, into key (4). src->cover is

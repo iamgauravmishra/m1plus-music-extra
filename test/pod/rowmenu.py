@@ -598,7 +598,7 @@ LS_SONGS_PAGE, LS_FAVORITES = 2, 4
 
 class Src:
     """One page over a fake library source with the menu's widgets, the same way for the album page and the Songs page: rec(i), row state, act answers, what the source was asked."""
-    def __init__(self, page):
+    def __init__(self, page, caps=7):
         self.page = page
         if page == 'album':
             self.m = m = AB.fake_machine(n=6)
@@ -610,7 +610,7 @@ class Src:
             m = SG.list_machine(['Stock'])
             with_menu(m, 0)
             self.recs = SG.src_records(m, ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'])
-            src = SG.fake_source(m, {LS_FAVORITES: self.recs})
+            src = SG.fake_source(m, {LS_FAVORITES: self.recs}, caps=caps)
             m.top_main = m.window
             m.call(PSYMS['songs_open_src'], a0=src, a1=LS_FAVORITES, a2=m.cstr('Favorites'), count=900000000)
             SG.settle(m)
@@ -816,6 +816,24 @@ def pin_row_tests(ctx):
                f'{page}: a source\'s row: Download, Favorite, Get Info | Play Next, Play After, one hairline at 150 ({ys})')
 
 
+def mix_row_tests(ctx):
+    """8. Instant Mix (docs/modules/subsonic.md): a source with LS_CAP_MIX has it in the sixth row's place, heading the first group (the shuffle glyph, six rows); a tap closes the sheet and
+    hands the row to src->act(LS_ACT_MIX); a source without the cap has five rows."""
+    expect = ctx.expect
+    S = Src('songs', caps=7 | 8)
+    ok = S.open(2)
+    mm = S.m
+    expect(ok and vis(mm, 'rm_item5') == (1, 1) and mm.wtext[mm.widgets['rm_label5']] == 'Instant Mix' and mm.props.get((mm.widgets['rm_icon5'], 'image')) == 'rm_ic_pshuffle'
+           and mm.props.get((mm.widgets['rm_card'], 'style:normal:bg_image')) == 'pc_sheet6', 'a source with the mix: the sixth row reads Instant Mix with the shuffle glyph, six rows high')
+    ys, cd = where(mm, [c for c in mm.calls if c[0] in ('widget_move', 'widget_resize')])
+    expect(ys == TRACK6, f'Instant Mix, Download, Favorite, Get Info | Play Next, Play After ({ys})')
+    mm.calls = []
+    SG.click(mm, 'rm_item5')
+    expect(vis(mm, 'rm_card') == (0, 0) and len(S.acts()) == 1 and S.acts()[0][1] == 8 and not S.queued(), f'a tap: the sheet closes, src->act(LS_ACT_MIX) on the row ({S.acts()})')
+    S = Src('songs')
+    expect(S.open(2) and vis(S.m, 'rm_item5') == (0, 0), 'a source without the cap: five rows')
+
+
 def star_tests(ctx):
     """The favourite's star follows Favorite / Undo Favorite from the row sheet at once (patch/favset.c, patch/rowmenu.c rm_favorite): the row shows the star and a title cut FS_STAR_ROOM earlier when the sheet
     has closed, and loses both after Undo Favorite, on both pages, without leaving the page and with one query per change."""
@@ -860,4 +878,4 @@ def star_tests(ctx):
         expect(nq(m) == 3, f'{page}: painting again reads nothing')
 
 
-SECTIONS = [asset_tests, paint_tests, touch_tests, hold_tests, menu_tests, fav_info_tests, source_tests, queue_tests, pin_row_tests, star_tests]
+SECTIONS = [asset_tests, paint_tests, touch_tests, hold_tests, menu_tests, fav_info_tests, source_tests, queue_tests, pin_row_tests, mix_row_tests, star_tests]

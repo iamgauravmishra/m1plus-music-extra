@@ -36,6 +36,8 @@
 #define NL_RING 16
 #define NL_RETRY_MS 10000u
 #define NL_FULL_MS 1500u /* a request the full queue refused is made again after this */
+#define NL_MIX_MS 250 /* a mix's state is looked at this often ... */
+#define NL_MIX_WAIT_MS 30000u /* ... for at most this long */
 
 static struct {
     unsigned songs_at, ring_n, awake_until; /* awake_until: the keep-awake timer's grace after a queue */
@@ -914,7 +916,56 @@ static int nd_act(const lib_src_t *s, void *rec, int what) {
         return nl_why(code);
     }
     if (what == LS_ACT_FAVORITE || what == LS_ACT_UNFAVORITE) return nl_why(sba_star(&t, what == LS_ACT_FAVORITE));
+    if (what == LS_ACT_MIX) return sbs_mix(t.id, t.artist);
     return -1;
+}
+
+/* ---------------------------------------------------------------------------
+ * Instant Mix and Shuffle All (docs/modules/subsonic.md): the request on the metadata worker, a 250 ms poll of its state on the UI thread, then the mix as a queue in its own order.
+ * DSD tracks are left out (a mix never asks to download). The poll gives up after NL_MIX_WAIT_MS.
+ */
+static struct {
+    unsigned timer, at;
+    char id[SBA_ID];
+} mx __attribute__((section(".scratch")));
+
+static int nl_mix_tick(const void *timer) {
+    int code = 0, st = sba_state(SBA_K_MIX, mx.id, &code), i, n = 0;
+    sba_tracks_t t;
+    void *q = (void *)0;
+    (void)timer;
+    if (st == SBA_ST_LOAD && (unsigned)time_now_ms() - mx.at < NL_MIX_WAIT_MS) return RET_REPEAT;
+    mx.timer = 0;
+    if (st != SBA_ST_OK) {
+        pod_toast(sbs_request_message(st == SBA_ST_LOAD ? SBA_NET : code, 0));
+        return RET_REMOVE;
+    }
+    if (sba_mix_tracks(&t) > 0) {
+        for (i = 0; i < t.n; ++i)
+            if (!sba_is_dsd(t.v[i].suffix)) memmove(&t.v[n++], &t.v[i], sizeof t.v[i]);
+        if (n) q = nl_tracks(t.v, n);
+    }
+    sba_free_tracks(&t);
+    if (!q)
+        pod_toast(TR("No Mix Available"));
+    else
+        so_play_src(&lib_nd, 0, q, 0, SO_IN_ORDER, pod_start_player);
+    if (q) deque_destroy(q);
+    return RET_REMOVE;
+}
+
+int sbs_mix(const char *id, const char *artist) {
+    int code;
+    if (mx.timer) {
+        pod_toast(TR("Loading…"));
+        return 0;
+    }
+    if ((code = sba_fetch_mix(id, artist)) != SBA_OK) return nl_why(code);
+    nl_copy(mx.id, sizeof mx.id, id ? id : "");
+    mx.at = (unsigned)time_now_ms();
+    mx.timer = timer_add(nl_mix_tick, (void *)0, NL_MIX_MS);
+    if (mx.timer) pod_toast(TR("Loading…"));
+    return 0;
 }
 
 static int nd_playing(const lib_src_t *s, void *rec) { return sbs_playing(nd_rec_id(s, rec)); }
@@ -1274,9 +1325,22 @@ int ls_dsd_confirm(const lib_src_t *src, void *list, int at) {
     return (int)n;
 }
 
-const lib_src_t
-    lib_nd = {"navidrome",   nd_list,  nd_rec_id, nd_play,     nd_cover,   nd_seconds,
-              nd_row,        nd_act,   nd_gen,    nd_complete, nd_playing, nd_queue_row,
-              LS_CAP_SEARCH, nd_count, nd_state,  nd_gen_rows, nd_dl_rows}; /* caps: Search only (no Cover Flow or Select on its pages yet) */
+const lib_src_t lib_nd = {"navidrome",
+                          nd_list,
+                          nd_rec_id,
+                          nd_play,
+                          nd_cover,
+                          nd_seconds,
+                          nd_row,
+                          nd_act,
+                          nd_gen,
+                          nd_complete,
+                          nd_playing,
+                          nd_queue_row,
+                          LS_CAP_SEARCH | LS_CAP_MIX,
+                          nd_count,
+                          nd_state,
+                          nd_gen_rows,
+                          nd_dl_rows}; /* caps: Search and Instant Mix (no Cover Flow or Select on its pages yet) */
 
 const lib_src_t *lib_navidrome(void) { return sba_configured() ? &lib_nd : (const lib_src_t *)0; }

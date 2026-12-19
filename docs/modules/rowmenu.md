@@ -36,7 +36,7 @@ Recently Played / Added, Hi-Res, Favourites; whatever `sg.cls` covers). Not cove
 
 ## Actions
 
-**Pin Song** / **Unpin Song** shows for a song of the card (not a source's row); see `docs/modules/pins.md`. **Remove from Playlist** shows only on a page that registered it with `rowmenu_set_remove` (a stock playlist's songs page) for a playlist song record (`REC_ID` over 100). `rm_track_rows` decides both at every open and lays the sheet out (five to seven rows). The row calls the page's function with the menu's record copy after the sheet closed ([playlists](playlists.md) "Remove from Playlist").
+**Pin Song** / **Unpin Song** shows for a song of the card (not a source's row); see `docs/modules/pins.md`. A source with `LS_CAP_MIX` (Subsonic) has **Instant Mix** in that row instead (`rowmenu_t.mix`, the `rm_ic_pshuffle` glyph): the sheet closes and the row goes to `src->act(LS_ACT_MIX)` ([Subsonic](subsonic.md#instant-mix-and-shuffle-all)). **Remove from Playlist** shows only on a page that registered it with `rowmenu_set_remove` (a stock playlist's songs page) for a playlist song record (`REC_ID` over 100). `rm_track_rows` decides both at every open and lays the sheet out (five to seven rows). The row calls the page's function with the menu's record copy after the sheet closed ([playlists](playlists.md) "Remove from Playlist").
 
 
 | Row | What it does |

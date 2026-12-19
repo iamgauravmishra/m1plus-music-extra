@@ -81,6 +81,7 @@ struct rowmenu {
     int rm_row; /* the open menu has the Remove from Playlist row */
     int no_next; /* set by the page before each rowmenu_open_src: the track sheet leaves out Play Next and Play After and the break before them (the Folders page when upnext_add would refuse) */
     int dl; /* the third row's action for a source: LS_ACT_DOWNLOAD / LS_ACT_CANCEL_DL / LS_ACT_DELETE_DL */
+    int mix; /* the open menu's sixth row is Instant Mix (a source with LS_CAP_MIX; the Pin Song row's place) */
 };
 
 /* Looks up and binds the widgets of the page's window and makes the "..." bitmap. 1 when the "..." can be shown (assets found, M1+ Music not switched off), else 0

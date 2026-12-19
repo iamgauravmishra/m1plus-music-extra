@@ -66,8 +66,11 @@ without replacing the saved sign-in, leave the password field empty.
   tapping it asks **Download to Play?**.
 - Lyrics the server has for a streamed song (OpenSubsonic servers such as Navidrome) show on Now
   Playing a few seconds after it starts. They are kept in memory only.
-- A song's **…** menu offers **Play Next**, **Play After**, **Download**, **Favorite** and **Get Info**.
-  Favorites use the server's stars and stay in sync with it.
+- A song's **…** menu offers **Instant Mix**, **Download**, **Favorite**, **Get Info**, **Play Next**
+  and **Play After**. Favorites use the server's stars and stay in sync with it.
+- **Instant Mix** plays songs like the chosen one (the server's similar songs, else the artist's top
+  songs); **Shuffle All** on the main Subsonic page plays 500 random songs from the whole library.
+  Both need Wi-Fi.
 - The main page's **…** menu has **Sync Now** and **Server Settings**, where you can edit the account
   or **Sign Out**.
 

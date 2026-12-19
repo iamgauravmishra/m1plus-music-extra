@@ -92,7 +92,7 @@ def main():
     s = PI.Side(a.workdir, True)
     os.makedirs(a.outdir, exist_ok=True)
     panels = [('nd-root-connected', page(s)), ('nd-root-syncing', page(s, 'syncing')), ('nd-root-offline', page(s, 'offline')), ('nd-root-notconnected', page(s, 'notconnected')),
-              ('nd-root-scrolled', page(s, scroll=60)), ('nd-root-card', page(s, card=True)), ('nd-root-nosearch', page(s, search=False)), ('nd-root-empty', page(s, signed=False, search=False)),
+              ('nd-root-scrolled', page(s, scroll=112)), ('nd-root-card', page(s, card=True)), ('nd-root-nosearch', page(s, search=False)), ('nd-root-empty', page(s, signed=False, search=False)),
               ('nd-root-empty-card', page(s, signed=False, card=True))]
     for name, im in panels: im.convert('RGB').save(os.path.join(a.outdir, name + '.png'))
     print('wrote', len(panels), 'panels to', a.outdir)

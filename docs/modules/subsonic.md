@@ -21,8 +21,9 @@ after a download.
   the Wi-Fi spinner with "Syncing…" while a sync runs (then "Updating library… 1200/2431",
   "Loading covers… 300/812", "Loading artist images… 40/190" during the Background fill, and
   "Downloading 12 songs" or "12 downloads waiting"), and a plug when offline ("Not Connected" when the server does not answer). The status is
-  re-read every 4 s. Rows: Albums, Artists, Songs, Playlists, Favorites, Downloaded, then a grey
-  footer with the song total. The large title collapses like every large-title page.
+  re-read every 4 s. Rows: Albums, Artists, Songs, Playlists, Folders, Favorites, Downloaded,
+  Shuffle All ([Instant Mix and Shuffle All](#instant-mix-and-shuffle-all)), then a grey footer
+  with the song total. The large title collapses like every large-title page.
 - The navbar is [Search | "..." | Now Playing]; Search shows only with `LS_CAP_SEARCH` and a
   saved server. The "..." opens the shared view-sort card ([albums](albums.md)) with **Sync Now**
   (no question; a refusal is the toast "Connect to Wi-Fi first") and **Server Settings**. Signed
@@ -74,9 +75,9 @@ after a download.
   stop square over its ring, a waiting one a down arrow. Marks are not tappable (Cancel Download
   stays in the sheet) and there is no "Downloading" text. An undownloaded
   row offline dims its title.
-- **Row sheet** (a track's "..."): Play Next, Play After, Download / Cancel Download / Remove
-  Download, Favorite / Undo Favorite (the server's star) and Get Info ([songinfo](songinfo.md),
-  read from the cache).
+- **Row sheet** (a track's "..."): Instant Mix, Download / Cancel Download / Remove Download,
+  Favorite / Undo Favorite (the server's star), Get Info ([songinfo](songinfo.md), read from the
+  cache) | Play Next, Play After.
 - **DSD confirm**: tapping an undownloaded DSD track (row, Play, Shuffle, Play Next / After)
   asks "Download to Play?" ("DSD tracks play from the card. <title>, <size> MB."; a title over
   24 bytes is cut, an unknown size reads "?"). Cancel or Download; Download queues the file.
@@ -404,6 +405,24 @@ heard by the device scrobbler (`scrobble.c`) is always kept this way. After each
 line the server answers (or refuses as unknown or unparsable) is done. On a connection failure that
 line and the rest are kept again for the next sync.
 
+### Instant Mix and Shuffle All
+
+A queue the server makes, played through the queue map like any other server queue (`sbs_mix`).
+
+- **Instant Mix** heads the track sheet of a server song (`LS_CAP_MIX`, the Pin Song row's place,
+  the shuffle glyph; [rowmenu](rowmenu.md)). The worker asks `getSimilarSongs` for the song (the
+  server's similar-artist data: Last.fm on Navidrome); when that gives no song or is refused, it
+  asks `getTopSongs` for the song's artist by name. `SBA_MIX_N` (100) songs each.
+- **Shuffle All** (the root page's last row) asks `getRandomSongs` for `SBA_QUEUE_MAX` (500)
+  random songs of the whole library, beyond the Songs list's cap.
+- The request is `SBA_K_MIX` on the metadata worker; the rows land in `mix.idx` (replaced by the
+  next mix). A refusal of the last step is an empty mix; a transfer that fails is a failure.
+- The UI thread toasts "Loading…" and polls the state every 250 ms (`NL_MIX_MS`) for up to 30 s.
+  Then the mix plays in its own order from its first song and Now Playing opens. DSD songs are left
+  out (a mix never asks to download); no song left reads "No Mix Available"; a failure or no
+  answer is the request's message. A second tap while one comes toasts "Loading…" and asks
+  nothing.
+
 ### Lyrics for streams
 
 A server track that streams has no `.lrc`. `sba_stream_watch` (the UI thread, once a second) asks
@@ -487,9 +506,8 @@ The server's folder browsing is in [navidrome folders](subsonic-folders.md).
 
 ## Possible improvements
 
-- Instant Mix from a song's or artist's "..." menu (`getSimilarSongs2`, with `getTopSongs` as an
-  artist's fallback) and a Random / Shuffle All entry (`getRandomSongs`), each building a server
-  queue through the existing queue map. Ratings (`setRating`) are not planned.
+- Instant Mix from an artist's page (`getSimilarSongs2` with the artist's id), and a seed song at
+  the head of a song's mix. Ratings (`setRating`) are not planned.
 - Bigger list caps (`SBS_SONGS_MAX`, `SBA_ALBUM_TRACKS`, `SBA_STARRED_MAX`, the album, artist and
   playlist caps), sized from the RAM headroom measured on the player; two downloads at a time when
   no stream plays (the stream hold still pauses both).

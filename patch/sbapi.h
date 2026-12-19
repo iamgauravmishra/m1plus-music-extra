@@ -180,7 +180,8 @@ enum {
     SBA_K_STAR, /* id = the track */
     SBA_K_SCROBBLE, /* id = the track; no status record (nobody waits for it) */
     SBA_K_FOLDER, /* id = a Folders level key (SBA_FOLDER_ROOT, SBA_FOLDER_MF + a music folder id, or a directory id) */
-    SBA_K_LYRICS /* id = the streamed track (getLyricsBySongId into memory, sba_stream_lyrics); no status record */
+    SBA_K_LYRICS, /* id = the streamed track (getLyricsBySongId into memory, sba_stream_lyrics); no status record */
+    SBA_K_MIX /* id = the seed track ("" Shuffle All); the answer in mix.idx (sba_mix_tracks) */
 };
 
 unsigned sba_gen(
@@ -244,6 +245,11 @@ int sba_fetch_playlist(const char *id); /* getPlaylist: pl/<id>.idx */
 int sba_fetch_folder(
     const char *
         key); /* refresh the level in the background: the guard, SBA_OK queued (a repeat of a queued key is one request) */
+/* A mix (docs/modules/subsonic.md "Instant Mix and Shuffle All"), into mix.idx (the last one asked replaces it), at most SBA_QUEUE_MAX tracks: the songs like the track `id`
+ * (getSimilarSongs), else its artist's top songs (getTopSongs by the name `artist`); id "" or NULL: random songs of the whole library (getRandomSongs). The guard, SBA_OK queued.
+ * sba_state(SBA_K_MIX, id) follows it; an answer with no rows is SBA_ST_OK with an empty file. */
+int sba_fetch_mix(const char *id, const char *artist);
+int sba_mix_tracks(sba_tracks_t *out); /* mix.idx's rows (heap, sba_free_tracks; hearts applied), 0 none */
 int sba_folder_rows(
     const char *key,
     sba_tracks_t *out); /* the cached rows (heap, sba_free_tracks; hearts applied), 0 when never cached */

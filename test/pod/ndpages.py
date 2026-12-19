@@ -583,7 +583,7 @@ def page_touch(ctx):
     miss = touch_misses(m, ui('m1plus_ndserver'), nav + tuple(f'pod_row{i}' for i in range(5)))   # noqa: F821
     expect(not miss, f'the Server page: Back, Now Playing and the five rows take their touches ({miss})')
     m = root_opened(fresh=True)
-    rows = tuple(f'pod_row{i}' for i in range(7))
+    rows = tuple(f'pod_row{i}' for i in range(8))
     miss = touch_misses(m, ui('m1plus_ndroot'), nav + ('btn_more', 'btn_search') + rows[:6])   # noqa: F821
     expect(not miss, f'the root page with a server: the navbar buttons and the first six rows take their touches ({miss})')
     expect(50 + pod_nd.BIG_H + 6 * pod_nd.ROW_H + pod_nd.ROW_H // 2 > 450, 'the seventh row (Downloaded) starts below the fold at rest: it takes its touch once the list is scrolled')   # noqa: F821
@@ -592,7 +592,7 @@ def page_touch(ctx):
     m = root_opened(conf=False)
     miss = touch_misses(m, ui('m1plus_ndroot'), nav + ('btn_more', 'nd_es_pill', 'nd_es_dl'))   # noqa: F821
     hid = touch_misses(m, ui('m1plus_ndroot'), ('btn_search',) + rows)   # noqa: F821
-    expect(not miss and len(hid) == 8, f'the root page with no server: Back, Now Playing, "..." and the two pills take theirs ({miss}); Search and the rows under the empty state take none ({hid})')
+    expect(not miss and len(hid) == 1 + len(rows), f'the root page with no server: Back, Now Playing, "..." and the two pills take theirs ({miss}); Search and the rows under the empty state take none ({hid})')
 
 
 def server_login(ctx):
@@ -762,8 +762,8 @@ def server(ctx):
     for f in (server_asset, server_rows, server_collapse, server_login, server_signin, server_actions, server_sync, server_strings): f(ctx)
 
 
-ROOT_LABELS = ('Albums', 'Artists', 'Songs', 'Playlists', 'Folders', 'Favorites', 'Downloaded')
-ROOT_NAMES = ('btn_return', 'btn_backtoplayer', 'btn_more', 'btn_search', 'nd_list', 'nd_status', 'nd_st_icon', 'nd_st_spin', 'nd_foot', 'pod_scrollview', 'label_title', 'img_nb_fade', 'vs_scrim', 'vs_card', 'vs_hair', 'nd_es_big', 'nd_es_icon', 'nd_es_title', 'nd_es_text', 'nd_es_pill', 'nd_es_dl') + tuple(f'pod_row{i}' for i in range(7)) + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_glyph{i}' for i in range(4, 8))
+ROOT_LABELS = ('Albums', 'Artists', 'Songs', 'Playlists', 'Folders', 'Favorites', 'Downloaded', 'Shuffle All')
+ROOT_NAMES = ('btn_return', 'btn_backtoplayer', 'btn_more', 'btn_search', 'nd_list', 'nd_status', 'nd_st_icon', 'nd_st_spin', 'nd_foot', 'pod_scrollview', 'label_title', 'img_nb_fade', 'vs_scrim', 'vs_card', 'vs_hair', 'nd_es_big', 'nd_es_icon', 'nd_es_title', 'nd_es_text', 'nd_es_pill', 'nd_es_dl') + tuple(f'pod_row{i}' for i in range(8)) + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_glyph{i}' for i in range(4, 8))
 ROOT_KEYS = ('Downloading 1 song', 'Downloading %d songs', '1 download waiting', '%d downloads waiting', 'Subsonic', 'Albums', 'Artists', 'Songs', 'Playlists', 'Folders', 'Favorites', 'Downloaded', 'Not Connected', 'Syncing…', 'Updating library… %d/%d', 'Loading covers… %d/%d', 'Loading artist images… %d/%d', 'Synced %s', 'Synced just now', 'Not synced yet', '%d song', '%d songs', 'Sync Now', 'Server Settings',
              'Navidrome, Gonic, Airsonic and other Subsonic servers', 'Add Server', 'Just now', '%dm ago', '%dh ago', '%dd ago')
 F_CAPS = 48   # lib_src_t.caps (test/pod/sbsrc.py F_CAPS)
@@ -880,13 +880,13 @@ def root_asset(ctx):
     sv = f('pod_scrollview')
     expect(sv is not None and f('img_nb_fade').get('visible') == 'false' and f('img_nb_fade').get('sensitive') == 'false', 'the scroll view is there and the fade under the bar starts hidden')
     expect(all(f(n) is not None for n in ROOT_NAMES), 'every widget the payload looks up is in the asset')
-    expect(f('nd_host') is None and f('nd_footer') is None and f('nd_value') is None and f('pod_row7') is None and f('pod_label7') is None and f('nd_gap') is None,
+    expect(f('nd_host') is None and f('nd_footer') is None and f('nd_value') is None and f('pod_row8') is None and f('pod_label8') is None and f('nd_gap') is None,
            'no Server row, no gap, no host line, no footer: the status line is the only text under the title')
     col, end = pod_nd.column()
     ys = {w.name: w.y for w in tree.walk() if w.name in {n for n, _, _ in col}}
-    expect(all(ys[n] == y for n, y, _ in col) and end <= 400 + 120, f'the column the layouter stacks: {[(n, y) for n, y, _ in col]}')
+    expect(all(ys[n] == y for n, y, _ in col) and end <= 400 + 200, f'the column the layouter stacks: {[(n, y) for n, y, _ in col]}')
     rows = [(n, y, h) for n, y, h in col if n.startswith('pod_row')]
-    expect([r[2] for r in rows] == [52] * 7 and rows[0][1] == pod_nd.BIG_H and end == pod_nd.BIG_H + 7 * 52 + pod_nd.FOOT_H and pod_nd.FOOT_H == O['SG_FOOT_H'] + 12, 'the top item (the title and the status line) then seven menu rows, 52 px high, and the footer\'s item (SG_FOOT_H and 12 px)')
+    expect([r[2] for r in rows] == [52] * 8 and rows[0][1] == pod_nd.BIG_H and end == pod_nd.BIG_H + 8 * 52 + pod_nd.FOOT_H and pod_nd.FOOT_H == O['SG_FOOT_H'] + 12, 'the top item (the title and the status line) then eight menu rows, 52 px high, and the footer\'s item (SG_FOOT_H and 12 px)')
     expect(end - 400 >= O['SG_COLLAPSE'], f'the column ({end} px) is longer than the list (400 px) by at least the collapse offset: the page scrolls far enough for the title to go')
     big = f('nd_big')
     expect(big.get('tr_text') == 'Subsonic' and big.x == O['SG_TITLE_X'] and big.w == O['SG_TITLE_W'] and big.h == O['PP_TITLE_H'] and big.get('style:normal:font_size') == str(O['PP_TITLE_PX']), 'the large title: the shared heading')
@@ -907,7 +907,7 @@ def root_asset(ctx):
            and f('vs_glyph6').get('image') == 'pod_ic_vsrefresh' and f('vs_glyph7').get('image') == 'pod_ic_vsserver' and f('vs_item8') is None,
            'the "..." card: hidden, two action rows (Sync Now with refresh-cw, Server Settings with server)')
     expect(f('nd_es_big').get('tr_text') == 'Subsonic' and f('nd_es_big').y == 50, 'the empty state has its own large title at the list\'s top')
-    icons = ['pod_ic_albums', 'pod_ic_artists', 'pod_ic_songs', 'pod_ic_playlists', 'pod_ic_folders', 'pod_ic_fav', 'pod_sb_download']
+    icons = ['pod_ic_albums', 'pod_ic_artists', 'pod_ic_songs', 'pod_ic_playlists', 'pod_ic_folders', 'pod_ic_fav', 'pod_sb_download', 'pod_ic_shuffle']
     for i, lab in enumerate(ROOT_LABELS):
         row, l, ic, ch = f(f'pod_row{i}'), f(f'pod_label{i}'), f(f'pod_icon{i}'), f(f'pod_chev{i}')
         expect(l.get('tr_text') == lab and l.x == 56 and ic.get('image') == icons[i] and (ic.x, ic.w, ic.h) == (16, 24, 24) and ch.get('image') == 'right_arrow' and ch.x == 285 and row.get('style') == 'list_item_style',
@@ -937,12 +937,15 @@ def root_rows(ctx):
         got = [c for c in m.calls if c[0] in OPENERS]
         ok = len(got) == 1 and got[0][0] == w[0] and (w[1] is None or got[0][1] == w[1]) and (w[2] is None or got[0][2] == w[2]) and (w[3] is None or got[0][3] == w[3])
         expect(ok, f'row {i} ({ROOT_LABELS[i]}) opens {w[0]}' + (f' on lib_nd, list {w[2]} titled {w[3]!r}' if w[2] is not None and w[3] else ' on lib_nd' if w[1] else '') + f' (got {got})')
+    root_click(m, 7)
+    names = [c[0] for c in m.calls]
+    expect(not [c for c in m.calls if c[0] in OPENERS] and 'pthread_create' in names and 'toast' in names, f'row 7 (Shuffle All) opens no page: the mix is asked for, "Loading…" ({names})')
     for n in ('vs_item7', 'nd_es_pill'):
         fn_, ctx_ = m.bound[(m.widgets[n], EVT_CLICK)]
         m.calls = []
         m.call(fn_, a0=ctx_, a1=0, count=20000000)
         expect([c[0] for c in m.calls if c[0] in OPENERS] == ['nd_server_open'], f'{n} opens the Server page (nd_server_open)')
-    expect(all((m.widgets[f'pod_row{i}'], EVT_CLICK) in m.bound for i in range(7)) and (m.widgets['btn_return'], EVT_CLICK) in m.bound and (m.widgets['btn_backtoplayer'], EVT_CLICK) in m.bound
+    expect(all((m.widgets[f'pod_row{i}'], EVT_CLICK) in m.bound for i in range(8)) and (m.widgets['btn_return'], EVT_CLICK) in m.bound and (m.widgets['btn_backtoplayer'], EVT_CLICK) in m.bound
            and (m.widgets['nd_es_pill'], EVT_CLICK) in m.bound and (m.widgets['btn_more'], EVT_CLICK) in m.bound and (m.widgets['vs_item6'], EVT_CLICK) in m.bound, 'the seven rows, the "..." button, the card\'s rows, the pill, Back and Now Playing are bound')
 
 

@@ -32,6 +32,8 @@
 #define SBA_CONF_MAX 500
 #define SBA_PATH 192
 #define SBA_TERM 80
+#define SBA_MIX SBA_DIR "/mix.idx" /* the last Instant Mix or Shuffle All (sba_fetch_mix) */
+#define SBA_MIX_N 100 /* songs a getSimilarSongs or getTopSongs asks for */
 #define SBA_STARRED_MAX 3000 /* tracks of getStarred2 kept (the answer is one response of at most SBN_RESPONSE_MAX) */
 #define SBA_ARTISTS_MAX 6000
 #define SBA_PLAYLISTS_MAX 500
@@ -1362,6 +1364,35 @@ static int sba_run_lyrics(sba_wk_t *w, const char *id) {
     return n > 0 && !l ? SBA_MEM : SBA_OK;
 }
 
+/* A mix into mix.idx: getRandomSongs for no seed; getSimilarSongs for a track (the server's similar-artist data, Last.fm on Navidrome), and its artist's getTopSongs when that gives
+ * nothing or the server refuses it (an error it answers: no such view, 70, another Subsonic error). A refusal of the last step is an empty mix; any other failure is the request's. */
+static int sba_mix_refused(int code) { return code == SBA_NOTFOUND || code == SBA_HTTP || code == SBA_PARSE; }
+
+static int sba_mix_store(sba_wk_t *w, int code, unsigned *n) {
+    if (!code) return sba_store(w, SBA_MIX, SBK_TRACK, sizeof(sba_track_t), SBA_QUEUE_MAX, 0, n);
+    return code;
+}
+
+static int sba_run_mix(sba_wk_t *w, const char *id, const char *artist) {
+    char extra[SBA_TERM * 3 + 32];
+    unsigned n = 0, o;
+    int code;
+    if (!id[0]) {
+        snprintf(extra, sizeof extra, "&size=%u", SBA_QUEUE_MAX);
+        code = sba_mix_store(w, sba_get(w, "getRandomSongs", 0, extra), &n);
+    } else {
+        snprintf(extra, sizeof extra, "&count=%u", SBA_MIX_N);
+        code = sba_mix_store(w, sba_get(w, "getSimilarSongs", id, extra), &n);
+        if (((!code && !n) || sba_mix_refused(code)) && artist[0]) {
+            o = (unsigned)snprintf(extra, sizeof extra, "&artist=");
+            if (!(o = m1_urlenc(extra, sizeof extra, o, artist))) return SBA_PARSE;
+            snprintf(extra + o, sizeof extra - o, "&count=%u", SBA_MIX_N);
+            code = sba_mix_store(w, sba_get(w, "getTopSongs", 0, extra), &n);
+        }
+    }
+    return sba_mix_refused(code) ? sba_wlist(SBA_MIX, SBK_TRACK, sizeof(sba_track_t), 0, (const void *)0, 0) : code;
+}
+
 /* One request on the worker. A star's row travels in a heap block (the slot's arg), freed here. */
 static int sba_run(sba_wk_t *w, sba_slot_t *s) {
     char path[SBA_PATH];
@@ -1412,6 +1443,8 @@ static int sba_run(sba_wk_t *w, sba_slot_t *s) {
     }
     case SBA_K_LYRICS:
         return sba_run_lyrics(w, s->id);
+    case SBA_K_MIX:
+        return sba_run_mix(w, s->id, s->term);
     case SBA_K_STAR: {
         sba_star_arg_t *st = (sba_star_arg_t *)(unsigned long)s->arg;
         int code;
@@ -2250,6 +2283,9 @@ int sba_scrobble(const char *id) { return id && id[0] ? sba_ask(SBA_K_SCROBBLE, 
 int sba_now_playing(const char *id) {
     return id && id[0] ? sba_ask(SBA_K_SCROBBLE, id, 0, "&submission=false", 0) : SBA_NOTFOUND;
 }
+int sba_fetch_mix(const char *id, const char *artist) {
+    return sba_ask(SBA_K_MIX, id ? id : "", 0, id && id[0] && artist ? artist : "", 0);
+}
 int sba_search(const char *term) { return term && term[0] ? sba_ask(SBA_K_SEARCH, "", 0, term, 0) : SBA_PARSE; }
 int sba_search_is(const char *term) { return term && sba.search_done == sba_fnv(term); }
 
@@ -2596,6 +2632,11 @@ int sba_playlists(sba_playlists_t *out) {
                      (void **)&out->v, (unsigned *)0);
     out->n = n < 0 ? 0 : n;
     return n;
+}
+
+int sba_mix_tracks(sba_tracks_t *out) {
+    out->n = 0, out->v = (sba_track_t *)0;
+    return sba_tracks_at(SBA_MIX, SBA_QUEUE_MAX, out);
 }
 
 int sba_album_tracks(const char *id, sba_tracks_t *out) {
