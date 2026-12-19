@@ -29,6 +29,8 @@ int scrobble_auto_setting(void);
 int scrobble_auto_toggle(void);
 void scrobble_auto_collect(void);
 void scrobble_auto_tick(void);
+/* Listens were put back into the log (Re-send Archived): the automatic upload has something to send. */
+void scrobble_auto_more(void);
 
 /* The log, and the lock every writer of it holds: the UI thread's append of one line (open to close, nothing else), and the upload thread's reads and its one rewrite
  * (patch/scrobup.c). Never held across a network call. */

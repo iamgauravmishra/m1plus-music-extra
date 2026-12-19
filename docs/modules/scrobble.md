@@ -21,8 +21,8 @@ tick (hook 8, `bp_capacity`). Nothing runs in the main loop.
 1. **Scrobbling** switch, off by default (`/mnt/data/m1plus/scrobbling`, `1` = on). Note: "Saved
    to .scrobbler.log on the card."
 2. **ListenBrainz** and **Last.fm** rows → account pages.
-3. **Auto Upload** switch, off by default (`/mnt/data/m1plus/scrobble-auto`), and **Upload
-   Scrobbles**. Note (three wrapping lines, `pod_note1_t`): "Uploads when Wi-Fi is connected."
+3. **Auto Upload** switch, off by default (`/mnt/data/m1plus/scrobble-auto`), **Upload
+   Scrobbles** and **Re-send Archived** ([Re-send](#re-send)).  Note (three wrapping lines, `pod_note1_t`): "Uploads when Wi-Fi is connected."
    and, when [the upload record](#upload-record) has a line, " Last upload: Today 14:32 · 12 sent
    to ListenBrainz and Last.fm"
 
@@ -155,7 +155,7 @@ USB mode and Wi-Fi are the caller's to check.
 | Result | Upload | Check |
 |---|---|---|
 | `SCROBUP_OK` | Every listen answered (taken or refused for good) | Valid; name stored |
-| `SCROBUP_FAIL` | Network, timeout, TLS, 429, 5xx, other status, kill switch, too many refused runs | Request failure or unusable answer; nothing changes |
+| `SCROBUP_FAIL` | Network, timeout, TLS, 429 or 5xx after the retries, other status, kill switch, too many refused runs | Request failure or unusable answer; nothing changes |
 | `SCROBUP_AUTH` | Account refused (ListenBrainz 401; Last.fm error 4, 10, 13, 26) | Refused; token kept |
 | `SCROBUP_DISK` | Log could not be read, archived or rewritten; the log is unchanged | Name could not be written |
 
@@ -171,11 +171,17 @@ USB mode and Wi-Fi are the caller's to check.
    - **200**: taken.
    - **400 on a batch**: re-send each listen alone; a listen answered 400 alone is refused for
      good. A bad listen never blocks the rest of the log.
-   - **Anything else**: stop. Unanswered listens stay in the log.
+   - **429 or 5xx**: asked again (`su_send`), `SU_TRIES` (3) requests in all, after the answer's
+     `Retry-After` (`CURLINFO_RETRY_AFTER`: seconds or a date) or `SU_BACKOFF_S` (5 s) doubled
+     each time. A `Retry-After` over `SU_WAIT_MAX` (30 s) is not waited: the upload fails at once
+     and `scrobup_retry_after` hands it to the automatic upload. The kill switch is looked at every
+     second of a wait.
+   - **Anything else**, or the last retry: stop. Unanswered listens stay in the log.
    - The kill switch is checked before every request after the first.
 3. Retire once, under the lock (`su_retire`): bytes up to the last answered listen leave the log,
    to `.scrobbler.log.sent` (at least one service took it) or `.scrobbler.log.rejected` (all
-   refused; the user can fix and re-add those lines). Write order: new log as `.tmp`, archives,
+   refused). A job that left out a service set up (it stood refused, `su.skip`) also copies the
+   `.sent` part to `.scrobbler.log.missed`. Write order: new log as `.tmp`, archives,
    rename, so a full card fails before anything is archived. The retired bytes are re-read and
    hashed first; if the log changed meanwhile, nothing is retired (`SCROBUP_DISK`). Listens
    appended during the upload sit after the retired bytes and stay. The appender and this rewrite
@@ -244,6 +250,27 @@ demo).
   every listen confirms nothing.
 - Errors 4, 10, 13 and 26 refuse the account. Every other error is a plain failure.
 
+## Re-send
+
+**Re-send Archived** (`ACT_SCROBRESEND`, `lb_resend_tap`) runs `scrobup_resend_start`, a job of its
+own on the worker (`SCROBUP_RESEND`) that asks no account or network:
+
+1. The log's listens are keyed by artist, title and time (`su_key`, FNV-1a) into a set of
+   `SU_RESEND_KEYS` (16384) slots, the log read in windows under the lock.
+2. The whole lines of the first `SU_RESEND_MAX` (256 KB) of `.rejected`, then of `.missed`, are put
+   back unless their key is in the set already (in the log, or put back from the other archive).
+   Half full, the set stops the run at that line; the rest waits for the next run.
+3. One append to the log under the lock (its header first when it is empty), synced. Then the lines
+   taken leave their archive (`su_cut`: the rest through `.tmp`, or the file removed).
+
+A failed append leaves the archives as they were (`SCROBUP_DISK`, "Storage unavailable"); a failed
+cut leaves listens that the next run finds in the log. The toast is "Back in the log: %d" or
+"Nothing to re-send". With listens put back, the automatic upload is told
+(`scrobble_auto_more`) and, when an account is set up, Wi-Fi is up and USB mode is off, an
+upload starts as Upload Scrobbles would. A listen a service took before goes to it again, relying on
+the service to drop the duplicate, as after a failed batch. Refused like Upload Scrobbles
+while a job runs, in USB mode and with no card.
+
 ## Automatic upload
 
 A connection is used as soon as it is seen: Wi-Fi may drop when the screen goes dark, so there is
@@ -262,7 +289,7 @@ when it holds more than its header.
 
 While something waits, at most every `SA_EVAL` (10 s), in order:
 
-1. `SA_RETRY` (300 s) since a failure;
+1. the wait since a failure (below);
 2. `SA_ACCOUNT` (60 s) since a look that found no usable account;
 3. Wi-Fi is connected (Wi-Fi is never switched on);
 4. USB mode is off;
@@ -271,7 +298,9 @@ While something waits, at most every `SA_EVAL` (10 s), in order:
 7. `scrobup_start(SCROBUP_AUTO)`; its `-1` counts as a failure (retry after `SA_RETRY`).
 
 Results are silent: no toast, dialog or widget change. OK lowers the count. FAIL or DISK waits
-`SA_RETRY`. AUTH marks the service refused, and the next look uploads to the other service if
+`SA_RETRY` (300 s), doubled for each failure in a row up to `SA_RETRY_MAX` (1 h), or the
+service's `Retry-After` when that is longer (up to a day); any other result starts the count
+again. AUTH marks the service refused, and the next look uploads to the other service if
 there is one. An upload that sends nothing and gets a refusal stops automatic uploads until
 reboot, so a service that takes nothing cannot drain the log into `.rejected`; manual uploads are
 unaffected. No token is not a failure. The automatic upload only reads `scrobble.ini`: it starts no
@@ -322,10 +351,9 @@ that ends after the pages close is reported when one opens again.
 
 ## Limits
 
-- 429 and 5xx are plain failures: no back-off, `Retry-After` is not read.
 - A batch answered 400 costs one request per listen, with no connection reuse.
-- Listens sent while a service stood refused are never sent to it later; nothing re-sends
-  `.sent`.
+- Listens sent while a service stood refused reach it only through Re-send Archived, which sends
+  them to both services again.
 - Last.fm error 6 is a plain failure without narrowing: a line that always triggers it holds the
   log back until removed.
 - A wrong Last.fm key or secret marks the whole account refused, like a wrong password.
@@ -340,9 +368,10 @@ that ends after the pages close is reported when one opens again.
   `SU_TOTAL_S`) Upload Scrobbles says "Already uploading".
 - Last.fm `USER` is not corrected from the service's answer.
 - A 400 that every request gets (a service API change) asks once per batch and per listen, then
-  empties the log into `.rejected`; nothing re-sends that file, and the automatic upload stops
-  after one such run.
+  empties the log into `.rejected` (Re-send Archived puts them back), and the automatic upload
+  stops after one such run.
 - A failed archive write can leave part of the lines in `.sent` / `.rejected`; the upload that
   succeeds archives them again.
 - An upload already running when the card goes to a computer over USB still reads and, if the card
   is mounted then, rewrites the log.
+

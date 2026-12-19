@@ -18,6 +18,7 @@
 #define SCROBUP_UPLOAD 0
 #define SCROBUP_CHECK 1 /* ListenBrainz: validate-token */
 #define SCROBUP_LFCHECK 2 /* Last.fm: auth.getMobileSession */
+#define SCROBUP_RESEND 3 /* Re-send Archived: .scrobbler.log.rejected and .missed back into the log (no network) */
 
 /* The services, as bits (scrobup_auth). */
 #define SCROBUP_LB 1
@@ -64,6 +65,14 @@ int scrobup_rejected(void);
  * scrobup_auth: after a poll, the services (SCROBUP_LB | SCROBUP_LF) whose account the job found refused, or left out because it stood refused. */
 int scrobup_lastfm_check_start(int owner);
 int scrobup_auth(void);
+
+/* Re-send Archived (docs/modules/scrobble.md "Re-send").
+ * scrobup_resend_start: the listens of .scrobbler.log.rejected (refused for good) and .scrobbler.log.missed (taken while a service stood refused and was left out) go back
+ * into the log, a listen whose artist, title and time the log (or the other archive) has already left out, and leave their archive. No account or network is asked. Results
+ * as scrobup_start (-1: the kill switch, no card, no thread); its poll: SCROBUP_OK with *sent the listens put back, SCROBUP_DISK, SCROBUP_FAIL (no memory).
+ * scrobup_retry_after: after an upload that failed on a 429 or a 5xx, the seconds its Retry-After asked for (0: none, or another result). */
+int scrobup_resend_start(int owner);
+unsigned scrobup_retry_after(void);
 
 /* The account: /mnt/mmc/scrobble.ini on the card, section [LISTENBRAINZ], TOKEN= (the user token) and USER= (the user name once a check confirmed the token: a display
  * cache). Nothing of it is on flash. The user writes the file on a computer, which is the only way to set a token (1 to SU_TOKEN bytes of printable ASCII without a

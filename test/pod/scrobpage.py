@@ -17,12 +17,12 @@ UI = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'ui')  
 EVT_DESTROY, EVT_CLICK, EVT_FG = O['EVT_DESTROY'], O['EVT_CLICK'], O['EVT_WINDOW_TO_FG']   # noqa: F821
 TOKEN, INI, LOG = SU.TOKEN, SU.INI, SU.LOG
 LIB_ROWS = len(P.SCROBBLING_PAGE.rows)
-R_SW, R_LB, R_LF, R_AUTO, R_UP = range(5)   # the Scrobbling page's switch, ListenBrainz, Last.fm, Auto Upload and Upload Scrobbles rows
+R_SW, R_LB, R_LF, R_AUTO, R_UP, R_RS = range(6)   # the Scrobbling page's switch, ListenBrainz, Last.fm, Auto Upload, Upload Scrobbles and Re-send Archived rows
 R_ACCT = 0   # the one row of the ListenBrainz page and of the Last.fm page
 TICK_MS = 500
 TOASTS = ('Already uploading', 'Set up an account first', 'Not available in USB mode', 'Connect to Wi-Fi first',
-          'Uploading scrobbles', 'Scrobbles sent: %d', 'Nothing to upload', '%d sent, %d rejected', 'Card error, %d sent', 'Upload failed, %d sent', 'Storage unavailable')
-KEYS = ('ListenBrainz', 'Last.fm', 'Upload Scrobbles', 'Account', 'Not Set', 'Invalid Token', 'Sign-in Failed', 'Checking…', P.LB_NOTE, P.LF_NOTE, 'Auto Upload', P.LB_AUTO_NOTE) + TOASTS
+          'Uploading scrobbles', 'Scrobbles sent: %d', 'Nothing to upload', '%d sent, %d rejected', 'Card error, %d sent', 'Upload failed, %d sent', 'Storage unavailable', 'Back in the log: %d', 'Nothing to re-send')
+KEYS = ('ListenBrainz', 'Last.fm', 'Upload Scrobbles', 'Re-send Archived', 'Account', 'Not Set', 'Invalid Token', 'Sign-in Failed', 'Checking…', P.LB_NOTE, P.LF_NOTE, 'Auto Upload', P.LB_AUTO_NOTE) + TOASTS
 # patch/scrobpage.c lbs: timer, ticks, pages, job, done
 LBS = {n: 4 * i for i, n in enumerate(('timer', 'ticks', 'pages', 'job', 'done'))}
 AUTO_FILE = '/mnt/data/m1plus/scrobble-auto'   # patch/home.h SCROBBLE_AUTO_FILE
@@ -134,17 +134,17 @@ def pages_tests(ctx):
            and not {P.ACT_SCROBBLE, P.ACT_LB, P.ACT_LF, P.ACT_LBAUTO, P.ACT_SCROBUP} & {r.action for r in L.rows} and ST.pieces(L.layout)[-2:] == ['top', 'bot'],
            'a value row (Off at rest) opening the Scrobbling page, the last row (under Podcasts); no account, upload or switch rows left on the Library page')
     slay = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in S.layout]
-    expect(slay == ['Scrobbling', 'Saved to .scrobbler.log on the card.', 'ListenBrainz', 'Last.fm', P.GAP, 'Auto Upload', 'Upload Scrobbles', P.LB_AUTO_NOTE] and ST.pieces(S.layout) == ['single', 'top', 'bot', 'top', 'bot'],
-           f'the Scrobbling page: the switch and its note, the two accounts, Auto Upload and Upload Scrobbles with their note ({slay})')
+    expect(slay == ['Scrobbling', 'Saved to .scrobbler.log on the card.', 'ListenBrainz', 'Last.fm', P.GAP, 'Auto Upload', 'Upload Scrobbles', 'Re-send Archived', P.LB_AUTO_NOTE] and ST.pieces(S.layout) == ['single', 'top', 'bot', 'top', 'mid', 'bot'],
+           f'the Scrobbling page: the switch and its note, the two accounts, Auto Upload, Upload Scrobbles and Re-send Archived with their note ({slay})')
     expect([(r.label, r.action, r.arg, P.row_kind(r)) for r in S.rows] == [('Scrobbling', P.ACT_SCROBBLE, 0, 'switch'), ('ListenBrainz', P.ACT_LB, P.LB_PAGE_INDEX, 'value'), ('Last.fm', P.ACT_LF, P.LF_PAGE_INDEX, 'value'),
-                                                                           ('Auto Upload', P.ACT_LBAUTO, 0, 'switch'), ('Upload Scrobbles', P.ACT_SCROBUP, 0, 'action')] and LIB_ROWS == 5,
-           'a switch, two value rows opening their pages, a switch, an action row; five rows')
+                                                                           ('Auto Upload', P.ACT_LBAUTO, 0, 'switch'), ('Upload Scrobbles', P.ACT_SCROBUP, 0, 'action'), ('Re-send Archived', P.ACT_SCROBRESEND, 0, 'action')] and LIB_ROWS == 6,
+           'a switch, two value rows opening their pages, a switch, two action rows; six rows')
     for G, info, note, lines in ((B, P.INFO_LBACCT, P.LB_NOTE, 3), (F, P.INFO_LFACCT, P.LF_NOTE, 5)):
         expect([(r.label, r.action, r.arg, P.row_kind(r)) for r in G.rows] == [('Account', P.ACT_INFO, info, 'info')] and [type(x) for x in G.layout] == [P.Row, P.Note]
                and G.layout[1].text == note and G.layout[1].lines == lines and G.wrap_notes() == 1 and ST.pieces(G.layout) == ['single'],
                f'the {G.title} page: one card of one row, Account (no Token row, no Sign Out: the account is the card\'s file), and the wrapping note under it')
     expect(P.LB_AUTO_NOTE == 'Uploads when Wi-Fi is connected.' and P.ACT_LBAUTO in P.SWITCH_ACTIONS and P.ACT_SCROBBLE in P.SWITCH_ACTIONS, 'both switches are switch rows')
-    expect([mod_icons.CARD_GLYPHS[k] for k in ('Scrobbling', 'ListenBrainz', 'Last.fm', 'Upload Scrobbles', 'Auto Upload')] == ['list-music', '+musicbrainz:filled', '+lastdotfm:filled', 'upload', 'clock'], 'the glyphs: list-music, the MusicBrainz and Last.fm marks (filled, one colour), upload and clock')
+    expect([mod_icons.CARD_GLYPHS[k] for k in ('Scrobbling', 'ListenBrainz', 'Last.fm', 'Upload Scrobbles', 'Auto Upload', 'Re-send Archived')] == ['list-music', '+musicbrainz:filled', '+lastdotfm:filled', 'upload', 'clock', 'rotate-ccw'], 'the glyphs: list-music, the MusicBrainz and Last.fm marks (filled, one colour), upload, clock and rotate-ccw')
     lt = awtk_ui.parse(open(os.path.join(UI, L.key + '.bin'), 'rb').read())
     r_sc = lt.find(f'pod_row{len(L.rows) - 1}')
     expect(r_sc.find('pod_icon').get('image') == 'pod_ci_list_music' and r_sc.find('pod_chevron') is not None and r_sc.find(f'pod_value{len(L.rows) - 1}').get('tr_text') == 'Off'
@@ -165,7 +165,10 @@ def pages_tests(ctx):
            'the account rows are one card and Auto Upload with Upload Scrobbles another, a row apart; the switch is a card of its own above')
     notes = [w.get('tr_text') for w in st.walk() if w.name.startswith('pod_note') and w.name.endswith('_t')]
     expect(notes == ['Saved to .scrobbler.log on the card.', P.LB_AUTO_NOTE], f'the two notes ({notes})')
-    expect(all(r.get('sensitive') != 'false' for r in (r_sw, r_lb, r_lf, r_au, r_up)), 'no row of the page is dimmed in the asset (a log already on the card can be uploaded with Scrobbling off)')
+    r_rs = st.find(f'pod_row{R_RS}')
+    expect(r_rs.find('pod_icon').get('image') == 'pod_ci_rotate_ccw' and r_rs.find('pod_chevron') is None and r_rs.find(f'pod_label{R_RS}').get('tr_text') == 'Re-send Archived' and r_rs.y - r_up.y == ST.ROW_H,
+           'the Re-send Archived row: its glyph, no accessory, under Upload Scrobbles in the same card')
+    expect(all(r.get('sensitive') != 'false' for r in (r_sw, r_lb, r_lf, r_au, r_up, r_rs)), 'no row of the page is dimmed in the asset (a log already on the card can be uploaded with Scrobbling off)')
     for G, note, lines in ((B, P.LB_NOTE, 3), (F, P.LF_NOTE, 5)):
         bt = awtk_ui.parse(open(os.path.join(UI, G.key + '.bin'), 'rb').read())
         row = bt.find('pod_row0')
@@ -742,4 +745,30 @@ def last_tests(ctx):
     expect(note(m) == BASE + ' Last upload: Today 11:46 \u00b7 3 sent to ListenBrainz', f'a job that ended while the page is up: its line is shown ({note(m)!r})')
 
 
-SECTIONS = [last_tests, library_tests, front_tests, pages_tests, strings_tests, value_tests, open_tests, upload_tests, owner_tests, auto_tests, lastfm_tests]   # tools/check.py runs each as its own task
+def resend_tap_tests(ctx):
+    """Re-send Archived: its refusals (a job running, USB mode, no card), the job, its toast with the count, and the upload it starts when an account and the Wi-Fi are there."""
+    expect = ctx.expect
+    rej = SU.line(7) + SU.line(8)
+    m = library(name='rob', log=log_text(0)); m.fs[SU.REJ] = rej.encode()
+    calls = click(m, R_RS)
+    expect(not toasts(m, calls) and m.thread is not None and SU.kind(m) == SU.RESEND and lbs(m, 'job') == 1 + SU.RESEND, f'a tap: the job starts, no toast yet ({toasts(m, calls)})')
+    work(m); tick(m)
+    expect(toasts(m, m.tc) == ['Back in the log: 2'] and SU.kind(m) == SU.UPLOAD and SU.busy(m) == 1 and SU.REJ not in m.fs, f'over: Back in the log: 2, and the upload starts ({toasts(m, m.tc)})')
+    m.job = m.thread or m.job
+    work(m); tick(m)
+    expect(toasts(m, m.tc) == ['Scrobbles sent: 2'] and SU.sent_of(m) == rej, f'and its own toast at its end ({toasts(m, m.tc)})')
+    m = library(name='rob', log=log_text(0), wifi=-1); m.fs[SU.REJ] = rej.encode()
+    click(m, R_RS); work(m); tick(m)
+    expect(toasts(m, m.tc) == ['Back in the log: 2'] and SU.busy(m) == 0 and SU.log_of(m) == SU.HEADER + rej, 'no Wi-Fi: put back, no upload (the next one takes them)')
+    m = library(name='rob', log=log_text(1))
+    click(m, R_RS); work(m); tick(m)
+    expect(toasts(m, m.tc) == ['Nothing to re-send'] and SU.busy(m) == 0, f'no archive: Nothing to re-send ({toasts(m, m.tc)})')
+    m = library(name='rob'); m.windows['usbmode_page'] = 1
+    expect(toasts(m, click(m, R_RS)) == ['Not available in USB mode'] and m.thread is None, 'USB mode: Not available in USB mode')
+    m = library(name='rob'); m.card_mounted = False
+    expect(toasts(m, click(m, R_RS)) == ['Storage unavailable'] and m.thread is None, 'no card: Storage unavailable')
+    m = library(name='rob', log=log_text(3)); start_upload(m)
+    expect(toasts(m, click(m, R_RS)) == ['Already uploading'], 'an upload running: Already uploading')
+
+
+SECTIONS = [last_tests, library_tests, front_tests, pages_tests, strings_tests, value_tests, open_tests, upload_tests, owner_tests, auto_tests, lastfm_tests, resend_tap_tests]   # tools/check.py runs each as its own task

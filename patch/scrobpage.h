@@ -17,6 +17,8 @@ void lf_account_text(char *out, unsigned n);
 /* The Scrobbling page's Upload Scrobbles (a toast now, and one at the end from the pages' timer). No account is set or removed here: the user writes the card's
  * scrobble.ini. */
 void lb_upload_tap(void);
+/* The Scrobbling page's Re-send Archived: the archived listens back into the log (no toast while it runs; one with the count), then an upload as Upload Scrobbles starts one. */
+void lb_resend_tap(void);
 
 /* The Scrobbling page (page 0), the ListenBrainz page (1) or the Last.fm page (2) has opened: the card's scrobble.ini is read again (and an account no check has confirmed
  * is checked, with the Wi-Fi up), and a timer runs while a job is in flight and one of the pages is up. */

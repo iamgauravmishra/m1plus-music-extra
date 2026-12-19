@@ -425,7 +425,8 @@ line under `[LISTENBRAINZ]` once the token is confirmed; it does not display the
   ten seconds, with music playing or not. A listen logged on Wi-Fi goes up right away. Listens
   logged without a connection, also before the player was last switched off, go up the next time
   Wi-Fi connects while the screen is on, for example when you wake the player at home. It never
-  turns Wi-Fi on. A failed upload waits five minutes before retrying. A refused account is left
+  turns Wi-Fi on. A failed upload waits five minutes before retrying, then longer after each failure
+in a row (up to an hour, or what the service asks). A refused account is left
   out until you correct the file. Manual upload is still available; during an automatic upload it
   reports **Already uploading**.
 
@@ -435,7 +436,12 @@ is also one line in `scrobble-uploads` in the hidden `.m1plus` folder on the car
 newest lines are kept, about 8 KB).
 
 Sent listens move to `.scrobbler.log.sent`, those refused for good to `.scrobbler.log.rejected`;
-unsent listens stay in the log for the next attempt. Details: [scrobbling](modules/scrobble.md).
+unsent listens stay in the log for the next attempt. A busy service (too many requests, or a server
+error) is asked again a few seconds later before the upload gives up.
+
+**Re-send Archived** puts the refused listens back into the log, and those sent while one service
+was left out (its account refused), then uploads them when Wi-Fi is connected. A listen already in
+the log is not added twice. Details: [scrobbling](modules/scrobble.md).
 
 ## Wi-Fi Transfer
 

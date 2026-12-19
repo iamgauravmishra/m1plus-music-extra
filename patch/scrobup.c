@@ -39,6 +39,9 @@
 #define SU_LB_CHECK "https://api.listenbrainz.org/1/validate-token"
 #define SU_SENT SC_LOG ".sent"
 #define SU_REJECTED SC_LOG ".rejected"
+#define SU_MISSED \
+    SC_LOG \
+    ".missed" /* also archived there: the listens of an upload that left out a service set up (it stood refused), for Re-send Archived */
 #define SU_LF_URL "https://ws.audioscrobbler.com/2.0/"
 #define SU_INI \
     "/mnt/mmc/scrobble.ini" /* the accounts, on the card only: [LISTENBRAINZ] TOKEN= and USER=, [LASTFM] USER=, PASSWORD=, API_KEY= and API_SECRET= */
@@ -79,6 +82,8 @@ static struct {
     int skip;
     volatile int authm,
         okm; /* the thread's: the services that refused the account, and those that answered a request well */
+    volatile unsigned
+        wait; /* the thread's: the Retry-After of the last 429 or 5xx (seconds, 0 none); after a failed upload, scrobup_retry_after */
     su_cred_t lf; /* the Last.fm credentials, read at the start */
     char sk
         [SU_LF_KEY +
@@ -241,8 +246,35 @@ static long su_http(const char *url, char *auth, char *type, const su_buf_t *bod
         curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, 2L) == CURLE_OK && curl_easy_perform(h) == CURLE_OK &&
         curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &code) != CURLE_OK)
         code = 0;
+    if (code == 429 ||
+        code >= 500) { /* how long the service asks to be left alone (libcurl reads a number of seconds or a date) */
+        long long ra = 0;
+        su.wait = curl_easy_getinfo(h, CURLINFO_RETRY_AFTER, &ra) == CURLE_OK && ra > 0
+                      ? (ra > SU_RETRY_MAX ? SU_RETRY_MAX : (unsigned)ra)
+                      : 0;
+    }
     curl_easy_cleanup(h);
     return code;
+}
+
+/* su_http with back-off: a 429 or a 5xx is asked again, SU_TRIES times in all, after the answer's Retry-After or SU_BACKOFF_S doubled each time. A wait past SU_WAIT_MAX
+ * is not waited here: that answer stands (the upload fails; su.wait tells the automatic upload how long to wait). The kill switch, looked at every second of a wait, ends
+ * it. ans (when given) holds the last answer only. */
+static long su_send(const char *url, char *auth, char *type, const su_buf_t *body, su_buf_t *ans) {
+    long code;
+    unsigned w, s, i;
+    for (i = 0;; ++i) {
+        if (ans) ans->n = 0;
+        su.wait = 0;
+        code = su_http(url, auth, type, body, ans);
+        if ((code != 429 && code < 500) || i + 1 >= SU_TRIES) return code;
+        w = su.wait ? su.wait : (unsigned)SU_BACKOFF_S << i;
+        if (w > SU_WAIT_MAX) return code;
+        for (s = 0; s < w; ++s) {
+            if (home_off()) return code;
+            sleep(1);
+        }
+    }
 }
 
 /* ListenBrainz: submit-listens, listen_type import. */
@@ -278,7 +310,7 @@ static int su_lb_send(const su_entry_t *e, int n, su_buf_t *b) {
     }
     SU_LIT(b, "]}");
     if (b->n >= b->cap) return SCROBUP_FAIL; /* (SU_RAW bounds it: never) */
-    code = su_http(SU_LB_URL, su.auth, su_json, b, (su_buf_t *)0);
+    code = su_send(SU_LB_URL, su.auth, su_json, b, (su_buf_t *)0);
     if (code == 200) su.okm |= SCROBUP_LB;
     return code == 200 ? SCROBUP_OK : code == 401 ? SCROBUP_AUTH : code == 400 ? SU_REJECT : SCROBUP_FAIL;
 }
@@ -423,7 +455,7 @@ static int su_lf_call(const su_entry_t *e, int n, su_buf_t *b, su_buf_t *a) {
     su_put(b, sig, 32);
     SU_LIT(b, "&format=json");
     if (b->n >= b->cap) return SCROBUP_FAIL; /* (SU_RAW bounds it: never) */
-    code = su_http(SU_LF_URL, (char *)0, su_form, b, a);
+    code = su_send(SU_LF_URL, (char *)0, su_form, b, a);
     if (!code) return SCROBUP_FAIL;
     if (pj_span(a->p, a->n, "error", (char *)0, 0, &v, &len) != PJ_M_NONE) {
         err = su_jnum(v, len);
@@ -574,12 +606,12 @@ static int su_arc(int *fd, const char *path, const char *buf, unsigned k) {
     return m1_write_all(*fd, buf, k);
 }
 
-/* The log's first run->done bytes into the archives (less the comments: the refused listens' bytes to SU_REJECTED, the others to SU_SENT), the log left as the header and
- * what follows them. Only when those bytes are the ones the upload read (run->dh): a log replaced or changed meanwhile, of whatever length, is left alone. buf: SU_WIN
+/* The log's first run->done bytes into the archives (less the comments: the refused listens' bytes to SU_REJECTED, the others to SU_SENT, and to SU_MISSED too when the
+ * job left out a service that is set up: su.skip), the log left as the header and what follows them. Only when those bytes are the ones the upload read (run->dh): a log replaced or changed meanwhile, of whatever length, is left alone. buf: SU_WIN
  * bytes to copy with. 1 on success; any failure leaves the log as it was (an archive may have gained some of the lines by then: they go
  * again, and are archived again). */
 static int su_retire(const su_run_t *run, char *buf) {
-    int in, out = -1, arc[2] = {-1, -1}, to = 0, ok, r = 0, bol = 1, com = 0;
+    int in, out = -1, arc[3] = {-1, -1, -1}, to = 0, ok, r = 0, bol = 1, com = 0;
     unsigned done = run->done, pos, ri = 0, i, h = SU_HASH0;
     scrobble_lock();
     in = m1_card_mounted() ? open(SC_LOG, O_RDONLY, 0) : -1;
@@ -618,11 +650,13 @@ static int su_retire(const su_run_t *run, char *buf) {
             if (!com) buf[k++] = buf[i];
         }
         ok = !k || su_arc(&arc[to], to ? SU_REJECTED : SU_SENT, buf, k);
+        if (ok && k && !to && su.skip) ok = su_arc(&arc[2], SU_MISSED, buf, k);
     }
-    if (ok && !bol && !com)
-        ok = su_arc(&arc[to], to ? SU_REJECTED : SU_SENT, "\n",
-                    1); /* (an over-long line without an end, at the log's end) */
-    for (i = 0; i < 2; ++i)
+    if (ok && !bol && !com) { /* (an over-long line without an end, at the log's end) */
+        ok = su_arc(&arc[to], to ? SU_REJECTED : SU_SENT, "\n", 1);
+        if (ok && !to && su.skip) ok = su_arc(&arc[2], SU_MISSED, "\n", 1);
+    }
+    for (i = 0; i < 3; ++i)
         if (arc[i] >= 0) {
             ok = fsync(arc[i]) == 0 && ok;
             ok = close(arc[i]) == 0 && ok;
@@ -770,6 +804,137 @@ static void su_record(const su_run_t *run) {
     }
 }
 
+/* ---------------------------------------------------------------------------
+ * Re-send Archived (docs/modules/scrobble.md "Re-send"): the listens of SU_REJECTED and SU_MISSED back into the log, each once
+ */
+/* A listen's key for the duplicates: its artist, title and time (FNV-1a over the three, never 0). */
+static unsigned su_key(const su_entry_t *e) {
+    char t[12];
+    unsigned h = su_hash(SU_HASH0, e->artist, strlen(e->artist));
+    h = su_hash(su_hash(h, "\t", 1), e->title, strlen(e->title));
+    h = su_hash(h, t, (unsigned)snprintf(t, sizeof t, "\t%u", e->time));
+    return h ? h : 1;
+}
+
+/* The key into the set (SU_RESEND_KEYS slots, linear probing; *n the keys in it): 1 added, 0 it was there, -1 the set is half full (nothing added). */
+static int su_set_add(unsigned *set, unsigned *n, unsigned k) {
+    unsigned i = k & (SU_RESEND_KEYS - 1);
+    while (set[i]) {
+        if (set[i] == k) return 0;
+        i = (i + 1) & (SU_RESEND_KEYS - 1);
+    }
+    if (*n >= SU_RESEND_KEYS / 2) return -1;
+    set[i] = k, ++*n;
+    return 1;
+}
+
+/* The n bytes at p, one line without its end, as a listen (a copy into line, which su_parse cuts): its key, 0 when it is none. */
+static unsigned su_line_key(const char *p, unsigned n, char *line) {
+    su_entry_t e;
+    if (n && p[n - 1] == '\r') --n;
+    if (!n || n > SU_LINE || *p == '#') return 0;
+    memcpy(line, p, n);
+    line[n] = 0;
+    return su_parse(line, &e) ? su_key(&e) : 0;
+}
+
+/* The archive path without its first `from` bytes: removed when nothing is left, else the rest through path ".tmp". 1 on success. */
+static int su_cut(const char *path, unsigned from, char *buf) {
+    char tmp[64];
+    int in = open(path, O_RDONLY, 0), out, r, ok;
+    long size = in >= 0 ? lseek(in, 0, 2) : -1;
+    if (size < 0) return 0;
+    if ((unsigned long)size <= from) {
+        close(in);
+        return unlink(path) == 0;
+    }
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    out = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    ok = out >= 0 && lseek(in, (long)from, 0) == (long)from;
+    while (ok && (r = read(in, buf, SU_WIN)) != 0) ok = r > 0 && m1_write_all(out, buf, (unsigned)r);
+    close(in);
+    return out >= 0 ? m1_commit(out, ok, tmp, path) : 0;
+}
+
+/* The job: the log's listens are keyed first (its windows under the lock, as an upload reads them), then each archive's whole lines (its first SU_RESEND_MAX bytes) are put
+ * back, a listen whose key is in the set already (in the log, or put back from the other archive) left out, in one append to the log (its header first when it is empty);
+ * then the lines taken leave the archives. A set half full stops it at that line: the rest stays for the next run. su.sent: the listens put back. SCROBUP_OK, or
+ * SCROBUP_DISK (no card, a read or the append failed: the archives are as they were; or cutting an archive failed: its listens are in the log, and the next run finds them
+ * there), SCROBUP_FAIL (no memory). */
+static int su_resend(char *win) {
+    static const char *const arc[2] = {SU_REJECTED, SU_MISSED};
+    char line[SU_LINE + 1], *buf, *out;
+    unsigned *set = calloc(SU_RESEND_KEYS, sizeof(unsigned)), nset = 0, off = 0, size, at, j, k, took[2] = {0, 0},
+             outn = 0;
+    int more = 1, got, i, full = 0, fd, ok = 1, res = SCROBUP_OK;
+    out = set ? calloc(1, 2 * SU_RESEND_MAX) : (char *)0;
+    su.sent = 0;
+    if (!out) {
+        free(set);
+        return SCROBUP_FAIL;
+    }
+    while (more) { /* the log */
+        got = su_window(win, off);
+        if (got < 0) {
+            res = SCROBUP_DISK;
+            break;
+        }
+        size = (unsigned)got;
+        for (at = 0; at < size; at = j + 1) {
+            for (j = at; j < size && win[j] != '\n'; ++j) {
+            }
+            if (j == size) {
+                if (size - at > SU_LINE) at = size; /* (junk: not a line) */
+                break;
+            }
+            if ((k = su_line_key(win + at, j - at, line)) != 0) su_set_add(set, &nset, k);
+        }
+        off += at ? at : size;
+        more = size == SU_WIN;
+    }
+    for (i = 0; res == SCROBUP_OK && i < 2 && !full; ++i) { /* the archives, the refused listens first */
+        unsigned len = 0, end;
+        buf = m1_read_file(arc[i], SU_RESEND_MAX, &len);
+        if (!buf) continue; /* (none, or empty) */
+        for (end = len; end && buf[end - 1] != '\n'; --end) {
+        }
+        if (!end && len == SU_RESEND_MAX) end = len; /* (one line longer than all of it: junk) */
+        for (at = 0; at < end; at = j + 1) {
+            int a;
+            for (j = at; j < end && buf[j] != '\n'; ++j) {
+            }
+            if (j == end) j = end - 1;
+            if ((k = su_line_key(buf + at, j - at, line)) == 0) continue;
+            if ((a = su_set_add(set, &nset, k)) < 0) {
+                full = 1;
+                break;
+            }
+            if (a) {
+                memcpy(out + outn, buf + at, j - at), outn += j - at;
+                out[outn++] = '\n';
+                ++su.sent;
+            }
+        }
+        took[i] = at;
+        free(buf);
+    }
+    if (res == SCROBUP_OK && outn) { /* one append, under the log's lock, so it never tears a line of the poll's */
+        scrobble_lock();
+        fd = m1_card_mounted() && !home_off() ? open(SC_LOG, O_WRONLY | O_CREAT | O_APPEND, 0644) : -1;
+        ok = fd >= 0;
+        if (ok && lseek(fd, 0, 2) == 0) ok = m1_write_all(fd, SC_HEADER, sizeof SC_HEADER - 1);
+        ok = ok && m1_write_all(fd, out, outn);
+        if (fd >= 0) ok = fsync(fd) == 0 && close(fd) == 0 && ok;
+        scrobble_unlock();
+        if (!ok) res = SCROBUP_DISK, su.sent = 0;
+    }
+    for (i = 0; res == SCROBUP_OK && i < 2; ++i)
+        if (took[i] && !su_cut(arc[i], took[i], win)) res = SCROBUP_DISK;
+    free(out);
+    free(set);
+    return res;
+}
+
 static void *su_worker(void *arg) {
     su_run_t run;
     char *win; /* a window of the log */
@@ -777,6 +942,14 @@ static void *su_worker(void *arg) {
     int any = 0, leave, skip = 0,
         more = 1; /* any: a line that is no comment was passed; skip: inside an over-long line */
     (void)arg;
+    if (su.kind == SCROBUP_RESEND) {
+        win = calloc(1, SU_WIN);
+        su.res = win ? su_resend(win) : SCROBUP_FAIL;
+        free(win);
+        su.rejected = 0;
+        su.done = 1;
+        return (void *)0;
+    }
     if (su.kind !=
         SCROBUP_UPLOAD) { /* a check: the token (validate-token), or the Last.fm credentials (a session, kept when there is one) */
         char body[SU_ANS], ans[SU_ANS];
@@ -1112,6 +1285,20 @@ static int su_begin(int kind, int owner) {
 }
 
 int scrobup_start(int owner) { return su_begin(SCROBUP_UPLOAD, owner); }
+
+/* Re-send Archived: a job of its own on the one thread (the log and the archives are the upload's to rewrite), with no account and no network. */
+int scrobup_resend_start(int owner) {
+    if (su.running) return 0;
+    if (home_off() || !m1_card_mounted()) return -1;
+    su.use = su.skip = su.authm = su.okm = 0;
+    su.done = 0;
+    su.kind = SCROBUP_RESEND, su.owner = owner;
+    if (pthread_create(&su.thread, (void *)0, su_worker, (void *)0) != 0) return -1;
+    su.running = 1;
+    return 1;
+}
+
+unsigned scrobup_retry_after(void) { return su.kind == SCROBUP_UPLOAD && su.res == SCROBUP_FAIL ? su.wait : 0; }
 int scrobup_check_start(int owner) { return su_begin(SCROBUP_CHECK, owner); }
 int scrobup_lastfm_check_start(int owner) { return su_begin(SCROBUP_LFCHECK, owner); }
 int scrobup_busy(void) { return su.running; }

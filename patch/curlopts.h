@@ -55,6 +55,8 @@
     0x10001f /* CURLINFO_STRING + 31: the Location of a redirect that was not followed, absolute; owned by the handle */
 #define CURLINFO_CONTENT_LENGTH_DOWNLOAD_T \
     0x60000f /* CURLINFO_OFF_T + 15: the length the server announced, -1 when it gave none */
+#define CURLINFO_RETRY_AFTER \
+    0x600039 /* CURLINFO_OFF_T + 57 (7.66): the seconds a 429 or 503's Retry-After asks for (a number or a date), 0 when it gave none */
 #define CURL_GLOBAL_ALL 3
 #define CURLE_OK 0
 #define CURLE_FAILED_INIT 2

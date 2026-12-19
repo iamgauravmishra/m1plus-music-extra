@@ -442,6 +442,8 @@ static int on_row(void *ctx, void *e) {
         lu_folders(); /* patch/libupdate.c: stock's folder page, until the folder picker */
     else if (row->action == ACT_SCROBUP)
         lb_upload_tap(); /* the scrobble log to the services now: a toast, no page */
+    else if (row->action == ACT_SCROBRESEND)
+        lb_resend_tap(); /* the archived listens back into the log, then an upload */
     else if (
         row->action ==
         ACT_DTAPPLY) { /* Set Date / Set Time: stock's set_systime, then back to Date & Time, as stock's confirm does */

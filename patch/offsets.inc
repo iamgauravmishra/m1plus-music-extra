@@ -1101,10 +1101,17 @@
 #define SU_UP_MAX 8192       /* the upload record (.m1plus/scrobble-uploads) is cut to its newest half when it grows past this */
 #define SU_UP_LINE 192       /* an upload record line, at most */
 #define SU_INI_MAX 4096      /* the card's scrobble.ini: a longer file is never rewritten (a token typed on the device, a user name and Sign Out are refused), and only the whole lines of its first 4096 bytes are read */
+#define SU_TRIES 3           /* a request answered 429 or 5xx is made this many times in all (su_send) ... */
+#define SU_BACKOFF_S 5       /* ... waiting the answer's Retry-After, or this, doubled each time ... */
+#define SU_WAIT_MAX 30       /* ... unless that is longer: then the upload fails at once, and the automatic upload waits it (scrobup_retry_after) */
+#define SU_RETRY_MAX 86400   /* a Retry-After is believed up to a day */
+#define SU_RESEND_MAX 262144 /* Re-send Archived: the bytes of each archive one run takes (whole lines; the rest stays for the next) */
+#define SU_RESEND_KEYS 16384 /* ... and the slots of its duplicate set (the log's listens and the ones put back): half full, it stops */
 /* The automatic upload (patch/scrobble.c sa_*): seconds */
 #define SA_EVAL 10            /* the conditions are looked at this often at most: a connection that comes back with the screen is caught while it is lit */
 #define SA_ACCOUNT 60         /* with no usable account the card's scrobble.ini is read again this often at most */
-#define SA_RETRY 300          /* after an upload that failed (or could not start) the next one waits this long */
+#define SA_RETRY 300          /* after an upload that failed (or could not start) the next one waits this long, doubled for each failure in a row ... */
+#define SA_RETRY_MAX 3600     /* ... up to this, or the service's Retry-After when that is longer (up to SU_RETRY_MAX) */
 
 
 /* ---------------------------------------------------------------------------

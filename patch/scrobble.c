@@ -167,7 +167,7 @@ static struct {
     int set; /* Auto Upload: 0 not read yet, 1 off, 2 on */
     int job; /* an upload this file started whose result is not collected yet */
     int stop; /* no more automatic uploads this boot: one had listens refused and none taken */
-    int fail; /* the last one failed, or could not start: none before fail_ms + SA_RETRY */
+    int fail; /* the last one failed, or could not start: none before fail_ms + wait seconds */
     unsigned
         pending; /* the listens written since the last automatic upload that went through, plus one for a log earlier boots left (sa_old) */
     unsigned took; /* pending at the job's start */
@@ -175,6 +175,8 @@ static struct {
     int none; /* the last look found no usable account: scrobble.ini is not read again before none_ms + SA_ACCOUNT */
     unsigned eval_ms, fail_ms,
         none_ms; /* the last look at the conditions, the last failure, the last look that found no account */
+    unsigned fails,
+        wait; /* failures in a row; the wait after the last: SA_RETRY doubled for each (up to SA_RETRY_MAX), or the service's Retry-After when longer */
 } sau __attribute__((used, section(".scratch"))); /* (used: kept as one object, the tests read it) */
 
 static int sa_on(void) {
@@ -189,6 +191,16 @@ int scrobble_auto_toggle(void) {
     if (home_write_atomic(SCROBBLE_AUTO_FILE, next ? "1\n" : "0\n") != 0) return -1;
     sau.set = next ? 2 : 1;
     return next;
+}
+
+/* A failure (or no start) at now: the next look waits SA_RETRY, doubled for each failure in a row up to SA_RETRY_MAX, or ra seconds (the answer's Retry-After) when that is
+ * longer. */
+static void sa_failed(unsigned now, unsigned ra) {
+    unsigned w = SA_RETRY, i;
+    for (i = 0; i < sau.fails && w < SA_RETRY_MAX; ++i) w *= 2;
+    sau.wait = w > SA_RETRY_MAX ? SA_RETRY_MAX : w;
+    if (ra > sau.wait) sau.wait = ra;
+    sau.fail = 1, sau.fail_ms = now, ++sau.fails;
 }
 
 /* An automatic upload that is over: its result is taken (the worker is free again) and applied, without a word. Also called by the settings pages (patch/scrobpage.c), so
@@ -208,8 +220,10 @@ void scrobble_auto_collect(void) {
         sau.stop = 1; /* the service takes nothing: the log is not drained into .rejected run after run */
     if (r == SCROBUP_OK) /* what was logged meanwhile still waits */
         sau.pending = sau.pending > sau.took ? sau.pending - sau.took : 0;
-    else if (r != SCROBUP_AUTH)
-        sau.fail = 1, sau.fail_ms = time_now_ms();
+    if (r != SCROBUP_FAIL && r != SCROBUP_DISK)
+        sau.fails = 0;
+    else
+        sa_failed(time_now_ms(), scrobup_retry_after());
 }
 
 /* The log earlier boots left (listens logged without Wi-Fi, or before a switch-off): one open a boot, and it waits as one listen when it holds more than its header. */
@@ -240,7 +254,7 @@ static void sa_tick(void) {
     now = time_now_ms();
     if (now - sau.eval_ms < SA_EVAL * 1000u) return;
     sau.eval_ms = now;
-    if ((sau.fail && now - sau.fail_ms < SA_RETRY * 1000u) || (sau.none && now - sau.none_ms < SA_ACCOUNT * 1000u))
+    if ((sau.fail && now - sau.fail_ms < sau.wait * 1000u) || (sau.none && now - sau.none_ms < SA_ACCOUNT * 1000u))
         return;
     if (get_wifisignal() <= 0 || navigator_window_is_exist(SCROBUP_USB_PAGE))
         return; /* (in USB mode the computer has the card) */
@@ -255,10 +269,12 @@ static void sa_tick(void) {
     if (scrobup_start(SCROBUP_AUTO) == 1)
         sau.job = 1;
     else
-        sau.fail = 1, sau.fail_ms = now; /* the kill switch, no card, no thread: not at every look */
+        sa_failed(now, 0); /* the kill switch, no card, no thread: not at every look */
 }
 
 void scrobble_auto_tick(void) { sa_tick(); }
+
+void scrobble_auto_more(void) { ++sau.pending; }
 
 /* ---------------------------------------------------------------------------
  * The listens

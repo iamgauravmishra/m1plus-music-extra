@@ -2289,7 +2289,7 @@ TEXT.update([
     _t('%dh ago', '%d小时前', '%d小時前', '%d時間前', '%d시간 전', 'il y a %d h', 'vor %d Std.', 'hace %d h', '%d h fa', '%d ชั่วโมงที่แล้ว', '%d godz. temu', '%d ч назад', '%d год тому'),
     _t('%dd ago', '%d天前', '%d天前', '%d日前', '%d일 전', 'il y a %d j', 'vor %d T.', 'hace %d d', '%d g fa', '%d วันที่แล้ว', '%d dn. temu', '%d дн. назад', '%d дн. тому'),
 ])
-DATE_KEYS = _MONTH_KEYS + LS_MONTH_KEYS + (', %d', '%dm ago', '%dh ago', '%dd ago', 'Refreshing %d/%d…', 'Part %d of %d', 'Exported %d show', 'Exported %d shows', 'Band %d', 'Delete Band %d?', 'Updating library… %d/%d', 'Loading covers… %d/%d', 'Loading artist images… %d/%d', 'Scrobbles sent: %d', 'Card error, %d sent', 'Upload failed, %d sent')   # keys with a %d that do not start with it (the tables test, test/pod/i18n.py)
+DATE_KEYS = _MONTH_KEYS + LS_MONTH_KEYS + (', %d', '%dm ago', '%dh ago', '%dd ago', 'Refreshing %d/%d…', 'Part %d of %d', 'Exported %d show', 'Exported %d shows', 'Band %d', 'Delete Band %d?', 'Updating library… %d/%d', 'Loading covers… %d/%d', 'Loading artist images… %d/%d', 'Scrobbles sent: %d', 'Card error, %d sent', 'Upload failed, %d sent', 'Back in the log: %d')   # keys with a %d that do not start with it (the tables test, test/pod/i18n.py)
 # The Navidrome Server page (patch/ndserver.c, tools/pod_ndserver.py): the row labels (the keyboard's titles and placeholders too), the two confirmations and the toasts. "Navidrome" stays as it is.
 TEXT.update([
     _t('Server', '服务器', '伺服器', 'サーバー', '서버', 'Serveur', 'Server', 'Servidor', 'Server', 'เซิร์ฟเวอร์', 'Serwer', 'Сервер', 'Сервер'),
@@ -2389,6 +2389,12 @@ TEXT.update([
        'Scrobble inviati: %d', 'ส่ง Scrobble แล้ว: %d', 'Wysłane scrobble: %d', 'Отправлено скробблов: %d', 'Надіслано скроблів: %d'),
     _t('Nothing to upload', '没有可上传的记录', '沒有可上載的記錄', '送信するものはありません', '업로드할 항목 없음', 'Rien à envoyer', 'Nichts hochzuladen', 'Nada que subir', 'Niente da caricare',
        'ไม่มีอะไรให้อัปโหลด', 'Nie ma nic do wysłania', 'Нечего отправлять', 'Нічого надсилати'),
+    _t('Re-send Archived', '重新上传存档', '重新上載封存', 'アーカイブを再送信', '보관된 항목 다시 보내기', 'Renvoyer les archives', 'Archiv erneut senden', 'Reenviar archivados', 'Reinvia archiviati',
+       'ส่งรายการที่เก็บไว้อีกครั้ง', 'Wyślij ponownie archiwum', 'Отправить архив снова', 'Надіслати архів знову'),
+    _t('Back in the log: %d', '已放回记录：%d', '已放回記錄：%d', 'ログに戻しました：%d', '로그로 되돌림: %d', 'Remis dans le journal : %d', 'Zurück im Protokoll: %d', 'De vuelta en el registro: %d',
+       'Di nuovo nel registro: %d', 'กลับเข้าบันทึกแล้ว: %d', 'Z powrotem w dzienniku: %d', 'Возвращено в журнал: %d', 'Повернуто в журнал: %d'),
+    _t('Nothing to re-send', '没有可重新上传的记录', '沒有可重新上載的記錄', '再送信するものはありません', '다시 보낼 항목 없음', 'Rien à renvoyer', 'Nichts erneut zu senden', 'Nada que reenviar',
+       'Niente da reinviare', 'ไม่มีอะไรให้ส่งอีกครั้ง', 'Nie ma nic do ponownego wysłania', 'Нечего отправлять снова', 'Нічого надсилати знову'),
     _t('Last upload', '上次上传', '上次上載', '前回の送信', '마지막 업로드', 'Dernier envoi', 'Letzter Upload', 'Última subida', 'Ultimo caricamento', 'อัปโหลดล่าสุด', 'Ostatnie wysłanie', 'Последняя отправка', 'Остання відправка'),
     _t('Today', '今天', '今天', '今日', '오늘', 'Aujourd’hui', 'Heute', 'Hoy', 'Oggi', 'วันนี้', 'Dziś', 'Сегодня', 'Сьогодні'),
     _t('Yesterday', '昨天', '昨天', '昨日', '어제', 'Hier', 'Gestern', 'Ayer', 'Ieri', 'เมื่อวาน', 'Wczoraj', 'Вчера', 'Вчора'),

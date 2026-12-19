@@ -256,6 +256,21 @@ static void lb_show(void) {
         else
             snprintf(t, sizeof t, "%s", TR("Nothing to upload"));
         pod_toast(t);
+    } else if (lbs.kind == SCROBUP_RESEND) {
+        if (r == SCROBUP_OK &&
+            lbs.sent >
+                0) { /* back in the log: uploaded now when it can be, else by the next upload (the automatic one is told) */
+            scrobble_auto_more();
+            snprintf(t, sizeof t, TR("Back in the log: %d"), lbs.sent);
+            pod_toast(t);
+            scrobup_forget();
+            if (!navigator_window_is_exist(SCROBUP_USB_PAGE) && scrobup_configured() && get_wifisignal() > 0 &&
+                scrobup_start(SCROBUP_UI) == 1)
+                lbs.job = 1 + SCROBUP_UPLOAD, lb_watch();
+        } else if (r == SCROBUP_OK)
+            pod_toast(TR("Nothing to re-send"));
+        else
+            pod_toast(TR("Storage unavailable"));
     } else if (lbs.kind == SCROBUP_CHECK)
         lb_check(1);
     lb_last_load();
@@ -330,6 +345,32 @@ void lb_upload_tap(void) {
     else
         pod_toast(TR("Storage unavailable")); /* (-1 with a card and a token: the kill switch, or no thread) */
     pod_lb_refresh();
+}
+
+/* Re-send Archived: the archives' listens back into the log (patch/scrobup.c scrobup_resend_start), then an upload when an account and the Wi-Fi are there (lb_show). Refused
+ * as Upload Scrobbles is while a job runs, in USB mode and with no card; no account or Wi-Fi is needed to put them back. */
+void lb_resend_tap(void) {
+    int r;
+    lb_poll();
+    if (lbs.done) {
+        lb_show();
+        return;
+    }
+    if (scrobup_busy()) {
+        pod_toast(TR("Already uploading"));
+        lb_watch();
+        return;
+    }
+    if (navigator_window_is_exist(SCROBUP_USB_PAGE))
+        pod_toast(TR("Not available in USB mode"));
+    else if (!m1_card_mounted())
+        pod_toast(TR("Storage unavailable"));
+    else if ((r = scrobup_resend_start(SCROBUP_UI)) == 1)
+        lbs.job = 1 + SCROBUP_RESEND, lb_watch();
+    else if (r == 0)
+        pod_toast(TR("Already uploading"));
+    else
+        pod_toast(TR("Storage unavailable"));
 }
 
 static int lb_on_destroy(void *ctx, void *e) {

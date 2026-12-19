@@ -25,13 +25,17 @@ HEADER = '#AUDIOSCROBBLER/1.1\n#TZ/UTC\n#CLIENT/M1+ Music\n'
 BATCH, LINE, RAW, BODY, WIN, TOKEN_MAX = O['SU_BATCH'], O['SU_LINE'], O['SU_RAW'], O['SU_BODY'], O['SU_WIN'], O['SU_TOKEN']
 NAME_MAX, ANS, REJ_MAX = O['SU_NAME'], O['SU_ANS'], O['SU_REJ']
 OK, FAIL, AUTH, DISK = 1, -1, -2, -3   # patch/scrobup.h SCROBUP_*
-UPLOAD, CHECK = 0, 1                  # scrobup_kind
+UPLOAD, CHECK, RESEND = 0, 1, 3       # scrobup_kind
 UI, AUTO = 0, 1                       # scrobup_owner: patch/scrobup.h SCROBUP_UI, SCROBUP_AUTO
 T0 = 1800000000
 KILL = '/mnt/mmc/m1plus-off'
 
 
 def s32(v): return v - (1 << 32) if v & 0x80000000 else v
+
+
+TRIES = O['SU_TRIES']
+def tries(ans): return TRIES if ans.get('code', 200) == 429 or ans.get('code', 200) >= 500 else 1   # su_send: a 429 or a 5xx is asked again, SU_TRIES times in all
 
 
 def line(i=0, artist='Miles Davis', album='Kind of Blue', title=None, track='2', ln='300', rating='L', stamp=None, tail='\t\n'):
@@ -252,13 +256,13 @@ def fail_tests(ctx):
                             ('a transfer that broke after a 200 header', {'rc': 56, 'code': 200}, FAIL)):
         m = machine(text, answers=[ans]); m.log = []
         res = upload(m)
-        expect(res == (want, 0) and len(m.site.reqs) == 1, f'{what} on the first request: {want}, 0 sent, no second request ({res}, {len(m.site.reqs)})')
+        expect(res == (want, 0) and len(m.site.reqs) == tries(ans), f'{what} on the first request: {want}, 0 sent, asked {tries(ans)} time(s) in all ({res}, {len(m.site.reqs)})')
         expect(log_of(m) == text and SENT not in m.fs and TMP not in m.fs and not wrote(m), f'{what}: the log is untouched, nothing archived')
         expect('pthread_join' in names(m) and busy(m) == 0 and 'curl_easy_cleanup' in names(m), f'{what}: the thread is joined, the handle freed')
     for what, ans, want in (('500', {'code': 500}, FAIL), ('401', {'code': 401}, AUTH), ('a timeout', {'rc': 28, 'code': 0}, FAIL)):
         m = machine(text, answers=[{}, ans])
         res = upload(m)
-        expect(res == (want, 50) and len(m.site.reqs) == 2, f'{what} on the second request: {want} with the 50 listens the first one sent ({res})')
+        expect(res == (want, 50) and len(m.site.reqs) == 1 + tries(ans), f'{what} on the second request: {want} with the 50 listens the first one sent ({res})')
         expect(log_of(m) == HEADER + ''.join(lines[50:]) and sent_of(m) == ''.join(lines[:50]) and TMP not in m.fs, f'{what}: the 50 sent are archived, the log keeps the header and the other 10')
         m.site.answers = [{}]
         res = upload(m)
@@ -787,7 +791,7 @@ def reject_tests(ctx):
     for what, ans, want in (('500', {'code': 500}, FAIL), ('401', {'code': 401}, AUTH), ('429', {'code': 429}, FAIL), ('a timeout', {'rc': 28, 'code': 0}, FAIL)):
         m = machine(text, answers=judge(range(50), batch={50: ans}))
         res = upload(m)
-        expect(res == (want, 0) and rejected(m) == 50 and len(m.site.reqs) == 52, f'50 listens refused, then {what} for the next batch: {want}, 50 refused, the upload ends ({res})')
+        expect(res == (want, 0) and rejected(m) == 50 and len(m.site.reqs) == 51 + tries(ans), f'50 listens refused, then {what} for the next batch: {want}, 50 refused, the upload ends ({res})')
         expect(log_of(m) == HEADER + ''.join(lines[50:]) and rej_of(m) == ''.join(lines[:50]) and SENT not in m.fs, f'400s, then {what}: the refused listens have left, the failed batch and the rest stay')
         m = machine(text, answers=[ans])
         expect(upload(m) == (want, 0) and rejected(m) == 0 and log_of(m) == text and REJ not in m.fs and SENT not in m.fs, f'{what} alone retires nothing')
@@ -842,7 +846,7 @@ def narrow_tests(ctx):
     for what, ans, want in (('500', {'code': 500}, FAIL), ('401', {'code': 401}, AUTH), ('429', {'code': 429}, FAIL), ('no connection', {'rc': 7, 'code': 0}, FAIL), ('a timeout', {'rc': 28, 'code': 0}, FAIL)):
         m = machine(text, answers=judge([10], alone={20: ans})); m.log = []
         res = upload(m)
-        expect(res == (want, 19) and rejected(m) == 1 and sizes(m) == [50] + [1] * 21, f'{what} for the 21st single request: {want}, 19 sent, 1 refused, nothing more is asked ({res}, {rejected(m)}, {len(m.site.reqs)})')
+        expect(res == (want, 19) and rejected(m) == 1 and sizes(m) == [50] + [1] * (20 + tries(ans)), f'{what} for the 21st single request: {want}, 19 sent, 1 refused, nothing more is asked ({res}, {rejected(m)}, {len(m.site.reqs)})')
         expect(log_of(m) == HEADER + ''.join(lines[20:]) and sent_of(m) == ''.join(lines[:10] + lines[11:20]) and rej_of(m) == lines[10] and TMP not in m.fs and [c[0] for c in m.log].count('rename') == 1,
                f'{what}: the 20 answered lines have left, each to its file; that listen and all after it stay, in one rewrite')
         m.site.answers = judge([10])
@@ -1241,10 +1245,10 @@ def lastfm_error_tests(ctx):
         expect(lastfm(m)[0] == (LF_BAD if want == AUTH else LF_IN), f'error {err} to a scrobble: {"refused, the session dropped" if want == AUTH else "the session is kept"} ({lastfm(m)[0]})')
     for what, ans in (('HTTP 500 without a body', {'code': 500}), ('HTTP 503 with a page', {'code': 503, 'body': b'<html>Service Unavailable</html>'}), ('a timeout', {'rc': 28, 'code': 0}), ('no connection', {'rc': 7, 'code': 0}),
                       ('a certificate that does not verify', {'rc': 60, 'code': 0}), ('an error as a string of digits that is no known one', lf_error('16')), ('a 200 that is not the service\'s object', {'body': b'[1,2]'})):
-        for script in ([ans], [None, ans]):
+        for script in ([ans] * tries(ans), [None] + [ans] * tries(ans)):
             m = lf_machine(text, svc=Lastfm(script=list(script)))
             res = upload(m)
-            expect(res == (FAIL, 0) and log_of(m) == text and auth(m) == 0 and usable(m) == 1 and len(lf_reqs(m)) == len(script), f'{what}, to request {len(script)}: a failure to try again, the account stands ({res})')
+            expect(res == (FAIL, 0) and log_of(m) == text and auth(m) == 0 and usable(m) == 1 and len(lf_reqs(m)) == len(script), f'{what}, to request {len(script) - tries(ans) + 1}: a failure to try again, the account stands ({res})')
     m = lf_machine(text, svc=Lastfm(script=[lf_error('4')]))
     expect(upload(m) == (AUTH, 0), 'an error number written as a string is read too')
     # an error with a status of 200 is still the error
@@ -1338,8 +1342,8 @@ def both_tests(ctx):
     expect(sent_of(m) == ''.join(lines[:4] + lines[5:]) and rej_of(m) == lines[4] and log_of(m) == HEADER, f'a listen one service took is in .sent; only the one both refused is in .rejected ({rej_of(m)!r})')
     expect(lb_stamps(m) == [list(range(6))] + [[i] for i in range(6)] and lf_stamps(m) == [list(range(6))], f'ListenBrainz narrows its 400 one listen a request; Last.fm gets the batch once ({lb_stamps(m)})')
     # one service fails for now: the batch stays for both
-    for what, svc, lbn, lfn in (('Last.fm answers error 16', Lastfm(script=[None, lf_error(16)]), 1, 1), ('Last.fm gives no session', Lastfm(script=[{'code': 500}]), 1, 0), ('Last.fm does not answer', Lastfm(script=[None, {'rc': 28, 'code': 0}]), 1, 1),
-                                ('ListenBrainz answers 500', Lastfm(lb={'code': 500}), 1, 0), ('ListenBrainz answers 429', Lastfm(lb={'code': 429}), 1, 0)):
+    for what, svc, lbn, lfn in (('Last.fm answers error 16', Lastfm(script=[None, lf_error(16)]), 1, 1), ('Last.fm gives no session', Lastfm(script=[{'code': 500}] * TRIES), 1, 0), ('Last.fm does not answer', Lastfm(script=[None, {'rc': 28, 'code': 0}]), 1, 1),
+                                ('ListenBrainz answers 500', Lastfm(lb={'code': 500}), TRIES, 0), ('ListenBrainz answers 429', Lastfm(lb={'code': 429}), TRIES, 0)):
         m = lf_machine(text, lb=True, svc=svc); m.log = []
         res = upload(m)
         expect(res == (FAIL, 0) and log_of(m) == text and SENT not in m.fs and REJ not in m.fs and not wrote(m), f'{what}: a failure, nothing leaves the log, though the other service took the batch ({res})')
@@ -1404,11 +1408,13 @@ def record_tests(ctx):
     for what, log in (('no log', None), ('a header only', HEADER)):
         m = machine(log)
         expect(upload(m) == (OK, 0) and rec(m) is None, f'{what}: no record file')
-    for what, ans, word in (('500', {'code': 500}, 'fail'), ('401', {'code': 401}, 'auth')):
+    waited = sum(O['SU_BACKOFF_S'] << i for i in range(TRIES - 1))   # (the back-off's sleeps move the clock: the record has the time it was written)
+    late = __import__('time').strftime('%Y-%m-%dT%H:%M:%SZ', __import__('time').gmtime(T0 + 100000 + waited))
+    for what, ans, word, at in (('500', {'code': 500}, 'fail', late), ('401', {'code': 401}, 'auth', stamp)):
         m = machine(text, answers=[ans])
-        expect(upload(m)[0] in (FAIL, AUTH) and rec(m) == f'{stamp} manual {word} listenbrainz=0 rejected=0\n', f'{what} on the first request: "{word}", 0 taken ({rec(m)!r})')
+        expect(upload(m)[0] in (FAIL, AUTH) and rec(m) == f'{at} manual {word} listenbrainz=0 rejected=0\n', f'{what} on the first request: "{word}", 0 taken ({rec(m)!r})')
     m = machine(HEADER + ''.join(line(i) for i in range(60)), answers=[{}, {'code': 500}])
-    expect(upload(m) == (FAIL, 50) and rec(m) == f'{stamp} manual fail listenbrainz=50 rejected=0\n', f'a failure after one batch counts what was taken ({rec(m)!r})')
+    expect(upload(m) == (FAIL, 50) and rec(m) == f'{late} manual fail listenbrainz=50 rejected=0\n', f'a failure after one batch counts what was taken ({rec(m)!r})')
     m = machine(text, answers=judge(bad=[2]))
     res = upload(m)
     expect(res == (OK, 5) and rec(m) == f'{stamp} manual ok listenbrainz=5 rejected=1\n', f'a refused listen is counted as rejected ({res}, {rec(m)!r})')
@@ -1441,5 +1447,101 @@ def record_tests(ctx):
     expect(upload(m) == (OK, 6) and UPLOADS + '.tmp' not in m.fs, 'a failed trim leaves the result and no temp file')
 
 
+def retry_after(m): return call(m, PSYMS['scrobup_retry_after'], count=10000)
+def sleeps(m): return sum(c[1] for c in m.log if c[0] == 'sleep')
+
+
+def backoff_tests(ctx):
+    """A 429 or a 5xx is asked again (su_send): after the answer's Retry-After, or SU_BACKOFF_S doubled each time; a Retry-After past SU_WAIT_MAX is not waited (the upload fails and
+    scrobup_retry_after hands it to the automatic upload); the kill switch ends a wait; other answers are not asked again."""
+    expect = ctx.expect
+    lines = [line(i) for i in range(6)]
+    text = HEADER + ''.join(lines)
+    m = machine(text, answers=[{'code': 503}, {}])
+    res = upload(m)
+    expect(res == (OK, 6) and len(m.site.reqs) == 2 and sleeps(m) == O['SU_BACKOFF_S'] and log_of(m) == HEADER and sent_of(m) == ''.join(lines), f'503, then 200: the batch goes again after {O["SU_BACKOFF_S"]} s and is taken ({res}, {sleeps(m)})')
+    m = machine(text, answers=[{'code': 429, 'retry_after': 12}, {}])
+    expect(upload(m) == (OK, 6) and sleeps(m) == 12 and len(m.site.reqs) == 2, f'429 with Retry-After 12: asked again 12 s later ({sleeps(m)})')
+    m = machine(text, answers=[{'code': 500}])
+    res = upload(m)
+    expect(res == (FAIL, 0) and len(m.site.reqs) == TRIES and sleeps(m) == sum(O['SU_BACKOFF_S'] << i for i in range(TRIES - 1)) and log_of(m) == text and retry_after(m) == 0,
+           f'500 every time: {TRIES} requests, the waits doubling, then a failure with the log untouched ({res}, {sleeps(m)})')
+    m = machine(text, answers=[{'code': 429, 'retry_after': O['SU_WAIT_MAX'] + 90}])
+    res = upload(m)
+    expect(res == (FAIL, 0) and len(m.site.reqs) == 1 and sleeps(m) == 0 and retry_after(m) == O['SU_WAIT_MAX'] + 90, f'a Retry-After past {O["SU_WAIT_MAX"]} s: no wait here, a failure that hands it on ({res}, {retry_after(m)})')
+    m = machine(text, answers=[{'code': 503, 'retry_after': 10 ** 9}])
+    expect(upload(m) == (FAIL, 0) and retry_after(m) == O['SU_RETRY_MAX'], f'a Retry-After is believed up to a day ({retry_after(m)})')
+    m = machine(text, answers=[{'code': 503}])
+    m.on_sleep = lambda n: m.fs.__setitem__(KILL, b'') if n == 2 else None
+    res = upload(m)
+    expect(res == (FAIL, 0) and len(m.site.reqs) == 1 and sleeps(m) == 2 and log_of(m) == text, f'the kill switch during the wait ends the upload ({res}, {sleeps(m)})')
+    for what, ans in (('400 alone', {'code': 400}), ('401', {'code': 401}), ('a timeout', {'rc': 28, 'code': 0})):
+        m = machine(HEADER + lines[0], answers=[ans])
+        upload(m)
+        expect(len(m.site.reqs) == 1 and sleeps(m) == 0, f'{what}: not asked again ({len(m.site.reqs)})')
+    m = machine(text, answers=[{}])
+    expect(upload(m) == (OK, 6) and retry_after(m) == 0, 'an upload that went through has no Retry-After')
+
+
+MISSED = LOG + '.missed'
+def missed_of(m): return m.fs[MISSED].decode('utf-8', 'replace') if MISSED in m.fs else None
+
+
+def missed_tests(ctx):
+    """An upload that leaves out a service that is set up (it stood refused) archives the listens the other one took in .sent and in .missed too, for Re-send Archived."""
+    expect = ctx.expect
+    lines = [line(i) for i in range(6)]
+    text = HEADER + ''.join(lines)
+    m = lf_machine(text, lb=True, svc=Lastfm(lb={'code': 401}))
+    expect(upload(m) == (AUTH, 0) and MISSED not in m.fs, 'ListenBrainz refuses the token: the upload ends, nothing archived')
+    res = upload(m)
+    expect(res == (OK, 6) and not lb_reqs(m)[1:] and log_of(m) == HEADER and sent_of(m) == ''.join(lines) and missed_of(m) == ''.join(lines), f'the next upload leaves ListenBrainz out: Last.fm takes them, in .sent and in .missed ({res})')
+    m = lf_machine(text, lb=True)
+    expect(upload(m) == (OK, 6) and MISSED not in m.fs, 'both services took them: no .missed')
+    m = machine(text)
+    expect(upload(m) == (OK, 6) and MISSED not in m.fs, 'one service set up and asked: no .missed')
+
+
+def resend(m, owner=UI):
+    m.thread = None
+    r = s32(call(m, PSYMS['scrobup_resend_start'], a0=owner, count=1 << 30))
+    if r != 1: return r, None
+    work(m)
+    return r, poll(m)
+
+
+def resend_tests(ctx):
+    """Re-send Archived: the listens of .rejected and .missed back into the log, each once (a listen the log has, by artist, title and time, stays out), and out of their
+    archives; no account or network is asked; the kill switch, no card; a card that does not take the append leaves the archives as they were."""
+    expect = ctx.expect
+    lines = [line(i) for i in range(8)]
+    m = machine(HEADER + lines[0], token=None)
+    m.fs[REJ] = (lines[1] + lines[2] + 'just some text\n' + lines[3]).encode()
+    m.fs[MISSED] = (lines[3] + lines[4] + lines[0]).encode()
+    m.fs[SENT] = (lines[4] + lines[5]).encode()
+    r, res = resend(m)
+    expect(r == 1 and res == (OK, 4) and kind(m) == RESEND and not m.site.reqs, f'4 listens put back (lines 1 to 4), no request, no account needed ({r}, {res})')
+    expect(log_of(m) == HEADER + lines[0] + lines[1] + lines[2] + lines[3] + lines[4], f'each once, after what the log had; line 0 (in the log) and the second line 3 stay out ({log_of(m)!r})')
+    expect(REJ not in m.fs and MISSED not in m.fs and sent_of(m) == lines[4] + lines[5], 'both archives are emptied (removed); .sent is not touched')
+    r, res = resend(m)
+    expect(res == (OK, 0) and log_of(m).count('\n') == 8, f'again: nothing to put back ({res})')
+    m = machine(None, token=None)
+    m.fs[REJ] = lines[6].encode()
+    expect(resend(m)[1] == (OK, 1) and log_of(m) == HEADER + lines[6], 'no log: it is made with its header')
+    m = machine(HEADER, token=None)
+    m.fs[REJ] = (lines[6] + lines[7]).encode()
+    m.fail.add(('write', LOG))
+    r, res = resend(m)
+    expect(res == (DISK, 0) and m.fs[REJ] == (lines[6] + lines[7]).encode(), f'the card does not take the append: a card error, the archive as it was ({res})')
+    m = machine(HEADER, token=None); m.fs[REJ] = lines[6].encode(); m.card_mounted = False
+    expect(resend(m)[0] == -1, 'no card: no start')
+    m = machine(HEADER, token=None); m.fs[REJ] = lines[6].encode(); m.fs[KILL] = b''
+    expect(resend(m)[0] == -1 and m.fs[REJ] == lines[6].encode(), 'the kill switch: no start')
+    m = machine(HEADER)
+    m.fs[REJ] = lines[6].encode()
+    r, res = resend(m)
+    expect(res == (OK, 1) and upload(m) == (OK, 1) and sent_of(m) == lines[6], 'what was put back uploads with the next upload')
+
+
 SECTIONS = [record_tests, upload_tests, skip_tests, nothing_tests, fail_tests, append_tests, disk_tests, start_tests, account_tests, ini_tests, edit_tests, check_tests, exclusive_tests, reject_tests, narrow_tests, owner_tests, kill_tests, files_tests,
-            lastfm_ini_tests, lastfm_sign_tests, lastfm_session_tests, lastfm_error_tests, lastfm_ignored_tests, both_tests]
+            lastfm_ini_tests, lastfm_sign_tests, lastfm_session_tests, lastfm_error_tests, lastfm_ignored_tests, both_tests, backoff_tests, missed_tests, resend_tests]
