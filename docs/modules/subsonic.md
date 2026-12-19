@@ -157,11 +157,11 @@ a source page hides its entry through `caps`.
 |---|---|
 | `list`, `play`, `cover`, `seconds` | the deque of records, play, the cover file, a row's seconds |
 | `row` | download state, DSD, favourite, offline; read while painting, from memory only |
-| `act`, `queue_row` | Download / Delete / Cancel / Favorite (Download All takes the page's list); Play Next / After |
+| `act`, `queue_row` | Download / Delete / Cancel / Favorite / Instant Mix (`LS_ACT_MIX`; Download All takes the page's list); Play Next / After |
 | `gen`, `gen_rows` | change counters the page's timer reads; `gen_rows` moves only with the lists |
 | `rec_id`, `playing`, `count` | the server id; the playing marker; a row's list size before its list is cached |
 | `state` | `LS_ST_READY` / `LOADING` / `FAILED` / `OFFLINE`; NULL = ready |
-| `caps` | `LS_CAP_COVERFLOW`, `LS_CAP_SEARCH`, `LS_CAP_SELECT`; `lib_nd` has `LS_CAP_SEARCH` only |
+| `caps` | `LS_CAP_COVERFLOW`, `LS_CAP_SEARCH`, `LS_CAP_SELECT`, `LS_CAP_MIX` (the track sheet's Instant Mix); `lib_nd` has `LS_CAP_SEARCH` and `LS_CAP_MIX` |
 | `dl_rows` | how many leading rows of Downloaded are still to come |
 
 Source records have a synthetic `REC_ID` <= -3 (-2 is an artist's All Songs row), `REC_PATH`

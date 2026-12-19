@@ -409,5 +409,5 @@ copy (`sg.list`); class `0xf001` with `sg.src` set, so no stock-library path (so
 - **Controls follow the source**: `ls_caps(src)` (NULL has all) decides Search (`LS_CAP_SEARCH`) and
   Select (`LS_CAP_SELECT`). A source without Select has no "..." or Select button; one without any
   has no button, the title runs to Now Playing (x 260) and Now Playing becomes the plain disc
-  `ah_nav_np`. `lib_nd` has `LS_CAP_SEARCH` only, so its Songs, Favorites and Downloaded lists have no
+  `ah_nav_np`. `lib_nd` has `LS_CAP_SEARCH` (and `LS_CAP_MIX`, a track sheet row), so its Songs, Favorites and Downloaded lists have no
   Select or "..."; Search shows only with a saved server ([subsonic](subsonic.md)).

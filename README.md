@@ -34,7 +34,7 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
 | [Motion and gestures](#motion-and-gestures) | Now Playing swipe down and double-tap, key ripples, gliding switches and reorders, Left-edge Back |
 | [Playback and library](#playback-and-library) | Sleep Timer End of Track / Album, Pocket Favorite, Saved Views, waveform seek |
-| [Navidrome](#navidrome) | Smooth streams (background work pauses), lyrics saved with downloads, Now Playing on the server |
+| [Navidrome](#navidrome) | Instant Mix and Shuffle All, lyrics for streams and downloads, smooth streams, Now Playing on the server |
 | [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
 | [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
 
@@ -121,6 +121,7 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **The EQ curve morphs** between presets on the 10-Band editor.
 - **Key ripples:** a press of Previous, Play / Pause or Next sends a soft ring in from the screen's
   edge beside that key, and each step of the volume wheel one from the other edge, in your accent.
+  Both volume rings start from one point by the wheel: volume up angles upward, volume down downward.
 - **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
   Back button.
 - **Volume drawer:** tap the status bar's volume for a Volume panel that drops from the top. Swipe it
@@ -150,9 +151,14 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 - While a server stream or the radio plays, the library fill and downloads pause, so streams stay
   smooth.
-- Lyrics are saved as `.lrc` beside downloaded songs.
-- The server sees what is playing (Now Playing on Navidrome).
-- Navidrome Songs keep loading in the background, and very large playlists open.
+- Lyrics are saved as `.lrc` beside downloaded songs, and streamed songs show the server's lyrics
+  too.
+- **Instant Mix** in a song's … menu plays songs like it; **Shuffle All** plays 500 random songs
+  from the whole library.
+- The server sees what is playing (Now Playing on Navidrome). Scrobbles wait and retry when a
+  service is busy, and archived scrobbles can be re-sent.
+- Navidrome Songs keep loading in the background (up to 20,000), and playlists, albums and
+  Favorites open up to 5,000 songs.
 
 ### Settings
 
