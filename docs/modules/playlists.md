@@ -210,7 +210,9 @@ page stores 0 there first.
 
 Import runs the stock handler's sequence (@0x53fadc) in the page (`pl_import`), because the stamps
 need to know that Yes was answered: `pl_ask(msg_importplaylist)`, then `importPlayList` (pinned
-prologue), then `msg_nottf` (-2), `msg_notplaylist` (-6) or `msg_importsuccess`. `importPlayList`
+prologue), then `msg_nottf` (-2), `msg_notplaylist` (-6) or how many: "3 playlists imported", or
+"Imported 12 of 15. The limit is 100 playlists." when stock stopped (`pl_stamp_imported` counts the
+folder's playlist files and those before the stop; `msg_importsuccess` when the list did not read). `importPlayList`
 takes each regular `.m3u8` / `.m3u` file of that folder, in readdir order, as the playlist named after
 the file without its last extension. `createPlayListItem` cuts that name to 63 bytes (an empty one
 becomes `Playlist<id>`) and uses the lowest free id. Before that, `checkPlayListByName` deletes the

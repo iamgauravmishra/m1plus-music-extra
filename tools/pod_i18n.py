@@ -21,7 +21,7 @@ artist = 歌手 / Künstler ...).
 """
 
 LOCALES = ['en_US', 'zh_CN', 'zh_HK', 'ja_JP', 'ko_KR', 'fr_FR', 'ge_DE', 'sp_ES', 'it_IT', 'th_TH', 'po_PL', 'ru_RU', 'uk_UK']
-COUNT_PREFIXES = ('%d', 'Added %d', 'Downloading %d', 'Download %d', 'See All (', 'Remove %d ', 'Scan %d ', 'Disc %d')   # keys whose text holds the count as %d (the checks of tools/mod_strings.py and test/pod/i18n.py)
+COUNT_PREFIXES = ('%d', 'Added %d', 'Downloading %d', 'Download %d', 'Imported %d', 'See All (', 'Remove %d ', 'Scan %d ', 'Disc %d')   # keys whose text holds the count as %d (the checks of tools/mod_strings.py and test/pod/i18n.py)
 TWINS = {'de_DE': 'ge_DE', 'es_ES': 'sp_ES', 'pl_PL': 'po_PL'}      # unreachable stub tables -> the table that holds their language
 ALL_TABLES = sorted(LOCALES + list(TWINS))
 
@@ -716,6 +716,15 @@ TEXT = dict([
        'Nie można odczytać karty, nic nie usunięto', 'Карта не читается, ничего не удалено', 'Картку не прочитано, нічого не видалено'),
     _t('Playlist cleaned up', '歌单已清理', '歌單已清理', 'プレイリストを整理しました', '재생 목록을 정리했습니다', 'Playlist nettoyée', 'Playlist bereinigt',
        'Lista depurada', 'Playlist pulita', 'จัดระเบียบเพลย์ลิสต์แล้ว', 'Playlista oczyszczona', 'Плейлист в порядке', 'У плейлисті наведено лад'),
+    # Import's toast (patch/playlists.c pl_import): how many playlist files became playlists, and how many there were when stock stopped at its limit
+    _t('1 playlist imported', '已导入 1 个歌单', '已匯入 1 個歌單', '1 個のプレイリストを読み込みました', '재생 목록 1개를 가져왔습니다', '1 playlist importée', '1 Playlist importiert',
+       '1 lista importada', '1 playlist importata', 'นำเข้า 1 เพลย์ลิสต์แล้ว', 'Zaimportowano 1 playlistę', 'Импортирован 1 плейлист', 'Імпортовано 1 плейлист'),
+    _t('%d playlists imported', '已导入 %d 个歌单', '已匯入 %d 個歌單', '%d 個のプレイリストを読み込みました', '재생 목록 %d개를 가져왔습니다', '%d playlists importées', '%d Playlists importiert',
+       '%d listas importadas', '%d playlist importate', 'นำเข้า %d เพลย์ลิสต์แล้ว', 'Zaimportowano playlisty: %d', 'Импортировано плейлистов: %d', 'Імпортовано плейлистів: %d'),
+    _t('Imported %d of %d. The limit is 100 playlists.', '已导入 %d/%d 个。歌单上限为 100 个。', '已匯入 %d/%d 個。歌單上限為 100 個。', '%d/%d 件を読み込みました。上限は 100 個です。',
+       '%d/%d개를 가져왔습니다. 최대 100개입니다.', '%d sur %d importées. La limite est de 100 playlists.', '%d von %d importiert. Höchstens 100 Playlists.',
+       'Importadas %d de %d. El límite es de 100 listas.', 'Importate %d di %d. Il limite è 100 playlist.', 'นำเข้า %d จาก %d แล้ว จำกัด 100 เพลย์ลิสต์',
+       'Zaimportowano %d z %d. Limit to 100 playlist.', 'Импортировано %d из %d. Предел — 100 плейлистов.', 'Імпортовано %d з %d. Межа — 100 плейлистів.'),
     # A stock playlist's row sheet and select mode trash (patch/songs.c sg_remove_one / sg_remove_marked; docs/modules/playlists.md "Remove from Playlist"): the row, the confirm (the key by
     # 1 / more, as Clean Up's), the toasts; and the "..." card's Rename (sg_rename: the keyboard's title, the failure toast).
     _t('Remove from Playlist', '从歌单中移除', '從歌單移除', 'プレイリストから削除', '재생 목록에서 제거', 'Retirer de la playlist', 'Aus Playlist entfernen',

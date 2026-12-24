@@ -49,6 +49,7 @@
 #include "rowmenu.h"
 #include "pins.h"
 #include "plmeta.h"
+#include "podcasts.h" /* pc_fmt, pc_fmt2 */
 
 #define CELL_H GRID_CELL_H
 #define PITCH GRID_PITCH
@@ -1445,14 +1446,15 @@ static int pl_take_made(void *list, unsigned m, const unsigned char *made, unsig
 /* After importPlayList ran: the stock list read again against this page's copy, read before (nothing else changes the list in between). A playlist (id, name) the copy did not have is
  * one Import made: new (its Date Added), or the replacement of the copy's playlist of that name that is gone (its times move to the new id). One the copy had is as it was, unless
  * its file was imported and stock made it again under the same id (Updated). One write. */
-static void pl_stamp_imported(void) {
+static void pl_stamp_imported(unsigned *files, unsigned *done) {
     void *list, *d;
     char *ent;
     int id[PL_MAX], was[PL_MAX], from[PL_MAX];
     const char *name[PL_MAX];
     unsigned char made[PL_MAX], used[PL_MAX], hit[PL_MAX], took[PL_MAX];
-    unsigned i, j, n = 0, m, old = pl.pls ? deque_size(pl.pls) : 0;
+    unsigned i, j, n = 0, m, old = pl.pls ? deque_size(pl.pls) : 0, stop = 0;
     int k;
+    *files = *done = 0;
     if (loadLocalClassList(CLASS_PLAYLISTS) <= 0) return;
     list = *(void **)PDEQ_PLAYLIST;
     m = list ? deque_size(list) : 0;
@@ -1471,13 +1473,19 @@ static void pl_stamp_imported(void) {
             const char *fn = ent + 11, *dot = strrchr(fn, '.'); /* (struct dirent: d_type at 10, d_name at 11) */
             if ((unsigned char)ent[10] != PL_DT_REG || !dot || (strcasecmp(dot, ".m3u8") && strcasecmp(dot, ".m3u")))
                 continue;
+            ++*files; /* (every playlist file, also those after where stock stopped: the toast's count) */
+            if (stop) continue;
+            ++*done;
             if (dot == fn || dot - fn > PL_IMPORT_NAME) {
-                if (pl_take_made(list, m, made, used, fn, dot == fn ? fn : fn + PL_IMPORT_NAME) < 0) break;
+                if (pl_take_made(list, m, made, used, fn, dot == fn ? fn : fn + PL_IMPORT_NAME) < 0) stop = 1, --*done;
                 continue;
             }
             for (i = 0; i < m && !pl_same_span(cc_str(deque_at(list, i), REC_TITLE), fn, dot); ++i) {
             }
-            if (i == m) break;
+            if (i == m) {
+                stop = 1, --*done; /* where stock stopped */
+                continue;
+            }
             for (j = 0; j < old; ++j) {
                 void *o = deque_at(pl.pls, j);
                 if (!took[j] && pl_same_span(cc_str(o, REC_TITLE), fn, dot) &&
@@ -1627,14 +1635,27 @@ static int pl_ask(const char *text) {
     return pod_confirm_dialog(&info) == CONFIRM_YES;
 }
 
-/* Import: the stock row's handler (@0x53fadc) run here, so the page knows the answer: the stock confirm (msg_importplaylist; Yes 0xa), importPlayList, then its message box (-2
- * msg_nottf, -6 msg_notplaylist, else msg_importsuccess). No, or nothing imported, stamps nothing. */
+/* Import: the stock row's handler (@0x53fadc) run here, so the page knows the answer: the stock confirm (msg_importplaylist; Yes 0xa), importPlayList, then -2 msg_nottf, -6
+ * msg_notplaylist, else how many: "3 playlists imported", or "Imported 12 of 15. The limit is 100 playlists." when stock stopped (pl_stamp_imported's folder walk counts
+ * both; msg_importsuccess when the list did not read). No, or nothing imported, stamps nothing. */
 static void pl_import(void) {
+    char msg[96];
+    unsigned files = 0, done = 0;
     int r;
     if (!pl_ask(TR("msg_importplaylist"))) return;
     r = importPlayList();
-    if (r != -2 && r != -6) pl_stamp_imported();
-    pl_toast(TR(r == -2 ? "msg_nottf" : r == -6 ? "msg_notplaylist" : "msg_importsuccess"));
+    if (r != -2 && r != -6) pl_stamp_imported(&files, &done);
+    if (r == -2 || r == -6 || !files)
+        pl_toast(TR(r == -2   ? "msg_nottf"
+                    : r == -6 ? "msg_notplaylist"
+                              : "msg_importsuccess")); /* (no count: the list did not read) */
+    else {
+        if (done < files)
+            pc_fmt2(msg, sizeof msg, TR("Imported %d of %d. The limit is 100 playlists."), done, files);
+        else
+            pc_fmt(msg, sizeof msg, done == 1 ? TR("1 playlist imported") : TR("%d playlists imported"), done);
+        pl_toast(msg);
+    }
 }
 
 /* The page's marks into the stock selection: a vector of ints as long as *pdeq_playlist, 1 for each selected row. The stock list is read first (another page's

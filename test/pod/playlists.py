@@ -1705,6 +1705,8 @@ def sort_tests(ctx):
             expect(lines(m) == [b'2 50 60 70 Alpha', b'6 100 %d 120 10 mix' % (NOW + 1), b'1 0 %d 0 beta' % NOW, b'7 %d %d 0 New' % (NOW + 2, NOW + 2)],
                    f'Import (Yes): "10 mix" replaced under id 6 keeps its added and played times and is Updated, "beta" replaced (no entry) gets Updated, "New" its Date Added; "Alpha" (a .txt) '
                    f'and "2 mix" (not a regular file) are as they were; the stale entry on id 6 goes ({lines(m)})')
+            said = [c[1] for c in m.calls if c[0] == 'toast']
+            expect(said == ['3 playlists imported'], f'the toast counts the three playlist files ({said})')
         else:
             expect(m.fs[META] == before and 'importPlayList' not in m.names(), f'Import answered No (while the database changed for another reason): nothing imported, nothing stamped ({lines(m)})')
     # stock stops at the first file it cannot make a playlist of (100 playlists: createPlayListItem -1) and still returns 1: the files from there on (in readdir order) were not imported
@@ -1716,6 +1718,14 @@ def sort_tests(ctx):
     m.confirm_yes, m.on_import = True, stock_import_full
     m.click('btn_plactions'); m.click('vs_item7')
     expect(lines(m) == [b'6 100 %d 120 10 mix' % NOW], f'Import that stopped at "Full" (no playlist of that name): "10 mix" before it is Updated, "beta" after it is not ({lines(m)})')
+    said = [c[1] for c in m.calls if c[0] == 'toast']
+    expect(said == ['Imported 1 of 3. The limit is 100 playlists.'], f'Import that stopped: how many of how many, and why ({said})')
+    m = fresh(); open_page(m); settle(m)
+    m.listing[IMP] = [('One.m3u', 8)]
+    m.confirm_yes, m.on_import = True, (lambda m=m: PM.add(m, 6, 'One', [0]))
+    m.calls = []; m.click('btn_plactions'); m.click('vs_item7')
+    said = [c[1] for c in m.calls if c[0] == 'toast']
+    expect(said == ['1 playlist imported'], f'one file: the singular ({said})')
     # stock's names: createPlayListItem cuts the name to 63 bytes (and calls an empty one "Playlist<its id>"), while checkPlayListByName looks for the whole one: such a file is
     # never a replacement, each Import makes another playlist of that name; when stock stopped at it (no new playlist of that name: one there from before does not count), "Alpha"
     # after it was not reached
