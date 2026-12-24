@@ -10,6 +10,8 @@ M1+ Music's texts use two kinds of key:
   * TEXT     our own keys. The key IS the English text, so a missing table or entry shows English, which is
              also the text of en_US. tools/mod_strings.py adds these to all 16 tables.
 
+Machine translations, read a second time for meaning and one word per thing; no native speaker has checked them.
+
 Brand names stay as they are (M1+ Music, Tidal, Shanling inside a longer text). Locales: the language menu
 reaches 13 tables (switch_language 0x4ccce0: zh_CN is the default, then zh_HK en_US ja_JP ko_KR fr_FR ge_DE
 sp_ES it_IT th_TH po_PL ru_RU uk_UK); de_DE, es_ES and pl_PL are 11-entry stubs of the CD ripper strings
@@ -98,7 +100,7 @@ TEXT = dict([
        'Artistas', 'Artisti', 'ศิลปิน', 'Wykonawcy', 'Исполнители', 'Виконавці'),
     _t('Songs', '歌曲', '歌曲', '曲', '노래', 'Titres', 'Titel',
        'Canciones', 'Brani', 'เพลง', 'Utwory', 'Песни', 'Пісні'),
-    _t('Playlists', '歌单', '歌單', 'プレイリスト', '플레이리스트', 'Playlists', 'Playlists',
+    _t('Playlists', '歌单', '歌單', 'プレイリスト', '재생 목록', 'Playlists', 'Playlists',
        'Listas', 'Playlist', 'เพลย์ลิสต์', 'Playlisty', 'Плейлисты', 'Плейлисти'),
     _t('Shuffle', '随机播放', '隨機播放', 'シャッフル', '임의 재생', 'Aléatoire', 'Zufall',
        'Aleatorio', 'Casuale', 'สุ่มเพลง', 'Losowo', 'Перемешать', 'Перемішати'),
@@ -169,7 +171,7 @@ TEXT = dict([
     # state (High / Low, USB AUDIO / DAC / Storage)
     _t('Control Center', '控制中心', '控制中心', 'コントロールセンター', '제어 센터', 'Centre de contrôle', 'Kontrollzentrum',
        'Centro de control', 'Centro di Controllo', 'ศูนย์ควบคุม', 'Centrum sterowania', 'Пункт управления', 'Пункт керування'),
-    # Settings > Appearance > Control Labels (patch/pulldown.c, docs/modules/pulldown.md); machine translations, unreviewed
+    # Settings > Appearance > Control Labels (patch/pulldown.c, docs/modules/pulldown.md)
     _t('Control Labels', '控制项标签', '控制項標籤', 'ラベルを表示', '컨트롤 레이블', 'Libellés', 'Beschriftungen',
        'Etiquetas', 'Etichette', 'ป้ายควบคุม', 'Etykiety', 'Подписи плиток', 'Підписи плиток'),
     _t('Gain', '增益', '增益', 'ゲイン', '게인', 'Gain', 'Verstärkung',
@@ -236,18 +238,18 @@ TEXT = dict([
        'Vinilo', 'Vinile', 'แผ่นเสียง', 'Winyl', 'Винил', 'Вініл'),
     _t('Shown after 10 seconds on Now Playing.', '在正在播放界面停留10秒后显示。', '在正在播放畫面停留10秒後顯示。', '再生画面で10秒後に表示されます。', '지금 재생 화면에서 10초 후 표시됩니다.', "Affichée après 10 s sur Lecture en cours.", 'Nach 10 Sekunden auf „Jetzt läuft“.',
        'Se muestra tras 10 s en Reproduciendo.', 'Mostrata dopo 10 secondi in Riproduzione.', 'แสดงหลัง 10 วินาทีในหน้ากำลังเล่น', 'Pokazywane po 10 s na ekranie odtwarzania.', 'Через 10 с на экране «Сейчас играет».', 'Через 10 секунд на екрані «Зараз грає».'),
-    # Settings > Library > Listening Stats (patch/listens.c, docs/modules/listens.md), also the page's title; machine translations, unreviewed
+    # Settings > Library > Listening Stats (patch/listens.c, docs/modules/listens.md), also the page's title
     _t('Listening Stats', '听歌统计', '聽歌統計', '再生統計', '감상 통계', 'Stats d\'écoute', 'Hörstatistik',
        'Estadísticas', 'Statistiche di ascolto', 'สถิติการฟัง', 'Statystyki słuchania', 'Статистика', 'Статистика'),
     _t('Stats', '统计', '統計', '統計', '통계', 'Statistiques', 'Statistik',   # the Home card's heading
        'Estadísticas', 'Statistiche', 'สถิติ', 'Statystyki', 'Статистика', 'Статистика'),
-    _t('Your Months', '你的月份', '你的月份', 'あなたの毎月', '나의 달', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
+    _t('Your Months', '月度回顾', '月度回顧', '月ごとの記録', '월별 기록', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
        'Tus meses', 'I tuoi mesi', 'เดือนของคุณ', 'Twoje miesiące', 'Ваши месяцы', 'Ваші місяці'),
-    # the Undo toast of a deferred delete (patch/undotoast.c, docs/modules/ui-rules.md "Confirm dialog"); machine translations, unreviewed
+    # the Undo toast of a deferred delete (patch/undotoast.c, docs/modules/ui-rules.md "Confirm dialog")
     _t('Deleted “%s”', '已删除“%s”', '已刪除「%s」', '「%s」を削除しました', '“%s” 삭제됨', '« %s » supprimé', '„%s“ gelöscht',
        '«%s» eliminado', '«%s» eliminato', 'ลบ “%s” แล้ว', 'Usunięto „%s”', '«%s» удалено', '«%s» видалено'),
     _t('Undo', '撤销', '復原', '元に戻す', '실행 취소', 'Annuler', 'Rückgängig', 'Deshacer', 'Annulla', 'เลิกทำ', 'Cofnij', 'Отменить', 'Скасувати'),
-    # the Home Continue card's kind line (patch/contcard.c); machine translations, unreviewed
+    # the Home Continue card's kind line (patch/contcard.c)
     _t('Continue · Audiobook', '继续 · 有声书', '繼續 · 有聲書', '続きから · オーディオブック', '이어서 · 오디오북', 'Reprendre · Livre audio', 'Fortsetzen · Hörbuch',
        'Continuar · Audiolibro', 'Continua · Audiolibro', 'ฟังต่อ · หนังสือเสียง', 'Kontynuuj · Audiobook', 'Продолжить · Аудиокнига', 'Продовжити · Аудіокнига'),
     _t('Continue · Podcast', '继续 · 播客', '繼續 · 播客', '続きから · ポッドキャスト', '이어서 · 팟캐스트', 'Reprendre · Podcast', 'Fortsetzen · Podcast',
@@ -258,54 +260,54 @@ TEXT = dict([
        'Ver estadísticas', 'Mostra statistiche', 'ดูสถิติ', 'Pokaż statystyki', 'Показать статистику', 'Показати статистику'),
     _t('Keeps the songs you play on the card, for listening stats', '在存储卡上记录你播放的歌曲，用于听歌统计', '在記憶卡上記錄你播放的歌曲，用於聽歌統計', '再生した曲をカードに記録し、再生統計に使います', '재생한 곡을 카드에 기록해 감상 통계에 사용합니다', 'Garde sur la carte les morceaux écoutés, pour les statistiques', 'Speichert gespielte Titel auf der Karte für Hörstatistiken',
        'Guarda en la tarjeta las canciones que escuchas, para estadísticas', 'Salva sulla scheda i brani ascoltati, per le statistiche', 'เก็บเพลงที่คุณเล่นไว้ในการ์ด สำหรับสถิติการฟัง', 'Zapisuje odtwarzane utwory na karcie do statystyk słuchania', 'Сохраняет прослушанные песни на карте для статистики', 'Зберігає прослухані пісні на картці для статистики'),
-    # the Listening Stats page (patch/lspage.c, docs/modules/listens.md "Page"); machine translations, unreviewed. The period's names are the Podcasts dates' month keys
+    # the Listening Stats page (patch/lspage.c, docs/modules/listens.md "Page"). The period's names are the Podcasts dates' month keys
     # ('Nov %d') and LS_MONTH_KEYS below; the durations '%d h %d min', '%d h', '%d min'; the counts '%d play(s)', '%d song(s)' and the two artist keys here.
-    # the ranking page's long press sheet (patch/lspage.c lsk_on_hold); machine translations, unreviewed
+    # the ranking page's long press sheet (patch/lspage.c lsk_on_hold)
     _t('Go to Album', '前往专辑', '前往專輯', 'アルバムへ移動', '앨범으로 이동', "Aller à l'album", 'Zum Album', 'Ir al álbum', "Vai all'album", 'ไปที่อัลบั้ม', 'Przejdź do albumu', 'Перейти к альбому', 'Перейти до альбому'),
-    _t('Go to Artist', '前往艺人', '前往藝人', 'アーティストへ移動', '아티스트로 이동', "Aller à l'artiste", 'Zum Künstler', 'Ir al artista', "Vai all'artista", 'ไปที่ศิลปิน', 'Przejdź do wykonawcy', 'Перейти к исполнителю', 'Перейти до виконавця'),
+    _t('Go to Artist', '前往歌手', '前往歌手', 'アーティストへ移動', '아티스트로 이동', "Aller à l'artiste", 'Zum Künstler', 'Ir al artista', "Vai all'artista", 'ไปที่ศิลปิน', 'Przejdź do wykonawcy', 'Перейти к исполнителю', 'Перейти до виконавця'),
     _t('Week', '周', '週', '週', '주', 'Semaine', 'Woche', 'Semana', 'Settimana', 'สัปดาห์', 'Tydzień', 'Неделя', 'Тиждень'),
     _t('Daily average', '日均', '日均', '1日平均', '일 평균', 'Moyenne par jour', 'Tagesdurchschnitt', 'Media diaria', 'Media giornaliera', 'เฉลี่ยต่อวัน', 'Średnio dziennie', 'В среднем за день', 'У середньому за день'),
-    _t('Top Song', '最常听的歌曲', '最常聽的歌曲', 'トップソング', '최다 재생 곡', 'Titre favori', 'Top-Titel', 'Canción top', 'Brano top', 'เพลงยอดนิยม', 'Top utwór', 'Топ песня', 'Топ пісня'),
-    _t('Top Artist', '最常听的艺人', '最常聽的藝人', 'トップアーティスト', '최다 재생 아티스트', 'Artiste favori', 'Top-Künstler', 'Artista top', 'Artista top', 'ศิลปินยอดนิยม', 'Top wykonawca', 'Топ исполнитель', 'Топ виконавець'),
-    _t('Top Album', '最常听的专辑', '最常聽的專輯', 'トップアルバム', '최다 재생 앨범', 'Album favori', 'Top-Album', 'Álbum top', 'Album top', 'อัลบั้มยอดนิยม', 'Top album', 'Топ альбом', 'Топ альбом'),
+    _t('Top Song', '最常听的歌曲', '最常聽的歌曲', 'トップソング', '최다 재생 곡', 'Titre favori', 'Top-Titel', 'Canción top', 'Brano top', 'เพลงยอดนิยม', 'Top utwór', 'Топ-песня', 'Топ-пісня'),
+    _t('Top Artist', '最常听的歌手', '最常聽的歌手', 'トップアーティスト', '최다 재생 아티스트', 'Artiste favori', 'Top-Künstler', 'Artista top', 'Artista top', 'ศิลปินยอดนิยม', 'Top wykonawca', 'Топ-исполнитель', 'Топ-виконавець'),
+    _t('Top Album', '最常听的专辑', '最常聽的專輯', 'トップアルバム', '최다 재생 앨범', 'Album favori', 'Top-Album', 'Álbum top', 'Album top', 'อัลบั้มยอดนิยม', 'Top album', 'Топ-альбом', 'Топ-альбом'),
     _t('No listening this week', '本周没有听歌记录', '本週沒有聽歌記錄', '今週の再生はありません', '이번 주 감상 기록 없음', 'Aucune écoute cette semaine', 'Diese Woche nichts gehört', 'Sin escuchas esta semana', 'Nessun ascolto questa settimana',
        'ไม่มีการฟังในสัปดาห์นี้', 'Brak odsłuchań w tym tygodniu', 'На этой неделе ничего не слушали', 'Цього тижня нічого не слухали'),
     _t('Last 7 Days', '最近 7 天', '最近 7 天', '過去7日間', '최근 7일', '7 derniers jours', 'Letzte 7 Tage', 'Últimos 7 días', 'Ultimi 7 giorni', '7 วันที่ผ่านมา', 'Ostatnie 7 dni', 'Последние 7 дней', 'Останні 7 днів'),   # the Home card (patch/lspage.c lhc_*)
     _t('No listening this month', '本月没有听歌记录', '本月沒有聽歌記錄', '今月の再生はありません', '이번 달 감상 기록 없음', 'Aucune écoute ce mois-ci', 'Diesen Monat nichts gehört', 'Sin escuchas este mes', 'Nessun ascolto questo mese',
        'ไม่มีการฟังในเดือนนี้', 'Brak odsłuchań w tym miesiącu', 'В этом месяце ничего не слушали', 'Цього місяця нічого не слухали'),
-    _t('%d artist', '%d 位艺人', '%d 位藝人', '%d 人のアーティスト', '아티스트 %d명', '%d artiste', '%d Künstler', '%d artista', '%d artista', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнители: %d', 'Виконавці: %d'),
-    _t('%d artists', '%d 位艺人', '%d 位藝人', '%d 人のアーティスト', '아티스트 %d명', '%d artistes', '%d Künstler', '%d artistas', '%d artisti', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнители: %d', 'Виконавці: %d'),
-    _t('%s more than the week before', '比上周多 %s', '比上週多 %s', '先週より %s 多い', '지난주보다 %s 더', '%s de plus que la semaine précédente', '%s mehr als in der Vorwoche', '%s más que la semana anterior', '%s in più della settimana prima',
+    _t('%d artist', '%d 位歌手', '%d 位歌手', '%d 人のアーティスト', '아티스트 %d명', '%d artiste', '%d Künstler', '%d artista', '%d artista', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнители: %d', 'Виконавці: %d'),
+    _t('%d artists', '%d 位歌手', '%d 位歌手', '%d 人のアーティスト', '아티스트 %d명', '%d artistes', '%d Künstler', '%d artistas', '%d artisti', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнители: %d', 'Виконавці: %d'),
+    _t('%s more than the week before', '比前一周多 %s', '比前一週多 %s', '前の週より %s 多い', '전주보다 %s 더', '%s de plus que la semaine précédente', '%s mehr als in der Vorwoche', '%s más que la semana anterior', '%s in più della settimana prima',
        'มากกว่าสัปดาห์ก่อน %s', 'O %s więcej niż tydzień wcześniej', 'На %s больше, чем неделей ранее', 'На %s більше, ніж тижнем раніше'),
-    _t('%s less than the week before', '比上周少 %s', '比上週少 %s', '先週より %s 少ない', '지난주보다 %s 덜', '%s de moins que la semaine précédente', '%s weniger als in der Vorwoche', '%s menos que la semana anterior', '%s in meno della settimana prima',
+    _t('%s less than the week before', '比前一周少 %s', '比前一週少 %s', '前の週より %s 少ない', '전주보다 %s 덜', '%s de moins que la semaine précédente', '%s weniger als in der Vorwoche', '%s menos que la semana anterior', '%s in meno della settimana prima',
        'น้อยกว่าสัปดาห์ก่อน %s', 'O %s mniej niż tydzień wcześniej', 'На %s меньше, чем неделей ранее', 'На %s менше, ніж тижнем раніше'),
-    _t('%s more than the month before', '比上月多 %s', '比上月多 %s', '先月より %s 多い', '지난달보다 %s 더', '%s de plus que le mois précédent', '%s mehr als im Vormonat', '%s más que el mes anterior', '%s in più del mese prima',
+    _t('%s more than the month before', '比前一个月多 %s', '比前一個月多 %s', '前の月より %s 多い', '전월보다 %s 더', '%s de plus que le mois précédent', '%s mehr als im Vormonat', '%s más que el mes anterior', '%s in più del mese prima',
        'มากกว่าเดือนก่อน %s', 'O %s więcej niż miesiąc wcześniej', 'На %s больше, чем месяцем ранее', 'На %s більше, ніж місяцем раніше'),
-    _t('%s less than the month before', '比上月少 %s', '比上月少 %s', '先月より %s 少ない', '지난달보다 %s 덜', '%s de moins que le mois précédent', '%s weniger als im Vormonat', '%s menos que el mes anterior', '%s in meno del mese prima',
+    _t('%s less than the month before', '比前一个月少 %s', '比前一個月少 %s', '前の月より %s 少ない', '전월보다 %s 덜', '%s de moins que le mois précédent', '%s weniger als im Vormonat', '%s menos que el mes anterior', '%s in meno del mese prima',
        'น้อยกว่าเดือนก่อน %s', 'O %s mniej niż miesiąc wcześniej', 'На %s меньше, чем месяцем ранее', 'На %s менше, ніж місяцем раніше'),
-    _t('The same as the week before', '与上周相同', '與上週相同', '先週と同じ', '지난주와 같음', 'Autant que la semaine précédente', 'So viel wie in der Vorwoche', 'Igual que la semana anterior', 'Come la settimana prima',
+    _t('The same as the week before', '与前一周相同', '與前一週相同', '前の週と同じ', '전주와 같음', 'Autant que la semaine précédente', 'So viel wie in der Vorwoche', 'Igual que la semana anterior', 'Come la settimana prima',
        'เท่ากับสัปดาห์ก่อน', 'Tyle samo co tydzień wcześniej', 'Столько же, сколько неделей ранее', 'Стільки ж, скільки тижнем раніше'),
-    _t('The same as the month before', '与上月相同', '與上月相同', '先月と同じ', '지난달과 같음', 'Autant que le mois précédent', 'So viel wie im Vormonat', 'Igual que el mes anterior', 'Come il mese prima',
+    _t('The same as the month before', '与前一个月相同', '與前一個月相同', '前の月と同じ', '전월과 같음', 'Autant que le mois précédent', 'So viel wie im Vormonat', 'Igual que el mes anterior', 'Come il mese prima',
        'เท่ากับเดือนก่อน', 'Tyle samo co miesiąc wcześniej', 'Столько же, сколько месяцем ранее', 'Стільки ж, скільки місяцем раніше'),
-    # Settings > Buttons & Power > Tap for Volume (patch/volume.c, docs/modules/volume.md); machine translations, unreviewed
-    _t('Tap for Volume', '点按调音量', '點按調音量', 'タップで音量', '탭하여 볼륨', 'Toucher: volume', 'Tippen: Lautstärke',
-       'Tocar: volumen', 'Tocca: volume', 'แตะเพื่อเสียง', 'Dotyk: głośność', 'Касание: звук', 'Дотик: гучність'),
+    # Settings > Buttons & Power > Tap for Volume (patch/volume.c, docs/modules/volume.md)
+    _t('Tap for Volume', '点按调音量', '點按調音量', 'タップで音量調整', '탭하여 볼륨 조절', 'Toucher: volume', 'Tippen: Lautstärke',
+       'Tocar: volumen', 'Tocca: volume', 'แตะเพื่อปรับเสียง', 'Dotyk: głośność', 'Касание: звук', 'Дотик: гучність'),
     _t('Tapping the top of the screen opens the Volume page', '点按屏幕顶部会打开音量页面', '點按螢幕頂部會開啟音量頁面', '画面上部をタップすると音量ページが開きます', '화면 상단을 누르면 볼륨 페이지가 열립니다', 'Toucher le haut de l\'écran ouvre la page Volume', 'Antippen des oberen Bildschirmrands öffnet die Lautstärkeseite',
        'Tocar la parte superior de la pantalla abre la página Volumen', 'Toccare la parte superiore dello schermo apre la pagina Volume', 'แตะด้านบนของหน้าจอเพื่อเปิดหน้าระดับเสียง', 'Dotknięcie góry ekranu otwiera stronę Głośność', 'Нажатие вверху экрана открывает страницу громкости', 'Натискання вгорі екрана відкриває сторінку гучності'),
-    # Settings > Buttons & Power > Swap Prev / Next (patch/keyspower.c, docs/modules/keyspower.md); machine translations, unreviewed
+    # Settings > Buttons & Power > Swap Prev / Next (patch/keyspower.c, docs/modules/keyspower.md)
     _t('Swap Prev / Next', '交换上一曲/下一曲', '交換上一首/下一首', '前/次を入れ替え', '이전/다음 바꾸기', 'Inverser Préc./Suiv.', 'Tasten tauschen',
        'Invertir Ant./Sig.', 'Inverti Prec./Succ.', 'สลับก่อนหน้า/ถัดไป', 'Zamień Poprz./Nast.', 'Поменять кнопки', 'Поміняти кнопки'),
-    # Settings > Buttons & Power > Hold to Seek (patch/keyspower.c, docs/modules/keyspower.md); machine translations, unreviewed
+    # Settings > Buttons & Power > Hold to Seek (patch/keyspower.c, docs/modules/keyspower.md)
     _t('Hold to Seek', '长按快进/快退', '長按快轉/倒轉', '長押しでシーク', '길게 눌러 탐색', 'Maintenir: avancer', 'Halten: Spulen',
        'Mantener: avanzar', 'Tieni: cerca', 'กดค้างเพื่อเลื่อน', 'Przytrzym.: przewiń', 'Перемотка удерж.', 'Утрим.: перемотка'),
     _t('Pocket Favorite', '息屏收藏', '熄屏收藏', '消灯時にお気に入り', '화면 끄고 즐겨찾기', 'Favori en poche', 'Taschenfavorit',
        'Favorito de bolsillo', 'Preferito in tasca', 'รายการโปรดในกระเป๋า', 'Ulubione w kieszeni', 'Избранное вслепую', 'Обране наосліп'),
-    _t('Hold Play to favorite a song with the screen off.', '息屏时长按播放键收藏歌曲。', '熄屏時長按播放鍵收藏歌曲。', '画面消灯時に再生ボタンを長押しで曲を登録します。', '화면이 꺼지면 재생 버튼을 길게 눌러 곡을 저장합니다.', 'Écran éteint, maintenez Lecture pour ajouter le titre.', 'Bei dunklem Display die Wiedergabetaste halten.',
+    _t('Hold Play to favorite a song with the screen off.', '息屏时长按播放键收藏歌曲。', '熄屏時長按播放鍵收藏歌曲。', '画面消灯中に再生ボタンの長押しで曲をお気に入りに追加します。', '화면이 꺼져 있을 때 재생 버튼을 길게 누르면 즐겨찾기에 추가됩니다.', 'Écran éteint, maintenez Lecture pour ajouter le titre.', 'Bei dunklem Display die Wiedergabetaste halten.',
        'Con la pantalla apagada, mantén Reproducir para guardar.', 'A schermo spento, tieni premuto Riproduci per salvare.', 'กดปุ่มเล่นค้างขณะปิดจอเพื่อเพิ่มเพลงโปรด', 'Przy zgaszonym ekranie przytrzymaj Odtwórz.', 'При погашенном экране удерживайте кнопку воспроизведения.', 'При вимкненому екрані утримуйте кнопку відтворення.'),
-    # Settings > Now Playing > Center Info > Track Position (patch/nowplaying.c, docs/modules/nowplaying.md); machine translations, unreviewed
+    # Settings > Now Playing > Center Info > Track Position (patch/nowplaying.c, docs/modules/nowplaying.md)
     _t('Track Position', '曲目位置', '曲目位置', 'トラック位置', '트랙 위치', 'Position du titre', 'Titelposition',
        'Posición de pista', 'Posizione brano', 'ลำดับเพลง', 'Pozycja utworu', 'Номер трека', 'Номер треку'),
-    # Settings > Now Playing > Center Info: the row, its picker's third value, and the notes (machine translations, unreviewed)
+    # Settings > Now Playing > Center Info: the row, its picker's third value, and the notes
     _t('Center Info', '中间信息', '中間資訊', '中央の情報', '가운데 정보', 'Info centrale', 'Mittlere Info',
        'Info central', 'Info centrale', 'ข้อมูลตรงกลาง', 'Info w środku', 'Инфо по центру', 'Інфо по центру'),
     _t('Audio Quality', '音质', '音質', '音質', '음질', 'Qualité audio', 'Audioqualität',
@@ -317,7 +319,7 @@ TEXT = dict([
        'แสดงระหว่างเวลาที่เล่นไปแล้วและเวลาที่เหลือ', 'Wyświetlane między czasem odtworzonym a pozostałym.', 'Показывается между прошедшим и оставшимся временем.', 'Показується між минулим і залишковим часом.'),
     _t('For example 5/10, or FLAC 24/96.', '例如 5/10 或 FLAC 24/96。', '例如 5/10 或 FLAC 24/96。', '例：5/10、FLAC 24/96', '예: 5/10, FLAC 24/96', 'Par exemple 5/10 ou FLAC 24/96.',
        'Zum Beispiel 5/10 oder FLAC 24/96.', 'Por ejemplo, 5/10 o FLAC 24/96.', 'Ad esempio 5/10 o FLAC 24/96.', 'เช่น 5/10 หรือ FLAC 24/96', 'Na przykład 5/10 lub FLAC 24/96.', 'Например, 5/10 или FLAC 24/96.', 'Наприклад, 5/10 або FLAC 24/96.'),
-    # Settings > Now Playing > Cover Shrink (patch/nowplaying.c, docs/modules/nowplaying.md "Paused cover"); machine translations, unreviewed
+    # Settings > Now Playing > Cover Shrink (patch/nowplaying.c, docs/modules/nowplaying.md "Paused cover")
     _t('Cover Shrink', '封面缩放', '封面縮放', 'ジャケット縮小', '커버 축소', 'Réduire pochette', 'Cover verkleinern',
        'Reducir portada', 'Riduci copertina', 'ย่อปกอัลบั้ม', 'Zmniejsz okładkę', 'Сжатие обложки', 'Стискання обкл.'),
     _t('Shrinks the cover while paused.', '暂停时缩小封面。', '暫停時縮小封面。',
@@ -325,7 +327,7 @@ TEXT = dict([
        'Réduit la pochette en pause.', 'Verkleinert das Cover bei Pause.',
        'Reduce la portada en pausa.', 'Riduce la copertina in pausa.',
        'ย่อปกเมื่อหยุดชั่วคราว', 'Zmniejsza okładkę w pauzie.', 'Уменьшает обложку на паузе.', 'Зменшує обкладинку на паузі.'),
-    # Settings > Now Playing > Keep Screen On (patch/bigcover.c, docs/modules/bigcover.md); machine translations, unreviewed
+    # Settings > Now Playing > Keep Screen On (patch/bigcover.c, docs/modules/bigcover.md)
     _t('Keep Screen On', '保持屏幕常亮', '保持螢幕常亮', '画面を常時点灯', '화면 켜짐 유지', 'Écran allumé', 'Bildschirm an',
        'Pantalla encendida', 'Schermo attivo', 'เปิดหน้าจอค้างไว้', 'Ekran włączony', 'Экран включён', 'Не вимикати екран'),
     _t('Keeps the screen on while playing in a display mode.', '在显示模式下播放时保持屏幕常亮。', '在顯示模式下播放時保持螢幕常亮。',
@@ -333,9 +335,9 @@ TEXT = dict([
        "Garde l'écran allumé pendant la lecture en mode affichage.", 'Lässt den Bildschirm bei Wiedergabe im Anzeigemodus aktiv.',
        'Mantiene la pantalla encendida al reproducir en un modo de pantalla.', 'Mantiene lo schermo acceso durante la riproduzione in modalità schermo.',
        'เปิดหน้าจอค้างไว้ขณะเล่นในโหมดแสดงผล', 'Utrzymuje włączony ekran podczas odtwarzania w trybie wyświetlania.', 'Не выключает экран при воспроизведении в режиме экрана.', 'Не вимикає екран під час відтворення в режимі дисплея.'),
-    # Settings > Now Playing > Lyrics Text Size (patch/lyrics.c, docs/modules/lyrics.md "Text size"); machine translations, unreviewed
+    # Settings > Now Playing > Lyrics Text Size (patch/lyrics.c, docs/modules/lyrics.md "Text size")
     _t('Lyrics Text Size', '歌词字号', '歌詞字級', '歌詞の文字サイズ', '가사 글자 크기', 'Taille du texte', 'Songtext-Größe',
-       'Tamaño texto', 'Dimensione testo', 'ขนาดเนื้อเพลง', 'Rozmiar tekstu', 'Текст песен', 'Текст пісень'),
+       'Tamaño texto', 'Dimensione testo', 'ขนาดเนื้อเพลง', 'Rozmiar tekstu', 'Размер текста', 'Розмір тексту'),
     _t('Small', '小', '小', '小', '작게', 'Petite', 'Klein',
        'Pequeño', 'Piccolo', 'เล็ก', 'Mały', 'Мелкий', 'Малий'),
     _t('Medium', '中', '中', '中', '보통', 'Moyenne', 'Mittel',
@@ -372,7 +374,7 @@ TEXT = dict([
     # The three LDAC choices are ours: stock's Thai LDAC HQ reads "SyncLink" and its Spanish, Polish, Russian and Ukrainian ones do not fit a row. The five others are stock's own keys (STOCK).
     _t('Audio Codec', '音频编码', '音訊編碼', 'コーデック', '오디오 코덱', 'Codec audio', 'Codec',
        'Códec', 'Codec', 'โคเดกเสียง', 'Kodek audio', 'Кодек', 'Кодек'),   # (short where the longest value, LDAC Connection, would leave the label no room beside it: the value row has 254 px for both)
-    # Settings > Bluetooth > Sync Volume (patch/btsync.c, docs/modules/btsync.md); machine translations, unreviewed
+    # Settings > Bluetooth > Sync Volume (patch/btsync.c, docs/modules/btsync.md)
     _t('Sync Volume', '同步音量', '同步音量', '音量を同期', '볼륨 동기화', 'Synchro volume', 'Lautstärke sync.',
        'Sincronizar volumen', 'Sincronizza volume', 'ซิงค์ระดับเสียง', 'Synchron. głośności', 'Синхр. громкости', 'Синхр. гучності'),
     _t('LDAC HQ', 'LDAC 音质优先', 'LDAC 音質優先', 'LDAC 音質優先', 'LDAC HQ', 'LDAC HQ', 'LDAC HQ',
@@ -468,9 +470,9 @@ TEXT = dict([
        'Preparando carátulas', 'Preparazione copertine', 'กำลังเตรียมปก', 'Przygotowanie okładek', 'Подготовка обложек', 'Готуємо обкладинки'),
     _t('Rebuilding covers', '正在重建封面', '正在重建封面', 'カバーを再構築中', '커버 다시 만드는 중', 'Reconstruction des pochettes', 'Cover werden neu erstellt',
        'Reconstruyendo carátulas', 'Ricostruzione copertine', 'กำลังสร้างปกใหม่', 'Odbudowa okładek', 'Пересоздание обложек', 'Перестворення обкладинок'),
-    _t('Preparing artist photos', '正在准备艺人照片', '正在準備藝人照片', 'アーティスト写真を準備中', '아티스트 사진 준비 중', "Préparation des photos d'artistes", 'Künstlerfotos werden erstellt',
+    _t('Preparing artist photos', '正在准备歌手照片', '正在準備歌手照片', 'アーティスト写真を準備中', '아티스트 사진 준비 중', "Préparation des photos d'artistes", 'Künstlerfotos werden erstellt',
        'Preparando fotos de artistas', 'Preparazione foto artisti', 'กำลังเตรียมรูปศิลปิน', 'Przygotowanie zdjęć wykonawców', 'Подготовка фото исполнителей', 'Готуємо фото виконавців'),
-    _t('Rebuilding artist photos', '正在重建艺人照片', '正在重建藝人照片', 'アーティスト写真を再構築中', '아티스트 사진 다시 만드는 중', 'Reconstruction des photos', 'Künstlerfotos werden neu erstellt',
+    _t('Rebuilding artist photos', '正在重建歌手照片', '正在重建歌手照片', 'アーティスト写真を再構築中', '아티스트 사진 다시 만드는 중', 'Reconstruction des photos', 'Künstlerfotos werden neu erstellt',
        'Reconstruyendo fotos de artistas', 'Ricostruzione foto artisti', 'กำลังสร้างรูปศิลปินใหม่', 'Odbudowa zdjęć wykonawców', 'Пересоздание фото исполнителей', 'Перестворення фото виконавців'),
     _t('Covers will rebuild on Home', '封面将在主屏幕重建', '封面將在主畫面重建', 'カバーはホームで再構築', '홈 화면에서 커버를 다시 만듭니다',
        "Pochettes refaites sur l'accueil", 'Cover auf Home neu erstellt', 'Carátulas se rehacen en Inicio',
@@ -484,7 +486,7 @@ TEXT = dict([
        'Búsquedas recientes', 'Ricerche recenti', 'การค้นหาล่าสุด', 'Ostatnie wyszukiwania', 'Недавние запросы', 'Нещодавні пошуки'),
     _t('Song', '歌曲', '歌曲', '曲', '노래', 'Titre', 'Titel',
        'Canción', 'Brano', 'เพลง', 'Utwór', 'Песня', 'Пісня'),
-    _t('Playlist', '歌单', '歌單', 'プレイリスト', '플레이리스트', 'Playlist', 'Playlist',
+    _t('Playlist', '歌单', '歌單', 'プレイリスト', '재생 목록', 'Playlist', 'Playlist',
        'Lista', 'Playlist', 'เพลย์ลิสต์', 'Playlista', 'Плейлист', 'Плейлист'),
     _t('No Results', '无结果', '無結果', '結果なし', '결과 없음', 'Aucun résultat', 'Keine Ergebnisse',
        'Sin resultados', 'Nessun risultato', 'ไม่พบผลลัพธ์', 'Brak wyników', 'Нет результатов', 'Немає результатів'),
@@ -497,11 +499,11 @@ TEXT = dict([
     # the Settings > Cover Flow sub-page (landscape switch; sort order, valued Artist or Album: "Album" is the stock key 'album')
     _t('Landscape', '横屏', '橫向', '横向き', '가로 모드', 'Paysage', 'Querformat',
        'Horizontal', 'Orizzontale', 'แนวนอน', 'Poziomo', 'Горизонтально', 'Горизонтально'),
-    # Settings > Library > Cover Flow > Start At and the Cover Flow menu's Playing Album (patch/coverflow.c coverflow_start); machine translations, unreviewed
+    # Settings > Library > Cover Flow > Start At and the Cover Flow menu's Playing Album (patch/coverflow.c coverflow_start)
     _t('Start At', '起始位置', '起始位置', '開始位置', '시작 위치', 'Début', 'Start bei',
        'Inicio', 'Inizia da', 'เริ่มที่', 'Start', 'Начать с', 'Почати з'),
     _t('Slider', '滑块', '滑桿', 'スライダー', '슬라이더', 'Curseur', 'Schieberegler',
-       'Deslizador', 'Cursore', 'แถบเลื่อน', 'Suwak', 'Ползунок', 'Повзунок'),   # Settings > Library > Cover Flow > Slider (patch/coverflow.c coverflow_bar); machine translations, unreviewed
+       'Deslizador', 'Cursore', 'แถบเลื่อน', 'Suwak', 'Ползунок', 'Повзунок'),   # Settings > Library > Cover Flow > Slider (patch/coverflow.c coverflow_bar)
     _t('Playing Album', '正在播放的专辑', '正在播放的專輯', '再生中のアルバム', '재생 중인 앨범', 'Album en cours', 'Aktuelles Album',
        'Álbum en curso', 'Album in riproduzione', 'อัลบั้มที่กำลังเล่น', 'Odtwarzany album', 'Играющий альбом', 'Альбом, що грає'),
     _t('Last Position', '上次位置', '上次位置', '前回の位置', '마지막 위치', 'Dernière position', 'Letzte Position',
@@ -542,7 +544,7 @@ TEXT = dict([
        'Comprobando biblioteca…', 'Controllo libreria…', 'กำลังตรวจสอบคลัง…', 'Sprawdzanie biblioteki…', 'Проверка медиатеки…', 'Перевірка медіатеки…'),
     _t('Rebuilding covers…', '正在重建封面…', '正在重建封面…', 'カバーを再構築中…', '커버 다시 만드는 중…', 'Reconstruction des pochettes…', 'Cover werden neu erstellt…',
        'Reconstruyendo carátulas…', 'Ricostruzione copertine…', 'กำลังสร้างปกใหม่…', 'Odbudowa okładek…', 'Пересоздание обложек…', 'Перестворення обкладинок…'),
-    _t('Rebuilding artist photos…', '正在重建艺人照片…', '正在重建藝人照片…', 'アーティスト写真を再構築中…', '아티스트 사진 다시 만드는 중…', 'Reconstruction des photos…', 'Künstlerfotos werden neu erstellt…',
+    _t('Rebuilding artist photos…', '正在重建歌手照片…', '正在重建歌手照片…', 'アーティスト写真を再構築中…', '아티스트 사진 다시 만드는 중…', 'Reconstruction des photos…', 'Künstlerfotos werden neu erstellt…',
        'Reconstruyendo fotos de artistas…', 'Ricostruzione foto artisti…', 'กำลังสร้างรูปศิลปินใหม่…', 'Odbudowa zdjęć wykonawców…', 'Пересоздание фото исполнителей…', 'Перестворення фото виконавців…'),
     _t('%d track, %s', '%d 首歌，%s', '%d 首歌，%s', '%d曲、%s', '%d곡, %s', '%d titre, %s', '%d Titel, %s', '%d canción, %s', '%d brano, %s', '%d เพลง, %s', 'Utwory: %d, %s', 'Песен: %d, %s', 'Пісень: %d, %s'),
     _t('Disc %d', '光盘 %d', '光碟 %d', 'ディスク%d', '디스크 %d', 'Disque %d', 'CD %d', 'Disco %d', 'Disco %d', 'แผ่นที่ %d', 'Płyta %d', 'Диск %d', 'Диск %d'),
@@ -657,48 +659,48 @@ TEXT = dict([
     _t('No playlists', '没有歌单', '沒有歌單', 'プレイリストがありません', '재생 목록 없음', 'Aucune playlist', 'Keine Playlists',
        'No hay listas', 'Nessuna playlist', 'ไม่มีเพลย์ลิสต์', 'Brak playlist', 'Нет плейлистов', 'Немає плейлистів'),
     # Home pins (patch/pins.c, docs/modules/pins.md): Apple Music's words, per type: a playlist page's "..." card row (Pin / Unpin Playlist), the long press sheet's row (Unpin Album / Unpin Playlist),
-    # the album pins' words for the Albums long press, and the toast when six items are pinned. Machine translations, unreviewed.
-    _t('Pin Playlist', '固定歌单', '釘選播放列表', 'プレイリストを固定', '재생 목록 고정', 'Épingler la playlist', 'Playlist anheften',
+    # the album pins' words for the Albums long press, and the toast when six items are pinned.
+    _t('Pin Playlist', '固定歌单', '釘選歌單', 'プレイリストを固定', '재생 목록 고정', 'Épingler la playlist', 'Playlist anheften',
        'Fijar lista', 'Fissa playlist', 'ปักหมุดเพลย์ลิสต์', 'Przypnij playlistę', 'Закрепить плейлист', 'Закріпити плейлист'),
-    _t('Unpin Playlist', '取消固定歌单', '取消釘選播放列表', 'プレイリストの固定を解除', '재생 목록 고정 해제', 'Désépingler la playlist', 'Playlist lösen',
-       'Dejar de fijar lista', 'Rimuovi playlist', 'เลิกปักหมุดเพลย์ลิสต์', 'Odepnij playlistę', 'Открепить плейлист', 'Відкріпити плейлист'),
+    _t('Unpin Playlist', '取消固定歌单', '取消釘選歌單', 'プレイリストの固定を解除', '재생 목록 고정 해제', 'Désépingler la playlist', 'Playlist lösen',
+       'Dejar de fijar lista', 'Togli dai fissati', 'เลิกปักหมุดเพลย์ลิสต์', 'Odepnij playlistę', 'Открепить плейлист', 'Відкріпити плейлист'),
     _t('Pin Album', '固定专辑', '釘選專輯', 'アルバムを固定', '앨범 고정', "Épingler l'album", 'Album anheften',
        'Fijar álbum', 'Fissa album', 'ปักหมุดอัลบั้ม', 'Przypnij album', 'Закрепить альбом', 'Закріпити альбом'),
     _t('Unpin Album', '取消固定专辑', '取消釘選專輯', 'アルバムの固定を解除', '앨범 고정 해제', "Désépingler l'album", 'Album lösen',
-       'Dejar de fijar álbum', 'Rimuovi album', 'เลิกปักหมุดอัลบั้ม', 'Odepnij album', 'Открепить альбом', 'Відкріпити альбом'),
+       'Dejar de fijar álbum', 'Togli dai fissati', 'เลิกปักหมุดอัลบั้ม', 'Odepnij album', 'Открепить альбом', 'Відкріпити альбом'),
     _t('Pin Song', '固定歌曲', '釘選歌曲', '曲を固定', '노래 고정', 'Épingler le morceau', 'Titel anheften',
        'Fijar canción', 'Fissa brano', 'ปักหมุดเพลง', 'Przypnij utwór', 'Закрепить песню', 'Закріпити пісню'),
     _t('Unpin Song', '取消固定歌曲', '取消釘選歌曲', '曲の固定を解除', '노래 고정 해제', 'Désépingler le morceau', 'Titel lösen',
-       'Dejar de fijar canción', 'Rimuovi brano', 'เลิกปักหมุดเพลง', 'Odepnij utwór', 'Открепить песню', 'Відкріпити пісню'),
-    _t('Pin Artist', '固定歌手', '釘選歌手', 'アーティストを固定', '아티스트 고정', "Épingler l'artiste", 'Interpret anheften',
+       'Dejar de fijar canción', 'Togli dai fissati', 'เลิกปักหมุดเพลง', 'Odepnij utwór', 'Открепить песню', 'Відкріпити пісню'),
+    _t('Pin Artist', '固定歌手', '釘選歌手', 'アーティストを固定', '아티스트 고정', "Épingler l'artiste", 'Künstler anheften',
        'Fijar artista', 'Fissa artista', 'ปักหมุดศิลปิน', 'Przypnij wykonawcę', 'Закрепить исполнителя', 'Закріпити виконавця'),
-    _t('Unpin Artist', '取消固定歌手', '取消釘選歌手', 'アーティストの固定を解除', '아티스트 고정 해제', "Désépingler l'artiste", 'Interpret lösen',
-       'Dejar de fijar artista', 'Rimuovi artista', 'เลิกปักหมุดศิลปิน', 'Odepnij wykonawcę', 'Открепить исполнителя', 'Відкріпити виконавця'),
+    _t('Unpin Artist', '取消固定歌手', '取消釘選歌手', 'アーティストの固定を解除', '아티스트 고정 해제', "Désépingler l'artiste", 'Künstler lösen',
+       'Dejar de fijar artista', 'Togli dai fissati', 'เลิกปักหมุดศิลปิน', 'Odepnij wykonawcę', 'Открепить исполнителя', 'Відкріпити виконавця'),
     _t('Pin Folder', '固定文件夹', '釘選資料夾', 'フォルダを固定', '폴더 고정', 'Épingler le dossier', 'Ordner anheften',
        'Fijar carpeta', 'Fissa cartella', 'ปักหมุดโฟลเดอร์', 'Przypnij folder', 'Закрепить папку', 'Закріпити папку'),
     _t('Unpin Folder', '取消固定文件夹', '取消釘選資料夾', 'フォルダの固定を解除', '폴더 고정 해제', 'Désépingler le dossier', 'Ordner lösen',
-       'Dejar de fijar carpeta', 'Rimuovi cartella', 'เลิกปักหมุดโฟลเดอร์', 'Odepnij folder', 'Открепить папку', 'Відкріпити папку'),
+       'Dejar de fijar carpeta', 'Togli dai fissati', 'เลิกปักหมุดโฟลเดอร์', 'Odepnij folder', 'Открепить папку', 'Відкріпити папку'),
     _t('Pin Show', '固定播客', '釘選播客', 'ポッドキャストを固定', '팟캐스트 고정', 'Épingler le podcast', 'Podcast anheften',
        'Fijar podcast', 'Fissa podcast', 'ปักหมุดพอดแคสต์', 'Przypnij podcast', 'Закрепить подкаст', 'Закріпити подкаст'),
     _t('Unpin Show', '取消固定播客', '取消釘選播客', 'ポッドキャストの固定を解除', '팟캐스트 고정 해제', 'Désépingler le podcast', 'Podcast lösen',
-       'Dejar de fijar podcast', 'Rimuovi podcast', 'เลิกปักหมุดพอดแคสต์', 'Odepnij podcast', 'Открепить подкаст', 'Відкріпити подкаст'),
+       'Dejar de fijar podcast', 'Togli dai fissati', 'เลิกปักหมุดพอดแคสต์', 'Odepnij podcast', 'Открепить подкаст', 'Відкріпити подкаст'),
     _t('Unpin an item first', '请先取消固定一项', '請先取消釘選一個項目', '先に項目の固定を解除してください', '먼저 항목 고정을 해제하세요', "Désépinglez d'abord un élément", 'Zuerst ein Element lösen',
-       'Quita primero un elemento', "Rimuovi prima un elemento", 'เลิกปักหมุดรายการก่อน', 'Najpierw odepnij element', 'Сначала открепите элемент', 'Спочатку відкріпіть елемент'),
+       'Quita antes un elemento fijado', "Togli prima un elemento fissato", 'เลิกปักหมุดรายการก่อน', 'Najpierw odepnij element', 'Сначала открепите элемент', 'Спочатку відкріпіть елемент'),
     # The pins file could not be read (the card errors, or the list is one this version does not understand): a pin or unpin refuses and leaves the file as it is (patch/pins.c pn_load).
     _t("Can't update pins", '无法更新固定项', '無法更新釘選項目', 'ピン留めを更新できません', '고정 항목을 업데이트할 수 없음', 'Épingles non modifiables', 'Pins nicht änderbar',
        'No se pueden actualizar los fijados', 'Impossibile aggiornare i fissati', 'อัปเดตรายการที่ปักหมุดไม่ได้', 'Nie można zaktualizować przypięć', 'Не удалось обновить закреплённое', 'Не вдалося оновити закріплене'),
     # A playlist's "..." > Clean Up (patch/songs.c sg_clean; docs/modules/playlists.md "Clean Up Playlist"): the card's row, the confirm text (the key by
     # 1 / more; ru, pl, uk, th and the CJK languages need no plural), the messages; "File not found" is the toast of a song whose file is not on the card that is in
-    # (patch/songops.c so_missing). Machine translations, unreviewed.
+    # (patch/songops.c so_missing).
     _t('Clean Up', '清理', '清理', '整理', '정리', 'Nettoyer', 'Bereinigen',
-       'Limpiar', 'Pulisci', 'ล้าง', 'Wyczyść', 'Очистить', 'Очистити'),
+       'Depurar', 'Pulisci', 'จัดระเบียบ', 'Oczyść', 'Навести порядок', 'Навести лад'),
     _t('Remove %d missing song from this playlist?', '从此歌单移除 %d 首缺失歌曲？', '從此歌單移除 %d 首缺失歌曲？', '存在しない曲を%d曲、このプレイリストから削除しますか？',
        '없는 곡 %d곡을 이 재생 목록에서 제거할까요?', 'Retirer %d titre manquant de cette playlist ?', '%d fehlenden Titel aus dieser Playlist entfernen?',
-       '¿Quitar %d canción que falta de esta lista?', 'Rimuovere %d brano mancante da questa playlist?', 'ลบเพลงที่ไม่พบ %d เพลงออกจากเพลย์ลิสต์นี้?',
+       '¿Quitar de esta lista %d canción no encontrada?', 'Rimuovere %d brano mancante da questa playlist?', 'ลบเพลงที่ไม่พบ %d เพลงออกจากเพลย์ลิสต์นี้?',
        'Usunąć brakujące utwory z tej playlisty: %d?', 'Удалить отсутствующие треки из плейлиста: %d?', 'Видалити відсутні треки з плейлиста: %d?'),
     _t('Remove %d missing songs from this playlist?', '从此歌单移除 %d 首缺失歌曲？', '從此歌單移除 %d 首缺失歌曲？', '存在しない曲を%d曲、このプレイリストから削除しますか？',
        '없는 곡 %d곡을 이 재생 목록에서 제거할까요?', 'Retirer %d titres manquants de cette playlist ?', '%d fehlende Titel aus dieser Playlist entfernen?',
-       '¿Quitar %d canciones que faltan de esta lista?', 'Rimuovere %d brani mancanti da questa playlist?', 'ลบเพลงที่ไม่พบ %d เพลงออกจากเพลย์ลิสต์นี้?',
+       '¿Quitar de esta lista %d canciones no encontradas?', 'Rimuovere %d brani mancanti da questa playlist?', 'ลบเพลงที่ไม่พบ %d เพลงออกจากเพลย์ลิสต์นี้?',
        'Usunąć brakujące utwory z tej playlisty: %d?', 'Удалить отсутствующие треки из плейлиста: %d?', 'Видалити відсутні треки з плейлиста: %d?'),
     _t('%d song updated', '已更新 %d 首歌曲', '已更新 %d 首歌曲', '%d曲を更新しました', '%d곡 업데이트됨', '%d titre mis à jour', '%d Titel aktualisiert',
        '%d canción actualizada', '%d brano aggiornato', 'อัปเดตแล้ว %d เพลง', 'Zaktualizowano utwory: %d', 'Обновлено треков: %d', 'Оновлено треків: %d'),
@@ -708,14 +710,14 @@ TEXT = dict([
        'Archivo no encontrado', 'File non trovato', 'ไม่พบไฟล์', 'Nie znaleziono pliku', 'Файл не найден', 'Файл не знайдено'),
     _t('All songs are on the card', '所有歌曲都在存储卡中', '所有歌曲都在記憶卡中', 'すべての曲がカードにあります', '모든 곡이 카드에 있습니다', 'Tous les titres sont sur la carte',
        'Alle Titel sind auf der Karte', 'Todas las canciones están en la tarjeta', 'Tutti i brani sono sulla scheda', 'เพลงทั้งหมดอยู่ในการ์ด', 'Wszystkie utwory są na karcie',
-       'Все треки на карте', 'Усі треки на карті'),
+       'Все треки на карте', 'Усі треки на картці'),
     _t('Card not readable, nothing removed', '无法读取存储卡，未移除任何内容', '無法讀取記憶卡，未移除任何內容', 'カードを読み取れません。削除していません', '카드를 읽을 수 없어 제거하지 않았습니다',
        'Carte illisible, rien retiré', 'Karte nicht lesbar, nichts entfernt', 'Tarjeta ilegible, nada eliminado', 'Scheda non leggibile, nulla rimosso', 'อ่านการ์ดไม่ได้ ไม่มีการลบ',
        'Nie można odczytać karty, nic nie usunięto', 'Карта не читается, ничего не удалено', 'Картку не прочитано, нічого не видалено'),
     _t('Playlist cleaned up', '歌单已清理', '歌單已清理', 'プレイリストを整理しました', '재생 목록을 정리했습니다', 'Playlist nettoyée', 'Playlist bereinigt',
-       'Lista limpiada', 'Playlist pulita', 'ล้างเพลย์ลิสต์แล้ว', 'Playlista wyczyszczona', 'Плейлист очищен', 'Плейлист очищено'),
+       'Lista depurada', 'Playlist pulita', 'จัดระเบียบเพลย์ลิสต์แล้ว', 'Playlista oczyszczona', 'Плейлист в порядке', 'У плейлисті наведено лад'),
     # A stock playlist's row sheet and select mode trash (patch/songs.c sg_remove_one / sg_remove_marked; docs/modules/playlists.md "Remove from Playlist"): the row, the confirm (the key by
-    # 1 / more, as Clean Up's), the toasts; and the "..." card's Rename (sg_rename: the keyboard's title, the failure toast). Machine translations, unreviewed.
+    # 1 / more, as Clean Up's), the toasts; and the "..." card's Rename (sg_rename: the keyboard's title, the failure toast).
     _t('Remove from Playlist', '从歌单中移除', '從歌單移除', 'プレイリストから削除', '재생 목록에서 제거', 'Retirer de la playlist', 'Aus Playlist entfernen',
        'Quitar de la lista', 'Rimuovi dalla playlist', 'ลบออกจากเพลย์ลิสต์', 'Usuń z playlisty', 'Удалить из плейлиста', 'Видалити з плейлиста'),
     _t('Removed from Playlist', '已从歌单中移除', '已從歌單移除', 'プレイリストから削除しました', '재생 목록에서 제거됨', 'Retiré de la playlist', 'Aus Playlist entfernt',
@@ -740,11 +742,11 @@ TEXT = dict([
        'Rayos', 'Raggiera', 'แสงรัศมี', 'Promienie', 'Лучи', 'Промені'),
     _t('Stripes', '条纹', '條紋', 'ストライプ', '줄무늬', 'Rayures', 'Streifen',
        'Rayas', 'Strisce', 'ลายทาง', 'Paski', 'Полосы', 'Смуги'),
-    _t('Band', '色带', '色帶', 'バンド', '밴드', 'Bande', 'Band',
-       'Banda', 'Fascia', 'แถบ', 'Pasmo', 'Полоса', 'Смуга'),
+    _t('Band', '色带', '色帶', '帯', '띠', 'Bande', 'Band',
+       'Franja', 'Fascia', 'แถบ', 'Pasmo', 'Полоса', 'Смуга'),
     _t('Name on Cover', '封面显示名称', '封面顯示名稱', 'ジャケットに名前を表示', '커버에 이름 표시', 'Nom sur la pochette', 'Name auf Cover',
        'Nombre en la portada', 'Nome sulla copertina', 'แสดงชื่อบนปก', 'Nazwa na okładce', 'Название на обложке', 'Назва на обкладинці'),
-    _t('Playlist Cover', '歌单封面', '歌單封面', 'プレイリストカバー', '플레이리스트 커버', 'Pochette de la playlist', 'Playlist-Cover',
+    _t('Playlist Cover', '歌单封面', '歌單封面', 'プレイリストカバー', '재생 목록 커버', 'Pochette de la playlist', 'Playlist-Cover',
        'Portada de la lista', 'Copertina della playlist', 'ปกเพลย์ลิสต์', 'Okładka playlisty', 'Обложка плейлиста', 'Обкладинка плейлиста'),
     _t('Colours come from the albums in this playlist.', '颜色取自此歌单中的专辑。', '顏色取自此歌單中的專輯。', '色はこのプレイリストのアルバムから決まります。', '색상은 이 재생 목록의 앨범에서 가져옵니다.', "Les couleurs viennent des albums de cette playlist.", 'Die Farben stammen von den Alben dieser Playlist.',
        'Los colores vienen de los álbumes de esta lista.', 'I colori derivano dagli album di questa playlist.', 'สีมาจากอัลบั้มในเพลย์ลิสต์นี้', 'Kolory pochodzą z albumów w tej playliście.', 'Цвета берутся из альбомов этого плейлиста.', 'Кольори беруться з альбомів цього плейлиста.'),
@@ -767,9 +769,9 @@ TEXT = dict([
     _t('%d songs', '%d 首歌曲', '%d 首歌曲', '%d 曲', '%d곡', '%d titres', '%d Titel',
        '%d canciones', '%d brani', '%d เพลง', 'Utwory: %d', 'Песен: %d', 'Пісень: %d'),
     # the grey line of a Pod genre row, "3 Artists, 5 Albums" (patch/ipod.c; pl, ru, uk the label form)
-    _t('%d Artist', '%d 位艺人', '%d 位藝人', '%d 人のアーティスト', '아티스트 %d명', '%d artiste', '%d Künstler',
+    _t('%d Artist', '%d 位歌手', '%d 位歌手', '%d 人のアーティスト', '아티스트 %d명', '%d artiste', '%d Künstler',
        '%d artista', '%d artista', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнители: %d', 'Виконавці: %d'),
-    _t('%d Artists', '%d 位艺人', '%d 位藝人', '%d 人のアーティスト', '아티스트 %d명', '%d artistes', '%d Künstler',
+    _t('%d Artists', '%d 位歌手', '%d 位歌手', '%d 人のアーティスト', '아티스트 %d명', '%d artistes', '%d Künstler',
        '%d artistas', '%d artisti', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнители: %d', 'Виконавці: %d'),
     _t('%d Album', '%d 张专辑', '%d 張專輯', '%d 枚のアルバム', '앨범 %d장', '%d album', '%d Album',
        '%d álbum', '%d album', '%d อัลบั้ม', 'Albumy: %d', 'Альбомы: %d', 'Альбоми: %d'),
@@ -902,7 +904,7 @@ TEXT = dict([
        'Continuar', 'Continua', 'เล่นต่อ', 'Kontynuuj', 'Возобновить', 'Відновити'),
     _t('Next Albums', '下一张专辑', '下一張專輯', '次のアルバム', '다음 앨범', 'Albums suivants', 'Nächste Alben',
        'Álbumes siguientes', 'Album successivi', 'อัลบั้มถัดไป', 'Kolejne albumy', 'След. альбомы', 'Наст. альбоми'),
-    _t('Plays the next album in the order of Albums, the artist or Cover Flow', '按专辑、艺人或封面流的顺序播放下一张专辑', '依專輯、藝人或封面流的順序播放下一張專輯',
+    _t('Plays the next album in the order of Albums, the artist or Cover Flow', '按专辑、歌手或封面流的顺序播放下一张专辑', '依專輯、歌手或封面流的順序播放下一張專輯',
        'アルバム、アーティスト、カバーフローの順で次のアルバムを再生', '앨범, 아티스트 또는 커버 플로우 순서로 다음 앨범 재생',
        'Lit l’album suivant dans l’ordre des Albums, de l’artiste ou de Cover Flow', 'Nächstes Album in der Reihenfolge von Alben, Künstler oder Cover Flow',
        'Reproduce el siguiente álbum en el orden de Álbumes, del artista o de Cover Flow', 'Riproduce l’album successivo nell’ordine di Album, artista o Cover Flow',
@@ -1005,7 +1007,7 @@ TEXT = dict([
        'Standby auto e Spegni auto non possono essere attivi insieme', 'เปิดได้ครั้งละหนึ่งอย่างระหว่างสแตนด์บายอัตโนมัติและปิดเครื่องอัตโนมัติ', 'Auto-gotowość i Auto-wyłączanie nie mogą działać jednocześnie',
        'Автоожидание и Автовыключение не работают одновременно', 'Автоочікування й Автовимкнення не працюють одночасно'),
     # Settings > Playback Settings (patch/playset.c, docs/modules/playset.md): our own short labels (stock's translations of these rows are partly wrong: "avoir ralenti" for ReplayGain in French, "Modalità di gioco" for Play Mode in
-    # Italian) and the picker values. Machine translations, checked for fit only. The words that stay English by design are in test/pod/i18n.py SAME_AS_ENGLISH.
+    # Italian) and the picker values. The words that stay English by design are in test/pod/i18n.py SAME_AS_ENGLISH.
     _t('Play Mode', '播放模式', '播放模式', '再生モード', '재생 모드', 'Mode', 'Modus',
        'Modo', 'Modalità', 'โหมดเล่น', 'Tryb', 'Режим', 'Режим'),
     _t('List Play', '顺序播放', '順序播放', 'リスト再生', '목록 재생', 'Dans l’ordre', 'Der Reihe nach',
@@ -1022,8 +1024,8 @@ TEXT = dict([
        'Pista', 'Traccia', 'เพลง', 'Utwór', 'Трек', 'Трек'),
     _t('Location', '位置', '位置', '位置', '위치', 'Position', 'Position',
        'Posición', 'Posizione', 'ตำแหน่ง', 'Pozycja', 'Позиция', 'Позиція'),
-    _t('Folder Skip', '文件夹跳曲', '資料夾跳曲', 'フォルダ間移動', '폴더 건너뛰기', 'Saut de dossier', 'Ordnersprung',
-       'Saltar carpeta', 'Salta cartella', 'ข้ามโฟลเดอร์', 'Pomiń folder', 'Пропуск папки', 'Пропуск папки'),
+    _t('Folder Skip', '文件夹跳曲', '資料夾跳曲', 'フォルダ間移動', '폴더 스킵', 'Saut de dossier', 'Ordnersprung',   # (ko, pl, uk: stock's pset_jumpfolder; es, it, ru are stock's already)
+       'Saltar carpeta', 'Salta cartella', 'ข้ามโฟลเดอร์', 'Pominięcie folderu', 'Пропуск папки', 'Пропустити папку'),
     _t('Low', '低', '低', 'ロー', '낮음', 'Bas', 'Niedrig',
        'Bajo', 'Basso', 'ต่ำ', 'Niskie', 'Низкий', 'Низький'),
     _t('High', '高', '高', 'ハイ', '높음', 'Haut', 'Hoch',
@@ -1151,13 +1153,13 @@ TEXT = dict([
        'Encabezados', 'Intestazioni', 'หัวข้อส่วน', 'Nagłówki sekcji', 'Заголовки секций', 'Заголовки секцій'),
     _t('List Navigation', '列表导航', '列表導覽', 'リストのナビゲーション', '목록 탐색', 'Navigation des listes', 'Listennavigation',
        'Navegación de listas', 'Navigazione elenchi', 'การนำทางรายการ', 'Nawigacja list', 'Навигация по спискам', 'Навігація списками'),
-    _t('Split Artists', '拆分艺人', '拆分藝人', 'アーティストを分割', '아티스트 분리', 'Séparer artistes', 'Künstler trennen',
+    _t('Split Artists', '拆分歌手', '拆分歌手', 'アーティストを分割', '아티스트 분리', 'Séparer artistes', 'Künstler trennen',
        'Separar', 'Dividi artisti', 'แยกศิลปิน', 'Dziel wykonawców', 'Делить имена', 'Ділити імена'),
     _t('Separators', '分隔符', '分隔符', '区切り文字', '구분자', 'Séparateurs', 'Trennzeichen',
        'Separadores', 'Separatori', 'ตัวคั่น', 'Separatory', 'Разделители', 'Роздільники'),
     _t('A track tagged A & B or A feat. B appears under each name in Artists. Names in artist-exceptions.txt on the card are never split.',
-       '标为 A & B 或 A feat. B 的曲目会出现在艺人列表中的每个名字下。卡中 artist-exceptions.txt 里的名字不会被拆分。',
-       '標為 A & B 或 A feat. B 的曲目會出現在藝人列表中的每個名字下。卡中 artist-exceptions.txt 內的名字不會被拆分。',
+       '标为 A & B 或 A feat. B 的曲目会出现在歌手列表中的每个名字下。卡中 artist-exceptions.txt 里的名字不会被拆分。',
+       '標為 A & B 或 A feat. B 的曲目會出現在歌手列表中的每個名字下。卡中 artist-exceptions.txt 內的名字不會被拆分。',
        'A & B や A feat. B とタグ付けされた曲は、アーティスト一覧で各名前の下に表示されます。カードの artist-exceptions.txt にある名前は分割されません。',
        'A & B 또는 A feat. B로 태그된 곡은 아티스트 목록에서 각 이름 아래에 표시됩니다. 카드의 artist-exceptions.txt에 있는 이름은 분리되지 않습니다.',
        'Un titre balisé A & B ou A feat. B apparaît sous chaque nom dans Artistes. Les noms de artist-exceptions.txt sur la carte ne sont jamais séparés.',
@@ -1184,7 +1186,7 @@ TEXT = dict([
        'Utwór z tagiem Rock; Pop pojawia się pod każdą nazwą w Gatunkach. Nazwy z genre-exceptions.txt na karcie nigdy nie są dzielone.',
        'Трек с тегом Rock; Pop появляется под каждым названием в Жанрах. Названия из genre-exceptions.txt на карте не разделяются.',
        "Трек із тегом Rock; Pop з'являється під кожною назвою в Жанрах. Назви з genre-exceptions.txt на картці не розділяються."),
-    _t('Songs, Artists, Albums and Radio lists', '歌曲、艺人、专辑和电台列表', '歌曲、藝人、專輯和電台列表', '曲、アーティスト、アルバム、ラジオのリスト', '노래, 아티스트, 앨범, 라디오 목록',
+    _t('Songs, Artists, Albums and Radio lists', '歌曲、歌手、专辑和电台列表', '歌曲、歌手、專輯和電台列表', '曲、アーティスト、アルバム、ラジオのリスト', '노래, 아티스트, 앨범, 라디오 목록',
        'Titres, artistes, albums et radios', 'Titel, Künstler, Alben und Radio', 'Canciones, artistas, álbumes y radio', 'Brani, artisti, album e radio',
        'เพลง ศิลปิน อัลบั้ม และวิทยุ', 'Utwory, wykonawcy, albumy i radio', 'Песни, исполнители, альбомы и радио', 'Пісні, виконавці, альбоми й радіо'),
     _t('Searching…','正在搜索…', '正在搜尋…', '検索中…', '검색 중…', 'Recherche…', 'Suche läuft…',
@@ -1211,7 +1213,7 @@ TEXT = dict([
     # Podcasts (patch/podcasts.c, docs/modules/podcasts.md): the Extras item and the page's title, the two empty lines, the counts, the grey line of an episode
     _t('Podcasts', '播客', '播客', 'ポッドキャスト', '팟캐스트', 'Podcasts', 'Podcasts',
        'Pódcast', 'Podcast', 'พอดแคสต์', 'Podcasty', 'Подкасты', 'Подкасти'),
-    # the list pages' empty-state blocks (patch/libsrc.c ls_es_show; Downloaded, Playlists, Podcasts: docs/modules/ui-rules.md "Empty and loading states"); machine translations, unreviewed
+    # the list pages' empty-state blocks (patch/libsrc.c ls_es_show; Downloaded, Playlists, Podcasts: docs/modules/ui-rules.md "Empty and loading states")
     _t('No downloads yet', '暂无下载', '暫無下載', 'ダウンロードはまだありません', '아직 다운로드 없음', 'Aucun téléchargement', 'Noch keine Downloads',
        'Aún no hay descargas', 'Ancora nessun download', 'ยังไม่มีการดาวน์โหลด', 'Brak pobranych', 'Загрузок пока нет', 'Завантажень ще немає'),
     _t('Songs you download play without Wi-Fi.', '下载的歌曲无需 Wi-Fi 即可播放。', '下載的歌曲無需 Wi-Fi 即可播放。', 'ダウンロードした曲は Wi-Fi なしで再生できます。', '다운로드한 노래는 Wi-Fi 없이 재생됩니다.',
@@ -1245,12 +1247,12 @@ TEXT = dict([
        'Odświeżanie %d/%d…', 'Обновление %d/%d…', 'Оновлення %d/%d…'),
     _t('Import from Card', '从存储卡导入', '從記憶卡匯入', 'カードから読み込む', '카드에서 가져오기', 'Importer depuis la carte', 'Von Karte importieren', 'Importar desde la tarjeta', 'Importa dalla scheda', 'นำเข้าจากการ์ด',
        'Importuj z karty', 'Импорт с карты', 'Імпорт з картки'),
-    _t('No episodes yet. Choose Refresh Feed in the menu at the top right.', '暂无节目。请在右上角的菜单中选择“刷新订阅源”。', '暫無節目。請在右上角的選單中選擇「更新訂閱源」。', 'エピソードはまだありません。右上のメニューで「フィードを更新」を選んでください。',
+    _t('No episodes yet. Choose Refresh Feed in the menu at the top right.', '暂无单集。请在右上角的菜单中选择“刷新订阅源”。', '暫無單集。請在右上角的選單中選擇「更新訂閱源」。', 'エピソードはまだありません。右上のメニューで「フィードを更新」を選んでください。',
        '아직 에피소드가 없습니다. 오른쪽 위 메뉴에서 "피드 새로고침"을 선택하세요.', "Aucun épisode pour l'instant. Choisissez Actualiser dans le menu en haut à droite.", 'Noch keine Folgen. Wähle oben rechts im Menü Aktualisieren.',
        'Aún no hay episodios. Elige Actualizar en el menú de arriba a la derecha.', 'Ancora nessun episodio. Scegli Aggiorna nel menu in alto a destra.', 'ยังไม่มีตอน เลือกรีเฟรชฟีดในเมนูที่มุมขวาบน',
        'Brak odcinków. Wybierz Odśwież w menu w prawym górnym rogu.', 'Эпизодов пока нет. Выберите «Обновить» в меню вверху справа.', 'Епізодів поки немає. Виберіть «Оновити» в меню вгорі праворуч.'),
     # The refresh dialog of the Podcasts page (patch/podcasts.c pg_dlg_*; Cancel is the key above)
-    _t('Refreshing Podcasts', '正在刷新播客', '正在更新 Podcast', 'ポッドキャストを更新中', '팟캐스트 새로고침 중', 'Actualisation des podcasts', 'Podcasts werden aktualisiert', 'Actualizando podcasts', 'Aggiornamento podcast',
+    _t('Refreshing Podcasts', '正在刷新播客', '正在更新播客', 'ポッドキャストを更新中', '팟캐스트 새로고침 중', 'Actualisation des podcasts', 'Podcasts werden aktualisiert', 'Actualizando podcasts', 'Aggiornamento podcast',
        'กำลังรีเฟรชพอดแคสต์', 'Odświeżanie podcastów', 'Обновление подкастов', 'Оновлення подкастів'),
     _t('Cancelling…', '正在取消…', '正在取消…', 'キャンセル中…', '취소하는 중…', 'Annulation…', 'Wird abgebrochen …', 'Cancelando…', 'Annullamento…', 'กำลังยกเลิก…', 'Anulowanie…', 'Отмена…', 'Скасування…'),
     _t('%d of %d', '第 %d 个，共 %d 个', '第 %d 個，共 %d 個', '%d / %d', '%d / %d', '%d sur %d', '%d von %d', '%d de %d', '%d di %d', '%d จาก %d', '%d z %d', '%d из %d', '%d з %d'),
@@ -1263,8 +1265,8 @@ TEXT = dict([
        'ยกเลิกแล้ว อัปเดต %d รายการ', 'Anulowano, zaktualizowano: %d', 'Отменено, обновлено: %d', 'Скасовано, оновлено: %d'),
     # Podcasts, Feeds view and refresh (patch/podcasts.c, patch/pcnet.c; docs/modules/podcasts.md "Feeds")
     _t('Never refreshed', '从未刷新', '從未更新', '未更新', '새로고침 안 함', 'Jamais actualisé', 'Nie aktualisiert', 'Nunca actualizado', 'Mai aggiornato', 'ยังไม่เคยรีเฟรช', 'Nie odświeżano', 'Не обновлялось', 'Не оновлювалось'),
-    _t('%d new', '%d 个新节目', '%d 個新節目', '新着 %d 件', '새 에피소드 %d개', '%d nouveaux', '%d neue', '%d nuevos', '%d nuovi', 'ใหม่ %d', '%d nowe', 'Новых: %d', 'Нових: %d'),
-    _t('Too many shows', '节目过多', '節目過多', '番組が多すぎます', '프로그램이 너무 많습니다', 'Trop d’émissions', 'Zu viele Sendungen', 'Demasiados programas', 'Troppi programmi', 'รายการมากเกินไป', 'Zbyt wiele programów', 'Слишком много шоу', 'Забагато шоу'),   # (Subscribe and Import from Card with PC_MAX_SHOWS shows on the card; machine translations, unreviewed)
+    _t('%d new', '%d 个新单集', '%d 個新單集', '新着 %d 件', '새 에피소드 %d개', '%d nouveaux', '%d neue', '%d nuevos', '%d nuovi', 'ใหม่ %d', '%d nowe', 'Новых: %d', 'Нових: %d'),
+    _t('Too many shows', '节目过多', '節目過多', '番組が多すぎます', '프로그램이 너무 많습니다', 'Trop d’émissions', 'Zu viele Sendungen', 'Demasiados programas', 'Troppi programmi', 'รายการมากเกินไป', 'Zbyt wiele programów', 'Слишком много шоу', 'Забагато шоу'),   # (Subscribe and Import from Card with PC_MAX_SHOWS shows on the card)
     _t('Nothing new to import', '没有可导入的新内容', '沒有可匯入的新內容', '読み込む新しい項目はありません', '가져올 새 항목이 없습니다', 'Rien de nouveau à importer', 'Nichts Neues zu importieren',
        'Nada nuevo que importar', 'Niente di nuovo da importare', 'ไม่มีรายการใหม่ให้นำเข้า', 'Brak nowych pozycji do zaimportowania', 'Нечего импортировать', 'Немає що імпортувати'),
     _t('%d added', '已添加 %d 个', '已新增 %d 個', '%d 件追加', '%d개 추가됨', '%d ajoutés', '%d hinzugefügt', '%d añadidos', '%d aggiunti', 'เพิ่ม %d รายการ', 'Dodano: %d', 'Добавлено: %d', 'Додано: %d'),
@@ -1287,7 +1289,7 @@ TEXT = dict([
     _t("Can't connect", '无法连接', '無法連線', '接続できません', '연결할 수 없음', 'Connexion impossible', 'Keine Verbindung', 'No se puede conectar', 'Impossibile connettersi', 'เชื่อมต่อไม่ได้', 'Nie można połączyć', 'Не удаётся подключиться', 'Не вдається підключитися'),
     _t('Feed not found', '找不到订阅源', '找不到訂閱源', 'フィードが見つかりません', '피드를 찾을 수 없음', 'Flux introuvable', 'Feed nicht gefunden', 'Fuente no encontrada', 'Feed non trovato', 'ไม่พบฟีด', 'Nie znaleziono kanału', 'Подписка не найдена', 'Підписку не знайдено'),
     _t('Server error', '服务器错误', '伺服器錯誤', 'サーバーエラー', '서버 오류', 'Erreur du serveur', 'Serverfehler', 'Error del servidor', 'Errore del server', 'เซิร์ฟเวอร์ผิดพลาด', 'Błąd serwera', 'Ошибка сервера', 'Помилка сервера'),
-    _t('Not a podcast feed', '不是播客订阅源', '不是 Podcast 訂閱源', 'ポッドキャストのフィードではありません', '팟캐스트 피드가 아닙니다', "Ce n'est pas un flux de podcast", 'Kein Podcast-Feed', 'No es una fuente de podcast',
+    _t('Not a podcast feed', '不是播客订阅源', '不是播客訂閱源', 'ポッドキャストのフィードではありません', '팟캐스트 피드가 아닙니다', "Ce n'est pas un flux de podcast", 'Kein Podcast-Feed', 'No es una fuente de podcast',
        'Non è un feed podcast', 'ไม่ใช่ฟีดพอดแคสต์', 'To nie jest kanał podcastu', 'Это не подписка на подкаст', 'Це не стрічка подкасту'),
     _t('%d MB', '%dMB', '%dMB', '%dMB', '%dMB', *(['%d MB'] * 8)),   # the size ending a remote episode's grey line (no space in the CJK languages)
     # Episode downloads (patch/podcasts.c, patch/pcnet.c; docs/modules/podcasts.md "Downloads"): the grey line of an episode that is not on the card, "Failed: <reason>" (the reasons above and these), and the Feeds row
@@ -1361,11 +1363,11 @@ TEXT = dict([
     _t('History', '历史记录', '歷史記錄', '履歴', '기록', 'Historique', 'Verlauf', 'Historial', 'Cronologia', 'ประวัติ', 'Historia', 'История', 'Історія'),   # the Queue page's History heading (patch/queuepage.c)
     # The Downloads level and the select mode of the Show level (patch/podcasts.c; "N Selected", "Select All" and "Delete" are the Songs page's keys)
     _t('No downloads', '没有下载', '沒有下載', 'ダウンロードはありません', '다운로드 없음', 'Aucun téléchargement', 'Keine Downloads', 'Sin descargas', 'Nessun download', 'ไม่มีการดาวน์โหลด', 'Brak pobrań', 'Нет загрузок', 'Немає завантажень'),
-    _t('Delete the selected episodes?', '删除所选节目？', '刪除所選節目？', '選択したエピソードを削除しますか？', '선택한 에피소드를 삭제할까요?', 'Supprimer les épisodes sélectionnés ?', 'Ausgewählte Folgen löschen?',
+    _t('Delete the selected episodes?', '删除所选单集？', '刪除所選單集？', '選択したエピソードを削除しますか？', '선택한 에피소드를 삭제할까요?', 'Supprimer les épisodes sélectionnés ?', 'Ausgewählte Folgen löschen?',
        '¿Eliminar los episodios seleccionados?', 'Eliminare gli episodi selezionati?', 'ลบตอนที่เลือกหรือไม่?', 'Usunąć wybrane odcinki?', 'Удалить выбранные выпуски?', 'Видалити вибрані випуски?'),
     _t('Remove the selected downloads?', '移除所选下载？', '移除所選下載？', '選択したダウンロードを削除しますか？', '선택한 다운로드를 제거할까요?', 'Retirer les téléchargements sélectionnés ?', 'Ausgewählte Downloads entfernen?',
        '¿Quitar las descargas seleccionadas?', 'Rimuovere i download selezionati?', 'ลบการดาวน์โหลดที่เลือกหรือไม่?', 'Usunąć wybrane pobrania?', 'Удалить выбранные загрузки?', 'Видалити вибрані завантаження?'),
-    _t('The playing episode was kept', '正在播放的节目已保留', '正在播放的節目已保留', '再生中の項目は残しました', '재생 중인 에피소드는 유지되었습니다', 'L’épisode en lecture a été conservé', 'Die laufende Folge wurde behalten',
+    _t('The playing episode was kept', '正在播放的单集已保留', '正在播放的單集已保留', '再生中の項目は残しました', '재생 중인 에피소드는 유지되었습니다', 'L’épisode en lecture a été conservé', 'Die laufende Folge wurde behalten',
        'Se conservó el episodio en reproducción', 'Episodio in corso mantenuto', 'เก็บตอนที่กำลังเล่นไว้', 'Odtwarzany odcinek został zachowany', 'Воспроизводимый выпуск сохранён', 'Епізод, що відтворюється, збережено'),
     # Saved (patch/podcasts.c, docs/modules/podcasts.md "Saved"): the Shows page's row and page, and the episode sheet's row
     _t('Saved', '已保存', '已儲存', '保存済み', '저장됨', 'Enregistrés', 'Gesichert', 'Guardados', 'Salvati', 'บันทึกแล้ว', 'Zapisane', 'Сохранённые', 'Збережені'),
@@ -1374,26 +1376,26 @@ TEXT = dict([
     _t('No saved episodes', '没有已保存的单集', '沒有已儲存的單集', '保存したエピソードはありません', '저장된 에피소드가 없습니다', 'Aucun épisode enregistré', 'Keine gesicherten Episoden', 'Sin episodios guardados', 'Nessun episodio salvato', 'ไม่มีตอนที่บันทึกไว้', 'Brak zapisanych odcinków', 'Нет сохранённых выпусков', 'Немає збережених епізодів'),
     # The Pod's Podcasts pane on the main menu while no show has an episode (patch/ipod.c, docs/modules/ipod.md)
     _t('No Podcasts', '没有播客', '沒有播客', 'ポッドキャストなし', '팟캐스트 없음', 'Aucun podcast', 'Keine Podcasts', 'Sin pódcast', 'Nessun podcast', 'ไม่มีพอดแคสต์', 'Brak podcastów', 'Нет подкастов', 'Немає подкастів'),
-    _t('No downloaded episodes', '没有已下载的节目', '沒有已下載的節目', 'ダウンロード済みのエピソードがありません', '다운로드한 에피소드가 없습니다', 'Aucun épisode téléchargé', 'Keine geladenen Folgen',
+    _t('No downloaded episodes', '没有已下载的单集', '沒有已下載的單集', 'ダウンロード済みのエピソードがありません', '다운로드한 에피소드가 없습니다', 'Aucun épisode téléchargé', 'Keine geladenen Folgen',
        'Sin episodios descargados', 'Nessun episodio scaricato', 'ไม่มีตอนที่ดาวน์โหลด', 'Brak pobranych odcinków', 'Нет загруженных выпусков', 'Немає завантажених випусків'),
-    _t('%d episode', '%d 个节目', '%d 個節目', '%d エピソード', '에피소드 %d개', '%d épisode', '%d Folge',
+    _t('%d episode', '%d 个单集', '%d 個單集', '%d エピソード', '에피소드 %d개', '%d épisode', '%d Folge',
        '%d episodio', '%d episodio', '%d ตอน', 'Odcinki: %d', 'Выпусков: %d', 'Випусків: %d'),
-    _t('%d episodes', '%d 个节目', '%d 個節目', '%d エピソード', '에피소드 %d개', '%d épisodes', '%d Folgen',
+    _t('%d episodes', '%d 个单集', '%d 個單集', '%d エピソード', '에피소드 %d개', '%d épisodes', '%d Folgen',
        '%d episodios', '%d episodi', '%d ตอน', 'Odcinki: %d', 'Выпусков: %d', 'Випусків: %d'),
     # The Library rows of the Shows page and the Downloads page (patch/podcasts.c, docs/modules/podcasts.md "Pages and controls", "The Downloaded page"): the rows' grey lines, the storage line, the two sections, the sheet and its toast
     _t('%d waiting', '%d 个等待中', '%d 個等待中', '%d 件待機中', '%d개 대기 중', '%d en attente', '%d wartend', '%d en espera', '%d in attesa', 'รอคิว %d', 'Oczekuje: %d', 'Ожидают: %d', 'Очікують: %d'),
     _t('%d paused', '%d 个已暂停', '%d 個已暫停', '%d 件一時停止中', '%d개 일시 중지됨', '%d en pause', '%d pausiert', '%d en pausa', '%d in pausa', 'หยุดชั่วคราว %d', 'Wstrzymano: %d', 'Приостановлено: %d', 'Призупинено: %d'),
-    _t('%d show', '%d 个播客', '%d 個 Podcast', '%d 番組', '프로그램 %d개', '%d émission', '%d Sendung', '%d programa', '%d programma', '%d รายการ', 'Programy: %d', 'Шоу: %d', 'Шоу: %d'),
-    _t('%d shows', '%d 个播客', '%d 個 Podcast', '%d 番組', '프로그램 %d개', '%d émissions', '%d Sendungen', '%d programas', '%d programmi', '%d รายการ', 'Programy: %d', 'Шоу: %d', 'Шоу: %d'),
+    _t('%d show', '%d 个播客', '%d 個播客', '%d 番組', '프로그램 %d개', '%d émission', '%d Sendung', '%d programa', '%d programma', '%d รายการ', 'Programy: %d', 'Шоу: %d', 'Шоу: %d'),
+    _t('%d shows', '%d 个播客', '%d 個播客', '%d 番組', '프로그램 %d개', '%d émissions', '%d Sendungen', '%d programas', '%d programmi', '%d รายการ', 'Programy: %d', 'Шоу: %d', 'Шоу: %d'),
     _t('%d.%d GB', '%d.%dGB', '%d.%dGB', '%d.%dGB', '%d.%dGB', '%d,%d GB', '%d,%d GB', '%d,%d GB', '%d,%d GB', '%d.%d GB', '%d,%d GB', '%d,%d GB', '%d,%d GB'),   # a size from a gigabyte on: one decimal, the language's mark (no space in the CJK languages, as %d MB)
     _t('%d GB', '%dGB', '%dGB', '%dGB', '%dGB', *(['%d GB'] * 8)),   # a size from 10 GB on, whole (no space in the CJK languages)
     _t('%s free', '剩余 %s', '剩餘 %s', '空き %s', '%s 사용 가능', '%s libres', '%s frei', '%s libres', '%s liberi', 'ว่าง %s', '%s wolnego', 'Свободно: %s', 'Вільно: %s'),
     _t('In Progress', '进行中', '進行中', '進行中', '진행 중', 'En cours', 'In Bearbeitung', 'En curso', 'In corso', 'กำลังดำเนินการ', 'W toku', 'В процессе', 'У процесі'),
     _t('Downloaded', '已下载', '已下載', 'ダウンロード済み', '다운로드됨', 'Téléchargés', 'Heruntergeladen', 'Descargados', 'Scaricati', 'ดาวน์โหลดแล้ว', 'Pobrane odcinki', 'Загружено', 'Завантажено'),
     _t('Select', '选择', '選擇', '選択', '선택', 'Sélectionner', 'Auswählen', 'Seleccionar', 'Seleziona', 'เลือก', 'Wybierz', 'Выбрать', 'Вибрати'),
-    _t('Delete Played Episodes', '删除已播放的节目', '刪除已播放的節目', '再生済みのエピソードを削除', '재생한 에피소드 삭제', 'Supprimer les épisodes lus', 'Gehörte Folgen löschen', 'Eliminar episodios reproducidos', 'Elimina episodi riprodotti',
+    _t('Delete Played Episodes', '删除已播放的单集', '刪除已播放的單集', '再生済みのエピソードを削除', '재생한 에피소드 삭제', 'Supprimer les épisodes lus', 'Gehörte Folgen löschen', 'Eliminar episodios reproducidos', 'Elimina episodi riprodotti',
        'ลบตอนที่เล่นแล้ว', 'Usuń odtworzone odcinki', 'Удалить прослушанное', 'Видалити прослухані випуски'),
-    _t('Delete all played episodes?', '删除所有已播放的节目？', '刪除所有已播放的節目？', '再生済みエピソードを削除しますか？', '재생한 에피소드를 모두 삭제할까요?', 'Supprimer tous les épisodes lus ?', 'Alle gehörten Folgen löschen?',
+    _t('Delete all played episodes?', '删除所有已播放的单集？', '刪除所有已播放的單集？', '再生済みエピソードを削除しますか？', '재생한 에피소드를 모두 삭제할까요?', 'Supprimer tous les épisodes lus ?', 'Alle gehörten Folgen löschen?',
        '¿Eliminar los episodios reproducidos?', 'Eliminare tutti gli episodi riprodotti?', 'ลบตอนที่เล่นแล้วทั้งหมดหรือไม่?', 'Usunąć wszystkie odtworzone odcinki?', 'Удалить все прослушанные выпуски?', 'Видалити всі прослухані випуски?'),
     _t('%d deleted, %s freed', '已删除 %d 个，释放 %s', '已刪除 %d 個，釋放 %s', '%d 件削除、%s 解放', '%d개 삭제, %s 확보', 'Supprimés : %d, %s libérés', 'Gelöscht: %d, %s frei', 'Eliminados: %d, %s liberados', 'Eliminati: %d, %s liberati',
        'ลบ %d รายการ คืนพื้นที่ %s', 'Usunięto: %d, zwolniono %s', 'Удалено: %d, свободно %s', 'Видалено: %d, вільно %s'),
@@ -1402,20 +1404,20 @@ TEXT = dict([
     _t('Latest Episode', '最新一集', '最新一集', '最新エピソード', '최신 에피소드', 'Dernier épisode', 'Neueste Folge', 'Último episodio', 'Ultimo episodio', 'ตอนล่าสุด', 'Najnowszy odcinek', 'Последний выпуск', 'Останній випуск'),
     _t('Episodes', '单集', '單集', 'エピソード', '에피소드', 'Épisodes', 'Folgen', 'Episodios', 'Episodi', 'ตอน', 'Odcinki', 'Выпуски', 'Випуски'),
     _t('Playback Speed', '播放速度', '播放速度', '再生速度', '재생 속도', 'Vitesse de lecture', 'Wiedergabetempo', 'Velocidad', 'Velocità di riproduzione', 'ความเร็วในการเล่น', 'Prędkość odtwarzania', 'Скорость', 'Швидкість відтворення'),
-    _t('Episode Order', '节目顺序', '節目順序', 'エピソードの順序', '에피소드 순서', 'Ordre', 'Reihenfolge', 'Orden', 'Ordine', 'ลำดับตอน', 'Kolejność', 'Порядок', 'Порядок'),   # (the row shares its line with a value: the longer wordings of fr, de, es, it, pl, ru and uk are cut to one word, as the Region row's)
+    _t('Episode Order', '单集顺序', '單集順序', 'エピソードの順序', '에피소드 순서', 'Ordre', 'Reihenfolge', 'Orden', 'Ordine', 'ลำดับตอน', 'Kolejność', 'Порядок', 'Порядок'),   # (the row shares its line with a value: the longer wordings of fr, de, es, it, pl, ru and uk are cut to one word, as the Region row's)
     _t('Newest First', '最新优先', '最新優先', '新しい順', '최신순', 'Plus récents', 'Neueste zuerst', 'Más recientes', 'Più recenti', 'ใหม่สุดก่อน', 'Najnowsze', 'Сначала новые', 'Спочатку нові'),
     _t('Oldest First', '最早优先', '最舊優先', '古い順', '오래된순', 'Plus anciens', 'Älteste zuerst', 'Más antiguos', 'Più vecchi', 'เก่าสุดก่อน', 'Najstarsze', 'Сначала старые', 'Спочатку старі'),
-    _t('Search Episodes', '搜索节目', '搜尋節目', 'エピソードを検索', '에피소드 검색', 'Chercher des épisodes', 'Folgen durchsuchen', 'Buscar episodios', 'Cerca episodi', 'ค้นหาตอน', 'Szukaj odcinków', 'Поиск выпусков', 'Пошук випусків'),   # (the field of the Show page's search inside the show, patch/pcfind.c; machine translations, unreviewed)
-    _t('Filter', '筛选', '篩選', 'フィルタ', '필터', 'Filtre', 'Filter', 'Filtro', 'Filtro', 'ตัวกรอง', 'Filtr', 'Фильтр', 'Фільтр'),   # (the Show page's sheet row; its values are All, Unplayed and Downloaded; machine translations, unreviewed)
-    _t('Unplayed', '未播放', '未播放', '未再生', '재생 안 함', 'Non lus', 'Ungehört', 'No reproducidos', 'Non riprodotti', 'ยังไม่ได้เล่น', 'Nieodtworzone', 'Не прослушано', 'Не прослухано'),   # (the Filter's value; machine translations, unreviewed)
-    _t('No unplayed episodes', '没有未播放的单集', '沒有未播放的單集', '未再生のエピソードはありません', '재생하지 않은 에피소드가 없습니다', 'Aucun épisode non lu', 'Keine ungehörten Folgen', 'Sin episodios sin reproducir', 'Nessun episodio non riprodotto', 'ไม่มีตอนที่ยังไม่ได้เล่น', 'Brak nieodtworzonych odcinków', 'Нет непрослушанных выпусков', 'Немає непрослуханих випусків'),   # (the Show page under the Filter Unplayed; machine translations, unreviewed)
-    _t('Search All Episodes', '搜索所有节目', '搜尋所有節目', 'すべてのエピソードを検索', '모든 에피소드 검색', 'Chercher dans tous les épisodes', 'Alle Folgen durchsuchen', 'Buscar en todos los episodios', 'Cerca in tutti gli episodi', 'ค้นหาทุกตอน', 'Szukaj we wszystkich odcinkach', 'Поиск по всем выпускам', 'Пошук серед усіх випусків'),   # (the last row of the search inside a show with no archive yet, patch/pcfind.c; machine translations, unreviewed)
-    _t('See All', '查看全部', '查看全部', 'すべてを表示', '모두 보기', 'Tout afficher', 'Alle ansehen', 'Ver todo', 'Mostra tutto', 'ดูทั้งหมด', 'Pokaż wszystko', 'Показать все', 'Показати все'),   # (the Show page's last row: opens the page with every episode, or for a subscription with no archive fetches the feed; Apple Podcasts' wording, machine translated, unreviewed)
-    _t('See All (%d)', '查看全部 (%d)', '查看全部 (%d)', 'すべてを表示 (%d)', '모두 보기 (%d)', 'Tout afficher (%d)', 'Alle ansehen (%d)', 'Ver todo (%d)', 'Mostra tutto (%d)', 'ดูทั้งหมด (%d)', 'Pokaż wszystko (%d)', 'Показать все (%d)', 'Показати все (%d)'),   # (the same row once the show has an archive: the number of episodes; unreviewed)
-    _t('Tap to Retry', '点按重试', '點一下重試', 'タップして再試行', '탭하여 다시 시도', 'Toucher pour réessayer', 'Tippen zum Wiederholen', 'Toca para reintentar', 'Tocca per riprovare', 'แตะเพื่อลองใหม่', 'Dotknij, aby ponowić', 'Нажмите, чтобы повторить', 'Натисніть, щоб повторити'),   # (the See All row after a failed job: "Can't connect \u00b7 Tap to Retry"; machine translations, unreviewed)
+    _t('Search Episodes', '搜索单集', '搜尋單集', 'エピソードを検索', '에피소드 검색', 'Chercher des épisodes', 'Folgen durchsuchen', 'Buscar episodios', 'Cerca episodi', 'ค้นหาตอน', 'Szukaj odcinków', 'Поиск выпусков', 'Пошук випусків'),   # (the field of the Show page's search inside the show, patch/pcfind.c)
+    _t('Filter', '筛选', '篩選', 'フィルタ', '필터', 'Filtre', 'Filter', 'Filtro', 'Filtro', 'ตัวกรอง', 'Filtr', 'Фильтр', 'Фільтр'),   # (the Show page's sheet row; its values are All, Unplayed and Downloaded)
+    _t('Unplayed', '未播放', '未播放', '未再生', '미재생', 'Non écoutés', 'Ungehört', 'No reproducidos', 'Non riprodotti', 'ยังไม่ได้เล่น', 'Nieodtworzone', 'Не прослушано', 'Не прослухано'),   # (the Filter's value)
+    _t('No unplayed episodes', '没有未播放的单集', '沒有未播放的單集', '未再生のエピソードはありません', '재생하지 않은 에피소드가 없습니다', 'Aucun épisode non écouté', 'Keine ungehörten Folgen', 'Sin episodios sin reproducir', 'Nessun episodio non riprodotto', 'ไม่มีตอนที่ยังไม่ได้เล่น', 'Brak nieodtworzonych odcinków', 'Нет непрослушанных выпусков', 'Немає непрослуханих випусків'),   # (the Show page under the Filter Unplayed)
+    _t('Search All Episodes', '搜索所有单集', '搜尋所有單集', 'すべてのエピソードを検索', '모든 에피소드 검색', 'Chercher dans tous les épisodes', 'Alle Folgen durchsuchen', 'Buscar en todos los episodios', 'Cerca in tutti gli episodi', 'ค้นหาทุกตอน', 'Szukaj we wszystkich odcinkach', 'Поиск по всем выпускам', 'Пошук серед усіх випусків'),   # (the last row of the search inside a show with no archive yet, patch/pcfind.c)
+    _t('See All', '查看全部', '查看全部', 'すべてを表示', '모두 보기', 'Tout afficher', 'Alle ansehen', 'Ver todo', 'Mostra tutto', 'ดูทั้งหมด', 'Pokaż wszystko', 'Показать все', 'Показати все'),   # (the Show page's last row: opens the page with every episode, or for a subscription with no archive fetches the feed; Apple Podcasts' wording)
+    _t('See All (%d)', '查看全部 (%d)', '查看全部 (%d)', 'すべてを表示 (%d)', '모두 보기 (%d)', 'Tout afficher (%d)', 'Alle ansehen (%d)', 'Ver todo (%d)', 'Mostra tutto (%d)', 'ดูทั้งหมด (%d)', 'Pokaż wszystko (%d)', 'Показать все (%d)', 'Показати все (%d)'),   # (the same row once the show has an archive: the number of episodes)
+    _t('Tap to Retry', '点按重试', '點一下重試', 'タップして再試行', '탭하여 다시 시도', 'Toucher pour réessayer', 'Tippen zum Wiederholen', 'Toca para reintentar', 'Tocca per riprovare', 'แตะเพื่อลองใหม่', 'Dotknij, aby ponowić', 'Нажмите, чтобы повторить', 'Натисніть, щоб повторити'),   # (the See All row after a failed job: "Can't connect \u00b7 Tap to Retry")
     _t('Refresh Feed', '刷新订阅源', '更新訂閱源', 'フィードを更新', '피드 새로고침', 'Actualiser', 'Aktualisieren', 'Actualizar', 'Aggiorna', 'รีเฟรชฟีด', 'Odśwież', 'Обновить', 'Оновити'),
     _t('Refresh All', '全部刷新', '全部更新', 'すべて更新', '모두 새로고침', 'Tout actualiser', 'Alle aktualisieren', 'Actualizar todo', 'Aggiorna tutto', 'รีเฟรชทั้งหมด', 'Odśwież wszystko', 'Обновить все', 'Оновити все'),
-    _t('Select Episodes', '选择节目', '選擇節目', 'エピソードを選択', '에피소드 선택', 'Sélectionner des épisodes', 'Folgen auswählen', 'Seleccionar episodios', 'Seleziona episodi', 'เลือกตอน', 'Wybierz odcinki', 'Выбрать выпуски', 'Вибрати випуски'),
+    _t('Select Episodes', '选择单集', '選擇單集', 'エピソードを選択', '에피소드 선택', 'Sélectionner des épisodes', 'Folgen auswählen', 'Seleccionar episodios', 'Seleziona episodi', 'เลือกตอน', 'Wybierz odcinki', 'Выбрать выпуски', 'Вибрати випуски'),
     _t('Mark All as Played', '全部标为已播放', '全部標為已播放', 'すべて再生済みにする', '모두 재생함으로 표시', 'Tout marquer comme lu', 'Alle als gehört markieren', 'Marcar todo como reproducido', 'Segna tutto come riprodotto',
        'ทำเครื่องหมายว่าเล่นแล้วทั้งหมด', 'Wszystkie jako odtworzone', 'Все как прослушанные', 'Усі як прослухані'),
     _t('Unsubscribe', '取消订阅', '取消訂閱', '登録解除', '구독 취소', 'Se désabonner', 'Abo beenden', 'Cancelar suscripción', 'Annulla iscrizione', 'เลิกติดตาม', 'Anuluj subskrypcję', 'Отписаться', 'Скасувати підписку'),
@@ -1439,7 +1441,7 @@ TEXT = dict([
     _t('Resume', '继续', '繼續', '再開', '재개', 'Reprendre', 'Fortsetzen', 'Reanudar', 'Riprendi', 'ดำเนินการต่อ', 'Wznów', 'Возобновить', 'Відновити'),
     # the episode page (patch/pcdetail.c, docs/modules/podcasts.md "Pages and controls"): the hint of an episode with no description
     _t('No description', '没有简介', '沒有簡介', '説明はありません', '설명 없음', 'Aucune description', 'Keine Beschreibung', 'Sin descripción', 'Nessuna descrizione', 'ไม่มีคำอธิบาย', 'Brak opisu', 'Нет описания', 'Немає опису'),
-    # Now Playing's close tip, shown once over the page (patch/nowplaying.c np_tip_poll, docs/modules/nowplaying.md "Close tip"): up to two lines of 256 px at 18 px (test/pod/i18n.py); machine translations, unreviewed
+    # Now Playing's close tip, shown once over the page (patch/nowplaying.c np_tip_poll, docs/modules/nowplaying.md "Close tip"): up to two lines of 256 px at 18 px (test/pod/i18n.py)
     _t('Tap the bar to go back', '轻点顶部横条即可返回', '輕點頂部橫條即可返回', '上部のバーをタップして戻る', '위쪽 막대를 탭하면 돌아갑니다', 'Touchez la barre pour revenir', 'Leiste antippen, um zurückzukehren', 'Toca la barra para volver', 'Tocca la barra per tornare indietro', 'แตะแถบด้านบนเพื่อย้อนกลับ', 'Dotknij paska, aby wrócić', 'Нажмите на полоску, чтобы вернуться', 'Торкніться смужки, щоб повернутися'),
     _t('%dm', '%d分钟', '%d分鐘', '%d分', '%d분', '%d min', '%d Min.', '%d min', '%d min', '%d นาที', '%d min', '%d мин', '%d хв'),   # the pill's length: short, no "left"
     _t('%dh', '%d小时', '%d小時', '%d時間', '%d시간', '%d h', '%d Std.', '%d h', '%d h', '%d ชม.', '%d godz.', '%d ч', '%d год'),   # a whole book's length from an hour (the books' totals only)
@@ -1643,7 +1645,7 @@ TEXT = dict([
     _t('Signal Path', '信号路径', '訊號路徑', '信号経路', '신호 경로', 'Chemin du signal', 'Signalweg',
        'Ruta de la señal', 'Percorso del segnale', 'เส้นทางสัญญาณ', 'Ścieżka sygnału', 'Путь сигнала', 'Шлях сигналу'),
     # Now Playing's More sheet while an episode plays: the row that opens the Podcasts page (patch/podcasts.c podcasts_go)
-    _t('Go to Podcasts', '前往播客', '前往 Podcast', 'ポッドキャストへ移動', '팟캐스트로 이동', 'Aller aux podcasts', 'Zu Podcasts',
+    _t('Go to Podcasts', '前往播客', '前往播客', 'ポッドキャストへ移動', '팟캐스트로 이동', 'Aller aux podcasts', 'Zu Podcasts',
        'Ir a pódcasts', 'Vai ai podcast', 'ไปที่พอดแคสต์', 'Przejdź do podcastów', 'К подкастам', 'До подкастів'),
     # Now Playing's More sheet (page 2): the row that opens Find Cover & Lyrics (patch/onlineart.c, docs/modules/onlineart.md); the page's own title is the same text
     _t('Cover & Lyrics', '封面和歌词', '封面和歌詞', 'ジャケットと歌詞', '커버 및 가사', 'Pochette et paroles', 'Cover & Songtext',
@@ -1658,7 +1660,7 @@ TEXT = dict([
        'Użyj tej okładki', 'Выбрать обложку', 'Вибрати обкладинку'),
     _t('Replace Cover', '替换封面', '取代封面', 'ジャケットを置き換え', '커버 바꾸기', 'Remplacer la pochette', 'Cover ersetzen', 'Reemplazar portada', 'Sostituisci copertina', 'แทนที่ปก',
        'Zastąp okładkę', 'Заменить обложку', 'Замінити обкладинку'),
-    # Find Artist Photo (patch/onlineart.c onlineart_open_artist, docs/modules/onlineart.md "Artist photos"): the artist page's "..." card row, the page's title, the confirmation's pills and the states; machine translations, unreviewed
+    # Find Artist Photo (patch/onlineart.c onlineart_open_artist, docs/modules/onlineart.md "Artist photos"): the artist page's "..." card row, the page's title, the confirmation's pills and the states
     _t('Find Artist Photo', '查找歌手照片', '尋找歌手相片', 'アーティスト写真を検索', '아티스트 사진 찾기', 'Chercher une photo', 'Künstlerfoto suchen', 'Buscar foto del artista', 'Cerca foto artista', 'ค้นหารูปศิลปิน',
        'Znajdź zdjęcie artysty', 'Найти фото артиста', 'Знайти фото артиста'),
     _t('Artist Photo', '歌手照片', '歌手相片', 'アーティスト写真', '아티스트 사진', "Photo d'artiste", 'Künstlerfoto', 'Foto del artista', 'Foto artista', 'รูปศิลปิน', 'Zdjęcie artysty', 'Фото артиста', 'Фото артиста'),
@@ -1684,7 +1686,7 @@ TEXT = dict([
     _t('Checking…', '正在检查…', '正在檢查…', '確認中…', '확인하는 중…', 'Vérification…', 'Prüfe …', 'Comprobando…', 'Controllo…', 'กำลังตรวจสอบ…', 'Sprawdzanie…', 'Проверка…', 'Перевірка…'),
     _t('Up to Date', '已是最新', '已是最新', '最新です', '최신 버전', 'À jour', 'Aktuell', 'Actualizado', 'Aggiornato', 'ล่าสุดแล้ว', 'Aktualne', 'Актуально', 'Оновлено'),
     _t('You have the latest version.', '你使用的已是最新版本。', '你使用的已是最新版本。', '最新バージョンをお使いです。', '최신 버전을 사용 중입니다.', 'Vous avez la dernière version.',
-       'Sie haben die neueste Version.', 'Tienes la última versión.', 'Hai l\'ultima versione.', 'คุณใช้เวอร์ชันล่าสุดอยู่แล้ว', 'Masz najnowszą wersję.', 'У вас последняя версия.', 'У вас остання версія.'),
+       'Du hast die neueste Version.', 'Tienes la última versión.', 'Hai l\'ultima versione.', 'คุณใช้เวอร์ชันล่าสุดอยู่แล้ว', 'Masz najnowszą wersję.', 'У вас последняя версия.', 'У вас остання версія.'),
     _t('Version %s', '版本 %s', '版本 %s', 'バージョン %s', '버전 %s', 'Version %s', 'Version %s', 'Versión %s', 'Versione %s', 'เวอร์ชัน %s', 'Wersja %s', 'Версия %s', 'Версія %s'),
     _t('Version %s available', '版本 %s 可用', '版本 %s 可用', 'バージョン %s を利用可能', '버전 %s 사용 가능', 'Version %s disponible', 'Version %s verfügbar', 'Versión %s disponible',
        'Versione %s disponibile', 'มีเวอร์ชัน %s', 'Dostępna wersja %s', 'Доступна версия %s', 'Доступна версія %s'),
@@ -1885,7 +1887,7 @@ TEXT = dict([
     # Delete pill. The count goes where %d is (the payload puts the number there). Add to playlist is the stock key (STOCK). The Play pill's text, "Play", is below (the album, playlist and Daily Mix pages, and the Songs, Folders and artist pages' flat pills).
     _t('Select All', '全选', '全選', 'すべて選択', '모두 선택', 'Tout choisir', 'Alle wählen',
        'Todo', 'Tutti', 'เลือกทั้งหมด', 'Wszystko', 'Выбрать все', 'Вибрати все'),
-    # The select mode's title with nothing marked and the Select All button once every row is marked (patch/selmode.c; the button holds 96 px of 18 px text). Machine translations, unreviewed.
+    # The select mode's title with nothing marked and the Select All button once every row is marked (patch/selmode.c; the button holds 96 px of 18 px text).
     _t('Select Items', '选择项目', '選擇項目', '項目を選択', '항목 선택', 'Choisir', 'Auswählen',
        'Elegir', 'Seleziona', 'เลือกรายการ', 'Wybierz', 'Выберите', 'Виберіть'),
     _t('Deselect All', '取消全选', '取消全選', '選択解除', '선택 해제', 'Aucun', 'Keine',
@@ -1896,7 +1898,7 @@ TEXT = dict([
     # (two or more songs: a plural-form-free text in pl, ru, uk)
     _t('Discard changes?', '放弃更改？', '放棄變更？', '変更を破棄しますか？', '변경 사항을 취소할까요?', 'Annuler les modifications ?', 'Änderungen verwerfen?',
        '¿Descartar cambios?', 'Annullare le modifiche?', 'ยกเลิกการเปลี่ยนแปลง?', 'Odrzucić zmiany?', 'Отменить изменения?', 'Скасувати зміни?'),
-    _t('Playlists updated', '歌单已更新', '歌單已更新', 'プレイリストを更新しました', '재생목록 업데이트됨', 'Playlists mises à jour', 'Playlists aktualisiert',
+    _t('Playlists updated', '歌单已更新', '歌單已更新', 'プレイリストを更新しました', '재생 목록 업데이트됨', 'Playlists mises à jour', 'Playlists aktualisiert',
        'Listas actualizadas', 'Playlist aggiornate', 'อัปเดตเพลย์ลิสต์แล้ว', 'Zaktualizowano playlisty', 'Плейлисты обновлены', 'Плейлисти оновлено'),
     _t('Added %d of %d songs', '已添加 %d 首（共 %d 首）', '已加入 %d 首（共 %d 首）', '%d/%d曲を追加しました', '%d/%d곡 추가됨', '%d titres sur %d ajoutés', '%d von %d Titeln hinzugefügt',
        '%d de %d canciones añadidas', '%d brani su %d aggiunti', 'เพิ่มแล้ว %d จาก %d เพลง', 'Dodano utwory: %d z %d', 'Добавлено песен: %d из %d', 'Додано пісень: %d з %d'),
@@ -2002,7 +2004,7 @@ TEXT = dict([
        '%d emisoras añadidas', '%d stazioni aggiunte', 'เพิ่ม %d สถานีแล้ว', 'Dodano stacji: %d', 'Добавлено станций: %d', 'Додано станцій: %d'),
     _t('No new stations', '没有新电台', '沒有新電台', '新しい局はありません', '새 방송국 없음', 'Aucune nouvelle station', 'Keine neuen Sender',
        'No hay emisoras nuevas', 'Nessuna nuova stazione', 'ไม่มีสถานีใหม่', 'Brak nowych stacji', 'Новых станций нет', 'Нових станцій немає'),
-    _t('No playlists in the Radio folder', 'Radio 文件夹中没有播放列表', 'Radio 資料夾中沒有播放清單', 'Radio フォルダにプレイリストがありません', 'Radio 폴더에 재생목록 없음', 'Aucune liste de lecture dans le dossier Radio', 'Keine Playlists im Ordner Radio',
+    _t('No playlists in the Radio folder', 'Radio 文件夹中没有播放列表', 'Radio 資料夾中沒有播放清單', 'Radio フォルダにプレイリストがありません', 'Radio 폴더에 재생 목록 없음', 'Aucune liste de lecture dans le dossier Radio', 'Keine Playlists im Ordner Radio',
        'No hay listas en la carpeta Radio', 'Nessuna playlist nella cartella Radio', 'ไม่มีเพลย์ลิสต์ในโฟลเดอร์ Radio', 'Brak list odtwarzania w folderze Radio', 'В папке Radio нет плейлистов', 'У теці Radio немає плейлистів'),
     _t('My Stations is full', '我的电台已满', '我的電台已滿', 'マイ局がいっぱいです', '내 방송국이 가득 참', 'Mes stations sont pleines', 'Meine Sender ist voll',
        'Mis emisoras está llena', 'Le mie stazioni è pieno', 'สถานีของฉันเต็มแล้ว', 'Lista Moich stacji jest pełna', 'Список Моих станций заполнен', 'Список Моїх станцій заповнено'),
@@ -2073,14 +2075,14 @@ TEXT = dict([
        'Ecualizador', 'Equalizzatore', 'อีควอไลเซอร์', 'Korektor', 'Эквалайзер', 'Еквалайзер'),
     # Control Center (docs/modules/pulldown.md "Tiles of ours"): the toast of a ninth tile turned on (the pull-down holds eight; written by hand, not reviewed by a speaker)
 
-    _t('Power Off', '关机', '關機', '電源オフ', '전원 끄기', 'Éteindre', 'Strom aus',
+    _t('Power Off', '关机', '關機', '電源オフ', '전원 끄기', 'Éteindre', 'Ausschalten',
        'Apagar', 'Spegni', 'ปิดเครื่อง', 'Wyłącz', 'Выкл. питание', 'Вимкнути'),
     _t('Up to 8 controls', '最多 8 个控制项', '最多 8 個控制項', 'コントロールは最大8個', '컨트롤은 최대 8개', '8 commandes au maximum', 'Höchstens 8 Steuerelemente',
        'Máximo 8 controles', 'Massimo 8 controlli', 'สูงสุด 8 รายการ', 'Maksymalnie 8 elementów', 'Не более 8 элементов', 'Не більше 8 елементів'),
     _t('10-Band EQ', '10 段均衡器', '10 段等化器', '10バンドEQ', '10밴드 EQ', 'EQ 10 bandes', '10-Band-EQ',
-       'EQ 10 bandas', 'EQ a 10 bande', 'อีคิว 10 แบนด์', 'EQ 10 pasm.', 'EQ 10 полос', 'EQ 10 смуг'),
+       'EQ 10 bandas', 'EQ a 10 bande', 'อีคิว 10 แบนด์', 'EQ 10 pasm', 'EQ 10 полос', 'EQ 10 смуг'),
     _t('Edit 10-Band EQ', '编辑 10 段均衡器', '編輯 10 段等化器', '10バンドEQ編集', '10밴드 EQ 편집', 'Éditer 10 bandes', 'EQ bearbeiten',
-       'Editar 10 bandas', 'Modifica EQ 10b.', 'แก้อีคิว 10 แบนด์', 'Edytuj 10 pasm.', 'Правка 10 полос', 'Змінити 10 смуг'),
+       'Editar 10 bandas', 'Modifica EQ 10b.', 'แก้อีคิว 10 แบนด์', 'Edytuj 10 pasm', 'Правка 10 полос', 'Змінити 10 смуг'),
     # The 10-Band EQ (docs/modules/peq.md "10-Band EQ"): the curve names (the Equalizer page's grey value, the Curve page, the Settings EQ value; the stock genre names are
     # poor in several languages, so these are our own; Metal is the Cassette theme's existing key), Curve, Custom, the preamp's value form (the payload puts a U+2212 minus before a cut) and the Reset confirm. Reset is the stock key eq_reset.
     # A native-speaker pass is wanted.
@@ -2443,7 +2445,7 @@ TEXT.update([
     _t('Uploads when Wi-Fi is connected.', '连接 Wi-Fi 时上传。', '連接 Wi-Fi 時上載。', 'Wi-Fi 接続時に送信します。', 'Wi-Fi에 연결되면 업로드합니다.', 'Envoi quand le Wi-Fi est connecté.',
        'Lädt hoch, wenn WLAN verbunden ist.', 'Sube cuando hay conexión Wi-Fi.', 'Carica quando il Wi-Fi è connesso.', 'อัปโหลดเมื่อเชื่อมต่อ Wi-Fi',
        'Wysyła po połączeniu z Wi-Fi.', 'Отправка при подключении к Wi-Fi.', 'Надсилання при підключенні до Wi-Fi.'),
-    # (the note under the Account card: the token lives in scrobble.ini on the card, written on a computer; machine translations, unreviewed)
+    # (the note under the Account card: the token lives in scrobble.ini on the card, written on a computer)
     _t('Put your token from listenbrainz.org in scrobble.ini on the card.', '将 listenbrainz.org 上的令牌写入存储卡上的 scrobble.ini。',
        '將 listenbrainz.org 上的權杖寫入記憶卡上的 scrobble.ini。', 'listenbrainz.org のトークンをカードの scrobble.ini に書き込んでください。',
        'listenbrainz.org의 토큰을 카드의 scrobble.ini에 넣으세요.', 'Placez votre jeton de listenbrainz.org dans scrobble.ini sur la carte.',
@@ -2477,9 +2479,9 @@ TEXT.update([
     _t('Set Time', '设置时间', '設定時間', '時刻を設定', '시간 설정', "Régler l'heure", 'Uhrzeit einstellen',
        'Ajustar hora', 'Imposta ora', 'ตั้งเวลา', 'Ustaw godzinę', 'Установить время', 'Встановити час'),
 ])
-# Sleep Timer page (patch/sleeptimer.c, docs/modules/sleeptimer.md): the check rows' times and the note under them. (Off and the page title, stock's powerm_sleep, are above.) Machine translations, checked for fit only.
+# Sleep Timer page (patch/sleeptimer.c, docs/modules/sleeptimer.md): the check rows' times and the note under them. (Off and the page title, stock's powerm_sleep, are above.)
 TEXT.update([
-    _t('Sleep', '睡眠', '睡眠', 'スリープ', '수면', 'Veille', 'Ruhemodus', 'Reposo', 'Pausa', 'ตั้งเวลาปิด', 'Uśpienie', 'Сон', 'Сон'),   # the Control Center's page 2 Sleep card (patch/pulldown.c)
+    _t('Sleep', '睡眠', '睡眠', 'スリープ', '수면', 'Veille', 'Sleep-Timer', 'Reposo', 'Timer', 'ตั้งเวลาปิด', 'Uśpienie', 'Сон', 'Сон'),   # the Control Center's page 2 Sleep card (patch/pulldown.c)
     _t('Station', '电台', '電台', 'ステーション', '방송국', 'Station', 'Sender', 'Emisora', 'Stazione', 'สถานี', 'Stacja', 'Станция', 'Станція'),   # the Control Center's page 2 radio Station card (patch/pulldown.c)
     _t('Not Saved', '未保存', '未儲存', '未保存', '저장 안 됨', 'Non enregistrée', 'Nicht gesichert', 'No guardada', 'Non salvata', 'ยังไม่บันทึก', 'Niezapisana', 'Не сохранена', 'Не збережена'),
     _t('15 minutes', '15 分钟', '15 分鐘', '15分', '15분', '15 min', '15 Min.', '15 min', '15 min', '15 นาที', '15 min', '15 мин', '15 хв'),
@@ -2501,9 +2503,9 @@ TEXT.update([
        'Музыка встанет на паузу в конце трека или альбома', 'Музика стане на паузу в кінці треку чи альбому'),
 ])
 # Settings > Network Services and its Wi-Fi Transfer page (patch/netservice.c, docs/modules/wifi-transfer.md). The page title and the row are stock's sset_netservice ("Network Service") made plural, the transfer row stock's netservice_wifitrans
-# ("Wi-Fi file transfer") shortened; the Transfer page's description and footer note replace stock's wifits_info1 + wifits_info2 (crowded on the 320 px screen). Machine translations, checked for fit only.
+# ("Wi-Fi file transfer") shortened; the Transfer page's description and footer note replace stock's wifits_info1 + wifits_info2 (crowded on the 320 px screen).
 TEXT.update([
-    _t('Network Services', '网络服务', '網絡服務', 'ネットワークサービス', '네트워크 서비스', 'Services réseau', 'Netzdienste',
+    _t('Network Services', '网络服务', '網路服務', 'ネットワークサービス', '네트워크 서비스', 'Services réseau', 'Netzdienste',
        'Servicios de red', 'Servizi di rete', 'บริการเครือข่าย', 'Usługi sieciowe', 'Сетевые службы', 'Мережеві служби'),
     _t('Wi-Fi Transfer', 'Wi-Fi 传输', 'Wi-Fi 傳輸', 'Wi-Fi 転送', 'Wi-Fi 전송', 'Transfert Wi-Fi', 'WLAN-Übertragung',
        'Transferencia Wi-Fi', 'Trasferimento Wi-Fi', 'โอนไฟล์ผ่าน Wi-Fi', 'Transfer Wi-Fi', 'Передача по Wi-Fi', 'Передача по Wi-Fi'),
@@ -2516,7 +2518,7 @@ TEXT.update([
        'В той же сети Wi-Fi откройте этот адрес в браузере, чтобы управлять музыкой.', 'У тій самій мережі Wi-Fi відкрийте цю адресу в браузері, щоб керувати музикою.'),
     _t('Playback is paused while this page is open. Leave the page to turn it off.', '此页面打开时暂停播放，离开页面即关闭。', '此頁面開啟時暫停播放，離開頁面即關閉。',
        'このページを開いている間は再生が一時停止します。ページを離れるとオフになります。', '이 페이지가 열려 있는 동안 재생이 일시 중지됩니다. 페이지를 나가면 꺼집니다.',
-       'La lecture est en pause tant que cette page est ouverte. Quittez la page pour la désactiver.', 'Die Wiedergabe pausiert, solange diese Seite offen ist. Verlasse sie zum Beenden.',
+       'La lecture est en pause tant que cette page est ouverte. Quittez la page pour le désactiver.', 'Die Wiedergabe pausiert, solange diese Seite offen ist. Verlasse sie zum Beenden.',
        'La reproducción se pausa mientras esta página está abierta. Sal de la página para desactivarlo.', 'La riproduzione è in pausa finché questa pagina è aperta. Esci dalla pagina per disattivarlo.',
        'การเล่นจะหยุดชั่วคราวขณะเปิดหน้านี้ ออกจากหน้านี้เพื่อปิด', 'Odtwarzanie jest wstrzymane, gdy ta strona jest otwarta. Wyjdź ze strony, aby wyłączyć.',
        'Пока эта страница открыта, воспроизведение приостановлено. Покиньте страницу, чтобы выключить.', 'Поки ця сторінка відкрита, відтворення призупинено. Залиште сторінку, щоб вимкнути.'),
@@ -2525,7 +2527,7 @@ TEXT.update([
     _t('Hide QR Code', '隐藏二维码', '隱藏 QR 碼', 'QRコードを隠す', 'QR 코드 숨기기', 'Masquer le code QR', 'QR-Code ausblenden', 'Ocultar código QR', 'Nascondi codice QR',
        'ซ่อนคิวอาร์โค้ด', 'Ukryj kod QR', 'Скрыть QR-код', 'Сховати QR-код'),
 ])
-# Settings > Library > Update Library (patch/libupdate.c, docs/modules/libupdate.md). The page title and the row are stock's sset_updatemusic. Machine translations, checked for fit only.
+# Settings > Library > Update Library (patch/libupdate.c, docs/modules/libupdate.md). The page title and the row are stock's sset_updatemusic.
 TEXT.update([
     _t('Last Updated', '上次更新', '上次更新', '最終更新', '마지막 업데이트', 'Dernière mise à jour', 'Zuletzt aktualisiert',
        'Última actualización', 'Ultimo aggiornamento', 'อัปเดตล่าสุด', 'Ostatnia aktualizacja', 'Обновлено', 'Оновлено'),
