@@ -149,9 +149,9 @@ static void nd_wait(int why, unsigned now) {
     sbs_watch(cc_playing()); /* the keep-awake tick runs (nd_holding) */
     if (back || nd.told & 1u << why) return;
     nd.told |= 1u << why;
-    pod_toast(why == ND_WIFI    ? TR("No Wi-Fi. Music continues when it’s back.")
-              : why == ND_LOGIN ? TR("Incorrect username or password")
-                                : TR("Can't connect to the server"));
+    pod_toast(TR(why == ND_WIFI    ? "No Wi-Fi. Music continues when it’s back."
+                 : why == ND_LOGIN ? "Incorrect username or password"
+                                   : "Can't connect to the server"));
 }
 
 static void nd_ask(int fresh, unsigned now) {
