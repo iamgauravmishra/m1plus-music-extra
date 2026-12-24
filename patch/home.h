@@ -290,6 +290,8 @@ extern void pod_page_refresh(int index); /* patch/m1plus.c: the page's values ar
 extern int pod_open_lock(void); /* patch/m1plus.c */
 extern int pod_open_settings(void); /* patch/m1plus.c: open_page(POD_SETTINGS_PAGE); 0 once its window is up */
 extern int pod_open_peq(void); /* patch/m1plus.c: open_page(POD_PEQ_PAGE) */
+extern int pod_open_lolevel(
+    void); /* patch/m1plus.c: open_page(POD_PSLOLEVEL_PAGE), the Line Out Level picker (the Output tile's long press) */
 extern int
 pod_open_psgain(void); /* patch/m1plus.c: open_page(POD_PSGAIN_PAGE), the Gain picker; 0 once its window is up */
 extern int pod_open_psmaxvol(

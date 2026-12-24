@@ -199,6 +199,11 @@ caption box in ru; both are accepted. The Screenshot row label is too long in ja
   Once the modal dialog returns, `pd_open_page` (rooted) opens or restacks our Wi-Fi / Bluetooth
   page (closing its `pd_window_open` sub-pages), falling back to stock's page on kill switch or open
   failure. Short taps stay stock's toggles.
+- **Output long press** (`PD_ACT_LOLEVEL`): `img_outputswitch` gets the same hold, which opens
+  Settings' own Line Out Level picker (`pod_open_lolevel`, window `m1plus_pslolevel_page`, rooted,
+  restacked when it is already open), so the choice, its file and the Settings row stay one
+  ([lineout](lineout.md#line-out-level)). A tap stays stock's Line Out toggle. With the kill switch
+  the hold is not bound and the tile is stock's only. `tools/preview/preview_loshortcut.py` draws it.
 
 ## Power Off
 

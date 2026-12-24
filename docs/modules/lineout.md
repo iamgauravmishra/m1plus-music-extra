@@ -24,7 +24,7 @@ the same page-init dispatcher as the battery hook). Each site is pinned with its
 
 **Sources:** `patch/lineout.c` (`lo_level`, `lo_level_set`, `lo_trim_vol`, `lo_gain_on`), `patch/lineout.h`, `patch/btsync.c` `btsync_dispatch`, `LOLEVEL_PINS` in `tools/pod_pins.py`; hooks 47 and 53 in [payload](payload.md).
 
-**Behaviour.** Settings > Playback > Volume & Sound > **Line Out Level**, the row after Gain: **Full** (the default, stock's level), **−3 dB**, **−6 dB** or **−10 dB**. The choice is kept in
+**Behaviour.** Settings > Playback > Volume & Sound > **Line Out Level**, the row after Gain, or a long press on the pull-down's Output tile (the same picker, [pulldown](pulldown.md)): **Full** (the default, stock's level), **−3 dB**, **−6 dB** or **−10 dB**. The choice is kept in
 `/mnt/data/m1plus/playback-lineout-level` (`0` .. `3`, read once, never Shanling's `config.ini`), listed on Settings Files. It acts only while stock's Line Out byte is set and `mclGetOutputWay()` is 0 (the jacks):
 headphones, Bluetooth and USB audio are untouched, and the volume keys stay locked as stock has them on Line Out. A missing, unreadable or invalid file reads as Full; with `/mnt/mmc/m1plus-off` present
 stock's full level stands whatever the file says. Like the other audio choices it is not in Settings Backup ([settings](settings.md)).

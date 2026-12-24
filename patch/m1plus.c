@@ -1375,6 +1375,7 @@ int pod_open_settings(void) { return open_page(POD_SETTINGS_PAGE, 0); }
 
 /* The Equalizer page, for the All Playback Settings Equalizer row (patch/peq_ui.c peq_open): the normal instance, with Back. */
 int pod_open_peq(void) { return open_page(POD_PEQ_PAGE, 0); }
+int pod_open_lolevel(void) { return open_page(POD_PSLOLEVEL_PAGE, 0); }
 
 /* The Sleep Timer page, for Now Playing's More sheet row and the pull-down's Sleep Timer tile (patch/playmore.c, patch/pulldown.c): the normal instance, with Back. */
 int pod_open_sleeptimer(void) { return open_page(POD_SLEEPTIMER_PAGE, 0); }

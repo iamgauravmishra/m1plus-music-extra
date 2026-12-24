@@ -772,10 +772,10 @@ def own_tests(ctx):
         err = check_layout(m, order)
         bound = {n for n in IMG[8:] if (m.widgets[n], O['EVT_CLICK']) in m.bound}
         expect(err is None and bound == {IMG[t] for t in order if t >= 8}, f'{fs!r}: {order} shown at the slots, ours visible and bound, the others of ours hidden ({err}, {sorted(bound)})')
-        expect(not any(c[0] == 'widget_on' and c[1] == m.widgets[IMG[t]] and c[3] not in PRESS for c in m.calls for t in range(2, 8)), f'{fs!r}: no stock tile besides Wi-Fi/BT hold is bound again but for the pressed look (stock bound them)')
+        expect(not any(c[0] == 'widget_on' and c[1] == m.widgets[IMG[t]] and c[3] not in PRESS for c in m.calls for t in (2, 3, 4, 6, 7)), f'{fs!r}: no stock tile besides the Wi-Fi, Bluetooth and Output holds is bound again but for the pressed look (stock bound them)')
     m = PD(fs=None); m.open()
-    expect(m.touched() == [] and {c[1] for c in m.calls if c[0] == 'widget_on' and c[2] == O['EVT_CLICK']} == {m.widgets[IMG[0]], m.widgets[IMG[1]]},
-           'the default: nothing moved, ours stay hidden as the asset has them, only Wi-Fi and Bluetooth get the hold click guard')
+    expect(m.touched() == [] and {c[1] for c in m.calls if c[0] == 'widget_on' and c[2] == O['EVT_CLICK']} == {m.widgets[IMG[0]], m.widgets[IMG[1]], m.widgets[IMG[5]]},
+           'the default: nothing moved, ours stay hidden as the asset has them, only Wi-Fi, Bluetooth and Output get the hold click guard')
     m = PD(fs=b'9\n'); m.widget_on_fail = frozenset({O['EVT_CLICK']}); m.open()
     expect(m.hidden(IMG[9]) and m.hidden(LAB[9]), 'a tile of ours whose tap cannot be bound is hidden, not shown dead')
     for gone in ('pod_tile_eq', 'pod_cap_settings'):
@@ -1618,6 +1618,28 @@ def hold_tests(ctx):
         ret, calls = m.modal()
         expect(pages(calls) == [('navigator_to', 'dialog/dropdown_dialog'), ('navigator_to', stock_nav)],
                f'{img}: kill switch opens stock {stock_nav}, not {asset} ({pages(calls)})')
+
+    # -- the Output tile: a long press opens Settings' Line Out Level picker (the same page, choices and file), a tap stays stock's toggle; with the kill switch the tile is stock's only
+    LOL = 'm1plus_pslolevel_page'
+    m = PH([H]); m.swipe(b'01234567\n'); m.calls.clear()
+    m.send('img_outputswitch', O['EVT_POINTER_DOWN'], 270, 140)
+    expect([c for c in m.calls if c[0] == 'timer_add'] == [('timer_add', PSYMS['pd_on_hold_fire'], O['RM_LONG_MS'])], 'Output: DOWN arms the hold timer')
+    m.send('img_outputswitch', O['EVT_POINTER_UP'], 270, 140)
+    r = m.send('img_outputswitch', O['EVT_CLICK'], 270, 140)
+    expect(r == O['RET_OK'], f'Output: a short tap returns RET_OK, stock\'s Line Out toggle runs ({r})')
+    m = PH([H]); m.swipe(b'01234567\n'); m.calls.clear()
+    m.send('img_outputswitch', O['EVT_POINTER_DOWN'], 270, 140); m.calls.clear(); m.fire_hold()
+    r_click = m.send('img_outputswitch', O['EVT_CLICK'], 270, 140)
+    ret, calls = m.modal()
+    expect(r_click == O['RET_STOP'] and ret == QUIT and pages(calls) == [('navigator_to', 'dialog/dropdown_dialog'), ('window_open', 'm1plus_pslolevel')] and m.names_() == [H, LOL],
+           f'Output: a long press quits the pull-down, its release toggles nothing, and the Line Out Level picker opens ({r_click}, {pages(calls)}, {m.names_()})')
+    m = PH([H, LOL, P_]); m.swipe(b'01234567\n')
+    m.send('img_outputswitch', O['EVT_POINTER_DOWN'], 270, 140); m.fire_hold()
+    ret, calls = m.modal()
+    expect(('window_open', 'm1plus_pslolevel') not in calls and m.names_() == [H, P_, LOL], f'Output: the picker already open behind the player is brought forward, not opened twice ({pages(calls)}, {m.names_()})')
+    m = PD(fs=None); m.present.add('/mnt/mmc/m1plus-off'); m.open()
+    expect((m.widgets['img_outputswitch'], O['EVT_POINTER_DOWN']) not in m.bound or m.bound[(m.widgets['img_outputswitch'], O['EVT_POINTER_DOWN'])][0] != PSYMS['pd_on_hold_touch'],
+           'the kill switch: no hold on the Output tile (stock\'s tile only)')
 
     # -- shared window across Control Center long press and Settings > Wi-Fi / Bluetooth rows
     for img, asset, page_win, stock_arg in (

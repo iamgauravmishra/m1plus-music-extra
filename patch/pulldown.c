@@ -83,6 +83,7 @@ enum {
 #define PD_ACT_RD_RECENT (PD_N + 22u)
 #define PD_ACT_RD_INFO (PD_N + 23u)
 #define PD_ACT_RD_SEARCH (PD_N + 24u)
+#define PD_ACT_LOLEVEL (PD_N + 25u) /* long press on the Output tile (img_outputswitch): the Line Out Level picker */
 
 /* Our tiles' widgets are in the asset (tools/mod_pulldown.py), hidden and insensitive, named pod_tile_* / pod_cap_*. */
 static const char *const PD_IMG[PD_N] = {
@@ -265,15 +266,15 @@ static void pd_bind_press(void *w) {
         widget_on(w, EVT_POINTER_DOWN, pd_on_press, w);
 }
 
-/* Long press on the stock Wi-Fi (0) and Bluetooth (1) tiles (same RM_LONG_MS hold and SC_DRAG_PX move limit as Home Screen pins, patch/pins.c):
+/* Long press on the stock Wi-Fi (0), Bluetooth (1) and Output (5) tiles (same RM_LONG_MS hold and SC_DRAG_PX move limit as Home Screen pins, patch/pins.c):
  * holding fires while the finger is still down, stores PD_ACT_WIFI / PD_ACT_BT in pd_pending and quits the dialog with PD_QUIT so pd_open_dialog opens
  * or restacks the page once the modal dialog returns. Our EVT_CLICK listener is bound after stock's (so runs first) and answers RET_STOP after a fired
  * hold so stock's toggle never runs on release. Resetting PRESSDOWN_Y stops a residual drag on row 1 (y 51..80 < 81) from re-opening the pull-down. */
 static struct {
     void *dlg;
     unsigned timer;
-    unsigned down; /* 1 = Wi-Fi, 2 = Bluetooth, 0 = none */
-    unsigned fired; /* 1 = Wi-Fi, 2 = Bluetooth: long press fired for this touch */
+    unsigned down; /* the tile + 1 (1 = Wi-Fi, 2 = Bluetooth, 6 = Output), 0 = none */
+    unsigned fired; /* the same: long press fired for this touch */
     m1_tap_t tap;
 } pd_hold __attribute__((section(".scratch")));
 
@@ -291,7 +292,7 @@ static int pd_on_hold_fire(const void *info) {
     if (!which || !dlg || pd_blocked()) return RET_OK;
     pd_hold.fired = which;
     pd_press_set((void *)0);
-    pd_pending = (which == 1 ? PD_ACT_WIFI : PD_ACT_BT) + 1;
+    pd_pending = (which == 1 ? PD_ACT_WIFI : which == 2 ? PD_ACT_BT : PD_ACT_LOLEVEL) + 1;
     if (dialog_quit(dlg, PD_QUIT) == RET_OK)
         *(volatile int *)PRESSDOWN_Y = 480;
     else
@@ -336,8 +337,10 @@ static void pd_bind_hold(void *dlg, void *const *img, unsigned shown) {
     unsigned t;
     pd_hold_reset();
     pd_hold.dlg = dlg;
-    for (t = 0; t < 2; t++) {
-        if (!(shown >> t & 1) || !img[t]) continue;
+    for (t = 0; t < 6; t++) {
+        if (t == 2) t = 5; /* Wi-Fi, Bluetooth, Output */
+        if (!(shown >> t & 1) || !img[t] || (t == 5 && access(KILL_SD, F_OK) == 0))
+            continue; /* (the Output tile's hold is ours only: with the kill switch the tile is stock's) */
         /* Bind DOWN last: if any earlier listener cannot be bound, no hold timer can start. */
         if (widget_on(img[t], EVT_POINTER_MOVE, pd_on_hold_touch, (void *)(long)(t + 1)) &&
             widget_on(img[t], EVT_POINTER_UP, pd_on_hold_touch, (void *)(long)(t + 1)) &&
@@ -551,7 +554,10 @@ static void pd_run(unsigned id) {
     } else if (id == PD_ACT_BT) {
         if (access(KILL_SD, F_OK) == 0 || !pd_open_page("m1plus_bluetooth_page", btpage_open, 1))
             navigator_to("systemset/bluetooth_page");
-    } else if (id == PD_ACT_NP)
+    } else if (id == PD_ACT_LOLEVEL)
+        pd_open_page("m1plus_pslolevel_page", pod_open_lolevel,
+                     1); /* Settings' own picker: the same choices and file */
+    else if (id == PD_ACT_NP)
         m1_open_now_playing(); /* Radio's page while a station plays, else stock's player (the Home bar's card) */
     else if (id == PD_ACT_QUEUE) {
         if (queue_open() == -2)
