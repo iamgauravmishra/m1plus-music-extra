@@ -141,6 +141,8 @@
     "/mnt/data/m1plus/scrobbling" /* the scrobble log: "1" = on, anything else or missing = off (Settings > Library; patch/scrobble.c) */
 #define LISTENS_FILE \
     "/mnt/data/m1plus/listening-history" /* the listening history (patch/listens.c): "0" = off, anything else or missing = on (Settings > Library; patch/scrobble.c) */
+#define SCROBBLE_SRV_FILE \
+    "/mnt/data/m1plus/scrobble-server" /* Settings > Library > Scrobbling > Server Songs: "0" = off, anything else or missing = on (patch/scrobble.c) */
 #define SCROBBLE_AUTO_FILE \
     "/mnt/data/m1plus/scrobble-auto" /* Settings > Library > Scrobbling > Auto Upload: "1" = on, anything else or missing = off (patch/scrobble.c sa_*) */
 #define MIX_DIR \

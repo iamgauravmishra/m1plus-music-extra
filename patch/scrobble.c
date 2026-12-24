@@ -66,6 +66,8 @@ static struct {
     int lset; /* the listening history's setting (LISTENS_FILE, on unless "0"): 0 not read yet (read with set, by the same poll), 1 off, 2 on */
     int cue; /* the CUE track's start (REC_CUE_START), 0 for a plain file: the history's line carries it */
     int sbdl; /* a downloaded server file (SBA_MUSIC_DIR) not played through the Subsonic pages: 1 its play still to be kept for the server */
+    int srv; /* a server song (streamed, or a download under SBA_MUSIC_DIR): set with local; Server Songs off leaves it out of the log */
+    int sset; /* Server Songs (SCROBBLE_SRV_FILE): 0 not read yet, 1 off, 2 on */
     int local; /* a local song (the history keeps only those): 1 yes, 0 no, -1 not looked at yet (the first timer look: it needs the record) */
     int lw; /* this play has a line in the listening history, at lstart, in the file of lmonth; lheard seconds are on the card (the line and its "+" lines) */
     unsigned lheard, lstart;
@@ -121,6 +123,20 @@ static int ls_on(void) {
 }
 
 int scrobble_setting(void) { return sc_on(); }
+
+/* Server Songs: on unless SCROBBLE_SRV_FILE holds "0". Read once, by the first look at a server song (not at boot): a judge before that counts it on. */
+int scrobble_server_setting(void) {
+    if (!sc.sset) sc.sset = set_read(SCROBBLE_SRV_FILE, '1') == '0' ? 1 : 2;
+    return sc.sset == 2;
+}
+
+/* A flip of it (the new state, -1 when it could not be saved); the play under way is judged by the new state. */
+int scrobble_server_toggle(void) {
+    int next = !scrobble_server_setting();
+    if (home_write_atomic(SCROBBLE_SRV_FILE, next ? "1\n" : "0\n") != 0) return -1;
+    sc.sset = next ? 2 : 1;
+    return next;
+}
 
 static void sc_flush(void);
 static void sc_unpark(void);
@@ -406,7 +422,8 @@ static void sc_judge(unsigned now) {
         sc.sbdl = 0;
         if (sba_dl_id_of(sc.path, id, sizeof id)) sba_play_later(id, sc.start);
     }
-    if (!(sc.done & SC_DONE_LOG) && (!sc_on() || !sc.artist[0] || sc_eq(sc.artist, "Unknown") || sc_line(now) == 0))
+    if (!(sc.done & SC_DONE_LOG) &&
+        (!sc_on() || !sc.artist[0] || sc_eq(sc.artist, "Unknown") || (sc.srv && sc.sset == 1) || sc_line(now) == 0))
         sc.done |= SC_DONE_LOG;
     if (sc.done & SC_DONE_LS) return;
     if (!ls_on() || sc.local != 1)
@@ -537,7 +554,7 @@ static void sc_path(const char *path) {
 
 static void sc_begin(unsigned key, int pos, unsigned now, const char *path, int cue) {
     sc.qkeep = 0, sc.cue = cue, sc.key = key, sc.len = 0, sc.pos = pos, sc.seen_ms = now, sc.track = -1, sc.run = 0,
-    sc.local = -1, sc.sbdl = 0;
+    sc.local = -1, sc.sbdl = sc.srv = 0;
     sc_play(pos, now);
     sc_path(path);
 }
@@ -600,7 +617,9 @@ void scrobble_note(void *t) {
     if (sc.local <
         0) /* a file on the card or the flash: not a stream address, an audiobook or a server track (streamed, or downloaded: under SBA_MUSIC_DIR) */
         sc.local = *path == '/' && !bk_is_path(path) && !sc_downloaded(path) && !*sba_rec_track(I(t, REC_ID)),
-        sc.sbdl = sc_downloaded(path) && !*sba_rec_track(I(t, REC_ID)), sc.ckey = cc_album_key(t);
+        sc.sbdl = sc_downloaded(path) && !*sba_rec_track(I(t, REC_ID)),
+        sc.srv = sc_downloaded(path) || *sba_rec_track(I(t, REC_ID)), sc.ckey = cc_album_key(t);
+    if (sc.srv) scrobble_server_setting(); /* (read here, by the poll: the hook that judges reads no file) */
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0 || pos < 0) {
         sc_still(); /* the player has no time (stopped) */
         return;

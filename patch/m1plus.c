@@ -673,6 +673,7 @@ static const struct pod_switch {
     {ACT_GSSEP3, sw_gs3, sw_gs3_t},
     {ACT_GSSEP7, sw_gs7, sw_gs7_t},
     {ACT_LBAUTO, scrobble_auto_setting, scrobble_auto_toggle},
+    {ACT_SCROBSRV, scrobble_server_setting, scrobble_server_toggle},
     {ACT_GAPLESS, ps_gapless, ps_gapless_toggle},
     {ACT_XFADEAUTO, xfade_auto, xfade_auto_toggle},
     {ACT_XFADESET, xfade_on, xfade_on_toggle},

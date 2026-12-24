@@ -2445,6 +2445,16 @@ TEXT.update([
     _t('Uploads when Wi-Fi is connected.', '连接 Wi-Fi 时上传。', '連接 Wi-Fi 時上載。', 'Wi-Fi 接続時に送信します。', 'Wi-Fi에 연결되면 업로드합니다.', 'Envoi quand le Wi-Fi est connecté.',
        'Lädt hoch, wenn WLAN verbunden ist.', 'Sube cuando hay conexión Wi-Fi.', 'Carica quando il Wi-Fi è connesso.', 'อัปโหลดเมื่อเชื่อมต่อ Wi-Fi',
        'Wysyła po połączeniu z Wi-Fi.', 'Отправка при подключении к Wi-Fi.', 'Надсилання при підключенні до Wi-Fi.'),
+    # the Scrobbling page's last card: Server Songs (patch/scrobble.c scrobble_server_*) and its note
+    _t('Server Songs', '服务器歌曲', '伺服器歌曲', 'サーバーの曲', '서버 곡', 'Titres du serveur', 'Server-Titel', 'Canciones del servidor', 'Brani del server',
+       'เพลงจากเซิร์ฟเวอร์', 'Utwory z serwera', 'Песни сервера', 'Пісні сервера'),
+    _t('Turn off if your server already sends plays to Last.fm or ListenBrainz.', '如果服务器已将播放记录发送到 Last.fm 或 ListenBrainz，请关闭。',
+       '如果伺服器已將播放記錄傳送到 Last.fm 或 ListenBrainz，請關閉。', 'サーバーが再生を Last.fm や ListenBrainz に送っている場合はオフにします。',
+       '서버가 이미 Last.fm이나 ListenBrainz로 재생 기록을 보내면 끄세요.', 'Désactivez si votre serveur envoie déjà les écoutes à Last.fm ou ListenBrainz.',
+       'Ausschalten, wenn dein Server Wiedergaben schon an Last.fm oder ListenBrainz sendet.', 'Desactívalo si tu servidor ya envía las escuchas a Last.fm o ListenBrainz.',
+       'Disattiva se il server invia già gli ascolti a Last.fm o ListenBrainz.', 'ปิดหากเซิร์ฟเวอร์ส่งการเล่นไปยัง Last.fm หรือ ListenBrainz อยู่แล้ว',
+       'Wyłącz, jeśli serwer już wysyła odtworzenia do Last.fm lub ListenBrainz.', 'Выключите, если сервер уже отправляет прослушивания в Last.fm или ListenBrainz.',
+       'Вимкніть, якщо сервер уже надсилає прослуховування до Last.fm або ListenBrainz.'),
     # (the note under the Account card: the token lives in scrobble.ini on the card, written on a computer)
     _t('Put your token from listenbrainz.org in scrobble.ini on the card.', '将 listenbrainz.org 上的令牌写入存储卡上的 scrobble.ini。',
        '將 listenbrainz.org 上的權杖寫入記憶卡上的 scrobble.ini。', 'listenbrainz.org のトークンをカードの scrobble.ini に書き込んでください。',

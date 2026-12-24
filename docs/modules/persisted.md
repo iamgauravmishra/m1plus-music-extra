@@ -90,6 +90,7 @@ Every choice the payload saves, where it lives and what its values mean.
 | `radio-recent` | Recent radio stations | an `.m3u` of up to 10 stations, newest first ([radio](radio.md)) |
 | `radio-view` | Radio station lists view | `1` grid; missing/other list ([radio](radio.md)) |
 | `recently-added-view` | Recently Added view | `1` albums grid; missing/other songs ([recent-albums](recent-albums.md)) |
+| `scrobble-server` | Server Songs | `0` off; missing/other on (the default; read by the poll at the first server song) ([Scrobbling](scrobble.md#settings)) |
 | `scrobble-auto` | Auto Upload | `1` on; missing/other off (the default; read once, by the first status bar tick) ([Scrobbling](scrobble.md#automatic-upload)) |
 | `scrobbling` | Scrobbling | `1` on; missing/other off (the default; read once by the first poll) ([Scrobbling](scrobble.md)) |
 | `search-history` | Recent searches | up to 5 UTF-8 lines, newest first; malformed = none ([search](search.md)) |

@@ -16,6 +16,10 @@ int scrobble_preview_active(void);
 /* Settings > Library > Scrobbling: the switch's state (off unless SCROBBLE_FILE holds "1"), and a flip of it (the new state, -1 when it could not be saved). */
 int scrobble_setting(void);
 int scrobble_toggle(void);
+/* Settings > Library > Scrobbling > Server Songs: on unless SCROBBLE_SRV_FILE holds "0"; off, a server song (streamed, or downloaded under SBA_MUSIC_DIR) is left out of
+ * the log (the play still goes to the server, patch/sbapi.c). A flip of it, as above. */
+int scrobble_server_setting(void);
+int scrobble_server_toggle(void);
 /* Settings > Library > Listening Stats: on unless LISTENS_FILE holds "0" (patch/listens.c keeps the local songs' listens on the card), and a flip of it, as above. */
 int listens_setting(void);
 int listens_toggle(void);

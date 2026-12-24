@@ -25,6 +25,10 @@ tick (hook 8, `bp_capacity`). Nothing runs in the main loop.
    Scrobbles** and **Re-send Archived** ([Re-send](#re-send)).  Note (three wrapping lines, `pod_note1_t`): "Uploads when Wi-Fi is connected."
    and, when [the upload record](#upload-record) has a line, " Last upload: Today 14:32 · 12 sent
    to ListenBrainz and Last.fm"
+4. **Server Songs** switch, on by default (`/mnt/data/m1plus/scrobble-server`, `0` = off; `ACT_SCROBSRV`).
+   Note: "Turn off if your server already sends plays to Last.fm or ListenBrainz." Off, a server
+   song (`sc.srv`: streamed, `sba_rec_track`, or a file under `SBA_MUSIC_DIR`) stays out of the
+   log; its play still goes to the server. The poll reads the file at the first server song.
 
 Both switch files are read once and kept in RAM, together with the [Listening Stats](listens.md) switch (`sc_read`): each judges the listen on its own (`sc.done` has one bit for each). A switch changed during a play leaves that play out of
 its record (its seconds heard count time from before the change), whatever the other switch is;

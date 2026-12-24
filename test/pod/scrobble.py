@@ -713,4 +713,36 @@ def server_download_tests(ctx):
     note(m, r, 0, 300); play(m, r, 1, 200, 300)
     expect('/mnt/mmc/.m1plus/subsonic/plays.txt' not in m.fs, 'a file in the folder that no download owns: nothing kept')
 
-SECTIONS = [setting_tests, rule_tests, server_download_tests, step_tests, skip_tests, hook_tests, auto_setting_tests, auto_idle_tests, auto_start_tests, auto_gate_tests, auto_outcome_tests, auto_owner_tests]
+def server_switch_tests(ctx):
+    """Server Songs (Scrobbling page, SCROBBLE_SRV_FILE): on by default, a downloaded server song goes into the log; off, it stays out of the log and its play is still kept
+    for the server; a local song is logged either way; the file is read by the poll at the first server song only."""
+    expect = ctx.expect
+    P = pod_pages
+    SRV = '/mnt/data/m1plus/scrobble-server'
+    expect([(r.label, P.row_kind(r)) for r in P.SCROBBLING_PAGE.rows if r.action == P.ACT_SCROBSRV] == [('Server Songs', 'switch')] and P.ACT_SCROBSRV in P.SWITCH_ACTIONS
+           and 'scrobble-server' in P.SETTING_FILES, 'a switch row on the Scrobbling page, its file in Settings Files')
+    def server_play(off=None):
+        m = machine()
+        if off is not None: m.fs[SRV] = off
+        m.dirs.add('/mnt/mmc/.m1plus/subsonic')
+        m.put('/mnt/mmc/.m1plus/subsonic/dl.idx', b'M1PLUS-DL 1\ni=d1\tt=Song\tx=flac\tp=A/x.flac\tw=3\n')
+        m.put('/mnt/mmc/Subsonic/A/x.flac', b'abc')
+        r = song(m, path='/mnt/mmc/Subsonic/A/x.flac')
+        note(m, r, 0, 300); play(m, r, 1, 200, 300)
+        return m
+    m = server_play()
+    expect(b'Freddie Freeloader' in m.fs.get(LOG, b''), 'no file: on, the server song is in the log')
+    for data in (b'0\n', b'0'):
+        m = server_play(data)
+        expect(b'Freddie Freeloader' not in m.fs.get(LOG, b'') and m.fs.get('/mnt/mmc/.m1plus/subsonic/plays.txt', b'').startswith(b'd1 '),
+               f'{data!r}: off, not in the log; the play is still kept for the server')
+    m = machine(); m.fs[SRV] = b'0\n'; m.calls = []
+    r = song(m); note(m, r, 0, 300); play(m, r, 1, 200, 300)
+    expect(b'Freddie Freeloader' in m.fs.get(LOG, b'') and not any(c[0] == 'open' and c[1] == SRV for c in m.calls), 'a local song: logged with the switch off; the switch file is not read for it')
+    m = machine()
+    expect(m.call(PSYMS['scrobble_server_setting'], count=200000) == 1, 'the setting: on with no file')
+    expect(SU.s32(m.call(PSYMS['scrobble_server_toggle'], count=3000000)) == 0 and m.fs.get(SRV) == b'0\n' and ('rename', SRV + '.tmp', SRV) in m.calls, 'a flip: off, saved atomically as "0"')
+    expect(SU.s32(m.call(PSYMS['scrobble_server_toggle'], count=3000000)) == 1 and m.fs.get(SRV) == b'1\n', 'again: on')
+
+
+SECTIONS = [setting_tests, rule_tests, server_download_tests, server_switch_tests, step_tests, skip_tests, hook_tests, auto_setting_tests, auto_idle_tests, auto_start_tests, auto_gate_tests, auto_outcome_tests, auto_owner_tests]

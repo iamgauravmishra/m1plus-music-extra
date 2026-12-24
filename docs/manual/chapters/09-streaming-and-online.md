@@ -86,7 +86,8 @@ API_SECRET=your-lastfm-api-secret
 
 Sent listens archive to `.scrobbler.log.sent` and permanently rejected entries to `.scrobbler.log.rejected`. Recent upload summaries are recorded in `.m1plus/scrobble-uploads`. A busy service is asked again a few seconds later; a failed automatic upload waits five minutes, then longer after each failure in a row.
 
-4. **Re-send Archived** puts rejected listens, and those sent while one account was refused, back into the log (each once) and uploads them when Wi-Fi is connected.
+4. **Server Songs** (on by default) keeps Navidrome songs in the log too. Turn it off if your server already sends plays to Last.fm or ListenBrainz, so nothing is counted twice; the play still counts on the server.
+5. **Re-send Archived** puts rejected listens, and those sent while one account was refused, back into the log (each once) and uploads them when Wi-Fi is connected.
 
 <!-- shots: scrobble-settings:Scrobbling Accounts & Upload | Check ListenBrainz / Last.fm account status, upload manually or enable Auto Upload. -->
 
