@@ -670,6 +670,13 @@ def lyrics_tests(ctx):
     t = [t for t, _ in texts]
     expect(t[:2] == ['Verse one line A', 'Verse one line B'] and ys[:2] == [8, 32] and ys[2] == 56 + 12 and t[2].startswith('Verse two'), f'a plain text: blank lines are one gap of 12 px, however many ({ys[:4]})')
     expect(' '.join(t[2:-1]) == ('Verse two ' + 'long ' * 20).strip() and t[-1] == 'Last' and ys[-1] - ys[-2] == 24 + 12, f'a long line wraps ({len(t) - 3} lines) and the gap before the last line ({t})')
+    # word-timed lyrics: shown without the marks, saved with them
+    words = '[00:01.00]<00:01.00>One <00:01.50>two\n[00:03.00]three\n'
+    site = OA.Site(**{OA.LRCLIB + 'get?': {'body': OA.json.dumps(OA.rec('P', 261, synced=words, artist='Radiohead', album='OK Computer')).encode()}, OA.LRCLIB + 'search?': {'body': b'[]'}})
+    m = AM(site); m.open(); m.ready(); m.open_lyrics(0)
+    t = [t for t, _ in m.paint()[2]]
+    m.click('oa_lsave')
+    expect(t == ['One two', 'three'] and m.fs[LRC] == words.encode(), f'a word-timed text is shown without the marks inside its lines; the file saved is the service\'s text ({t})')
     # a lyric line wraps onto as many lines as it needs and is never cut with an ellipsis: a long English line (eight lines of 36 characters in the mocked 8 px font), a CJK line (broken between characters), a line without a space
     english = 'This is a long English test line for the wrapping check. ' * 5 + 'The end of the sample line'
     cjk = '示例歌词第一行是一句很长的测试文字用来检查换行'  * 12

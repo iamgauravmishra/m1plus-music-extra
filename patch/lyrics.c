@@ -133,8 +133,9 @@ static unsigned short ly_plain_n __attribute__((section(".scratch")));
  * text file of the user's) gave no rows at all. A file with no time tag anywhere is handed over as a copy with one tag a line, [00:00.00], [00:01.00] and so on: whole
  * seconds (the unit of lrc_time), so the keys are distinct and the reader's sort keeps the order. ly_tick sees those times and shows the lines unsynced (ly.plain).
  * The copy lives in /tmp (tmpfs), unlinked as soon as it is open: the reader's fclose frees it. The text after the last ']' is the reader's line (0x5d3df8), so '[' and ']'
- * in a line become '(' and ')'; a blank line stays a blank row (the reader's " ", 0x5d4094; runs of them are one). Any failure, a file over LY_LRC_CAP or one with a tag:
- * stock fopen on the path, as before; so is the kill switch. */
+ * in a line become '(' and ')'; a blank line stays a blank row (the reader's " ", 0x5d4094; runs of them are one).
+ * Word-timed lyrics (<00:12.34> before every word) would show their marks, or only a line's last word where the marks are [00:12.34]: a file with such marks is handed over as a copy without them
+ * (lt_unmark), else as it is, so its lines show as those of any timed file. Any failure, a file over LY_LRC_CAP or a timed one without marks: stock fopen on the path, as before; so is the kill switch. */
 #define LY_LRC_CAP 65536
 /* The bytes of a line kept (cut at a character): far more than LY_LINES_MAX rows, well inside the reader's 0x600 buffer. */
 #define LY_LRC_LINE 1000
@@ -196,7 +197,7 @@ static unsigned ly_lrc_copy(void *f, const char *p, const char *end) {
 }
 
 static void *ly_lrc_file(const char *path, const char *mode) {
-    unsigned n = 0, i, b = 0, k = 0, text = 0;
+    unsigned n = 0, i, b = 0, k = 0, text = 0, all, timed;
     char *src;
     void *f;
     ly_plain_n = 0;
@@ -205,22 +206,25 @@ static void *ly_lrc_file(const char *path, const char *mode) {
     if (!src) return fopen(path, mode);
     if (n >= 3 && (unsigned char)src[0] == 0xef && (unsigned char)src[1] == 0xbb && (unsigned char)src[2] == 0xbf)
         b = 3;
+    all = n;
+    if (n - b <= LY_LRC_CAP) n = lt_unmark(src, n);
     for (i = b; i < n && n - b <= LY_LRC_CAP; ++i) {
         if (src[i] == '[' && ly_lrc_tag(src + i, src + n)) break;
         text |= src[i] != ' ' && src[i] != '\t' && src[i] != '\r' && src[i] != '\n';
     }
-    if (n - b > LY_LRC_CAP || i < n || !text || !(f = fopen(LY_LRC_TMP, "w"))) {
+    timed = i < n;
+    if (n - b > LY_LRC_CAP || (timed ? n == all : !text) || !(f = fopen(LY_LRC_TMP, "w"))) {
         free(src);
         return fopen(path, mode);
     }
-    k = ly_lrc_copy(f, src + b, src + n);
+    k = timed ? fwrite(src, 1, n, f) == n : ly_lrc_copy(f, src + b, src + n);
     free(src);
     if (fclose(f) || !k || !(f = fopen(LY_LRC_TMP, mode))) {
         unlink(LY_LRC_TMP);
         return fopen(path, mode);
     }
     unlink(LY_LRC_TMP); /* (open: the reader reads it to its fclose) */
-    ly_plain_n = (unsigned short)k;
+    if (!timed) ly_plain_n = (unsigned short)k;
     return f;
 }
 

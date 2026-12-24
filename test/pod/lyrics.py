@@ -2069,6 +2069,55 @@ def plain_tests(ctx):
     expect(m.shown()['Online'][0] == ANCHOR and is_cur(m.shown(), 'Online'), f'online lyrics of the same shape after it are synced: the deque is not the copy\'s ({m.shown()["Online"][0]})')
 
 
+def marks_tests(ctx):
+    """Word-timed lyrics (a time mark at every word): the reader gets the file without the marks inside its lines, so each line shows as in a line-timed file."""
+    expect = ctx.expect
+
+    def unmark(m, data):
+        buf = m.alloc(len(data) + 8); m.u.mem_write(buf, data + b'\xaa' * 8)
+        n = m.call(PSYMS['lt_unmark'], a0=buf, a1=len(data), count=20000000)
+        assert bytes(m.u.mem_read(buf + len(data), 8)) == b'\xaa' * 8
+        return bytes(m.u.mem_read(buf, n))
+    m = PlainMachine(); m.init()
+    for why, data, want in (('a mark before every word, blanks round it: one blank between the words', b'[00:12.34] <00:12.34> Some <00:12.90> words <00:13.40>\n', b'[00:12.34] Some words \n'),
+                            ('marks inside words and at the end', b'[00:20.00]<00:20.00>hel<00:20.30>lo <00:20.60>you<00:21.00>\r\n', b'[00:20.00]hello you\r\n'),
+                            ('the marks in square brackets', '[00:30.00]七[00:30.20]色[00:30.500]の[00:31.00]\n[00:32.00]b\n'.encode(), '[00:30.00]七色の\n[00:32.00]b\n'.encode()),
+                            ('after a BOM', b'\xef\xbb\xbf[00:01.00]<00:01.00>a\n', b'\xef\xbb\xbf[00:01.00]a\n'),
+                            ('several times for one line', b'[00:01.00][00:41.00] <00:01.00>chorus\n', b'[00:01.00][00:41.00] chorus\n')):
+        got = unmark(m, data)
+        expect(got == want, f'{why} ({got!r})')
+    for why, data in (('tags, headers, <3, <b> and (1:23)', b'[ar:A]\n[length: 03:45]\n[offset:+500]\n[00:01.00][00:41.00] chorus <3 [x2] <b>hi</b> (1:23)\n'), ('a time in brackets in a line without a time tag', b'Solo [2:15]\nintro [00:05.00]\n'),
+                      ('what only looks like a mark', b'<1234:00.00>x <12>y <00:001>z <:12> <00:12.3456>'), ('a mark cut off by the end', b'[00:01.00]a<00:01'), ('nothing', b'')):
+        got = unmark(m, data)
+        expect(got == data, f'{why}: as it was ({got!r})')
+    # the reader's fopen: a copy without the marks, still timed (not unsynced lyrics)
+    song = '\ufeff[ar:A]\r\n[00:01.00]<00:01.00>One <00:01.50>two\r\n[00:03.00] <00:03.00> 七 <00:03.40> 色\r\n'.encode()
+    m = PlainMachine(); m.init(); m.setword(PSYMS['ly_plain_n'], 7)
+    f = m.lrc_open('/mnt/mmc/a/w.lrc', song)
+    got = m.written.get(LRC_TMP, b'')
+    expect(f and got == '\ufeff[ar:A]\r\n[00:01.00]One two\r\n[00:03.00] 七 色\r\n'.encode() and m.plain_n() == 0, f'a word-timed file: the reader gets its lines with their own times and no marks; they are not unsynced ({got!r}, {m.plain_n()})')
+    expect(m.opens() == [(LRC_TMP, 'w'), (LRC_TMP, 'r')] and ('unlink', LRC_TMP) in m.calls and LRC_TMP not in m.files and m.fs['/mnt/mmc/a/w.lrc'] == song, f'the copy is unlinked while open, the card file only read ({m.opens()})')
+    m = PlainMachine(); m.init()
+    f = m.lrc_open('/mnt/mmc/a/p.lrc', b'<00:01.00>One <00:01.50>two\n<00:03.00>three\n')
+    got = m.written.get(LRC_TMP, b'')
+    expect(f and got == b'[00:00.00]One two\n[00:01.00]three\n' and m.plain_n() == 2, f'marks and no line tags at all: plain lyrics without the marks ({got!r})')
+    m = PlainMachine(); m.init()
+    m.fs[EMB_TMP] = b'\xef\xbb\xbf[00:01.00]<00:01.00>One <00:01.50>two\n'
+    f = m.lrc_open(EMB_TMP)
+    expect(f and m.written.get(LRC_TMP) == b'\xef\xbb\xbf[00:01.00]One two\n', 'embedded and server lyrics too (they reach the reader as a file)')
+    # left to stock: over the cap, the kill switch, a copy that cannot be made
+    big = b'[00:01.00]<00:01.00>a\n' * 4000
+    m = PlainMachine(); m.init()
+    f = m.lrc_open('/mnt/mmc/c.lrc', big)
+    expect(len(big) > 65536 and f and m.opens() == [('/mnt/mmc/c.lrc', 'r')], f'over 64 KB: stock\'s fopen of the file as it is, not a copy of a part ({m.opens()})')
+    m = PlainMachine(); m.present.add('/mnt/mmc/m1plus-off'); m.init()
+    f = m.lrc_open('/mnt/mmc/k.lrc', song)
+    expect(f and m.opens() == [('/mnt/mmc/k.lrc', 'r')], 'the kill switch: stock\'s fopen')
+    m = PlainMachine(); m.init(); m.fail.add(('fopen', LRC_TMP))
+    f = m.lrc_open('/mnt/mmc/d.lrc', song)
+    expect(m.opens()[-1] == ('/mnt/mmc/d.lrc', 'r') and m.plain_n() == 0, f'the copy cannot be made: stock\'s fopen of the file ({m.opens()})')
+
+
 EMB_TMP = '/tmp/m1plus-embedded.lrc'
 
 
@@ -2266,4 +2315,4 @@ def embedded_tests(ctx):
             expect(not any(c[0] == 'open' for c in m.calls), f'{name}: the audio file is not opened')
 
 
-SECTIONS = [embedded_tests, plain_tests,reload_tests, asset_tests, size_tests, retarget_tests, size_setting_tests, start_tests, follow_tests, dots_tests, face_tests, touch_tests, wrap_tests, tall_tests, overflow_tests, cost_tests, font_tests, slide_view_tests, standdown_tests, fullscreen_tests, findlink_tests]
+SECTIONS = [embedded_tests, plain_tests, marks_tests, reload_tests, asset_tests, size_tests, retarget_tests, size_setting_tests, start_tests, follow_tests, dots_tests, face_tests, touch_tests, wrap_tests, tall_tests, overflow_tests, cost_tests, font_tests, slide_view_tests, standdown_tests, fullscreen_tests, findlink_tests]

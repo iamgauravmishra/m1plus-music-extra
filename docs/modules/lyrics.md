@@ -226,6 +226,20 @@ tag: a line without `[` is skipped (`0x5d3dec`). Plain lyrics (LRCLIB's `plainLy
   (`ly_plain_floor`); lines shorter than the view stay at the top. The idle page reads them the
   same way.
 
+## Word-timed lyrics
+
+"Enhanced" `.lrc` files time every word: `[00:12.34]<00:12.34>One <00:12.90>word`; some tools write
+`[00:12.90]` between the words instead. Stock would show the `<…>` marks as text, or only a line's
+last word. `lt_unmark` (`patch/lyrtag.c`) takes the marks out in place: `<mm:ss.xx>` anywhere,
+`[mm:ss.xx]` once the line has had its time tag and some text, and one of the two blanks round a
+mark. The tags a line starts with stay, so the lines show as those of any timed file.
+
+- Hook 43 (`ly_lrc_open`) hands the reader a copy without the marks (`/tmp/m1plus-plain.lrc`, as for
+  plain lyrics; `ly_plain_n` stays 0) when the file has any, else the file itself. Embedded and server
+  lyrics pass through it too. A file with marks and no line tag is plain lyrics without them.
+- The Pod lyrics view (`ip_lyr_parse`) and Cover & Lyrics' preview (`oa_lyrics_open`) call it on
+  their own text; a saved or downloaded file keeps its marks.
+
 ## Embedded lyrics
 
 Stock never reads lyrics from a track's tags. The reader builds `<track>.lrc` in its 0x400-byte

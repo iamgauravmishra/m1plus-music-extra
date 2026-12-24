@@ -451,3 +451,48 @@ static int lt_utf8(const char *s, unsigned n) { /* 1 when the n bytes at s are v
     }
     return 1;
 }
+
+/* ---- Word-timed lyrics ("enhanced" .lrc: [00:12.34]<00:12.34>One <00:12.90>word<00:13.40>; some tools write [00:12.90] between the words instead) */
+
+/* The bytes of a time mark at p: in < > or [ ], one to three digits, ':', one or two digits and, behind a '.' or ':', up to three more; 0 for none. */
+static unsigned lt_mark(const char *p, const char *end) {
+    static const unsigned char most[3] = {3, 2, 3};
+    const char *q = p + 1;
+    char close = *p == '<' ? '>' : ']';
+    int part, d;
+    if (*p != '<' && *p != '[') return 0;
+    for (part = 0; part < 3; ++part, ++q) {
+        for (d = 0; q < end && *q >= '0' && *q <= '9'; ++q) ++d;
+        if (!d || d > most[part] || q >= end) return 0;
+        if (*q == close) return part ? (unsigned)(q + 1 - p) : 0;
+        if (*q != ':' && (*q != '.' || !part)) return 0;
+    }
+    return 0;
+}
+
+unsigned lt_unmark(char *s, unsigned n) {
+    const char *p = s, *end = s + n;
+    char *o = s;
+    int tag = 0, text = 0; /* this line: a time tag was kept; text came after it */
+    unsigned k;
+    while (p < end) {
+        k = lt_mark(p, end);
+        if (k && (*p == '<' || (tag && text))) {
+            p += k;
+            if (o > s && o[-1] == ' ')
+                while (p < end && *p == ' ') ++p;
+            continue;
+        }
+        if (k) {
+            tag = 1, text = 0;
+        } else {
+            k = 1;
+            if (*p == '\n' || *p == '\r')
+                tag = text = 0;
+            else if (*p != ' ' && *p != '\t')
+                text = 1;
+        }
+        while (k--) *o++ = *p++;
+    }
+    return (unsigned)(o - s);
+}

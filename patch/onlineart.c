@@ -25,6 +25,7 @@
 #include "grid.h"
 #include "home.h"
 #include "lyrics.h"
+#include "lyrtag.h"
 #include "i18n.h"
 #include "podcasts.h"
 #include "pcjson.h"
@@ -652,6 +653,7 @@ static void oa_lyrics_open(int r) {
     oa_lyr_sub(sub, sizeof sub, c);
     widget_set_text_utf8(oa.l_sub, sub);
     text = pn_lyr_text(r, &n);
+    if (text) text[lt_unmark(text, n)] = 0; /* (shown so; the file saved keeps its word marks) */
     oa_ly_build(text ? text : "");
     free(text);
     widget_set_prop_int(oa.sv, "yoffset", 0);

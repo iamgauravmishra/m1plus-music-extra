@@ -12,3 +12,6 @@
 char *lt_read(const char *path, unsigned *n, int *raw);
 /* lt_read for the stSongInfo rec: NULL for none, a CUE track (its file's tags are the whole image's) or a path that is not a file on the device. */
 char *lt_track(void *rec, unsigned *n, int *raw);
+/* Word-timed lyrics as line-timed ones, in place: of the n bytes at s, the time marks inside the lines go (<00:12.34> anywhere, [00:12.34] once the line's time tag and some text were there), and
+ * with one the second of the two blanks it stood between; everything else stays. The new length: n when there was no mark. */
+unsigned lt_unmark(char *s, unsigned n);

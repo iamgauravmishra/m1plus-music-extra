@@ -2016,6 +2016,7 @@ static int ip_lyr_parse(struct ip_lyr *L, int n) {
     char *t = L->text, *out = t;
     int i = 0, e, k, c, tags, blank = 1, any = 0;
     L->n_src = 0;
+    n = (int)lt_unmark(t, (unsigned)n); /* word-timed lyrics: without the marks inside the lines */
     if (n >= 3 && (unsigned char)t[0] == 0xef && (unsigned char)t[1] == 0xbb && (unsigned char)t[2] == 0xbf) i = 3;
     for (; i < n && L->n_src < IP_LY_SRC; i = e + 1) {
         for (e = i; e < n && t[e] != '\n';) ++e;
