@@ -1314,6 +1314,7 @@ int rd_play(const rd_list_t *l, int i) {
         rd_apply(RD_EV_PLAY);
     }
     if (rd.state != RD_CONNECTING) return 0;
+    pod_play_replaced(); /* a station replaces what played (a late mix is dropped, patch/sbsrc.c) */
     rd.owns = 1;
     rd.timer = timer_add(rd_tick, (void *)0, RD_POLL_MS);
     rd.period = RD_POLL_MS;

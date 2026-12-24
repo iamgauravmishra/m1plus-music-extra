@@ -430,6 +430,10 @@ A queue the server makes, played through the queue map like any other server que
   out (a mix never asks to download); no song left reads "No Mix Available"; a failure or no
   answer is the request's message. A second tap while one comes toasts "Loading…" and asks
   nothing.
+- **A late answer is dropped.** The tap keeps `pod_play_serial()` (`patch/shuffle.c`), which moves
+  only when a queue is loaded (`sh_load_playlist`) or a radio station starts (`rd_play`). When it
+  moved, the next poll ends without a mix or a toast. A song change, Next, Previous, a pause or a
+  shuffle in the same queue does not move it.
 
 ### Lyrics for streams
 

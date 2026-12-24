@@ -1231,6 +1231,24 @@ def mixplay(ctx):
     m = machine(wifi=-1)
     r, th = start(m)
     expect(r != 0 and th is None and toasts(m) == ['Connect to Wi-Fi first'], f'no Wi-Fi: refused with its message ({toasts(m)})')
+    # a late answer: a queue loaded (stock's mclLoadPlayList through the Shuffle hook) or a station started since the tap drops the mix, without a toast
+    def other_queue(m):
+        h = m.new_deque([m.record(path="/mnt/mmc/a.flac")]); m.call(PSYMS['sh_load_playlist'], a0=h, a1=0, a2=0, count=900000000)
+    for label, act in (('another queue loaded', other_queue), ('a radio station started', lambda m: m.call(PSYMS['pod_play_replaced'], count=1000))):
+        m = machine(site=quiet_site(getSimilarSongs={'body': body(['s1', 's2'])}))
+        r, th = start(m)
+        act(m); m.played = None
+        r2 = tick(m)
+        SA.drain(m, th)
+        expect(r2 == O['RET_REMOVE'] and m.played is None and toasts(m) == [],
+               f'{label} while the mix is asked: the poll ends at its next look, no mix plays, no toast ({toasts(m)})')
+        r, th2 = start(m)
+        expect(r == 0 and th2 is not None, f'{label}: a new tap asks again (the dropped mix does not hold "Loading…")')
+    m = machine(site=quiet_site(getSimilarSongs={'body': body(['s1', 's2'])}))
+    r, th = start(m)
+    m.play_pos = 3; m.ps = 3   # a song change or a pause in the same queue: no load, no station
+    SA.drain(m, th); tick(m)
+    expect([x['path'].split('id=')[1].split('&')[0] for x in (queue_of(m) or [])] == ['s1', 's2'], 'a song change or a pause in the same queue: the mix still plays')
     # a song's sheet (act LS_ACT_MIX on the record): the song first, then the mix without it
     ACT_MIX = 8
     ids = lambda q: [x['path'].split('id=')[1].split('&')[0] for x in (q or [])]

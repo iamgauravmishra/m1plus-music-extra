@@ -934,6 +934,7 @@ static int nd_act(const lib_src_t *s, void *rec, int what) {
  */
 static struct {
     unsigned timer, at;
+    unsigned serial; /* pod_play_serial() at the tap: a queue loaded or a station started since drops the answer */
     int seeded; /* a song's mix: the song plays first, and not again later in it */
     char id[SBA_ID];
     sba_track_t seed;
@@ -944,6 +945,11 @@ static int nl_mix_tick(const void *timer) {
     sba_tracks_t t;
     void *q = (void *)0;
     (void)timer;
+    if (mx.serial !=
+        pod_play_serial()) { /* a queue loaded or a station started since the tap: the mix is dropped, no toast */
+        mx.timer = 0;
+        return RET_REMOVE;
+    }
     if (st == SBA_ST_LOAD && (unsigned)time_now_ms() - mx.at < NL_MIX_WAIT_MS) return RET_REPEAT;
     mx.timer = 0;
     if (st != SBA_ST_OK) {
@@ -979,6 +985,7 @@ static int nl_mix_begin(int code, const char *id, const sba_track_t *seed) {
     if (seed) memcpy(&mx.seed, seed, sizeof mx.seed);
     nl_copy(mx.id, sizeof mx.id, id ? id : "");
     mx.at = (unsigned)time_now_ms();
+    mx.serial = pod_play_serial();
     mx.timer = timer_add(nl_mix_tick, (void *)0, NL_MIX_MS);
     if (mx.timer) pod_toast(TR("Loading…"));
     return 0;

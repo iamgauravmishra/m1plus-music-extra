@@ -134,6 +134,11 @@ static volatile unsigned queue_generation __attribute__((section(".scratch")));
 static void sh_enter(void) { pthread_mutex_lock(sh_mutex); }
 static void sh_leave(void) { pthread_mutex_unlock(sh_mutex); }
 unsigned pod_queue_generation(void) { return queue_generation; }
+/* What plays was replaced: a queue load (sh_load_playlist) or a radio station started (rd_play). Not moved by an edit, a song change or a shuffle in the same queue
+ * (patch/sbsrc.c: a mix that answers after this moved is dropped). */
+static unsigned play_serial __attribute__((section(".scratch")));
+unsigned pod_play_serial(void) { return play_serial; }
+void pod_play_replaced(void) { ++play_serial; }
 
 /* Flag only, no reorder: for a request that is followed by a queue load (the loaded queue is shuffled by sh_load_playlist when the flag is on). The order
  * saved for the queue about to be replaced is dropped. */
@@ -431,6 +436,7 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     sh_enter();
     r = stock_loadplaylist_trampoline(queue, pos, cls);
     ++queue_generation;
+    ++play_serial;
     drop_order();
     if (!home_off() && flag()) {
         q = play_queue();

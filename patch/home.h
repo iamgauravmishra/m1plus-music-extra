@@ -359,6 +359,8 @@ typedef struct {
     unsigned generation, size, position, from, to;
 } pod_queue_edit_t;
 unsigned pod_queue_generation(void);
+unsigned pod_play_serial(void); /* moves when a queue is loaded or a station starts (patch/shuffle.c) */
+void pod_play_replaced(void);
 int pod_queue_clear_undoable(pod_queue_edit_t *edit);
 int pod_queue_move_undoable(unsigned from, unsigned to, pod_queue_edit_t *edit);
 int pod_queue_remove_undoable(unsigned at, pod_queue_edit_t *edit);
