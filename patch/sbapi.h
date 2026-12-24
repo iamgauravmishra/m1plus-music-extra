@@ -249,6 +249,9 @@ int sba_fetch_folder(
  * (getSimilarSongs), else its artist's top songs (getTopSongs by the name `artist`); id "" or NULL: random songs of the whole library (getRandomSongs). The guard, SBA_OK queued.
  * sba_state(SBA_K_MIX, id) follows it; an answer with no rows is SBA_ST_OK with an empty file. */
 int sba_fetch_mix(const char *id, const char *artist);
+#define SBA_MIX_ARTIST 1u /* the slot's arg of an artist's mix */
+/* An artist's mix, the same way into mix.idx: getSimilarSongs2 for the artist `id`, else getTopSongs by its `name`. sba_state(SBA_K_MIX, id) follows it. */
+int sba_fetch_artist_mix(const char *id, const char *name);
 int sba_mix_tracks(sba_tracks_t *out); /* mix.idx's rows (heap, sba_free_tracks; hearts applied), 0 none */
 int sba_folder_rows(
     const char *key,

@@ -1501,7 +1501,7 @@ def fake_ar_source(m, names, caps=0):
     addrs = {}
     m.fake_ar_state = 0   # what src->state answers (LS_ST_*)
     m.fake_ar_pic = {}   # name -> src->cover's answer for that artist: 1 the file is there (SRC_PIC % name), 0 asked (on its way), -1 none (the default)
-    for n in ('fake_ar_list', 'fake_ar_rec_id', 'fake_ar_gen', 'fake_ar_albums', 'fake_ar_state', 'fake_ar_cover'):
+    for n in ('fake_ar_list', 'fake_ar_rec_id', 'fake_ar_gen', 'fake_ar_albums', 'fake_ar_state', 'fake_ar_cover', 'fake_ar_act'):
         addrs[n] = m.alloc(16); m.handlers[addrs[n]] = n
     src = m.alloc(0x40); m.u.mem_write(src, bytes(0x40)); name = m.alloc(16); m.u.mem_write(name, b'fake_ar\0')
     m.setword(src + 0x30, caps)   # lib_src_t.caps
@@ -1510,6 +1510,7 @@ def fake_ar_source(m, names, caps=0):
     m.setword(src + 56, addrs['fake_ar_state'])   # lib_src_t.state
     for off in (0xc, 0x14, 0x18, 0x1c): m.setword(src + off, 0)
     m.setword(src + 0x10, addrs['fake_ar_cover'])
+    if caps & 8: m.setword(src + 0x1c, addrs['fake_ar_act'])   # lib_src_t.act (a source with LS_CAP_MIX acts on an artist row)
     m.handlers[PSYMS['albums_open_src']] = 'fake_ar_albums'
     m.handlers[PSYMS['search_open_src_in']] = 'fake_ar_search'
     orig = m._hook
@@ -1533,6 +1534,8 @@ def fake_ar_source(m, names, caps=0):
             ret = m.fake_ar_gen
         elif nm == 'fake_ar_state':
             m.calls.append(('fake_ar_state', a1, a2)); ret = m.fake_ar_state
+        elif nm == 'fake_ar_act':   # (s, rec, what)
+            m.calls.append(('fake_ar_act', m.read_cstr(m.word(a1 + O['REC_TITLE'])), a2))
         elif nm == 'fake_ar_search':
             m.calls.append(('fake_ar_search', a0, a1))   # (src, scope)
         elif nm == 'fake_ar_albums':
@@ -2860,4 +2863,41 @@ def split_lookup_tests(ctx):
     expect(split_machine(None).call(PSYMS['as_session'], a0=1, count=4000000) == 0, 'setting off: no session')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, gsplit_tests, split_lookup_tests, hold_tests]
+def src_hold_tests(ctx):
+    """A source with LS_CAP_MIX (Navidrome): an artist row held opens the three-row sheet with Instant Mix in the pin row's place (the shuffle glyph); Instant Mix asks the source (act LS_ACT_MIX on the
+    row), Play with no songs list yet says Loading… or Can't play; a source without the cap has no long press."""
+    expect = ctx.expect
+    src_imports()
+    RM = sibling('rowmenu')
+    names = ['Beta', 'Nina']
+    timers = lambda m: [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['rm_on_hold']]
+    shown = lambda m: RM.vis(m, 'rm_card') == (1, 1)
+    def down(m, y, t=1000): m.touch('down', 100, SCREEN_Y0 + y, t, fn='ar_on_down')
+    def up(m, y, t=1600): m.touch('up', 100, SCREEN_Y0 + y, t, fn='ar_on_up', count=30000000)
+    def opened(caps):
+        m = artists_machine(['Miles Davis']); src = fake_ar_source(m, names, caps=caps)
+        RM.with_menu(m, 0); Machine.widget(m, 'rm_icon1')
+        m.call(PSYMS['artists_open_src'], a0=src, count=20000000)
+        return m
+    mod = Model(names)
+    y = mod.row_y(1) + 10
+    m = opened(2 | 8)
+    m.calls = []; down(m, y)
+    expect(len(timers(m)) == 1, 'a source with Instant Mix: a press on an artist arms the hold')
+    m.call(PSYMS['rm_on_hold'], count=900000000); up(m, y)
+    expect(shown(m) and m.wtext[m.widgets['rm_label2']] == 'Instant Mix' and m.props.get((m.widgets['rm_icon2'], 'image')) == 'rm_ic_pshuffle', 'held: the sheet reads Instant Mix with the shuffle glyph')
+    m.calls = []; RM.SG.click(m, 'rm_item2')
+    expect(not shown(m) and ('fake_ar_act', 'Nina', 8) in m.calls, f'Instant Mix closes the sheet and asks the source for the artist\'s mix ({[c for c in m.calls if c[0] == "fake_ar_act"]})')
+    for state, toast in ((1, 'Loading…'), (0, "Can't play")):
+        m.fake_ar_state = state
+        down(m, y, 3000); m.call(PSYMS['rm_on_hold'], count=900000000); up(m, y, 3600)
+        m.calls = []; m.click('rm_item0', count=900000000)
+        got = [c[1].encode('latin-1').decode() for c in m.calls if c[0] == 'toast']
+        expect(('fake_ar_list', 2, ) == tuple(c for c in m.calls if c[0] == 'fake_ar_list')[0][:2] and got == [toast], f'Play with no songs list (state {state}): the source\'s songs of the artist asked, then {toast} ({got})')
+    m = opened(2)
+    m.calls = []; down(m, y)
+    expect(not timers(m), 'a source without Instant Mix: no long press')
+    up(m, y)
+
+
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, gsplit_tests, split_lookup_tests, hold_tests, src_hold_tests]

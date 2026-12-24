@@ -302,8 +302,9 @@ int sba_parse_ping(const char *json, unsigned n, int *err) {
 int sba_parse_tracks(const char *json, unsigned n, sba_track_t *out, int max, int *err) {
     static const struct {
         const char *cont, *key;
-    } where[] = {{"album", "song"},       {"playlist", "entry"},    {"searchResult3", "song"}, {"starred2", "song"},
-                 {"randomSongs", "song"}, {"songsByGenre", "song"}, {"similarSongs", "song"},  {"topSongs", "song"}};
+    } where[] = {{"album", "song"},        {"playlist", "entry"},   {"searchResult3", "song"},
+                 {"starred2", "song"},     {"randomSongs", "song"}, {"songsByGenre", "song"},
+                 {"similarSongs", "song"}, {"topSongs", "song"},    {"similarSongs2", "song"}};
     const char *end, *resp, *head = 0, *o, *oe;
     sp_it_t it;
     sp_head_t hd;

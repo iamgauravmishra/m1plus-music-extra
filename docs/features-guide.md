@@ -68,8 +68,9 @@ without replacing the saved sign-in, leave the password field empty.
   Playing a few seconds after it starts. They are kept in memory only.
 - A song's **…** menu offers **Instant Mix**, **Download**, **Favorite**, **Get Info**, **Play Next**
   and **Play After**. Favorites use the server's stars and stay in sync with it.
-- **Instant Mix** plays songs like the chosen one (the server's similar songs, else the artist's top
-  songs); **Shuffle All** on the main Subsonic page plays 500 random songs from the whole library.
+- **Instant Mix** plays the chosen song first, then songs like it (the server's similar songs, else
+  the artist's top songs). Hold an artist on the Artists page for its **Instant Mix** (with **Play**
+  and **Shuffle**). **Shuffle All** on the main Subsonic page plays 500 random songs from the whole library.
   Both need Wi-Fi.
 - The main page's **…** menu has **Sync Now** and **Server Settings**, where you can edit the account
   or **Sign Out**.

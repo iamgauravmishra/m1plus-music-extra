@@ -115,7 +115,7 @@ closes the page.
 
 ### Long press
 
-On the library's Artists and Album Artists page (not a source, Genres or Composers) a row held `RM_LONG_MS` opens the three-row sheet Play / Shuffle / Pin Artist (Unpin Artist when pinned) (`ar_on_hold`, `ar_sheet`, `ar_pin_rec`: not the Unknown Artist row); the release opens nothing. Play and Shuffle are `songs_play_artist`. `artists_find(name)` is the one-row deque for a name as the page lists it (the split's first name, else the stock row), shared with Look up artist and the Home pins ([pins](pins.md)).
+On the library's Artists and Album Artists page (not a source, Genres or Composers) a row held `RM_LONG_MS` opens the three-row sheet Play / Shuffle / Pin Artist (Unpin Artist when pinned) (`ar_on_hold`, `ar_sheet`, `ar_pin_rec`: not the Unknown Artist row); the release opens nothing. Play and Shuffle are `songs_play_artist`. A source with `LS_CAP_MIX` (Subsonic) has the same sheet on its Artists page with **Instant Mix** in the pin row's place (`rm_ic_pshuffle`, `ar_sheet_src`): Instant Mix is `src->act(LS_ACT_MIX)` on the row, Play and Shuffle play `src->list(LS_SONGS, row)` through `so_play_src` ("Loading…" while the artist's songs are not derived, else "Can't play") ([Subsonic](subsonic.md#instant-mix-and-shuffle-all)); a source without the cap has no long press. `artists_find(name)` is the one-row deque for a name as the page lists it (the split's first name, else the stock row), shared with Look up artist and the Home pins ([pins](pins.md)).
 
 ## Shared furniture, `patch/azlist.c`
 

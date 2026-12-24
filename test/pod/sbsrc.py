@@ -1231,6 +1231,39 @@ def mixplay(ctx):
     m = machine(wifi=-1)
     r, th = start(m)
     expect(r != 0 and th is None and toasts(m) == ['Connect to Wi-Fi first'], f'no Wi-Fi: refused with its message ({toasts(m)})')
+    # a song's sheet (act LS_ACT_MIX on the record): the song first, then the mix without it
+    ACT_MIX = 8
+    ids = lambda q: [x['path'].split('id=')[1].split('&')[0] for x in (q or [])]
+    m = machine(site=quiet_site(getSimilarSongs={'body': body(['s1', 't1', 's2'])}))
+    h = play_setup(m, [trk(1), trk(2)])
+    m.thread = None; m.calls = []
+    r = call(m, F_ACT, LIB, m.deques[h][0], ACT_MIX)
+    expect(r == 0 and toasts(m) == ['Loading…'], f'a song\'s Instant Mix: asked ({toasts(m)})')
+    SA.drain(m, m.thread); tick(m)
+    expect(ids(queue_of(m)) == ['t1', 's1', 's2'] and m.curl_site.views()[-1] == 'getSimilarSongs', f'the song plays first, then the mix, the song not twice ({ids(queue_of(m))})')
+    m = machine(site=quiet_site(getSimilarSongs={'body': body(['t1'])}))
+    h = play_setup(m, [trk(1)])
+    m.thread = None; call(m, F_ACT, LIB, m.deques[h][0], ACT_MIX); SA.drain(m, m.thread); tick(m)
+    expect(toasts(m) == ['No Mix Available'], f'a mix of only the song itself: No Mix Available ({toasts(m)})')
+    # an artist's row (the Artists list's sheet): getSimilarSongs2 for the artist, else getTopSongs by its name
+    def body2(ids): return SA.ok_json(similarSongs2={'song': [{'id': i, 'title': f'Song {i}', 'albumId': 'al1', 'suffix': 'flac'} for i in ids]})
+    m = machine(site=quiet_site(getSimilarSongs2={'body': body2(['a1', 'a2'])}))
+    seed(m, 'artists.idx', 'artist', [dict(id='r1', name='An Artist', cover='cv-r1', albums=2)])
+    ah = listing(m, LS_ARTISTS)[0]
+    m.thread = None; m.calls = []
+    r = call(m, F_ACT, LIB, deque_row(m, ah, 0), ACT_MIX)
+    SA.drain(m, m.thread)
+    q0 = m.curl_site.query(-1)
+    tick(m)
+    expect(r == 0 and m.curl_site.views()[-1] == 'getSimilarSongs2' and q0['id'] == 'r1' and q0['count'] == '100' and ids(queue_of(m)) == ['a1', 'a2'],
+           f'an artist\'s Instant Mix: getSimilarSongs2 for its id, the mix in its order ({m.curl_site.views()}, {ids(queue_of(m))})')
+    m = machine(site=quiet_site(getSimilarSongs2={'body': SA.err_json(70)}, getTopSongs={'body': SA.ok_json(topSongs={'song': [{'id': 'p1', 'title': 'P', 'albumId': 'al1', 'suffix': 'flac'}]})}))
+    seed(m, 'artists.idx', 'artist', [dict(id='r1', name='An Artist', cover='cv-r1', albums=2)])
+    ah = listing(m, LS_ARTISTS)[0]
+    m.thread = None; call(m, F_ACT, LIB, deque_row(m, ah, 0), ACT_MIX); SA.drain(m, m.thread)
+    q1 = m.curl_site.query(-1)
+    tick(m)
+    expect(m.curl_site.views()[-2:] == ['getSimilarSongs2', 'getTopSongs'] and q1['artist'] == 'An Artist' and ids(queue_of(m)) == ['p1'], f'refused: the artist\'s top songs by name ({m.curl_site.views()})')
 
 
 SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay]

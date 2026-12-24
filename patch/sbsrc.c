@@ -98,6 +98,11 @@ static unsigned nl_num(const char *m, int n) {
 }
 
 static const char *nl_meta(void *rec) { return cc_str(rec, REC_META); }
+/* An Artists list row (nl_push_artist: meta "r\t..."): its songs are the artist's, its mix the artist's. */
+static int nl_is_artist(void *rec) {
+    const char *m = nl_meta(rec);
+    return m[0] == 'r' && m[1] == '\t';
+}
 
 /* A page that waits for a list reads it again at `when` (the gen moves then, nd_gen): without it a failed or refused request would never be made again, because nothing else moves the gen. */
 static void nl_later(unsigned when) {
@@ -437,7 +442,7 @@ static void *nd_list(const lib_src_t *s, int which, void *scope) {
         return scope ? (void *)0 : nl_artists();
     case LS_SONGS:
         if (!scope) return nl_songs();
-        return I(scope, REC_ID) == ID_ALL_SONGS ? nl_artist_tracks(id) : nl_album_tracks(id);
+        return I(scope, REC_ID) == ID_ALL_SONGS || nl_is_artist(scope) ? nl_artist_tracks(id) : nl_album_tracks(id);
     case LS_PLAYLISTS:
         return scope ? nl_playlist_tracks(id, 0) : nl_playlists();
     case LS_FOLDERS:
@@ -883,6 +888,8 @@ static int nl_download_all(void *list) {
     return code;
 }
 
+static int nl_mix_song(const sba_track_t *t);
+
 static int nd_act(const lib_src_t *s, void *rec, int what) {
     sba_track_t t;
     (void)s;
@@ -905,6 +912,7 @@ static int nd_act(const lib_src_t *s, void *rec, int what) {
         pod_toast(TR("Storage unavailable"));
         return -1;
     }
+    if (what == LS_ACT_MIX && nl_is_artist(rec)) return sbs_mix_artist(nd_rec_id(s, rec), cc_str(rec, REC_TITLE));
     if (!sbs_track(rec, &t)) return -1;
     if (what == LS_ACT_DOWNLOAD) {
         int code = sba_dl_add(&t);
@@ -916,7 +924,7 @@ static int nd_act(const lib_src_t *s, void *rec, int what) {
         return nl_why(code);
     }
     if (what == LS_ACT_FAVORITE || what == LS_ACT_UNFAVORITE) return nl_why(sba_star(&t, what == LS_ACT_FAVORITE));
-    if (what == LS_ACT_MIX) return sbs_mix(t.id, t.artist);
+    if (what == LS_ACT_MIX) return nl_mix_song(&t);
     return -1;
 }
 
@@ -926,7 +934,9 @@ static int nd_act(const lib_src_t *s, void *rec, int what) {
  */
 static struct {
     unsigned timer, at;
+    int seeded; /* a song's mix: the song plays first, and not again later in it */
     char id[SBA_ID];
+    sba_track_t seed;
 } mx __attribute__((section(".scratch")));
 
 static int nl_mix_tick(const void *timer) {
@@ -942,8 +952,16 @@ static int nl_mix_tick(const void *timer) {
     }
     if (sba_mix_tracks(&t) > 0) {
         for (i = 0; i < t.n; ++i)
-            if (!sba_is_dsd(t.v[i].suffix)) memmove(&t.v[n++], &t.v[i], sizeof t.v[i]);
-        if (n) q = nl_tracks(t.v, n);
+            if (!sba_is_dsd(t.v[i].suffix) && !(mx.seeded && !strcmp(t.v[i].id, mx.seed.id)))
+                memmove(&t.v[n++], &t.v[i], sizeof t.v[i]);
+        if (n && mx.seeded && !sba_is_dsd(mx.seed.suffix)) { /* the song first, then the mix */
+            q = nl_new();
+            if (q && nl_push_track(q, &mx.seed))
+                for (i = 0; i < n; ++i)
+                    if (!nl_push_track(q, &t.v[i])) break;
+            q = nl_done(q);
+        } else if (n)
+            q = nl_tracks(t.v, n);
     }
     sba_free_tracks(&t);
     if (!q)
@@ -954,18 +972,37 @@ static int nl_mix_tick(const void *timer) {
     return RET_REMOVE;
 }
 
-int sbs_mix(const char *id, const char *artist) {
-    int code;
-    if (mx.timer) {
-        pod_toast(TR("Loading…"));
-        return 0;
-    }
-    if ((code = sba_fetch_mix(id, artist)) != SBA_OK) return nl_why(code);
+/* The request asked (code, the worker's answer to the ask) and its state's key: the poll starts. */
+static int nl_mix_begin(int code, const char *id, const sba_track_t *seed) {
+    if (code != SBA_OK) return nl_why(code);
+    mx.seeded = seed != (const sba_track_t *)0;
+    if (seed) memcpy(&mx.seed, seed, sizeof mx.seed);
     nl_copy(mx.id, sizeof mx.id, id ? id : "");
     mx.at = (unsigned)time_now_ms();
     mx.timer = timer_add(nl_mix_tick, (void *)0, NL_MIX_MS);
     if (mx.timer) pod_toast(TR("Loading…"));
     return 0;
+}
+
+static int nl_mix_busy(void) {
+    if (mx.timer) pod_toast(TR("Loading…"));
+    return mx.timer != 0;
+}
+
+int sbs_mix(const char *id, const char *artist) {
+    if (nl_mix_busy()) return 0;
+    return nl_mix_begin(sba_fetch_mix(id, artist), id, (const sba_track_t *)0);
+}
+
+/* A song's Instant Mix: the mix of the song, the song itself first. */
+static int nl_mix_song(const sba_track_t *t) {
+    if (nl_mix_busy()) return 0;
+    return nl_mix_begin(sba_fetch_mix(t->id, t->artist), t->id, t);
+}
+
+int sbs_mix_artist(const char *id, const char *name) {
+    if (nl_mix_busy()) return 0;
+    return nl_mix_begin(sba_fetch_artist_mix(id, name), id, (const sba_track_t *)0);
 }
 
 static int nd_playing(const lib_src_t *s, void *rec) { return sbs_playing(nd_rec_id(s, rec)); }
@@ -1032,7 +1069,7 @@ static int nd_state(const lib_src_t *s, int which, void *rec) {
     if (!id[0]) return LS_ST_READY;
     if (which == LS_PLAYLISTS)
         kind = SBA_K_PLAYLIST;
-    else if (which == LS_ALBUMS || I(rec, REC_ID) == ID_ALL_SONGS)
+    else if (which == LS_ALBUMS || I(rec, REC_ID) == ID_ALL_SONGS || nl_is_artist(rec))
         kind = SBA_K_ARTIST;
     else
         kind = SBA_K_ALBUM;

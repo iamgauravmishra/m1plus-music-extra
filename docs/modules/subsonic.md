@@ -412,7 +412,15 @@ A queue the server makes, played through the queue map like any other server que
 - **Instant Mix** heads the track sheet of a server song (`LS_CAP_MIX`, the Pin Song row's place,
   the shuffle glyph; [rowmenu](rowmenu.md)). The worker asks `getSimilarSongs` for the song (the
   server's similar-artist data: Last.fm on Navidrome); when that gives no song or is refused, it
-  asks `getTopSongs` for the song's artist by name. `SBA_MIX_N` (100) songs each.
+  asks `getTopSongs` for the song's artist by name. `SBA_MIX_N` (100) songs each. The song itself
+  plays first and is left out of the rest (`mx.seed`), so it never plays twice; a mix of nothing
+  but the song reads "No Mix Available".
+- **An artist's Instant Mix**: the Artists list's long press sheet on a server artist (Play,
+  Shuffle, Instant Mix; [artists](artists.md)) sends `LS_ACT_MIX` with the artist row
+  (`sbs_mix_artist`). The worker asks `getSimilarSongs2` for the artist's id (slot arg
+  `SBA_MIX_ARTIST`), then `getTopSongs` by its name as for a song. Play and Shuffle there play the
+  artist's songs as its page's pills do (`list(LS_SONGS)` takes the artist row as it takes the All
+  Songs tile).
 - **Shuffle All** (the root page's last row) asks `getRandomSongs` for `SBA_QUEUE_MAX` (500)
   random songs of the whole library, beyond the Songs list's cap.
 - The request is `SBA_K_MIX` on the metadata worker; the rows land in `mix.idx` (replaced by the
@@ -521,8 +529,7 @@ The server's folder browsing is in [navidrome folders](subsonic-folders.md).
 
 ## Possible improvements
 
-- Instant Mix from an artist's page (`getSimilarSongs2` with the artist's id), and a seed song at
-  the head of a song's mix. Ratings (`setRating`) are not planned.
+- Ratings (`setRating`) are not planned.
 - Two downloads at a time when no stream plays: the worker is built around one transfer (one
   `.part` and resume record, one stall clock, "the running one" in the Downloaded list), so it
   needs a second transfer slot in the worker, not a second worker.

@@ -1936,6 +1936,18 @@ def mix(ctx):
     m = machine(site=lambda url, o: {'rc': 7})
     run_one(m, 'sba_fetch_mix', 't1', 'A B')
     expect(state(m, K['MIX'], 't1')[0] == ST['FAIL'], 'no answer: the request fails (no fallback)')
+    site = Site(getSimilarSongs2={'body': songs('similarSongs2', ['a1', 'a2'])})
+    m = machine(site=site)
+    r = run_one(m, 'sba_fetch_artist_mix', 'r1', 'A B')
+    q = site.query(0)
+    expect(r == 0 and site.views() == ['getSimilarSongs2'] and q['id'] == 'r1' and q['count'] == '100' and state(m, K['MIX'], 'r1') == (ST['OK'], 0) and mixed(m) == ['a1', 'a2'],
+           f'an artist\'s mix: getSimilarSongs2 for the artist ({site.views()}, {mixed(m)})')
+    site = Site(getSimilarSongs2={'body': ok_json(similarSongs2={})}, getTopSongs={'body': songs('topSongs', ['p1'])})
+    m = machine(site=site)
+    run_one(m, 'sba_fetch_artist_mix', 'r1', 'A B')
+    expect(site.views() == ['getSimilarSongs2', 'getTopSongs'] and site.query(1)['artist'] == 'A B' and mixed(m) == ['p1'], f'no similar songs for the artist: its top songs by name ({site.views()})')
+    m = machine(site=Site())
+    expect(call(m, 'sba_fetch_artist_mix', '', 'A B') == R['PARSE'] and not m.curl_site.urls, 'no artist id: refused, nothing asked')
 
 
 SECTIONS = [plays, conf, guard, cache, trial, worker, sync, songs, folders, star, hearts, cover, play, lyrics, mix, urls, bg, big]

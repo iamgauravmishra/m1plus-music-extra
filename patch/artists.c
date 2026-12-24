@@ -102,7 +102,7 @@ static struct {
     m1_tap_t tap; /* and where */
     int title_on, noscroll;
     rowmenu_t
-        rm; /* the long press sheet (Play, Shuffle, Pin Artist / Unpin Artist; the library's Artists page only: rm.on) */
+        rm; /* the long press sheet (Play, Shuffle, Pin Artist / Unpin Artist on the library's Artists page; Play, Shuffle, Instant Mix on a source's that has LS_CAP_MIX: rm.on) */
     void *rm_label, *rm_icon; /* its third row's label and glyph */
     int photo; /* Artists and Album Artists: rows with a circle (the ring decodes it, ar_on_photo) */
     unsigned char *
@@ -492,8 +492,11 @@ static int ar_item_of(void *e) {
 static void *ar_pin_rec(int a) {
     void *rec;
     const char *name;
-    if (!ar.rm.on || ar.src || ar.cls != CLASS_ARTISTS || a < 0 || a >= (int)ar.count) return (void *)0;
+    if (!ar.rm.on || ar.cls != CLASS_ARTISTS || a < 0 || a >= (int)ar.count) return (void *)0;
     rec = deque_at(ar.artists, ar_stock((unsigned)a));
+    if (ar.src)
+        return rec && *ar_name(rec) ? rec
+                                    : (void *)0; /* a source's artist: its row (the mix and the songs go by its id) */
     name = ar_name(rec);
     if (!rec || *(int *)((char *)rec + REC_ID) == -1 || !*name || !ap_key(name) || strlen(name) >= PIN_STR)
         return (void *)0;
@@ -501,10 +504,36 @@ static void *ar_pin_rec(int a) {
 }
 
 /* A row of the sheet (it has closed): Play, Shuffle (all the artist's songs, as the scoped Albums page's pill and disc), Pin Artist / Unpin Artist for the artist it was opened on. */
+/* A source's artist (the sheet has closed): Play and Shuffle play the artist's songs as its page's pills do, Instant Mix asks the source for the artist's mix. */
+static void ar_sheet_src(void *rec, int act) {
+    void *list;
+    int r;
+    if (act == RMP_UNPIN) {
+        ar.src->act(ar.src, rec, LS_ACT_MIX);
+        return;
+    }
+    list = ar.src->list(ar.src, LS_SONGS, rec);
+    if (!list) {
+        if (ar.src->state && ar.src->state(ar.src, LS_SONGS, rec) == LS_ST_LOADING)
+            pod_toast(TR("Loading…"));
+        else
+            pod_toast(TR("Can't play"));
+        return;
+    }
+    r = so_play_src(ar.src, CLASS_ARTISTS, list, act == RMP_SHUFFLE ? -1 : 0,
+                    act == RMP_SHUFFLE ? SO_SHUFFLE : SO_IN_ORDER, pod_open_player);
+    if (r == -2) ls_dsd_confirm(ar.src, list, act == RMP_SHUFFLE ? -1 : 0);
+    deque_destroy(list);
+}
+
 static void ar_sheet(int a, int act) {
     void *rec = ar_pin_rec(a);
     const char *name;
     if (!rec) return;
+    if (ar.src) {
+        ar_sheet_src(rec, act);
+        return;
+    }
     name = ar_name(rec);
     if (act == RMP_UNPIN) {
         if (pins_has_artist(name))
@@ -522,6 +551,12 @@ static void ar_on_hold(int a) {
     ar.down = 0;
     grid_set_press(&ar.press, 0, ar.sv);
     if (!rec || ar.vs.on) return;
+    if (ar.src) { /* a source's artist: Instant Mix in the pin row's place, as on a server song's sheet */
+        if (ar.rm_label) widget_set_tr_text(ar.rm_label, "Instant Mix");
+        if (ar.rm_icon) widget_set_prop_str(ar.rm_icon, "image", "rm_ic_pshuffle");
+        rowmenu_open_queue(&ar.rm, a, ar_sheet);
+        return;
+    }
     has = pins_has_artist(ar_name(rec));
     if (ar.rm_label) widget_set_tr_text(ar.rm_label, has ? "Unpin Artist" : "Pin Artist");
     if (ar.rm_icon) widget_set_prop_str(ar.rm_icon, "image", has ? "rm_ic_unpin" : "rm_ic_pin");
@@ -880,7 +915,9 @@ static int ar_open_page(int home, const lib_src_t *src) {
         navigator_back(); /* an asset that is not ours */
         return h ? pod_home_open(h) : -1;
     }
-    if (ar.cls == CLASS_ARTISTS && !ar.src) { /* the long press sheet (an asset without it: no long press) */
+    if (ar.cls == CLASS_ARTISTS &&
+        (!ar.src || ((ls_caps(ar.src) & LS_CAP_MIX) && ar.src->act &&
+                     ar.src->list))) { /* the long press sheet (an asset without it: no long press) */
         rowmenu_bind_queue(&ar.rm, ar.win);
         ar.rm_label = widget_lookup(ar.win, "rm_label2", 1);
         ar.rm_icon = widget_lookup(ar.win, "rm_icon2", 1);

@@ -48,6 +48,8 @@ int sbs_track(void *rec, sba_track_t *out);
 /* Instant Mix (a track's id and artist) or Shuffle All (id NULL): the server's mix (sba_fetch_mix) played as a queue once it is in, "Loading…" meanwhile; a refusal or an empty mix is
  * the toast. One at a time. 0 asked, else the SBA_* that refused it (shown). */
 int sbs_mix(const char *id, const char *artist);
+/* An artist's Instant Mix (the Artists list's long press sheet, LS_ACT_MIX on an artist row): sba_fetch_artist_mix, then as sbs_mix. */
+int sbs_mix_artist(const char *id, const char *name);
 /* A cover file of the source by key (the 8 hex digits of its name, sba_cover_hash): "file://<path>" in out (80 bytes) when the file is there with a picture, else NULL. grid_t.url for a page whose tiles hold such keys. */
 const char *sbs_cover_url(char *out, unsigned key);
 /* The cover keys of a list of tracks for a mosaic (the Playlists page, a playlist's header): the first four distinct cover files among the first PL_SCAN tracks, as sbs_cover_url keys, into key (4). src->cover is
