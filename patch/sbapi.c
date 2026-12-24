@@ -2277,6 +2277,10 @@ int sba_ping_try(const char *url, const char *user, const char *password) {
 
 unsigned sba_trial_id(void) { return sba.trial_last; }
 
+int sba_ping(void) { return sba_ask(SBA_K_PING, "nd", 0, 0, 0); }
+
+int sba_ping_state(int *code) { return sba_state(SBA_K_PING, "nd", code); }
+
 int sba_trial_state(unsigned id, int *code) {
     char name[16];
     snprintf(name, sizeof name, "t%u", id);

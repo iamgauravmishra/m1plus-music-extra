@@ -196,7 +196,7 @@ refreshes it once per run.
 
 **Wi-Fi off.** Browsing works from the cache. A request made offline returns `SBA_NOWIFI` and
 toasts "Connect to Wi-Fi first". Downloaded tracks play; an undownloaded streamable row is dimmed
-and its tap toasts. A stream that loses Wi-Fi is the stock player's problem.
+and its tap toasts. A lost stream waits ([queue](queue.md#a-navidrome-stream-that-fails)).
 
 **Sign Out** clears the cache, cancels every download (`sba_dl_cancel_all`) and stops the player
 when it is on a server stream. **Music files and their manifest are kept**, so Downloaded still
@@ -530,10 +530,9 @@ and an after-transfer observer through `sbn_init`.
 
 The server's folder browsing is in [navidrome folders](subsonic-folders.md).
 
-
 ## Possible improvements
 
-- Ratings (`setRating`) are not planned.
+- No ratings (`setRating`).
 - Two downloads at a time when no stream plays. The firmware's libcurl is easy-only
   ([network](network.md)), so a second transfer is a second transfer thread under the one worker:
   its own sink, stop flag and progress (`sbd.sink`, `stop`, `got` are single today), a file name

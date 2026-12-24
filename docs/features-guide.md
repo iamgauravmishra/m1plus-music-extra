@@ -64,6 +64,9 @@ without replacing the saved sign-in, leave the password field empty.
   Previously loaded levels appear at once and refresh in the background.
 - Tap a song to stream the original file; there is no transcoding. DSD needs a download first:
   tapping it asks **Download to Play?**.
+- When Wi-Fi drops or the server stops answering, a streamed song is not skipped: playback stops
+  with a message and the song continues from where it stopped once the connection is back (for up
+  to 10 minutes; after that, press Play). Next, Previous or other music cancels the wait.
 - Lyrics the server has for a streamed song (OpenSubsonic servers such as Navidrome) show on Now
   Playing a few seconds after it starts. They are kept in memory only.
 - A song's **…** menu offers **Instant Mix**, **Download**, **Favorite**, **Get Info**, **Play Next**
