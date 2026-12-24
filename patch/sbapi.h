@@ -380,6 +380,9 @@ int sba_dl_cancel(
     const char *
         id); /* a waiting (or failed) download leaves the queue; the active one stops (sbn_download then removes its .part, as the PR did; a network fault keeps it for the next try). A message to the download worker (the row shows it at once): SBA_OK, or SBA_MEM when it could not be posted. A cancel the card did not take (stopped for this run, but the track waits again after a restart) is told through sba_dl_failure as SBA_STORAGE */
 void sba_dl_cancel_all(void);
+int sba_dl_queued(void);
+void sba_dl_batch(int on);
+/* around many sba_dl_add calls in one go: the guard, the card and its room are asked once (patch/sbdl.c) */ /* downloads waiting or running (posted ones included); at most SBA_DLMAX are kept */
 int sba_dl_resume(
     void); /* UI thread: with the guard clear and no worker running, the waiting downloads (a queue the card kept over a reboot, or one the worker stopped at a lost Wi-Fi, a full card ...) start again, the one it stopped at last; the number waiting, 0 when nothing was started */
 int sba_dl_state(const char *id, int *code, unsigned *got,

@@ -584,8 +584,10 @@ static int sbd_file_name(const sba_track_t *t, const char *artist, int variant, 
 static int sbd_slot(const char *id) {
     int i;
     if (!sbd.q) return -1;
-    for (i = 0; i < SBA_DLMAX; ++i)
-        if (sbd.q[i].state && !strcmp(sbd.q[i].id, id)) return i;
+    for (
+        i = 0; i < SBA_DLMAX;
+        ++i) /* (the first byte first: a server's ids differ there, and a thousand-song Download All looks a slot up twice a song) */
+        if (sbd.q[i].state && sbd.q[i].id[0] == id[0] && !strcmp(sbd.q[i].id, id)) return i;
     return -1;
 }
 
@@ -1240,7 +1242,8 @@ static int sbd_view(const char *id, int *code) {
             st = SBA_DL_NONE;
         else if (m->op == SBD_OP_RESUME)
             st = st == SBA_DL_FAILED && sbd_later(why) ? SBA_DL_WAIT : st;
-        else if ((m->op == SBD_OP_ADD || m->op == SBD_OP_CANCEL) && !strcmp(((const sbd_msg_t *)m)->id, id))
+        else if ((m->op == SBD_OP_ADD || m->op == SBD_OP_CANCEL) && ((const sbd_msg_t *)m)->id[0] == id[0] &&
+                 !strcmp(((const sbd_msg_t *)m)->id, id))
             st = m->op == SBD_OP_CANCEL ? SBA_DL_NONE : st == SBA_DL_NONE || st == SBA_DL_FAILED ? SBA_DL_WAIT : st;
     }
     return st;
@@ -1290,6 +1293,17 @@ static int sbd_post(int op, const char *id, const sba_track_t *t) {
     return r;
 }
 
+/* A batch of adds (Download All, Download Album: up to SBA_DLMAX on the UI thread): the guard, the card and its free room are asked once, at the first add that needs
+ * them, and the free room then counts down by each queued track's size, so a thousand adds cost no thousand statfs calls. */
+static struct {
+    int on, known; /* in a batch; the checks were made */
+    unsigned kb; /* the card's free KB as the batch counts it down */
+    int rooms,
+        n; /* the queue was looked at; its downloads waiting or running then, and the batch's adds since (a worker that takes adds or ends a file only frees places) */
+} sbb __attribute__((section(".scratch")));
+
+void sba_dl_batch(int on) { sbb.on = on, sbb.known = sbb.rooms = 0; }
+
 int sba_dl_add(const sba_track_t *t) {
     sbd_ent_t e;
     int st, g, known, room, noq, bad;
@@ -1301,24 +1315,46 @@ int sba_dl_add(const sba_track_t *t) {
     }
     sbd_lock();
     st = sbd_view(t->id, (int *)0);
-    room = sbd_room();
+    room = sbb.on && sbb.rooms ? (sbb.n >= SBA_DLMAX ? SBA_QFULL : SBA_OK)
+                               : sbd_room(); /* a batch counts its own adds after one look */
     noq = !sbd.q, bad = sbd.qbad;
     sbd_unlock();
     known =
         st == SBA_DL_WAIT ||
         st ==
             SBA_DL_ACTIVE; /* waiting or running: asked twice is once (the message only starts a queue that stopped or came back from the card) */
-    g = sba_guard();
+    g = sbb.on && sbb.known ? SBA_OK : sba_guard();
     if (g) return known && sbd.job.busy ? SBA_OK : g;
     if (!known) {
-        if (!m1_card_mounted() || !m1_free_kb("/mnt/mmc", &kb)) return SBA_STORAGE;
+        if (sbb.on && sbb.known)
+            kb = sbb.kb;
+        else if (!m1_card_mounted() || !m1_free_kb("/mnt/mmc", &kb))
+            return SBA_STORAGE;
         if (noq)
             return bad ? SBA_STORAGE
                        : SBA_MEM; /* (the queue on the card would not read: nothing is added on top of rows not seen) */
+        if (sbb.on) sbb.known = 1, sbb.kb = kb;
         if (kb <= SBA_RESERVE_KB || (t->size >> 10) > kb - SBA_RESERVE_KB) return SBA_CARDFULL;
         if (room != SBA_OK) return room;
+        if (sbb.on) {
+            sbb.kb = kb - (t->size >> 10);
+            if (!sbb.rooms) sbb.rooms = 1, sbb.n = sba_dl_queued();
+            ++sbb.n;
+        }
     }
     return known ? sbd_post(SBD_OP_GO, (const char *)0, (const sba_track_t *)0) : sbd_post(SBD_OP_ADD, t->id, t);
+}
+
+/* The downloads waiting or running, with the ones posted and not yet taken by the worker (patch/sbsrc.c: Download All's question says how many the queue still takes). */
+int sba_dl_queued(void) {
+    const m1_msg_t *m;
+    int i, n = 0;
+    sbd_ensure();
+    sbd_lock();
+    for (i = 0; sbd.q && i < SBA_DLMAX; ++i) n += sbd.q[i].state == SBA_DL_WAIT || sbd.q[i].state == SBA_DL_ACTIVE;
+    for (m = sbd.job.head; m; m = m->next) n += m->op == SBD_OP_ADD;
+    sbd_unlock();
+    return n;
 }
 
 int sba_dl_resume(void) {

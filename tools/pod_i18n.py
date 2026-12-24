@@ -19,7 +19,7 @@ artist = 歌手 / Künstler ...).
 """
 
 LOCALES = ['en_US', 'zh_CN', 'zh_HK', 'ja_JP', 'ko_KR', 'fr_FR', 'ge_DE', 'sp_ES', 'it_IT', 'th_TH', 'po_PL', 'ru_RU', 'uk_UK']
-COUNT_PREFIXES = ('%d', 'Added %d', 'Downloading %d', 'See All (', 'Remove %d ', 'Scan %d ', 'Disc %d')   # keys whose text holds the count as %d (the checks of tools/mod_strings.py and test/pod/i18n.py)
+COUNT_PREFIXES = ('%d', 'Added %d', 'Downloading %d', 'Download %d', 'See All (', 'Remove %d ', 'Scan %d ', 'Disc %d')   # keys whose text holds the count as %d (the checks of tools/mod_strings.py and test/pod/i18n.py)
 TWINS = {'de_DE': 'ge_DE', 'es_ES': 'sp_ES', 'pl_PL': 'po_PL'}      # unreachable stub tables -> the table that holds their language
 ALL_TABLES = sorted(LOCALES + list(TWINS))
 
@@ -1307,6 +1307,12 @@ TEXT = dict([
     _t('Downloading %d songs', '正在下载 %d 首歌曲', '正在下載 %d 首歌曲', '%d 曲をダウンロード中', '%d곡 다운로드 중', 'Téléchargement de %d titres', '%d Titel werden geladen', 'Descargando %d canciones', 'Download di %d brani', 'กำลังดาวน์โหลด %d เพลง', 'Pobieranie utworów: %d', 'Загрузка песен: %d', 'Завантаження пісень: %d'),
     _t('Downloading %d, queue full', '正在下载 %d 首，队列已满', '正在下載 %d 首，佇列已滿', '%d 曲をダウンロード中、キューは満杯', '%d곡 다운로드 중, 대기열 가득 참', 'Téléchargement de %d, file pleine', '%d werden geladen, Warteschlange voll', 'Descargando %d, cola llena', 'Download di %d, coda piena', 'กำลังดาวน์โหลด %d เพลง คิวเต็ม', 'Pobieranie: %d, kolejka pełna', 'Загрузка: %d, очередь заполнена', 'Завантаження: %d, чергу заповнено'),
     _t('Already downloaded', '已下载', '已下載', 'ダウンロード済み', '이미 다운로드됨', 'Déjà téléchargé', 'Bereits geladen', 'Ya descargado', 'Già scaricato', 'ดาวน์โหลดแล้ว', 'Już pobrano', 'Уже загружено', 'Уже завантажено'),
+    # Download All (a server playlist's and Favorites' "..." card, patch/sbsrc.c nl_download_ask): the row and its question ("Download 340 songs (9.8 GB)?", the queue's room, the card's)
+    _t('Download All', '全部下载', '全部下載', 'すべてダウンロード', '모두 다운로드', 'Tout télécharger', 'Alle laden', 'Descargar todo', 'Scarica tutto', 'ดาวน์โหลดทั้งหมด', 'Pobierz wszystko', 'Загрузить все', 'Завантажити все'),
+    _t('Download 1 song', '下载 1 首歌曲', '下載 1 首歌曲', '1 曲をダウンロード', '1곡 다운로드', 'Télécharger 1 titre', '1 Titel laden', 'Descargar 1 canción', 'Scaricare 1 brano', 'ดาวน์โหลด 1 เพลง', 'Pobrać 1 utwór', 'Загрузить 1 песню', 'Завантажити 1 пісню'),
+    _t('Download %d songs', '下载 %d 首歌曲', '下載 %d 首歌曲', '%d 曲をダウンロード', '%d곡 다운로드', 'Télécharger %d titres', '%d Titel laden', 'Descargar %d canciones', 'Scaricare %d brani', 'ดาวน์โหลด %d เพลง', 'Pobrać utwory: %d', 'Загрузить песни: %d', 'Завантажити пісні: %d'),
+    _t('Download %d of %d songs', '下载 %d 首（共 %d 首）', '下載 %d 首（共 %d 首）', '%d 曲（全 %d 曲）をダウンロード', '%d곡 다운로드 (전체 %d곡)', 'Télécharger %d titres sur %d', '%d von %d Titeln laden', 'Descargar %d de %d canciones', 'Scaricare %d di %d brani', 'ดาวน์โหลด %d จาก %d เพลง', 'Pobrać %d z %d utworów', 'Загрузить %d из %d песен', 'Завантажити %d з %d пісень'),
+    _t('Only %s free on the card.', '存储卡仅剩 %s。', '記憶卡僅剩 %s。', 'カードの空きは %s だけです。', '카드 여유 공간이 %s뿐입니다.', 'Seulement %s libres sur la carte.', 'Nur %s frei auf der Karte.', 'Solo quedan %s libres en la tarjeta.', 'Solo %s liberi sulla scheda.', 'การ์ดเหลือที่ว่างเพียง %s', 'Na karcie wolne tylko %s.', 'На карте свободно только %s.', 'На картці вільно лише %s.'),
     # The track rows' "..." menu (patch/rowmenu.c, docs/modules/rowmenu.md): its two rows (Add to Playlist is the Songs page's key), the two confirmations and the refusals of Play Next / Play After
     # (Adding Failed, Storage unavailable, Queue is full and Not enough memory are the stock key and the keys above)
     _t('Play Next', '下一首播放', '下一首播放', '次に再生', '다음에 재생', 'Lire ensuite', 'Als Nächstes spielen',

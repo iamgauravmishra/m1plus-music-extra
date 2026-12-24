@@ -81,11 +81,13 @@ after a download.
 - **DSD confirm**: tapping an undownloaded DSD track (row, Play, Shuffle, Play Next / After)
   asks "Download to Play?" ("DSD tracks play from the card. <title>, <size> MB."; a title over
   24 bytes is cut, an unknown size reads "?"). Cancel or Download; Download queues the file.
-- **Download Album**: a server album page has no Select; its "..." opens a card with **Download
-  Album**. It queues each track that is neither on the card nor waiting (DSD included; a failed
-  one is retried), then toasts once: "Downloading n songs", "Already downloaded", the first
-  refusal's message, or "Downloading n, queue full" ("Download queue is full" when none fit).
-  While the page has no tracks the "..." is insensitive.
+- **Download Album** (an album page's "...", insensitive with no tracks): queues each track not on
+  the card or waiting (DSD too; a failed one again), one toast: "Downloading n songs", "Already
+  downloaded", the refusal, or "Downloading n, queue full".
+- **Download All** (a server playlist's and Favorites' card, `nl_download_ask`): asks "Download 340
+  songs (9.8 GB)?" for the songs not on the card or waiting (sizes from the list), with the queue's
+  room and the card's free room when short; then queues as Download Album. Both run as one batch
+  (`sba_dl_batch`: guard and free room asked once); 1,024 songs cost about 0.15 s.
 - **Server playlists** use the local playlist page, and an artist's All Songs the local artist's
   songs page (no A-Z, no Search). The Songs footer count shows once the paged list is complete.
 
@@ -430,10 +432,8 @@ A queue the server makes, played through the queue map like any other server que
   out (a mix never asks to download); no song left reads "No Mix Available"; a failure or no
   answer is the request's message. A second tap while one comes toasts "Loading…" and asks
   nothing.
-- **A late answer is dropped.** The tap keeps `pod_play_serial()` (`patch/shuffle.c`), which moves
-  only when a queue is loaded (`sh_load_playlist`) or a radio station starts (`rd_play`). When it
-  moved, the next poll ends without a mix or a toast. A song change, Next, Previous, a pause or a
-  shuffle in the same queue does not move it.
+- **A late answer is dropped** silently when `pod_play_serial()` moved since the tap: a queue load
+  (`sh_load_playlist`) or a station start (`rd_play`); song changes and pauses keep it.
 
 ### Lyrics for streams
 

@@ -1284,7 +1284,76 @@ def mixplay(ctx):
     expect(m.curl_site.views()[-2:] == ['getSimilarSongs2', 'getTopSongs'] and q1['artist'] == 'An Artist' and ids(queue_of(m)) == ['p1'], f'refused: the artist\'s top songs by name ({m.curl_site.views()})')
 
 
-SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay]
+def dlask(ctx):
+    """Download All (LS_ACT_DOWNLOAD_ASK, a server playlist's and Favorites' card): the count and size of the songs not on the card and not waiting, from the list, in one question; Yes is
+    Download Album's queueing; the queue's room and the card's free room in the question; a guard before any question; nothing to do; and what 1,024 songs cost on the UI thread."""
+    expect = ctx.expect
+    R = SA.R
+    ACT_ASK = 9
+    def setup(items, on_card=(), yes=True):
+        m = machine(); guard_ok(m)
+        if on_card: dl_two_tracks(m, [SD.track(i, i, 'flac') for i in on_card])
+        h = play_setup(m, items)
+        m.curl_site = SD.server(m)
+        m.confirm_yes = yes; m.free_mb = 64000
+        return m, h
+    def asked(m): return [c[1].encode('latin-1').decode() for c in m.calls if c[0] == 'confirm']
+    mb = 1 << 20
+    m, h = setup([trk(1, id='d1', title='d1', suffix='flac'), trk(2, size=300 * mb), trk(3, size=200 * mb), trk(4, suffix='dsf', size=500 * mb)], on_card=('d1',))
+    m.calls = []
+    r = call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(r == 0 and asked(m) == ['Download 3 songs (1000 MB)?'] and toasts(m) == ['Downloading 3 songs'], f'three not on the card (DSD included): asked with the count and size, then queued ({asked(m)}, {toasts(m)})')
+    expect([SD.state(m, i)[0] for i in ('t2', 't3', 't4')] == [SD.DL['WAIT']] * 3, 'Yes: the three wait')
+    m, h = setup([trk(1, size=0), trk(2, size=0)], yes=False)
+    m.calls = []
+    r = call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(r == 0 and asked(m) == ['Download 2 songs?'] and toasts(m) == [] and SD.state(m, 't1')[0] == SD.DL['NONE'], f'sizes unknown: no size in the question; No: nothing queued ({asked(m)})')
+    m, h = setup([trk(1, size=4 * mb)])
+    m.calls = []
+    call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(asked(m) == ['Download 1 song (4 MB)?'] and toasts(m) == ['Downloading 1 song'], f'one song: the singular ({asked(m)})')
+    m, h = setup([trk(1, id='d1', title='d1', suffix='flac')], on_card=('d1',))
+    m.calls = []
+    r = call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(r == 0 and asked(m) == [] and toasts(m) == ['Already downloaded'], f'all on the card: no question, "Already downloaded" ({toasts(m)})')
+    m, h = setup([trk(1)]); h = m.new_deque([])
+    m.calls = []
+    expect(call(m, F_ACT, LIB, h, ACT_ASK) == 0 and asked(m) == [] and toasts(m) == ['Already downloaded'], 'an empty list: no question')
+    m, h = setup([trk(1), trk(2)])
+    SD.guard(m, R['NOWIFI'])
+    m.calls = []
+    r = call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(r == R['NOWIFI'] and asked(m) == [] and toasts(m) == ['Connect to Wi-Fi first'], f'offline: its message before any question ({toasts(m)})')
+    m, h = setup([trk(1, size=600 * mb), trk(2, size=600 * mb)])
+    m.free_mb = 1032   # 1000 MB once the 32 MB reserve is kept
+    m.calls = []
+    call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(asked(m) == ['Download 2 songs (1.2 GB)? Only 1000 MB free on the card.'], f'too little room: the question says how much is free ({asked(m)})')
+    m, h = setup([trk(i) for i in range(1, 5)])
+    m.put(SD.QUEUE, ''.join(f'i=q{k}\tt=q{k}\tx=flac\tp=\n' for k in range(1022)).encode())   # (two places left of the 1024)
+    m.calls = []
+    r = call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(len(asked(m)) == 1 and asked(m)[0].startswith('Download 2 of 4 songs (') and toasts(m) == ['Downloading 2, queue full'],
+           f'two places left: the question says how many the queue takes, then the two wait ({asked(m)}, {toasts(m)})')
+    m, h = setup([trk(1)])
+    m.put(SD.QUEUE, ''.join(f'i=q{k}\tt=q{k}\tx=flac\tp=\n' for k in range(1024)).encode())
+    m.calls = []
+    r = call(m, F_ACT, LIB, h, ACT_ASK)
+    expect(r == R['QFULL'] and asked(m) == [] and toasts(m) == ['Download queue is full'], f'a full queue: its message, no question ({toasts(m)})')
+    # 1,024 and more songs: the question, then the queue fills; the instructions on the UI thread
+    for n in (1024, 1100):
+        m, h = setup([trk(i, id='%08x' % (i * 2654435761 % 2 ** 32), size=30 * mb) for i in range(1, n + 1)])   # (ids as a server's: they differ from the first byte)
+        m.calls = []
+        m.count(); r = call(m, F_ACT, LIB, h, ACT_ASK); cost = m.icount
+        said = toasts(m)
+        want = 'Download 1024 songs' if n == 1024 else 'Download 1024 of 1100 songs'
+        expect(asked(m) and asked(m)[0].startswith(want) and said == (['Downloading 1024 songs'] if n == 1024 else ['Downloading 1024, queue full']), f'{n} songs: "{want} ...", then 1,024 wait ({asked(m)}, {said})')
+        print(f'  Download All of {n} songs: {cost} instructions on the UI thread, {sum(1 for c in m.calls if c[0] == "statfs")} statfs, {sum(1 for c in m.calls if c[0] == "access")} access')
+        # (once, right after the question's Yes: about 0.15 s on the player; the queue's own slot lookups are most of it, the card checks are asked once a batch)
+        if PERF: expect(cost < 200_000_000, f'{n} songs cost {cost} instructions (budget 200000000)')
+
+
+SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay, dlask]
 
 
 def run(ctx):

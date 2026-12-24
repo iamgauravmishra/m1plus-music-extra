@@ -306,6 +306,11 @@ static int sg_searches(void) {
             LS_CAP_SEARCH); /* (sg_artist: a composer's songs too, which sg_artist_songs leaves out) */
 } /* a list with the Search button (a genre's songs: the stock navbar has none; an artist's: Cover Flow has its place; a playlist's: no Search inside a playlist; a source without the control: none) */
 static int sg_selects(void) { return (ls_caps(sg.src) & LS_CAP_SELECT) != 0; }
+/* A server playlist or Favorites without Select: its "..." card holds one row, Download All (the card's slot 6, relabelled; LS_ACT_DOWNLOAD_ASK). */
+static int sg_dlall(void) {
+    return sg.src && !sg.pick && !sg_selects() && (ls_caps(sg.src) & LS_CAP_DLALL) &&
+           (sg.which == LS_FAVORITES || sg.which == LS_PLAYLISTS);
+}
 static int sg_cleans(void) {
     return sg.cls == CLASS_PLAYLIST_SONGS && !sg.src;
 } /* a stock playlist's songs: the card has Clean Up Playlist under Select (a source's playlist is the server's: nothing to clean) */
@@ -324,12 +329,12 @@ static int sg_direct(void) {
     return !sg_lib() && !sg_recent() && !sg_cleans();
 } /* a list whose "..." card would hold Select alone: the navbar has the Select button instead (btn_select), no card */
 static int sg_mid(void) {
-    return !sg_direct() || sg_selects();
+    return !sg_direct() || sg_selects() || sg_dlall();
 } /* the capsule has its "..." (or Select) piece; a source's direct list without Select has none */
 static int sg_title_end(void) {
     if (sg.pick) return NAV_VIEW_X + NAV_VIEW_W; /* (Done and the title alone: no capsule, no Now Playing) */
     if ((sg_artist() && sg.btn_cf) || sg_searches()) return sg_mid() ? NAV_CF_X : NAV_VIEW_X;
-    if (sg.src && !sg_selects())
+    if (sg.src && !sg_selects() && !sg_dlall())
         return NAV_VIEW_X + NAV_VIEW_W; /* no button at all: the title runs to Now Playing (260) */
     return NAV_VIEW_X;
 } /* the small title ends at the capsule's first piece: "..." (214), or Search / Cover Flow (168) */
@@ -341,6 +346,7 @@ static unsigned sg_offers(void) {
     if (sg_cleans())
         return VS_WITH_SELECT | VS_WITH_ACT2 |
                VS_WITH_ACT3; /* a playlist: Edit (the Select row, sg_edit_row), Clean Up Playlist (slot 8), Pin / Unpin Playlist (slot 9) */
+    if (sg_dlall()) return VS_WITH_SEARCH; /* Download All alone (slot 6) */
     return VS_WITH_SELECT;
 }
 
@@ -2145,7 +2151,10 @@ static void sg_menu(int on) {
 static int sg_on_more(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (sg_direct()) {
+    if (sg_dlall()) {
+        if (sg.view && sg.count && sg.vs.card)
+            sg_menu(!sg.menu); /* the one row, Download All (an empty list has nothing to download) */
+    } else if (sg_direct()) {
         if (sg.view && sg.count && !sg.select)
             sg_select(1); /* Select straight away (an empty list has nothing to select) */
     } else if (sg.view && sg.vs.card && !sg.select)
@@ -2337,6 +2346,10 @@ static int sg_on_item(void *ctx, void *e) {
     int k = (int)(long)ctx, cur = sg.sort > 3 ? 3 : sg.sort;
     (void)e;
     sg_menu(0);
+    if (k == VS_SEARCH && sg_dlall()) { /* Download All: the source asks with the count and size, then queues */
+        if (sg.view && sg.list && sg.count) sg.src->act(sg.src, sg.list, LS_ACT_DOWNLOAD_ASK);
+        return RET_OK;
+    }
     if (k == VS_ACT2) { /* a playlist's Clean Up Playlist */
         sg_clean();
         return RET_OK;
@@ -2656,6 +2669,13 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
             m1_show(sg.btn_more, 0);
             sg.btn_more = sg.btn_select;
             m1_show(sg.btn_more, 1);
+        } else if (
+            sg_dlall()) { /* a server playlist or Favorites: the "..." stays, its card's slot 6 reads Download All with the download glyph */
+            m1_show(sg.btn_select, 0);
+            widget_set_tr_text(sg.vs.label[VS_SEARCH], "Download All");
+            if (sg.vs.glyph[VS_SEARCH - VS_SORTS])
+                widget_set_prop_str(sg.vs.glyph[VS_SEARCH - VS_SORTS], "image", "pod_ic_vsdownload");
+            vs_offer(&sg.vs, sg_offers()); /* (packed again to the new label's width) */
         } else { /* a source without Select: the card has nothing to hold, so neither button shows */
             m1_show(sg.btn_more, 0);
             m1_show(sg.btn_select, 0);
@@ -2671,7 +2691,7 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
             widget_move(sg_artist() ? sg.btn_cf : sg.btn_search, NAV_VIEW_X, 0);
         grid_icons(sg.btn_more, mid, down);
     }
-    if (sg.src && !sg_searches() && !sg_selects() &&
+    if (sg.src && !sg_searches() && !sg_selects() && !sg_dlall() &&
         !(sg_artist() &&
           sg.btn_cf)) { /* no piece on the capsule's left: Now Playing is the plain disc, as on a bar with no buttons */
         grid_icons(sg.np, "ah_nav_np", "ah_nav_np_down");

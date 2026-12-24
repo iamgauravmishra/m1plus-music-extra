@@ -71,7 +71,8 @@ the glass of its row count).
 | Recently Added, songs view | Select, hairline, Albums, Songs (ticked) | `vs_glass3` |
 | Recently Added, albums view | Albums (ticked), Songs; Select goes (`vs_offer` repacks) | `vs_glass2` |
 | a stock playlist | Edit, Clean Up, Pin Playlist ([playlists](playlists.md) "Rename Playlist", "Clean Up Playlist") | `vs_glass3` |
-| Favorites, Recently Played, Most Played, Hi-Res, a genre, an artist, a server playlist | no card: the Select button | - |
+| Favorites, Recently Played, Most Played, Hi-Res, a genre, an artist | no card: the Select button | - |
+| a server playlist, the server's Favorites (`sg_dlall`: the source has `LS_CAP_DLALL`, no Select) | Download All (slot 6 relabelled, `pod_ic_vsdownload`) | `vs_glass1` |
 
 **Select** is a Tabler `circle-check` glyph (`pod_ic_vsselect`); it works only with songs listed and
 not in Recently Added's albums view. On a stock playlist the row is **Edit**: the same Select row

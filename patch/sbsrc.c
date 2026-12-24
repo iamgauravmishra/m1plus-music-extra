@@ -23,6 +23,7 @@
 #include "sbsrc.h"
 #include "shot.h"
 #include "fnv.h"
+#include "bkpage.h" /* bk_kb_text */
 
 #define P(r, off) (*(char **)((char *)(r) + (off)))
 #define REC_ALBUMARTIST 0x24
@@ -864,12 +865,14 @@ static int nl_download_all(void *list) {
     int code = SBA_OK, st;
     char msg[96];
     if (!list) return -1;
+    sba_dl_batch(1); /* one guard and one free-room check for the whole list */
     for (i = 0, n = deque_size(list); i < n && code == SBA_OK; ++i) {
         if (!sbs_track(deque_at(list, i), &t)) continue;
         st = sba_dl_state(t.id, (int *)0, (unsigned *)0, (unsigned *)0);
         if (st == SBA_DL_DONE || st == SBA_DL_WAIT || st == SBA_DL_ACTIVE) continue;
         if ((code = sba_dl_add(&t)) == SBA_OK) ++queued;
     }
+    sba_dl_batch(0);
     if (queued) nl_awake_arm(); /* the tick holds the device awake while the files come */
     if (code == SBA_QFULL && queued) { /* the ones that fit are on their way: say how many */
         m1_fmt(msg, sizeof msg, TR("Downloading %d, queue full"), (int)queued);
@@ -888,12 +891,63 @@ static int nl_download_all(void *list) {
     return code;
 }
 
+/* Download All (a server playlist's or Favorites' "..." card): the songs not on the card and not waiting, their size from the list (no file read), then the question:
+ * "Download 340 songs (9.8 GB)?", what the queue still takes when that is fewer ("Download 1024 of 1500 songs ..."), and the card's free room when it is less than the size. A guard
+ * (no Wi-Fi, no card, ...) is its message before any question. Yes: nl_download_all on the list (the queue takes what fits and says so). */
+static int nl_download_ask(void *list) {
+    unsigned i, n, todo = 0, kb = 0, sized = 0, free_kb = 0, room;
+    sba_track_t t;
+    int st, g;
+    char msg[200], size[24], left[24], part[96];
+    if (!list) return -1;
+    for (i = 0, n = deque_size(list); i < n; ++i) {
+        if (!sbs_track(deque_at(list, i), &t)) continue;
+        st = sba_dl_state(t.id, (int *)0, (unsigned *)0, (unsigned *)0);
+        if (st == SBA_DL_DONE || st == SBA_DL_WAIT || st == SBA_DL_ACTIVE) continue;
+        ++todo;
+        if (t.size) kb += (t.size + 1023u) >> 10, ++sized;
+    }
+    if (!todo) {
+        pod_toast(TR("Already downloaded"));
+        return 0;
+    }
+    if ((g = sba_guard()) != SBA_OK) return nl_why(g);
+    st = sba_dl_queued();
+    room = st >= SBA_DLMAX ? 0u : (unsigned)(SBA_DLMAX - st);
+    if (!room) {
+        pod_toast(TR("Download queue is full"));
+        return SBA_QFULL;
+    }
+    bk_kb_text(size, sizeof size, kb);
+    if (room < todo)
+        snprintf(part, sizeof part, TR("Download %d of %d songs"), (int)room, (int)todo);
+    else if (todo == 1)
+        snprintf(part, sizeof part, "%s", TR("Download 1 song"));
+    else
+        snprintf(part, sizeof part, TR("Download %d songs"), (int)todo);
+    if (sized)
+        snprintf(msg, sizeof msg, "%s (%s)?", part, size);
+    else
+        snprintf(msg, sizeof msg, "%s?", part);
+    if (m1_free_kb("/mnt/mmc", &free_kb) &&
+        kb + SBA_RESERVE_KB > free_kb) { /* not all of it fits: say how much room there is */
+        unsigned k = strlen(msg);
+        bk_kb_text(left, sizeof left, free_kb > SBA_RESERVE_KB ? free_kb - SBA_RESERVE_KB : 0);
+        snprintf(msg + k, sizeof msg - k, " ");
+        k = strlen(msg);
+        snprintf(msg + k, sizeof msg - k, TR("Only %s free on the card."), left);
+    }
+    if (!pod_confirm(msg)) return 0;
+    return nl_download_all(list);
+}
+
 static int nl_mix_song(const sba_track_t *t);
 
 static int nd_act(const lib_src_t *s, void *rec, int what) {
     sba_track_t t;
     (void)s;
     if (what == LS_ACT_DOWNLOAD_ALL) return nl_download_all(rec);
+    if (what == LS_ACT_DOWNLOAD_ASK) return nl_download_ask(rec);
     if (what == LS_ACT_CANCEL_ALL_DL) {
         sba_dl_cancel_all();
         return 0;
@@ -1381,7 +1435,7 @@ const lib_src_t lib_nd = {"navidrome",
                           nd_complete,
                           nd_playing,
                           nd_queue_row,
-                          LS_CAP_SEARCH | LS_CAP_MIX,
+                          LS_CAP_SEARCH | LS_CAP_MIX | LS_CAP_DLALL,
                           nd_count,
                           nd_state,
                           nd_gen_rows,
