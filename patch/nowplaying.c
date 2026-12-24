@@ -1830,7 +1830,31 @@ static void np_cd_drop(void) {
     np.cgrab = 0, np.cd = 0;
 }
 
-/* The release of a claimed close drag at y, time t: far or fast enough clicks the grabber (the page drops away as its tap does), else the content eases back up. */
+/* The drop that the grabber's click started goes on from off px down, where the finger left the content: the window animator's start is moved back by the time its eased drop takes
+ * to get there (bottom_to_top for a close: the page h * (0.2 + 0.8 * eased) below its place, offsets.inc WA_*). Under 0.2 h it starts as a tap's does. Another animator: as it is. */
+static void np_drop_from(int off) {
+    void *wm = window_manager();
+    char *wa = wm ? *(char **)((char *)wm + WM_ANIMATOR) : (char *)0;
+    unsigned d, lo, hi, mid, want;
+    unsigned long long now;
+    int h = np.win ? widget_get_prop_int(np.win, "h", 0) : 0;
+    if (!wa || *(unsigned *)(wa + WA_VT) != WA_VTRANSLATE || *(unsigned char *)(wa + WA_OPEN) || h <= 0 || off * 5 <= h)
+        return;
+    d = *(unsigned *)(wa + WA_DURATION);
+    want = off >= h ? 256 : (unsigned)(off * 5 - h) * 256 / (unsigned)(4 * h); /* the eased share of the drop, 0..256 */
+    for (lo = 0, hi = d; lo < hi;) {
+        mid = (lo + hi) / 2;
+        if (m1_ease(mid, d) < want)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    now = ((unsigned long long (*)(void))(void *)(time_now_ms))(); /* (stock's returns the uint64) */
+    *(unsigned long long *)(wa + WA_START) = now - lo;
+}
+
+/* The release of a claimed close drag at y, time t: far or fast enough clicks the grabber (the page drops away as its tap does), else the content eases back up. The close takes its
+ * picture of the page in the click, so the content is put back in its place first (no band of the window's colour above it) and the drop starts where the content was. */
 static void np_cd_end(int y, unsigned t) {
     int dy = y - np.cdy, dt, v;
     np_cd_sample(y, t);
@@ -1838,8 +1862,14 @@ static void np_cd_end(int y, unsigned t) {
     v = dt > 0 ? (y - np.cvy) * 1000 / dt : 0;
     np_cd_drop();
     if (dy >= NP_CLOSE_PX || (dy >= NP_FLICK_PX && v >= NP_FLICK_V)) {
+        int off = np.coff;
         np.cshut = time_now_ms() | 1;
+        np_close_put(0);
         np_click(np.ret);
+        if (m1_sliding())
+            np_drop_from(off);
+        else
+            np_close_put(off); /* no drop: the content stays where the finger left it (np_tick eases it back) */
         return;
     }
     np_close_back(1);

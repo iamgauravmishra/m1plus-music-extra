@@ -1788,6 +1788,19 @@ POWEROFF_PINS = (   # (address, stock word, what it proves)
     (0x5d7994, 0x8c53f334, 'mclStartPlayer: lw s3, 0xa0f334: the second to start at'), (0x5d7998, 0x0660006a, 'mclStartPlayer: bltz: none, the record\'s CUE start'), (0x5d79a0, 0xac43f334, 'mclStartPlayer: sw -1: taken once'),
     (0x5d7b08, 0xac400008, 'mclStartPlayer: sw zero, 8(v0): the clock\'s length'), (0x5d7b10, 0xac40000c, 'mclStartPlayer: sw zero, 0xc(v0): the clock\'s position'),
 )
+# Now Playing's close drag (patch/nowplaying.c np_drop_from, docs/modules/nowplaying.md "Close drag"): the window animator layout and the bottom_to_top close the drop is continued in
+# (patch/offsets.inc WA_*). Read and written by the payload, no stock word changes.
+DROP_PINS = (   # (address, stock word, what it proves)
+    (0x691af0, 0x8c820008, 'window_animator_update: lw start time (low) @8'), (0x691b04, 0xac860008, 'window_animator_update: start time = now (low) while it is 0'),
+    (0x691b08, 0xac87000c, 'window_animator_update: start time = now (high) @0xc'), (0x691b50, 0x8e020000, 'window_animator_update: lw duration @0'),
+    (0x691b60, 0x8e0200c4, 'window_animator_update: lw vtable @0xc4'),
+    (0x909bb4, 0x00692730, 'vtranslate vtable: update_percent'), (0x909bbc, 0x006927a0, 'vtranslate vtable: draw_curr'),
+    (0x692764, 0xc442f068, 'vtranslate update_percent: lwc1 0.8'), (0x69276c, 0xc44155c4, 'vtranslate update_percent: lwc1 0.2'),
+    (0x75f068, 0x3f4ccccd, 'vtranslate update_percent: 0.8f'), (0x7555c4, 0x3e4ccccd, 'vtranslate update_percent: 0.2f'),
+    (0x692770, 0x920200ac, 'vtranslate update_percent: lbu open @0xac'), (0x692778, 0x4c220020, 'vtranslate update_percent: madd.s 0.2 + 0.8 * eased'),
+    (0x692784, 0x46000801, 'vtranslate update_percent: a close is 1 - it'),
+    (0x6927e0, 0xc620000c, 'vtranslate draw_curr: the window h'), (0x6927ec, 0x46010002, 'vtranslate draw_curr: h * percent of it shown'),
+)
 # Tidal Genres guard (patch/tidalgen.c tidal_genres_parse, payload hook 50, docs/modules/tidalkb.md "Genres guard"): the Genres page's timer (0x4b9224) parses the downloaded answer at 0x4b92e8;
 # that jalr becomes jal tidal_genres_parse. Pinned: the call and what a -1 does (s5 = 0, blez to the "Load Failure" path that goes back), the parser's records ({ name, path, image } on
 # *deqTidalGenre, a field stored only for a string) and its results, and the two NULL dereferences the guard keeps away (the list build's strlen of name, the row tap's strcpy of path).

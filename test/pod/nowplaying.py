@@ -2572,6 +2572,8 @@ def gesture_tests(ctx):
             if name not in ('widget_dispatch', 'widget_dispatch_event_to_target_recursive'): return super()._hook(u, address, size, _)
             a0, a1 = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1)
             self.calls.append(('click' if name == 'widget_dispatch' else 'abort_chain', a0, self.word(a1)))
+            if name == 'widget_dispatch' and getattr(self, 'drop', 0):   # stock's back starts the close: its picture of the page now, then the animator
+                self.drop_off = self.props.get((self.widgets['view_local'], 'y'), 0); self.setword(self.wm + O['WM_ANIMATOR'], self.drop)
             u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 
     def setup(page=0):
@@ -2637,6 +2639,31 @@ def gesture_tests(ctx):
     expect(any(c[0] == 'timer_add' and c[1] == PSYMS['np_close_frame'] for c in m.calls), 'a close that left the page in front a second later: the content eases back')
     s = spring(m)
     expect(off(m) == 0 and s == sorted(s, reverse=True) and len(s) > 3, f'eased back to its place ({s})')
+
+    # the drop goes on from where the finger left the content: the close's picture has the content in its place (no band of the window's colour above it), and the
+    # bottom_to_top close (the page h * (0.2 + 0.8 * eased) below its place) is started as far back as that drop takes; under 0.2 h, or another animator, it starts as a tap's
+    H = 450
+    def animator(m, vt=O['WA_VTRANSLATE'], open_=0):
+        a = m.alloc(0xd0); m.u.mem_write(a, bytes(0xd0)); m.setword(a + O['WA_DURATION'], 250); m.setword(a + O['WA_VT'], vt); m.u.mem_write(a + O['WA_OPEN'], bytes([open_]))
+        return a
+    def start(m, a): return m.word(a + O['WA_START']) | m.word(a + O['WA_START'] + 4) << 32
+    def ease(t, d): return 256 if t >= d else 256 - ((d - t) * 256 // d) ** 2 // 256 * ((d - t) * 256 // d) // 256
+    def back_ms(off):
+        want = 256 if off >= H else (off * 5 - H) * 256 // (4 * H)
+        return next(t for t in range(251) if ease(t, 250) >= want)
+    for dist, pts in ((112, [(0, 12, 16)] + [(0, 12 + 10 * i, 16 + 60 * i) for i in range(1, 11)]), (200, [(0, 12, 16)] + [(0, 12 + 47 * i, 16 + 60 * i) for i in range(1, 5)])):
+        m = setup(); m.props[(WIN, 'h')] = H; m.drop = animator(m); m.clock_hi = 0x18d; m.clock = 0x7fff0000
+        moves, up = drag(m, 'slide_view', X, Y, pts)
+        t = back_ms(dist)
+        expect(clicks(m) == [(ret, CLICK)] and m.drop_off == 0, f'released {dist} px down: the content is back in its place when the close takes its picture ({m.drop_off})')
+        expect(start(m, m.drop) == (0x18d << 32 | 0x7fff0000) - t and t > 0 and off(m) == 0, f'and the drop starts {dist} px down: the animator\'s start {t} ms back ({start(m, m.drop):#x})')
+    m = setup(); m.props[(WIN, 'h')] = H; m.drop = animator(m)
+    moves, up = drag(m, 'slide_view', X, Y, [(0, 12, 16), (0, 30, 32), (0, 50, 48)])
+    expect(clicks(m) == [(ret, CLICK)] and m.drop_off == 0 and start(m, m.drop) == 0, 'a flick of 50 px (under 0.2 h): the drop starts as a tap\'s')
+    for what, a in (('another animator', dict(vt=0x1234)), ('an open', dict(open_=1))):
+        m = setup(); m.props[(WIN, 'h')] = H; m.drop = animator(m, **a)
+        drag(m, 'slide_view', X, Y, [(0, 12, 16)] + [(0, 12 + 47 * i, 16 + 60 * i) for i in range(1, 5)])
+        expect(start(m, m.drop) == 0 and off(m) == 0, f'{what}: left as it is')
 
     # a short slow swipe springs back; a fast flick closes
     m = setup()

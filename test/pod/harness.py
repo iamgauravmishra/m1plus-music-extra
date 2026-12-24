@@ -10,7 +10,7 @@ import ctypes, functools, hashlib, importlib.util, json, math, os, re, struct, s
 from unicorn import Uc, UcError, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_LITTLE_ENDIAN, UC_HOOK_CODE, UC_HOOK_BLOCK, UC_HOOK_INTR
 from unicorn.unicorn_py3.unicorn import uclib as _UCLIB
 from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3,
-                                UC_MIPS_REG_V0, UC_MIPS_REG_SP, UC_MIPS_REG_RA, UC_MIPS_REG_T9, UC_MIPS_REG_PC, UC_MIPS_REG_GP, UC_MIPS_REG_F0, UC_MIPS_REG_F12, UC_MIPS_REG_F14,
+                                UC_MIPS_REG_V0, UC_MIPS_REG_V1, UC_MIPS_REG_SP, UC_MIPS_REG_RA, UC_MIPS_REG_T9, UC_MIPS_REG_PC, UC_MIPS_REG_GP, UC_MIPS_REG_F0, UC_MIPS_REG_F12, UC_MIPS_REG_F14,
                                 UC_MIPS_REG_CP0_STATUS as _STATUS, UC_MIPS_REG_0 as UC_MIPS_REG_0)
 
 PERF = os.environ.get('M1_PERF') == '1'   # cost measurement and stress-scale checks; off by default (make test PERF=1, make dev PERF=1; check/accept always set it)
@@ -1246,7 +1246,7 @@ class Machine:
         elif name == 'toolsRandnum':
             ret = self.seed % a0 if a0 else 0
         elif name == 'time_now_ms':
-            ret = self.clock; u.reg_write(UC_MIPS_REG_A3, 0)
+            ret = self.clock; u.reg_write(UC_MIPS_REG_A3, 0); u.reg_write(UC_MIPS_REG_V1, getattr(self, 'clock_hi', 0))   # uint64: the high word in $v1
         elif name == 'get_playtimeandlength':   # (the machines that play something set pt; the default is the player without a time)
             pos, ln, r = self.pt; self.setword(a0, pos); self.setword(a1, ln); ret = r
             self.calls.append(('get_playtimeandlength',))

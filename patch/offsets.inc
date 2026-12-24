@@ -793,6 +793,15 @@
 #define NP_FLICK_MS 100
 #define NP_CLOSE_BACK_MS 220
 #define NP_CLOSE_WAIT_MS 1000
+/* A close drag's drop goes on from where the finger left the content (np_drop_from): the window animator (window_animator_t) window_animator_update 0x691ac0 reads, the duration in ms (@0,
+ * 0x691b50), the start time (a uint64 @8 it stamps at the first frame while it is 0, 0x691af0..0x691b08) and the vtable (@0xc4, 0x691b60); bottom_to_top's (vtranslate, vtable
+ * WA_VTRANSLATE) percent for a close is 0.8 * (1 - eased) (0x692730: 0.2 + 0.8 * eased, then 1 - it while open @0xac is 0), and the window is drawn h * (1 - percent) below its place
+ * (0x6927a0). tools/pod_pins.py DROP_PINS. */
+#define WA_DURATION 0
+#define WA_START 8
+#define WA_OPEN 0xac
+#define WA_VT 0xc4
+#define WA_VTRANSLATE 0x909ba0
 #define NP_DTAP_MS 300
 #define NP_DTAP_PX 20
 #define NP_SCRIM_Y 8

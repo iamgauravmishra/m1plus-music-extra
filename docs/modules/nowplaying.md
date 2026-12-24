@@ -283,8 +283,15 @@ button sends (`np_click`), so `np_on_return` and stock's `on_back_onclick` run a
   finger (`widget_move`, never above its place); the window's own colour shows above it. Moving the window
   itself was not used: its paint and the close animation's snapshot depend on its place.
 - **The release.** `NP_CLOSE_PX` (100) or more down, or `NP_FLICK_PX` (30) or more down at `NP_FLICK_V`
-  (600) px/s or faster over about the last `NP_FLICK_MS`, clicks the grabber; the drop starts from where the
-  content is. Anything shorter eases back up over `NP_CLOSE_BACK_MS`. A click that left the page in front
+  (600) px/s or faster over about the last `NP_FLICK_MS`, clicks the grabber. Anything shorter eases back up over
+  `NP_CLOSE_BACK_MS`.
+- **The drop goes on from the finger.** The close takes its picture of the page inside that click, so the
+  content is put back in its place just before it: the picture has no band of the window's colour above the
+  content, and the page underneath shows there instead. `np_drop_from` then moves the window animator's start
+  time back by as long as its eased drop takes to reach the release point. A `bottom_to_top` close draws the
+  page `h * (0.2 + 0.8 * eased)` below its place, so a release under `0.2 h` starts where a tap's drop does.
+  The animator layout is in `patch/offsets.inc` (`WA_*`) and pinned in `DROP_PINS`; another animator, or
+  none (the content then stays where the finger left it), is left alone. A click that left the page in front
   `NP_CLOSE_WAIT_MS` later (nothing sliding) eases it back too. Another window coming over puts it back at
   once.
 - **The grabber and the pull-down.** Stock's `on_wm_tsmove_fun` opens the pull-down for a press under
