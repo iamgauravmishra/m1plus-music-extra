@@ -354,6 +354,7 @@ void hca_start(
  * cannot run: open or go back as before); cg_alpha(k, &dy) item k's opacity and rise in the page's paint (k < 0: at once). tick: called every frame of the cascade. */
 int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void));
 int cg_opening(void);
+int cg_busy(void); /* a grow is running: its page is on the way (a tap meanwhile opens nothing more) */
 void cg_opened(void *page, void (*tick)(void));
 int cg_back(void *page);
 void cg_still(int (*still)(

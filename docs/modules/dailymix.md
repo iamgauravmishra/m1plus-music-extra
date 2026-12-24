@@ -330,7 +330,8 @@ of the page. The title rises `CG_HEAD_RISE_PX`, the description and songs `HCA_R
 
 The back disc (`dp_on_back`) runs `cg_back(page)`: when the page was opened so and Home is the window right under it, the page closes at once with no
 slide, from Back's own click (never from a timer of its window), and Home's paint shrinks the rectangle back into the card over `CG_BACK_MS` (320),
-the colour fading out from 55 % and Home brightening. A second Back before the page is gone does nothing. With a window sliding, the card showing less
+the colour fading out from 55 % and Home brightening. A second Back before the page is gone does nothing. `cg_busy()` is 1 while a grow runs: the grid and
+Cover Flow take no further tap then. With a window sliding, the card showing less
 than `CG_MIN_H` of itself, no timer, or another window under the page, the page opens at once and Back slides as before. Home's end while it grows
 ends the timer, and no page opens. The status bar takes the page's tint at the open, as before. A source whose card can change
 under the page (Cover Flow's shelf) calls `cg_still(still)` right after a `cg_grow` that runs: `cg_back` then shrinks only while

@@ -3029,6 +3029,19 @@ def grow_tests(ctx):
     log = []
     for _ in range(O['CG_OPEN_MS'] // O['M1_FADE_MS'] + 2): log += tick()
     expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], 1) in log and not mine(), 'at the grow\'s end album 1 opens, the timer ends')
+    # a second tap while the tile grows (the same tile, or another): one album page
+    m2 = albums_machine(11, cached=False); open_grid(m2); settle(m2)
+    root2 = m2.alloc(0x80); m2.u.mem_write(root2, bytes(0x80)); m2.setword(m2.win + 0x44, root2)
+    m2.grow, m2.clock = True, 100000
+    log2 = tap_at(m2, MARGIN + CPITCH + 10, TOP + RGAP + 10) + tap_at(m2, MARGIN + 10, TOP + RGAP + 10)
+    for _ in range(O['CG_OPEN_MS'] // O['M1_FADE_MS'] + 2):
+        m2.clock += O['M1_FADE_MS']
+        for i, (w, fn, _) in [(i, v) for i, v in m2.wtimers.items() if v[1] == PSYMS['cg_on_tick']]:
+            e = m2.alloc(0x60); m2.u.mem_write(e, bytes(0x60)); m2.setword(e + O['TIMER_CTX'], w)
+            if m2.call(fn, a0=e, count=400000000) == O['RET_REMOVE']: m2.wtimers.pop(i, None)
+            log2 += m2.calls
+    pages = [c for c in log2 if c[0] == 'navigator_to_with_context' and c[1] == 'albuminfo_page']
+    expect(pages == [('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], 1)], f'a double tap while a tile grows opens one album page, the first tile\'s ({pages})')
     m.grow = False
     calls = tap_at(m, MARGIN + 10, TOP + RGAP + 10)
     expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], 0) in calls, 'no timer for the grow: the album opens at once, as before')

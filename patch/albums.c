@@ -870,7 +870,9 @@ static int al_open_item(int a) {
     return 0;
 }
 
-static int al_grow_open(void) { return al_open_item(al.grow); }
+static int al_grow_open(void) {
+    return album_page_up() ? -1 : al_open_item(al.grow);
+} /* (an album page already up: none on top of it) */
 
 /* The grid tile of album a: its cover's square in the content view (al.view); 0 in the list. */
 static int al_tile_rect(int a, int *r) {
@@ -914,6 +916,7 @@ static int al_on_up(void *ctx, void *e) {
     if (al.list) grid_set_press(&al.press, 0, al.sv);
     if (a < 0 || !e || !al.view) return RET_OK;
     if (m1_tap_near(&al.tap, e) && al_item_of(e) == a) {
+        if (cg_busy()) return RET_OK; /* a tile is growing into its page already: this tap opens nothing more */
         al.grow = a; /* the grid's tile grows into the page (patch/cardgrow.c), else the page opens at once */
         if (!al_tile_rect(a, r) || !cg_grow(al.view, r, al_grow_rgb(a), al_grow_open)) al_open_item(a);
     }

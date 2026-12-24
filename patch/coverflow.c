@@ -1173,6 +1173,7 @@ static struct {
 } cgw __attribute__((section(".scratch")));
 
 static int cf_grow_open(void) {
+    if (album_page_up()) return -1; /* (an album page already up: none on top of it) */
     open_album(cgw.index);
     return 0;
 }
@@ -1207,6 +1208,7 @@ static void tap(int x) {
     pose(g, CF_ONE, &p1);
     a = project(g, &p1, -8 * g->art), b = project(g, &p1, 8 * g->art);
     far = 16 * m1_abs(d) > (a > b ? a : b) ? 2 : 1; /* past the first cover's drawn outer edge (1/16 px) */
+    if (cg_busy()) return; /* a cover is growing into its page already: this tap opens nothing more */
     if (m1_abs(d) < g->art / 2) { /* the centre cover */
         if (!offset() && !cf_grow(value())) open_album(value());
         return;
@@ -1269,6 +1271,8 @@ static int on_pointer(void *ctx, void *e) {
     if (!e || !shelf_up() || cf.screen != CF_COVERS) return RET_OK;
     type = pe(e, 0), t = pe(e, EV_TIME);
     where(e, &x, &y);
+    if (type == EVT_POINTER_DOWN && cg_busy())
+        return RET_OK; /* the centre cover is growing into its page: the shelf stays where it is */
     if (type == EVT_POINTER_DOWN) {
         eb_cancel(); /* the shelf's own swipe, also from the left edge (docs/modules/gestures.md "Left-edge Back") */
         cf.interrupted = cf.snap_timer != 0; /* the shelf stops where the animation had it */

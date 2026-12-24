@@ -254,4 +254,5 @@ both orientations. Back (`ab_on_back`'s `cg_back`) shrinks the page into the cov
 orientation, the shelf at rest on the same album with the same key. Otherwise, as when the grow
 cannot run, the page slides as before: the flat covers (no frame), the shelf moving, the All albums
 card (the Songs page opens at once), our album page still up (stock's opens instead), no timer.
-The iPod-style Cover Flow keeps its own flip.
+While the cover grows (`cg_busy`) the shelf takes no touch, and `cf_grow_open` opens nothing over an
+album page already up: one tap, one album page. The iPod-style Cover Flow keeps its own flip.

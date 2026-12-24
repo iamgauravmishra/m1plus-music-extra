@@ -375,7 +375,8 @@ The stock scroll view owns drag, fling and end stops; [gestures](gestures.md) ha
 catches. A release on the original cell within 10 px on both axes opens the album. In the grid the
 tile grows into its album first (`cg_grow` on the tile's cover square, `al_tile_rect`;
 `al_open_item` at its end), and the album page's Back shrinks it into the tile again (`cg_back`),
-as the [Daily Mix card](dailymix.md#opening-from-the-card) does. The grow's colour (`al_grow_rgb`)
+as the [Daily Mix card](dailymix.md#opening-from-the-card) does. While a tile grows (`cg_busy`) a
+further tap opens nothing, and the grow's end opens no album over an album page already up. The grow's colour (`al_grow_rgb`)
 is the album page's tint halfway down its header. Its tone comes from the tone cache, else from the
 cover file reduced to one pixel and put in the cache, so a first open grows in the cover's colour
 and the page then finds the tone waiting; it is black only without a cover file. Drag, abort,

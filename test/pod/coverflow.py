@@ -1592,6 +1592,12 @@ def grow_tests(ctx):
     m = grow_machine(); m.tap(O['CF_CX']); grow_tick(m, O['CG_OPEN_MS'] + 40)
     m.tap(O['CF_CX'])
     expect(not grow_timers(m), 'a tap while our album page is still up: no grow')
+    # a second tap while it grows: one album page, not ours and then stock's on top of it
+    m = grow_machine(); m.tap(O['CF_CX']); log = list(m.calls)
+    m.tap(O['CF_CX']); log += m.calls
+    log += grow_tick(m, O['CG_OPEN_MS'] + 40)
+    pages = [c for c in log if (c[0] == 'window_open' and c[1] == 'm1plus_album') or (c[0] == 'navigator_to_with_context' and c[1] == 'albuminfo_page')]
+    expect(len(pages) == 1 and pages[0][0] == 'window_open', f'a double tap while the cover grows opens one album page, ours ({pages})')
     # an artist's Cover Flow: an album grows, the All albums card opens the Songs page at once
     am = artists_machine()
     am.call(PSYMS['artists_open'], count=5000000); am.call(PSYMS['ar_open'], a0=0, count=8000000)
@@ -1603,7 +1609,7 @@ def grow_tests(ctx):
     am.grow, am.clock, am.src = True, 100000, win
     am.tap(O['CF_CX'])
     expect([v[0] for _, v in grow_timers(am)] == [win], 'an artist\'s shelf: its centre album grows too')
-    am.wtimers.clear()
+    grow_tick(am, O['CG_OPEN_MS'] + 40)
     put_value(am, 3); am.call(PSYMS['on_changed'], count=2000000)
     am.tap(O['CF_CX'])
     expect(not grow_timers(am) and ('window_open', 'm1plus_songs') in am.calls, f'the All albums card: no grow, the Songs page opens at once ({[c for c in am.calls if c[0] == "window_open"]})')

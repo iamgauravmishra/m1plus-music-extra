@@ -230,6 +230,8 @@ int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void)) {
 
 int cg_opening(void) { return cg.opening; }
 
+int cg_busy(void) { return cg.on && !cg.back; }
+
 void cg_still(int (*still)(void)) {
     if (cg.on && !cg.back) cg.still = still;
 }
