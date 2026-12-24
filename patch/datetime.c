@@ -83,10 +83,17 @@ void dt_text(int which, char *buf, int n) {
     now(&y, &mo, &d, &h, &mi);
     if (which == 0)
         snprintf(buf, n, "%04d-%02d-%02d", y, mo, d);
-    else if (hour24)
-        snprintf(buf, n, "%02d:%02d", h, mi);
     else
+        dt_clock(buf, (unsigned)n, h, mi, 1);
+}
+
+void dt_clock(char *buf, unsigned n, int h, int mi, int ampm) {
+    if (hour24)
+        snprintf(buf, n, "%02d:%02d", h, mi);
+    else if (ampm)
         snprintf(buf, n, "%d:%02d %s", h % 12 ? h % 12 : 12, mi, h < 12 ? "AM" : "PM");
+    else
+        snprintf(buf, n, "%d:%02d", h % 12 ? h % 12 : 12, mi);
 }
 
 /* Read the clock into the date being typed, as stock's manual page fills its selectors (0x4a635c): a year outside 2022 .. 2050 is 2022, a month or day outside its range 1; ours also keeps the day inside the month. */

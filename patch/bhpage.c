@@ -293,10 +293,7 @@ static int bhp_ticks(const struct bh_view *v, int *idx, int *hr) {
 static void bhp_clock(char *out, unsigned size, long t) {
     const int *tm = localtime(&t);
     int h = tm ? tm[2] : 0, m = tm ? tm[1] : 0;
-    if (dt_24h())
-        snprintf(out, size, "%02d:%02d", h, m);
-    else
-        snprintf(out, size, "%d:%02d %s", h % 12 ? h % 12 : 12, m, h < 12 ? "AM" : "PM");
+    dt_clock(out, size, h, m, 1);
 }
 
 /* The local calendar date of t as year * 10000 + month * 100 + day into *d, and its seconds into the day; -1 when localtime has none. */

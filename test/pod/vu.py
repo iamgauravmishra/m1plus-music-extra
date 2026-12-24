@@ -584,8 +584,8 @@ class VUM(Machine):
         return list(self.calls)
 
 
-def machine(playing=True, status=2, pin=-14.0, **kw):
-    m = VUM(); m.status = status; m.pin = pin
+def machine(playing=True, status=2, pin=-14.0, h24=1, **kw):
+    m = VUM(); m.status = status; m.pin = pin; m.u.mem_write(pod.DATA['TIME_24H'][0], bytes([h24]))   # 24-Hour Time (stock's byte; the tests' clocks are 24 h unless they say)
     if playing: m.playing(**kw)
     return m
 
@@ -1395,6 +1395,9 @@ def text_tests(ctx):
     import time as _t
     tm = _t.gmtime(m.wall + m.tz); clock = f'{tm.tm_hour:02d}:{tm.tm_min:02d}'
     expect(m.text_of('vu_status') == f'VOL 42 | FLAC 16/44.1 | {clock}', f'the status line: the format, depth and rate as the cassette writes them ({m.text_of("vu_status")})')
+    m2 = opened(h24=0, title='So What', artist='Miles Davis', pos=14, length=562)
+    h12 = f'{tm.tm_hour % 12 or 12}:{tm.tm_min:02d}'
+    expect(m2.text_of('vu_status') == f'VOL 42 | FLAC 16/44.1 | {h12}', f'24-Hour Time off: the lock screen\'s 12-hour clock ({m2.text_of("vu_status")})')
     m.pt = (15, 562); m.volume = '55'
     m.tick(500); m.calls_all = m.calls
     expect(m.text_of('vu_times') == '0:15  -9:07' and m.text_of('vu_status') == f'VOL 55 | FLAC 16/44.1 | {clock}' and m.text_of('vu_title') is None, 'a second on: the times and the status line, the title not set again')

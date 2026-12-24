@@ -18,6 +18,7 @@
 #include "i18n.h"
 #include "scrobble.h"
 #include "scrobup.h"
+#include "entries.h"
 #include "scrobpage.h"
 
 #define LB_TICK_MS 500
@@ -131,7 +132,9 @@ static void lb_note_text(char *out, unsigned n) {
             else
                 snprintf(when, sizeof when, TR(mon[lt[4] < 0 || lt[4] > 11 ? 0 : lt[4]]), lt[3]);
             w = (int)strlen(when);
-            snprintf(when + w, sizeof when - (unsigned)w, " %02d:%02d", lt[2], lt[1]);
+            when[w++] = ' ';
+            dt_clock(when + w, sizeof when - (unsigned)w, lt[2], lt[1],
+                     1); /* (24-Hour Time, as the library's Last Updated) */
         }
     }
     part[0] = 0;

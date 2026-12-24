@@ -502,6 +502,8 @@ void settings_backup_ask(int restore); /* patch/settingsbackup.c: Settings > Gen
 int dt_auto(void); /* Set Automatically */
 int dt_auto_toggle(void);
 int dt_24h(void); /* 24-Hour Time */
+/* A time of day as 24-Hour Time says it: "21:07", or "9:07 PM" (ampm) / "9:07" (no AM/PM, as the lock screen and the Vinyl, Cassette and VU Meter status lines show it) */
+void dt_clock(char *buf, unsigned n, int h, int mi, int ampm);
 int dt_24h_toggle(void);
 int dt_zone(void); /* Time Zone: the saved index of our table */
 int dt_zone_set(int index);

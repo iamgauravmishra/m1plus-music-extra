@@ -154,9 +154,9 @@ class VM(Machine):
         return list(self.calls)
 
 
-def machine(playing=True, status=2, cover=False, rec=0, theme=0, **kw):
+def machine(playing=True, status=2, cover=False, rec=0, theme=0, h24=1, **kw):
     m = VM()
-    m.status = status
+    m.status = status; m.u.mem_write(pod.DATA['TIME_24H'][0], bytes([h24]))   # 24-Hour Time (stock's byte; the tests' clocks are 24 h unless they say)
     if theme: m.fs[THEME_FILE] = b'%d\n' % theme
     if rec: m.fs[REC_FILE] = b'%d\n' % rec
     if playing: m.playing(**kw)
@@ -865,6 +865,9 @@ def text_tests(ctx):
     expect(all(m.text_of(n) is None for n in LABELS), 'nothing changed: no label is set')
     m.setword(SYSBAR, 0); m.tick(500); m.calls_all = m.calls
     expect(m.text_of('vn_status') == f'VOL 0 | FLAC | {clock}', 'no status bar: VOL 0')
+    m2 = opened(h24=0, title='So What', artist='Miles Davis', pos=14, length=562)
+    tm = _t.gmtime(m2.wall + m2.tz); h12 = f'{tm.tm_hour % 12 or 12}:{tm.tm_min:02d}'
+    expect(m2.text_of('vn_status') == f'VOL 42 | FLAC | {h12}', f'24-Hour Time off: the lock screen\'s 12-hour clock, no AM/PM ({m2.text_of("vn_status")})')
     m.play([m.record(title='', name='track 07.mp3', path='/mnt/mmc/x/track 07.mp3', artist='')], 0); m.tick(500); m.calls_all = m.calls
     expect(m.text_of('vn_title') == 'track 07.mp3' and m.text_of('vn_artist') == '', 'a track without a title: its file name')
     # the title's face (patch/lyrics.c ly_title_face): drawn once, in the lyrics face when every code point is in lyrics.ttf, else in the default font; the face is loaded with its gamma

@@ -183,9 +183,9 @@ class TM(Machine):
         return list(self.calls)
 
 
-def machine(font=None, playing=True, status=2, theme=0, **kw):
+def machine(font=None, playing=True, status=2, theme=0, h24=1, **kw):
     m = TM(font)
-    m.status = status
+    m.status = status; m.u.mem_write(pod.DATA['TIME_24H'][0], bytes([h24]))   # 24-Hour Time (stock's byte; the tests' clocks are 24 h unless they say)
     if theme is not None: m.fs[THEME_FILE] = b'%d\n' % theme   # None: nothing saved (Auto)
     if playing: m.playing(**kw)
     return m
@@ -437,8 +437,11 @@ class Ref:
 
 
 def clock_of(m):
+    """The machine's clock as the status line says it: 24-Hour Time "21:07", else the lock screen's "9:07"."""
     import time as _t
-    t = _t.gmtime(m.wall + m.tz); return f'{t.tm_hour:02d}:{t.tm_min:02d}'
+    t = _t.gmtime(m.wall + m.tz)
+    if m.u.mem_read(pod.DATA['TIME_24H'][0], 1)[0]: return f'{t.tm_hour:02d}:{t.tm_min:02d}'
+    return f'{t.tm_hour % 12 or 12}:{t.tm_min:02d}'
 
 
 def ref_frame(m, font, pos=14, length=562, reel_pos=None, theme='normal', playing=True, repeat=False, hub=(0, 5), title='So What', artist='Miles Davis', album='Kind of Blue', fmt='FLAC 16/44.1', vol=42, batt=60, charging=False, status_text=None, badge=0):
@@ -772,6 +775,13 @@ def status_tests(ctx):
             want = ref_frame(m, font, playing=False, vol=vol, batt=batt, charging=ch, fmt=fmt)
             n, first = diff(m.landscape(), want)
             expect(n == 0, f'+{extra} px a glyph: "{text}" at {size} px, as the design chooses it ({n} {first})')
+    m = machine(font=base, status=3, h24=0); m.info = None; m.wall += 3 * 3600   # (an afternoon hour: 12 h differs)
+    m.open(); m.timers = []; settle(m)
+    m.volume, m.battery_img = '42', 'bar_power'; m.props[(m.widgets['pgbar_battery'], 'value')] = 60
+    m.play([m.song('So What', 'Miles Davis', 'Kind of Blue', path='/mnt/mmc/m/x.flac', name='x.flac')], 0)
+    m.tick(70); m.tick(600); m.paint()
+    n, first = diff(m.landscape(), ref_frame(m, base, playing=False, vol=42, batt=60, fmt='FLAC'))
+    expect(n == 0 and not clock_of(m).startswith('0'), f'24-Hour Time off: the clock as the lock screen shows it ({clock_of(m)}; {n} {first})')
     expect({(12, 3), (12, 2), (12, 1), (11, 1)} <= seen, f'the four sorts of line are all drawn: whole, no clock, no format, 11 px ({sorted(seen)})')
     # the fit itself: the full line at 12 px with the shipped font, and every drop on the way with a wider font, in the design's order
     full = tape_art.status_line(base, dict(batt=100, charging=True, vol=100, fmt='WAVE', clock='23:59'))

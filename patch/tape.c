@@ -453,7 +453,7 @@ static void tp_status(void *font, char *out, unsigned size, unsigned *px) {
     snprintf(batt, sizeof batt, "%s%d%%", tp.charging ? "+" : "", tp.batt < 0 ? 0 : tp.batt);
     snprintf(parts[0], sizeof parts[0], "VOL %d", tp.vol);
     snprintf(parts[1], sizeof parts[1], "%s", tp.fmt);
-    snprintf(parts[2], sizeof parts[2], "%02d:%02d", tp.hh, tp.mm);
+    dt_clock(parts[2], sizeof parts[2], tp.hh, tp.mm, 0);
     for (p = 12;; p = 11)
         for (form = 0; form < 3; ++form) {
             if (tp.batt < 0)

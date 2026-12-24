@@ -579,7 +579,9 @@ static void vn_copy(char *dst, unsigned size, const char *s) {
 
 /* "VOL 42 | FLAC | 21:07" (tools/vinyl_art.py status_text). No battery: the status bar only has it in 20 % steps. */
 static void vn_status(char *out, unsigned size) {
-    snprintf(out, size, "VOL %d | %s%s%02d:%02d", vn.vol, vn.fmt, vn.fmt[0] ? " | " : "", vn.hh, vn.mm);
+    char clock[12];
+    dt_clock(clock, sizeof clock, vn.hh, vn.mm, 0);
+    snprintf(out, size, "VOL %d | %s%s%s", vn.vol, vn.fmt, vn.fmt[0] ? " | " : "", clock);
 }
 
 /* The arm's next turn toward `to`. A change of more than VN_ARM_SNAP (play, pause, a new track) is a swing eased in and out (smoothstep) over

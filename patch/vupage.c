@@ -960,10 +960,11 @@ static void vp_copy(char *dst, unsigned size, const char *s) {
 
 /* "VOL 42 | FLAC 24/96 | DR 9 | 21:07" (tools/vu_art.py status_text): the format, depth and rate are the cassette's (tape_format); the DR is the file's tag (dr_tag), left out when it has none. */
 static void vp_status(char *out, unsigned size) {
-    char dr[16];
+    char dr[16], clock[12];
     dr[0] = 0;
     if (vu.dr_text) snprintf(dr, sizeof dr, "DR %d | ", vu.dr_text - 1);
-    snprintf(out, size, "VOL %d | %s%s%s%02d:%02d", vu.vol, vu.fmt_text, vu.fmt_text[0] ? " | " : "", dr, vu.hh, vu.mm);
+    dt_clock(clock, sizeof clock, vu.hh, vu.mm, 0);
+    snprintf(out, size, "VOL %d | %s%s%s%s", vu.vol, vu.fmt_text, vu.fmt_text[0] ? " | " : "", dr, clock);
 }
 
 static int vp_moving(void) {

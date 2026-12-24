@@ -41,7 +41,9 @@ day past the month's end moves the day to the month's last. A clock outside 2022
   and saves `TIME24H`. `config_init` keeps 0 and 1; anything else is 1 (default). The lock screen
   clock and the pull-down's bar copy read the byte when they open ([lockscreen](lockscreen.md#the-clock),
   [pull-down](pulldown.md#the-hook)); 12-hour times show
-  no leading zero (`9:41 AM`).
+  no leading zero (`9:41 AM`). Times our pages print go through `dt_clock`: `21:07`, or `9:07 PM`
+  (Last Updated, Last upload, the battery charts), or `9:07` with no AM/PM as on the lock screen
+  (the Vinyl, Cassette and VU Meter status lines).
 - **UI thread:** `set_systime` runs `system()` twice (`date`, `hwclock`), so the page freezes for
   that moment, as under stock.
 

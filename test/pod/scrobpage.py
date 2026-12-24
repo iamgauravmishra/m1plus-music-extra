@@ -28,11 +28,11 @@ LBS = {n: 4 * i for i, n in enumerate(('timer', 'ticks', 'pages', 'job', 'done')
 AUTO_FILE = '/mnt/data/m1plus/scrobble-auto'   # patch/home.h SCROBBLE_AUTO_FILE
 
 
-def machine(token=TOKEN, name=None, log=None, answers=None, raw=None, wifi=4):
+def machine(token=TOKEN, name=None, log=None, answers=None, raw=None, wifi=4, h24=1):
     """A machine with an account in the card's scrobble.ini (token: None for no file; name: the user name a check wrote; raw: the file as a user wrote it), a log, and the widgets of both pages (the rows share their names:
     pod_row0..2 are bound by the page that opened last, the Library page's two rows have numbers of their own)."""
     m = SU.machine(log=log, token=token, name=name, raw=raw, answers=answers)
-    m.wifi = wifi
+    m.wifi = wifi; m.u.mem_write(pod.DATA['TIME_24H'][0], bytes([h24]))   # 24-Hour Time (stock's byte; the tests' clocks are 24 h unless they say)
     for n in ['btn_return', 'btn_backtoplayer'] + [f'pod_{k}{i}' for i in range(len(P.LIBRARY_PAGE.rows)) for k in ('row', 'label', 'value', 'switch')] + [f'pod_note{i}_t' for i in range(5)]:
         Machine.widget(m, n)   # noqa: F821
     m.windows.update({'m1plus_library': m.alloc(0x100), 'm1plus_scrobbling': m.alloc(0x100), 'm1plus_listenbrainz': m.alloc(0x100), 'm1plus_lastfm': m.alloc(0x100)})
@@ -726,6 +726,10 @@ def last_tests(ctx):
     m = machine(); m.tz = 5 * 3600 + 1800; m.fs[UP] = rec('2027-01-15T20:00:00Z').encode()
     m.opened = open_page(m, P.SCROBBLING_PAGE)
     expect('Today 01:30' in note(m), f'local time: UTC+5:30 turns yesterday evening into today 01:30 ({note(m)!r})')
+    for at, want in (('2027-01-16T09:32:05Z', 'Today 9:32 AM'), ('2026-11-12T23:05:00Z', 'Nov 12 11:05 PM'), ('2027-01-16T00:05:00Z', 'Today 12:05 AM')):
+        m = machine(h24=0); m.fs[UP] = rec(at).encode()
+        m.opened = open_page(m, P.SCROBBLING_PAGE)
+        expect(want + ' \u00b7' in note(m), f'24-Hour Time off: {want}, as the library\'s Last Updated says it ({note(m)!r})')
     m = machine(); m.wall = 100; m.fs[UP] = rec().encode()
     m.opened = open_page(m, P.SCROBBLING_PAGE)
     expect(note(m) == BASE + ' Last upload: 12 sent to ListenBrainz and Last.fm', f'the device clock not set: no day, no time ({note(m)!r})')

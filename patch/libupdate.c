@@ -123,10 +123,7 @@ void lu_when_text(char *buf, unsigned n) {
     if (!(q = localtime(&back))) return;
     for (k = 0; k < 9; k++) yd[k] = q[k];
     h = lt[2];
-    if (dt_24h())
-        snprintf(clock, sizeof clock, "%02d:%02d", h, lt[1]);
-    else
-        snprintf(clock, sizeof clock, "%d:%02d %s", h % 12 ? h % 12 : 12, lt[1], h < 12 ? "AM" : "PM");
+    dt_clock(clock, sizeof clock, h, lt[1], 1);
     if (lt[5] != nw[5]) {
         snprintf(buf, n, "%04d-%02d-%02d", lt[5] + 1900, lt[4] + 1, lt[3]);
         return;
