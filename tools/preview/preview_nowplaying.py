@@ -315,7 +315,8 @@ class Painter:
             for i in range(n):
                 col = self.prop(wd, 'selected_fg_color') if i == page else self.prop(wd, 'fg_color')
                 d.ellipse([x0 + i * sp - dia // 2, cy - dia // 2, x0 + i * sp + (dia + 1) // 2 - 1, cy + (dia + 1) // 2 - 1], fill=col)
-        if c[0] < c[2] and c[1] < c[3]: im.alpha_composite(layer.crop(c), c[:2])
+        d = c if t != 'button' else clip   # (a button's icon is drawn centred at its own size, past the button: the navbar's 60 px pieces in their 46 px buttons, tools/mod_icons.py NAV_SHIFT)
+        if d[0] < d[2] and d[1] < d[3]: im.alpha_composite(layer.crop(d), d[:2])
         kids = wd.children
         if t == 'slide_view': kids = kids[page:page + 1]
         sub = c if t in ('scroll_view', 'slide_view', 'list_view') else clip    # only these clip children in AWTK
