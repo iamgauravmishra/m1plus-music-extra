@@ -385,7 +385,9 @@ def run(ctx):
                     ('Mon, 5 Jan 2026 09:05:03 +0530', T(2026, 1, 5, 3, 35, 3)), ('Tue, 01 Dec 2026 23:59:59 EST', T(2026, 12, 2, 4, 59, 59)), ('Sun, 29 Feb 2028 12:00:00 PDT', T(2028, 2, 29, 19, 0, 0)),
                     ('Wed, 15 Mar 2023 00:00:00 UT', T(2023, 3, 15, 0, 0, 0)), ('Sat, 2 Jul 2022 6:07:08 Z', T(2022, 7, 2, 6, 7, 8)), ('Mon, 1 Jan 24 00:00:00 GMT', T(2024, 1, 1, 0, 0, 0)),
                     ('Thu, 1 Jan 1970 00:00:01 GMT', 1), ('Tue, 31 Dec 2024 23:59 CST', T(2025, 1, 1, 5, 59, 0)), ('Fri, 30 October 2026 11:00:00 GMT', T(2026, 10, 30, 11, 0, 0)),
-                    ('Thu, 30 Oct 2026 11:00:00 +01:00', T(2026, 10, 30, 10, 0, 0)), ('Thu, 30-Oct-2026 11:00:00 GMT', T(2026, 10, 30, 11, 0, 0)), ('Mon, 31 Dec 2029 23:59:59 GMT', T(2029, 12, 31, 23, 59, 59))):
+                    ('Thu, 30 Oct 2026 11:00:00 +01:00', T(2026, 10, 30, 10, 0, 0)), ('Thu, 30-Oct-2026 11:00:00 GMT', T(2026, 10, 30, 11, 0, 0)), ('Mon, 31 Dec 2029 23:59:59 GMT', T(2029, 12, 31, 23, 59, 59)),
+                    ('Sat, 01 Jan 2039 00:00:00 +0000', T(2039, 1, 1, 0, 0, 0)), ('Tue, 19 Jan 2038 03:14:08 GMT', 2 ** 31), ('Fri, 31 Dec 2100 23:59:59 -0500', T(2101, 1, 1, 4, 59, 59)),
+                    ('Thu, 1 Jan 1970 00:30:00 +0100', 0)):   # (past 2038: unsigned, no 32-bit long overflow; a time before 1970 in UTC is 0)
         expect(F.call('pf_rfc822', m.cstr(d)) == want, f'pubDate {d!r} = {want}')
     for d in ('Thu, 30 Oct 2026 11:00:00 GMT', 'Fri, 30 Oct 2026 16:17:00 +0000', 'Mon, 5 Jan 2026 09:05:03 +0530', 'Sun, 29 Feb 2028 12:00:00 -0700', 'Wed, 28 Feb 2001 23:59:59 GMT'):
         expect(F.call('pf_rfc822', m.cstr(d)) == int(email.utils.parsedate_to_datetime(d).timestamp()), f'{d!r} is what Python\'s email.utils says')

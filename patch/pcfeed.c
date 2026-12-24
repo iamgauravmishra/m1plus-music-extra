@@ -219,7 +219,7 @@ static int pf_digits(const char **s, int max, int *out) { /* up to max decimal d
 unsigned pf_rfc822(const char *s) {
     static const char mon[] = "janfebmaraprmayjunjulaugsepoctnovdec";
     int day, year, hh, mm = 0, ss = 0, m = -1, i, nd, zone = 0;
-    long t;
+    unsigned t;
     while (*s && (unsigned)(*s - '0') >= 10u) ++s; /* the weekday and its comma */
     if (!pf_digits(&s, 2, &day)) return 0;
     while (*s == ' ' || *s == '-') ++s;
@@ -262,8 +262,9 @@ unsigned pf_rfc822(const char *s) {
                 zone = z[i].h * 3600;
     }
     if (day < 1 || day > 31 || hh > 23 || mm > 59 || ss > 60 || year < 1970 || year > 2100) return 0;
-    t = (long)pf_civil_days(year, m, day) * 86400 + hh * 3600 + mm * 60 + ss - zone;
-    return t > 0 ? (unsigned)t : 0;
+    /* unsigned: seconds past 2038-01-19 do not fit a 32-bit long; the year cap keeps it under 2^32 */
+    t = (unsigned)pf_civil_days(year, m, day) * 86400u + (unsigned)(hh * 3600 + mm * 60 + ss);
+    return zone > 0 && t <= (unsigned)zone ? 0 : t - (unsigned)zone;
 }
 
 unsigned pf_iso(const char *s) {
@@ -280,8 +281,9 @@ unsigned pf_iso(const char *s) {
         if (pf_digits(&p, 2, &ss) != 2) return 0;
     }
     if (*p == 'Z') ++p;
-    if (*p || y < 1970 || mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) return 0;
-    return (unsigned)((long)pf_civil_days(y, mo, d) * 86400 + hh * 3600 + mm * 60 + ss);
+    if (*p || y < 1970 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) return 0;
+    return (unsigned)pf_civil_days(y, mo, d) * 86400u +
+           (unsigned)(hh * 3600 + mm * 60 + ss); /* unsigned, as pf_rfc822 */
 }
 
 static int pf_key_eq(const char *a, const char *b) {

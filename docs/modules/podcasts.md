@@ -491,6 +491,8 @@ behaviour outside its matching podcast path or query.
 - A recent list is cut at 300 entries, so a show with an archive and more than 300 downloaded old
   episodes shows the newest 300 of them (the Downloaded page's cap is 300 rows).
 - A feed of more than 2000 items keeps the newest 2000.
+- Dates (`pf_rfc822` for a feed's pubDate, `pf_iso` for the store's releaseDate) are read for the
+  years 1970 to 2100, as unsigned seconds (past January 2038 too); any other year is no date.
 - Auto-Delete Played acts only on what `pc_note` saw: it runs while Now Playing, the mini player or
   the Podcasts page ticks, so an episode that ends with the screen off may keep a last place before
   the played threshold and is then neither marked played nor deleted. A deleted episode's row stays
