@@ -13,7 +13,7 @@
   <b><a href="https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest">Download</a></b> ·
   <b><a href="#install-and-update">Install</a></b> ·
   <b><a href="#whats-different-from-m1-music">What's different</a></b> ·
-  <b><a href="https://github.com/iamgauravmishra/m1plus-music-navidrome/releases/latest/download/M1Plus-Music-User-Guide.pdf">PDF guide</a></b>
+  <b><a href="https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest/download/M1Plus-Music-User-Guide.pdf">PDF guide</a></b>
 </p>
 
 M1+ Music turns the M1 Plus into a modern player: Cover Flow, a Home screen, Navidrome streaming,
@@ -247,7 +247,7 @@ the contributors are not responsible for damage or data loss.
 ## Documentation
 
 Start with [installation](docs/install.md) and the [user guide](docs/guide.md), also a
-[PDF with screenshots](https://github.com/iamgauravmishra/m1plus-music-navidrome/releases/latest/download/M1Plus-Music-User-Guide.pdf) attached to each release. For building or
+[PDF with screenshots](https://github.com/iamgauravmishra/m1plus-music-updates/releases/latest/download/M1Plus-Music-User-Guide.pdf) attached to each release. For building or
 contributing, see the [development workflow](docs/workflow.md) and the
 [documentation index](docs/README.md).
 

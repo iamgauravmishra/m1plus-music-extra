@@ -80,5 +80,5 @@ Every special file or folder M1+ Music reads or writes on your microSD card:
 | **Pinned item says "Not found" or "Can't play"** | Unpin and re-pin the item. For a guest artist pin, ensure **Settings → Library → Split Artists** is on. To reset pins completely, delete `.m1plus/home-pins`. |
 | **Downloads stall in Podcasts or Audiobooks** | Keep Podcasts or Audiobooks open while downloading so the player stays awake, and verify Wi-Fi is connected with free space on the card. |
 | **Bluetooth audio stutters** | Turn off Wi-Fi while listening over Bluetooth, or switch **Settings → Bluetooth → Audio Codec** to **LDAC Connection** or **AAC**. |
-| **Something else is wrong** | Search or open an issue on [GitHub](https://github.com/iamgauravmishra/m1plus-music-navidrome/issues) with your version from **Settings → General → About**. |
+| **Something else is wrong** | Search or open an issue on [GitHub](https://github.com/iamgauravmishra/m1plus-music-updates/issues) with your version from **Settings → General → About**. |
 | **Need to disable or uninstall M1+ Music** | Create an empty `m1plus-off` file at the card root to disable temporarily, or flash official Shanling V2.3 `update.bin` via TF card update to restore stock firmware. |

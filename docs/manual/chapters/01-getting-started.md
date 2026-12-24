@@ -96,5 +96,5 @@ If you ever need stock firmware temporarily or permanently:
 
 ## Support
 
-- **Problems:** See [Troubleshooting and recovery](11-settings-and-reference.md#troubleshooting-and-recovery), or open an issue on [GitHub](https://github.com/iamgauravmishra/m1plus-music-navidrome/issues) with your version from **Settings → General → About**.
+- **Problems:** See [Troubleshooting and recovery](11-settings-and-reference.md#troubleshooting-and-recovery), or open an issue on [GitHub](https://github.com/iamgauravmishra/m1plus-music-updates/issues) with your version from **Settings → General → About**.
 - **Support development:** If M1+ Music is useful to you, you can support its development on [Ko-fi](https://ko-fi.com/imfing) or [GitHub Sponsors](https://github.com/sponsors/imfing).
