@@ -208,4 +208,21 @@ def life_tests(ctx):
     expect(('window_close', m.window) in m.calls, 'a tap anywhere closes the idle-opened page')
 
 
-SECTIONS = [page_tests, life_tests]
+def language_tests(ctx):
+    """The page speaks the device's language: the stage names, every line and the verdict are keys of the translation table (they were English in every language)."""
+    expect = ctx.expect
+    for loc in ('de_DE', 'zh_CN'):
+        R, T = tr_of(loc), lambda k: pod_i18n.TEXT[k][pod_i18n.table_for(loc)]   # (R: as the calls record it; T: the text m.text returns)
+        m = SM(); m.set_language(loc); m.call(PSYMS['signalpath_open'], count=8000000)
+        texts = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8']
+        expect(all(R(k) in texts for k in ('SOURCE', 'DECODE', 'PROCESSING', 'OUTPUT')) and R('Checking') in texts, f'{loc}: the stage names and the first verdict')
+        m.look()
+        expect(m.text('sp_val0') == T('Local file') and m.text('sp_sub0') == T('microSD card') and m.text('sp_sub1') == T('Lossless')
+               and m.text('sp_val2') == T('None') and m.text('sp_val3') == T('Headphones') and m.text('sp_sub3') == T('Volume set in the DAC · Gain High')
+               and m.text('sp_verdict') == T('Bit-Perfect') and m.text('sp_reason') == T('Untouched from file to DAC'), f'{loc}: every stage and the verdict ({m.text("sp_reason")})')
+        m = SM(); m.set_language(loc); m.call(PSYMS['signalpath_open'], count=8000000); m.flags['mono'] = 1; m.look()
+        want = T('Changed by %s').replace('%s', T('Mono'))
+        expect(m.text('sp_val2') == T('Mono') and m.text('sp_reason') == want, f'{loc}: a setting that changes the samples, named in the language ({m.text("sp_reason")})')
+
+
+SECTIONS = [page_tests, life_tests, language_tests]

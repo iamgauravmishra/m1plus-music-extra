@@ -33,6 +33,7 @@
 #include "icy.h"
 #include "fnv.h"
 #include "songops.h"
+#include "i18n.h"
 #include "lift.h"
 #include "sbapi.h"
 
@@ -1113,7 +1114,7 @@ static void rd_apply(int ev) {
     unsigned act = r >> 8 & 255, why = r >> 16;
     int was = rd.state;
     rd.state = (int)(r & 255);
-    if (rd.state == RD_ERROR) rd_copy(rd.error, sizeof rd.error, RD_WHY[why]);
+    if (rd.state == RD_ERROR) rd_copy(rd.error, sizeof rd.error, why ? TR(RD_WHY[why]) : "");
     if (act & RD_A_STOP) mclStop(); /* synchronous; -1 at once when stock's running byte is 0, so it is idempotent */
     if (rd_was_running(was) && !rd_running()) {
         rd_icy_clear();
@@ -1156,7 +1157,7 @@ static void rd_begin(void) {
     rd.t_start = (unsigned)time_now_ms();
     if (*(volatile int *)HCI_SOCK_FD == -1) { /* hciplayer is not there: nothing would be sent */
         rd_apply(RD_EV_FAILSTART);
-        rd_copy(rd.error, sizeof rd.error, RD_WHY[8]);
+        rd_copy(rd.error, sizeof rd.error, TR(RD_WHY[8]));
         return;
     }
     rd_dac_take();

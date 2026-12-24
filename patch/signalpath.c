@@ -10,6 +10,7 @@
 #include "palette.h"
 #include "peqout.h"
 #include "sbapi.h"
+#include "i18n.h"
 #include "sbnet.h"
 #include "stereo.h"
 #include "lineout.h"
@@ -119,15 +120,15 @@ static int sp_changes(char *out, unsigned size, int dsd, int output) {
     int n = 0, i;
     unsigned k = 0;
     if (*(volatile unsigned char *)EQ_FLAG) name[n++] = "EQ";
-    if (stereo_mono()) name[n++] = "Mono";
-    if (stereo_crossfeed()) name[n++] = "Crossfeed";
-    if (ps_replaygain()) name[n++] = "ReplayGain";
-    if (xfade_on()) name[n++] = "Crossfade";
-    if (dsd && output != 2 && ps_dsd() == 0) name[n++] = "DSD to PCM";
-    if (output == 2 && ps_usbvol()) name[n++] = "USB volume";
+    if (stereo_mono()) name[n++] = TR("Mono");
+    if (stereo_crossfeed()) name[n++] = TR("Crossfeed");
+    if (ps_replaygain()) name[n++] = TR("ReplayGain");
+    if (xfade_on()) name[n++] = TR("Crossfade");
+    if (dsd && output != 2 && ps_dsd() == 0) name[n++] = TR("DSD to PCM");
+    if (output == 2 && ps_usbvol()) name[n++] = TR("USB volume");
     if (output == 0 &&
         lo_trim_vol()) { /* Line Out Level below Full: the DAC lowers the samples' level (patch/lineout.c) */
-        snprintf(lo, sizeof lo, "Line Out %s", lo_level_name());
+        snprintf(lo, sizeof lo, "%s %s", TR("Line Out"), lo_level_name());
         name[n++] = lo;
     }
     out[0] = 0;
@@ -150,7 +151,7 @@ static void sp_refresh(void) {
         if (rec && !*title) title = cc_str(rec, REC_NAME);
         sp.key = key;
         sp.info_after = (unsigned)time_now_ms() + SP_INFO_MS;
-        sp_text(sp.track, rec ? title : "Not Playing");
+        sp_text(sp.track, rec ? title : TR("Not Playing"));
         sp_text(sp.artist, rec ? cc_str(rec, REC_ARTIST) : "");
         if (rec)
             mb_art_cover(&sp.art, sp.win, rec, 1);
@@ -174,18 +175,18 @@ static void sp_refresh(void) {
 
     /* Source */
     if (!rec)
-        sp_stage(0, SP_IDLE, "pod_ci_memory_stick", "Nothing playing", "");
+        sp_stage(0, SP_IDLE, "pod_ci_memory_stick", TR("Nothing playing"), "");
     else if (sbn_http_url(path))
-        sp_stage(0, SP_OK, "pod_ci_network", *sba_rec_track(I(rec, REC_ID)) ? "Navidrome" : "Network stream",
-                 "Streamed over Wi-Fi");
+        sp_stage(0, SP_OK, "pod_ci_network", *sba_rec_track(I(rec, REC_ID)) ? "Navidrome" : TR("Network stream"),
+                 TR("Streamed over Wi-Fi"));
     else if (sp_prefix(path, SBA_MUSIC_DIR "/"))
-        sp_stage(0, SP_OK, "pod_ci_memory_stick", "Local file", "Downloaded from Navidrome");
+        sp_stage(0, SP_OK, "pod_ci_memory_stick", TR("Local file"), TR("Downloaded from Navidrome"));
     else
-        sp_stage(0, SP_OK, "pod_ci_memory_stick", "Local file", "microSD card");
+        sp_stage(0, SP_OK, "pod_ci_memory_stick", TR("Local file"), TR("microSD card"));
 
     /* Decode */
     if (!known) {
-        sp_stage(1, SP_IDLE, (const char *)0, rec ? name : "Unknown", rec ? "Reading the stream" : "");
+        sp_stage(1, SP_IDLE, (const char *)0, rec ? name : TR("Unknown"), rec ? TR("Reading the stream") : "");
     } else {
         sp_rate(hz, sizeof hz, rate);
         if (dsd) {
@@ -193,13 +194,13 @@ static void sp_refresh(void) {
             snprintf(sub, sizeof sub, "1-bit · %s", name);
         } else if (lossless && bits > 1 && bits <= 64) {
             snprintf(buf, sizeof buf, "%s · %d-bit · %s", name, bits, hz);
-            snprintf(sub, sizeof sub, "Lossless");
+            snprintf(sub, sizeof sub, "%s", TR("Lossless"));
         } else {
             snprintf(buf, sizeof buf, "%s · %s", name, hz);
             if (kbps > 0)
-                snprintf(sub, sizeof sub, "Lossy · %d kbps", kbps);
+                snprintf(sub, sizeof sub, "%s · %d kbps", TR("Lossy"), kbps);
             else
-                snprintf(sub, sizeof sub, "Lossy");
+                snprintf(sub, sizeof sub, "%s", TR("Lossy"));
         }
         sp_stage(1, SP_OK, (const char *)0, buf, sub);
     }
@@ -208,39 +209,39 @@ static void sp_refresh(void) {
     changes = sp_changes(what, sizeof what, dsd, output);
     if (changes)
         sp_stage(2, SP_WARN, (const char *)0, what,
-                 changes > 1 ? "These change the samples" : "This changes the samples");
+                 changes > 1 ? TR("These change the samples") : TR("This changes the samples"));
     else
-        sp_stage(2, rec ? SP_OK : SP_IDLE, (const char *)0, "None", "Samples pass untouched");
+        sp_stage(2, rec ? SP_OK : SP_IDLE, (const char *)0, TR("None"), TR("Samples pass untouched"));
 
     /* Output */
     if (output == 1)
-        sp_stage(3, SP_WARN, "pod_ci_bluetooth", "Bluetooth", "Re-encoded for the wireless link");
+        sp_stage(3, SP_WARN, "pod_ci_bluetooth", "Bluetooth", TR("Re-encoded for the wireless link"));
     else if (output == 2)
-        sp_stage(3, ps_usbvol() ? SP_WARN : SP_OK, "pod_ci_usb", "USB Audio",
-                 ps_usbvol() ? "Variable volume, scaled digitally" : "Fixed volume, set on the DAC");
+        sp_stage(3, ps_usbvol() ? SP_WARN : SP_OK, "pod_ci_usb", TR("USB Audio"),
+                 ps_usbvol() ? TR("Variable volume, scaled digitally") : TR("Fixed volume, set on the DAC"));
     else if (output == 0 && peqout_current() == PO_LINEOUT)
-        sp_stage(3, lo_trim_vol() ? SP_WARN : SP_OK, "pod_ci_cable", "Line Out",
-                 lo_trim_vol() ? "Fixed level, lowered in the DAC" : "Fixed level from the DAC");
+        sp_stage(3, lo_trim_vol() ? SP_WARN : SP_OK, "pod_ci_cable", TR("Line Out"),
+                 lo_trim_vol() ? TR("Fixed level, lowered in the DAC") : TR("Fixed level from the DAC"));
     else if (output == 0)
-        sp_stage(3, SP_OK, "pod_ci_headphones", "Headphones",
-                 ps_gain() ? "Volume set in the DAC · Gain High" : "Volume set in the DAC · Gain Low");
+        sp_stage(3, SP_OK, "pod_ci_headphones", TR("Headphones"),
+                 ps_gain() ? TR("Volume set in the DAC · Gain High") : TR("Volume set in the DAC · Gain Low"));
     else
-        sp_stage(3, SP_IDLE, "pod_ci_headphones", "Unknown", "");
+        sp_stage(3, SP_IDLE, "pod_ci_headphones", TR("Unknown"), "");
 
     /* The verdict */
     state = !rec || (!known && !changes && output != 1) ? SP_IDLE : changes || output == 1 ? SP_WARN : SP_OK;
     if (state == SP_OK)
-        sp_text(sp.verdict, "Bit-Perfect"),
-            sp_text(sp.reason, output == 2 ? "Untouched from file to USB DAC" : "Untouched from file to DAC");
+        sp_text(sp.verdict, TR("Bit-Perfect")),
+            sp_text(sp.reason, output == 2 ? TR("Untouched from file to USB DAC") : TR("Untouched from file to DAC"));
     else if (state == SP_WARN) {
-        sp_text(sp.verdict, "Not Bit-Perfect");
+        sp_text(sp.verdict, TR("Not Bit-Perfect"));
         if (changes)
-            snprintf(buf, sizeof buf, "Changed by %s", what), sp_text(sp.reason, buf);
+            wk_subst(buf, sizeof buf, TR("Changed by %s"), what), sp_text(sp.reason, buf);
         else
-            sp_text(sp.reason, "Re-encoded by Bluetooth");
+            sp_text(sp.reason, TR("Re-encoded by Bluetooth"));
     } else
-        sp_text(sp.verdict, rec ? "Checking" : "Waiting"),
-            sp_text(sp.reason, rec ? "Reading the stream" : "Play a track to trace it");
+        sp_text(sp.verdict, rec ? TR("Checking") : TR("Waiting")),
+            sp_text(sp.reason, rec ? TR("Reading the stream") : TR("Play a track to trace it"));
     sp_fill(sp.ring, sp_ring[state]);
     sp_ink(sp.verdict, state == SP_IDLE ? 0xffffffffu : sp_ring[state]);
     image_base_set_image(sp.hero_icon, state == SP_OK     ? "pod_ci_check"
@@ -249,7 +250,7 @@ static void sp_refresh(void) {
     if (sp.vseen && sp.vseen != state + 1) /* a new verdict (Checking to Bit-Perfect, ...): it fades in */
         m1_card_in(sp.ring), m1_card_in(sp.hero_icon), m1_card_in(sp.verdict), m1_card_in(sp.reason);
     sp.vseen = state + 1;
-    sp_text(sp.status, status == 2 ? "Playing" : status == 3 ? "Paused" : "Stopped");
+    sp_text(sp.status, status == 2 ? TR("Playing") : status == 3 ? TR("Paused") : TR("Stopped"));
     if (status == 2) sp_advance();
 }
 
@@ -392,7 +393,7 @@ static int sp_open(int idle) {
         void *k = sp_find("sp_key%d", i);
         ok &= (sp.node[i] = sp_find("sp_node%d", i)) != 0 && (sp.icon[i] = sp_find("sp_icon%d", i)) != 0 &&
               (sp.val[i] = sp_find("sp_val%d", i)) != 0 && (sp.sub[i] = sp_find("sp_sub%d", i)) != 0 && k != 0;
-        if (k) sp_text(k, key[i]);
+        if (k) sp_text(k, TR(key[i]));
     }
     if (!ok || !widget_on(sp.win, EVT_DESTROY, sp_destroy, sp.win) ||
         !widget_on(sp.win, EVT_WINDOW_TO_BG, sp_background, sp.win) ||

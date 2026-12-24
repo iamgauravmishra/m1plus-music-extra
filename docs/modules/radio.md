@@ -203,7 +203,7 @@ paused) and whether hciplayer answers `playing`. The first 1.5 s after a start a
 ### State table
 
 States: **Idle**, **Connecting**, **Playing**, **Paused** (stock's pause), **Error** (words in
-`rd_error`), **Stopped**. Running means Connecting, Playing or Paused. The table is `RD_TABLE`, a
+`rd_error`, translated when stored), **Stopped**. Running means Connecting, Playing or Paused. The table is `RD_TABLE`, a
 pure function `rd_step(state, event, tries, wifi)`.
 
 | Event | Idle | Connecting | Playing | Paused | Error | Stopped |

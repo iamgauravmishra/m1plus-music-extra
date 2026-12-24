@@ -33,6 +33,8 @@ verdict text, so an accent and a verdict colour never fill the same shape:
   stage to the next, eased (smoothstep) so it slows into each disc; the play state sits at the foot.
 - A new verdict (Checking to Bit-Perfect, say) fades in: the ring, glyph, verdict and reason take
   `m1_card_in`; the first one the page shows does not.
+- Every text is a translation key (`TR`, [i18n](i18n.md)); brand and format names (Navidrome,
+  Bluetooth, EQ, FLAC, kHz) stay as they are, and "Changed by %s" takes the list with `wk_subst`.
 
 ## The verdict
 
