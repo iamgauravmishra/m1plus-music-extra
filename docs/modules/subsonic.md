@@ -530,6 +530,10 @@ The server's folder browsing is in [navidrome folders](subsonic-folders.md).
 ## Possible improvements
 
 - Ratings (`setRating`) are not planned.
-- Two downloads at a time when no stream plays: the worker is built around one transfer (one
-  `.part` and resume record, one stall clock, "the running one" in the Downloaded list), so it
-  needs a second transfer slot in the worker, not a second worker.
+- Two downloads at a time when no stream plays. The firmware's libcurl is easy-only
+  ([network](network.md)), so a second transfer is a second transfer thread under the one worker:
+  its own sink, stop flag and progress (`sbd.sink`, `stop`, `got` are single today), a file name
+  reserved while it runs (two tracks that resolve to one name would share a `.part` and its resume
+  record), the free-space floor counted for both, and only the worker applying messages and
+  writing `dl.idx`. The test harness runs one thread at a time, so the overlap needs a harness
+  that interleaves threads before it can be tested.
