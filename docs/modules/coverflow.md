@@ -242,3 +242,16 @@ The queries repeat on every tap, since anything may have reused the list or the 
 between: `loadAlbumList` puts the stock list back, `albumcoverinfo_init` rebuilds the cover-task
 list, `batchadd_albumcover_task(0, 0)` releases the cover thread, then the page opens. Back
 returns to the covers.
+
+The centre cover grows into our album page as an Albums grid tile does (`patch/cardgrow.c`,
+[dailymix](dailymix.md#opening-from-the-card)): `cf_grow` hands `cg_grow` the cover's square in the
+touch layer (portrait: `CF_CX - ART_SIZE / 2`, `CF_TOP`; landscape, the frame turned:
+`CFL_H - CFL_TOP - ART_SIZE`, `CFL_CX - ART_SIZE / 2`) and the page's colour
+(`albums_grow_rgb`, the grid's own: the album's tone as the header tint shades it), and
+`cf_grow_open` opens the album at the grow's end. It runs in the main and an artist's Cover Flow, in
+both orientations. Back (`ab_on_back`'s `cg_back`) shrinks the page into the cover only while
+`cf_grow_still` holds: the same page and album list, the covers screen in depth mode, the same
+orientation, the shelf at rest on the same album with the same key. Otherwise, as when the grow
+cannot run, the page slides as before: the flat covers (no frame), the shelf moving, the All albums
+card (the Songs page opens at once), our album page still up (stock's opens instead), no timer.
+The iPod-style Cover Flow keeps its own flip.

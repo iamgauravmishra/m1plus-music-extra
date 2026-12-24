@@ -317,7 +317,7 @@ description's capitals 16.
 
 ### Opening from the card
 
-`patch/cardgrow.c`, shared with the [Albums](albums.md#input) grid. Everything is painted live on the window that holds the card (the
+`patch/cardgrow.c`, shared with the [Albums](albums.md#input) grid and [Cover Flow](coverflow.md#album-open)'s centre cover. Everything is painted live on the window that holds the card (the
 source: Home here); no picture of the screen is taken. The card's tap (`dm_open`) runs `cg_grow(card, NULL, rgb, dp_open)`: the card's place in its
 window (the parent chain's x and y less each scroll view's offset), the source window's after-paint and one `M1_FADE_MS` widget timer on it. For
 `CG_OPEN_MS` (340) the paint darkens the window to 40 % (`CG_DIM`) around a rectangle that dips to 97 % of the card (the press, the first
@@ -332,7 +332,9 @@ The back disc (`dp_on_back`) runs `cg_back(page)`: when the page was opened so a
 slide, from Back's own click (never from a timer of its window), and Home's paint shrinks the rectangle back into the card over `CG_BACK_MS` (320),
 the colour fading out from 55 % and Home brightening. A second Back before the page is gone does nothing. With a window sliding, the card showing less
 than `CG_MIN_H` of itself, no timer, or another window under the page, the page opens at once and Back slides as before. Home's end while it grows
-ends the timer, and no page opens. The status bar takes the page's tint at the open, as before.
+ends the timer, and no page opens. The status bar takes the page's tint at the open, as before. A source whose card can change
+under the page (Cover Flow's shelf) calls `cg_still(still)` right after a `cg_grow` that runs: `cg_back` then shrinks only while
+`still()` answers 1, and otherwise forgets the grow and answers 0, so the page slides.
 
 ### The Add disc
 

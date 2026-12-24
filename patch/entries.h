@@ -356,6 +356,8 @@ int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void));
 int cg_opening(void);
 void cg_opened(void *page, void (*tick)(void));
 int cg_back(void *page);
+void cg_still(int (*still)(
+    void)); /* right after a cg_grow that runs: Back shrinks into the card only while still() answers 1 (else the slide) */
 unsigned cg_alpha(int k, int *dy);
 void eb_cancel(
     void); /* a page surface that drags sideways takes this press: no Left-edge Back from it (its EVT_POINTER_DOWN) */

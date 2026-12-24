@@ -1,4 +1,4 @@
-/* The card that grows into its page: a page opens from a card (the Daily Mix card on Home, an album's tile in the Albums grid) and goes back into it
+/* The card that grows into its page: a page opens from a card (the Daily Mix card on Home, an album's tile in the Albums grid, Cover Flow's centre cover) and goes back into it
  * (docs/modules/dailymix.md "Opening from the card").
  *
  * Everything is painted live on the window that holds the card (the source): no picture of the screen is taken. cg_grow(card, rect, rgb, open) binds the source window's
@@ -10,7 +10,7 @@
  * cg_back(page) is the page's Back: when the page was opened so and its source is the window right under it, the page closes at once with no slide (from Back's own click,
  * never from a timer of its window) and the source's paint shrinks the filled rectangle back into the card over CG_BACK_MS, the colour fading out over it and the dimming
  * going. It answers 0 otherwise: the caller goes back as before. cg_grow answers 0 when it cannot run (a window sliding, a grow already running, the card mostly off the
- * screen or not in a window): the caller opens the page as before.
+ * screen or not in a window): the caller opens the page as before. cg_still(still) after a grow that runs: Back shrinks only while still() answers 1 (the card can change under the page), else the slide.
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -21,6 +21,7 @@ static struct {
     void *src, *page,
         *gone; /* gone: the page cg_back closed (until its end a second Back answers 1 and does nothing) */
     int (*open)(void);
+    int (*still)(void); /* cg_still: whether the card is still the one grown from (Back shrinks into it only then) */
     void (*tick)(void);
     int r[4]; /* the card's rectangle in the source window: x, y, w, h */
     int ww, wh; /* the source window's size */
@@ -229,6 +230,10 @@ int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void)) {
 
 int cg_opening(void) { return cg.opening; }
 
+void cg_still(int (*still)(void)) {
+    if (cg.on && !cg.back) cg.still = still;
+}
+
 /* The page's content cascade: every frame the page's tick and a repaint, until the last item is in. */
 static int cg_on_page_tick(const void *timer) {
     void *win = *(void *const *)((const char *)timer + TIMER_CTX);
@@ -270,6 +275,10 @@ int cg_back(void *page) {
     if (page && page == cg.gone) return 1; /* (already going back) */
     if (!page || page != cg.page || !src || cg.on || m1_sliding() || !wm || window_manager_get_prev_window(wm) != src)
         return 0;
+    if (cg.still && !cg.still()) { /* the card under the page is not the one it grew from any more: the slide */
+        cg.page = (void *)0, cg.src = (void *)0, cg.still = (int (*)(void))0;
+        return 0;
+    }
     if (!cg_run(src, 1)) return 0;
     cg.page = (void *)0, cg.casc = 0, cg.tick = (void (*)(void))0, cg.gone = page;
     widget_set_prop_str(page, "close_anim_hint", "");

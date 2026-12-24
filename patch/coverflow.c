@@ -44,6 +44,7 @@
 #include "search.h"
 #include "songops.h"
 #include "nextalbum.h"
+#include "albums.h"
 #include "common.h"
 #include "fnv.h"
 
@@ -1160,6 +1161,45 @@ static void open_album(int index);
  * turns the point back by the frame's map (logical (x, y) is physical (CFL_H - 1 - y, x)). */
 static void where(void *e, int *x, int *y);
 
+/* ---------------------------------------------------------------------------
+ * The grow (patch/cardgrow.c, as the Albums grid's): a tap on the centre cover at rest grows it into the album page, and that page's Back shrinks it into the cover again
+ * while the shelf still has that album in the centre in the same orientation (cf_grow_still); else the page slides as before. Depth mode only (the flat covers are stock
+ * images); not the All albums card, not with a snap running, not while our album page is still up (the stock page would open instead).
+ */
+static struct {
+    int index, land;
+    unsigned key;
+    void *win, *albums;
+} cgw __attribute__((section(".scratch")));
+
+static int cf_grow_open(void) {
+    open_album(cgw.index);
+    return 0;
+}
+
+static int cf_grow_still(void) {
+    void *r = album_at((unsigned)cgw.index);
+    return cf.win == cgw.win && cf.albums == cgw.albums && cf.screen == CF_COVERS && depth() && cf.land == cgw.land &&
+           value() == cgw.index && !offset() && r && !is_card(r) && key_at((unsigned)cgw.index) == cgw.key;
+}
+
+/* The centre cover's square in the touch layer (the frame is drawn at its origin; landscape's frame is turned: logical (x, y) is (h - 1 - y, x)). */
+static int cf_grow(int index) {
+    const cfg_t *g = shelf();
+    void *r = album_at((unsigned)index);
+    int rect[4];
+    if (!r || is_card(r) || !depth() || !cf.input || cf.snap_timer || cf.dragging || album_page_up()) return 0;
+    if (g->rot)
+        rect[0] = g->h - g->top - g->art, rect[1] = g->cx - g->art / 2;
+    else
+        rect[0] = g->cx - g->art / 2, rect[1] = g->top;
+    rect[2] = rect[3] = g->art;
+    cgw.index = index, cgw.land = cf.land, cgw.key = key_at((unsigned)index), cgw.win = cf.win, cgw.albums = cf.albums;
+    if (!cg_grow(cf.input, rect, albums_grow_rgb(cf.win, cgw.key), cf_grow_open)) return 0;
+    cg_still(cf_grow_still);
+    return 1;
+}
+
 static void tap(int x) {
     const cfg_t *g = shelf();
     pose_t p1;
@@ -1168,7 +1208,7 @@ static void tap(int x) {
     a = project(g, &p1, -8 * g->art), b = project(g, &p1, 8 * g->art);
     far = 16 * m1_abs(d) > (a > b ? a : b) ? 2 : 1; /* past the first cover's drawn outer edge (1/16 px) */
     if (m1_abs(d) < g->art / 2) { /* the centre cover */
-        if (!offset()) open_album(value());
+        if (!offset() && !cf_grow(value())) open_album(value());
         return;
     }
     snap(d < 0 ? far : -far); /* a side cover comes to the centre */

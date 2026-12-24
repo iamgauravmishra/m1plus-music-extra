@@ -1508,4 +1508,111 @@ def menu_tests(ctx):
 def ticks_on(m): return [vis(m, f'vs_tick{i}')[0] for i in range(4)]
 
 
-SECTIONS = [page_tests, volkeys_tests, keyroute_tests, menu_tests, landscape_scrub_tests]   # tools/check.py runs each as its own task
+AB_WIDGETS = ('view_grid', 'songs_scrollview', 'btn_return', 'btn_backtoplayer', 'btn_selall', 'sg_bar', 'sg_add', 'sg_del', 'btn_play', 'btn_shuffle', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim',
+              'label_row_disc', 'label_row_val', 'ab_title', 'ab_title2', 'ab_artist', 'ab_meta', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint', 'btn_more',
+              'vs_scrim', 'vs_card', 'vs_hair') + tuple(f'vs_item{i}' for i in range(9)) + tuple(f'vs_label{i}' for i in range(9)) + tuple(f'vs_tick{i}' for i in range(6)) \
+    + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 9)) + ('rp_scrim', 'rp_card', 'rp_hair0', 'rp_hair1') \
+    + tuple(f'rp_{k}{i}' for k in ('item', 'icon', 'label') for i in range(5))   # the album page's widgets (test/pod/albumpage.py WIDGETS)
+
+
+def grow_machine(saved=None):
+    """land_machine with the window in a window manager (the touch layer -> view_covers -> the window -> the root), the grow's timer allowed."""
+    m = land_machine(saved=saved)
+    win = m.word(m.widgets['view_covers'] + 0x44)
+    root = m.alloc(0x80); m.u.mem_write(root, bytes(0x80))
+    m.setword(win + 0x44, root); m.setword(win + 8, 320); m.setword(win + 0xc, CLIENT_H)
+    for w in AB_WIDGETS:   # (our album page opens for real on its own window)
+        if w not in m.widgets: m.widget(w)
+    m.windows['m1plus_album'], m.real_album, m.nav_asset = 0x20003000, True, None   # (the navbar check is the Cover Flow asset's: the album page's navbar shares its widgets here)
+    m.grow, m.clock, m.src = True, 100000, win
+    return m
+
+
+def grow_timers(m): return [(i, v) for i, v in m.wtimers.items() if v[1] == PSYMS['cg_on_tick']]
+
+
+def grow_tick(m, ms):
+    log = []
+    for _ in range(ms // O['M1_FADE_MS'] + 1):
+        m.clock += O['M1_FADE_MS']
+        for i, (w, fn, _) in grow_timers(m):
+            e = m.alloc(0x60); m.u.mem_write(e, bytes(0x60)); m.setword(e + O['TIMER_CTX'], w)
+            if m.call(fn, a0=e, count=400000000) == O['RET_REMOVE']: m.wtimers.pop(i, None)
+            log += m.calls
+    return log
+
+
+def grow_frame(m):
+    m.fills = []
+    fn, cx = m.bound[(m.src, O['EVT_AFTER_PAINT'])]
+    e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e + O['EVENT_PAINT_CANVAS'], m.alloc(0x80))
+    m.call(fn, a0=cx, a1=e, count=40000000)
+    return list(m.fills)
+
+
+def grow_back(m):
+    m.prev_window = m.src
+    m.call(PSYMS['ab_on_back'], count=2000000)
+    return list(m.calls)
+
+
+def grow_tests(ctx):
+    """The centre cover grows into the album page (patch/cardgrow.c, docs/modules/coverflow.md "Album open"); Back shrinks it into the cover while it is still the one."""
+    expect = ctx.expect
+    opened = lambda log: [c for c in log if c[0] == 'window_open' and c[1] == 'm1plus_album']
+    for land, saved, x0, y0 in ((0, None, O['CF_CX'] - O['ART_SIZE'] // 2, CF_FRAME_Y + O['CF_TOP']),
+                                (1, b'1\n', LH - O['CFL_TOP'] - O['ART_SIZE'], LY + LCX - O['ART_SIZE'] // 2)):
+        what = 'landscape' if land else 'portrait'
+        m = grow_machine(saved)
+        calls = []
+        if land: ltap(m, LCX, LH // 2)
+        else: m.tap(O['CF_CX'])
+        expect([v[0] for _, v in grow_timers(m)] == [m.src] and not opened(m.calls) and 'navigator_to_with_context' not in m.names(),
+               f'{what}: a tap on the centre cover starts the grow on the page\'s window, the album not open yet')
+        grow_tick(m, 0)
+        band = [f for f in grow_frame(m) if f[0] & 0xffffff == 0 and f[3] < 320 and f[4] > 100]   # the dimming left and right of the pressed cover
+        side = O['ART_SIZE'] * 97 // 100
+        expect(len(band) == 2 and abs(band[0][3] - x0) <= 4 and abs(band[0][2] - y0) <= 4 and side - 4 <= band[0][4] <= O['ART_SIZE'] and band[1][1] - band[0][3] == band[0][4],
+               f'{what}: the first frame darkens the window around the centre cover at ({x0}, {y0}), {O["ART_SIZE"]} px pressed in ({band})')
+        log = grow_tick(m, O['CG_OPEN_MS'])
+        expect(opened(log) and 'navigator_to_with_context' not in [c[0] for c in log] and not grow_timers(m),
+               f'{what}: at the grow\'s end our album page opens (not the stock one), the timer ends ({[c for c in log if c[0] in ("window_open", "navigator_to_with_context", "navigator_back")]})')
+        calls = grow_back(m)
+        expect(('navigator_back',) not in calls and [c for c in calls if c[0] == 'window_close'] and grow_timers(m),
+               f'{what}: Back closes the page at once and the shelf shrinks it into the cover')
+        grow_tick(m, O['CG_BACK_MS'] + 40)
+        expect(not grow_timers(m), f'{what}: then the shrink ends')
+
+    # Back after the centre album changed while the page was up: no shrink into the wrong cover, the slide
+    m = grow_machine(); m.tap(O['CF_CX']); grow_tick(m, O['CG_OPEN_MS'] + 40)
+    put_value(m, 2)
+    calls = grow_back(m)
+    expect(('navigator_back',) in calls and not grow_timers(m), 'another album in the centre at Back: the slide, as before')
+    # our album page still up (stock's would open instead): no grow
+    m = grow_machine(); m.tap(O['CF_CX']); grow_tick(m, O['CG_OPEN_MS'] + 40)
+    m.tap(O['CF_CX'])
+    expect(not grow_timers(m), 'a tap while our album page is still up: no grow')
+    # an artist's Cover Flow: an album grows, the All albums card opens the Songs page at once
+    am = artists_machine()
+    am.call(PSYMS['artists_open'], count=5000000); am.call(PSYMS['ar_open'], a0=0, count=8000000)
+    am.mem_geometry = True
+    cover_rects(am); land_parents(am)
+    win = am.word(am.widgets['view_covers'] + 0x44)
+    root = am.alloc(0x80); am.u.mem_write(root, bytes(0x80))
+    am.setword(win + 0x44, root); am.setword(win + 8, 320); am.setword(win + 0xc, CLIENT_H)
+    am.grow, am.clock, am.src = True, 100000, win
+    am.tap(O['CF_CX'])
+    expect([v[0] for _, v in grow_timers(am)] == [win], 'an artist\'s shelf: its centre album grows too')
+    am.wtimers.clear()
+    put_value(am, 3); am.call(PSYMS['on_changed'], count=2000000)
+    am.tap(O['CF_CX'])
+    expect(not grow_timers(am) and ('window_open', 'm1plus_songs') in am.calls, f'the All albums card: no grow, the Songs page opens at once ({[c for c in am.calls if c[0] == "window_open"]})')
+    # no timer for the grow: the page opens at once, Back slides
+    m = grow_machine(); m.grow = False
+    m.tap(O['CF_CX'])
+    expect(opened(m.calls) and not grow_timers(m), 'no timer for the grow: the album opens at once, as before')
+    calls = grow_back(m)
+    expect(('navigator_back',) in calls, 'and Back slides')
+
+
+SECTIONS = [page_tests, volkeys_tests, keyroute_tests, menu_tests, landscape_scrub_tests, grow_tests]   # tools/check.py runs each as its own task
