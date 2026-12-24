@@ -42,9 +42,10 @@ STATE = {
     'm1plus_keyspower': {'values': {'pod_value0': 'Both', 'pod_value1': 'Double', 'pod_value6': '5min'}, 'switches': {'pod_switch2': False, 'pod_switch3': True, 'pod_switch4': True, 'pod_switch5': True, 'pod_switch7': False}},
     'm1plus_playset': {'values': {'pod_value0': 'Repeat All', 'pod_value1': 'Off', 'pod_value3': 'Location', 'pod_value5': '5 s'}, 'switches': {'pod_switch2': True, 'pod_switch4': False}},
     'm1plus_psxfade': XFADE_ON,
-    'm1plus_psvolume': {'values': {'pod_value0': 'Low', 'pod_value1': '80', 'pod_value2': 'Memory', 'pod_value3': 'Off', 'pod_value4': 'L3', 'pod_value6': 'Medium'}, 'switches': {'pod_switch5': True}},
+    'm1plus_psvolume': {'values': {'pod_value0': 'Low', 'pod_value1': '\u22126 dB', 'pod_value2': '80', 'pod_value3': 'Memory', 'pod_value4': 'Off', 'pod_value5': 'L3', 'pod_value7': 'Medium'}, 'switches': {'pod_switch6': True}},
     'm1plus_psoutput': {'values': {'pod_value1': 'D2P', 'pod_value3': 'Variable'}, 'switches': {'pod_switch4': False}},
     'm1plus_psxfeed': {'shown': {'pod_check2'}},
+    'm1plus_pslolevel': {'shown': {'pod_check2'}},
     'm1plus_psmaxvol': {'vol_text': '80', 'vol': 80},
     'm1plus_plcover': {'cover': 3, 'switches': {'pod_switch0': False}},
     'm1plus_volume': {'volnum': '42', 'volinfo': 'Headphones \u00b7 Max 80', 'vol': 42},
@@ -890,6 +891,7 @@ def main():
                ('Default Volume (Volume Memory on)', draw_page(t, 'm1plus_psbootvol', state={'vol_text': '30', 'vol': 30, 'vol_dim': True, 'switches': {'pod_switch0': True}})),
                ('Channel Balance', draw_page(t, 'm1plus_psbal')),
                ('Crossfeed', draw_page(t, 'm1plus_psxfeed')),
+               ('Line Out Level', draw_page(t, 'm1plus_pslolevel')),
                ('Play Mode', draw_page(t, 'm1plus_psmode'))], os.path.join(os.path.dirname(out), 'playset', f'playset-{tag}.png'))
     # LED Light with Dynamic chosen, and the Theme page with one theme of each palette group (docs/modules/display.md "Sample Rate"; the note under Theme's title is set at run time: the preview sets it the same way) (out/preview/rgb/)
     for loc, tag in (('en_US', 'en'), ('zh_CN', 'zh_CN'), ('ge_DE', 'de')):

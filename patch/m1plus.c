@@ -84,6 +84,7 @@ enum {
     VK_VUSTYLE,
     VK_RGBTHEME, /* the LED Light page's Theme row: the Dynamic lamp's theme's name */
     VK_XFEED, /* the Playback Settings Crossfeed row: Off, Low, Medium or High */
+    VK_LOLEVEL, /* the Playback Settings Line Out Level row: Full, or the trim */
     VK_XFADE, /* the Playback Settings Crossfade row: Off, or N s */
     VK_LANG, /* the Language row: the loaded language's own name (stock's key lan_*) */
     VK_DTZONE, /* Date & Time: the zone's label (our table, patch/datetime.c) */
@@ -123,6 +124,7 @@ static const char HOME_NAMES[18][3] = {"0", "1",  "2",  "3",  "4",  "5",  "6",  
 #include "batthist.h"
 #include "nextalbum.h"
 #include "stereo.h"
+#include "lineout.h"
 #include "xfade.h"
 #include "albums.h"
 #include "artists.h"
@@ -364,6 +366,7 @@ static const struct pick_def {
     {ACT_BOOTVOL, VK_PSBOOTVOL, 0, (int (*)(void))0, (int (*)(int))0},
     {ACT_BALANCE, VK_PSBAL, 0, (int (*)(void))0, (int (*)(int))0},
     {ACT_XFEED, VK_XFEED, ACT_XFEEDSET, stereo_crossfeed, stereo_crossfeed_set},
+    {ACT_LOLEVEL, VK_LOLEVEL, ACT_LOLEVELSET, lo_level, lo_level_set},
     {ACT_XFADE, VK_XFADE, 0, (int (*)(void))0, (int (*)(int))0}, /* the Crossfade row opens its own page: no picker */
     {ACT_LANG, VK_LANG, ACT_LANGSET, lang_get, lang_set},
     {ACT_DTZONE, VK_DTZONE, ACT_DTZONESET, dt_zone, dt_zone_set}, /* Date & Time (patch/datetime.c) */
@@ -870,6 +873,15 @@ static void value_text(void *label, int kind) {
         VK_XFEED) { /* the level the user chose (the player's own may be off for the output: patch/stereoset.c) */
         static const char *const xfeed[] = {"Off", "Low", "Medium", "High"};
         key = xfeed[stereo_crossfeed()];
+    } else if (kind == VK_LOLEVEL) { /* Full (translated), or the trim (the same in every language) */
+        static const char *const lol[] = {"Full",
+                                          "\xe2\x88\x92"
+                                          "3 dB",
+                                          "\xe2\x88\x92"
+                                          "6 dB",
+                                          "\xe2\x88\x92"
+                                          "10 dB"};
+        key = lol[lo_level()];
     } else if (kind == VK_XFADE) { /* Playback Settings > Crossfade: Off, or N s (the same in every language) */
         if (xfade_on()) {
             snprintf(buf, sizeof buf, "%d s", xfade_sec());

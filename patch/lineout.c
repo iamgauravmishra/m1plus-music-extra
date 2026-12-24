@@ -180,3 +180,60 @@ int lo_set_text(void *label, const char *text) {
     }
     return r;
 }
+
+/* ---------------------------------------------------------------------------
+ * Line Out Level: stock's Line Out sends the DAC volume step 100 (0 dB) from set_devicevolume; a chosen trim sends LO_VOL_* instead, from the same place (patch/btsync.c btsync_dispatch, payload
+ * hook 47, before anything else). The choice is ours (LO_LEVEL_FILE, read once); the kill switch, an unreadable or invalid file, or the output not being the jacks give stock's full level.
+ */
+static const unsigned char lo_vols[LO_LEVELS] = {LO_VOL_FULL, LO_VOL_3DB, LO_VOL_6DB, LO_VOL_10DB};
+static const char *const lo_names[LO_LEVELS] = {"",
+                                                "\xe2\x88\x92"
+                                                "3 dB",
+                                                "\xe2\x88\x92"
+                                                "6 dB",
+                                                "\xe2\x88\x92"
+                                                "10 dB"};
+
+static struct {
+    int loaded, level;
+} lol __attribute__((section(".scratch")));
+
+int lo_level(void) {
+    int c;
+    if (!lol.loaded) {
+        c = set_read(LO_LEVEL_FILE, '0');
+        lol.level = c >= '1' && c < '0' + LO_LEVELS ? c - '0' : 0;
+        lol.loaded = 1;
+    }
+    return lol.level;
+}
+
+const char *lo_level_name(void) { return lo_names[lo_level()]; }
+
+int lo_trim_vol(void) {
+    int l = lo_level();
+    if (!l || !*(volatile unsigned char *)LINEOUT_FLAG || mclGetOutputWay() != 0 || access(KILL_SD, F_OK) == 0)
+        return 0;
+    return lo_vols[l];
+}
+
+int lo_level_set(int level) {
+    char text[3] = {'0', '\n', 0};
+    if (level < 0 || level >= LO_LEVELS) return -1;
+    if (level == lo_level()) return level;
+    text[0] = (char)('0' + level);
+    if (home_write_atomic(LO_LEVEL_FILE, text) != 0) return -1;
+    lol.level = level;
+    if (*(volatile unsigned char *)LINEOUT_FLAG && mclGetOutputWay() == 0)
+        set_devicevolume(
+            *(volatile int *)G_VOLUME); /* stock's own call: the hook sends the new step (Full: stock's 100) */
+    return level;
+}
+
+/* Payload hook 53: the pull-down Output tile's switch to Line Out calls mclSetGainMode(1, 0) (Gain High) before it sets the byte and calls set_devicevolume. With a trim chosen, the DAC goes to the
+ * trim step first (still at the old gain, so quieter), so the gain change lands on the trim and no moment is louder than it. Then stock's call, always. */
+int lo_gain_on(int mode, int store) {
+    int l = lo_level();
+    if (l && mclGetOutputWay() == 0 && access(KILL_SD, F_OK) != 0) mclSetVol(lo_vols[l], lo_vols[l]);
+    return mclSetGainMode(mode, store);
+}

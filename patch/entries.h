@@ -287,6 +287,7 @@ int vol_tap_toggle(void); /* flip it; the new state, or -1 when it could not be 
 
 /* patch/btsync.c */
 int btsync_devicevolume(int vol); /* payload hook 47: set_devicevolume's prologue */
+int lo_gain_on(int mode, int store); /* payload hook 53: the pull-down's mclSetGainMode(1, 0) as Line Out goes on */
 
 /* patch/power.c */
 void *pwr_shutdown_image(void *win, const char *name,

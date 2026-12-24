@@ -136,6 +136,7 @@ section, key)`; "load" is `config_init`'s clamp.
 **`set_devicevolume(v)`** is how every volume change reaches the hardware:
 
 1. Line Out byte set and output way 0: `mclSetVol(100, 100)`; level, balance and max are ignored.
+   With a Line Out Level below Full, hook 47 sends the trim step instead ([lineout](lineout.md#line-out-level)).
 2. Output way 2 (USB audio): `mclUsbAudioSetVol` with 100 when Fixed, else `v`.
 3. Otherwise (built-in, Bluetooth): apply Balance (`balance < 10` lowers the right level by
    `10 - balance`, `> 10` lowers the left; clamped 0..100), then `mclSetVol(left, right)`.

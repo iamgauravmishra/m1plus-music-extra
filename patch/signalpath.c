@@ -12,6 +12,7 @@
 #include "sbapi.h"
 #include "sbnet.h"
 #include "stereo.h"
+#include "lineout.h"
 #include "tracklamp.h"
 #include "xfade.h"
 
@@ -113,7 +114,8 @@ static int sp_prefix(const char *s, const char *p) {
 /* Everything that can change the samples on their way, comma separated into out; the count. Settings that only act on PCM (EQ, Mono, Crossfeed, ReplayGain,
  * Crossfade) count for every format: the page never claims Bit-Perfect while one is on. */
 static int sp_changes(char *out, unsigned size, int dsd, int output) {
-    const char *name[7];
+    const char *name[8];
+    char lo[24];
     int n = 0, i;
     unsigned k = 0;
     if (*(volatile unsigned char *)EQ_FLAG) name[n++] = "EQ";
@@ -123,6 +125,11 @@ static int sp_changes(char *out, unsigned size, int dsd, int output) {
     if (xfade_on()) name[n++] = "Crossfade";
     if (dsd && output != 2 && ps_dsd() == 0) name[n++] = "DSD to PCM";
     if (output == 2 && ps_usbvol()) name[n++] = "USB volume";
+    if (output == 0 &&
+        lo_trim_vol()) { /* Line Out Level below Full: the DAC lowers the samples' level (patch/lineout.c) */
+        snprintf(lo, sizeof lo, "Line Out %s", lo_level_name());
+        name[n++] = lo;
+    }
     out[0] = 0;
     for (i = 0; i < n; ++i) {
         int w = snprintf(out + k, size - k, "%s%s", i ? ", " : "", name[i]);
@@ -212,7 +219,8 @@ static void sp_refresh(void) {
         sp_stage(3, ps_usbvol() ? SP_WARN : SP_OK, "pod_ci_usb", "USB Audio",
                  ps_usbvol() ? "Variable volume, scaled digitally" : "Fixed volume, set on the DAC");
     else if (output == 0 && peqout_current() == PO_LINEOUT)
-        sp_stage(3, SP_OK, "pod_ci_cable", "Line Out", "Fixed level from the DAC");
+        sp_stage(3, lo_trim_vol() ? SP_WARN : SP_OK, "pod_ci_cable", "Line Out",
+                 lo_trim_vol() ? "Fixed level, lowered in the DAC" : "Fixed level from the DAC");
     else if (output == 0)
         sp_stage(3, SP_OK, "pod_ci_headphones", "Headphones",
                  ps_gain() ? "Volume set in the DAC · Gain High" : "Volume set in the DAC · Gain Low");

@@ -118,6 +118,15 @@ def page_tests(ctx):
     expect(m.text('sp_verdict') == 'Not Bit-Perfect' and 'USB volume' in m.text('sp_val2'), 'USB variable volume scales the samples')
     m = SM(); m.call(PSYMS['signalpath_open'], count=8000000); m.flags['lineout'] = 1; m.look()
     expect(m.text('sp_val3') == 'Line Out' and m.text('sp_verdict') == 'Bit-Perfect', 'Line Out')
+    lo_byte = pod.DATA['LINEOUT_FLAG'][0]
+    for lv, name in ((b'1', '\u22123 dB'), (b'3', '\u221210 dB')):   # Line Out Level below Full (patch/lineout.c): the DAC lowers the level
+        m = SM(); m.fs['/mnt/data/m1plus/playback-lineout-level'] = lv; m.u.mem_write(lo_byte, b'\1'); m.out_way = 0
+        m.call(PSYMS['signalpath_open'], count=8000000); m.flags['lineout'] = 1; m.look()
+        expect(m.text('sp_verdict') == 'Not Bit-Perfect' and m.text('sp_val2') == 'Line Out ' + name and m.text('sp_sub3') == 'Fixed level, lowered in the DAC',
+               f'Line Out Level {name}: Not Bit-Perfect, the level named ({m.text("sp_val2")!r}, {m.text("sp_sub3")!r})')
+    m = SM(); m.fs['/mnt/data/m1plus/playback-lineout-level'] = b'0'; m.u.mem_write(lo_byte, b'\1'); m.out_way = 0
+    m.call(PSYMS['signalpath_open'], count=8000000); m.flags['lineout'] = 1; m.look()
+    expect(m.text('sp_verdict') == 'Bit-Perfect' and m.text('sp_sub3') == 'Fixed level from the DAC', 'Line Out Level Full: as before')
     # formats
     m = SM(); m.call(PSYMS['signalpath_open'], count=8000000)
     m.play([m.record(path='/mnt/mmc/b.mp3', title='Lossy')], 0); m.info = dict(bitrate=320000, rate=44100, fmt='MP3', bits=16); m.look(); m.look()

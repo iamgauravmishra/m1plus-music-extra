@@ -28,6 +28,7 @@
 #include "artsplit.h"
 #include "genresplit.h"
 #include "stereo.h"
+#include "lineout.h"
 #include "btsync.h"
 #include "xfade.h"
 
@@ -107,6 +108,7 @@ static const struct sf_file sf_files[] = {
     {AS_FILE, K_CHAR},
     {STEREO_MONO_FILE, K_CHAR},
     {STEREO_XFEED_FILE, K_CHAR},
+    {LO_LEVEL_FILE, K_CHAR},
     {SWAPKEYS_FILE, K_CHAR},
     {VOLTAP_FILE, K_CHAR},
     {LISTENS_FILE, K_CHAR},

@@ -44,6 +44,7 @@ MEMTYPE_SITE = (pod.MEMTYPE_SITE, 4)  # save_memoryplay_info's `jalr mclGetPlayT
 VOLUME_SITE = (pod.VOLUME_SITE, 4)  # on_wm_tsup_fun's `bal navigator_to_with_context("dialog/volume_dialog", 2)`, now jal vol_tap_open (patch/volume.c, docs/modules/payload.md hook 33)
 VOLKEY_SITE = (pod.VOLKEY_SITE, 4)  # on_wm_keyup_fun's `bal navigator_to_with_context("dialog/volume_dialog", 1)`, now jal vol_key_open; its three loads of a0 (VOLKEY_NOPS) are nops (patch/volume.c, docs/modules/payload.md hook 46)
 SHUTDOWN_SITE = (pod.SHUTDOWN_SITE, 4)  # poweroff_page_init's `jalr widget_lookup(win, "img_shutdown", 1)`, now jal pwr_shutdown_image (patch/power.c, docs/modules/payload.md hook 48)
+LOGAIN_SITE = (pod.LOGAIN_SITE, 4)  # the pull-down Output tile's `jalr mclSetGainMode(1, 0)` as Line Out goes on, now jal lo_gain_on (patch/lineout.c, docs/modules/payload.md hook 53)
 GENRES_SITE = (pod.GENRES_SITE, 4)  # the Tidal Genres timer's `jalr parseTidalGenresJson`, now jal tidal_genres_parse (patch/tidalgen.c, docs/modules/payload.md hook 50)
 MSGINFO_SITE = (pod.MSGINFO_SITE, 4)  # the message toast's `jalr widget_add_timer`, now jal m1_msginfo_timer (patch/common.c, docs/modules/payload.md hook 51)
 SCANCLOSE_SITE = (pod.SCANCLOSE_SITE, 4)  # the scan dialog's `jalr widget_add_timer`, now jal lu_scan_timer (patch/libupdate.c, docs/modules/payload.md hook 52)
@@ -134,6 +135,7 @@ def main():
     allow(va_to_off(s, MEMTYPE_SITE[0]), MEMTYPE_SITE[1], 'saved play type hook (Memory Playback record)')
     allow(va_to_off(s, LRCOPEN_SITE[0]), LRCOPEN_SITE[1], 'lyric file open hook (the local .lrc reader)')
     allow(va_to_off(s, SHUTDOWN_SITE[0]), SHUTDOWN_SITE[1], 'shutdown logo hook (the power-off page)')
+    allow(va_to_off(s, LOGAIN_SITE[0]), LOGAIN_SITE[1], 'Line Out gain hook (the pull-down Output tile)')
     allow(va_to_off(s, GENRES_SITE[0]), GENRES_SITE[1], 'Tidal Genres hook (the Genres timer)')
     allow(va_to_off(s, MSGINFO_SITE[0]), MSGINFO_SITE[1], 'message toast close hook (dialog_msginfo_dialog_init)')
     allow(va_to_off(s, SCANCLOSE_SITE[0]), SCANCLOSE_SITE[1], 'scan dialog close hook (the scan timer start)')
@@ -283,6 +285,10 @@ def main():
     o = va_to_off(s, SHUTDOWN_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'shutdown logo hook {SHUTDOWN_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
+    ok = ok and good
+    o = va_to_off(s, LOGAIN_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
+    good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
+    print(f'Line Out gain hook {LOGAIN_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good
     o = va_to_off(s, GENRES_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))

@@ -144,7 +144,8 @@ on peaks, and the reference level adjusts to the music.
 
 Signal Path traces the playing track from its source to the output and says at the top whether the
 player sends it **Bit-Perfect** (green check) or **Not Bit-Perfect** (amber), naming what changes the
-samples: EQ, Mono, Crossfeed, ReplayGain, Crossfade, DSD to PCM, USB variable volume or Bluetooth.
+samples: EQ, Mono, Crossfeed, ReplayGain, Crossfade, DSD to PCM, USB variable volume, a lowered Line
+Out Level or Bluetooth.
 
 - The four stages show the source (local, downloaded or streamed), the format with bit depth and
   sample rate, the processing in use and the output.

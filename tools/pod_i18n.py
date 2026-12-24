@@ -1082,6 +1082,17 @@ TEXT = dict([
     # Mono Audio and Crossfeed (patch/stereoset.c, docs/modules/stereo.md): two rows after Channel Balance, the Crossfeed picker's note (its levels are Off, Low, Medium and High above)
     _t('Mono Audio', '单声道', '單聲道', 'モノラル', '모노', 'Audio mono', 'Mono-Audio',
        'Audio mono', 'Audio mono', 'เสียงโมโน', 'Dźwięk mono', 'Моно', 'Моно'),
+    _t('Line Out Level', '线路输出电平', '線路輸出電平', 'ライン出力レベル', '라인 아웃 레벨', 'Niveau sortie ligne', 'Line-Out-Pegel',
+       'Nivel de salida de línea', 'Livello uscita linea', 'ระดับไลน์เอาต์', 'Poziom wyjścia liniowego', 'Уровень линейного выхода', 'Рівень лінійного виходу'),
+    _t('Full', '满电平', '滿電平', 'フル', '최대', 'Maximum', 'Voll',
+       'Máximo', 'Massimo', 'เต็ม', 'Pełny', 'Полный', 'Повний'),
+    _t('Lowers the fixed Line Out level for amps that distort at full level. Below Full, playback is not bit-perfect.',
+       '为在满电平下失真的放大器降低固定的线路输出电平。低于满电平时，播放不再是比特完美。', '為在滿電平下失真的擴大機降低固定的線路輸出電平。低於滿電平時，播放不再是位元完美。',
+       'フルレベルで歪むアンプ向けに、固定のライン出力レベルを下げます。フル未満ではビットパーフェクトではありません。', '최대 레벨에서 왜곡되는 앰프를 위해 고정 라인 아웃 레벨을 낮춥니다. 최대 미만에서는 비트 퍼펙트가 아닙니다.',
+       'Baisse le niveau fixe de la sortie ligne pour les amplis qui saturent au maximum. En dessous du maximum, la lecture n’est pas bit-perfect.', 'Senkt den festen Line-Out-Pegel für Verstärker, die bei vollem Pegel verzerren. Unter Voll ist die Wiedergabe nicht bitgenau.',
+       'Baja el nivel fijo de la salida de línea para amplificadores que distorsionan al máximo. Por debajo del máximo, la reproducción no es bit-perfect.', 'Abbassa il livello fisso dell’uscita linea per amplificatori che distorcono al massimo. Sotto il massimo, la riproduzione non è bit-perfect.',
+       'ลดระดับไลน์เอาต์คงที่สำหรับแอมป์ที่เพี้ยนที่ระดับเต็ม ต่ำกว่าระดับเต็มการเล่นจะไม่เป็นบิตเพอร์เฟกต์', 'Obniża stały poziom wyjścia liniowego dla wzmacniaczy, które zniekształcają przy pełnym poziomie. Poniżej pełnego odtwarzanie nie jest bit-perfect.',
+       'Снижает фиксированный уровень линейного выхода для усилителей, которые искажают на полном уровне. Ниже полного воспроизведение не бит-в-бит.', 'Знижує фіксований рівень лінійного виходу для підсилювачів, що спотворюють на повному рівні. Нижче повного відтворення не біт-у-біт.'),
     _t('Crossfeed', '交叉馈送', '交叉饋送', 'クロスフィード', '크로스피드', 'Crossfeed', 'Crossfeed',
        'Crossfeed', 'Crossfeed', 'ครอสฟีด', 'Crossfeed', 'Кроссфид', 'Кросфід'),
     _t('For headphones and Bluetooth. Not applied to Line Out, USB DAC or DSD.', '用于耳机和蓝牙，不适用于线路输出、USB DAC 或 DSD。', '用於耳機和藍牙，不適用於線路輸出、USB DAC 或 DSD。',
@@ -2655,7 +2666,7 @@ def english(key):
 
 
 import pod_pages
-BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA', '#') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES) + pod_pages.LIGHTTIME_VALUES[1:] + pod_pages.SHUTDOWN_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; '#' the All Presets letter header the payload rewrites; the time zones' English names and the date pickers' numbers)
+BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA', '#') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES) + pod_pages.LIGHTTIME_VALUES[1:] + pod_pages.SHUTDOWN_VALUES[1:] + pod_pages.LOLEVEL_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; '#' the All Presets letter header the payload rewrites; the time zones' English names and the date pickers' numbers)
 
 
 def key_for(english):

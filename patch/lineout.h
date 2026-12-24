@@ -55,3 +55,20 @@ void lo_bar_refresh(
 void lo_saver_refresh(
     void *
         win); /* the Battery Saver leaf of win's bar copy at once, as the saver is switched (patch/saver.c, patch/pulldown.c) */
+
+/* Line Out Level (patch/lineout.c, docs/modules/lineout.md "Line Out Level"): a fixed trim stock's Line Out uses instead of its full level. The DAC volume step stock sends for each choice (mclSetVol,
+ * 0..100; the driver's volume_map turns it into the ES9069Q attenuation register, 0.5 dB a step; Line Out forces Gain High, which adds nothing). Full is stock's 100. */
+#define LO_LEVEL_FILE \
+    "/mnt/data/m1plus/playback-lineout-level" /* "0" Full .. "3" -10 dB; missing or anything else Full */
+#define LO_LEVELS 4
+#define LO_VOL_FULL 100 /* register 0: 0 dB (stock's mclSetVol(100, 100)) */
+#define LO_VOL_3DB 90 /* register 6: -3.0 dB */
+#define LO_VOL_6DB 84 /* register 12: -6.0 dB */
+#define LO_VOL_10DB 76 /* register 20: -10.0 dB */
+
+int lo_level(void); /* the chosen level, 0 (Full) .. LO_LEVELS - 1 */
+int lo_level_set(
+    int level); /* the level, or -1 when it is not one or could not be saved (nothing changes); applied at once while Line Out plays on the jacks */
+int lo_trim_vol(
+    void); /* the DAC volume step for Line Out now, or 0 when stock's full level stands (Full, the kill switch, not the jacks) */
+const char *lo_level_name(void); /* "−6 dB" etc. (U+2212); "" at Full */

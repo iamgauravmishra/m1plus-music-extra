@@ -268,6 +268,7 @@ def rows_tests(expect):
     allowed.add(pod.fileoff(built, pod.GENRES_SITE))                                                   # the Tidal Genres timer's parseTidalGenresJson call (patch/tidalgen.c tidal_genres_parse)
     allowed.add(pod.fileoff(built, pod.MSGINFO_SITE))                                                  # the message toast's widget_add_timer call (patch/common.c m1_msginfo_timer)
     allowed.add(pod.fileoff(built, pod.SCANCLOSE_SITE))                                                # the scan dialog's widget_add_timer call (patch/libupdate.c lu_scan_timer)
+    allowed.add(pod.fileoff(built, pod.LOGAIN_SITE))                                                   # the pull-down's mclSetGainMode(1, 0) as Line Out goes on (patch/lineout.c lo_gain_on)
     allowed.add(pod.fileoff(built, pod.SHUTDOWN_SITE))                                                 # poweroff_page_init's widget_lookup of img_shutdown (patch/power.c pwr_shutdown_image)
     allowed.add(pod.fileoff(built, pod.LRCOPEN_SITE))                                                  # the local .lrc reader's fopen call (patch/lyrics.c ly_lrc_open)
     allowed.add(pod.fileoff(built, pod.LRCACCESS_SITE))                                                # the local .lrc reader's access of "<track>.LRC" (patch/lyrics.c ly_lrc_access)

@@ -24,6 +24,7 @@
 #include "stock.h"
 #include "home.h"
 #include "btsync.h"
+#include "lineout.h"
 #include "entries.h"
 
 extern int stock_devicevolume_trampoline(int vol);
@@ -77,6 +78,13 @@ static int bsy_pct(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
 /* The hook's body; ra is the caller's return address (a test calls it with the addresses it wants). */
 __attribute__((noinline)) int btsync_dispatch(int vol, unsigned ra) {
     int h, base, n;
+    if (*(volatile unsigned char *)LINEOUT_FLAG &&
+        (n = lo_trim_vol()) !=
+            0) { /* Line Out with a trim (patch/lineout.c): stock's Line Out branch with our step for its 100 */
+        bsy.active = bsy.pend = 0;
+        mclSetVol(n, n);
+        return notifyVolume();
+    }
     if (*(int *)HEADSET_OUTPUT != 2) { /* the jacks, USB: stock's; a later Bluetooth link starts from nothing */
         bsy.active = bsy.pend = 0;
         return stock_devicevolume_trampoline(vol);

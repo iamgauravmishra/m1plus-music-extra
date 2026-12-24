@@ -52,6 +52,9 @@ class BM(Machine):
             else: self.queue.append(a0); ret = 0
         elif name == 'stock_devicevolume':
             self.calls.append(('stock', a0)); self.digital = a0; ret = 0
+        elif name == 'mclSetVol': self.calls.append(('vol', a0, u.reg_read(UC_MIPS_REG_A1))); ret = 0   # (Line Out Level: the DAC step patch/lineout.c sends instead of stock's 100)
+        elif name == 'notifyVolume': self.calls.append(('notify',)); ret = 1
+        elif name == 'mclSetGainMode': self.calls.append(('gain', a0, u.reg_read(UC_MIPS_REG_A1))); ret = 0
         elif name == 'write_int_config': self.calls.append(('save', a0)); ret = 0   # [PLAYSET] BTVOLUME: the key handlers save btsource_volume as the call left it
         elif name in ('dialog_refresh', 'dialog_refresh2'): self.calls.append(('refresh', self.shown)); ret = 0   # the dialog shows btsource_volume (and sets the slider to it)
         elif name == 'reset_poweroptions_timer': ret = 0
@@ -492,4 +495,74 @@ def switch_tests(ctx):
     expect(stocks(c) == [100], 'after the jacks, Bluetooth again: adopted again')
 
 
-SECTIONS = [pin_tests, adopt_tests, key_tests, lag_tests, switch_tests]
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------- Line Out Level
+
+LD = cdefs.defines(os.path.join(ROOT, 'patch', 'lineout.h'), strings=True)
+LO_FILE, LO_BYTE = LD['LO_LEVEL_FILE'], pod.DATA['LINEOUT_FLAG'][0]
+LO_STEPS = (LD['LO_VOL_FULL'], LD['LO_VOL_3DB'], LD['LO_VOL_6DB'], LD['LO_VOL_10DB'])
+
+
+def lo_machine(level=None, lineout=1, output=0, way=0):
+    m = machine(h=40, output=output, way=way)
+    m.u.mem_write(LO_BYTE, bytes([lineout]))
+    if level is not None: m.fs[LO_FILE] = level
+    return m
+
+
+def vols(calls): return [(c[1], c[2]) for c in calls if c[0] == 'vol']
+def audio(calls): return [c for c in calls if c[0] in ('stock', 'vol', 'notify', 'gain')]   # (without the setting file's reads)
+
+
+def lolevel_tests(ctx):
+    """Line Out Level (patch/lineout.c, docs/modules/lineout.md): set_devicevolume's Line Out branch with our DAC step, every caller; the pull-down's switch to Line Out sets the step before Gain High."""
+    expect = ctx.expect
+    stock_demo, built = stock_demo_bytes(), built_demo_bytes()
+    w = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]
+    expect(LO_STEPS == (100, 90, 84, 76) and LD['LO_LEVELS'] == 4 and LO_FILE == '/mnt/data/m1plus/playback-lineout-level' and 'playback-lineout-level' in pod_pages.SETTING_FILES,
+           'the steps are 100, 90, 84, 76 (the driver\'s volume_map: registers 0, 6, 12, 20 at 0.5 dB, so 0, -3, -6, -10 dB) and the file is listed on Settings Files')
+    expect(all(w(stock_demo, a) == old and w(built, a) == old for a, old, _ in pod.LOLEVEL_PINS if a != pod.LOGAIN_SITE), 'every Line Out Level pin is stock\'s in the stock demo and the build')
+    expect(w(stock_demo, pod.LOGAIN_SITE) == 0x0320f809 and w(built, pod.LOGAIN_SITE) == ((3 << 26) | (PSYMS['lo_gain_on'] >> 2))
+           and MANIFEST['hook_lineout_gain'] == {'addr': pod.LOGAIN_SITE, 'target': PSYMS['lo_gain_on']}, 'hook 53: the pull-down\'s jalr mclSetGainMode is jal lo_gain_on, in the manifest')
+    for ra, nm in ((BOOT, 'boot'), (RESTORE, 'a jack change or wake'), (UP, 'a volume key'), (PAYLOAD, 'ours')):
+        for lv, step in ((b'1\n', 90), (b'2\n', 84), (b'3', 76)):
+            m = lo_machine(lv)
+            c = dispatch(m, 55, ra)
+            expect(vols(c) == [(step, step)] and names(c)[-1] == 'notify' and not stocks(c), f'{nm}, level {lv!r}: mclSetVol({step}, {step}) then notifyVolume, never stock\'s 100: {c}')
+    for lv, why in ((None, 'no file'), (b'0\n', 'Full'), (b'4', 'out of range'), (b'x', 'not a digit'), (b'', 'empty')):
+        m = lo_machine(lv)
+        c = dispatch(m, 55, BOOT)
+        expect(audio(c) == [('stock', 55)], f'{why}: stock\'s function (its full level): {c}')
+    m = lo_machine(b'2'); m.present.add(KILL)
+    expect(audio(dispatch(m, 55, BOOT)) == [('stock', 55)], 'the kill switch: stock\'s full level')
+    m = lo_machine(b'2', lineout=0)
+    expect(audio(dispatch(m, 55, UP)) == [('stock', 55)], 'Line Out off (headphones): stock\'s, the volume as it is')
+    m = lo_machine(b'2', output=3, way=2)
+    expect(audio(dispatch(m, 55, UP)) == [('stock', 55)], 'USB audio (way 2) with the byte set: stock\'s')
+    m = lo_machine(b'2', output=2, way=1)
+    c = dispatch(m, 55, CONNECT)
+    expect(not vols(c), f'Bluetooth (way 1) with the byte set: never the trim: {c}')
+    # the setter: saved, then applied at once through stock's own set_devicevolume while Line Out plays on the jacks
+    m = lo_machine(None)
+    m.setword(pod.DATA['G_VOLUME'][0], 37)
+    r = m.call(PSYMS['lo_level_set'], a0=3, count=200000)
+    expect(r == 3 and m.fs[LO_FILE].strip() == b'3' and vols(m.calls) == [(76, 76)] and names(m.calls)[-1] == 'notify', f'-10 dB chosen during Line Out: saved and applied at once: {m.calls}')
+    m.calls = []
+    r = m.call(PSYMS['lo_level_set'], a0=0, count=200000)
+    expect(r == 0 and m.fs[LO_FILE].strip() == b'0' and stocks(m.calls) == [37], f'Full chosen: stock\'s own call (its 100): {m.calls}')
+    m = lo_machine(None, lineout=0)
+    r = m.call(PSYMS['lo_level_set'], a0=1, count=200000)
+    expect(r == 1 and m.fs[LO_FILE].strip() == b'1' and not audio(m.calls), 'chosen on headphones: saved, the volume untouched')
+    r = m.call(PSYMS['lo_level_set'], a0=4, count=200000)
+    expect(r == 0xffffffff and m.fs[LO_FILE].strip() == b'1', 'not a level: refused, nothing changes')
+    # hook 53: the step goes to the DAC before Gain High (no moment above the chosen level), then stock's call as it was
+    m = lo_machine(b'2', lineout=0)
+    m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000)
+    expect([c for c in m.calls if c[0] in ('vol', 'gain')] == [('vol', 84, 84), ('gain', 1, 0)], f'Line Out goes on: mclSetVol(84, 84), then mclSetGainMode(1, 0): {m.calls}')
+    for lv, kill in ((None, False), (b'2', True)):
+        m = lo_machine(lv, lineout=0)
+        if kill: m.present.add(KILL)
+        m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000)
+        expect([c for c in m.calls if c[0] in ('vol', 'gain')] == [('gain', 1, 0)], f'{"the kill switch" if kill else "Full"}: stock\'s call only')
+
+
+SECTIONS = [pin_tests, adopt_tests, key_tests, lag_tests, switch_tests, lolevel_tests]

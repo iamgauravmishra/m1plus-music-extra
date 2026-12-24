@@ -118,7 +118,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
 | Page | Settings |
 |---|---|
 | Playback Settings | Queue: Play Mode, Continue Playing, Folder Skip and Resume. Transitions: Gapless and Crossfade. Audio: Volume & Sound and Output. |
-| Volume & Sound | Gain, Max Volume, Default Volume, ReplayGain, Channel Balance, Mono Audio and Crossfeed. |
+| Volume & Sound | Gain, Line Out Level, Max Volume, Default Volume, ReplayGain, Channel Balance, Mono Audio and Crossfeed. |
 | Output | Digital Filter, DSD Output Mode, USB Mode, USB Volume and Digital Output. |
 
 | Setting | What it does |
@@ -128,6 +128,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
 | Resume | Off, Track or Location: choose where playback resumes after a restart. |
 | Continue Playing | **Next Albums** continues through the current album order after an album started from Albums, an artist's albums or Cover Flow. It does not apply to Songs or Search, or while Repeat or Shuffle is on. There is a short gap between albums. |
 | Gain | Low or High; unavailable on Line Out. |
+| Line Out Level | Full, −3 dB, −6 dB or −10 dB; lowers the fixed Line Out level for an amp that distorts at full level. Below Full, playback is not bit-perfect. |
 | Max Volume | Set a limit from 0 to 100. The volume keys stop there, and a higher current volume is lowered immediately. |
 | Default Volume | Set the volume for the next start, or enable **Volume Memory** to keep the last volume instead. |
 | ReplayGain | Off, Track or Album. |

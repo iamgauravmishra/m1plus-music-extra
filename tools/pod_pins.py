@@ -1741,6 +1741,23 @@ BTSYNC_PINS = (   # (address, stock word, what it proves)
     (0x50f5d4, 0xae230000, 'responseSetVolume (DLNA): sw v1, (s1): the requested volume into `volume`'), (0x50f5dc, 0x0320f809, 'responseSetVolume: jalr set_devicevolume'), (0x50f5e0, 0x8e240000, 'responseSetVolume: lw a0, (s1) in the delay slot (the requested volume)'),
     (0x4e6f4c, 0x0411c1a8, 'config_init: bal set_devicevolume (boot: left to stock)'), (0x4e6f50, 0x8c440000, 'config_init: lw a0, (v0) in the delay slot'),
 )
+# Line Out Level (patch/lineout.c, docs/modules/lineout.md "Line Out Level"): hook 47 (btsync_dispatch) replaces set_devicevolume's Line Out branch, so the branch is pinned word for word (the byte
+# test, mclGetOutputWay, mclSetVol(100, 100), the tail call of notifyVolume). Payload hook 53: the pull-down Output tile's switch to Line Out, `jalr mclSetGainMode(1, 0)` before the byte is set,
+# becomes `jal lo_gain_on` (the delay slot a0 = 1 and the a1 = 0 before it stay stock's).
+LOGAIN_SITE = 0x474fb0
+LOLEVEL_PINS = (   # (address, stock word, what it proves)
+    (0x4d7600, 0x8f82a948, 'set_devicevolume: lw v0, GOT the Line Out byte (0xa0a1c7)'), (0x4d7618, 0x90420000, 'set_devicevolume: lbu v0, (v0)'), (0x4d761c, 0x10400012, 'set_devicevolume: byte 0 skips the Line Out branch'),
+    (0x4d7624, 0x8f99af8c, 'set_devicevolume: lw t9, GOT mclGetOutputWay'), (0x4d7628, 0x0320f809, 'set_devicevolume: jalr mclGetOutputWay'), (0x4d7630, 0x1440000d, 'set_devicevolume: a way other than 0 (the jacks) skips it'),
+    (0x4d7638, 0x8f99b774, 'set_devicevolume: lw t9, GOT mclSetVol'), (0x4d763c, 0x24050064, 'set_devicevolume: a1 = 100'), (0x4d7640, 0x0320f809, 'set_devicevolume: jalr mclSetVol'), (0x4d7644, 0x24040064, 'set_devicevolume: a0 = 100 (the delay slot)'),
+    (0x4d7658, 0x8f99b778, 'set_devicevolume: lw t9, GOT notifyVolume'), (0x4d7660, 0x03200008, 'set_devicevolume: jr t9 (the tail call)'),
+    (0x5d6a84, 0x3c1c0043, 'mclSetVol prologue (1/3)'), (0x5d6a88, 0x279c1acc, 'mclSetVol prologue (2/3)'), (0x5d6a8c, 0x0399e021, 'mclSetVol prologue (3/3)'),
+    (0x50f62c, 0x3c1c0050, 'notifyVolume prologue (1/3)'), (0x50f630, 0x279c8f24, 'notifyVolume prologue (2/3)'), (0x50f634, 0x0399e021, 'notifyVolume prologue (3/3)'),
+    (0x5d6378, 0x3c1c0043, 'mclGetOutputWay prologue (1/3)'), (0x5d637c, 0x279c21d8, 'mclGetOutputWay prologue (2/3)'), (0x5d6380, 0x0399e021, 'mclGetOutputWay prologue (3/3)'),
+    (0x5d8098, 0x3c1c0043, 'mclSetGainMode prologue (1/3)'), (0x5d809c, 0x279c04b8, 'mclSetGainMode prologue (2/3)'), (0x5d80a0, 0x0399e021, 'mclSetGainMode prologue (3/3)'),
+    (0x474fa4, 0x00002825, 'pull-down Line Out on: a1 = 0 (not stored)'), (0x474fac, 0x8f99a974, 'pull-down Line Out on: lw t9, GOT mclSetGainMode'),
+    (LOGAIN_SITE, 0x0320f809, 'pull-down Line Out on: jalr mclSetGainMode (the hook makes it jal lo_gain_on)'), (LOGAIN_SITE + 4, 0x24040001, 'its delay slot: a0 = 1 (Gain High)'),
+    (0x474fb8, 0x8fbc0010, 'pull-down Line Out on: lw gp after the call'), (0x474fbc, 0xa2140000, 'pull-down Line Out on: sb s4, (s0): the byte is set after the gain'),
+)
 # Shutdown logo (patch/power.c pwr_shutdown_image, payload hook 48, docs/modules/boot.md "Card logo"): poweroff_page_init's lookup of img_shutdown, the one place its picture is
 # reached; the hook returns the same widget, so the code after the call (img_charge, the visibility, poweroff_timer_start) runs as stock's.
 SHUTDOWN_SITE = 0x540cf4

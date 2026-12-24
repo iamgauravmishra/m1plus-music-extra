@@ -48,6 +48,7 @@ Open **Settings → Playback → Playback Settings** for **Volume & Sound** and 
 | Setting | What it does |
 |---|---|
 | **Gain** | Switch **Low** or **High** gain (unavailable on Line Out). |
+| **Line Out Level** | Choose **Full**, **−3 dB**, **−6 dB** or **−10 dB** to lower the fixed Line Out level, for an amplifier that distorts at full level (handy if you keep High gain on the amp). It applies every time Line Out is on; headphones, Bluetooth and USB are not affected. Below **Full** playback is not bit-perfect. |
 | **Max Volume** | Cap volume from 0 to 100. Hardware keys stop at this limit, and a higher current volume is lowered immediately. |
 | **Default Volume** | Set the startup volume, or turn on **Volume Memory** to restore your last level instead. |
 | **ReplayGain** | Apply loudness normalization by **Off**, **Track** or **Album**. |

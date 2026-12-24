@@ -1,4 +1,4 @@
-# The Line Out pill, the EQ mark, the sync icon and the sleep icon
+# The Line Out pill, Line Out Level, the EQ mark, the sync icon and the sleep icon
 
 **Sources:** `patch/lineout.c`, `patch/lineout.h`, `tools/statusbar.py`, `LINEOUT_PINS` in `tools/pod_pins.py`; hook 20 in [payload](payload.md).
 **Behaviour.** While Line Out is on (stock's byte `0xa0a1c7`), the status bar shows an amber pill with a black "LO" in place of stock's white "LO" text, and the same in the
@@ -19,6 +19,32 @@ the same page-init dispatcher as the battery hook). Each site is pinned with its
 (not in `ACCENT_*` or the glyph prefixes) and Light Mode's flip leaves it (it has colour). `tools/preview/preview.py` writes `lineout.png` (bar off, bar on, the pull-down's bar on).
 
 **Limits.** The pill is an asset swap, so the pull-down's bar shows it up to a second after Line Out changes, as stock's text did.
+
+## Line Out Level
+
+**Sources:** `patch/lineout.c` (`lo_level`, `lo_level_set`, `lo_trim_vol`, `lo_gain_on`), `patch/lineout.h`, `patch/btsync.c` `btsync_dispatch`, `LOLEVEL_PINS` in `tools/pod_pins.py`; hooks 47 and 53 in [payload](payload.md).
+
+**Behaviour.** Settings > Playback > Volume & Sound > **Line Out Level**, the row after Gain: **Full** (the default, stock's level), **−3 dB**, **−6 dB** or **−10 dB**. The choice is kept in
+`/mnt/data/m1plus/playback-lineout-level` (`0` .. `3`, read once, never Shanling's `config.ini`), listed on Settings Files. It acts only while stock's Line Out byte is set and `mclGetOutputWay()` is 0 (the jacks):
+headphones, Bluetooth and USB audio are untouched, and the volume keys stay locked as stock has them on Line Out. A missing, unreadable or invalid file reads as Full; with `/mnt/mmc/m1plus-off` present
+stock's full level stands whatever the file says. Like the other audio choices it is not in Settings Backup ([settings](settings.md)).
+
+**The levels.** Stock's Line Out sends DAC volume step 100 (`mclSetVol(100, 100)`); the codec driver turns a step into the ES9069Q volume register through its `volume_map` (0.5 dB a register step) and Line Out
+forces Gain High, which adds no offset. The trims send steps 90, 84 and 76, registers 6, 12 and 20: exactly −3.0, −6.0 and −10.0 dB. The trim is the DAC's own digital volume, so below Full playback is
+not bit-perfect; Signal Path says so (Processing names "Line Out −6 dB", Output reads "Fixed level, lowered in the DAC"). At Full the page is as before.
+
+**Where it applies.** Every level change goes through stock's `set_devicevolume` (`0x4d75f0`, hook 47): boot (`config_init`), wake, a jack change, the pull-down's Line Out switch and our setter. Its Line Out
+branch is `mclSetVol(100, 100)` then a tail call of `notifyVolume`; with a trim, `btsync_dispatch` does that branch itself with the trim step (before anything else, so stock's 100 is never sent), and otherwise hands
+the call to stock. The only other `mclSetVol` caller (`0x5d7048`, the play-start helper) runs only for model 8; the M1 Plus is model 15. The DAC driver keeps the step across power-up (`dac_pwr` re-applies
+it) and a gain change only re-applies it. Choosing a level while Line Out plays calls `set_devicevolume(volume)` at once.
+
+**No louder moment.** Turning Line Out on in the pull-down's Output tile runs `mclSetGainMode(1, 0)` (Gain High) before the byte is set and `set_devicevolume` is called. Hook 53 (`0x474fb0`, `lo_gain_on`)
+sends the trim step first, at the old gain, so the gain change lands on the trim and the full level is never reached; then stock's call as it was. At boot `config_init` sets the gain while the DAC still
+holds the step saved before power-off. Choosing a higher level while playing rises in one step.
+
+**Cost.** One byte test in hook 47 on every volume call; with Line Out on, one `access` of the kill switch. The file is read once. No thread, no timer, no allocation.
+
+**Limits.** Each trim and the unchanged headphone, Bluetooth and USB levels are confirmed in the emulator against stock's code; the analogue level at the jack and the absence of a click are for the player to confirm.
 
 ## EQ mark
 

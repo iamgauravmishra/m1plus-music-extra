@@ -38,8 +38,9 @@ verdict text, so an accent and a verdict colour never fill the same shape:
 
 `sp_changes` lists what changes the samples: EQ (`EQ_FLAG`), Mono and Crossfeed
 ([stereo](stereo.md)), ReplayGain (`ps_replaygain`), Crossfade ([crossfade](crossfade.md)), DSD to
-PCM (a DSD track with DSD Output D2P on the jacks, `ps_dsd`) and USB variable volume (`ps_usbvol`
-with the USB output). Bluetooth output also turns the verdict. Any one of them gives Not Bit-Perfect.
+PCM (a DSD track with DSD Output D2P on the jacks, `ps_dsd`), USB variable volume (`ps_usbvol`
+with the USB output) and a Line Out Level below Full (`lo_trim_vol`, named with its level, e.g.
+"Line Out −6 dB"; the Output stage then reads "Fixed level, lowered in the DAC", [lineout](lineout.md#line-out-level)). Bluetooth output also turns the verdict. Any one of them gives Not Bit-Perfect.
 The PCM-only settings count for every format, so the page never claims Bit-Perfect while one is on,
 even where the player skips it (EQ on a DSD track, Flat EQ with Auto preamp).
 

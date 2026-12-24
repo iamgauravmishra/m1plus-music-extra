@@ -43,7 +43,9 @@ Settings > Bluetooth > **Sync Volume** (default on) switches it. It is an approv
 - `btsync_devicevolume` (hook 47): `set_devicevolume`'s PIC prologue, `j` into the payload; the
   trampoline resumes at `0x4d75fc`. It reads the caller's `$ra` and runs `btsync_dispatch(vol, ra)`.
   Boot-reachable (`config_init` calls it, `ra` `0x4e6f54`), a paved path: bounded work, stock on any
-  doubt; one word compare while the output is not Bluetooth.
+  doubt; one word compare while the output is not Bluetooth. Its first test is the Line Out byte:
+  with a Line Out Level below Full it runs stock's Line Out branch with the trim step
+  ([lineout](lineout.md#line-out-level)); Bluetooth never reaches that branch.
 - `btsync_tick(killed)`: from `bp_capacity` ([battery](battery.md)), only while `headset_output` is 2:
   adoption of a late Volume, following the headset, handing back. At most once per `time()` second.
 - `btsync_on()` / `btsync_toggle()`: the setting, `/mnt/data/m1plus/bluetooth-sync-volume` (`0` off;
