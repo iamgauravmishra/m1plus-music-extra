@@ -496,7 +496,7 @@ static int gi_on_up(void *ctx, void *e) {
     if (!down || gi_hit(e) != down || !m1_tap_near(&gi.tap, e)) return RET_OK;
     action = gi.action[down - 1];
     if (action.kind == GI_CREDIT) {
-        if (credits_open(gi.credit + action.id) < 0) pod_toast(TR("Could not open song list"));
+        if (credits_open(gi.credit + action.id) < 0) pod_toast(TR("Can't open the song list"));
     } else if (dailymix_skip_ask(gi.local, gi.cue_start, gi.cue_end, action.id) && gi.win == ctx) {
         gi_actions();
         widget_invalidate_force(gi.win, (void *)0);

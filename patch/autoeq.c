@@ -483,7 +483,7 @@ static void ae_layout(void) {
     else if (ae.phase == P_FAIL)
         key = ae_word(ae.fail), msg = 1;
     else if (ae.nterms && !ae.nres)
-        key = "No Results", msg = 1;
+        key = "No results", msg = 1;
     m1_show(ae.list, ae.nres != 0 || ae.phase == P_FAIL);
     m1_show(ae.status, msg);
     if (key) widget_set_tr_text(ae.status, key);
@@ -612,7 +612,7 @@ static void ae_installed(void) {
     snprintf(dest, sizeof dest, "%s/%s", PEQ_DIR, ae.jobfile);
     ok = peq_import_file(PN_EQ_PRESET, &p, &err);
     if (!ok)
-        pod_toast(TR("Cannot read this preset"));
+        pod_toast(TR("Can't read this preset"));
     else {
         mkdir(PEQ_DIR, 0755);
         if (rename(PN_EQ_PRESET, dest)) {

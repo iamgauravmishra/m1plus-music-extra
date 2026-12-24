@@ -903,7 +903,7 @@ def main():
         theme = lambda note, at: {'shown': {f'pod_check{at}'}, 'texts': {'pod_note0_t': note}}
         sheet([('LED Light, Dynamic', draw_page(t, 'm1plus_ledlight', state=led)),
                ('Theme: Reference', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Red to blue to green as the sample rate rises', 2))),
-               ('Theme: Heartbeat', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Rate colours with a warm double pulse', 4))),
+               ('Theme: Heartbeat', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Rate colors with a warm double pulse', 4))),
                ('Theme: Candle', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Warm candlelight, the same for every file', 0)))], os.path.join(os.path.dirname(out), 'rgb', f'rgb-{tag}.png'))
     # The pages of the second stock-settings round (docs/modules/settings.md): System list, Sleep Timer (off, running), Language, Display, Buttons & Power, Date & Time and its pickers (out/preview/stock2/)
     dim = {'pod_label2.color': '#606060', 'pod_label3.color': '#606060'}   # Set Automatically on: Date and Time dimmed (approximate grey)

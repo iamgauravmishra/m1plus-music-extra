@@ -38,13 +38,13 @@ FAILS = {
     PN['UPCHECK']: ('pod_es_info', "Can't check for updates", 'GitHub did not name a release. Try again later.', 'Try Again'),
     PN['UPBAD']: ('pod_es_info', "Download doesn't match", 'The file was not the version offered. Nothing was changed.', 'Try Again'),
     PN['CARDFULL']: ('pod_es_card', 'Card is full', 'Free at least 110 MB on the card.', 'Try Again'),
-    PN['STORAGE']: ('pod_es_card', "Can't write to the card", 'Check the TF card and try again.', 'Try Again'),
+    PN['STORAGE']: ('pod_es_card', "Can't write to the card", 'Check the card and try again.', 'Try Again'),
     PN['MEM']: ('pod_es_drive', 'Not enough memory', '', 'Try Again'),
     PN['NET']: ('pod_es_plug', "Can't reach GitHub", 'Check your Wi-Fi connection.', 'Try Again'),
-    PN['CANCELLED']: ('pod_es_download', 'Download cancelled', '', 'Download and Install'),
+    PN['CANCELLED']: ('pod_es_download', 'Download canceled', '', 'Download and Install'),
 }
 STATE_KEYS = ['Version %s', 'Checking…', 'Up to Date', 'You have the latest version.', 'Version %s available', 'Current version: %s', 'Download and Install', 'Update Downloaded', 'Version %s is ready to install.',
-              'Install', 'Check Again', 'Check for Update', 'Software Update', 'Downloading %s', 'This may take a few minutes.', 'Cancel', 'Cancelling…', 'Download', CONFIRM, CONFIRM_SIZE]
+              'Install', 'Check Again', 'Check for Update', 'Software Update', 'Downloading %s', 'This may take a few minutes.', 'Cancel', 'Canceling…', 'Download', CONFIRM, CONFIRM_SIZE]
 KEYS = sorted({k for g, t, x, p in FAILS.values() for k in (t, x, p) if k} | set(STATE_KEYS))
 
 
@@ -194,8 +194,8 @@ def asset_tests(ctx):
             if w > 220 - 24: over.append((loc, key, w))
         t = sub(built[loc].get('Downloading %s', 'Downloading %s'), '10.0.1')
         if StbText(font, int(by['up_pd_title'].get('style:normal:font_size'))).layout(t)[1] > O['PD_BAR_W']: over.append((loc, 'Downloading %s', 'the popup title'))
-        for key in ('Cancelling…', 'This may take a few minutes.'):
-            px = int(by['up_pd_count' if key == 'Cancelling…' else 'up_pd_name'].get('style:normal:font_size'))
+        for key in ('Canceling…', 'This may take a few minutes.'):
+            px = int(by['up_pd_count' if key == 'Canceling…' else 'up_pd_name'].get('style:normal:font_size'))
             if StbText(font, px).layout(built[loc].get(key, key))[1] > O['PD_BAR_W']: over.append((loc, key, 'the popup line'))
         texts = {x for g, t, x, p in FAILS.values() if x} | {'You have the latest version.', 'Current version: %s', 'Version %s is ready to install.'}
         for key in texts:
@@ -347,11 +347,11 @@ def popup_tests(ctx):
     site.asset = {'xfer': hook, 'chunk': 4000}
     m.click()
     m.work()
-    expect(seen and seen[0][2] == 'Cancelling…' and seen[0][4] is False and seen[0][0] == 'Downloading 1.0.1', f'Cancel: the popup says Cancelling… and the button goes dead ({seen})')
-    expect(m.pop() == ('Downloading 1.0.1', 'This may take a few minutes.', 'Cancelling…', m.pop()[3], False), 'it stays up while the worker is still alive')
+    expect(seen and seen[0][2] == 'Canceling…' and seen[0][4] is False and seen[0][0] == 'Downloading 1.0.1', f'Cancel: the popup says Canceling… and the button goes dead ({seen})')
+    expect(m.pop() == ('Downloading 1.0.1', 'This may take a few minutes.', 'Canceling…', m.pop()[3], False), 'it stays up while the worker is still alive')
     m.tick()
     v = m.view()
-    expect(m.pop() is None and v == ('pod_es_download', 'Download cancelled', '', 'Download and Install', None) and not m.installs() and m.fs[UP.FILE] == UP.OLD and UP.PART not in m.fs and fn(m, 'pn_job_busy') == 0,
+    expect(m.pop() is None and v == ('pod_es_download', 'Download canceled', '', 'Download and Install', None) and not m.installs() and m.fs[UP.FILE] == UP.OLD and UP.PART not in m.fs and fn(m, 'pn_job_busy') == 0,
            f'once the worker has really stopped the popup closes, the .part is gone, update.bin is the old one, nothing is installed ({v})')
     site.asset = {}
     m.click(); m.work(); m.tick(2)
@@ -368,7 +368,7 @@ def popup_tests(ctx):
             seen.append((m.pop(), [c for c in m.hist if c[0] == 'navigator_back']))
     site2.asset = {'xfer': hook2, 'chunk': 4000}
     m.click(); m.work(); m.tick()
-    expect(seen and seen[0][0][2] == 'Cancelling…' and not seen[0][1] and m.view()[1] == 'Download cancelled' and m.pop() is None, 'Back while the popup is up is Cancel: the page stays, the download ends cancelled')
+    expect(seen and seen[0][0][2] == 'Canceling…' and not seen[0][1] and m.view()[1] == 'Download canceled' and m.pop() is None, 'Back while the popup is up is Cancel: the page stays, the download ends cancelled')
     m.call(m.bound[(m.widgets['btn_return'], EVT_CLICK)][0], a0=0, a1=0, count=4000000)
     expect(any(c[0] == 'navigator_back' for c in m.calls), 'and with no popup, Back leaves the page')
     # errors close the popup and show on the page
@@ -416,7 +416,7 @@ def again_tests(ctx):
     site.asset = {'chunk': 1000}
     site.asset['xfer'] = lambda url, sent, total: m.nested(PSYMS['up_on_cancel'], 0, 0) if url.endswith('update.bin') and sent >= 2000 else None
     m.click(); m.work(); m.tick(2)
-    expect(m.fs[UP.FILE] == first and UP.PART not in m.fs and m.view()[1] == 'Download cancelled', 'a second download that is cancelled: the first update.bin stays')
+    expect(m.fs[UP.FILE] == first and UP.PART not in m.fs and m.view()[1] == 'Download canceled', 'a second download that is cancelled: the first update.bin stays')
     # a second download of a package that is not the version offered keeps it
     site.asset = {}; site.pkg = UP.package('1.0.0')
     m.click(); m.work(); m.tick()
@@ -478,9 +478,9 @@ def reopen_tests(ctx):
     th = m.thread
     expect(th is not None and fn(m, 'pn_job_busy') == 1, 'destroy during a download leaves the worker to end by itself (cancelled)')
     m.open()
-    expect(m.pop() == ('Downloading 1.0.1', 'This may take a few minutes.', 'Cancelling…', 1, False), f'a page opened while the old job is still ending shows the popup, Cancelling… ({m.pop()})')
+    expect(m.pop() == ('Downloading 1.0.1', 'This may take a few minutes.', 'Canceling…', 1, False), f'a page opened while the old job is still ending shows the popup, Canceling… ({m.pop()})')
     PCN.work(m, th); m.tick()
-    expect(m.pop() is None and m.view()[1] == 'Download cancelled' and m.fs[UP.FILE] == UP.OLD and UP.PART not in m.fs, f'and the page says "Download cancelled" once it has ({m.view()})')
+    expect(m.pop() is None and m.view()[1] == 'Download canceled' and m.fs[UP.FILE] == UP.OLD and UP.PART not in m.fs, f'and the page says "Download canceled" once it has ({m.view()})')
 
 
 def background_tests(ctx):

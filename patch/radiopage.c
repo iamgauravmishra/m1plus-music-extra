@@ -948,7 +948,7 @@ static void rp_lift_drop(void *e) {
         return;
     }
     if (rd_fav_move(&rp.list, from, to) <= 0) {
-        pod_toast(TR("Could not save My Stations"));
+        pod_toast(TR("Can't save My Stations"));
         m1_lift_glide(&rp.lift, 0);
         return;
     }
@@ -1057,7 +1057,7 @@ static int rp_on_selall(void *ctx, void *e) {
 /* A failed write keeps the list (and the select mode) as it was. */
 static void rp_removed(int r, int one) {
     if (r < 0) {
-        pod_toast(TR("Could not save My Stations"));
+        pod_toast(TR("Can't save My Stations"));
         return;
     }
     if (one && r > 0) pod_toast(TR("Removed from My Stations"));
@@ -1213,7 +1213,7 @@ static void rp_on_add_go(void) {
     pod_toast(TR(r == 1    ? "Added to My Stations"
                  : r == 0  ? "Already in My Stations"
                  : r == -2 ? "My Stations is full"
-                           : "Could not save My Stations"));
+                           : "Can't save My Stations"));
     if (r == 1) rp.sel[L_LIST] = 1 << 20; /* the new station is the last row: in view (rp_show_level clamps) */
     rp_entry_leave();
 }
@@ -1327,7 +1327,7 @@ static void rp_do_import(void) {
     if (!rp.view || !rp_more_on() || !rp.favs) return;
     r = rd_fav_import(&full);
     if (r == -1)
-        pod_toast(TR("Could not save My Stations"));
+        pod_toast(TR("Can't save My Stations"));
     else if (r == -2)
         pod_toast(TR("No playlists in the Radio folder"));
     else if (full)
@@ -1348,7 +1348,7 @@ static void rp_do_import(void) {
 static void rp_do_clear(void) {
     if (!rp.view || !rp_more_on() || rp.favs) return;
     if (!rd_recent_clear()) {
-        pod_toast(TR("Could not clear Recently Played"));
+        pod_toast(TR("Can't clear Recently Played"));
         return;
     }
     pod_toast(TR("Cleared Recently Played"));

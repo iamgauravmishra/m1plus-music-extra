@@ -544,7 +544,7 @@ static void lv_commit(int remove) {
         items[k] = lv.draft;
     }
     if (!lv_store(items)) {
-        pod_toast(TR("Could not save views to SD card"));
+        pod_toast(TR("Can't save views to the card"));
         return;
     }
     memcpy(lv.item, items, sizeof items);
@@ -572,7 +572,7 @@ static int lv_on_row(void *ctx, void *e) {
     }
     switch (i) {
     case LV_OPEN:
-        if (lv_open_results(&lv.draft) < 0) pod_toast(TR("Could not open song list"));
+        if (lv_open_results(&lv.draft) < 0) pod_toast(TR("Can't open the song list"));
         break;
     case LV_NAME:
     case LV_GENRE:
@@ -615,7 +615,7 @@ int libraryviews_open(void) {
     unsigned i;
     if (lv.win) return 0;
     if (!lv_load(lv.item)) {
-        pod_toast(TR("Could not read saved views from SD card"));
+        pod_toast(TR("Can't read saved views from the card"));
         return -1;
     }
     lv.win = window_open("m1plus_savedviews");

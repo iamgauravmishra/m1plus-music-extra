@@ -389,15 +389,15 @@ def backup_tests(ctx):
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
     expect(saved.startswith(b'M1SB5') and ('rename', backup + '.tmp', backup) in m.calls
-           and toasts(m) == ['Settings backup saved to SD'], 'backup commits atomically through the General row')
+           and toasts(m) == ['Settings backup saved to the card'], 'backup commits atomically through the General row')
     m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
     m.fs[backup] = saved[:-1]
     m.click('pod_row5')
-    expect(m.fs[background] == b'0\n' and toasts(m) == ['Cannot read settings backup'], 'truncated backup leaves settings alone')
+    expect(m.fs[background] == b'0\n' and toasts(m) == ["Can't read the settings backup"], 'truncated backup leaves settings alone')
     m.fs[backup] = saved
     m.on_confirm = lambda machine: machine.fs.update({backup: saved[:-1]})
     m.click('pod_row5')
-    expect(m.fs[background] == b'0\n' and toasts(m) == ['Cannot read settings backup'], 'backup replaced during confirmation is revalidated')
+    expect(m.fs[background] == b'0\n' and toasts(m) == ["Can't read the settings backup"], 'backup replaced during confirmation is revalidated')
     m.on_confirm = None
     m.fs[backup] = saved
     m.fail.add(('write', accent + '.tmp'))
@@ -440,7 +440,7 @@ def backup_led_tests(ctx):
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
     body = saved[5:5 + 42]   # (format 4's records; format 5's follow)
-    expect(saved.startswith(b'M1SB5') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to SD']
+    expect(saved.startswith(b'M1SB5') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to the card']
            and list(body[33:38]) == [4, 255, 0b101, 12, ord('0')],
            'format 2 saves the theme, no custom mode, the options (an old two-digit record reads VU Light on), the VU style and the lamp byte')
     expect(list(body[38:41]) == [3, ord('0'), 255], 'format 3 saves the sections\' order by its index, the Listening Stats card and an absent Auto-Delete Played')
@@ -477,13 +477,13 @@ def backup_led_tests(ctx):
         m.fs[backup] = sign(old + bytes([ord('1')]) + body[1:n])
         m.fs.update({background: b'0\n'})
         m.click('pod_row5')
-        expect(m.fs[background] == b'0\n' and toasts(m) == ['Cannot read settings backup'], f'a {old.decode()} backup (before 1.19.0) is refused and changes nothing')
+        expect(m.fs[background] == b'0\n' and toasts(m) == ["Can't read the settings backup"], f'a {old.decode()} backup (before 1.19.0) is refused and changes nothing')
     m.fs[backup] = sign(b'M1SB3' + body[:38] + bytes([150, ord('0'), 255]))
     m.click('pod_row5')
-    expect(toasts(m) == ['Cannot read settings backup'], 'a format 3 backup with an order index past the 150 (six of three letters, 24 of four, 120 of five) is refused')
+    expect(toasts(m) == ["Can't read the settings backup"], 'a format 3 backup with an order index past the 150 (six of three letters, 24 of four, 120 of five) is refused')
     m.fs[backup] = sign(b'M1SB4' + body[:41] + b'@')
     m.click('pod_row5')
-    expect(toasts(m) == ['Cannot read settings backup'], 'a format 4 backup with a VU view past the sixteen is refused')
+    expect(toasts(m) == ["Can't read the settings backup"], 'a format 4 backup with a VU view past the sixteen is refused')
     m.fs[backup] = sign(b'M1SB4' + bytes([ord('1')]) + body[1:42])
     m.fs.update({background: b'0\n', view: b'2\n'})
     m.click('pod_row5')
@@ -504,7 +504,7 @@ def backup_v5_tests(ctx):
     for k, v in {**ins, **keep_out}.items(): m.fs[d + k] = v
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB5') and toasts(m) in (['Settings backup saved to SD'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
+    expect(saved.startswith(b'M1SB5') and toasts(m) in (['Settings backup saved to the card'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
     for k, v in ins.items(): expect(v.rstrip(b'\n') in saved[5:], f'{k} is in the backup')
     for k in ins: m.fs[d + k] = b'0\n' if k != 'home-menu' else b'01\n'
     for k in ('pulldown-tiles', 'podcast-region'): m.fs.pop(d + k)
@@ -528,7 +528,7 @@ def backup_v5_tests(ctx):
            'a text that fails its check on restore is left as it is, the rest restored')
     m.fs[backup] = saved[:-1]
     m.click('pod_row5')
-    expect(toasts(m) == ['Cannot read settings backup'], 'a cut format 5 backup is refused')
+    expect(toasts(m) == ["Can't read the settings backup"], 'a cut format 5 backup is refused')
     # the EQ records: saved whole and restored when they read as one
     m = settings_page_machine(pod_pages.GENERAL_PAGE); m.confirm_yes = True
     m.fs[d + 'playback-eq-lineout'] = b'not an eq'

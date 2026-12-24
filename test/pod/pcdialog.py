@@ -136,15 +136,15 @@ def run(ctx):
     started(m)
     m.calls = []
     PCP.click(m, 'pod_pd_cancel')
-    expect(m.word(CANCEL) == 1 and flags(m, 'pod_pd_cancel') == (1, 0) and text_of(m, 'pod_pd_count') == m.tr('Cancelling…') and flags(m, 'pod_pd_card') == (1, 1),
-           'Cancel sets the flag, the row goes dead, the line says "Cancelling…"; the dialog stays while the worker is alive')
+    expect(m.word(CANCEL) == 1 and flags(m, 'pod_pd_cancel') == (1, 0) and text_of(m, 'pod_pd_count') == m.tr('Canceling…') and flags(m, 'pod_pd_card') == (1, 1),
+           'Cancel sets the flag, the row goes dead, the line says "Canceling…"; the dialog stays while the worker is alive')
     seen = []
     m.curl_site = lambda url, o: (seen.append(url), {'body': WSJ})[1]
     work(m)
     expect(seen == [] and m.call(PSYMS['pn_busy'], count=2000) == 0 and PF.PCN.status(m, F['alpha']) is None, 'cancelled before the first show: no request, no status')
     m.calls = []
     dlg_tick(m)
-    expect(flags(m, 'pod_pd_card') == (0, 0) and toasts(m) == ['Cancelled'], f'the worker has stopped: the dialog closes, "Cancelled" ({toasts(m)})')
+    expect(flags(m, 'pod_pd_card') == (0, 0) and toasts(m) == ['Canceled'], f'the worker has stopped: the dialog closes, "Canceled" ({toasts(m)})')
     # in the middle of a feed's transfer: aborted at once, nothing written
     m = PF.opened()
     before = dict(m.fs)
@@ -161,7 +161,7 @@ def run(ctx):
     expect([c for c in calls if c[0] == 'curl_perform'][0][2] == 42, 'the transfer ended with CURLE_ABORTED_BY_CALLBACK')
     m.calls = []
     dlg_tick(m)
-    expect(toasts(m) == ['Cancelled'] and m.call(PSYMS['pn_busy'], count=2000) == 0, 'closed with "Cancelled"')
+    expect(toasts(m) == ['Canceled'] and m.call(PSYMS['pn_busy'], count=2000) == 0, 'closed with "Canceled"')
     # in the cover's transfer: the feed is done and counts, no further show starts
     m = PF.opened()
     urls = []
@@ -176,7 +176,7 @@ def run(ctx):
            f'Cancel in the picture\'s transfer of the first show (Sub One has no cover picture; Alpha Show has): its feed is complete and OK, the others were not started ({urls})')
     m.calls = []
     dlg_tick(m)
-    expect(toasts(m) == ['Cancelled, 1 updated'] and not [p for p in m.fs if '.cover' in p or '/Sub One/cover' in p], 'closed with "Cancelled, 1 updated", no cover file')
+    expect(toasts(m) == ['Canceled, 1 updated'] and not [p for p in m.fs if '.cover' in p or '/Sub One/cover' in p], 'closed with "Canceled, 1 updated", no cover file')
 
     # 6. Back is Cancel, and so is leaving the page
     m = PF.opened()
@@ -262,17 +262,17 @@ def run(ctx):
     font = Ttf(os.path.join(raw, 'fonts', 'default.ttf'))
     built = {loc: dict(awtk_strings.load(os.path.join(raw, 'strings', loc + '.bin'))) for loc in pod_i18n.LOCALES}
     worst = {}
-    for key, px in (('Refreshing Podcasts', 20), ('Cancelling…', 15), ('Cancel', 18)):
+    for key, px in (('Refreshing Podcasts', 20), ('Canceling…', 15), ('Cancel', 18)):
         ws = [(round(StbText(font, px).layout(built[loc][key])[1]), loc) for loc in pod_i18n.LOCALES]
         worst[key] = max(ws)
     for key in ('%d of %d',):
         ws = [(round(StbText(font, 15).layout(built[loc][key].replace('%d', '40', 1).replace('%d', '40', 1))[1]), loc) for loc in pod_i18n.LOCALES]
         worst[key] = max(ws)
     print('  widest dialog texts (px, room 240):', worst)
-    expect(all(w <= 240 for w, _ in worst.values()), f'the title, "Cancelling…", "40 of 40" and Cancel fit the 240 px of the card in all 13 languages ({worst})')
+    expect(all(w <= 240 for w, _ in worst.values()), f'the title, "Canceling…", "40 of 40" and Cancel fit the 240 px of the card in all 13 languages ({worst})')
     summaries = []
     for loc in pod_i18n.LOCALES:
-        for key, n in (('%d updated, %d failed', 2), ('Cancelled, %d updated', 1), ('%d updated', 1), ('%d failed', 1)):
+        for key, n in (('%d updated, %d failed', 2), ('Canceled, %d updated', 1), ('%d updated', 1), ('%d failed', 1)):
             t = built[loc][key].replace('%d', '40')
             summaries.append((round(StbText(font, 20).layout(t)[1]), loc, key))
     print('  widest summary line (px at 20 px, the stock message box has no fixed room):', max(summaries))

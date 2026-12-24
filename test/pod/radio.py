@@ -1261,11 +1261,11 @@ def asset_tests(ctx):
         for key in ('Radio Browser', 'Imported', 'Playing', 'Connecting…', 'Paused', 'Stopped', "Can't play"):
             if StbText(font, 18).layout(built[loc].get(key, key))[1] > 288: over.append((loc, key))
         if StbText(font, 22).layout(built[loc].get('Station Info', 'Station Info'))[1] > h('label_title').w: over.append((loc, 'the navbar title'))
-    expect(not over and all(k in pod_i18n.TEXT for k in ('Station Info', 'Stream URL', 'Logo URL', 'Country', 'Codec', 'Bitrate', 'Source', 'Imported', 'Playing', 'Clear History', 'Cleared Recently Played', 'Could not clear Recently Played')),
+    expect(not over and all(k in pod_i18n.TEXT for k in ('Station Info', 'Stream URL', 'Logo URL', 'Country', 'Codec', 'Bitrate', 'Source', 'Imported', 'Playing', 'Clear History', 'Cleared Recently Played', "Can't clear Recently Played")),
            f'Station Info: every label and word fits one line in all 13 languages, the navbar title fits, and the new texts have their translations ({over[:4]})')
     over = [(loc, StbText(font, 21).layout(built[loc]['My Stations'])[1]) for loc in pod_i18n.LOCALES if StbText(font, 21).layout(built[loc]['My Stations'])[1] > 252 - 24]
     expect(not over, f'the root row "My Stations" fits the row text in all languages ({over})')
-    expect(all(pod_i18n.TEXT[k]['en_US'] == k for k in ('My Stations', 'Add to My Stations', 'Remove from My Stations', 'Added to My Stations', 'Removed from My Stations', 'Could not save My Stations', 'My Stations is full', 'Directory unavailable. Tap to try again.'))
+    expect(all(pod_i18n.TEXT[k]['en_US'] == k for k in ('My Stations', 'Add to My Stations', 'Remove from My Stations', 'Added to My Stations', 'Removed from My Stations', "Can't save My Stations", 'My Stations is full', 'Directory unavailable. Tap to try again.'))
            and not any(k in pod_i18n.TEXT for k in ('Stations', 'Add to Stations', 'Remove from Stations', 'Added to Stations', 'Removed from Stations', 'Could not save Stations', 'Stations is full', 'Directory unavailable')),
            'the renamed texts are the keys; the old ones are gone from the table')
     # ---- the icons: Lucide earth for By Country, radio-tower for the root row; the unused ones are gone
@@ -1881,7 +1881,7 @@ def favs_tests(ctx):
     m.put_text(RADIO_DIR + '/two.m3u', '#EXTM3U\n#EXTINF:-1,T1\nhttp://t.example/1\n#EXTINF:-1,T2\nhttp://t.example/2\n')
     m.card_mounted = False; click(m, 'btn_more'); m.calls.clear()
     calls = click(m, 'vs_item8')
-    expect(toasts(calls) == ['Could not save My Stations'], f'no card: the save-failure message ({toasts(calls)})')
+    expect(toasts(calls) == ["Can't save My Stations"], f'no card: the save-failure message ({toasts(calls)})')
     m.card_mounted = True; click(m, 'btn_more'); m.calls.clear()
     calls = click(m, 'vs_item8')
     expect(toasts(calls) == ['Added 2 stations'] and m.fs[FAVS].endswith(row('T1', 'http://t.example/1') + row('T2', 'http://t.example/2')), f'two stations: "Added 2 stations" ({toasts(calls)})')
@@ -1948,7 +1948,7 @@ def manage_tests(ctx, shown):
     expect(vis(m, 'rd_bar')[0] == 0 and rows_text(m) == ALL and m.fs[FAVS] == FAV_TEXT.encode() and ('navigator_back',) not in m.calls, 'the x ends the mode: nothing removed, the page stays')
     m = stations(); click(m, 'btn_more'); click(m, 'vs_item6'); click(m, 'btn_selall'); m.confirm_yes = True
     m.fail.add(('rename', FAVS)); m.calls.clear(); click(m, 'rd_del')
-    expect(tl(m) == ['Could not save My Stations'] and m.fs[FAVS] == FAV_TEXT.encode() and vis(m, 'rd_bar')[0] == 1, f'a write that fails: the message; the file and the mode stay ({tl(m)})')
+    expect(tl(m) == ["Can't save My Stations"] and m.fs[FAVS] == FAV_TEXT.encode() and vis(m, 'rd_bar')[0] == 1, f'a write that fails: the message; the file and the mode stay ({tl(m)})')
     m.fail.discard(('rename', FAVS)); m.calls.clear(); click(m, 'rd_del')
     expect(asked(m) == ['Remove 3 stations from My Stations?'] and names(m) == [] and text_of(m, 'label_status') == 'Add stations from Radio Browser or import .m3u files from the card.',
            f'Select All, then Delete: every station out, the empty hint ({asked(m)})')
@@ -2103,7 +2103,7 @@ def recent_tests(ctx):
     m = page_machine(view=None); m.put_text(RECENT, rec); open_radio(m); tap_row(m, 2, root=True, gap=24)
     m.fail.add(('rename', RECENT)); click(m, 'btn_more'); m.calls.clear()
     calls = click(m, 'vs_item9')
-    expect(toasts(calls) == ['Could not clear Recently Played'] and rows_text(m) == ['Rec One', 'Rec Two'] and b'Rec One' in m.fs[RECENT], f'a write that cannot be made: "Could not clear Recently Played", the list as it was ({toasts(calls)})')
+    expect(toasts(calls) == ["Can\'t clear Recently Played"] and rows_text(m) == ['Rec One', 'Rec Two'] and b'Rec One' in m.fs[RECENT], f'a write that cannot be made: "Can\'t clear Recently Played", the list as it was ({toasts(calls)})')
     # the card's views work on this level and the mode is shared
     m = page_machine(view=None); m.put_text(RECENT, rec); open_radio(m); tap_row(m, 2, root=True, gap=24)
     click(m, 'btn_more'); click(m, 'vs_item4')
@@ -3203,7 +3203,7 @@ def edit_tests(ctx):
     expect(m.fs[FAVS] == FAV_TEXT.encode() and not tl(m) and slide(m) == 1 and not [c for c in m.calls if c[0] == 'rename'], 'dropped on its own slot: nothing written, nothing said')
     m = edit_page(); m.fail.add(('rename', FAVS))
     down(m, 0); move(m, ry(2) + 20); m.calls.clear(); up(m, ry(2) + 20)
-    expect(tl(m) == ['Could not save My Stations'] and m.fs[FAVS] == FAV_TEXT.encode() and rows_text(m) == ['Fav One', 'Fav Two', 'Fav Three'] and slide(m) == 1 and vis(m, 'rd_bar')[0] == 1,
+    expect(tl(m) == ["Can't save My Stations"] and m.fs[FAVS] == FAV_TEXT.encode() and rows_text(m) == ['Fav One', 'Fav Two', 'Fav Three'] and slide(m) == 1 and vis(m, 'rd_bar')[0] == 1,
            f'a failed write: the toast, the order and the mode stay ({tl(m)})')
     # the ends of a lift
     m = edit_page(); down(m, 1); move(m, ry(2) + 20); m.calls.clear(); abort(m, ry(2) + 20)

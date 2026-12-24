@@ -135,7 +135,7 @@ the Songs page's Edit mode ([songs](songs.md) "Edit mode"). It is not a Settings
   `PLP_PX` / `PLP_PY` apart, each with its name under it (`pod_covl<k>`: Albums, Solid, Mesh, Sunburst, Stripes, Band, the style numbers). The chosen
   one has the ring (`pod_covring`, a baked white ring with a black gap, `PLP_GROW` px outside the thumbnail) and a white name; the others are grey.
   Under the card the generic switch row Name on Cover (`ACT_COVNAME`: `PLC_FLAG_NAME`; dimmed and inert while Albums is chosen, for which nothing is
-  stored) and the note "Colours come from the albums in this playlist.".
+  stored) and the note "Colors come from the albums in this playlist.".
 - **Hand-over.** `sg_cover` (the Songs page, a tap on the header cover in Edit) calls `plcpage_open(id, name, keys, nk)` with the keys of
   `grid_mosaic_keys` and opens the page; the page reads the stored choice with `plc_get`. The Songs page sets `cover_due`, and when it is back in the
   front (`sg_on_fg`) `sg_head_prep` makes the header again: in Edit the tile stays only while its `cov` is the stored `sig`.

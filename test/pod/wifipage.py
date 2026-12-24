@@ -979,10 +979,10 @@ def action_tests(ctx):
     m.supp.refuse = {'ieee80211w'}
     m.tap(f'wf_row{idx("Owe")}')
     log = m.cmds()
-    expect('REMOVE_NETWORK 1' in log and 'SELECT_NETWORK 1' not in log and 'SAVE_CONFIG' not in log and m.toasts() == ["Couldn't connect"] and 1 not in m.supp.nets, f'the supplicant refuses a step: removed, not saved, told: {log}')
+    expect('REMOVE_NETWORK 1' in log and 'SELECT_NETWORK 1' not in log and 'SAVE_CONFIG' not in log and m.toasts() == ["Can't connect"] and 1 not in m.supp.nets, f'the supplicant refuses a step: removed, not saved, told: {log}')
     m.supp.refuse = set(); m.supp.failed = {'ADD_NETWORK'}; m.supp.log = []
     m.tap(f'wf_row{idx("Cafe Open")}')
-    expect(m.cmds()[:1] == ['ADD_NETWORK'] and not any(c.startswith('SET_NETWORK') for c in m.cmds()) and m.toasts()[-1] == "Couldn't connect", 'no network number: nothing else is sent')
+    expect(m.cmds()[:1] == ['ADD_NETWORK'] and not any(c.startswith('SET_NETWORK') for c in m.cmds()) and m.toasts()[-1] == "Can't connect", 'no network number: nothing else is sent')
 
     # a saved network: made preferred, saved, selected
     m = page(); opened(m); m.supp.log = []
@@ -993,9 +993,9 @@ def action_tests(ctx):
     m.supp.state, m.supp.temp = 'DISCONNECTED', {0}
     m.supp.log = []
     m.tick(4)
-    expect(m.toasts() == ["Couldn't connect"] and 'ENABLE_NETWORK all' not in m.cmds(), 'a network the supplicant disabled: a word (the others were enabled again when it was selected)')
+    expect(m.toasts() == ["Can't connect"] and 'ENABLE_NETWORK all' not in m.cmds(), 'a network the supplicant disabled: a word (the others were enabled again when it was selected)')
     m.tick(8)
-    expect(m.toasts() == ["Couldn't connect"], 'told once')
+    expect(m.toasts() == ["Can't connect"], 'told once')
     # a saved network that never connects: after 20 s the page stops showing it as asked for
     m = page(); opened(m)
     m.tap(f'wf_row{m.idx("Home")}')
@@ -1003,7 +1003,7 @@ def action_tests(ctx):
     expect(m.rows()[0][1].startswith('wf_spin'), 'selected: the spinner')
     m.supp.state = 'DISCONNECTED'
     m.tick(84)
-    expect(m.toasts() == ["Couldn't connect"] and m.rows()[0][1] is None and m.rows()[0][6] != 0, 'nothing happened for 20 s: the spinner stops and the row is a saved network again')
+    expect(m.toasts() == ["Can't connect"] and m.rows()[0][1] is None and m.rows()[0][6] != 0, 'nothing happened for 20 s: the spinner stops and the row is a saved network again')
 
     # a tap left of x 264 joins; the info glyph's side opens the info page (info_tests)
     m = page(); opened(m); m.supp.log = []
@@ -1148,7 +1148,7 @@ def pass_tests(ctx):
     m.tap(f'wf_row{m.idx("Home")}')
     m.supp.state, m.supp.temp = 'DISCONNECTED', {0}
     m.tick(4)
-    expect(m.toasts() == ["Couldn't connect"] and 'REMOVE_NETWORK 0' not in m.cmds() and ('window_open', 'm1plus_wifipass') not in m.hist, 'a saved network: the word, it is kept, no page')
+    expect(m.toasts() == ["Can't connect"] and 'REMOVE_NETWORK 0' not in m.cmds() and ('window_open', 'm1plus_wifipass') not in m.hist, 'a saved network: the word, it is kept, no page')
     # Back: nothing is sent
     m = page(); opened(m); m.supp.log = []
     join_pass(m, 'Sam’s iPhone', PW, go=False)
@@ -1428,7 +1428,7 @@ def other_tests(ctx):
     kclick(m, 'kb_go'); close_win(m, 'm1plus_wifiother'); m.tick(2)
     m.hist = []; m.supp.log = []
     m.tick(84)
-    expect('REMOVE_NETWORK 1' in m.cmds() and m.toasts() == ["Couldn't connect"] and ('window_open', 'm1plus_wifiother') not in m.hist and 1 not in m.supp.nets and 'Hidden' not in m.fs[WF_CONF].decode() and 'Hidden' not in m.fs[WF_COPY].decode(),
+    expect('REMOVE_NETWORK 1' in m.cmds() and m.toasts() == ["Can't connect"] and ('window_open', 'm1plus_wifiother') not in m.hist and 1 not in m.supp.nets and 'Hidden' not in m.fs[WF_CONF].decode() and 'Hidden' not in m.fs[WF_COPY].decode(),
            'no answer for 20 s: "Couldn\'t connect" (a toast, as a saved network\'s) and the network is removed from the supplicant and both files')
     # a wrong password: removed, the page comes back with Name and Security, an empty Password and the line; the next try is hidden again
     m = start()

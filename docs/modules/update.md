@@ -37,7 +37,7 @@ device the one set before the window's first paint was not drawn, so the Idle ve
 | Downloading | popup over the offer | Cancel (in the popup) |
 | Downloaded | Update Downloaded | Install, Check Again |
 | Failed | one title per cause (below) | Try Again |
-| Cancelled | Download cancelled | Download and Install |
+| Canceled | Download canceled | Download and Install |
 
 Failure states (title, explanation, pills):
 
@@ -51,7 +51,7 @@ Failure states (title, explanation, pills):
 | Not a release answer | Can't check for updates | GitHub did not name a release. Try again later. | Try Again |
 | Wrong package | Download doesn't match | The file was not the version offered. Nothing was changed. | Try Again |
 | Under 110 MB free | Card is full | Free at least 110 MB on the card. | Try Again |
-| Write failed | Can't write to the card | Check the TF card and try again. | Try Again |
+| Write failed | Can't write to the card | Check the card and try again. | Try Again |
 | No memory | Not enough memory | | Try Again |
 
 Other explanations: Idle "Version 1.0.0", Up to Date "You have the latest version.", Offered
@@ -71,7 +71,7 @@ Actions:
 - **The download popup** is the Podcasts refresh dialog's scrim and card: title "Downloading 1.0.1", grey line "This may take a few minutes.", a 6 px
   progress bar, "NN%" and Cancel. Cancel (or Back) asks the worker to stop; the line says
   Cancelling... until it has stopped. Then the `.part` is deleted, the old `update.bin` stays and
-  the page says Download cancelled. Errors close the popup and show on the page. A download waiting
+  the page says Download canceled. Errors close the popup and show on the page. A download waiting
   for the job slot shows 0 % at once.
 - **When the download finishes** the popup closes and, if this page is in front, stock's TF card
   update is called on the next tick. The page's block is cleared first (glyph, texts, pills hidden

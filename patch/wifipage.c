@@ -409,7 +409,7 @@ static void wp_poll(void) {
                 else
                     wk_open(&wp.pwnet, 1);
             } else
-                pod_toast(TR("Couldn't connect"));
+                pod_toast(TR("Can't connect"));
         } else if (cur < 0)
             cur = wp.want_id;
     }
@@ -621,7 +621,7 @@ static int wp_forget(int id) {
  * reads it again), 0 when nothing was (refused, or the password page is up). */
 static int wp_connect(const wf_net *w) {
     if (w->known) {
-        if (wp_join_known(w->id) != 0) pod_toast(TR("Couldn't connect"));
+        if (wp_join_known(w->id) != 0) pod_toast(TR("Can't connect"));
         return 1;
     }
     if (!wp_can(w)) return 0;
@@ -629,7 +629,7 @@ static int wp_connect(const wf_net *w) {
         wk_open(w, 0);
         return 0;
     }
-    if (wp_join(w->ssid, w->len, w->sec, "", 0) != 0) pod_toast(TR("Couldn't connect"));
+    if (wp_join(w->ssid, w->len, w->sec, "", 0) != 0) pod_toast(TR("Can't connect"));
     return 1;
 }
 
@@ -992,7 +992,7 @@ static void wk_go(void) {
     r = wf_pass_ok(pass, wk.net.sec) ? wp_join(wk.net.ssid, wk.net.len, wk.net.sec, pass, 0) : -1;
     for (i = 0; i <= KB_PASS_MAX; i++) pass[i] = 0;
     if (r != 0) {
-        pod_toast(TR("Couldn't connect"));
+        pod_toast(TR("Can't connect"));
         return;
     }
     wp.want_pw = 1;
@@ -1148,7 +1148,7 @@ static void wo_go(void) {
     w.id = -1;
     if (!wp_can(&w)) return;
     if (wp_join(w.ssid, w.len, wo.sec, wo.sec == WF_OPEN ? "" : wo.pass, 1) != 0) {
-        pod_toast(TR("Couldn't connect"));
+        pod_toast(TR("Can't connect"));
         return;
     }
     memset(wo.pass, 0, sizeof wo.pass);

@@ -659,7 +659,7 @@ def page_tests(ctx):
     m.calls = []
     tap(m, 3)
     toasts = [c[1] for c in m.calls if c[0] == 'toast']
-    expect(toasts == ['Cannot read this preset'] and not [c for c in m.calls if c[0] in ('rename', 'image_base_set_image')] and recent(m)[0] == 'akg k371.TXT', 'a file the parser refuses: the message box, nothing saved, the marks and the history as they were')
+    expect(toasts == ["Can't read this preset"] and not [c for c in m.calls if c[0] in ('rename', 'image_base_set_image')] and recent(m)[0] == 'akg k371.TXT', 'a file the parser refuses: the message box, nothing saved, the marks and the history as they were')
     expect(struct.unpack_from('<i', m.fs[STATE], 8)[0] == 1 and NAME_OF(m.fs[STATE]) == b'akg k371.TXT' and not [c for c in m.calls if c[0] == 'set_equalizer_value'],
            'the record still holds the last good preset')
     m.calls = []
@@ -703,7 +703,7 @@ def page_tests(ctx):
     tap(m, 4)
     expect(len(m.fs.get(STATE, b'')) == STATE_SIZE and ('window_open', 'm1plus_peqpage') not in m.calls, 'a click that carries no pointer event is a tap on the body')
     m.calls = []; tap_at(m, 3, 280)
-    expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Cannot read this preset'] and ('window_open', 'm1plus_peqpage') not in m.calls, 'a preset that does not parse: the message box, no page')
+    expect([c[1] for c in m.calls if c[0] == 'toast'] == ["Can't read this preset"] and ('window_open', 'm1plus_peqpage') not in m.calls, 'a preset that does not parse: the message box, no page')
     m.fs.pop(STATE, None); m.calls = []; tap_at(m, 1, 300)
     expect(struct.unpack_from('<i', m.fs[STATE], 8)[0] == 0 and ('window_open', 'm1plus_peqpage') not in m.calls, '10-Band EQ: any x selects it')
 
@@ -1049,7 +1049,7 @@ def preset_page_tests(ctx):
     for what, kw in (('a file that does not parse', {'name': 'broken.txt'}), ('a file that is gone', {'name': 'gone.txt'}), ('a name too long', {'name': 'x' * 70 + '.txt'})):
         m = ppage(files, **kw)
         say = [c[1] for c in m.calls if c[0] == 'toast']
-        expect(m.shown == 0 and ('window_open', 'm1plus_peqpage') not in m.calls and (say == ['Cannot read this preset'] or what == 'a name too long') and not m.bitmaps, f'{what}: refused, nothing opens ({say})')
+        expect(m.shown == 0 and ('window_open', 'm1plus_peqpage') not in m.calls and (say == ["Can't read this preset"] or what == 'a name too long') and not m.bitmaps, f'{what}: refused, nothing opens ({say})')
     # not our asset: a page missing a widget binds and draws nothing, and the next open starts clean
     m = ppage(files, 'Long.txt', drop=('pod_gr_top',))
     expect(m.shown == 1 and not m.bitmaps and not [x for x in m.bound if x[1] in (O['EVT_BEFORE_PAINT'], O['EVT_DESTROY'])], 'an asset without the scale labels: nothing is drawn or bound')
@@ -1647,13 +1647,13 @@ def presets_page_tests(ctx):
     m.calls = []; tap_at(m, LB_FIRST + 1, 100)
     expect(NAME_OF(m.fs[STATE]) == b'alpha.txt' and [s for s in range(7) if vis_prop(m, f'pod_check{LB_FIRST + s}')] == [1], 'another name: the check moves')
     m.calls = []; tap_at(m, LB_FIRST + 3, 100)
-    expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Cannot read this preset'] and NAME_OF(m.fs[STATE]) == b'alpha.txt', 'a file that does not parse: the message box, the record stays')
+    expect([c[1] for c in m.calls if c[0] == 'toast'] == ["Can't read this preset"] and NAME_OF(m.fs[STATE]) == b'alpha.txt', 'a file that does not parse: the message box, the record stays')
     for x, opens in ((O['LB_OPEN_X'] - 1, False), (O['LB_OPEN_X'], True), (300, True)):
         m.calls = []; tap_at(m, LB_FIRST + 5, x)
         expect((('window_open', 'm1plus_peqpage') in m.calls) == opens and (not opens or [c for c in m.calls if c[0] == 'fopen' and c[1] == f'{EQ_DIR}/earb.txt']),
                f'a tap at x {x}: {"the chevron zone opens the Preset page of earb.txt" if opens else "the name zone plays it"}')
     m.calls = []; tap_at(m, LB_FIRST + 3, 300)
-    expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Cannot read this preset'] and ('window_open', 'm1plus_peqpage') not in m.calls, 'the chevron of a file that does not parse: the message box, no page')
+    expect([c[1] for c in m.calls if c[0] == 'toast'] == ["Can't read this preset"] and ('window_open', 'm1plus_peqpage') not in m.calls, 'the chevron of a file that does not parse: the message box, no page')
     m = libpage(files, state=pack_state(1, pack_preset(AUTOEQ_BANDS), b'Cee.txt'))
     expect([s for s in range(7) if vis_prop(m, f'pod_check{LB_FIRST + s}')] == [4], 'the preset that plays has the check as the page opens')
     m.calls = []; tap_row(m, 1)
@@ -1770,7 +1770,7 @@ def presets_page_tests(ctx):
            'No: nothing is deleted, written or closed; the page stays')
     m = delete_page(playing)
     m.confirm_yes = True; m.fail.add(('unlink', path)); tap_row(m, BANDS + 1)
-    expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Failed To Delete Preset'] and path in m.fs and m.fs[STATE] == playing and not [c for c in m.calls if c[0] in ('navigator_back', 'window_close')]
+    expect([c[1] for c in m.calls if c[0] == 'toast'] == ["Can't delete preset"] and path in m.fs and m.fs[STATE] == playing and not [c for c in m.calls if c[0] in ('navigator_back', 'window_close')]
            and not [c for c in m.calls if c[0] in ('write_int_config', 'set_equalizer_value')], 'unlink fails: the message box, the file and the record stay, the page stays')
     # a destroyed page: a tap does nothing
     m = delete_page(playing)
@@ -2212,7 +2212,7 @@ def edit_revert_tests(ctx):
     m = epage([(HD, AUTOEQ)], state=state)
     ask(m); m.fs[HD_PATH] = b'garbage'; m.hist.clear()
     fire(m, m.bw['pq_item2'], 'EVT_CLICK')
-    expect(toasts_hist(m) == ['Cannot read this preset'] and not went_back(m) and not dialog_up(m), 'a file that no longer parses: the message, the page stays')
+    expect(toasts_hist(m) == ["Can't read this preset"] and not went_back(m) and not dialog_up(m), 'a file that no longer parses: the message, the page stays')
 
     # Revert whose record write fails: "Not saved", the page stays with the edit unsaved (the dialog asks again), nothing is reported as discarded
     m = epage([(HD, AUTOEQ)], state=state)

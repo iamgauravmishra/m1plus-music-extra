@@ -279,7 +279,7 @@ static int rn_on_sheet_row(void *ctx, void *e) {
     rn_sheet_close();
     if (!rd_list()->n) return RET_OK;
     r = rd_fav_toggle(rd_list(), rd_at());
-    pod_toast(TR(r < 0 ? "Could not save My Stations" : r ? "Added to My Stations" : "Removed from My Stations"));
+    pod_toast(TR(r < 0 ? "Can't save My Stations" : r ? "Added to My Stations" : "Removed from My Stations"));
     return RET_OK;
 }
 

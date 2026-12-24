@@ -366,7 +366,7 @@ int peq_select(const char *file) {
     peq_state_load(&s); /* the 10-Band EQ's curve, gains and preamp stay as they are while a file plays */
     memset(s.name, 0, sizeof s.name);
     if (!peq_import_file(path, &s.preset, &err)) {
-        pod_toast(TR("Cannot read this preset"));
+        pod_toast(TR("Can't read this preset"));
         return 0;
     }
     s.mode = PEQ_FILE;

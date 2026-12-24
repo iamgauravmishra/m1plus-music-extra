@@ -619,7 +619,7 @@ def page_tests(ctx):
     ents = entries()
     mesh = [b for b in page_paint() if b[2][:4] == (X + 2 * PX, TY, T, T)]
     expect(len(ents) == 1 and ents[0][3] != 0x1234abcd and mesh and is_art(m, mesh[0][0], T, ents[0], O['PLP_R']), f'Albums then Mesh: the thumbnail is the Mesh stored (seed {ents[0][3]:#x})')
-    expect(all(k in pod_i18n.TEXT and set(pod_i18n.TEXT[k]) == set(pod_i18n.LOCALES) for k in ("Can't change cover", 'Solid', 'Mesh', 'Sunburst', 'Stripes', 'Band', 'Name on Cover', 'Colours come from the albums in this playlist.')), 'the new texts exist in the 13 languages')
+    expect(all(k in pod_i18n.TEXT and set(pod_i18n.TEXT[k]) == set(pod_i18n.LOCALES) for k in ("Can't change cover", 'Solid', 'Mesh', 'Sunburst', 'Stripes', 'Band', 'Name on Cover', 'Colors come from the albums in this playlist.')), 'the new texts exist in the 13 languages')
 
 
 def name_tests(ctx):

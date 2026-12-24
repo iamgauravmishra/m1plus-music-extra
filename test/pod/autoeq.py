@@ -286,7 +286,7 @@ def search2_tests(ctx):
     typed(m, '')
     expect(titles(m, 1) == [] and vis_prop(m, 'se_listview') == 0 and vis_prop(m, 'label_status') == 0, 'an emptied field: nothing is listed, no state line')
     typed(m, 'nothing')
-    expect(titles(m, 1) == [] and said(m) == 'No Results' and vis_prop(m, 'label_status') == 1, 'a query nothing matches: "No Results"')
+    expect(titles(m, 1) == [] and said(m) == 'No results' and vis_prop(m, 'label_status') == 1, 'a query nothing matches: "No results"')
     typed(m, 'foo')
     expect(vis_prop(m, 'label_status') == 0, 'and the state line goes when something matches')
     # the cap of 20, and a better tier replacing the worst once the rows are full
@@ -500,7 +500,7 @@ def list_tests(ctx):
         m = machine(site(index_over=resp), stamp=None)
         m.call(PSYMS['autoeq_open'], count=400000000); settle(m)
         typed(m, 'hd 600')
-        expect(said(m) != 'Can\'t connect' and vis_prop(m, 'label_status') == 0 and kb_up(m) and m.fs[IDX] == INDEX and len(all_rows(m)) == 13, 'a refresh that fails is silent: the page, the old list and the keyboard are as they were')
+        expect(said(m) != "Can't connect" and vis_prop(m, 'label_status') == 0 and kb_up(m) and m.fs[IDX] == INDEX and len(all_rows(m)) == 13, 'a refresh that fails is silent: the page, the old list and the keyboard are as they were')
     m = machine(site(), wifi=-1, stamp=None)
     m.call(PSYMS['autoeq_open'], count=400000000); settle(m)
     typed(m, 'hd 600')
@@ -575,7 +575,7 @@ def rows_tests(ctx):
     m.fs[EQ + '/Sennheiser HD 600.txt'] = b'# AutoEq: ' + HD600.encode() + b'\nnot a preset\n'
     m.calls = []
     tap_row(m, 0)
-    expect(toasts(m) == ['Cannot read this preset'] and m.fs[STATE] == rec and not [c for c in m.calls if c[0] == 'set_equalizer_value'], 'a saved file that no longer parses: "Cannot read this preset", the record as it was')
+    expect(toasts(m) == ["Can\'t read this preset"] and m.fs[STATE] == rec and not [c for c in m.calls if c[0] == 'set_equalizer_value'], 'a saved file that no longer parses: "Can\'t read this preset", the record as it was')
     # back in front: the record may have changed on the Equalizer page
     m.fs[STATE] = PEQ.pack_state(0, PEQ.pack_preset([]))
     fn_, c_ = m.bound[(m.window, O['EVT_WINDOW_TO_FG'])]
@@ -671,7 +671,7 @@ def fail_tests(ctx):
                        ('only OFF filters', b'Filter: OFF PK Fc 100 Hz Gain 3 dB Q 1\n')):
         m = opened(site(presets={purl(HD600): body}))
         typed(m, 'hd 600'); tap_row(m, 0); settle(m)
-        expect(toasts(m) == ['Cannot read this preset'] and eq_files(m) == [] and PRESET not in m.fs and all_rows(m)[0][1] == 'oratory1990 · Over-ear', f'{what}: "Cannot read this preset", no file in EQ, no part file, the row as it was')
+        expect(toasts(m) == ["Can\'t read this preset"] and eq_files(m) == [] and PRESET not in m.fs and all_rows(m)[0][1] == 'oratory1990 · Over-ear', f'{what}: "Can\'t read this preset", no file in EQ, no part file, the row as it was')
     m = opened(site(presets={purl(HD600): b'Preamp: -3 dB\nDevice: x\nFilter 1: ON PK Fc 100 Hz Gain 2 dB Q 1\nFilter 2: ON LP Fc 12000 Hz\n'}))
     typed(m, 'hd 600'); tap_row(m, 0); settle(m)
     expect(eq_files(m) == ['Sennheiser HD 600.txt'] and toasts(m) == [], 'a file with a line the engine skips and a band it has is accepted (the lenient parser)')

@@ -9,7 +9,7 @@ RAW = os.path.join('rootfs', 'release', 'assets', 'default', 'raw')
 SAME_AS_ENGLISH = {'Cover Flow', 'Playlists', 'Playlist', 'Genres', 'Gain', 'Extras', 'Albums', 'Artists', 'Local', 'Name', '%s, %s', 'Band %d', 'Cassette', 'Vinyl', 'Audio', 'Transitions', '1 s', '12 s'}   # translations that are the English word by design
 SAME_AS_ENGLISH.update(pod_i18n.SETTINGS_BACKUP_KEYS + pod_i18n.DAILY_EXCLUSION_KEYS)
 SAME_AS_ENGLISH.update(pod_i18n.LIBRARY_VIEW_KEYS + pod_i18n.QUEUE_AUDITION_KEYS)
-SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.', 'Lights to the music while the VU page is open; reminders wait.', 'Showing the first 20,000 songs', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet'}
+SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.', 'Lights to the music while the VU page is open; reminders wait.', 'Showing the first 20,000 songs', 'Rate colors with a gentle brightness pulse', 'Rate colors with a warm double pulse', 'Rate colors with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum color cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet'}
 SAME_AS_ENGLISH |= {'USB DAC', 'Max'}    # the Volume page's grey line: the product term USB DAC in every table, Max in French, German and Italian
 SAME_AS_ENGLISH |= {'Sections'}    # the Home Screen page's link row (French: the same word)
 SAME_AS_ENGLISH |= {'In Extras'}    # the Main Menu page's caption: Extras is the product term (German too, as the Extras row)
@@ -136,7 +136,7 @@ def run(ctx):
         expect(all(dict(built[stub])[k] == dict(built[twin])[k] for k in pod_i18n.TEXT), f'{stub} holds {twin}\'s language')
     for k, by in pod_i18n.TEXT.items():
         counts = {loc: by[loc].count('%d') for loc in LOC}
-        expect(set(counts.values()) == ({k.count('%d')} if k.startswith(pod_i18n.COUNT_PREFIXES) or k.startswith('Cancelled, ') or k in pod_i18n.DATE_KEYS else {0}) and all('%' not in by[l].replace('%d', '').replace('%s', '') for l in LOC)
+        expect(set(counts.values()) == ({k.count('%d')} if k.startswith(pod_i18n.COUNT_PREFIXES) or k.startswith('Canceled, ') or k in pod_i18n.DATE_KEYS else {0}) and all('%' not in by[l].replace('%d', '').replace('%s', '') for l in LOC)
                and all(by[l].count('%s') == k.count('%s') for l in LOC),
                f'{k!r}: %d only in the track counts, once each; %s only in the Daily Mix templates, as often as the key has it')
     expect(sorted(pod_i18n.TEXT) == pod_i18n.KEYS and all(set(by) == set(LOC) for by in pod_i18n.TEXT.values()), 'every key has all 13 languages')
@@ -234,9 +234,9 @@ def run(ctx):
         expect(text_of(m, m.widgets['label_status']) == [T('Library too large')], f'{loc}: Cover Flow with a library over the limit')
         m = cover_machine(albums=3, cached=False); m.set_language(loc); m.call(cover_open, count=5000000)
         st = m.widgets['label_status']
-        expect(text_of(m, st) == [T('Preparing covers...')] and tr_keys(m, st) == ['Preparing covers...'], f'{loc}: Cover Flow preparing')
+        expect(text_of(m, st) == [T('Preparing covers…')] and tr_keys(m, st) == ['Preparing covers…'.encode('utf-8').decode('latin-1')], f'{loc}: Cover Flow preparing')
         m.call(PSYMS['on_poll'], count=2000000)
-        expect(text_of(m, st) == [T('Preparing covers...') + ' 0/3'], f'{loc}: the progress line is the translation and the count ({text_of(m, st)})')
+        expect(text_of(m, st) == [T('Preparing covers…') + ' 0/3'], f'{loc}: the progress line is the translation and the count ({text_of(m, st)})')
         # Albums grid with no library
         m = Machine(); m.set_language(loc)
         for w in (*VS_WIDGETS, 'btn_return', 'btn_backtoplayer', 'view_grid', 'albums_scrollview', 'label_status', 'label_row_title', 'label_row_sub', 'label_grid_title', 'label_grid_sub'): m.widget(w)
@@ -339,7 +339,7 @@ def run(ctx):
             if width(tr_text(loc, key), msg_px) > 260: over.append((loc, key))          # the message box's line is 260 px (@0x478eb0)
         for key in ('Update Library first', 'Library too large', 'No albums', 'Not enough memory'):
             if width(tr_text(loc, key), 20) > cover.find('label_status').w: over.append((loc, key, 'status'))
-        if width(tr_text(loc, 'Preparing covers...') + ' 4000/4000', 20) > cover.find('label_status').w: over.append((loc, 'progress'))
+        if width(tr_text(loc, 'Preparing covers…') + ' 4000/4000', 20) > cover.find('label_status').w: over.append((loc, 'progress'))
         for key in ('Preparing covers', 'Rebuilding covers', 'Measuring tracks', 'Preparing artist photos', 'Rebuilding artist photos'):
             if width(tr_text(loc, key) + ' 4000/4000', pod_ui.HC_PX) > A['HC_W'] - 2: over.append((loc, key, 'Home progress line'))   # the Home line (patch/homecover.c): one 15 px line in a 300 px label with its 2 px margin
         for key in ('Checking library…', 'Rebuilding covers…', 'Rebuilding artist photos…'):

@@ -262,7 +262,7 @@ static int pm_on_vu(void *ctx, void *e) {
     else if (vupage_open() == 0)
         pm_rise(), window_close(ctx);
     else
-        pod_toast(TR("Unable to open VU Meter"));
+        pod_toast(TR("Can't open VU Meter"));
     return RET_OK;
 }
 

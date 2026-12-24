@@ -131,7 +131,7 @@ source, and the grey line says which. The request layer and job slot are in
   rank by exact name, then prefix, then the rest, at most 20.
 - **Download:** a tap on an unsaved result fetches the file to a part file (at most 16 KB). The path
   is checked first because the index came off the network. **Only a file that parses** is renamed
-  into `/mnt/mmc/EQ`; otherwise "Cannot read this preset" and nothing is kept. Back or Now Playing
+  into `/mnt/mmc/EQ`; otherwise "Can't read this preset" and nothing is kept. Back or Now Playing
   cancels a running job.
 - **Names:** the first line of a downloaded file is the comment `# AutoEq: <path>`. A Save over it
   rewrites it as `# AutoEq edited: <path>`, so an edited file is no longer "saved" for that result
@@ -145,7 +145,7 @@ source, and the grey line says which. The request layer and job slot are in
 
 ### Preset page (`patch/peqpage.c`)
 
-Opened by a file row. It parses the file first ("Cannot read this preset" if it no longer
+Opened by a file row. It parses the file first ("Can't read this preset" if it no longer
 parses). The page shows the preset's graph card, **Use This Preset** ("Playing" and a check while
 it plays), a **Preamp** row, a **Bands** header, one two-line row per band that plays (frequency;
 type and Q, with L or R for a one-side band; gain at the right) and **Add Band**, a note with the
@@ -303,7 +303,7 @@ neutral white and grey.
 - The page ends with the DSD note.
 - **A tap on a preset** parses it, saves the record, turns stock's Equalizer on if it was off, and
   the new curve plays within a block (a 20 ms ramp). A failed save says "Not saved" and keeps the
-  old record and mark. An unparsable file shows "Cannot read this preset" and changes nothing.
+  old record and mark. An unparsable file shows "Can't read this preset" and changes nothing.
 - Back in front re-reads the folder, the record and the switch. No hook, no timer.
 - **Settings Files** (Developer > Tools) lists the record `playback-eq` only; Reset All Settings
   removes the per-output files with the rest of the folder.

@@ -1489,7 +1489,7 @@ static int on_poll(const void *unused) {
         to_covers();
         return RET_OK;
     }
-    snprintf(progress, sizeof progress, "%s %d/%d", TR("Preparing covers..."), cc_build_done(), cc_build_total());
+    snprintf(progress, sizeof progress, "%s %d/%d", TR("Preparing covers…"), cc_build_done(), cc_build_total());
     widget_set_text_utf8(cf.status, progress);
     cf.timer = timer_add(on_poll, (void *)0, POLL_MS);
     if (!cf.timer) { /* nothing would ever finish this screen: stop here and show what is cached */
@@ -2030,7 +2030,7 @@ static void show_preparing(void) {
     m1_show(cf.covers, 0);
     m1_show(cf.status, 1);
     m1_show(cf.cancel, 1);
-    widget_set_tr_text(cf.status, "Preparing covers...");
+    widget_set_tr_text(cf.status, "Preparing covers…");
 }
 
 /* The worker of a page left a moment ago is still inside its last album (cc_build_stop orphans it): ask again. */

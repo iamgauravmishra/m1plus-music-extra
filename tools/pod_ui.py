@@ -2031,7 +2031,7 @@ OA_ES_STATES = {
     'server error': ('pod_es_info', 'Server error', 'The server could not answer. Try again later.', True),
     'no Wi-Fi': ('pod_es_wifi', 'No Wi-Fi', 'Turn on Wi-Fi to search online.', True),
     'no date': ('pod_es_calendar', 'Set the date first', 'Secure connections need the right date.', True),
-    'no card': ('pod_es_card', 'Storage unavailable', 'The SD card could not be used.', True),
+    'no card': ('pod_es_card', 'Storage unavailable', 'The card could not be used.', True),
     'no memory': ('pod_es_drive', 'Not enough memory', 'There is not enough memory to search.', True),
 }
 

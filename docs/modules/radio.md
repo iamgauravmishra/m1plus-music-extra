@@ -75,10 +75,10 @@ One window with the Folders page's structure (glass navbar, large title, rows in
   up around its slot, the list scrolls near the top or the bar. The drop writes `favourites.m3u` at once
   (`rd_fav_move`, patch/radio.c): it checks the file still equals the shown list, rewrites it in the new order
   keeping each station's info, then moves the rows in memory. The marks follow the row (`m1_sel_move`); the
-  logos stay on their rows. A failed write toasts "Could not save My Stations" and the row is back.
+  logos stay on their rows. A failed write toasts "Can't save My Stations" and the row is back.
 - **Delete** asks "Remove N stations from My Stations?" and then `rd_fav_remove` takes out, per marked row,
   the file row of the same name, address and info and the same occurrence of them (an unmarked twin stays). A
-  failed write toasts "Could not save My Stations" and the mode stays. A file replaced whose folder sync failed
+  failed write toasts "Can't save My Stations" and the mode stays. A file replaced whose folder sync failed
   (`m1_card_write` 1) counts as written. While stations remain, Edit stays on with nothing marked
   (`rp_edit_reload`); removing the last one ends the mode (the hint). A list read again from outside (Now
   Playing's sheet changed the file) ends the mode.
@@ -96,14 +96,14 @@ One window with the Folders page's structure (glass navbar, large title, rows in
   this check and for the name's start (the host alone, an IPv6 one without brackets). Then the name, which starts as the
   host; Done is dimmed while it is empty. `rd_fav_add` appends the station with no info.
   Toasts: "Added to My Stations", "Already in My Stations" (same address), "My Stations is full" (300
-  stations, or a file that would pass `RD_FETCH_MAX`, the most read back), "Could not save My Stations". Back leaves with nothing written.
+  stations, or a file that would pass `RD_FETCH_MAX`, the most read back), "Can't save My Stations". Back leaves with nothing written.
 - **Import from Card** reads every `.m3u`, `.m3u8` and `.pls` in `/mnt/mmc/Radio` (at most 64
   files) and appends the stations not yet listed, up to 300, writing the file once. The user's
   files are never modified, so importing again adds nothing. Toasts say "Added N stations" / "Added 1 station", or why not ("No new stations", "No playlists in the Radio folder", "Stations is full", "Could not
   save Stations").
 - **Recently Played**'s "..." card has **Grid**, **List** (with rows in view), a hairline and
   **Clear History** last, in red (slot 9, its label red in the asset, `VS_TAIL`; toast "Cleared Recently
-  Played", or "Could not clear Recently Played" and the list stays); it keeps the root's Now
+  Played", or "Can't clear Recently Played" and the list stays); it keeps the root's Now
   Playing row if a station is running, else clearing the history clears "last played".
 
 The UI says "My Stations"; the file keeps q2's name `favourites.m3u`.
@@ -294,7 +294,7 @@ itself open its own screen (local music stops the radio first).
   or "Country · CODEC 128k";
 - a round "..." that opens a two-row sheet: **Add to My Stations** / **Remove from My Stations**,
   and **Station Info**; every station has the Add row, also one started from Recently Played.
-  Toasts: "Added to My Stations", "Removed from My Stations", "Could not save My Stations";
+  Toasts: "Added to My Stations", "Removed from My Stations", "Can't save My Stations";
 - a LIVE divider while connecting or playing, and one 64 px button: a white Stop square while
   connecting or playing, a Play triangle when stopped or paused (a tap while Paused resumes).
 

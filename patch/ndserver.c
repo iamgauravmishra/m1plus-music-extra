@@ -178,7 +178,7 @@ static void ns_out(void) {
     if (!pod_confirm(TR("Sign out of Subsonic? Downloaded songs stay on the card."))) return;
     playing = sbs_playing_server();
     if (sba_conf_clear() != SBA_OK) {
-        pod_toast(TR("Could not save settings"));
+        pod_toast(TR("Can't save settings"));
         ns_refresh();
         return;
     }
@@ -319,7 +319,7 @@ static const char *nl_message(int code, const char *bad) {
     case SBA_NOCERT:
         return TR("Server certificate not trusted");
     case SBA_STORAGE:
-        return TR("Could not save settings");
+        return TR("Can't save settings");
     default:
         return TR("Can't connect to the server");
     }

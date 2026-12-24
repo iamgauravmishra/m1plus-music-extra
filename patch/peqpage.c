@@ -609,7 +609,7 @@ int peqpage_revert(void) {
     if (!pg.win) return 0;
     work = pg.work, saved = pg.saved, skipped = pg.skipped;
     if (!pg_load()) {
-        pod_toast(TR("Cannot read this preset"));
+        pod_toast(TR("Can't read this preset"));
         return 0;
     }
     if (!pg_refresh(
@@ -872,7 +872,7 @@ static int pg_on_delete(void *ctx, void *e) {
     if (!pg.win || !pg.file[0]) return RET_OK;
     if (!peq_ask(TR("Delete Preset?"))) return RET_OK;
     if (!peq_delete(pg.file)) {
-        pod_toast(TR("Failed To Delete Preset"));
+        pod_toast(TR("Can't delete preset"));
         return RET_OK;
     }
     window_close(
@@ -889,7 +889,7 @@ int peqpage_show(const char *file) {
     memset(&pre, 0, sizeof pre);
     snprintf(path, sizeof path, "%s/%s", PEQ_DIR, file);
     if (!peq_import_file(path, &pre.p, &pre.err)) {
-        pod_toast(TR("Cannot read this preset"));
+        pod_toast(TR("Can't read this preset"));
         return 0;
     }
     memcpy(pre.file, file, n + 1);

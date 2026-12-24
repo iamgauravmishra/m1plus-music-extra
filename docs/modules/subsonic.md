@@ -68,7 +68,7 @@ after a download.
   `search3` does the matching with the server's
   rules (no pinyin or kana folding; no Playlists search, `search3` returns none). Results are 20 artists, 20 albums, 20 songs,
   no playlists. A request goes out 480 ms after the last key; a newer query is never overwritten
-  by an older answer. An empty answer reads "No Results"; a failure shows its `sbs_message` line.
+  by an older answer. An empty answer reads "No results"; a failure shows its `sbs_message` line.
   Recent searches use their own `<cache>/search-history` (not a Settings Files row).
 - **Row marks** (grey): on the album page the downloaded disc, a progress ring (12 steps) and the
   DSD tag sit at the title's end; on Songs they lead the grey line. A running download draws a

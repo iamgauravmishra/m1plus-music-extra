@@ -401,12 +401,12 @@ static void backup_restore(void) {
     desired = &s->desired, current = &s->current;
     result = backup_read(desired);
     if (result <= 0) {
-        pod_toast(TR(result == 0 ? "No settings backup on this card" : "Cannot read settings backup"));
+        pod_toast(TR(result == 0 ? "No settings backup on this card" : "Can't read the settings backup"));
         goto out;
     }
     if (!pod_confirm(TR("Restore saved interface settings? Restart to apply."))) goto out;
     if (backup_read(&s->verified) != 1) {
-        pod_toast(TR("Cannot read settings backup"));
+        pod_toast(TR("Can't read the settings backup"));
         goto out;
     }
     for (i = 0; i < (int)BACKUP_COUNT; ++i)
@@ -460,7 +460,7 @@ void settings_backup_ask(int restore) {
         backup_restore();
         return;
     }
-    if (!pod_confirm(TR("Save interface settings to SD? This replaces an existing backup."))) return;
+    if (!pod_confirm(TR("Save interface settings to the card? This replaces an existing backup."))) return;
     if (!(values = (backup_set_t *)calloc(1, sizeof *values))) {
         pod_toast(TR("Not enough memory"));
         return;
@@ -468,8 +468,8 @@ void settings_backup_ask(int restore) {
     skipped = backup_capture(values);
     result = backup_store(values);
     free(values);
-    pod_toast(TR(result < 0   ? "Could not save settings backup"
+    pod_toast(TR(result < 0   ? "Can't save the settings backup"
                  : result > 0 ? "Backup saved. Safely eject before removing card."
                  : skipped    ? "Backup saved. Some settings could not be read and were skipped."
-                              : "Settings backup saved to SD"));
+                              : "Settings backup saved to the card"));
 }

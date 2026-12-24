@@ -7,7 +7,7 @@ artist from the artist's Albums page button. No hook: everything runs from the p
 one timer and one worker thread. The cover files and their builder are in
 [covercache](covercache.md).
 
-The first open builds the missing thumbnails (`CC_MISSING`) on a "Preparing covers... n/m" screen
+The first open builds the missing thumbnails (`CC_MISSING`) on a "Preparing covers… n/m" screen
 with Cancel (a cancelled build resumes). A 250 ms timer polls the counters; Cancel, Back and closing
 stop it (`cc_build_stop`), and `EVT_DESTROY` removes the timer and stops the worker. Rebuild Covers
 is not this page's: it is Home's job ([homecover](homecover.md#rebuild-covers)).

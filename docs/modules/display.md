@@ -136,11 +136,11 @@ is not full, dark otherwise. While a track plays the theme wins over stock's red
 | Card | Theme | Note |
 |---|---|---|
 | Sample Rate | Reference | Red to blue to green as the sample rate rises |
-| | Gentle Breathe | Rate colours with a gentle brightness pulse |
-| | Heartbeat | Rate colours with a warm double pulse |
-| | Lighthouse | Rate colours with a slow beacon sweep |
+| | Gentle Breathe | Rate colors with a gentle brightness pulse |
+| | Heartbeat | Rate colors with a warm double pulse |
+| | Lighthouse | Rate colors with a slow beacon sweep |
 | Ambient | Candle | Warm candlelight, the same for every file |
-| | Ocean Wave | A smooth full-spectrum colour cycle |
+| | Ocean Wave | A smooth full-spectrum color cycle |
 | | Forest | Slow green canopy with warm dappled light |
 | | Nebula | Ultra-slow purple, blue and pink drift |
 | | Focus | Cool daylight slowly shifts to warm amber |

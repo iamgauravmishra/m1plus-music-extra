@@ -30,14 +30,14 @@ STATES = [
     ('confirm dialog', ((None, '', None, None, None), 'confirm')),   # (the page's block is hidden while the dialog is up)
     ('popup 0 %', (OFFER, (0, '0%'))),
     ('popup 42 %', (OFFER, (42, '42%'))),
-    ('popup cancelling', (OFFER, (42, 'Cancelling…'))),
+    ('popup cancelling', (OFFER, (42, 'Canceling…'))),
     ('downloaded', (('pod_es_check', 'Update Downloaded', 'Version %s is ready to install.' % TAG, 'Install', 'Check Again'), None)),
     ('no Wi-Fi', (('pod_es_wifi', 'Connect to Wi-Fi first', 'Turn on Wi-Fi and try again.', 'Try Again', None), None)),
     ('cannot reach', (('pod_es_plug', "Can't reach GitHub", 'Check your Wi-Fi connection.', 'Try Again', None), None)),
     ('cannot check', (('pod_es_info', "Can't check for updates", 'GitHub did not name a release. Try again later.', 'Try Again', None), None)),
     ('card full', (('pod_es_card', 'Card is full', 'Free at least 110 MB on the card.', 'Try Again', None), None)),
     ('no match', (('pod_es_info', "Download doesn't match", 'The file was not the version offered. Nothing was changed.', 'Try Again', None), None)),
-    ('cancelled', (('pod_es_download', 'Download cancelled', None, 'Download and Install', None), None)),
+    ('cancelled', (('pod_es_download', 'Download canceled', None, 'Download and Install', None), None)),
 ]
 # the keys of the texts that carry the version: the translation has %s where the version goes
 VERSIONED = {'Version %s': VERSION, 'Version %s available': TAG, 'Current version: %s': VERSION, 'Version %s is ready to install.': TAG, 'Downloading %s': TAG, 'Download %s (55 MB)? It replaces update.bin on the card.': TAG}
@@ -102,7 +102,7 @@ class Page:
         layer = Image.new('RGBA', win.size)
         wd_c = c; wd_c.set('style:normal:text_align_h', 'center')
         self.p.text(layer, (card.x + c.x, card.y + c.y, c.w, c.h), self.tr('Cancel'), wd_c)
-        if count == 'Cancelling…': layer.putalpha(layer.getchannel('A').point(lambda v: v * 2 // 5))   # the Cancel row goes dead: dimmed
+        if count == 'Canceling…': layer.putalpha(layer.getchannel('A').point(lambda v: v * 2 // 5))   # the Cancel row goes dead: dimmed
         win.alpha_composite(layer)
 
     def confirm(self, win):

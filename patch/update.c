@@ -8,7 +8,7 @@
  *
  * ui/m1plus_update.bin is the stock navbar over one block the payload fills and centres (a glyph, a title, an explanation and one or two pills; tools/pod_ui.py build_update_page) and, hidden, the Podcasts
  * refresh dialog's scrim and card (up_pd_*): the modal popup of a download. "Download and Install" asks in the stock confirm dialog (modal; Cancel starts nothing and touches no network), the popup shows the progress
- * and a Cancel button (Cancelling… until the worker has really stopped), and a finished download goes straight to the firmware's TF card update (its own confirmation, battery check and flash). Hidden widgets are
+ * and a Cancel button (Canceling… until the worker has really stopped), and a finished download goes straight to the firmware's TF card update (its own confirmation, battery check and flash). Hidden widgets are
  * visible=false and sensitive=false. Back while the popup is up is its Cancel; Now Playing leaves the page and cancels what runs.
  */
 #include "offsets.inc"
@@ -117,7 +117,7 @@ static void up_fail(up_view_t *v, int code, int stage) {
     case PN_STORAGE:
         v->glyph = "pod_es_card";
         up_set(v->title, sizeof v->title, TR("Can't write to the card"));
-        up_set(v->text, sizeof v->text, TR("Check the TF card and try again."));
+        up_set(v->text, sizeof v->text, TR("Check the card and try again."));
         break;
     case PN_MEM:
         v->glyph = "pod_es_drive";
@@ -125,7 +125,7 @@ static void up_fail(up_view_t *v, int code, int stage) {
         break;
     case PN_CANCELLED:
         v->glyph = "pod_es_download";
-        up_set(v->title, sizeof v->title, TR("Download cancelled"));
+        up_set(v->title, sizeof v->title, TR("Download canceled"));
         v->pill = TR("Download and Install");
         v->act = UA_ASK;
         return;
@@ -219,7 +219,7 @@ static void up_popup(void) {
         widget_set_text_utf8(up.pd_title, s);
         widget_set_text_utf8(up.pd_name, TR("This may take a few minutes."));
         if (up.cancelling)
-            widget_set_text_utf8(up.pd_count, TR("Cancelling…"));
+            widget_set_text_utf8(up.pd_count, TR("Canceling…"));
         else {
             snprintf(s, sizeof s, "%u%%", pct);
             widget_set_text_utf8(up.pd_count, s);
@@ -363,7 +363,7 @@ static int up_on_pill2(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The popup's Cancel: a download still waiting for the slot is dropped; a running one is asked to stop and the popup says Cancelling… until the worker has. */
+/* The popup's Cancel: a download still waiting for the slot is dropped; a running one is asked to stop and the popup says Canceling… until the worker has. */
 static int up_on_cancel(void *ctx, void *e) {
     (void)ctx;
     (void)e;

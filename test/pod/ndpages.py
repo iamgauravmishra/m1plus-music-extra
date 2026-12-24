@@ -23,7 +23,7 @@ WIN = 0x24400000
 EVT_DESTROY, EVT_CLICK, EVT_FG = O['EVT_DESTROY'], O['EVT_CLICK'], O['EVT_WINDOW_TO_FG']
 LABELS = ('URL', 'Username', 'Password', 'Sync Now', 'Sign Out')
 KEYS = ('Server', 'URL', 'Username', 'Password', 'Sync Now', 'Sign Out', 'Sign out of Subsonic? Downloaded songs stay on the card.', 'Leave empty to keep',
-        'Enter a valid server address', 'Enter a valid username', 'Enter a valid password', 'Could not save settings', 'Add a server first', 'Connect to Wi-Fi first',
+        'Enter a valid server address', 'Enter a valid username', 'Enter a valid password', "Can't save settings", 'Add a server first', 'Connect to Wi-Fi first',
         'Syncing…', 'Sign In', 'Next', 'Connecting…', 'Incorrect username or password', "Can't connect to the server", 'Server certificate not trusted', 'Set the date and time first')
 MUSIC, DLIDX = '/mnt/mmc/Subsonic/ab12cd34-Song.flac', SB.ND + '/dl.idx'
 DOTS = '•' * 4
@@ -310,7 +310,7 @@ def server_login_asset(ctx):
         expect(not bad, f'{loc}: the title, the placeholders, the action keys and the lines under the card fit their rooms ({bad})')
 
 
-LOGIN_ERRORS = ('Incorrect username or password', "Can't connect to the server", 'Server certificate not trusted', 'Set the date and time first', 'Connect to Wi-Fi first', 'Could not save settings',
+LOGIN_ERRORS = ('Incorrect username or password', "Can't connect to the server", 'Server certificate not trusted', 'Set the date and time first', 'Connect to Wi-Fi first', "Can't save settings",
                 'Enter a valid server address', 'Enter a valid username', 'Enter a valid password')
 
 
@@ -503,7 +503,7 @@ def server_login_fail(ctx):
     m.thread = None; kclick(m, 'kb_go')
     settle(m, ok_site(), 1)
     m.fail.discard(('open', SB.CONF + '.tmp'))
-    expect(said(m, 'nl_err') == 'Could not save settings' and not live(m) and closed(m) == 0 and m.fs[SB.CONF] == old, 'a good ping but a conf that cannot be written: its line, the page stays, the old login stays')
+    expect(said(m, 'nl_err') == "Can't save settings" and not live(m) and closed(m) == 0 and m.fs[SB.CONF] == old, 'a good ping but a conf that cannot be written: its line, the page stays, the old login stays')
     # the password left empty keeps the saved one; typing and emptying does not
     m = login(row=0)
     kdel(m, 40)
@@ -732,7 +732,7 @@ def server_strings(ctx):
         expect(all('Subsonic' in pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for loc in pod_i18n.LOCALES), f'"Navidrome" is not translated in {k!r}')
     src = open(os.path.join(ROOT, 'patch', 'ndserver.c'), encoding='utf-8').read()   # noqa: F821
     used = set(__import__('re').findall(r'TR\("((?:[^"\\]|\\.)*)"\)', src))
-    expect(used <= set(KEYS) and {'Add a server first', 'Could not save settings', 'URL'} <= used, f'every TR() key of ndserver.c is one of the page\'s ({sorted(used - set(KEYS))})')
+    expect(used <= set(KEYS) and {'Add a server first', "Can't save settings", 'URL'} <= used, f'every TR() key of ndserver.c is one of the page\'s ({sorted(used - set(KEYS))})')
 
 
 def server_collapse(ctx):

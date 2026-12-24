@@ -4081,7 +4081,7 @@ static void pg_dlg_update(void) {
         pg.dlg_name_hash = hash;
     }
     if (pn_cancelling())
-        widget_set_text_utf8(pg.dlg_count, TR("Cancelling…"));
+        widget_set_text_utf8(pg.dlg_count, TR("Canceling…"));
     else {
         pc_fmt2(line, sizeof line, TR("%d of %d"), (unsigned)(done + 1), (unsigned)total);
         widget_set_text_utf8(pg.dlg_count, line);
@@ -4118,9 +4118,9 @@ static void pg_dlg_finish(void) {
     pn_summary(&ok, &failed, &cancelled);
     if (cancelled) {
         if (ok)
-            pc_fmt(msg, sizeof msg, TR("Cancelled, %d updated"), ok);
+            pc_fmt(msg, sizeof msg, TR("Canceled, %d updated"), ok);
         else
-            shown = TR("Cancelled");
+            shown = TR("Canceled");
     } else if (!ok && !failed)
         msg[0] = 0;
     else if (!failed)
@@ -4167,7 +4167,7 @@ static void pg_dlg_open(void) {
     pg_dlg_arm();
 }
 
-/* Cancel: the worker is asked to stop (the transfer in progress is aborted, no further show starts); the dialog stays, "Cancelling…", until it has. */
+/* Cancel: the worker is asked to stop (the transfer in progress is aborted, no further show starts); the dialog stays, "Canceling…", until it has. */
 static int pg_on_cancel(void *ctx, void *e) {
     (void)ctx;
     (void)e;

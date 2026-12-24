@@ -142,7 +142,7 @@ missing supplicant after at most 1.5 s):
   any security joins without asking.
 - **Connect a new network.** The password page for a secured one, then `ADD_NETWORK`, the `SET_NETWORK`
   lines, `priority` (minutes since the epoch, so the last chosen wins), `ENABLE_NETWORK`, `SAVE_CONFIG` +
-  split, `SELECT_NETWORK`. A refused step removes the half-made network and toasts "Couldn't connect".
+  split, `SELECT_NETWORK`. A refused step removes the half-made network and toasts "Can't connect".
   Passwords (`wf_pass_ok`): WPA2 and the PSK half of WPA2/WPA3 are 8..63 printable ASCII or exactly 64 hex
   digits (sent unquoted as the raw PSK); WPA3 is 1..127 printable ASCII. Anything else keeps Join dimmed.
 - **Auto-Join is kept across a select.** hostap's `SELECT_NETWORK` disables every other network in memory,
@@ -248,7 +248,7 @@ Other... opens **Join Wi-Fi Network** (`m1plus_wifiother`, `wo_open`) and a **Se
   `wifi-networks`.
 - **Failure.** A wrong password or no answer in 20 s removes the network from the supplicant and both
   files and reopens this page with Name and Security kept, the Password field active and empty, and the
-  "Incorrect password" line. An open hidden network that never appears toasts "Couldn't connect" and is
+  "Incorrect password" line. An open hidden network that never appears toasts "Can't connect" and is
   removed the same way.
 - Wi-Fi turned off goes back; under the picker the picker goes first.
 - **Scan on open.** `wifipage_open` sends `SCAN` right after the first `STATUS` / `LIST_NETWORKS`, so the

@@ -36,7 +36,7 @@ SYNCED_RGB, SAVED_RGB = 0xff2e2c2c, 0xffeae5e5
 NCOV = 7
 ES_TITLES = ['No Covers Found', 'No Lyrics Found', 'Lyrics Service Busy', 'Cover Service Busy', 'No Photos Found', 'Photo Service Busy']
 ES_TEXTS = ['Check your Wi-Fi connection.', 'Turn on Wi-Fi to search online.', 'Secure connections need the right date.', 'This device has no certificate bundle.', "The server's certificate was not accepted.",
-            'The server could not answer. Try again later.', 'The SD card could not be used.', 'There is not enough memory to search.', 'Nothing on iTunes or Deezer for this album.', 'LRCLIB has no lyrics for this song.',
+            'The server could not answer. Try again later.', 'The card could not be used.', 'There is not enough memory to search.', 'Nothing on iTunes or Deezer for this album.', 'LRCLIB has no lyrics for this song.',
             'LRCLIB is under heavy load. Try again in a moment.', 'iTunes and Deezer are busy. Try again in a moment.', 'The photo service is busy. Try again in a moment.', 'No photos online for this artist.']
 TXT_SYNCED = '[00:01.00] 歌词第一行\n[00:05.50] 第二行\n'
 

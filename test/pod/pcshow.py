@@ -886,7 +886,7 @@ def refresh_tests(ctx):
     m.thread = None
     PCP.click(m, 'btn_more'); PCP.click(m, 'pg_sh_refresh')
     PCP.click(m, 'pod_pd_cancel')
-    expect(DL.fn(m, 'pn_cancelling') == 1 and flags(m, 'pod_pd_scrim') == (1, 1), 'Cancel in the dialog: "Cancelling…", the worker is told to stop')
+    expect(DL.fn(m, 'pn_cancelling') == 1 and flags(m, 'pod_pd_scrim') == (1, 1), 'Cancel in the dialog: "Canceling…", the worker is told to stop')
 
 
 def unsub_tests(ctx):

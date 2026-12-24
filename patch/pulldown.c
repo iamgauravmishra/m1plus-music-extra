@@ -1005,7 +1005,7 @@ static void cc2_radio_toggle(void) {
     int r;
     if (!l->n || rd_at() >= l->n) return;
     r = rd_fav_toggle(l, rd_at());
-    pod_toast(TR(r < 0 ? "Could not save My Stations" : r ? "Added to My Stations" : "Removed from My Stations"));
+    pod_toast(TR(r < 0 ? "Can't save My Stations" : r ? "Added to My Stations" : "Removed from My Stations"));
     cc2.rkey = 0; /* read again */
 }
 

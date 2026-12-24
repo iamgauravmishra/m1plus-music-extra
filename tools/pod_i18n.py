@@ -351,8 +351,6 @@ TEXT = dict([
        'WEP no es compatible', 'WEP non supportato', 'ไม่รองรับ WEP', 'WEP nie jest obsługiwane', 'WEP не поддерживается', 'WEP не підтримується'),
     _t("This network isn't supported", '不支持此网络', '不支援此網路', 'このネットワークには対応していません', '이 네트워크는 지원되지 않음', 'Réseau non pris en charge', 'Netzwerk wird nicht unterstützt',
        'Red no compatible', 'Rete non supportata', 'ไม่รองรับเครือข่ายนี้', 'Ta sieć nie jest obsługiwana', 'Эта сеть не поддерживается', 'Ця мережа не підтримується'),
-    _t("Couldn't connect", '无法连接', '無法連線', '接続できません', '연결할 수 없음', 'Connexion impossible', 'Verbindung fehlgeschlagen',
-       'No se pudo conectar', 'Impossibile connettersi', 'เชื่อมต่อไม่ได้', 'Nie można połączyć', 'Не удалось подключиться', 'Не вдалося підключитися'),
     _t('My Networks', '我的网络', '我的網路', 'マイネットワーク', '내 네트워크', 'Mes réseaux', 'Meine Netzwerke',
        'Mis redes', 'Le mie reti', 'เครือข่ายของฉัน', 'Moje sieci', 'Мои сети', 'Мої мережі'),
     _t('Networks', '网络', '網路', 'ネットワーク', '네트워크', 'Réseaux', 'Netzwerke',
@@ -464,7 +462,7 @@ TEXT = dict([
        'เพลงมากเกินไปสำหรับสุ่ม', 'Za dużo utworów do losowania', 'Слишком много песен', 'Забагато пісень'),
     _t('All albums', '所有专辑', '所有專輯', 'すべてのアルバム', '모든 앨범', 'Tous les albums', 'Alle Alben',
        'Todos los álbumes', 'Tutti gli album', 'อัลบั้มทั้งหมด', 'Wszystkie albumy', 'Все альбомы', 'Усі альбоми'),
-    _t('Preparing covers...', '正在准备封面...', '正在準備封面...', 'カバーを準備中...', '커버 준비 중...', 'Création des pochettes...', 'Cover werden erstellt...',
+    _t('Preparing covers…', '正在准备封面...', '正在準備封面...', 'カバーを準備中...', '커버 준비 중...', 'Création des pochettes...', 'Cover werden erstellt...',
        'Preparando carátulas...', 'Preparazione copertine...', 'กำลังเตรียมปก...', 'Przygotowanie okładek...', 'Подготовка обложек...', 'Готуємо обкладинки...'),
     _t('Preparing covers', '正在准备封面', '正在準備封面', 'カバーを準備中', '커버 준비 중', 'Création des pochettes', 'Cover werden erstellt',
        'Preparando carátulas', 'Preparazione copertine', 'กำลังเตรียมปก', 'Przygotowanie okładek', 'Подготовка обложек', 'Готуємо обкладинки'),
@@ -488,8 +486,6 @@ TEXT = dict([
        'Canción', 'Brano', 'เพลง', 'Utwór', 'Песня', 'Пісня'),
     _t('Playlist', '歌单', '歌單', 'プレイリスト', '재생 목록', 'Playlist', 'Playlist',
        'Lista', 'Playlist', 'เพลย์ลิสต์', 'Playlista', 'Плейлист', 'Плейлист'),
-    _t('No Results', '无结果', '無結果', '結果なし', '결과 없음', 'Aucun résultat', 'Keine Ergebnisse',
-       'Sin resultados', 'Nessun risultato', 'ไม่พบผลลัพธ์', 'Brak wyników', 'Нет результатов', 'Немає результатів'),
     _t('No albums', '没有专辑', '沒有專輯', 'アルバムがありません', '앨범 없음', 'Aucun album', 'Keine Alben',
        'Sin álbumes', 'Nessun album', 'ไม่มีอัลบั้ม', 'Brak albumów', 'Нет альбомов', 'Немає альбомів'),
     _t('No artists', '没有艺术家', '沒有藝術家', 'アーティストがありません', '아티스트 없음', 'Aucun artiste', 'Keine Künstler',
@@ -757,7 +753,7 @@ TEXT = dict([
        'Nombre en la portada', 'Nome sulla copertina', 'แสดงชื่อบนปก', 'Nazwa na okładce', 'Название на обложке', 'Назва на обкладинці'),
     _t('Playlist Cover', '歌单封面', '歌單封面', 'プレイリストカバー', '재생 목록 커버', 'Pochette de la playlist', 'Playlist-Cover',
        'Portada de la lista', 'Copertina della playlist', 'ปกเพลย์ลิสต์', 'Okładka playlisty', 'Обложка плейлиста', 'Обкладинка плейлиста'),
-    _t('Colours come from the albums in this playlist.', '颜色取自此歌单中的专辑。', '顏色取自此歌單中的專輯。', '色はこのプレイリストのアルバムから決まります。', '색상은 이 재생 목록의 앨범에서 가져옵니다.', "Les couleurs viennent des albums de cette playlist.", 'Die Farben stammen von den Alben dieser Playlist.',
+    _t('Colors come from the albums in this playlist.', '颜色取自此歌单中的专辑。', '顏色取自此歌單中的專輯。', '色はこのプレイリストのアルバムから決まります。', '색상은 이 재생 목록의 앨범에서 가져옵니다.', "Les couleurs viennent des albums de cette playlist.", 'Die Farben stammen von den Alben dieser Playlist.',
        'Los colores vienen de los álbumes de esta lista.', 'I colori derivano dagli album di questa playlist.', 'สีมาจากอัลบั้มในเพลย์ลิสต์นี้', 'Kolory pochodzą z albumów w tej playliście.', 'Цвета берутся из альбомов этого плейлиста.', 'Кольори беруться з альбомів цього плейлиста.'),
     _t('Add to %s', '添加到“%s”', '加入「%s」', '“%s”に追加', '“%s”에 추가', 'Ajouter à « %s »', 'Zu „%s“ hinzufügen',
        'Añadir a “%s”', 'Aggiungi a “%s”', 'เพิ่มไปยัง “%s”', 'Dodaj do „%s”', 'Добавить в «%s»', 'Додати до «%s»'),
@@ -1273,14 +1269,14 @@ TEXT = dict([
     # The refresh dialog of the Podcasts page (patch/podcasts.c pg_dlg_*; Cancel is the key above)
     _t('Refreshing Podcasts', '正在刷新播客', '正在更新播客', 'ポッドキャストを更新中', '팟캐스트 새로고침 중', 'Actualisation des podcasts', 'Podcasts werden aktualisiert', 'Actualizando podcasts', 'Aggiornamento podcast',
        'กำลังรีเฟรชพอดแคสต์', 'Odświeżanie podcastów', 'Обновление подкастов', 'Оновлення подкастів'),
-    _t('Cancelling…', '正在取消…', '正在取消…', 'キャンセル中…', '취소하는 중…', 'Annulation…', 'Wird abgebrochen …', 'Cancelando…', 'Annullamento…', 'กำลังยกเลิก…', 'Anulowanie…', 'Отмена…', 'Скасування…'),
+    _t('Canceling…', '正在取消…', '正在取消…', 'キャンセル中…', '취소하는 중…', 'Annulation…', 'Wird abgebrochen …', 'Cancelando…', 'Annullamento…', 'กำลังยกเลิก…', 'Anulowanie…', 'Отмена…', 'Скасування…'),
     _t('%d of %d', '第 %d 个，共 %d 个', '第 %d 個，共 %d 個', '%d / %d', '%d / %d', '%d sur %d', '%d von %d', '%d de %d', '%d di %d', '%d จาก %d', '%d z %d', '%d из %d', '%d з %d'),
     _t('%d updated', '已更新 %d 个', '已更新 %d 個', '%d 件更新', '%d개 업데이트됨', '%d actualisés', '%d aktualisiert', '%d actualizados', '%d aggiornati', 'อัปเดต %d รายการ', 'Zaktualizowano: %d', 'Обновлено: %d', 'Оновлено: %d'),
     _t('%d updated, %d failed', '已更新 %d 个，%d 个失败', '已更新 %d 個，%d 個失敗', '%d 件更新、%d 件失敗', '%d개 업데이트됨, %d개 실패', '%d actualisés, %d échecs', '%d aktualisiert, %d fehlgeschlagen',
        '%d actualizados, %d con error', '%d aggiornati, %d non riusciti', 'อัปเดต %d รายการ ล้มเหลว %d', 'Zaktualizowano: %d, błędy: %d', 'Обновлено: %d, ошибок: %d', 'Оновлено: %d, помилок: %d'),
     _t('%d failed', '%d 个失败', '%d 個失敗', '%d 件失敗', '%d개 실패', '%d échecs', '%d fehlgeschlagen', '%d con error', '%d non riusciti', 'ล้มเหลว %d รายการ', 'Błędy: %d', 'Ошибок: %d', 'Помилок: %d'),
-    _t('Cancelled', '已取消', '已取消', 'キャンセルしました', '취소됨', 'Annulé', 'Abgebrochen', 'Cancelado', 'Annullato', 'ยกเลิกแล้ว', 'Anulowano', 'Отменено', 'Скасовано'),
-    _t('Cancelled, %d updated', '已取消，已更新 %d 个', '已取消，已更新 %d 個', 'キャンセル、%d 件更新', '취소됨, %d개 업데이트됨', 'Annulé, %d actualisés', 'Abgebrochen, %d aktualisiert', 'Cancelado, %d actualizados', 'Annullato, %d aggiornati',
+    _t('Canceled', '已取消', '已取消', 'キャンセルしました', '취소됨', 'Annulé', 'Abgebrochen', 'Cancelado', 'Annullato', 'ยกเลิกแล้ว', 'Anulowano', 'Отменено', 'Скасовано'),
+    _t('Canceled, %d updated', '已取消，已更新 %d 个', '已取消，已更新 %d 個', 'キャンセル、%d 件更新', '취소됨, %d개 업데이트됨', 'Annulé, %d actualisés', 'Abgebrochen, %d aktualisiert', 'Cancelado, %d actualizados', 'Annullato, %d aggiornati',
        'ยกเลิกแล้ว อัปเดต %d รายการ', 'Anulowano, zaktualizowano: %d', 'Отменено, обновлено: %d', 'Скасовано, оновлено: %d'),
     # Podcasts, Feeds view and refresh (patch/podcasts.c, patch/pcnet.c; docs/modules/podcasts.md "Feeds")
     _t('Never refreshed', '从未刷新', '從未更新', '未更新', '새로고침 안 함', 'Jamais actualisé', 'Nie aktualisiert', 'Nunca actualizado', 'Mai aggiornato', 'ยังไม่เคยรีเฟรช', 'Nie odświeżano', 'Не обновлялось', 'Не оновлювалось'),
@@ -1739,10 +1735,10 @@ TEXT = dict([
        'Zwolnij co najmniej 110 MB na karcie.', 'Освободите на карте не менее 110 МБ.', 'Звільніть на картці щонайменше 110 МБ.'),
     _t("Can't write to the card", '无法写入存储卡', '無法寫入記憶卡', 'カードに書き込めません', '카드에 쓸 수 없음', 'Écriture impossible', 'Schreiben nicht möglich', 'No se puede escribir', 'Scrittura non riuscita',
        'เขียนลงการ์ดไม่ได้', 'Nie można zapisać', 'Ошибка записи на карту', 'Помилка запису на картку'),
-    _t('Check the TF card and try again.', '请检查存储卡后重试。', '請檢查記憶卡後重試。', 'TF カードを確認して再試行してください。', 'TF 카드를 확인하고 다시 시도하세요.', 'Vérifiez la carte TF et réessayez.',
+    _t('Check the card and try again.', '请检查存储卡后重试。', '請檢查記憶卡後重試。', 'TF カードを確認して再試行してください。', 'TF 카드를 확인하고 다시 시도하세요.', 'Vérifiez la carte TF et réessayez.',
        'TF-Karte prüfen und erneut versuchen.', 'Revisa la tarjeta TF e inténtalo de nuevo.', 'Controlla la scheda TF e riprova.', 'ตรวจสอบการ์ด TF แล้วลองอีกครั้ง', 'Sprawdź kartę TF i spróbuj ponownie.',
        'Проверьте карту TF и повторите.', 'Перевірте картку TF і повторіть.'),
-    _t('Download cancelled', '下载已取消', '下載已取消', 'ダウンロードを中止', '다운로드 취소됨', 'Téléchargement annulé', 'Download abgebrochen', 'Descarga cancelada', 'Download annullato', 'ยกเลิกการดาวน์โหลดแล้ว',
+    _t('Download canceled', '下载已取消', '下載已取消', 'ダウンロードを中止', '다운로드 취소됨', 'Téléchargement annulé', 'Download abgebrochen', 'Descarga cancelada', 'Download annullato', 'ยกเลิกการดาวน์โหลดแล้ว',
        'Pobieranie anulowane', 'Загрузка отменена', 'Завантаження скасовано'),
     _t("Download doesn't match", '下载内容不符', '下載內容不符', 'ダウンロードが一致しません', '다운로드가 일치하지 않음', 'Fichier différent', 'Datei stimmt nicht', 'Archivo distinto', 'File diverso', 'ไฟล์ไม่ตรงกัน',
        'Niezgodny plik', 'Файл не совпадает', 'Файл не збігається'),
@@ -1799,7 +1795,7 @@ TEXT = dict([
     _t('The server could not answer. Try again later.', '服务器无法响应，请稍后再试。', '伺服器無法回應，請稍後再試。', 'サーバーが応答できません。後でお試しください。', '서버가 응답하지 못했습니다. 나중에 다시 시도하세요.',
        "Le serveur n'a pas répondu. Réessayez plus tard.", 'Der Server antwortet nicht. Später erneut versuchen.', 'El servidor no respondió. Inténtalo más tarde.', 'Il server non ha risposto. Riprova più tardi.',
        'เซิร์ฟเวอร์ไม่ตอบสนอง ลองใหม่ภายหลัง', 'Serwer nie odpowiedział. Spróbuj później.', 'Сервер не ответил. Повторите позже.', 'Сервер не відповів. Спробуйте пізніше.'),
-    _t('The SD card could not be used.', '无法使用 SD 卡。', '無法使用 SD 卡。', 'SD カードを使用できません。', 'SD 카드를 사용할 수 없습니다.', 'La carte SD est inutilisable.', 'Die SD-Karte ist nicht nutzbar.',
+    _t('The card could not be used.', '无法使用 SD 卡。', '無法使用 SD 卡。', 'SD カードを使用できません。', 'SD 카드를 사용할 수 없습니다.', 'La carte SD est inutilisable.', 'Die SD-Karte ist nicht nutzbar.',
        'No se pudo usar la tarjeta SD.', 'Impossibile usare la scheda SD.', 'ไม่สามารถใช้การ์ด SD ได้', 'Nie można użyć karty SD.', 'Не удалось использовать SD-карту.', 'Не вдалося використати SD-карту.'),
     _t('There is not enough memory to search.', '内存不足，无法搜索。', '記憶體不足，無法搜尋。', 'メモリ不足のため検索できません。', '메모리가 부족해 검색할 수 없습니다.', 'Pas assez de mémoire pour chercher.',
        'Zu wenig Speicher für die Suche.', 'No hay memoria suficiente para buscar.', 'Memoria insufficiente per cercare.', 'หน่วยความจำไม่พอสำหรับค้นหา', 'Za mało pamięci, aby szukać.',
@@ -2007,7 +2003,7 @@ TEXT = dict([
        'Añadido a Mis emisoras', 'Aggiunto a Le mie stazioni', 'เพิ่มในสถานีของฉันแล้ว', 'Dodano do Moich stacji', 'Добавлено в Мои станции', 'Додано до Моїх станцій'),
     _t('Removed from My Stations', '已从我的电台中移除', '已從我的電台移除', 'マイ局から削除しました', '내 방송국에서 제거됨', 'Retiré de Mes stations', 'Aus Meine Sender entfernt',
        'Quitado de Mis emisoras', 'Rimosso da Le mie stazioni', 'ลบออกจากสถานีของฉันแล้ว', 'Usunięto z Moich stacji', 'Удалено из Моих станций', 'Видалено з Моїх станцій'),
-    _t('Could not save My Stations', '无法保存我的电台', '無法儲存我的電台', 'マイ局を保存できません', '내 방송국을 저장할 수 없음', "Impossible d'enregistrer Mes stations", 'Meine Sender nicht gespeichert',
+    _t("Can't save My Stations", '无法保存我的电台', '無法儲存我的電台', 'マイ局を保存できません', '내 방송국을 저장할 수 없음', "Impossible d'enregistrer Mes stations", 'Meine Sender nicht gespeichert',
        'No se guardaron Mis emisoras', 'Le mie stazioni non salvate', 'บันทึกสถานีของฉันไม่ได้', 'Nie zapisano Moich stacji', 'Не удалось сохранить Мои станции', 'Не вдалося зберегти Мої станції'),
     _t('Add by URL', '通过网址添加', '透過網址加入', 'URLで追加', 'URL로 추가', 'Ajouter par URL', 'Per URL hinzufügen',
        'Añadir por URL', 'Aggiungi da URL', 'เพิ่มด้วย URL', 'Dodaj przez URL', 'Добавить по URL', 'Додати за URL'),
@@ -2052,7 +2048,7 @@ TEXT = dict([
        'Borrar historial', 'Cancella cronologia', 'ล้างประวัติ', 'Wyczyść historię', 'Очистить историю', 'Очистити історію'),
     _t('Cleared Recently Played', '已清除最近播放', '已清除最近播放', '最近再生した局を消去しました', '최근 재생을 지웠습니다', 'Lus récemment effacés', 'Zuletzt gespielte gelöscht',
        'Reproducidas recientemente borradas', 'Riprodotte di recente cancellate', 'ล้างรายการที่เล่นล่าสุดแล้ว', 'Wyczyszczono ostatnio odtwarzane', 'Недавно воспроизведённые очищены', 'Нещодавно відтворені очищено'),
-    _t('Could not clear Recently Played', '无法清除最近播放', '無法清除最近播放', '最近再生した局を消去できません', '최근 재생을 지울 수 없음', 'Impossible d’effacer les lus récemment', 'Zuletzt gespielte nicht gelöscht',
+    _t("Can't clear Recently Played", '无法清除最近播放', '無法清除最近播放', '最近再生した局を消去できません', '최근 재생을 지울 수 없음', 'Impossible d’effacer les lus récemment', 'Zuletzt gespielte nicht gelöscht',
        'No se pudo borrar lo reproducido recientemente', 'Impossibile cancellare le riprodotte di recente', 'ล้างรายการที่เล่นล่าสุดไม่ได้', 'Nie można wyczyścić ostatnio odtwarzanych', 'Не удалось очистить недавно воспроизведённые', 'Не вдалося очистити нещодавно відтворені'),
     _t('No playlists played yet', '还没有播放过歌单', '還沒有播放過歌單', 'まだ再生したプレイリストはありません', '재생한 재생 목록 없음', 'Aucune playlist lue pour l’instant', 'Noch keine Playlist gespielt',
        'Aún no se ha reproducido ninguna lista', 'Nessuna playlist ancora riprodotta', 'ยังไม่ได้เล่นเพลย์ลิสต์ใด', 'Nie odtworzono jeszcze żadnej playlisty', 'Плейлисты ещё не воспроизводились', 'Плейлисти ще не відтворювалися'),
@@ -2175,7 +2171,7 @@ TEXT = dict([
        'Para salida de línea', 'Per l\'uscita linea', 'สำหรับไลน์เอาต์', 'Dla wyjścia liniowego', 'Для линейного выхода', 'Для лінійного виходу'),
     _t('For USB DAC', '用于 USB DAC', '用於 USB DAC', 'USB DAC用', 'USB DAC용', 'Pour le DAC USB', 'Für USB-DAC',
        'Para DAC USB', 'Per il DAC USB', 'สำหรับ USB DAC', 'Dla USB DAC', 'Для USB-ЦАП', 'Для USB-ЦАП'),
-    _t('Cannot read this preset', '无法读取此预设', '無法讀取此預設', 'このプリセットを読み込めません', '이 프리셋을 읽을 수 없습니다', 'Préréglage illisible', 'Preset nicht lesbar',
+    _t("Can't read this preset", '无法读取此预设', '無法讀取此預設', 'このプリセットを読み込めません', '이 프리셋을 읽을 수 없습니다', 'Préréglage illisible', 'Preset nicht lesbar',
        'No se puede leer el preajuste', 'Impossibile leggere il preset', 'อ่านพรีเซ็ตนี้ไม่ได้', 'Nie można odczytać ustawienia', 'Не удалось прочитать пресет', 'Не вдалося прочитати пресет'),
     _t('Not saved', '未保存', '未儲存', '保存できませんでした', '저장하지 못했습니다', 'Non enregistré', 'Nicht gespeichert',
        'No se guardó', 'Non salvato', 'บันทึกไม่สำเร็จ', 'Nie zapisano', 'Не сохранено', 'Не збережено'),
@@ -2230,7 +2226,7 @@ TEXT = dict([
     _t('On card', '在存储卡上', '在記憶卡上', 'カード内', '카드 내', 'Sur la carte', 'Auf Karte', 'En la tarjeta', 'Sulla scheda', 'ในการ์ด', 'Na karcie', 'На карте', 'На карті'),
     _t('Delete Preset', '删除预设', '刪除預設', 'プリセットを削除', '프리셋 삭제', 'Supprimer le préréglage', 'Preset löschen', 'Eliminar preajuste', 'Elimina preset', 'ลบพรีเซ็ต', 'Usuń ustawienie', 'Удалить пресет', 'Видалити пресет'),
     _t('Delete Preset?', '删除预设？', '刪除預設？', 'プリセットを削除しますか？', '프리셋을 삭제할까요?', 'Supprimer le préréglage ?', 'Preset löschen?', '¿Eliminar preajuste?', 'Eliminare il preset?', 'ลบพรีเซ็ตนี้ไหม?', 'Usunąć ustawienie?', 'Удалить пресет?', 'Видалити пресет?'),
-    _t('Failed To Delete Preset', '无法删除预设', '無法刪除預設', 'プリセットを削除できませんでした', '프리셋을 삭제하지 못했습니다', 'Impossible de supprimer le préréglage', 'Preset konnte nicht gelöscht werden', 'No se pudo eliminar el preajuste', 'Impossibile eliminare il preset', 'ไม่สามารถลบพรีเซ็ตได้', 'Nie udało się usunąć ustawienia', 'Не удалось удалить пресет', 'Не вдалося видалити пресет'),
+    _t("Can't delete preset", '无法删除预设', '無法刪除預設', 'プリセットを削除できませんでした', '프리셋을 삭제하지 못했습니다', 'Impossible de supprimer le préréglage', 'Preset konnte nicht gelöscht werden', 'No se pudo eliminar el preajuste', 'Impossibile eliminare il preset', 'ไม่สามารถลบพรีเซ็ตได้', 'Nie udało się usunąć ustawienia', 'Не удалось удалить пресет', 'Не вдалося видалити пресет'),
     _t('Download from AutoEq', '从 AutoEq 下载', '從 AutoEq 下載', 'AutoEq から取得', 'AutoEq에서 다운로드', 'Obtenir depuis AutoEq', 'Von AutoEq laden',
        'Descargar de AutoEq', 'Scarica da AutoEq', 'ดาวน์โหลดจาก AutoEq', 'Pobierz z AutoEq', 'Скачать из AutoEq', 'Завантажити з AutoEq'),
     _t('Downloading List…', '正在下载列表…', '正在下載清單…', 'リストをダウンロード中…', '목록 다운로드 중…', 'Téléchargement de la liste…', 'Liste wird geladen…',
@@ -2304,7 +2300,7 @@ LOCK_DATE_KEY = 'W, MMM D'
 WEEKDAY_KEYS = ('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat')
 MONTH_NAME_KEYS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 DEMO_KEYS = WEEKDAY_KEYS + MONTH_NAME_KEYS     # looked up by demo, not by an asset or the payload (the orphan test, test/pod/i18n.py)
-WEB_KEYS = ('Search', 'Size', 'Download', 'Delete', 'Get Info', 'Cancel', 'Waiting', 'Done', 'Cancelled')   # the Wi-Fi Transfer web page's own copies of these (test/webapi.py SHARED checks them; the orphan test counts them used)
+WEB_KEYS = ('Search', 'Size', 'Download', 'Delete', 'Get Info', 'Cancel', 'Waiting', 'Done', 'Canceled')   # the Wi-Fi Transfer web page's own copies of these (test/webapi.py SHARED checks them; the orphan test counts them used)
 _LOCK_DATE = {   # locale -> (format, the seven weekdays from Sunday, the twelve months)
     'zh_CN': ('M月D日 W', ['周' + c for c in '日一二三四五六'], [f'{m}月' for m in range(1, 13)]),
     'zh_HK': ('M月D日 W', ['週' + c for c in '日一二三四五六'], [f'{m}月' for m in range(1, 13)]),
@@ -2363,7 +2359,7 @@ TEXT.update([
        'Introduce un usuario válido', 'Inserisci un nome utente valido', 'ป้อนชื่อผู้ใช้ที่ถูกต้อง', 'Wpisz prawidłową nazwę użytkownika', 'Введите правильное имя пользователя', 'Введіть правильне ім’я користувача'),
     _t('Enter a valid password', '请输入有效的密码', '請輸入有效的密碼', '有効なパスワードを入力', '올바른 비밀번호를 입력하세요', 'Saisissez un mot de passe valide', 'Gültiges Passwort eingeben',
        'Introduce una contraseña válida', 'Inserisci una password valida', 'ป้อนรหัสผ่านที่ถูกต้อง', 'Wpisz prawidłowe hasło', 'Введите правильный пароль', 'Введіть правильний пароль'),
-    _t('Could not save settings', '无法保存设置', '無法儲存設定', '設定を保存できません', '설정을 저장할 수 없습니다', 'Impossible d’enregistrer les réglages', 'Speichern fehlgeschlagen',
+    _t("Can't save settings", '无法保存设置', '無法儲存設定', '設定を保存できません', '설정을 저장할 수 없습니다', 'Impossible d’enregistrer les réglages', 'Speichern fehlgeschlagen',
        'No se pudieron guardar los ajustes', 'Impossibile salvare le impostazioni', 'บันทึกการตั้งค่าไม่ได้', 'Nie można zapisać ustawień', 'Не удалось сохранить настройки', 'Не вдалося зберегти налаштування'),
     _t('Add a server first', '请先添加服务器', '請先新增伺服器', '先にサーバーを追加', '먼저 서버를 추가하세요', 'Ajoutez d’abord un serveur', 'Zuerst Server hinzufügen',
        'Añade primero un servidor', 'Aggiungi prima un server', 'เพิ่มเซิร์ฟเวอร์ก่อน', 'Najpierw dodaj serwer', 'Сначала добавьте сервер', 'Спочатку додайте сервер'),
@@ -2640,20 +2636,20 @@ TEXT.update([
 DPAGE_KEYS = ('Updated today', 'Updated yesterday', 'Updated just now', 'Updated %s', 'Play', 'Songs you love and some to rediscover, made fresh every day.')   # the Daily Mix page's keys
 DAILY_KEYS =('Made for You', 'Daily Mix', 'Regenerate Daily Mix', '%s and more', '%s, %s')     # the card's keys (tools/pod_dailymix.py TEXT)
 SETTINGS_BACKUP_KEYS = (
-    'Back Up Settings', 'Restore Settings', 'Saves interface preferences to the SD card.',
-    'No settings backup on this card', 'Cannot read settings backup',
+    'Back Up Settings', 'Restore Settings', 'Saves interface preferences to the card.',
+    'No settings backup on this card', "Can't read the settings backup",
     'Restore saved interface settings? Restart to apply.', 'Settings backup changed. Try again.',
     'Settings restored. Restart to apply.',
     'Restore failed. Previous settings kept.', 'Restore incomplete. Try again.',
-    'Save interface settings to SD? This replaces an existing backup.',
-    'Could not save settings backup', 'Backup saved. Safely eject before removing card.',
-    'Settings backup saved to SD', 'Backup saved. Some settings could not be read and were skipped.',
+    'Save interface settings to the card? This replaces an existing backup.',
+    "Can't save the settings backup", 'Backup saved. Safely eject before removing card.',
+    'Settings backup saved to the card', 'Backup saved. Some settings could not be read and were skipped.',
 )
 DAILY_EXCLUSION_KEYS = (
     'Skip for 30 Days', 'Hide from Daily Mix', 'Allow in Daily Mix', 'Set Date & Time first',
-    'Cannot read Daily Mix exclusions', 'Hide this song from Daily Mix for 30 days?',
+    "Can't read Daily Mix exclusions", 'Hide this song from Daily Mix for 30 days?',
     'Hide this song from Daily Mix until restored?', 'Allow this song in Daily Mix again?',
-    'Daily Mix exclusion list is full', 'Could not save Daily Mix exclusions',
+    'Daily Mix exclusion list is full', "Can't save Daily Mix exclusions",
     'Saved. Safely eject before removing card.', 'Song hidden from Daily Mix', 'Song allowed in Daily Mix',
 )
 TEXT.update({key: _t(key, *([key] * len(_L)))[1] for key in (*SETTINGS_BACKUP_KEYS, *DAILY_EXCLUSION_KEYS)})
@@ -2679,12 +2675,12 @@ TEXT.update([
 ])
 
 TEXT['Showing the first 20,000 songs'] = {loc: 'Showing the first 20,000 songs' for loc in LOCALES}
-for _label in ('Peak Lamp', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', 'Unable to open VU Meter', 'VU Light Style', 'Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Cyan', 'Mint', 'Coral', 'Violet', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', 'Violet ramp and sudden blackout', 'Neon glow with brief white flashes', 'Red to white in shortening bounces', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Pink', 'Yellow', 'Follow Accent', 'Follow Cover',
+for _label in ('Peak Lamp', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', "Can't open VU Meter", 'VU Light Style', 'Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Cyan', 'Mint', 'Coral', 'Violet', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', 'Violet ramp and sudden blackout', 'Neon glow with brief white flashes', 'Red to white in shortening bounces', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Pink', 'Yellow', 'Follow Accent', 'Follow Cover',
                'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.',
                'Lights to the music while the VU page is open; reminders wait.',
-               'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse',
-               'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file',
-               'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light',
+               'Rate colors with a gentle brightness pulse', 'Rate colors with a warm double pulse',
+               'Rate colors with a slow beacon sweep', 'Warm candlelight, the same for every file',
+               'A smooth full-spectrum color cycle', 'Slow green canopy with warm dappled light',
                'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber',
                'White-hot to ember red, then violet'):
     TEXT[_label] = {loc: _label for loc in LOCALES}
@@ -2694,10 +2690,10 @@ LIBRARY_VIEW_KEYS = ('Saved Views', 'Edit Saved View', 'New Saved View', 'View S
                'Outside Recent List', 'Enter a genre, or * for any', 'Enter a decade (e.g. 1990), or * for any',
                'Name this view', 'Enter a decade such as 1990', 'Saved views changed. Reopen the page.',
                'Delete this saved view?', 'A view already has this name', 'Delete a saved view to make room',
-               'Could not save views to SD card', 'Could not read saved views from SD card', 'Could not open song list',
+               "Can't save views to the card", "Can't read saved views from the card", "Can't open the song list",
                'Lyricist', 'Producer', 'Performer', 'Engineer', 'Arranger', 'Conductor')
 QUEUE_AUDITION_KEYS = ('Undo', 'Audition', 'Play Full', 'End Preview', 'Preview a track', 'Preview', 'Resuming',
-                       'Previous position unavailable', 'Preview is available for SD card music', 'Cannot start preview')
+                       'Previous position unavailable', 'Preview is available for music on the card', "Can't start the preview")
 for _label in LIBRARY_VIEW_KEYS + QUEUE_AUDITION_KEYS:
     TEXT.setdefault(_label, {loc: _label for loc in LOCALES})
 
@@ -2909,7 +2905,9 @@ def fix_tables(tables):
 
 # Stock English texts that are wrong in every table: key -> the text every shipped table reads (all tables ship the English one, tools/mod_strings.py).
 # "scaning" is the scan dialog's centre label while a scan runs (wait_specfolder_scan @0x47bde4, its only user); stock reads "Scan now", the Settings row's action.
-EN_FIX = {"scaning": "Scanning"}
+# The Control Center tiles' captions (tools/mod_pulldown.py TILE_KEYS): stock's "Buttons lock", "USB AUDIO", "Playback Setting", "System Setting" in the case and number of the
+# rest of the mod (each still fits its 71 x 36 caption box at 16 px, checked by mod_pulldown).
+EN_FIX = {"scaning": "Scanning", "system_keylock": "Button Lock", "usbmode_audio": "USB Audio", "playset": "Playback Settings", "sysset": "System Settings"}
 
 
 def en_fix_tables(tables):

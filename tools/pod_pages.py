@@ -871,7 +871,7 @@ GENERAL_PAGE = Page('m1plus_general', 'm1plus_general_page', 'General', layout=[
     GAP,
     Row('Back Up Settings', ACT_SETTINGS_BACKUP, 0),
     Row('Restore Settings', ACT_SETTINGS_BACKUP, 1),
-    Note('Saves interface preferences to the SD card.'),
+    Note('Saves interface preferences to the card.'),
 ])
 
 # Settings > General > About (our own page: the stock About page's seven values in sections, read the way stock reads them; docs/modules/settings.md "About"). INFO_* say where patch/m1plus.c reads
@@ -1384,7 +1384,7 @@ VU_LIGHT_STYLE_PAGE = Page('m1plus_vulightstyle', 'm1plus_vulightstyle_page', 'V
 RGB_THEMES = ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum')
 RGB_RETIRED = {10: 4, 12: 11}   # not offered: a saved Tube Glow or Polyrhythm reads as Candle or Sawtooth (patch/tracklamp.c tl_theme_twin); the numbers stay
 RGB_RATE_THEMES = 4
-RGB_NOTES = ('Red to blue to green as the sample rate rises', 'Rate colours with a gentle brightness pulse', 'Rate colours with a warm double pulse', 'Rate colours with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum colour cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet', 'Steady deep amber after a slow warm-up', 'Violet ramp and sudden blackout', 'Overlapping purple and pink waves', 'Neon glow with brief white flashes', 'Red to white in shortening bounces')
+RGB_NOTES = ('Red to blue to green as the sample rate rises', 'Rate colors with a gentle brightness pulse', 'Rate colors with a warm double pulse', 'Rate colors with a slow beacon sweep', 'Warm candlelight, the same for every file', 'A smooth full-spectrum color cycle', 'Slow green canopy with warm dappled light', 'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber', 'White-hot to ember red, then violet', 'Steady deep amber after a slow warm-up', 'Violet ramp and sudden blackout', 'Overlapping purple and pink waves', 'Neon glow with brief white flashes', 'Red to white in shortening bounces')
 RGB_THEME_PAGE = Page('m1plus_rgbtheme', 'm1plus_rgbtheme_page', 'Theme', layout=
     [Hdr('Ambient')] + [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in range(4, len(RGB_THEMES)) if i not in RGB_RETIRED]
     + [Hdr('Sample Rate')] + [Row(RGB_THEMES[i], ACT_RGBTHEME, i, sub=RGB_NOTES[i]) for i in range(4)])
@@ -1488,7 +1488,7 @@ PSXFADE_PAGE = Page('m1plus_psxfade', 'm1plus_psxfade_page', 'Crossfade', layout
     Note('Overlaps tracks at transitions. Not applied to DSD, CUE, podcasts or audiobooks.', lines=2),
     Note("The sample rate stays the same from track to track; later tracks are resampled to it. Pause or skip to return to a track's own rate.", lines=4))))
 COVER_STYLES = ('Albums', 'Solid', 'Mesh', 'Sunburst', 'Stripes', 'Band')   # the thumbnails' names, by style number (PLC_STYLE_*)
-PLCOVER_PAGE = Page('m1plus_plcover', 'm1plus_plcover_page', 'Playlist Cover', layout=[CoverCard(), Row('Name on Cover', ACT_COVNAME), Note('Colours come from the albums in this playlist.', lines=2)])
+PLCOVER_PAGE = Page('m1plus_plcover', 'm1plus_plcover_page', 'Playlist Cover', layout=[CoverCard(), Row('Name on Cover', ACT_COVNAME), Note('Colors come from the albums in this playlist.', lines=2)])
 PSFILTER_PAGE = Page('m1plus_psfilter', 'm1plus_psfilter_page', 'Digital Filter', layout=[Row(v, ACT_FILTERSET, i) for i, v in enumerate(FILTER_VALUES)])
 PSDSD_PAGE = Page('m1plus_psdsd', 'm1plus_psdsd_page', 'DSD Output Mode', layout=[Row(v, ACT_DSDSET, i) for i, v in enumerate(DSD_VALUES)])
 PSUSB_PAGE = Page('m1plus_psusb', 'm1plus_psusb_page', 'USB Volume', layout=[Row(v, ACT_USBVOLSET, i) for i, v in enumerate(USBVOL_VALUES)])

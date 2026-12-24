@@ -826,7 +826,7 @@ static void se_rec_remove(int at) {
 /* A source's loading spinner: under the chips while its search is out and nothing is listed; the frames turn on the shared ls_spin timer (patch/libsrc.c). */
 static void se_spinner(void) { ls_spin(se.spin, se.spin && se.src && se.srch && se.nrows == 0); }
 
-/* The content: the rows, then the air under them, or the keyboard's height while it is up (the list scrolls clear of it); the list or "No Results" shows.
+/* The content: the rows, then the air under them, or the keyboard's height while it is up (the list scrolls clear of it); the list or "No results" shows.
  * With no query and a history the content is the recent searches instead (se.rm). */
 static void se_layout(void) {
     int pad = keyboard_shown() ? KB_H : SE_BOTTOM, h, off = grid_sv_off(se.sv);
@@ -845,7 +845,7 @@ static void se_layout(void) {
                                ? TR("Can't connect to the server")
                                : sbs_request_message(se.rc, 0)); /* why the server was not asked or did not answer */
         else
-            widget_set_tr_text(se.status, "No Results");
+            widget_set_tr_text(se.status, "No results");
     }
     se_spinner();
 }

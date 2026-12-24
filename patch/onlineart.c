@@ -266,7 +266,7 @@ static void oa_es_fail(oa_es_t *s, int code, int lyr) {
         s->text = TR("The server could not answer. Try again later.");
         break;
     case PN_STORAGE:
-        s->glyph = "pod_es_card", s->title = TR("Storage unavailable"), s->text = TR("The SD card could not be used.");
+        s->glyph = "pod_es_card", s->title = TR("Storage unavailable"), s->text = TR("The card could not be used.");
         break;
     case PN_MEM:
         s->glyph = "pod_es_drive", s->title = TR("Not enough memory"),

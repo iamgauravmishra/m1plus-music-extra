@@ -862,12 +862,12 @@ static void qp_preview_start(int index) {
     prior = cc_playing();
     clip = deque_at(qp.list, (unsigned)index);
     if (!qp_local(clip)) {
-        pod_toast(TR("Preview is available for SD card music"));
+        pod_toast(TR("Preview is available for music on the card"));
         return;
     }
     if (access(cc_str(prior, REC_PATH), F_OK) || access(cc_str(clip, REC_PATH), F_OK) ||
         get_playtimeandlength(&pos, &len) != 1 || pos < 0 || pos >= len) {
-        pod_toast(TR("Cannot start preview"));
+        pod_toast(TR("Can't start the preview"));
         return;
     }
     qp.preview.timer = timer_add(qp_preview_tick, (void *)0, QP_PREVIEW_TICK_MS);

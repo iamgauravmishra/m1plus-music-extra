@@ -374,7 +374,7 @@ int dailymix_skip_ask(const char *path, int start, int end, int mode) {
         return 0;
     }
     if (dm_skip_load(&s, today) < 0) {
-        pod_toast(TR("Cannot read Daily Mix exclusions"));
+        pod_toast(TR("Can't read Daily Mix exclusions"));
         return 0;
     }
     so_song_key_parts(path, start, end, key);
@@ -387,7 +387,7 @@ int dailymix_skip_ask(const char *path, int start, int end, int mode) {
         return 0;
     today = dm_today();
     if ((mode == 1 && !today) || dm_skip_load(&s, today) < 0) {
-        pod_toast(TR("Cannot read Daily Mix exclusions"));
+        pod_toast(TR("Can't read Daily Mix exclusions"));
         return 0;
     }
     at = dm_skip_find(&s, key);
@@ -412,7 +412,7 @@ int dailymix_skip_ask(const char *path, int start, int end, int mode) {
     s.sum = dm_fnv_bytes((const unsigned char *)s.item, sizeof s.item[0] * s.n);
     result = m1_card_write(MIX_DIR, DM_SKIP_FILE, &s, 12 + sizeof s.item[0] * s.n, (const void *)0, 0);
     if (result < 0) {
-        pod_toast(TR("Could not save Daily Mix exclusions"));
+        pod_toast(TR("Can't save Daily Mix exclusions"));
         return 0;
     }
     if (dm_regen_req == 0) dm_regen_req = 1;
