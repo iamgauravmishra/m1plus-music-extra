@@ -6,7 +6,7 @@ VOLUME ?= /Volumes/Music
 CLANG_FORMAT ?= $(if $(LLVM_BIN),$(LLVM_BIN),/opt/homebrew/opt/llvm/bin)/clang-format
 C_SOURCES := $(shell git ls-files 'patch/*.c' 'patch/*.h')
 
-.PHONY: help setup doctor test dev preview manual flash ota-serve ota check accept publish clean format format-check lint
+.PHONY: help setup doctor test dev preview manual flash ota-serve ota check accept publish clean format format-check lint compile-check
 help:
 	@echo 'make setup                  Sync the uv environment (Python 3.15)'
 	@echo 'make doctor                 Check inputs, toolchain and native emulator'
@@ -26,6 +26,7 @@ help:
 	@echo 'make format                 Format payload C and headers'
 	@echo 'make format-check           Check payload formatting without edits'
 	@echo 'make lint                   Ruff bug checks on the Python (test, dev and check run it first)'
+	@echo 'make compile-check          Compile the payload without the stock firmware (GitHub runs it on a push)'
 
 setup:
 	$(UV) sync --locked
@@ -59,3 +60,5 @@ format-check:
 	$(CLANG_FORMAT) --dry-run --Werror $(C_SOURCES)
 lint:
 	$(UV) run --locked ruff check
+compile-check:
+	$(RUN) tools/compile_check.py

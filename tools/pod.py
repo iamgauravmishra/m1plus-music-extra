@@ -1311,6 +1311,10 @@ def symbols_elf(path):
     return out
 
 
+def compile_cmd(out, src, obj, tag=TAG):
+    """The compiler's command line for one payload source (compile_payload, tools/compile_check.py)."""
+    return [str(a) for a in (CLANG, *FLAGS, f'-DM1PLUS_TAG="{about(tag)}"', f'-DM1PLUS_VERSION="{VERSION}"', f'-DM1PLUS_DEV={int(about(tag) != VERSION)}', f'-DM1PLUS_REPO="{REPO}"', '-I', out, '-I', PATCH, '-c', os.path.join(PATCH, src), '-o', obj)]
+
 def compile_payload(out, demo_path, tag=TAG):
     out = pathlib.Path(out)
     slots = gen_stock_h(out, demo_path)
@@ -1318,9 +1322,7 @@ def compile_payload(out, demo_path, tag=TAG):
     gen_asm(out, slots)
     objs = [out / (src + '.o') for src in SOURCES]   # (SOURCES order: the link is byte-identical to a serial compile)
 
-    def compile_one(src, obj):
-        cmd = [str(a) for a in (CLANG, *FLAGS, f'-DM1PLUS_TAG="{about(tag)}"', f'-DM1PLUS_VERSION="{VERSION}"', f'-DM1PLUS_DEV={int(about(tag) != VERSION)}', f'-DM1PLUS_REPO="{REPO}"', '-I', out, '-I', PATCH, '-c', os.path.join(PATCH, src), '-o', obj)]
-        return subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
+    def compile_one(src, obj): return subprocess.run(compile_cmd(out, src, obj, tag), stderr=subprocess.PIPE, text=True)
 
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:   # one clang a source; the sources do not depend on each other
         done = list(pool.map(compile_one, SOURCES, objs))

@@ -93,12 +93,12 @@ Previews: `tools/preview/preview*.py` write to `out/preview/` (gitignored). The 
 
 ## Formatting and lint
 
-- Run `make format` after editing C. It covers tracked payload C and headers: four spaces,
+- Run `make format` after editing C. It covers tracked C and headers: four spaces,
   attached braces, 120 columns. `make dev` runs `format-check`. `LLVM_BIN` or `CLANG_FORMAT`
-  selects Homebrew clang-format. A reformat-only commit stays apart from functional changes.
-- `make lint` runs pinned Ruff bug and syntax checks without formatting. Test, dev and check
-  targets run it first. Star imports are allowed in `test/pod/*.py` and
-  `tools/preview/preview_tape.py`.
+  selects the tool. A reformat-only commit stays apart from functional changes.
+- `make lint`: pinned Ruff bug and syntax checks, run first by test, dev and check.
+- GitHub checks each push without the stock firmware (`.github/workflows/checks.yml`): lint,
+  formatting, `make compile-check` and the light tests.
 
 ## Integration and restore
 

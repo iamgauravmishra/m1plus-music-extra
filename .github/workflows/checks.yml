@@ -1,0 +1,40 @@
+# What can be checked without the stock firmware: docs/workflow.md. The full tests and the package need it and run on the developer's machine.
+name: Checks
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    # a branch of this repository is checked by its push already
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LLVM_BIN: /usr/bin
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the docs test looks up the commits the docs name
+          persist-credentials: false
+      - name: Set up uv
+        run: pipx install uv==0.14.0
+      - name: Python environment
+        run: make setup
+      - name: C formatting
+        run: make format-check CLANG_FORMAT="uvx --from clang-format==22.1.8 clang-format"
+      - name: Compile the payload
+        run: make compile-check
+      - name: Lint and tests
+        run: make test TEST=tools,docs,cdefs,consts
+      - name: Cover Flow geometry   # its --test name is the payload module, which needs the firmware
+        run: uv run --locked python -I test/coverflow.py
