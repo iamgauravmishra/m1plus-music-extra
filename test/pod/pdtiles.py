@@ -962,6 +962,10 @@ def own_tests(ctx):
            f'a tap turns Battery Saver on (its file), lights the tile, and the dialog stays ({m.fs.get(SV)!r})')
     m.calls.clear(); calls = m.tap('pod_tile_saver')
     expect(m.fs.get(SV, b'').strip() == b'0' and [c[2] for c in calls if c[0] == 'image_base_set_image'] == ['drop_saver'], 'a second tap turns it off and unlit')
+    m.fs['/sys/class/power_supply/battery/capacity'] = b'15\n'; art = []   # (Auto Turn-On: patch/saver.c, test/pod/saver.py)
+    for ext in [1] + [0] * (2 * O['SV_LOOK_TICKS']) + [1]:
+        m.call(PSYMS['saver_auto_tick'], a0=ext, a1=-1, count=4000000); art += [c[1:] for c in m.calls if c[0] == 'image_base_set_image']
+    expect(art == [(m.widgets['pod_tile_saver'], i) for i in ('drop_saveropen', 'drop_saver')], f'on by itself at a low battery with the pull-down open: the tile lights, and goes out as the charger comes ({art})')
     # the stock timer that follows the byte (on_wm_timer_networkstatus 0x4d009c) is as the tile relies on it (pinned)
     d = built_demo_bytes(); image = bytearray(d)
     expect(all(struct.unpack_from('<I', d, pod.fileoff(image, a))[0] == w for a, w in ((0x507d84, 0x8f82afc4), (0x507da0, 0x38840001), (0x507da8, 0xa0440000), (0x507d50, 0x8f82afc0), (0x507d6c, 0x38840001), (0x507d74, 0xa0440000), (0x4d00ec, 0x8f99b494), (0x4d00f0, 0x0320f809), (0x4d0120, 0x8f99b498), (0x4d0124, 0x0320f809)))

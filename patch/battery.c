@@ -12,7 +12,7 @@
  * The lock screen (screensaver_page) draws its gauge from the same power_capacity; its label pod_pct_lk is set by the same tick and, at once, by bp_lock at the page's init. The pull-down's label pod_pct_dd is set at once the same way, by bp_pulldown at its init.
  * In every other case the stock value stays and the labels are hidden (visible and sensitive off). The icon pictures stay stock's (charging, low). While stock shows the
  * charging picture, with or without the setting, the same tick shows the green level pod_chg_lvl over stock's white one and a bolt (bp_face; battery.md "Charging").
- * The same tick then runs the Charge Limit's check (patch/charging.c chg_tick: the kill switch and, when it was read here, the gauge).
+ * The same tick then runs the Charge Limit's check (patch/charging.c chg_tick: the kill switch and, when it was read here, the gauge) and Battery Saver's (patch/saver.c saver_auto_tick).
  * Two more hooks, the call-site words `jalr toolSetBackLight` at 0x4e7658 (on) and 0x4e7688 (off) in screen_action (0x4e7630), now `jal bp_light_on` / `jal bp_light_off`, repaint the
  * status bar when the screen wakes (battery.md "The wake repaint"): cost on a wake only (one access, ~34 ms), none while the screen stays lit.
  *
@@ -171,6 +171,7 @@ int bp_capacity(void) {
     if (!killed) bh_poll(); /* Battery History (patch/batthist.c): starts its recorder thread while the setting is on */
     if (!killed)
         scrobble_auto_tick(); /* the automatic scrobble upload (patch/scrobble.c): a compare while Auto Upload is off */
+    if (!killed) saver_auto_tick(bp_external(), pct); /* Battery Saver's Auto Turn-On (patch/saver.c) */
     if (pct < 0 && !bp.shown && !chg && !bp.chg)
         return cap; /* off, on battery and nothing to hide: stock, no lookups */
     if (pct >= 0) {

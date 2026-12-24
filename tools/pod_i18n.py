@@ -861,6 +861,16 @@ TEXT = dict([
        'Atenúa la pantalla, la apaga a los 30 segundos y pausa las descargas', 'Abbassa lo schermo, lo spegne dopo 30 secondi e sospende i download',
        'หรี่หน้าจอ ปิดหลัง 30 วินาที และหยุดดาวน์โหลดเบื้องหลัง', 'Przyciemnia ekran, wyłącza go po 30 sekundach i wstrzymuje pobieranie',
        'Затемняет экран, гасит его через 30 секунд и приостанавливает загрузки', 'Притемнює екран, вимикає його через 30 секунд і призупиняє завантаження'),
+    _t('Auto Turn-On', '自动开启', '自動開啟', '自動でオン', '자동으로 켜기', 'Activation auto', 'Automatisch an',
+       'Automático', 'Automatico', 'เปิดอัตโนมัติ', 'Auto-włączanie', 'Автовключение', 'Автоввімкнення'),
+    _t('Battery Saver turns on at this level and off when you connect power', '电量降到此值时开启省电模式，接通电源后关闭', '電量降到此值時開啟省電模式，接通電源後關閉',
+       'この残量でバッテリーセーバーがオンになり、電源につなぐとオフになります', '배터리가 이 수준이 되면 배터리 절약이 켜지고 전원을 연결하면 꺼집니다',
+       'L’économiseur s’active à ce niveau et s’arrête dès le branchement', 'Energiesparen geht bei diesem Akkustand an und beim Laden wieder aus',
+       'El ahorro de batería se activa a este nivel y se desactiva al conectar el cargador', 'Il risparmio energetico si attiva a questo livello e si disattiva in carica',
+       'ประหยัดแบตจะเปิดเมื่อแบตเหลือเท่านี้ และปิดเมื่อเสียบชาร์จ', 'Oszczędzanie włącza się przy tym poziomie, a wyłącza po podłączeniu zasilania',
+       'Экономия заряда включается при этом уровне и выключается при зарядке', 'Економія заряду вмикається за цього рівня й вимикається під час заряджання'),
+    _t('Battery Saver is on', '省电模式已开启', '省電模式已開啟', 'バッテリーセーバーがオンです', '배터리 절약이 켜졌습니다', 'Économiseur activé', 'Energiesparen ist an',
+       'Ahorro de batería activado', 'Risparmio energetico attivo', 'เปิดประหยัดแบตแล้ว', 'Oszczędzanie włączone', 'Экономия заряда включена', 'Економію заряду ввімкнено'),
     # Battery History (patch/batthist.c, docs/modules/batthist.md): Settings > Battery
     _t('Battery History', '电池记录', '電池記錄', 'バッテリー履歴', '배터리 기록', 'Suivi batterie', 'Akkuverlauf',
        'Historial batería', 'Storico batteria', 'ประวัติแบตเตอรี่', 'Historia baterii', 'История заряда', 'Історія батареї'),
@@ -2699,7 +2709,7 @@ def english(key):
 
 
 import pod_pages
-BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA', '#') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES) + pod_pages.LIGHTTIME_VALUES[1:] + pod_pages.SHUTDOWN_VALUES[1:] + pod_pages.LOLEVEL_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; '#' the All Presets letter header the payload rewrites; the time zones' English names and the date pickers' numbers)
+BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA', '#') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES + pod_pages.SAVERAUTO_VALUES) + pod_pages.LIGHTTIME_VALUES[1:] + pod_pages.SHUTDOWN_VALUES[1:] + pod_pages.LOLEVEL_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; '#' the All Presets letter header the payload rewrites; the time zones' English names and the date pickers' numbers)
 
 
 def key_for(english):

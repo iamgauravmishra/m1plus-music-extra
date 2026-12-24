@@ -183,6 +183,12 @@ static void pd_switch_art(unsigned id, void *img) {
     widget_invalidate_force(img, (void *)0);
 }
 
+/* patch/saver.c, when Battery Saver comes on or goes off by itself: the tile of an open pull-down follows (its bar copy's leaf does with the next face tick). */
+void pd_saver_refresh(void) {
+    void *wm = window_manager(), *img = wm ? widget_lookup(wm, PD_IMG[PD_SAVER], 1) : (void *)0;
+    if (img) pd_switch_art(PD_SAVER, img);
+}
+
 static void pd_sleep_art(void *img) {
     int on = st_running();
     image_base_set_image(img, on ? "drop_sleepopen" : "drop_sleep");

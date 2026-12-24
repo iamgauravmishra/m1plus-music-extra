@@ -32,8 +32,9 @@ STATE = {
     'm1plus_general': {'values': {'pod_value3': 'English'}},   # Language
     'm1plus_background': {'shown': {'pod_check1'}},
     'm1plus_accent': {'shown': {'pod_check0'}},
-    'm1plus_battery': {'values': {'pod_value1': '80%', 'pod_value2': 'On'}, 'switches': {'pod_switch0': True}},
+    'm1plus_battery': {'values': {'pod_value1': '80%', 'pod_value2': 'On', 'pod_value4': '20%'}, 'switches': {'pod_switch0': True}},
     'm1plus_chargelimit': {'shown': {'pod_check0'}},
+    'm1plus_saverauto': {'shown': {'pod_check2'}},
     'm1plus_display': {'values': {'pod_value0': '30s', 'pod_value3': 'Green'}, 'switches': {'pod_switch2': True}},   # Screen Timeout, LED Light; Screen Rotation on
     'm1plus_sleeptimer': {'shown': {'pod_check0'}, 'hidden': {'pod_row9'}},   # a timer off: no Time Left card
     'm1plus_language': {'shown': {'pod_check0'}},
@@ -839,6 +840,7 @@ def main():
            ('Wallpaper, Default only (empty folder)', draw_lockwall(s, entries=1, chosen=0)),
            ('Settings > Battery', draw_page(s, 'm1plus_battery')),
            ('Settings > Battery > Charge Limit', draw_page(s, 'm1plus_chargelimit')),
+           ('Settings > Battery > Auto Turn-On', draw_page(s, 'm1plus_saverauto')),
            ('Settings > Display', draw_page(s, 'm1plus_display')),
            ('Settings > Display > Screen Timeout', draw_page(s, 'm1plus_lighttime')),
            ('Settings > Display > LED Light', draw_page(s, 'm1plus_ledlight')),

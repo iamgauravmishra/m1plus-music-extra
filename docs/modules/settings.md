@@ -25,7 +25,7 @@ stock pages we open (the settings-file table is in [persisted](persisted.md)); a
 | | Display | our page | [display](display.md) |
 | | Buttons & Power | our page | [keyspower](keyspower.md) |
 | | Appearance | Background, Accent, Control Center, Control Labels | [accent](accent.md), [pulldown](pulldown.md) |
-| | Battery | Battery Percentage, Charge Limit, Battery History | [battery](battery.md), [charging](charging.md) |
+| | Battery | Battery Percentage, Charge Limit, Battery History, Battery Saver, Auto Turn-On | [battery](battery.md), [charging](charging.md) |
 | General | Software Update | our page `m1plus_update` (link row, glyph `download`) | [update](update.md) |
 | | Date & Time | Set Automatically, Time Zone (43 zones), Date and Time, 24-Hour Time | [datetime](datetime.md) |
 | | Keyboards | three switch rows | [Keyboards](#keyboards) |
@@ -119,6 +119,8 @@ the look moves.
   Then Charge Limit ([charging](charging.md)).
   Then **Battery History**, a value row (On or Off; `ACT_BHPAGE`) opening its page: the switch (`ACT_BATTHIST`,
   `bh_toggle`), its note and, while on, the card and charts ([batthist](batthist.md) "History page").
+  Last, a card of **Battery Saver** (switch) and **Auto Turn-On** (a value row: Off, 10%, 20% or 30%), with
+  Battery Saver's note ([battery](battery.md#battery-saver)).
 - **Library.**
   - Update Library (a link row: [libupdate](libupdate.md)).
   - **Tags:** one card of two value rows, **Split Artists** and **Split Genres** (On / Off), each opening

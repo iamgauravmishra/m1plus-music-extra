@@ -110,6 +110,8 @@ ACT_PEQ_USE = 273     # the preset page's Use This Preset row (a blue plain labe
 ACT_PEQ_ADDBAND = 274  # the preset page's Add Band row under the band rows (a blue plus and label; dimmed at 64 bands)
 ACT_PEQ_DELBAND = 275  # the band page's Delete Band row (red, plain; dimmed with one band left)
 ACT_SAVER = 277  # switch row (Settings > Battery) and the Control Center's Battery Saver tile: Battery Saver, off by default (patch/saver.c saver_toggle, /mnt/data/m1plus/battery-saver)
+ACT_SAVERAUTO = 282     # value row (Settings > Battery): Auto Turn-On, the battery level Battery Saver comes on at by itself ("10%" .. "30%", or Off); opens its picker page (arg = the page index; patch/saver.c saver_auto)
+ACT_SAVERAUTOSET = 283  # picker row (Auto Turn-On): choose the level (arg = 0 Off, 10, 20 or 30); a check shows on the chosen row (patch/saver.c saver_auto_set, /mnt/data/m1plus/battery-saver-auto)
 ACT_PEQ_NEWKIND = 276  # the New Preset page's rows (arg 0 Empty Preset, 1 Copy 10-Band EQ; a glyph and a chevron): the name entry, then the new file (patch/peqlib.c)
 ACT_LOCKON = 79   # switch row (Settings > Lock Screen > Enable): stock's lock screen switch, the byte screensaver_mode saved as [SYSSET] SCREENSAVER (patch/lockscreen.c lk_enabled_toggle)
 ACT_LOCKSET = 88  # picker row (Lock Screen): choose the layout (arg 0 Large Cover, 1 Mini Player); a check shows on the chosen row; it applies the next time the lock screen opens (patch/lockscreen.c lk_layout_set)
@@ -254,8 +256,9 @@ VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VT
 CHECK_ACTIONS = (ACT_PEQ_USE, ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_CFSTARTSET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_TAPWAKESET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_LOLEVELSET, ACT_SLEEPSET, ACT_NPPOSSET, ACT_VUSTYLESET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
 ACTION_ACTIONS = NO_CHEVRON_ACTIONS + (ACT_PEQ_SEARCH, ACT_PEQ_ADDBAND, ACT_LUNOW, ACT_SHOT, ACT_REBUILD, ACT_AREBUILD, ACT_CLEARCACHE, ACT_CLEARDUR, ACT_SFDELALL, ACT_RESETALL, ACT_GRID, ACT_NDACT, ACT_SCROBUP, ACT_SCROBRESEND, ACT_SETTINGS_BACKUP)   # rows that act in place on a settings page: no chevron
 VALUE_INIT = {ACT_ASPAGE: 'Off', ACT_GSPAGE: 'Off', ACT_PCDIR: 'Apple Podcasts', ACT_CTHEME: 'Normal', ACT_VREC: 'Black', ACT_VTHEME: 'Graphite', ACT_BG: 'Black', ACT_ACCENT: 'Neutral', ACT_REGION: 'Automatic', ACT_CHGLIM: '100%', ACT_BHPAGE: 'Off', ACT_LOCKSTYLE: 'Large Cover', ACT_IDLE: 'Album Cover', ACT_LYRSIZE: 'Large', ACT_CFSTART: 'Playing Album', ACT_NEXTALBUM: 'Off', ACT_NDVALUE: '', ACT_LIGHT: '30s', ACT_LED: 'Off', ACT_KEYLOCK: 'Off', ACT_TAPWAKE: 'Off', ACT_SHUTDOWN: 'Off', ACT_LB: 'Not Set', ACT_LF: 'Not Set', ACT_SCROBPAGE: 'Off', ACT_PLAYMODE: 'Repeat All', ACT_MEMPLAY: 'Location', ACT_GAIN: 'Low', ACT_REPLAYGAIN: 'Off', ACT_DSD: 'D2P', ACT_USBVOL: 'Variable', ACT_MAXVOL: '100', ACT_BOOTVOL: 'Memory', ACT_BALANCE: '0', ACT_RGBROW: 'Reference', ACT_VUSTYLE: 'Classic Zones', ACT_XFEED: 'Off', ACT_LOLEVEL: 'Full', ACT_XFADE: 'Off', ACT_NPPOS: 'Off'}   # what the asset's value label says before the payload sets it
-VALUE_ACTIONS += (ACT_LANG,)
-CHECK_ACTIONS += (ACT_LANGSET, ACT_BTCODECSET)
+VALUE_ACTIONS += (ACT_LANG, ACT_SAVERAUTO)
+CHECK_ACTIONS += (ACT_LANGSET, ACT_BTCODECSET, ACT_SAVERAUTOSET)
+VALUE_INIT[ACT_SAVERAUTO] = '20%'
 VALUE_INIT[ACT_LANG] = ''   # the language's own name: the payload sets it as the page opens
 VALUE_ACTIONS += (ACT_SAVED_FILTER_ROW,)
 VALUE_INIT[ACT_SAVED_FILTER_ROW] = ''
@@ -584,6 +587,7 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_peqnew',   # All Presets > New Preset (patch/peqlib.c)
     'm1plus_ppreamp',   # a preset page's Preamp (patch/peqpage.c)
     'm1plus_pslolevel',   # Playback Settings > Volume & Sound > Line Out Level (patch/lineout.c)
+    'm1plus_saverauto',   # Settings > Battery > Auto Turn-On, Battery Saver's level (patch/saver.c)
 ]
 _PAGE_NUMBER = {k: i for i, k in enumerate(PAGE_ORDER)}
 assert len(_PAGE_NUMBER) == len(PAGE_ORDER), 'PAGE_ORDER lists a page key twice: ' + ', '.join(sorted({k for k in PAGE_ORDER if PAGE_ORDER.count(k) > 1}))
@@ -666,6 +670,7 @@ PSLOLEVEL_PAGE_INDEX = page_index('m1plus_pslolevel')   # the Line Out Level pic
 BATTERY_PAGE_INDEX = page_index('m1plus_battery')   # Settings > Battery, then its Charge Limit picker
 CHGLIMIT_PAGE_INDEX = page_index('m1plus_chargelimit')
 BATTHIST_PAGE_INDEX = page_index('m1plus_batthist')   # Settings > Battery > Battery History
+SAVERAUTO_PAGE_INDEX = page_index('m1plus_saverauto')   # Settings > Battery > Auto Turn-On
 IDLE_PAGE_INDEX = page_index('m1plus_idleview')   # the Idle Display picker
 LOCK_PAGE_INDEX = page_index('m1plus_lockscreen')   # the Lock Screen picker
 LOCKWALL_PAGE_INDEX = page_index('m1plus_lockwall')   # the Lock Screen's Wallpaper picker
@@ -888,7 +893,7 @@ ABOUT_PAGE = Page('m1plus_about', 'm1plus_about_page', 'About', layout=[
 # Settings > Developer > Cache (patch/homecover.c, docs/modules/homecover.md "Cache page"): the Covers card holds the cache folder's counts (INFO_CC_*: homecover_stat reads each, an ellipsis until counted), the build's Status and Clear Cover Cache;
 # the Track Durations card holds Measured Tracks (INFO_DUR: dur_stat, patch/durations.c) and Clear Track Durations.
 INFO_CC_ALBUMS, INFO_CC_COVERS, INFO_CC_NOART, INFO_CC_MISSING, INFO_CC_OLD, INFO_CC_SIZE, INFO_CC_STATUS = range(8, 15)   # (acts.h also names INFO_CC = INFO_CC_ALBUMS: 8 + the index homecover_stat takes)
-INFO_DUR = INFO_CC_STATUS + 87  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
+INFO_DUR = INFO_CC_STATUS + 88  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
 INFO_APHOTOS, INFO_ANONE = INFO_DUR + 1, INFO_DUR + 2   # patch/m1plus.c: the Artist Photos card's counts (homecover_stat 7, 8)
 INFO_LBACCT = INFO_DUR + 3   # patch/m1plus.c: the ListenBrainz page's Account row (patch/scrobpage.c lb_account_text)
 INFO_LFACCT = INFO_DUR + 4   # ... and the Last.fm page's
@@ -926,7 +931,7 @@ SETTING_FILES = ('albums-view', 'albums-cols', 'albums-sort', 'artists-sort', 'g
                  'appearance-accent', 'appearance-background', 'lockscreen-layout', 'appearance-index-rail', 'appearance-headers', 'home-recent-albums', 'home-daily-mix', 'home-sections', 'home-menu', 'pulldown-tiles', 'keyboard-pinyin', 'keyboard-french', 'keyboard-english', 'keyboard-last', 'podcast-online-search', 'podcast-region', 'podcast-delete-played',
                  'battery-percentage', 'battery-charge-limit', 'battery-history', 'playback-shuffle', 'playback-eq', 'playback-next-album', 'scrobbling', 'scrobble-auto', 'search-history', 'radio-view', 'radio-recent', 'covers-rebuild', 'artists-rebuild', 'wifi-networks', 'podcast-directory', 'led-dynamic', 'led-vu-style', 'playback-mono', 'playback-crossfeed', 'playback-lineout-level', 'library-artist-split', 'buttons-swap', 'volume-tap', 'listening-history', 'library-genre-split', 'pulldown-labels', 'playback-crossfade', 'playback-crossfade-auto', 'double-tap-wake', 'buttons-seek', 'bluetooth-sync-volume', 'nowplaying-tip', 'home-listening-stats')
 GUARD_FILES = ('m1plus-start', 'm1plus-run', 'm1plus-bad', 'm1plus-off')
-SETTING_FILES += ('buttons-pocket-favorite', 'vu-view', 'eq-recent', 'battery-saver', 'scrobble-server')
+SETTING_FILES += ('buttons-pocket-favorite', 'vu-view', 'eq-recent', 'battery-saver', 'scrobble-server', 'battery-saver-auto')
 # The files older builds left behind (patch/setfiles.c sf_retired, the same order; each with its .tmp sibling). Unsupported Files counts and lists them and
 # Delete Unsupported Files removes them. A renamed setting's old name goes here, never a guard file or a setting above (tests: unsupported_tests).
 RETIRED_FILES = ('/mnt/data/m1plus-albums', '/mnt/data/m1plus-playlists', '/mnt/data/m1plus-cfsort', '/mnt/data/m1plus-landscape', '/mnt/data/m1plus-tapetheme',
@@ -1301,7 +1306,9 @@ BATTERY_PAGE = Page('m1plus_battery', 'm1plus_battery_page', 'Battery', layout=[
     Row('Charge Limit', ACT_CHGLIM, CHGLIMIT_PAGE_INDEX),
     Note('Applies while the player is on'),
     Row('Battery History', ACT_BHPAGE, BATTHIST_PAGE_INDEX),   # On or Off; opens the Battery History page
+    GAP,
     Row('Battery Saver', ACT_SAVER),   # patch/saver.c; the Control Center's tile is the same switch
+    Row('Auto Turn-On', ACT_SAVERAUTO, SAVERAUTO_PAGE_INDEX),   # the level it comes on at by itself, or Off
     Note('Dims the screen, turns it off after 30 seconds and pauses background downloads', lines=2),
 ])
 # Settings > Battery > Battery History (patch/bhpage.c, docs/modules/batthist.md "History page"): the switch and its note, then the Since Last Charge card (only after a charger removal), and the two charts. The switch's note is two items (pod_note0 while the switch is off, pod_note1 while it is on); everything under them is hidden in the asset and shown by the payload for the state (off: none); the closing-up layouter drops hidden items. Names: pod_row0 the switch, pod_sec0..2, pod_note0..3, pod_hist0..2.
@@ -1341,6 +1348,10 @@ LSRANK_PAGE = Page('m1plus_lsrank', 'm1plus_lsrank_page', 'Most Played', layout=
     LkList(),
 ])
 for _it in LSRANK_PAGE.layout[1:3]: _it.start_hidden = True
+SAVERAUTO_VALUES = (10, 20, 30)   # patch/saver.c saver_auto: the battery levels Battery Saver can come on at by itself (0, Off: never; SV_AUTO is the default)
+SAVERAUTO_PAGE = Page('m1plus_saverauto', 'm1plus_saverauto_page', 'Auto Turn-On', layout=[Row('Off', ACT_SAVERAUTOSET, 0)] + [Row(f'{p}%', ACT_SAVERAUTOSET, p) for p in SAVERAUTO_VALUES] + [
+    Note('Battery Saver turns on at this level and off when you connect power', lines=2),
+])
 CHGLIMIT_PAGE = Page('m1plus_chargelimit', 'm1plus_chargelimit_page', 'Charge Limit', layout=[Row(f'{p}%', ACT_CHGLIMSET, p) for p in CHGLIMIT_VALUES] + [Note('Resumes a little below the limit')])
 
 # Settings > Playback > Continue Playing (patch/nextalbum.c, docs/modules/nextalbum.md): Off or Next Albums, a check on the chosen one; Auto Mix is planned as a third (file value '2').

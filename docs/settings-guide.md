@@ -229,6 +229,10 @@ the LED goes off with the screen, Navidrome's background loading and automatic s
 (uploads until the player charges), and Vinyl, Cassette and VU Meter animate at 10 frames a second.
 Turning it off puts your own Screen Timeout and Follow Screen back.
 
+**Auto Turn-On** turns Battery Saver on by itself when the battery falls to 10, 20 (the default) or
+30%, with a message, and off again when you connect power. Turn it off yourself and it stays off
+until the next charge. Choose Off to use only the switch.
+
 ### Developer
 
 - **Startup**: Boot to M1+ Music chooses the startup screen; Open Shanling Home returns to stock Home.

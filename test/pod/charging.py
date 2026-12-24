@@ -88,7 +88,7 @@ def hold_tests(ctx):
         tick(m)
         expect(writes(m) == [] and not opened(m, SWITCH) and not opened(m, GAUGE), f'limit file {saved!r}: no limit, the switch and the gauge untouched')
         tick(m)
-        expect(m.names() == STEADY and m.icount < 400, f'and the steady state is stock\'s call and the kill switch test ({m.names()}, {m.icount} instructions)')
+        expect(m.names() == STEADY and m.icount < 450, f'and the steady state is stock\'s call, the kill switch test and Battery Saver\'s compares ({m.names()}, {m.icount} instructions)')
     # the cycle at 80 %
     m = machine(gauge=b'79\n')
     expect(tick(m) == [] and opened(m, GAUGE) and not opened(m, SWITCH), '79 % on external power: read the gauge, no write')
@@ -221,8 +221,8 @@ def settings_tests(ctx):
            'Settings: Battery after Buttons & Power')
     expect(P.PAGES[P.BATTERY_PAGE_INDEX] is B and P.PAGES[P.CHGLIMIT_PAGE_INDEX] is L and B.title == 'Battery' and L.title == 'Charge Limit'
            and [(r.label, r.action, r.arg) for r in B.rows[:3]] == [('Battery Percentage', P.ACT_BATTPCT, 0), ('Charge Limit', P.ACT_CHGLIM, P.CHGLIMIT_PAGE_INDEX), ('Battery History', P.ACT_BHPAGE, P.BATTHIST_PAGE_INDEX)]
-           and [P.row_kind(r) for r in B.rows] == ['switch', 'value', 'value', 'switch'] and len(B.rows) == 4,
-           'the Battery page: the Battery Percentage switch, the Charge Limit and Battery History value rows (the History page: test/pod/batthist.py), the Battery Saver switch')
+           and [P.row_kind(r) for r in B.rows] == ['switch', 'value', 'value', 'switch', 'value'] and len(B.rows) == 5,
+           'the Battery page: the Battery Percentage switch, the Charge Limit and Battery History value rows (the History page: test/pod/batthist.py), the Battery Saver switch and its Auto Turn-On row (test/pod/saver.py)')
     expect([(r.label, r.action, r.arg) for r in L.rows] == [(f'{p}%', P.ACT_CHGLIMSET, p) for p in (80, 85, 90, 95, 100)] and all(P.row_kind(r) == 'check' for r in L.rows)
            and P.CHGLIMIT_VALUES == tuple(range(DEFS['CHG_MIN'], DEFS['CHG_OFF'] + 1, DEFS['CHG_STEP'])), 'the picker: 80 .. 100 % in 5 % steps, a check each')
     expect((P.ACT_CHGLIM, P.ACT_CHGLIMSET) == (80, 81) and P.ACT_CHGLIM in P.VALUE_ACTIONS and P.ACT_CHGLIMSET in P.CHECK_ACTIONS and 'battery-charge-limit' in P.SETTING_FILES,

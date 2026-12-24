@@ -440,6 +440,10 @@
 #define SV_LIGHT 30
 #define SV_TIMEOUT 2
 #define SV_FRAME_MS 100
+/* ... Auto Turn-On: the default level (%), the status bar ticks (1 s) between two looks at the gauge (two low ones in a row turn it on), the message's timer */
+#define SV_AUTO 20
+#define SV_LOOK_TICKS 10
+#define SV_TELL_MS 10
 #define KR_STEP 2 /* rows per filled rect: a ring is drawn in bands this tall */
 /* patch/undotoast.c, the Undo toast (docs/modules/ui-rules.md "Confirm dialog"): a UT_W x UT_H card (UT_CARD, UT_R corners) UT_BOTTOM above the window's bottom, centred; the message from UT_PAD in
  * UT_TEXT_PX UT_INK, "Undo" in the accent ending UT_PAD from the right, its hit area the card's last UT_BTN_W px; a UT_BAR_H accent bar UT_BAR_Y down that shrinks from UT_W - 2 * UT_PAD to nothing over

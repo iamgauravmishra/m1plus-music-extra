@@ -86,6 +86,7 @@ enum {
     VK_XFEED, /* the Playback Settings Crossfeed row: Off, Low, Medium or High */
     VK_LOLEVEL, /* the Playback Settings Line Out Level row: Full, or the trim */
     VK_XFADE, /* the Playback Settings Crossfade row: Off, or N s */
+    VK_SAVERAUTO, /* the Battery page's Auto Turn-On row: the level Battery Saver comes on at, or Off */
     VK_LANG, /* the Language row: the loaded language's own name (stock's key lan_*) */
     VK_DTZONE, /* Date & Time: the zone's label (our table, patch/datetime.c) */
     VK_DTDATE, /* ... the date and the time of day */
@@ -332,6 +333,7 @@ static const struct pick_def {
     {ACT_PCDIR, VK_PCDIR, ACT_PCDIRSET, pcdir_setting, pcdir_set},
     {ACT_PEQ, VK_EQ, 0, (int (*)(void))0, (int (*)(int))0},
     {ACT_CHGLIM, VK_CHGLIM, ACT_CHGLIMSET, chg_limit, chg_set},
+    {ACT_SAVERAUTO, VK_SAVERAUTO, ACT_SAVERAUTOSET, saver_auto, saver_auto_set},
     {ACT_LOCKSTYLE, VK_LOCKSTYLE, ACT_LOCKSET, lk_layout, lk_layout_set},
     {ACT_IDLE, VK_IDLE, ACT_IDLESET, idle_choice, idle_set},
     {ACT_LYRSIZE, VK_LYRSIZE, ACT_LYRSIZESET, ly_size, ly_size_set},
@@ -890,8 +892,10 @@ static void value_text(void *label, int kind) {
             return;
         }
         key = "Off";
-    } else if (kind == VK_CHGLIM) { /* "80%" .. "100%" (100: no limit) */
-        snprintf(buf, sizeof buf, "%d%%", chg_limit());
+    } else if (kind == VK_SAVERAUTO && !saver_auto())
+        key = "Off";
+    else if (kind == VK_CHGLIM || kind == VK_SAVERAUTO) { /* "80%" .. "100%" (100: no limit); "10%" .. "30%" */
+        snprintf(buf, sizeof buf, "%d%%", kind == VK_CHGLIM ? chg_limit() : saver_auto());
         widget_set_text_utf8(label, buf);
         return;
     }
@@ -1142,6 +1146,8 @@ void pod_page_refresh(int index) {
 }
 
 void cardrun_refresh(void) { pod_page_refresh(POD_CARDRUN_PAGE); }
+
+void battpage_refresh(void) { pod_page_refresh(POD_BATTERY_PAGE); }
 
 /* The Scrobbling page and the two account pages read the accounts' rows again (patch/scrobpage.c: the file changed, or a check ended). */
 void pod_lb_refresh(void) {

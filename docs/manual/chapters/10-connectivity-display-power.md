@@ -76,7 +76,7 @@ Open **Settings → Buttons & Power**:
 | **Auto-Shutdown** | Powers off after **1, 3, 5, 10, 20, 30 or 60 minutes** of no playback or input. Cannot be enabled at the same time as the **Auto-Standby** switch (also on this page). |
 | **Car Mode** | Resumes the last track at startup, disables automatic sleep/shutdown and ignores USB data connections. |
 
-## Battery, Charge Limit and Battery History
+## Battery, Charge Limit, Battery History and Battery Saver
 
 Open **Settings → Battery**:
 
@@ -87,5 +87,7 @@ Open **Settings → Battery**:
   - **Since Last Charge:** Unplugged time, starting and current level, time on battery, and a breakdown bar estimating **Screen On**, **Playing with Screen Off** and **Standby** usage.
   - **Last 24 Hours:** Half-hour battery level bars (green while charging, red at 20% or below).
   - **Activity:** Hourly screen-on and screen-off playback bars, with charging hours marked.
+- **Battery Saver:** Off by default, also available as a Control Center tile. While it is on, the screen wakes dimmer and turns off after 30 seconds at most, the LED goes off with the screen, Navidrome's background loading pauses, automatic scrobble uploads wait until you charge, and the Vinyl, Cassette and VU Meter pages move more slowly. A leaf in the status bar shows that it is on. Turning it off restores your own Screen Timeout and Follow Screen.
+- **Auto Turn-On:** Turns Battery Saver on by itself when the battery falls to **10%, 20% (default) or 30%**, with a short message, and off again when you connect power. If you turn it off yourself, it stays off until the next charge. Choose **Off** to use only the switch.
 
 <!-- shots: battery-history, battery-activity | From left: Battery History showing Since Last Charge, and the Last 24 Hours and Activity charts. -->

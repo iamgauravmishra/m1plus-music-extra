@@ -22,7 +22,7 @@ Open **Extras → Settings**, then follow the path below. Grey text on the right
 | Brightness, timeout, Lock Screen, Rotation or LED Light | **Display** |
 | Button Lock, Tap to Wake, Hold to Seek, Auto-Shutdown or Car Mode | **Buttons & Power** |
 | Background, Accent colour or Control Center | **Appearance** |
-| Battery Percentage, Charge Limit or Battery History | **Battery** |
+| Battery Percentage, Charge Limit, Battery History or Battery Saver | **Battery** |
 | About, Software Update, Date & Time, Keyboards or Language | **General** |
 
 ## Status bar indicators
@@ -35,6 +35,7 @@ The status bar at the top of every screen shows the time, volume, active audio i
 | **LO** | Line Out is enabled (shown in amber). |
 | **Moon icon** | A Sleep Timer is running (shown when the status bar has room). |
 | **Sync icon** | Home is preparing album covers, track lengths and artist photos in the background (shown on every page while it runs; see [The first visit to Home](01-getting-started.md#the-first-visit-to-home)). |
+| **Leaf icon** | Battery Saver is on. |
 | **Battery %** | Exact battery charge inside the battery icon, when enabled in **Settings → Battery**. |
 
 ## General settings

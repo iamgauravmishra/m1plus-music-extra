@@ -160,10 +160,11 @@ label stays hidden.
 ## Battery Saver
 
 One switch (`patch/saver.c`, `/mnt/data/m1plus/battery-saver`, `1` on, off by default): the last
-row of Settings > Battery with the note "Dims the screen, turns it off after 30 seconds and pauses
-background downloads", and the Control Center's tile `g` ([pulldown](pulldown.md), a switch lit
-while on). The setting is read once (`saver_boot` from `home_boot`) and kept by the toggle. The
-kill switch or the bad-boot note turns it off in effect (`saver_on`); the file stays.
+card of Settings > Battery, over [Auto Turn-On](#auto-turn-on), with the note "Dims the screen, turns
+it off after 30 seconds and pauses background downloads", and the Control Center's tile `g`
+([pulldown](pulldown.md), a switch lit while on). The setting is read once (`saver_boot` from
+`home_boot`) and kept by the toggle. The kill switch or the bad-boot note turns it off in effect
+(`saver_on`); the file stays.
 
 While on:
 
@@ -191,6 +192,25 @@ Not touched: the card transitions (a 16 ms tick for 100 to 300 ms after a tap co
 lamp's own mode, Wi-Fi itself and streaming. Battery History ([batthist](batthist.md)) measures the
 gain.
 
+## Auto Turn-On
+
+On battery, Battery Saver also comes on by itself once the gauge is at a level: Off, 10, 20 (the
+default) or 30 % (`ACT_SAVERAUTO`, the picker `m1plus_saverauto`, `/mnt/data/m1plus/battery-saver-auto`).
+
+- **When:** `bp_capacity` calls `saver_auto_tick` every second with stock's own test for external
+  power (`bp_external`) and the percentage when it has read it. Every `SV_LOOK_TICKS` (10) ticks on
+  battery, with the saver off, it looks at the gauge; two low looks in a row turn it on, so one odd
+  reading does not. An unreadable gauge does nothing. The tick runs in the dark too.
+- **On by itself** (`sv.self`): everything the switch does, but nothing is saved. `saver_setting` is
+  1, so the switch, the tile and the leaf show it (`sv_self` refreshes all three). In the dark the
+  countdown is left alone: the wake starts it from the new timeout.
+- **Message:** "Battery Saver is on", once, over a page at rest: lit, no window sliding, no dialog,
+  not the lock screen. It comes from a one-shot timer, because a message box runs its own loop.
+- **Off again:** when external power comes, when a level is chosen that the gauge is above, or by the
+  switch. Turned off by hand at a low battery (`sv.held`), it stays off until external power was there
+  or a level is chosen; a restart looks again too. On by the switch, external power changes nothing.
+- **Cost:** a few compares a second, and one gauge read every 10 s on battery while it is off.
+
 ## The status bar leaf
 
 While Battery Saver is on in effect (`saver_on`), a 14 px solid leaf (`tools/status_art.py` `leaf`, the
@@ -202,8 +222,8 @@ the clock. White, tinted to the Accent at decode (`tools/palette.py` `ACCENT_GLY
 keeps it white like the other status glyphs.
 
 - **When:** hook 20's face tick (`lo_set_text`, both bars, 1 s) calls `lo_saver` after the moon; it
-  sets the widget only on a change. `saver_toggle` sets the real bar at once (`lo_saver_refresh` on
-  `m1_status_bar`), the pull-down's tile its bar copy, and the pull-down's init its first frame
+  sets the widget only on a change. `saver_toggle` and `sv_self` set the real bar at once
+  (`lo_saver_refresh` on `m1_status_bar`), the pull-down's tile its bar copy, and the pull-down's init its first frame
   (`lo_bar_refresh`). No timer of its own; instant, no fade. After a boot the first tick shows it.
 - **Room:** it yields first (`lo_fits` rank `LO_RANK_LEAF`, counting every other mark, the moon too;
   [lineout](lineout.md)): with aptX HD and Wi-Fi under a 12 h clock, or AAC, Wi-Fi and the moon, it
