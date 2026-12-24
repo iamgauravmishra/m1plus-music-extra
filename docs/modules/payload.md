@@ -109,7 +109,7 @@ stock's own behaviour.
 | 50 | Tidal Genres timer's `parseTidalGenresJson`, call site `0x4b92e8` | [tidalkb](tidalkb.md#genres-guard) | stock parse; then one walk of the parsed records, and -1 (stock's "Load Failure") when one lacks its name or path |
 | 51 | message toast's close timer, `widget_add_timer` call site `0x478e38` (`dialog_msginfo_dialog_init`) | [overlays](overlays.md#message-toast-close) | stock `widget_add_timer` with our callback; each tick one walk of the window manager's windows, then stock `dialog_quit` or a retry |
 | 52 | Update Library scan dialog's poll timer, `widget_add_timer` call site `0x47bf74` | [libupdate](libupdate.md#scan-dialog-close) | stock `widget_add_timer` with our callback; once the scan ended, each tick one walk of the window manager's windows, then stock's callback or a retry |
-| 53 | the pull-down Output tile's `mclSetGainMode(1, 0)` as Line Out goes on, call site `0x474fb0` | [lineout](lineout.md#line-out-level) | stock `mclSetGainMode`; before it, with a Line Out Level below Full and the kill switch absent, one `mclSetVol` with the trim step (a tap, not boot) |
+| 53 | the pull-down Output tile's `mclSetGainMode(1, 0)` as Line Out goes on, call site `0x474fb0` | [lineout](lineout.md#line-out-level) | stock `mclSetGainMode`; before it, with the jacks the output and the kill switch absent, one `mclSetVol` to where Line Out's rise starts (the volume, at most the level's step), the rise armed for the `set_devicevolume` that follows (a tap, not boot) |
 
 Sites without a number:
 

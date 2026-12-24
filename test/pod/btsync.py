@@ -548,21 +548,116 @@ def lolevel_tests(ctx):
     expect(r == 3 and m.fs[LO_FILE].strip() == b'3' and vols(m.calls) == [(76, 76)] and names(m.calls)[-1] == 'notify', f'-10 dB chosen during Line Out: saved and applied at once: {m.calls}')
     m.calls = []
     r = m.call(PSYMS['lo_level_set'], a0=0, count=200000)
-    expect(r == 0 and m.fs[LO_FILE].strip() == b'0' and stocks(m.calls) == [37], f'Full chosen: stock\'s own call (its 100): {m.calls}')
+    expect(r == 0 and m.fs[LO_FILE].strip() == b'0' and vols(m.calls) == [(76, 76)] and ('timer_add', PSYMS['lo_ramp_tick'], LD['LO_RAMP_TICK_MS']) in m.calls and not stocks(m.calls),
+           f'Full chosen while Line Out plays: saved, and the rise starts where it stands (76): {m.calls}')
+    log = ramp_run(m)
+    expect(vols(log)[-1] == (100, 100), f'and it ends on stock\'s 100: {vols(log)}')
     m = lo_machine(None, lineout=0)
     r = m.call(PSYMS['lo_level_set'], a0=1, count=200000)
     expect(r == 1 and m.fs[LO_FILE].strip() == b'1' and not audio(m.calls), 'chosen on headphones: saved, the volume untouched')
     r = m.call(PSYMS['lo_level_set'], a0=4, count=200000)
     expect(r == 0xffffffff and m.fs[LO_FILE].strip() == b'1', 'not a level: refused, nothing changes')
     # hook 53: the step goes to the DAC before Gain High (no moment above the chosen level), then stock's call as it was
-    m = lo_machine(b'2', lineout=0)
-    m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000)
-    expect([c for c in m.calls if c[0] in ('vol', 'gain')] == [('vol', 84, 84), ('gain', 1, 0)], f'Line Out goes on: mclSetVol(84, 84), then mclSetGainMode(1, 0): {m.calls}')
-    for lv, kill in ((None, False), (b'2', True)):
-        m = lo_machine(lv, lineout=0)
-        if kill: m.present.add(KILL)
+    for lv, volume, start in ((b'2', 95, 84), (b'2', 30, 30), (None, 30, 30)):
+        m = lo_machine(lv, lineout=0); m.setword(pod.DATA['G_VOLUME'][0], volume)
         m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000)
-        expect([c for c in m.calls if c[0] in ('vol', 'gain')] == [('gain', 1, 0)], f'{"the kill switch" if kill else "Full"}: stock\'s call only')
+        expect([c for c in m.calls if c[0] in ('vol', 'gain')] == [('vol', start, start), ('gain', 1, 0)],
+               f'Line Out goes on (level {lv!r}, volume {volume}): mclSetVol({start}) (the volume, at most Line Out\'s step), then mclSetGainMode(1, 0): {m.calls}')
+    m = lo_machine(b'2', lineout=0); m.present.add(KILL)
+    m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000)
+    expect([c for c in m.calls if c[0] in ('vol', 'gain')] == [('gain', 1, 0)], 'the kill switch: stock\'s call only')
 
 
-SECTIONS = [pin_tests, adopt_tests, key_tests, lag_tests, switch_tests, lolevel_tests]
+def ramp_run(m, ms=None, step=None):
+    """Fire the rise's timer as the main loop does, the clock moving a tick each time, until it ends (or for ms): the calls."""
+    step = step or LD['LO_RAMP_TICK_MS']
+    log, t = [], 0
+    while any(cb == PSYMS['lo_ramp_tick'] for cb, _ in m.timers) and (ms is None or t < ms) and t < 5000:
+        m.clock += step; t += step
+        if m.call(PSYMS['lo_ramp_tick'], a0=0, count=200000) == O['RET_REMOVE']: m.timers = [x for x in m.timers if x[0] != PSYMS['lo_ramp_tick']]
+        log += m.calls
+    return log
+
+
+def switch_on(lv, volume=30, **kw):
+    """The pull-down's Output tile turning Line Out on, as stock runs it: mclSetGainMode(1, 0) (hook 53), the byte, then set_devicevolume(volume) (hook 47). The machine and the calls."""
+    m = lo_machine(lv, lineout=0, **kw); m.setword(pod.DATA['G_VOLUME'][0], volume); m.clock = 50000
+    m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000); log = list(m.calls)
+    m.u.mem_write(LO_BYTE, b'\x01')
+    log += dispatch(m, volume, PAYLOAD - 0x100000 + 0x474ffc)   # (stock's call in the pull-down)
+    return m, log
+
+
+def loramp_tests(ctx):
+    """Line Out's rise (patch/lineout.c, docs/modules/lineout.md "Line Out Level"): on, and raised, it climbs to its step over LO_RAMP_MS; lowered, at once; anything else ends it with no later write."""
+    expect = ctx.expect
+    ms, tick = LD['LO_RAMP_MS'], LD['LO_RAMP_TICK_MS']
+    for lv, target in ((b'2', 84), (None, 100), (b'3', 76)):
+        m, log = switch_on(lv)
+        first = [c for c in log if c[0] in ('vol', 'gain', 'notify', 'stock', 'timer_add')]
+        expect(first[:2] == [('vol', 30, 30), ('gain', 1, 0)] and ('timer_add', PSYMS['lo_ramp_tick'], tick) in first and first[-1] == ('notify',) and not stocks(log)
+               and all(v[0] <= target for v in vols(log)), f'level {lv!r}: the DAC at the volume (30) before Gain High, then the rise starts, notified, nothing above {target}: {first}')
+        ramp = ramp_run(m); steps = [v[0] for v in vols(ramp)]
+        expect(steps and steps[-1] == target and steps == sorted(set(steps)) and max(steps) == target and len(steps) <= ms // tick + 1 and len(vols(log) + vols(ramp)) <= ms // tick + 3,
+               f'level {lv!r}: it climbs in at most {ms // tick + 1} writes, never down, never past, and ends on {target}: {steps}')
+        expect(not any(cb == PSYMS['lo_ramp_tick'] for cb, _ in m.timers), 'then its timer ends')
+    # the volume already at or above Line Out's step: no rise, the step at once (lower, or the same)
+    m, log = switch_on(b'2', volume=95)
+    expect([v[0] for v in vols(log)] == [84, 84] and not [c for c in log if c[0] == 'timer_add'], f'volume 95 over -6 dB: the step at once, no rise: {vols(log)}')
+    # no timer: the step at once
+    m = lo_machine(b'2', lineout=0); m.timer_fail = True; m.setword(pod.DATA['G_VOLUME'][0], 30)
+    m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000); m.u.mem_write(LO_BYTE, b'\x01')
+    log = dispatch(m, 30, RESTORE)
+    expect(vols(log)[-1] == (84, 84) and names(log)[-1] == 'notify', f'a timer refused: the step at once: {log}')
+    # the clock jumps (standby, a busy main loop): the next tick goes straight to the step
+    m, _ = switch_on(b'2')
+    log = ramp_run(m, step=10000)
+    expect(vols(log) == [(84, 84)], f'a tick long after the start: straight to the step: {vols(log)}')
+
+    # cancelled mid-rise: never a later write
+    def mid(lv=b'2'):
+        m, _ = switch_on(lv); ramp_run(m, ms=tick * 3)
+        return m
+    m = mid(); m.u.mem_write(LO_BYTE, b'\x00')
+    log = dispatch(m, 30, PAYLOAD - 0x100000 + 0x474ffc)
+    later = ramp_run(m) + [c for c in m.calls]
+    m.calls = []; r = m.call(PSYMS['lo_ramp_tick'], a0=0, count=200000)
+    expect(stocks(log) == [30] and ('timer_remove', 0x777) in log and not vols(later) and not vols(m.calls) and r == O['RET_REMOVE'],
+           f'Line Out left mid-rise: stock\'s headphone call, the timer removed, and a late tick writes nothing: {log} {m.calls}')
+    m = mid(); m.u.mem_write(LO_BYTE, b'\x00'); m.calls = []
+    r = m.call(PSYMS['lo_ramp_tick'], a0=0, count=200000)
+    expect(not vols(m.calls) and r == O['RET_REMOVE'], 'the byte cleared before stock\'s call reaches the hook: the tick writes nothing and ends')
+    for what, setup in (('Bluetooth', lambda m: (m.setword(OUT, 2), setattr(m, 'out_way', 1))), ('USB audio', lambda m: (m.setword(OUT, 3), setattr(m, 'out_way', 2))),
+                        ('the kill switch', lambda m: m.present.add(KILL))):
+        m = mid(); setup(m); m.calls = []
+        r = m.call(PSYMS['lo_ramp_tick'], a0=0, count=200000)
+        expect(not vols(m.calls) and r == O['RET_REMOVE'], f'{what} mid-rise: the tick writes nothing and ends: {m.calls}')
+    m = mid()
+    log = dispatch(m, 30, RESTORE)
+    m.calls = []; m.call(PSYMS['lo_ramp_tick'], a0=0, count=200000)
+    expect(('timer_remove', 0x777) in log and vols(log) == [(84, 84)] and not vols(m.calls), f'a jack change or wake mid-rise: the rise ends, the step at once, no later write: {log}')
+    # the level: raised while Line Out plays rises from where it stands, lowered is at once and ends a rise
+    m = lo_machine(b'3'); m.setword(pod.DATA['G_VOLUME'][0], 30); m.clock = 50000
+    m.call(PSYMS['lo_level_set'], a0=1, count=200000)
+    log = ramp_run(m)
+    expect(vols(m.calls if False else log)[-1] == (90, 90) and all(76 <= v[0] <= 90 for v in vols(log)), f'-10 to -3 dB while playing: a rise to 90: {vols(log)}')
+    m = lo_machine(b'3'); m.setword(pod.DATA['G_VOLUME'][0], 30); m.clock = 50000
+    m.call(PSYMS['lo_level_set'], a0=0, count=200000); ramp_run(m, ms=tick * 7)   # (the DAC past 84 by now)
+    m.calls = []; m.call(PSYMS['lo_level_set'], a0=2, count=200000); log = list(m.calls)
+    later = ramp_run(m)
+    expect(vols(log) == [(84, 84)] and ('timer_remove', 0x777) in log and not vols(later), f'lowered mid-rise: the rise ends and the lower step is sent at once: {log}')
+    m = lo_machine(b'1'); m.setword(pod.DATA['G_VOLUME'][0], 30); m.clock = 50000
+    m.call(PSYMS['lo_level_set'], a0=2, count=200000)
+    expect(vols(m.calls) == [(84, 84)] and not [c for c in m.calls if c[0] == 'timer_add'], f'-3 to -6 dB: at once, no rise: {m.calls}')
+    # the kill switch: stock's, no rise
+    m = lo_machine(None, lineout=0); m.present.add(KILL); m.setword(pod.DATA['G_VOLUME'][0], 30)
+    m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000); m.u.mem_write(LO_BYTE, b'\x01')
+    log = m.calls + dispatch(m, 30, RESTORE)
+    expect(stocks(log) == [30] and not vols(log) and not [c for c in log if c[0] == 'timer_add'], f'the kill switch: stock\'s Line Out, no rise: {log}')
+    # boot and wake with Line Out already on: the step at once (no rise off the switch)
+    m = lo_machine(b'2'); m.setword(pod.DATA['G_VOLUME'][0], 30)
+    log = dispatch(m, 30, BOOT)
+    expect(vols(log) == [(84, 84)] and not [c for c in log if c[0] == 'timer_add'], f'boot with Line Out on: the step at once, no rise: {log}')
+
+
+SECTIONS = [pin_tests, adopt_tests, key_tests, lag_tests, switch_tests, lolevel_tests, loramp_tests]

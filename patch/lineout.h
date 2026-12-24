@@ -65,6 +65,9 @@ void lo_saver_refresh(
 #define LO_VOL_3DB 90 /* register 6: -3.0 dB */
 #define LO_VOL_6DB 84 /* register 12: -6.0 dB */
 #define LO_VOL_10DB 76 /* register 20: -10.0 dB */
+#define LO_RAMP_MS \
+    300 /* Line Out going on, or its level raised while it plays, rises to its step over this (lowering is at once) */
+#define LO_RAMP_TICK_MS 30 /* one DAC volume write per tick where the step moved */
 
 int lo_level(void); /* the chosen level, 0 (Full) .. LO_LEVELS - 1 */
 int lo_level_set(
@@ -72,3 +75,5 @@ int lo_level_set(
 int lo_trim_vol(
     void); /* the DAC volume step for Line Out now, or 0 when stock's full level stands (Full, the kill switch, not the jacks) */
 const char *lo_level_name(void); /* "−6 dB" etc. (U+2212); "" at Full */
+int lo_volume_call(
+    void); /* payload hook 47 first (patch/btsync.c): ends a running rise; 1 when Line Out's step was sent (or its rise started), 0 for stock's own code */

@@ -34,17 +34,26 @@ forces Gain High, which adds no offset. The trims send steps 90, 84 and 76, regi
 not bit-perfect; Signal Path says so (Processing names "Line Out −6 dB", Output reads "Fixed level, lowered in the DAC"). At Full the page is as before.
 
 **Where it applies.** Every level change goes through stock's `set_devicevolume` (`0x4d75f0`, hook 47): boot (`config_init`), wake, a jack change, the pull-down's Line Out switch and our setter. Its Line Out
-branch is `mclSetVol(100, 100)` then a tail call of `notifyVolume`; with a trim, `btsync_dispatch` does that branch itself with the trim step (before anything else, so stock's 100 is never sent), and otherwise hands
-the call to stock. The only other `mclSetVol` caller (`0x5d7048`, the play-start helper) runs only for model 8; the M1 Plus is model 15. The DAC driver keeps the step across power-up (`dac_pwr` re-applies
-it) and a gain change only re-applies it. Choosing a level while Line Out plays calls `set_devicevolume(volume)` at once.
+branch is `mclSetVol(100, 100)` then a tail call of `notifyVolume`. `btsync_dispatch` calls `lo_volume_call` first: it ends a running rise whatever the call, and with Line Out on the jacks (the kill switch
+absent) sends the trim step itself (so stock's 100 is never sent) or starts the rise; at Full with no rise, and on every other output, the call is stock's. The only other `mclSetVol` caller (`0x5d7048`,
+the play-start helper) runs only for model 8; the M1 Plus is model 15. The DAC driver keeps the step across power-up (`dac_pwr` re-applies it) and a gain change only re-applies it. Stock writes the
+Line Out byte only in `config_init` and the Output tile, both on the UI thread, where the rise's timer runs too.
 
-**No louder moment.** Turning Line Out on in the pull-down's Output tile runs `mclSetGainMode(1, 0)` (Gain High) before the byte is set and `set_devicevolume` is called. Hook 53 (`0x474fb0`, `lo_gain_on`)
-sends the trim step first, at the old gain, so the gain change lands on the trim and the full level is never reached; then stock's call as it was. At boot `config_init` sets the gain while the DAC still
-holds the step saved before power-off. Choosing a higher level while playing rises in one step.
+**The rise.** Line Out turned on in the Output tile, or its level raised while it plays (Full included), climbs to its step over `LO_RAMP_MS` (300) on one main-loop timer: every `LO_RAMP_TICK_MS` (30)
+one `mclSetVol` where the step moved, at most 11 (each a synchronous ioctl to the codec driver, `0xc0044d00`; no queue). A level lowered is sent at once. Each tick first checks that Line Out still
+applies with the same step (the byte, `mclGetOutputWay() == 0`, the kill switch) and otherwise ends without writing; any `set_devicevolume` (leaving Line Out, a jack change, wake, Bluetooth, USB) ends the
+rise before it does anything else, so no step is written after it. A tick that finds the clock past the rise (standby, a busy main loop) or a refused timer sends the step at once; the last write is the
+step itself (Full: 100, bit-perfect again). Boot and wake with Line Out already on send the step at once (no rise off the Output tile; nothing plays at boot).
 
-**Cost.** One byte test in hook 47 on every volume call; with Line Out on, one `access` of the kill switch. The file is read once. No thread, no timer, no allocation.
+**No louder moment.** Turning Line Out on runs `mclSetGainMode(1, 0)` (Gain High) before the byte is set and `set_devicevolume` is called. Hook 53 (`0x474fb0`, `lo_gain_on`) first sends where the rise
+starts, the volume as it was but at most the level's step, at the old gain, so the gain change lands on it; the `set_devicevolume` that follows rises from there (`lor.arm`). With the volume at or above
+the step there is no rise: the step at once. Stock skips that call when `headset_output` is 2, so hook 53 arms only on the jacks. At boot `config_init` sets the gain while the DAC still holds the step
+saved before power-off.
 
-**Limits.** Each trim and the unchanged headphone, Bluetooth and USB levels are confirmed in the emulator against stock's code; the analogue level at the jack and the absence of a click are for the player to confirm.
+**Cost.** Three loads in hook 47 on every volume call while Line Out is off and no rise runs; with Line Out on, one `access` of the kill switch (and one per tick of a rise). The file is read once. No
+thread, no allocation; one main-loop timer for 300 ms after a switch or a raise.
+
+**Limits.** Each trim and the unchanged headphone, Bluetooth and USB levels are confirmed in the emulator against stock's code; the rise's feel, the analogue level at the jack and the absence of a click are for the player to confirm.
 
 ## EQ mark
 

@@ -217,23 +217,100 @@ int lo_trim_vol(void) {
     return lo_vols[l];
 }
 
+/* The DAC step Line Out stands at now (LO_VOL_FULL at Full), or 0 when it does not apply: Line Out off, not the jacks, or the kill switch (stock's own branch then). */
+static int lo_target(void) {
+    if (!*(volatile unsigned char *)LINEOUT_FLAG || mclGetOutputWay() != 0 || access(KILL_SD, F_OK) == 0) return 0;
+    return lo_vols[lo_level()];
+}
+
+/* ---------------------------------------------------------------------------
+ * The ramp: Line Out going on, or its level raised while it plays, rises to its step over LO_RAMP_MS through the DAC volume (one mclSetVol, a synchronous ioctl to the codec driver, per
+ * LO_RAMP_TICK_MS tick where the step moved: at most LO_RAMP_MS / LO_RAMP_TICK_MS + 1). Lowering is at once. The ramp lives on one main-loop timer (the UI thread, where the Line Out byte is
+ * written: config_init at boot and the pull-down's Output tile); every tick first checks that Line Out still applies with the same step, and otherwise ends without writing, so a late tick
+ * never sets the DAC once Line Out is left or the output moved. Every set_devicevolume (hook 47) ends a running ramp first (lo_volume_call). A tick that finds the clock past the ramp, or a
+ * timer refused, goes to the step at once; the last write is always the step itself (Full: 100, stock's).
+ */
+static struct {
+    unsigned timer, t0;
+    int from, to, cur; /* the ramp's steps: where it started, its end, the last one sent */
+    int arm; /* lo_gain_on saw Line Out go on: the next set_devicevolume (stock's own, right after the byte) ramps from `from` */
+} lor __attribute__((section(".scratch")));
+
+static void lo_ramp_stop(void) { m1_timer_stop(&lor.timer); }
+
+static int lo_ramp_tick(const void *unused) {
+    int dt, step;
+    (void)unused;
+    if (!lor.timer) return RET_REMOVE;
+    if (lo_target() != lor.to) { /* Line Out left, another output, the kill switch, another level: not one more write */
+        lor.timer = 0;
+        return RET_REMOVE;
+    }
+    dt = (int)(time_now_ms() - lor.t0);
+    step = dt < 0 || dt >= LO_RAMP_MS ? lor.to : lor.from + (lor.to - lor.from) * dt / LO_RAMP_MS;
+    if (step > lor.cur) {
+        lor.cur = step;
+        mclSetVol(step, step);
+    }
+    if (step < lor.to) return RET_REPEAT;
+    lor.timer = 0;
+    return RET_REMOVE;
+}
+
+/* A rise from step `from` to `to` (Line Out on the jacks, the DAC at `from` or lower): 1 when the ramp runs, 0 when it cannot (nothing to rise, no timer): the caller sends `to` at once. */
+static int lo_ramp_start(int from, int to) {
+    lo_ramp_stop();
+    if (from >= to || from < 0) return 0;
+    lor.from = lor.cur = from, lor.to = to, lor.t0 = (unsigned)time_now_ms();
+    lor.timer = timer_add(lo_ramp_tick, (void *)0, LO_RAMP_TICK_MS);
+    if (!lor.timer) return 0;
+    mclSetVol(from, from);
+    return 1;
+}
+
+/* Payload hook 47, before anything else (patch/btsync.c btsync_dispatch): 1 when Line Out's step was sent here (the caller then notifies, as stock's Line Out branch does), 0 for stock's own code. */
+int lo_volume_call(void) {
+    int t, arm = lor.arm;
+    if (!arm && !lor.timer && !*(volatile unsigned char *)LINEOUT_FLAG)
+        return 0; /* (every other output: three loads) */
+    t = lo_target();
+    lor.arm = 0;
+    lo_ramp_stop(); /* whatever the call: no ramp step after it */
+    if (!t) return 0;
+    if (arm && lo_ramp_start(lor.from, t)) return 1; /* Line Out just went on: the rise */
+    if (t == LO_VOL_FULL) return 0; /* stock's branch sends its 100 */
+    mclSetVol(t, t);
+    return 1;
+}
+
 int lo_level_set(int level) {
     char text[3] = {'0', '\n', 0};
+    int was, now, at;
     if (level < 0 || level >= LO_LEVELS) return -1;
     if (level == lo_level()) return level;
+    was = lo_target(), at = lor.timer ? lor.cur : was; /* (a rise still running: from where it is) */
     text[0] = (char)('0' + level);
     if (home_write_atomic(LO_LEVEL_FILE, text) != 0) return -1;
     lol.level = level;
-    if (*(volatile unsigned char *)LINEOUT_FLAG && mclGetOutputWay() == 0)
-        set_devicevolume(
-            *(volatile int *)G_VOLUME); /* stock's own call: the hook sends the new step (Full: stock's 100) */
+    now = lo_target();
+    if (!now) return level; /* headphones, Bluetooth, USB, the kill switch: saved, nothing to send */
+    if (now > at && at && lo_ramp_start(at, now)) return level; /* raised while Line Out plays: the rise */
+    set_devicevolume(
+        *(volatile int *)
+            G_VOLUME); /* lowered (or no timer): stock's own call, the hook sends the new step at once (Full: stock's 100) */
     return level;
 }
 
-/* Payload hook 53: the pull-down Output tile's switch to Line Out calls mclSetGainMode(1, 0) (Gain High) before it sets the byte and calls set_devicevolume. With a trim chosen, the DAC goes to the
- * trim step first (still at the old gain, so quieter), so the gain change lands on the trim and no moment is louder than it. Then stock's call, always. */
+/* Payload hook 53: the pull-down Output tile's switch to Line Out calls mclSetGainMode(1, 0) (Gain High) before it sets the byte and calls set_devicevolume. The DAC first goes to where the rise
+ * starts (the volume as it was, at most Line Out's step), still at the old gain, so the gain change lands on it and no moment is louder than Line Out's step; the set_devicevolume that follows
+ * rises from there (lo_volume_call). Then stock's call, always. Not with the kill switch, and not when the jacks are not the output (stock calls no set_devicevolume then). */
 int lo_gain_on(int mode, int store) {
-    int l = lo_level();
-    if (l && mclGetOutputWay() == 0 && access(KILL_SD, F_OK) != 0) mclSetVol(lo_vols[l], lo_vols[l]);
+    int t = lo_vols[lo_level()], v = *(volatile int *)G_VOLUME;
+    lor.arm = 0;
+    if (mclGetOutputWay() == 0 && *(volatile int *)HEADSET_OUTPUT != 2 && access(KILL_SD, F_OK) != 0) {
+        lor.from = v < 0 ? 0 : v < t ? v : t;
+        lor.arm = 1;
+        mclSetVol(lor.from, lor.from);
+    }
     return mclSetGainMode(mode, store);
 }
