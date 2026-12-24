@@ -193,6 +193,9 @@ extern int home_set_digit(const char *file, int v,
                           int max); /* "v\n" atomically for 0 <= v <= max <= 9: v, or -1 (out of range, not written) */
 extern int set_read(const char *path, int def); /* a one-character setting file: "x" or "x\n" gives x, else def */
 extern void home_menu_opened(void *win, int settings, int entry);
+/* The file at path is a list MENU_FILE (patch/menu.c) or PULLDOWN_FILE (patch/pulldown.c) would take: Settings Backup's checks (patch/settingsbackup.c). */
+extern int menu_file_ok(const char *path);
+extern int pulldown_file_ok(const char *path);
 extern void
 home_extras_opened(void *win); /* the Extras page: Settings may be opened from it, Shanling Home closes it too */
 extern int home_to_grid(void);

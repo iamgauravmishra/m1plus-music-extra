@@ -27,9 +27,9 @@ static int rg_find(const char *code) {
 }
 
 /* The saved storefront's index into the table, -1 for Automatic: exactly two letters of the table, then nothing or a line feed. */
-static int rg_read(void) {
+static int rg_read_from(const char *path) {
     char b[8];
-    int fd = open(PCREGION_FILE, O_RDONLY, 0), n;
+    int fd = open(path, O_RDONLY, 0), n;
     if (fd < 0) return -1;
     n = read(fd, b, sizeof b - 1);
     close(fd);
@@ -38,6 +38,10 @@ static int rg_read(void) {
     b[2] = 0;
     return rg_find(b);
 }
+
+static int rg_read(void) { return rg_read_from(PCREGION_FILE); }
+
+int pcregion_file_ok(const char *path) { return rg_read_from(path) >= 0; }
 
 /* The storefront Automatic gives. */
 static const char *rg_infer(void) {

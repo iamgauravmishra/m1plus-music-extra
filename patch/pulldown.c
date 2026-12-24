@@ -107,35 +107,47 @@ static unsigned pd_id(char c) {
 
 /* The shown tiles in order (ord, at least PD_N long) from the saved file; the count. The default: the eight stock tiles in stock order
  * (ord is then every id in order). */
-static unsigned pd_load(unsigned char *ord) {
+/* The file at path read as a saved list: the shown tiles into tmp (at least PD_N long) and their count, or -1 for a missing or invalid file. */
+static int pd_parse(const char *path, unsigned char *tmp) {
     char buf[PD_FILE_MAX];
-    unsigned char tmp[PD_N];
     int fd, n;
     unsigned i, len, part = 0, k = 0, seen = 0;
-    for (i = 0; i < PD_N; i++) ord[i] = (unsigned char)i;
-    fd = open(PULLDOWN_FILE, 0, 0);
-    if (fd < 0) return PD_STOCK;
+    fd = open(path, 0, 0);
+    if (fd < 0) return -1;
     n = read(fd, buf, sizeof buf);
     close(fd);
-    if (n <= 0 || n >= (int)sizeof buf) return PD_STOCK; /* empty, or too long to be a list */
+    if (n <= 0 || n >= (int)sizeof buf) return -1; /* empty, or too long to be a list */
     len = (unsigned)n - (buf[n - 1] == '\n');
     for (i = 0; i < len; i++) {
         unsigned id;
         if (buf[i] == '-') { /* the hidden part starts: once */
-            if (part) return PD_STOCK;
+            if (part) return -1;
             part = 1;
             continue;
         }
         id = pd_id(buf[i]);
-        if (id >= PD_N || (seen >> id & 1)) return PD_STOCK;
+        if (id >= PD_N || (seen >> id & 1)) return -1;
         seen |= 1u << id;
         if (!part) {
-            if (k >= PD_SLOTS) return PD_STOCK; /* more than the pull-down holds */
+            if (k >= PD_SLOTS) return -1; /* more than the pull-down holds */
             tmp[k++] = (unsigned char)id;
         }
     }
+    return (int)k;
+}
+
+int pulldown_file_ok(const char *path) {
+    unsigned char tmp[PD_N];
+    return pd_parse(path, tmp) >= 0;
+}
+
+static unsigned pd_load(unsigned char *ord) {
+    unsigned char tmp[PD_N];
+    int i, k;
+    for (i = 0; i < PD_N; i++) ord[i] = (unsigned char)i;
+    if ((k = pd_parse(PULLDOWN_FILE, tmp)) < 0) return PD_STOCK;
     for (i = 0; i < k; i++) ord[i] = tmp[i];
-    return k;
+    return (unsigned)k;
 }
 
 /* ---- the pull-down */

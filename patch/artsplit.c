@@ -60,6 +60,23 @@ int as_setting(void) {
     return on;
 }
 
+/* A split setting file (AS_FILE, GS_FILE) as the saves write it: "0", "1", or 'm' / 'o' and one to seven digits, then nothing or a line feed. */
+int m1_split_file_ok(const char *path) {
+    unsigned n, i = 1;
+    char *s = m1_read_file(path, 16, &n);
+    int ok = 0;
+    if (!s) return 0;
+    if (n && s[n - 1] == '\n') --n;
+    if (n == 1 && (s[0] == '0' || s[0] == '1'))
+        ok = 1;
+    else if (n >= 2 && n <= 8 && (s[0] == 'm' || s[0] == 'o')) {
+        while (i < n && s[i] >= '0' && s[i] <= '9') ++i;
+        ok = i == n;
+    }
+    free(s);
+    return ok;
+}
+
 static int as_save(int on, unsigned mask) {
     char buf[16], d[8];
     unsigned i = 0, k = 0;

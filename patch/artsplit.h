@@ -44,3 +44,5 @@ void *as_load(void *row);
 int as_albums(void *row, int keep_card, void **albums, unsigned **keys);
 /* The album page on album `index` of as_albums: the library album's own page (cc_open_album on the Albums list). -1 when it is not there. */
 int as_open_album(void *row, int index);
+/* A split setting file (this one or GS_FILE) in the form the saves write: Settings Backup's check (patch/settingsbackup.c). */
+int m1_split_file_ok(const char *path);

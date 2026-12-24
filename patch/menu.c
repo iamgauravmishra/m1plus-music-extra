@@ -78,36 +78,50 @@ static unsigned mn_id(unsigned c) {
 
 static char mn_char(unsigned id) { return (char)(id < 9 ? '0' + id : 'a' + (id - 9)); }
 
-/* The saved list, or the defaults. */
-static void mn_load(void) {
+/* A saved list at path: 1 with the shown items in ord (*k of them) and the off ones in *off, 0 for a missing or invalid file. */
+static int mn_parse(const char *path, unsigned char *ord, unsigned *k, unsigned *off) {
     char buf[POD_MENU_FILE_MAX];
     int fd, n;
-    unsigned i, len, part = 0, k = 0, seen = 0, off = 0;
-    unsigned char ord[N];
-    mn_defaults();
-    fd = open(MENU_FILE, 0, 0);
-    if (fd < 0) return;
+    unsigned i, len, part = 0, seen = 0;
+    *k = *off = 0;
+    fd = open(path, 0, 0);
+    if (fd < 0) return 0;
     n = read(fd, buf, sizeof buf);
     close(fd);
-    if (n <= 0 || n >= (int)sizeof buf) return; /* empty, or too long to be a list */
+    if (n <= 0 || n >= (int)sizeof buf) return 0; /* empty, or too long to be a list */
     len = (unsigned)n - (buf[n - 1] == '\n');
     for (i = 0; i < len; i++) {
         unsigned id;
         if (buf[i] == '-') { /* the off part starts: once */
-            if (part) return;
+            if (part) return 0;
             part = 1;
             continue;
         }
         id = mn_id((unsigned char)buf[i]);
-        if (id >= N || (seen >> id & 1)) return;
+        if (id >= N || (seen >> id & 1)) return 0;
         seen |= 1u << id;
         if (!part)
-            ord[k++] = (unsigned char)id;
+            ord[(*k)++] = (unsigned char)id;
         else if (id == CUSTOMIZE)
-            return; /* Settings can never be turned off */
+            return 0; /* Settings can never be turned off */
         else
-            off |= 1u << id;
+            *off |= 1u << id;
     }
+    return 1;
+}
+
+int menu_file_ok(const char *path) {
+    unsigned char ord[N];
+    unsigned k, off;
+    return mn_parse(path, ord, &k, &off);
+}
+
+/* The saved list, or the defaults. */
+static void mn_load(void) {
+    unsigned i, k, off;
+    unsigned char ord[N];
+    mn_defaults();
+    if (!mn_parse(MENU_FILE, ord, &k, &off)) return;
     for (i = 0; i < k; i++) mn.order[i] = ord[i];
     mn.n = k;
     mn.off = off;

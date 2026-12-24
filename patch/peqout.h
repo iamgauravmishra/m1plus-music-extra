@@ -37,3 +37,5 @@ int peqout_playing_filed(
         p); /* the record playing now, if it is in file mode and names `file`, takes the preset `p` (the player told when the Equalizer is on); 0 when it could not be written, 1 otherwise */
 void peq_output_changed(
     void); /* patch/peq_ui.c: peqout_sync switched outputs on the UI thread: the open EQ pages reload the record and redraw */
+/* The file at path is an output record (PO_MAGIC, an owner and three switches): Settings Backup's check (patch/settingsbackup.c). */
+int peqout_file_ok(const char *path);

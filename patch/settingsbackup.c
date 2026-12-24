@@ -8,9 +8,19 @@
 #include "ipod_theme.h"
 #include "palette.h"
 #include "tracklamp.h"
+#include "battery.h"
+#include "nextalbum.h"
+#include "stereo.h"
+#include "xfade.h"
+#include "radio.h"
+#include "artsplit.h"
+#include "genresplit.h"
+#include "pcregion.h"
+#include "peq.h"
+#include "peqout.h"
 
 #define BACKUP_FILE CARD_DIR "/settings-backup"
-#define BACKUP_MAGIC "M1SB4"
+#define BACKUP_MAGIC "M1SB5"
 #define BACKUP_MISSING 255u /* the file was absent: restore removes it (the default comes back) */
 #define BACKUP_KEEP \
     254u /* not saved (unreadable when the backup was made, or a record the backup predates): restore leaves it */
@@ -41,8 +51,8 @@ static const char *const backup_orders[] = {
     "lcrdy", "lcryd", "ldcyr", "ldcry", "ldycr", "ldyrc", "ldrcy", "ldryc", "lycdr", "lycrd", "lydcr", "lydrc", "lyrcd",
     "lyrdc", "lrcdy", "lrcyd", "lrdcy", "lrdyc", "lrycd", "lrydc"};
 
-/* Records in file order. Format 2 is format 1's records followed by the LED Light ones, format 3 format 2's followed by three Home and Podcasts ones, format 4 format 3's followed by the VU view;
- * never reorder, only append. */
+/* Records in file order. Format 2 is format 1's records followed by the LED Light ones, format 3 format 2's followed by three Home and Podcasts ones, format 4 format 3's followed by the VU view,
+ * format 5 format 4's followed by the one-character settings below and then the text records (backup_texts); never reorder, only append. */
 static const backup_setting_t backup_settings[] = {
     {BG_FILE, "0123", 0, 0, 0},
     {ACCENT_FILE, (const char *)0, PAL_ACCENTS, 0, 0},
@@ -89,19 +99,79 @@ static const backup_setting_t backup_settings[] = {
     {PCDEL_FILE, "01", 0, 0, 0},
     /* Format 4: the VU page's face, orientation and drag pointer (docs/modules/vu.md). */
     {VU_VIEW_FILE, VU_VIEW_CHOICES, 0, 0, 0},
+    /* Format 5: the switches and one-character pickers of Library, Now Playing, Home, Keyboards, Podcasts, Battery, Playback, Scrobbling, Radio and Buttons. */
+    {VOLKEYS_FILE, "01", 0, 0, 0},
+    {IDLE_FILE, "012345", 0, 0, 0},
+    {NPAWAKE_FILE, "01", 0, 0, 0},
+    {MONTHS_FILE, "01", 0, 0, 0},
+    {CONT_FILE, "01", 0, 0, 0},
+    {KBEN_FILE, "01", 0, 0, 0},
+    {KBFR_FILE, "01", 0, 0, 0},
+    {KBZH_FILE, "01", 0, 0, 0},
+    {PCSEARCH_FILE, "01", 0, 0, 0},
+    {PCDIR_FILE, "01", 0, 0, 0},
+    {BP_FILE, "01", 0, 0, 0},
+    {NA_FILE, "01", 0, 0, 0},
+    {STEREO_MONO_FILE, "01", 0, 0, 0},
+    {STEREO_XFEED_FILE, "0123", 0, 0, 0},
+    {XFADE_SET_FILE, "abcdefghijklABCDEFGHIJKL", 0, 0, 0},
+    {XFADE_AUTO_FILE, "01", 0, 0, 0},
+    {SCROBBLE_FILE, "01", 0, 0, 0},
+    {SCROBBLE_AUTO_FILE, "01", 0, 0, 0},
+    {SCROBBLE_SRV_FILE, "01", 0, 0, 0},
+    {LISTENS_FILE, "01", 0, 0, 0},
+    {RD_VIEW_FILE, "01", 0, 0, 0},
+    {TAPWAKE_FILE, "01", 0, 0, 0},
 };
 
 #define BACKUP_COUNT (sizeof backup_settings / sizeof backup_settings[0])
 #define BACKUP_HEAD (sizeof(BACKUP_MAGIC) - 1)
-#define BACKUP_SIZE (BACKUP_HEAD + BACKUP_COUNT + 4)
 #define HEAD_AT(i) (BACKUP_HEAD + (i))
 
-/* The formats read, and their record counts. Temporary: M1SB3 (1.19.0), read so the last released backup still restores; the record it predates (the VU
- * view) stays as it is. */
+/* Format 5's text records, after the one-character ones: each a two-byte length (little-endian; BACKUP_TEXT_KEEP, BACKUP_TEXT_MISSING) and that many bytes of the file. Each file is
+ * checked with its own reader's rules when saved (a file that fails is not saved) and again when restored (a text that fails is left out). */
+typedef struct {
+    const char *path;
+    int (*ok)(const char *path);
+} backup_text_t;
+
+static int backup_peq_ok(const char *path) {
+    peq_state st;
+    return peq_state_load_from(path, &st);
+}
+
+static const backup_text_t backup_texts[] = {
+    {MENU_FILE, menu_file_ok},
+    {PULLDOWN_FILE, pulldown_file_ok},
+    {PCREGION_FILE, pcregion_file_ok},
+    {AS_FILE, m1_split_file_ok},
+    {GS_FILE, m1_split_file_ok},
+    {PEQ_STATE,
+     backup_peq_ok}, /* the playing EQ record, the three outputs' slots and whose the playing one is (docs/modules/peq.md "Per-output EQ") */
+    {PEQ_STATE_DIR "/playback-eq-headphones", backup_peq_ok},
+    {PEQ_STATE_DIR "/playback-eq-lineout", backup_peq_ok},
+    {PEQ_STATE_DIR "/playback-eq-usb", backup_peq_ok},
+    {PO_OUTPUT_FILE, peqout_file_ok},
+};
+#define BACKUP_TEXTS (sizeof backup_texts / sizeof backup_texts[0])
+#define BACKUP_TEXT_MAX 2560u /* the largest text record (an EQ record is 2256 bytes); a longer file is not saved */
+#define BACKUP_TEXT_KEEP 0xffffu
+#define BACKUP_TEXT_MISSING 0xfffeu
+#define BACKUP_MAX (BACKUP_HEAD + BACKUP_COUNT + BACKUP_TEXTS * (2 + BACKUP_TEXT_MAX) + 4)
+
+/* A backup's contents: the one-character records and the text records. */
+typedef struct {
+    unsigned char v[BACKUP_COUNT];
+    unsigned short len[BACKUP_TEXTS];
+    unsigned char text[BACKUP_TEXTS][BACKUP_TEXT_MAX];
+} backup_set_t;
+
+/* The formats read, and their one-character record counts (only format 5 has text records). Temporary: M1SB4 (1.27.0) and M1SB3 (1.19.0), read so the released backups still restore;
+ * the records they predate stay as they are. */
 static const struct {
     char magic[sizeof BACKUP_MAGIC];
     unsigned char count;
-} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB3", 41}};
+} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB4", 42}, {"M1SB3", 41}};
 
 static int backup_accepts(const backup_setting_t *setting, unsigned v) {
     const char *p = setting->choices;
@@ -152,14 +222,32 @@ static int backup_choice(const backup_setting_t *setting) {
     return v != BACKUP_MISSING && v != BACKUP_KEEP && backup_accepts(setting, v) ? (int)v : -1;
 }
 
-/* Every record's current value; one that cannot be read is BACKUP_KEEP. The number of such records. */
-static unsigned backup_capture(unsigned char *values) {
+/* Text record i's file into b: its length, BACKUP_TEXT_MISSING when there is none, BACKUP_TEXT_KEEP when it cannot be read, is too long or fails its check. */
+static unsigned backup_text_read(unsigned i, unsigned char *b) {
+    int fd = open(backup_texts[i].path, O_RDONLY, 0), n, got = 0;
+    if (fd < 0) return *__errno_location() == BACKUP_ENOENT ? BACKUP_TEXT_MISSING : BACKUP_TEXT_KEEP;
+    while (got <= (int)BACKUP_TEXT_MAX && (n = read(fd, b + got, BACKUP_TEXT_MAX + 1 - (unsigned)got)) > 0) got += n;
+    if (close(fd) || n < 0 || got <= 0 || got > (int)BACKUP_TEXT_MAX || !backup_texts[i].ok(backup_texts[i].path))
+        return BACKUP_TEXT_KEEP;
+    return (unsigned)got;
+}
+
+/* Every record's current value; one that cannot be read is BACKUP_KEEP (a text one BACKUP_TEXT_KEEP). The number of such records. */
+static unsigned backup_capture(backup_set_t *b) {
     unsigned i, skipped = 0;
+    unsigned char *tmp = (unsigned char *)calloc(1, BACKUP_TEXT_MAX + 1);
     for (i = 0; i < BACKUP_COUNT; ++i) {
         int choice = backup_choice(&backup_settings[i]);
         if (choice < 0) choice = (int)BACKUP_KEEP, ++skipped;
-        values[i] = (unsigned char)choice;
+        b->v[i] = (unsigned char)choice;
     }
+    for (i = 0; i < BACKUP_TEXTS; ++i) {
+        unsigned n = tmp ? backup_text_read(i, tmp) : BACKUP_TEXT_KEEP;
+        if (n == BACKUP_TEXT_KEEP) ++skipped;
+        if (n <= BACKUP_TEXT_MAX) memcpy(b->text[i], tmp, n);
+        b->len[i] = (unsigned short)n;
+    }
+    free(tmp);
     return skipped;
 }
 
@@ -169,14 +257,22 @@ static unsigned backup_sum(const unsigned char *buf, unsigned size) {
     return h;
 }
 
-static int backup_store(const unsigned char *values) {
-    unsigned char buf[BACKUP_SIZE];
-    unsigned i, sum;
+static int backup_store(const backup_set_t *b) {
+    unsigned char *buf = (unsigned char *)calloc(1, BACKUP_MAX);
+    unsigned i, sum, k = BACKUP_HEAD + BACKUP_COUNT;
+    int r;
+    if (!buf) return -1;
     memcpy(buf, BACKUP_MAGIC, BACKUP_HEAD);
-    memcpy(buf + BACKUP_HEAD, values, BACKUP_COUNT);
-    sum = backup_sum(buf, BACKUP_SIZE);
-    for (i = 0; i < 4; ++i) buf[BACKUP_SIZE - 4 + i] = (unsigned char)(sum >> (i * 8));
-    return m1_card_write(CARD_DIR, BACKUP_FILE, buf, sizeof buf, (const void *)0, 0);
+    memcpy(buf + BACKUP_HEAD, b->v, BACKUP_COUNT);
+    for (i = 0; i < BACKUP_TEXTS; ++i) {
+        buf[k++] = (unsigned char)b->len[i], buf[k++] = (unsigned char)(b->len[i] >> 8);
+        if (b->len[i] <= BACKUP_TEXT_MAX) memcpy(buf + k, b->text[i], b->len[i]), k += b->len[i];
+    }
+    sum = backup_sum(buf, k + 4);
+    for (i = 0; i < 4; ++i) buf[k + i] = (unsigned char)(sum >> (i * 8));
+    r = m1_card_write(CARD_DIR, BACKUP_FILE, buf, k + 4, (const void *)0, 0);
+    free(buf);
+    return r;
 }
 
 static int backup_magic(const unsigned char *buf, const char *magic) {
@@ -186,29 +282,82 @@ static int backup_magic(const unsigned char *buf, const char *magic) {
     return 1;
 }
 
+/* The text records from k on in the size bytes of buf (the sum excluded): 1 when they are all there and end the file. */
+static int backup_texts_parse(const unsigned char *buf, unsigned k, unsigned size, backup_set_t *b) {
+    unsigned i, len;
+    for (i = 0; i < BACKUP_TEXTS; ++i) {
+        if (k + 2 > size) return 0;
+        len = buf[k] | (unsigned)buf[k + 1] << 8, k += 2;
+        if (len != BACKUP_TEXT_KEEP && len != BACKUP_TEXT_MISSING) {
+            if (len > BACKUP_TEXT_MAX || len > size - k) return 0;
+            memcpy(b->text[i], buf + k, len), k += len;
+        }
+        b->len[i] = (unsigned short)len;
+    }
+    return k == size;
+}
+
 /* 1 for a complete validated backup, 0 when absent, -1 when unreadable or invalid. An earlier format's backup leaves the later records
  * BACKUP_KEEP. */
-static int backup_read(unsigned char *values) {
-    unsigned char buf[BACKUP_SIZE + 1];
-    unsigned i, sum, size, count, f;
-    int fd, n;
+static int backup_read(backup_set_t *b) {
+    unsigned char *buf;
+    unsigned i, sum, count, f;
+    int fd, n = 0, r, ok = -1;
     if (!m1_card_mounted()) return -1;
     fd = open(BACKUP_FILE, O_RDONLY, 0);
     if (fd < 0) return *__errno_location() == BACKUP_ENOENT ? 0 : -1;
-    n = read(fd, buf, sizeof buf);
-    if (close(fd) || n < (int)BACKUP_HEAD) return -1;
+    if (!(buf = (unsigned char *)calloc(1, BACKUP_MAX + 1))) {
+        close(fd);
+        return -1;
+    }
+    while (n <= (int)BACKUP_MAX && (r = read(fd, buf + n, BACKUP_MAX + 1 - (unsigned)n)) > 0) n += r;
+    if (close(fd) || n < (int)BACKUP_HEAD + 4 || n > (int)BACKUP_MAX) goto out;
     for (f = 0; f < sizeof backup_formats / sizeof backup_formats[0] && !backup_magic(buf, backup_formats[f].magic);
          ++f) {
     }
-    if (f == sizeof backup_formats / sizeof backup_formats[0]) return -1;
-    count = backup_formats[f].count, size = BACKUP_HEAD + count + 4;
-    if (n != (int)size) return -1;
-    sum = backup_sum(buf, size);
+    if (f == sizeof backup_formats / sizeof backup_formats[0]) goto out;
+    count = backup_formats[f].count;
+    if (f ? n != (int)(BACKUP_HEAD + count + 4) : n < (int)(BACKUP_HEAD + count + 4)) goto out;
+    sum = backup_sum(buf, (unsigned)n);
     for (i = 0; i < 4; ++i)
-        if (buf[size - 4 + i] != (unsigned char)(sum >> (i * 8))) return -1;
+        if (buf[n - 4 + i] != (unsigned char)(sum >> (i * 8))) goto out;
     for (i = 0; i < count; ++i)
-        if (buf[HEAD_AT(i)] != BACKUP_KEEP && !backup_accepts(&backup_settings[i], buf[HEAD_AT(i)])) return -1;
-    for (i = 0; i < BACKUP_COUNT; ++i) values[i] = i < count ? buf[HEAD_AT(i)] : (unsigned char)BACKUP_KEEP;
+        if (buf[HEAD_AT(i)] != BACKUP_KEEP && !backup_accepts(&backup_settings[i], buf[HEAD_AT(i)])) goto out;
+    for (i = 0; i < BACKUP_COUNT; ++i) b->v[i] = i < count ? buf[HEAD_AT(i)] : (unsigned char)BACKUP_KEEP;
+    for (i = 0; i < BACKUP_TEXTS; ++i) b->len[i] = (unsigned short)BACKUP_TEXT_KEEP;
+    if (!f && !backup_texts_parse(buf, BACKUP_HEAD + count, (unsigned)n - 4, b)) goto out;
+    ok = 1;
+out:
+    free(buf);
+    return ok;
+}
+
+/* Text record i put back: removed (BACKUP_TEXT_MISSING), or written beside the file, checked there and renamed over it. 1 done, 2 left out (the text fails its check), 0 failed. */
+static int backup_text_apply(unsigned i, unsigned len, const unsigned char *data) {
+    const backup_text_t *t = &backup_texts[i];
+    char tmp[80];
+    if (len == BACKUP_TEXT_MISSING) {
+        if (unlink(t->path)) return *__errno_location() == BACKUP_ENOENT;
+        return m1_sync_dir(SET_DIR);
+    }
+    snprintf(tmp, sizeof tmp, "%s.bk", t->path);
+    if (!m1_save(tmp, 0644, data, len)) return 0;
+    if (!t->ok(tmp)) {
+        unlink(tmp);
+        return 2;
+    }
+    if (rename(tmp, t->path)) {
+        unlink(tmp);
+        return 0;
+    }
+    return m1_sync_dir(SET_DIR);
+}
+
+static int backup_text_same(const backup_set_t *a, const backup_set_t *b, unsigned i) {
+    unsigned k;
+    if (a->len[i] != b->len[i]) return 0;
+    for (k = 0; a->len[i] <= BACKUP_TEXT_MAX && k < a->len[i]; ++k)
+        if (a->text[i][k] != b->text[i][k]) return 0;
     return 1;
 }
 
@@ -236,40 +385,71 @@ static int backup_apply(unsigned i, unsigned v) {
     return home_write_atomic(setting->path, text) == 0;
 }
 
+/* The three sets (the backup, its second read, the settings now): one heap block, 80 KB. */
+typedef struct {
+    backup_set_t desired, verified, current;
+} backup_sets_t;
+
 static void backup_restore(void) {
-    unsigned char desired[BACKUP_COUNT], current[BACKUP_COUNT], verified[BACKUP_COUNT];
-    int i, result = backup_read(desired), restored = 1;
+    backup_sets_t *s = (backup_sets_t *)calloc(1, sizeof *s);
+    backup_set_t *desired, *current;
+    int i, t = 0, result, restored = 1;
+    if (!s) {
+        pod_toast(TR("Not enough memory"));
+        return;
+    }
+    desired = &s->desired, current = &s->current;
+    result = backup_read(desired);
     if (result <= 0) {
         pod_toast(TR(result == 0 ? "No settings backup on this card" : "Cannot read settings backup"));
-        return;
+        goto out;
     }
-    if (!pod_confirm(TR("Restore saved interface settings? Restart to apply."))) return;
-    if (backup_read(verified) != 1) {
+    if (!pod_confirm(TR("Restore saved interface settings? Restart to apply."))) goto out;
+    if (backup_read(&s->verified) != 1) {
         pod_toast(TR("Cannot read settings backup"));
-        return;
+        goto out;
     }
     for (i = 0; i < (int)BACKUP_COUNT; ++i)
-        if (desired[i] != verified[i]) {
-            pod_toast(TR("Settings backup changed. Try again."));
-            return;
-        }
+        if (desired->v[i] != s->verified.v[i]) break;
+    for (t = 0; t < (int)BACKUP_TEXTS && i == (int)BACKUP_COUNT; ++t)
+        if (!backup_text_same(desired, &s->verified, (unsigned)t)) i = -1;
+    if (i != (int)BACKUP_COUNT) {
+        pod_toast(TR("Settings backup changed. Try again."));
+        goto out;
+    }
     backup_capture(current); /* an unreadable current value is BACKUP_KEEP: the backup's value replaces it */
     for (i = 0; i < (int)BACKUP_COUNT; ++i)
-        if (desired[i] != BACKUP_KEEP && current[i] != desired[i] && !backup_apply((unsigned)i, desired[i])) break;
+        if (desired->v[i] != BACKUP_KEEP && current->v[i] != desired->v[i] && !backup_apply((unsigned)i, desired->v[i]))
+            break;
     if (i == (int)BACKUP_COUNT) {
-        pod_toast(TR("Settings restored. Restart to apply."));
-        return;
+        for (t = 0; t < (int)BACKUP_TEXTS; ++t)
+            if (desired->len[t] != BACKUP_TEXT_KEEP && !backup_text_same(desired, current, (unsigned)t) &&
+                !backup_text_apply((unsigned)t, desired->len[t], desired->text[t]))
+                break;
+        if (t == (int)BACKUP_TEXTS) {
+            pod_toast(TR("Settings restored. Restart to apply."));
+            goto out;
+        }
+        /* A text failed: the texts before it go back as they were (an unreadable one cannot), then every one-character record. */
+        for (; t >= 0; --t)
+            if (desired->len[t] != BACKUP_TEXT_KEEP && current->len[t] != BACKUP_TEXT_KEEP &&
+                !backup_text_same(desired, current, (unsigned)t) &&
+                !backup_text_apply((unsigned)t, current->len[t], current->text[t]))
+                restored = 0;
+        i = (int)BACKUP_COUNT - 1;
     }
     /* The failed file can already have been replaced if only the directory sync failed. An unreadable value cannot be put back. */
     for (; i >= 0; --i)
-        if (desired[i] != BACKUP_KEEP && current[i] != BACKUP_KEEP && current[i] != desired[i] &&
-            backup_choice(&backup_settings[i]) != current[i] && !backup_apply((unsigned)i, current[i]))
+        if (desired->v[i] != BACKUP_KEEP && current->v[i] != BACKUP_KEEP && current->v[i] != desired->v[i] &&
+            backup_choice(&backup_settings[i]) != current->v[i] && !backup_apply((unsigned)i, current->v[i]))
             restored = 0;
     pod_toast(TR(restored ? "Restore failed. Previous settings kept." : "Restore incomplete. Try again."));
+out:
+    free(s);
 }
 
 void settings_backup_ask(int restore) {
-    unsigned char values[BACKUP_COUNT];
+    backup_set_t *values;
     unsigned skipped;
     int result;
     if (!m1_card_mounted()) {
@@ -281,8 +461,13 @@ void settings_backup_ask(int restore) {
         return;
     }
     if (!pod_confirm(TR("Save interface settings to SD? This replaces an existing backup."))) return;
+    if (!(values = (backup_set_t *)calloc(1, sizeof *values))) {
+        pod_toast(TR("Not enough memory"));
+        return;
+    }
     skipped = backup_capture(values);
     result = backup_store(values);
+    free(values);
     pod_toast(TR(result < 0   ? "Could not save settings backup"
                  : result > 0 ? "Backup saved. Safely eject before removing card."
                  : skipped    ? "Backup saved. Some settings could not be read and were skipped."

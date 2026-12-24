@@ -20,3 +20,5 @@ const char *pcregion_name(const char *code);
 void pcregion_value(char *out, unsigned size);
 /* The picker's first row: "Automatic (United States)", the inferred storefront in brackets. */
 void pcregion_auto_label(char *out, unsigned size);
+/* The file at path is a saved storefront (two letters of the table, then nothing or a line feed): Settings Backup's check. */
+int pcregion_file_ok(const char *path);

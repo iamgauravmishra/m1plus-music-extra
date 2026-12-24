@@ -156,7 +156,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
   Search hides it and a tap on the search bar brings it back.
 - **Language** lists the 13 languages in their own writing. A choice switches the player and returns
   to Home.
-- **Back Up Settings** saves appearance, library views, other visual preferences, LED Light (mode, theme, options and VU Light style), the Home sections' order, the Listening Stats card, Podcasts Auto-Delete Played and the VU Meter's face, peak-hold pointer and orientation to the SD card. A setting it cannot read is skipped and left as it is on restore. Older backups still restore.
+- **Back Up Settings** saves appearance, library views, other visual preferences, LED Light (mode, theme, options and VU Light style), the Home sections' order, the Listening Stats card, Podcasts Auto-Delete Played, the VU Meter's face, peak-hold pointer and orientation, the Main Menu and Control Center tiles, keyboards, Podcasts, Battery Percentage, Playback (Next Albums, Mono, Crossfeed, Crossfade, the EQ of each output), Scrobbling, Split Artists and Genres, the radio view and Double Tap to Wake to the SD card. Passwords, Wi-Fi networks, histories, charging, Battery Saver and Line Out Level are not saved. A setting it cannot read is skipped and left as it is on restore. Backups from 1.19.0 on still restore.
   **Restore Settings** loads those preferences from the card. Confirm the restore and restart the player.
 
 ### Display

@@ -42,8 +42,8 @@ int peqout_current(void) {
 
 const char *peqout_key(int output) { return po_text[output >= 0 && output < PO_N ? output : PO_HEADPHONES]; }
 
-static int po_read(po_rec *r) {
-    void *f = fopen(PO_OUTPUT_FILE, "rb");
+static int po_read_from(const char *path, po_rec *r) {
+    void *f = fopen(path, "rb");
     int ok, i;
     char extra;
     if (!f) return 0;
@@ -54,6 +54,13 @@ static int po_read(po_rec *r) {
     ok = ok && r->owner >= 0 && r->owner < PO_N;
     for (i = 0; i < PO_N; i++) ok = ok && (r->on[i] == 0 || r->on[i] == 1);
     return ok;
+}
+
+static int po_read(po_rec *r) { return po_read_from(PO_OUTPUT_FILE, r); }
+
+int peqout_file_ok(const char *path) {
+    po_rec r;
+    return po_read_from(path, &r);
 }
 
 /* A fixed temp name, not m1_save: this runs on the status bar timer, within patch/lineout.c's instruction budget. */

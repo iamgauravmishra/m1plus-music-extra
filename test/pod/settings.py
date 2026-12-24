@@ -388,7 +388,7 @@ def backup_tests(ctx):
     m.confirm_yes = True
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB4') and ('rename', backup + '.tmp', backup) in m.calls
+    expect(saved.startswith(b'M1SB5') and ('rename', backup + '.tmp', backup) in m.calls
            and toasts(m) == ['Settings backup saved to SD'], 'backup commits atomically through the General row')
     m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
     m.fs[backup] = saved[:-1]
@@ -407,8 +407,8 @@ def backup_tests(ctx):
     m.fail.clear()
     m.click('pod_row5')
     expect(m.fs[background] == b'1\n' and m.fs[accent] == b'12\n' and albums not in m.fs
-           and m.fs[mono] == b'0\n' and m.fs[password] == b'new password'
-           and toasts(m) == ['Settings restored. Restart to apply.'], 'restores values and defaults while preserving audio settings and credentials')
+           and m.fs[mono] == b'1\n' and m.fs[password] == b'new password'
+           and toasts(m) == ['Settings restored. Restart to apply.'], 'restores values and defaults (Mono Audio since format 5) while preserving credentials')
     m.card_mounted = False
     m.click('pod_row4')
     expect(toasts(m) == ['Storage unavailable'] and not any(c[0] in ('write', 'rename') for c in m.calls),
@@ -439,8 +439,8 @@ def backup_led_tests(ctx):
     m.u.mem_write(lamp, b'\x00')
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    body = saved[5:-4]
-    expect(saved.startswith(b'M1SB4') and len(body) == 42 and toasts(m) == ['Settings backup saved to SD']
+    body = saved[5:5 + 42]   # (format 4's records; format 5's follow)
+    expect(saved.startswith(b'M1SB5') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to SD']
            and list(body[33:38]) == [4, 255, 0b101, 12, ord('0')],
            'format 2 saves the theme, no custom mode, the options (an old two-digit record reads VU Light on), the VU style and the lamp byte')
     expect(list(body[38:41]) == [3, ord('0'), 255], 'format 3 saves the sections\' order by its index, the Listening Stats card and an absent Auto-Delete Played')
@@ -484,6 +484,57 @@ def backup_led_tests(ctx):
     m.fs[backup] = sign(b'M1SB4' + body[:41] + b'@')
     m.click('pod_row5')
     expect(toasts(m) == ['Cannot read settings backup'], 'a format 4 backup with a VU view past the sixteen is refused')
+    m.fs[backup] = sign(b'M1SB4' + bytes([ord('1')]) + body[1:42])
+    m.fs.update({background: b'0\n', view: b'2\n'})
+    m.click('pod_row5')
+    expect(m.fs[background] == b'1\n' and m.fs[view] == b'=\n' and toasts(m) == ['Settings restored. Restart to apply.'], 'a format 4 (1.27.0) backup still restores')
+
+
+def backup_v5_tests(ctx):
+    """Format 5: format 4's records, then the one-character switches and pickers added (Playback, Scrobbling, Keyboards ...), then the text records (Main Menu, Control Center tiles,
+    Podcast Region, the two split settings, the EQ records): each text saved and restored only when its own reader takes it; what stays out (charging, Battery Saver, Line Out Level,
+    Bluetooth, Wi-Fi networks) stays as it is."""
+    expect = ctx.expect
+    m = settings_page_machine(pod_pages.GENERAL_PAGE)
+    m.confirm_yes = True
+    backup, d = '/mnt/mmc/.m1plus/settings-backup', '/mnt/data/m1plus/'
+    ins = {'playback-crossfade': b'g\n', 'playback-crossfeed': b'2\n', 'keyboard-french': b'1\n', 'nowplaying-idle': b'4\n', 'scrobble-server': b'0\n', 'double-tap-wake': b'1\n',
+           'home-menu': b'0123-45\n', 'pulldown-tiles': b'0123\n', 'podcast-region': b'GB\n', 'library-artist-split': b'm37\n', 'library-genre-split': b'1\n'}
+    keep_out = {'battery-saver': b'1\n', 'battery-charge-limit': b'1\n', 'playback-line-out-level': b'2\n', 'bluetooth-sync-volume': b'1\n'}
+    for k, v in {**ins, **keep_out}.items(): m.fs[d + k] = v
+    m.click('pod_row4')
+    saved = m.fs.get(backup, b'')
+    expect(saved.startswith(b'M1SB5') and toasts(m) in (['Settings backup saved to SD'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
+    for k, v in ins.items(): expect(v.rstrip(b'\n') in saved[5:], f'{k} is in the backup')
+    for k in ins: m.fs[d + k] = b'0\n' if k != 'home-menu' else b'01\n'
+    for k in ('pulldown-tiles', 'podcast-region'): m.fs.pop(d + k)
+    m.fs[d + 'battery-saver'] = b'0\n'
+    m.click('pod_row5')
+    got = {k: m.fs.get(d + k) for k in ins}
+    expect(got == ins and toasts(m) == ['Settings restored. Restart to apply.'], f'every one of them restored ({got})')
+    expect(m.fs[d + 'battery-saver'] == b'0\n', 'Battery Saver is not part of the backup')
+    # a text its reader would not take: not saved; one changed in the backup to something its reader would not take: left out on restore, the rest restored
+    m.fs[d + 'podcast-region'] = b'XYZ\n'
+    m.click('pod_row4')
+    expect(toasts(m) == ['Backup saved. Some settings could not be read and were skipped.'] and b'XYZ' not in m.fs[backup], 'a region that is not one: skipped')
+    m.fs[d + 'podcast-region'] = b'GB\n'; m.click('pod_row4'); saved = m.fs[backup]
+    body = saved[:-4].replace(b'GB\n', b'G!\n')
+    h = 2166136261
+    for c in body: h = ((h ^ c) * 16777619) & 0xffffffff
+    m.fs[backup] = body + struct.pack('<I', h)
+    m.fs[d + 'podcast-region'] = b'FR\n'; m.fs[d + 'playback-crossfade'] = b'a\n'
+    m.click('pod_row5')
+    expect(m.fs[d + 'podcast-region'] == b'FR\n' and m.fs[d + 'playback-crossfade'] == b'g\n' and toasts(m) == ['Settings restored. Restart to apply.'] and d + 'podcast-region.bk' not in m.fs,
+           'a text that fails its check on restore is left as it is, the rest restored')
+    m.fs[backup] = saved[:-1]
+    m.click('pod_row5')
+    expect(toasts(m) == ['Cannot read settings backup'], 'a cut format 5 backup is refused')
+    # the EQ records: saved whole and restored when they read as one
+    m = settings_page_machine(pod_pages.GENERAL_PAGE); m.confirm_yes = True
+    m.fs[d + 'playback-eq-lineout'] = b'not an eq'
+    m.click('pod_row4')
+    expect(toasts(m) == ['Backup saved. Some settings could not be read and were skipped.'], 'an EQ record that does not read is skipped')
+
 
 
 def switch_glide_tests(ctx):
@@ -565,4 +616,4 @@ def switch_glide_tests(ctx):
         expect(shown == ['sset_on'] and not timers(m) and not drawn, f'{what}: the final image at once, no timer, nothing drawn over it')
 
 
-SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests, switch_glide_tests]
+SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests, backup_v5_tests, switch_glide_tests]

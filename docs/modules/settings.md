@@ -266,13 +266,22 @@ card above Developer. Firmware Update, Regulatory, Format Storage and Reset are 
 (rarely used; Software Update sits next to About).
 
 **Back Up Settings** replaces `.m1plus/settings-backup` on a mounted SD card after confirmation.
-`M1SB4` (42 records): appearance, library views, visual preferences, LED Light (four files, then stock's
-lamp byte), the Home sections' order (an index of the 150: the six three-section orders, the 24 with Your Months, then the 120 with the Continue card), Listening Stats card, Auto-Delete Played, the
-VU page's view.
-Unreadable: saved as "keep" (254), left alone. **Restore Settings** checks each entry against an
-allowlist and asks; an absent preference restores its default; then restart. No credentials, music,
-audio, charging or power settings. Records are only appended; `M1SB3` (41, the last
-released format) still loads (temporary); older backups are refused.
+`M1SB5`: `M1SB4`'s 42 records (appearance, library views, visual preferences, LED Light: four files,
+then stock's lamp byte; the Home sections' order as an index of the 150 orders; Listening Stats card,
+Auto-Delete Played, the VU view), then 22 one-character records (Cover Flow volume keys, Idle Display,
+Keep Screen On, Your Months, Continue, the three keyboards, Podcast Discover and Directory, Battery
+Percentage, Next Albums, Mono, Crossfeed, Crossfade and its Auto, Scrobbling, Auto Upload, Server
+Songs, Listening Stats, the radio view, Double Tap to Wake), then 10 text records (`backup_texts`:
+a two-byte length and the file's bytes): Main Menu, Control Center tiles, Podcast Region, Split
+Artists and Genres, the EQ record, its three output slots and the output file. Each text is checked
+by its own reader (`menu_file_ok`, `pulldown_file_ok`, `pcregion_file_ok`, `m1_split_file_ok`,
+`peq_state_load_from`, `peqout_file_ok`) when saved (one that fails is not saved) and again when
+restored: written beside the file (`.bk`), checked there, renamed over it, else left out.
+Unreadable: saved as "keep", left alone. **Restore Settings** checks each one-character entry
+against an allowlist and asks; an absent preference restores its default; a failure rolls back
+the texts, then the rest; then restart. Left out: credentials and Wi-Fi networks, histories and
+caches, charging, Battery Saver, Line Out Level and Bluetooth Sync Volume. Records are only
+appended; `M1SB4` (1.27.0) and `M1SB3` (1.19.0) still load (temporary); older backups are refused.
 
 - **USB Mode and SyncLink** are direct rows on other pages: USB Mode above USB Volume on
   Playback Settings, SyncLink the first row of Network Services'
