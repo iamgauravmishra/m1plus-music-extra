@@ -39,7 +39,6 @@ Open **Extras → Subsonic** to browse, stream and cache music from any Subsonic
 
 - Browse **Albums**, **Artists**, **Songs**, **Playlists**, **Folders** (the server's own directory tree, with instant cached views that refresh in the background) and **Favorites** (two-way synced with server stars), or tap the magnifier to search.
 - Streams play the original file with no transcoding. Tapping a DSD track asks **Download to Play?**.
-- If Wi-Fi drops or the server stops answering during a stream, the song is not skipped: the player stops with **No Wi-Fi. Music continues when it's back.** (or **Can't connect to the server**) and plays the song again from where it stopped once the connection is back, for up to 10 minutes. After that, press Play. Pressing Next or choosing other music cancels the wait.
 - **Instant Mix** in a song's **…** menu plays that song first, then songs like it (the server's similar songs, else the artist's top songs). Hold an artist on the Artists page for **Play**, **Shuffle** and **Instant Mix** of that artist; **Shuffle All**, the last row of the main Subsonic page, plays 500 random songs from the whole library.
 - Lyrics the server has for a song (OpenSubsonic servers such as Navidrome) show on Now Playing a few seconds after a stream starts, and are saved beside a downloaded song as an `.lrc` file.
 - Songs played for half their length or four minutes are reported back to the server (updating play counts and server-side scrobblers while Wi-Fi is connected).

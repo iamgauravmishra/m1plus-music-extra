@@ -1224,8 +1224,6 @@ int rd_auto_change(void) {
     sba_stream_watch(rd.owns && rd.state == RD_PLAYING);
     if (!(rd.owns && rd.state != RD_IDLE)) st_end_watch();
     if (rd.owns && rd.state != RD_IDLE && !home_off()) return 0;
-    if (nd_tick())
-        return 0; /* a Navidrome stream that failed: the server is being asked, nothing starts (patch/ndhold.c) */
     if (so_auto_hold())
         return 0; /* a run of missing queue files is over: stock's dialog and stop come next (patch/songops.c) */
     return xfade_auto_change();

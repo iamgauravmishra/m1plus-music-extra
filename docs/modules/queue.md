@@ -366,45 +366,11 @@ the old path) does not stop the queue.
   `rd_start_player`, hook 16). The running byte cannot release it: the timer can end the run
   before the failing player's exit clears it. `mclGetHciplayerStatus` reporting playing on
   a timer pass without a marker starts a new run.
-- `/tmp/notsupport` (an unsupported file) and the kill switch stay stock's. A song that streams
-  from the server goes to the hold below instead.
+- `/tmp/notsupport` (an unsupported file) and the kill switch stay stock's.
 - **Starting a play over stale rows** (`so_play_with`, `shuffle_play`, `ip_play`; `so_next_present`): when the song a start would open is gone and the card is in, a random pick (Shuffle
   buttons, Shuffle Songs, Albums, Folders, the Pod's shuffle) tries the other rows from a random place on, and a Play (`SO_IN_ORDER`, and the Shuffle Albums / Folders queues) the rows after
   it, at most `SO_SKIP_MAX` tries in all and no more than the queue has rows. A row tap (`SO_KEEP`, `SO_ROW_ORDER`: the song asked for) and a card that is out are refused at once, as when
   every try fails ("File not found" / "Storage unavailable", nothing starts, no mode change); the mode setters run only after a start is certain.
-
-## A Navidrome stream that fails (`patch/ndhold.c`)
-
-A queue song that streams from the server (an http path; a download is a local file) is not
-skipped when the connection goes: the player stops at it and plays it again from its second once
-the connection is back.
-
-- **Ways in** (UI thread): the open fails (`so_take` hands the marker to `nd_take`); the position
-  stands still for 10 s while playing (`ND_STALL_MS`); or the player ends the song more than 10 s
-  (plus the crossfade) before its length, the running byte 0 while stock still says playing. The
-  last two are watched by `nd_tick` at the start of every idle pass (hook 36, `rd_auto_change`;
-  the position read every 250 ms), before `mclAutoChange` could start the next song.
-- **The server first.** Without Wi-Fi it holds at once. With Wi-Fi `sba_ping` asks the server
-  on the metadata worker (`sba_ping_state`), and the idle pass starts nothing meanwhile. It
-  answers: a song that would not open is skipped as before, toasting "Song not found on the
-  server"; a stream that stalled or ended starts again at once. A refused login holds as
-  "Incorrect username or password" and is not tried again by itself; anything else holds as
-  "Can't connect to the server".
-- **The hold:** stock's `mclOrderStop` (what stock's own File Not Found path calls, without the
-  dialog), one toast ("No Wi-Fi. Music continues when it's back." without Wi-Fi), the queue's
-  serial (`pod_play_serial`), position and second kept. The player stays stopped.
-- **Tries:** once the Wi-Fi has been up 2 s and the next try is due (5 s after the hold, then 10,
-  20, 40 and every 60 s), with the player stopped on the same queue and song, no station and no
-  USB drive mode: `mclSetPlayPos` and the `mclStartPlayer` hook. Once it plays, `mclSetSeek` puts
-  it at its second (from 5 s on, the CUE start added). A try that fails or does not play within 10 s
-  is held (or asked) again, the wait doubled.
-- **Awake** for 10 minutes (`reset_poweroptions_timer(1, 1, 0)` every 20 s); after that, and for a
-  refused login, no tries: the user's Play of the held song continues it at its second.
-- **Ends** with any other start (Next, Previous, a row, `nd_started` from the `mclStartPlayer`
-  hook), another queue or station, or another play position. The kill switch and local songs are
-  left to the sections above.
-- `nd_hold_active` and `nd_hold_start(sec)` (hold the play position at `sec` as without Wi-Fi)
-  are for the saved Navidrome queue.
 
 ## Limits
 

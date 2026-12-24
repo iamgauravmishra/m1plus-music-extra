@@ -518,12 +518,3 @@ int dt_apply(int which); /* Set Date (0) / Set Time (1) */
 void lspage_show(void *win);
 /* ... and its ranking page (a Most Played row's tap) shows the rankings that row's load held (open_page, once a window) */
 void lsrank_show(void *win);
-/* patch/ndhold.c: a Navidrome song waits for the Wi-Fi instead of being skipped (docs/modules/queue.md "A Navidrome stream that fails"). nd_take: songops' /tmp/notfile marker for the playing
- * position, taken (1) when that song streams from the server; nd_tick: the idle pass (hook 36), 1 while the server is being asked (nothing may start); nd_started: from the mclStartPlayer hook */
-int nd_take(void);
-int nd_tick(void);
-void nd_started(void);
-int nd_hold_active(
-    void); /* 1 while the music waits (the server asked, held, or a try of the held song not playing yet) */
-void nd_hold_start(
-    int sec); /* hold the song at the play position now at second sec, as if its stream had just failed without Wi-Fi: the message, the tries, the awake limit */

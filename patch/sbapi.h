@@ -206,9 +206,6 @@ int sba_ping_try(
     const char *url, const char *user,
     const char *
         password); /* a ping with this login, which is NOT saved (the conf and the cache stay as they are); an empty password uses the saved one. The answers are the server's ping (SBA_OK, SBA_AUTH, SBA_NET ...); save with the setters when it succeeds */
-int sba_ping(
-    void); /* a ping with the saved login (patch/ndhold.c: does the server answer?): SBA_OK queued, else a guard (SBA_NOWIFI ...); its answer: sba_ping_state */
-int sba_ping_state(int *code); /* SBA_ST_* of that ping (like sba_state) */
 unsigned sba_trial_id(
     void); /* the request id of the trial ping the last successful sba_ping_try queued (never 0 once there was one). Each trial carries its own login and id, so a second sign-in is a second request and the first one's answer is for the first */
 int sba_trial_state(unsigned id,

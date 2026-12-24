@@ -10,7 +10,6 @@
 #include "i18n.h"
 #include "podcasts.h"
 #include "songops.h"
-#include "entries.h"
 #include "libsrc.h"
 #include "picker.h"
 #include "fnv.h"
@@ -92,8 +91,6 @@ static int so_take(void) {
     unsigned size = *(void **)PLAY_QUEUE ? deque_size(*(void **)PLAY_QUEUE) : 0,
              cap = size < SO_SKIP_MAX ? size : SO_SKIP_MAX;
     if (so_skip.over) return 0;
-    if ((type == 0 || type == 1) && mclGetPlayStatus() != 1 && nd_take())
-        return 1; /* a server stream: it waits for the connection, or is skipped as not on the server (patch/ndhold.c) */
     if ((type != 0 && type != 1) || !so_card() || mclGetPlayStatus() == 1 || pos < 0 || (unsigned)pos >= size) {
         so_skip.n = so_skip.at = 0;
         return 0;
@@ -127,14 +124,10 @@ int so_auto_hold(void) {
     /* a song runs or the player stopped: nothing to take */
     if (*(volatile unsigned char *)HCI_RUNNING || mclGetPlayStatus() == 1 || home_off()) return 0;
     if (access(SO_NOTFILE, F_OK) == 0) so_take();
-    return so_skip.over ||
-           nd_hold_active(); /* (a server stream just taken: the idle pass waits for the server's answer) */
+    return so_skip.over;
 }
 
-void so_started(void) {
-    so_skip.over = 0;
-    nd_started(); /* a held Navidrome song: the user's Play continues it, any other start ends the hold (patch/ndhold.c) */
-}
+void so_started(void) { so_skip.over = 0; }
 
 /* A row is checked only when its path is on the card (SO_CARD_ROOT): any other path (USB, none) is never tested, marked or deleted. */
 #define SO_CARD_ROOT "/mnt/mmc/"
