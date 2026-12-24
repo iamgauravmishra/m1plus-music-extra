@@ -171,7 +171,7 @@ def lists(ctx):
     expect = ctx.expect
     m = machine()
     expect(m.read_cstr(m.word(LIB)) == 'navidrome', 'lib_nd is named "navidrome"')
-    expect(m.word(LIB + F_CAPS) == 2 | 8 and member(m, F_COUNT) != 0, 'lib_nd: caps LS_CAP_SEARCH and LS_CAP_MIX (its pages show Search and the track sheet Instant Mix, no Cover Flow or Select yet); a count member')
+    expect(m.word(LIB + F_CAPS) == 2 | 8 | 16 and member(m, F_COUNT) != 0, 'lib_nd: caps LS_CAP_SEARCH, LS_CAP_MIX and LS_CAP_DLALL (its pages show Search, the track sheet Instant Mix and Download All, no Cover Flow or Select yet); a count member')
     expect(m.call(PSYMS['lib_navidrome'], count=2000000) == LIB and machine(conf=False).call(PSYMS['lib_navidrome'], count=2000000) == 0, 'lib_navidrome(): the source while a server is saved, NULL otherwise')
     # albums
     seed(m, 'albums.idx', 'album', [alb(1), alb(2, name='Zed', artist='Other')])
@@ -1284,7 +1284,7 @@ def mixplay(ctx):
     expect(m.curl_site.views()[-2:] == ['getSimilarSongs2', 'getTopSongs'] and q1['artist'] == 'An Artist' and ids(queue_of(m)) == ['p1'], f'refused: the artist\'s top songs by name ({m.curl_site.views()})')
 
 
-def dlask(ctx):
+def dlask(ctx, big=()):
     """Download All (LS_ACT_DOWNLOAD_ASK, a server playlist's and Favorites' card): the count and size of the songs not on the card and not waiting, from the list, in one question; Yes is
     Download Album's queueing; the queue's room and the card's free room in the question; a guard before any question; nothing to do; and what 1,024 songs cost on the UI thread."""
     expect = ctx.expect
@@ -1299,6 +1299,7 @@ def dlask(ctx):
         return m, h
     def asked(m): return [c[1].encode('latin-1').decode() for c in m.calls if c[0] == 'confirm']
     mb = 1 << 20
+    if big: return dl_big(ctx, big, setup, asked, mb)
     m, h = setup([trk(1, id='d1', title='d1', suffix='flac'), trk(2, size=300 * mb), trk(3, size=200 * mb), trk(4, suffix='dsf', size=500 * mb)], on_card=('d1',))
     m.calls = []
     r = call(m, F_ACT, LIB, h, ACT_ASK)
@@ -1340,11 +1341,16 @@ def dlask(ctx):
     m.calls = []
     r = call(m, F_ACT, LIB, h, ACT_ASK)
     expect(r == R['QFULL'] and asked(m) == [] and toasts(m) == ['Download queue is full'], f'a full queue: its message, no question ({toasts(m)})')
-    # 1,024 and more songs: the question, then the queue fills; the instructions on the UI thread
-    for n in (1024, 1100):
+
+
+def dl_big(ctx, sizes, setup, asked, mb):
+    """1,024 and more songs: the question, then the queue fills; the instructions on the UI thread (each size a section of its own: one run takes about 90 s here)."""
+    expect = ctx.expect
+    ACT_ASK = 9
+    for n in sizes:
         m, h = setup([trk(i, id='%08x' % (i * 2654435761 % 2 ** 32), size=30 * mb) for i in range(1, n + 1)])   # (ids as a server's: they differ from the first byte)
         m.calls = []
-        m.count(); r = call(m, F_ACT, LIB, h, ACT_ASK); cost = m.icount
+        m.count(); call(m, F_ACT, LIB, h, ACT_ASK); cost = m.icount
         said = toasts(m)
         want = 'Download 1024 songs' if n == 1024 else 'Download 1024 of 1100 songs'
         expect(asked(m) and asked(m)[0].startswith(want) and said == (['Downloading 1024 songs'] if n == 1024 else ['Downloading 1024, queue full']), f'{n} songs: "{want} ...", then 1,024 wait ({asked(m)}, {said})')
@@ -1353,7 +1359,13 @@ def dlask(ctx):
         if PERF: expect(cost < 200_000_000, f'{n} songs cost {cost} instructions (budget 200000000)')
 
 
-SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay, dlask]
+def dlask_1024(ctx): dlask(ctx, (1024,))
+
+
+def dlask_1100(ctx): dlask(ctx, (1100,))
+
+
+SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay, dlask, dlask_1024, dlask_1100]
 
 
 def run(ctx):
