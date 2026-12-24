@@ -1112,6 +1112,7 @@
 #define SA_ACCOUNT 60         /* with no usable account the card's scrobble.ini is read again this often at most */
 #define SA_RETRY 300          /* after an upload that failed (or could not start) the next one waits this long, doubled for each failure in a row ... */
 #define SA_RETRY_MAX 3600     /* ... up to this, or the service's Retry-After when that is longer (up to SU_RETRY_MAX) */
+#define SA_BACK 60            /* once the Wi-Fi has been away and is back: this long since the failure (not each time a weak connection drops), or the service's Retry-After */
 
 
 /* ---------------------------------------------------------------------------

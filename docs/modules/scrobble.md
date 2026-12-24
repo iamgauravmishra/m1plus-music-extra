@@ -293,9 +293,9 @@ when it holds more than its header.
 
 While something waits, at most every `SA_EVAL` (10 s), in order:
 
-1. the wait since a failure (below);
-2. `SA_ACCOUNT` (60 s) since a look that found no usable account;
-3. Wi-Fi is connected (Wi-Fi is never switched on);
+1. Wi-Fi is connected (Wi-Fi is never switched on);
+2. the wait since a failure (below);
+3. `SA_ACCOUNT` (60 s) since a look that found no usable account;
 4. USB mode is off;
 5. no job is running;
 6. only then is `scrobble.ini` read, and a usable service must exist;
@@ -304,8 +304,9 @@ While something waits, at most every `SA_EVAL` (10 s), in order:
 Results are silent: no toast, dialog or widget change. OK lowers the count. FAIL or DISK waits
 `SA_RETRY` (300 s), doubled for each failure in a row up to `SA_RETRY_MAX` (1 h), or the
 service's `Retry-After` when that is longer (up to a day); any other result starts the count
-again. AUTH marks the service refused, and the next look uploads to the other service if
-there is one. An upload that sends nothing and gets a refusal stops automatic uploads until
+again. So does a new connection: once a look has found Wi-Fi gone and a later one finds it back, the
+wait is `SA_BACK` (60 s) since the failure, or the `Retry-After` when that is longer. AUTH marks
+the service refused, and the next look uploads to the other service if there is one. An upload that sends nothing and gets a refusal stops automatic uploads until
 reboot, so a service that takes nothing cannot drain the log into `.rejected`; manual uploads are
 unaffected. No token is not a failure. The automatic upload only reads `scrobble.ini`: it starts no
 check, so it adds no `USER` line.

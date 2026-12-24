@@ -84,7 +84,7 @@ API_SECRET=your-lastfm-api-secret
 2. Reinsert the card and open **Settings → Library → Scrobbling** with Wi-Fi connected to verify your account status (no restart needed).
 3. Tap **Upload Scrobbles** to send manually, or enable **Auto Upload** (off by default) to send waiting listens in the background within about 10 seconds of Wi-Fi connecting, whether music is playing or not. It never turns Wi-Fi on.
 
-Sent listens archive to `.scrobbler.log.sent` and permanently rejected entries to `.scrobbler.log.rejected`. Recent upload summaries are recorded in `.m1plus/scrobble-uploads`. A busy service is asked again a few seconds later; a failed automatic upload waits five minutes, then longer after each failure in a row.
+Sent listens archive to `.scrobbler.log.sent` and permanently rejected entries to `.scrobbler.log.rejected`. Recent upload summaries are recorded in `.m1plus/scrobble-uploads`. A busy service is asked again a few seconds later; a failed automatic upload waits five minutes, then longer after each failure in a row, but tries again within about a minute when Wi-Fi comes back.
 
 4. **Server Songs** (on by default) keeps Navidrome songs in the log too. Turn it off if your server already sends plays to Last.fm or ListenBrainz, so nothing is counted twice; the play still counts on the server.
 5. **Re-send Archived** puts rejected listens, and those sent while one account was refused, back into the log (each once) and uploads them when Wi-Fi is connected.

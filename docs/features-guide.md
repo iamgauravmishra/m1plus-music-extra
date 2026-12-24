@@ -433,9 +433,9 @@ line under `[LISTENBRAINZ]` once the token is confirmed; it does not display the
   logged without a connection, also before the player was last switched off, go up the next time
   Wi-Fi connects while the screen is on, for example when you wake the player at home. It never
   turns Wi-Fi on. A failed upload waits five minutes before retrying, then longer after each failure
-in a row (up to an hour, or what the service asks). A refused account is left
-  out until you correct the file. Manual upload is still available; during an automatic upload it
-  reports **Already uploading**.
+  in a row (up to an hour, or what the service asks). When Wi-Fi drops and comes back, it tries again
+  within about a minute. A refused account is left out until you correct the file. Manual upload is
+  still available; during an automatic upload it reports **Already uploading**.
 
 The note under **Upload Scrobbles** shows the last upload, for example "Last upload: Today 14:32 ·
 12 sent to ListenBrainz and Last.fm", also for automatic uploads. Every upload that sent something

@@ -644,6 +644,44 @@ def auto_outcome_tests(ctx):
     expect(sau(m, 'fail') == 1 and sau(m, 'stop') == 0 and len(lines(m)) == 11, 'a timeout after the first batch: 50 listens have left, the rest waits for the retry')
 
 
+def auto_back_tests(ctx):
+    """The Wi-Fi gone and back after a failure: the next try comes SA_BACK after it, however long the wait had grown; a Retry-After still holds, and a weak connection is not a try at every look."""
+    expect = ctx.expect
+    BACK, MAX, dead = O['SA_BACK'], O['SA_RETRY_MAX'], {'rc': 7, 'code': 0}   # (dead: no connection)
+
+    def failed(n=1, ans=dead):
+        """A machine whose first n automatic uploads failed, on a Wi-Fi connected all along, and its record."""
+        m = auto_machine(answers=[ans]); r = hear(m)
+        for _ in range(n): until_job(m, r, 2 * MAX); finish(m, r)
+        return m, r
+
+    def away(m, r, s): m.wifi = -1; wait(m, r, s); m.wifi = 4
+    m, r = failed(5); m.site.answers = [{}]
+    t = until_job(m, r, 2 * MAX)
+    expect(t is not None and MAX - STEP <= t <= MAX + EVAL + STEP, f'five failures in a row, the Wi-Fi connected all along: the next try an hour later ({t} s)')
+    m, r = failed(5); m.log = []; away(m, r, 600); m.site.answers = [{}]
+    expect(threads(m) == 0 and get_wifi_only(m) and opens(m, SU.INI) == 0, 'the same and the Wi-Fi goes: nothing starts, nothing is read, the Wi-Fi is not switched on')
+    t = until_job(m, r, 2 * MAX)
+    expect(t is not None and t <= EVAL + STEP, f'the Wi-Fi is back ten minutes later: the next look starts the upload, not the end of the hour ({t} s)')
+    finish(m, r)
+    expect(sau(m, 'pending') == 0 and sau(m, 'fail') == 0 and m.fs[LOG] == HEADER.encode() and quiet(m), 'and it goes through, silently')
+    m, r = failed(5); away(m, r, 600); until_job(m, r, 2 * MAX); finish(m, r)
+    t = until_job(m, r, 2 * MAX)
+    expect(t is not None and RETRY - STEP <= t <= RETRY + EVAL + STEP, f'a failure on the new connection is the first of its row: five minutes ({t} s)')
+    m, r = failed(); away(m, r, 20); m.site.answers = [{}]
+    t = until_job(m, r, 2 * RETRY)
+    expect(t is not None and BACK - 20 - STEP <= t <= BACK - 20 + EVAL + STEP, f'gone for 20 s right after a failure: the next try {BACK} s after the failure ({t} s after the Wi-Fi is back)')
+    m, r = failed(ans={'code': 429, 'retry_after': 1000}); away(m, r, 300); m.site.answers = [{}]
+    t = until_job(m, r, 2 * MAX)
+    expect(t is not None and 700 - STEP <= t <= 700 + EVAL + STEP, f'the service asked for 1000 s and the Wi-Fi is back after 300: the 1000 s hold ({t} s more)')
+    m, r = failed(); n = threads(m); m.job = None
+    for k in range(60):
+        m.wifi = 4 if k % 2 else -1
+        look(m, r, dt=10000)
+        if m.job: finish(m, r)
+    expect(1 <= threads(m) - n <= 600 // BACK + 1, f'a connection that drops every 20 s for ten minutes, and nothing gets through: a try a minute at most ({threads(m) - n})')
+
+
 def auto_owner_tests(ctx):
     """Whose job a poll is: the automatic upload never polls the pages' job, never writes the card's scrobble.ini, and its own result is collected by anyone who calls
     scrobble_auto_collect."""
@@ -745,4 +783,4 @@ def server_switch_tests(ctx):
     expect(SU.s32(m.call(PSYMS['scrobble_server_toggle'], count=3000000)) == 1 and m.fs.get(SRV) == b'1\n', 'again: on')
 
 
-SECTIONS = [setting_tests, rule_tests, server_download_tests, server_switch_tests, step_tests, skip_tests, hook_tests, auto_setting_tests, auto_idle_tests, auto_start_tests, auto_gate_tests, auto_outcome_tests, auto_owner_tests]
+SECTIONS = [setting_tests, rule_tests, server_download_tests, server_switch_tests, step_tests, skip_tests, hook_tests, auto_setting_tests, auto_idle_tests, auto_start_tests, auto_gate_tests, auto_outcome_tests, auto_back_tests, auto_owner_tests]

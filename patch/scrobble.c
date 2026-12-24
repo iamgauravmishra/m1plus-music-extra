@@ -193,6 +193,8 @@ static struct {
         none_ms; /* the last look at the conditions, the last failure, the last look that found no account */
     unsigned fails,
         wait; /* failures in a row; the wait after the last: SA_RETRY doubled for each (up to SA_RETRY_MAX), or the service's Retry-After when longer */
+    unsigned asked; /* the last failure's Retry-After (0 none), which a new connection does not cut short */
+    int away; /* the last look found the Wi-Fi not connected */
 } sau __attribute__((used, section(".scratch"))); /* (used: kept as one object, the tests read it) */
 
 static int sa_on(void) {
@@ -216,6 +218,7 @@ static void sa_failed(unsigned now, unsigned ra) {
     for (i = 0; i < sau.fails && w < SA_RETRY_MAX; ++i) w *= 2;
     sau.wait = w > SA_RETRY_MAX ? SA_RETRY_MAX : w;
     if (ra > sau.wait) sau.wait = ra;
+    sau.asked = ra;
     sau.fail = 1, sau.fail_ms = now, ++sau.fails;
 }
 
@@ -256,8 +259,8 @@ static void sa_old(void) {
 }
 
 /* The automatic upload's clock: the poll (scrobble_note, lit and dark) and the status bar's tick (scrobble_auto_tick: any page, playing or not, and at once at a wake). With
- * Auto Upload off the tick costs one compare; on, with nothing waiting and the old log looked at, three (the poll calls only while a listen waits or a job runs). Otherwise once SA_EVAL at most: SA_RETRY since a failure, SA_ACCOUNT since
- * a look that found no account, the Wi-Fi connected (it is never switched on), no USB mode, no job, a service that is set up and not refused (ListenBrainz or Last.fm). There is no wait for more listens: a
+ * Auto Upload off the tick costs one compare; on, with nothing waiting and the old log looked at, three (the poll calls only while a listen waits or a job runs). Otherwise once SA_EVAL at most: the Wi-Fi connected (it is never switched on),
+ * SA_RETRY since a failure (SA_BACK once the Wi-Fi has been away and is back), SA_ACCOUNT since a look that found no account, no USB mode, no job, a service that is set up and not refused (ListenBrainz or Last.fm). There is no wait for more listens: a
  * connection seen is used at once, as the Wi-Fi may be gone when the screen is. scrobup_start looks at the kill switch and the card. */
 static void sa_tick(void) {
     unsigned now;
@@ -270,10 +273,17 @@ static void sa_tick(void) {
     now = time_now_ms();
     if (now - sau.eval_ms < SA_EVAL * 1000u) return;
     sau.eval_ms = now;
+    if (get_wifisignal() <= 0) {
+        sau.away = 1;
+        return;
+    }
+    if (sau.away) { /* a new connection: what failed on the old one is tried again soon, unless the service asked for longer */
+        sau.away = 0, sau.fails = 0;
+        sau.wait = sau.asked > SA_BACK ? sau.asked : SA_BACK;
+    }
     if ((sau.fail && now - sau.fail_ms < sau.wait * 1000u) || (sau.none && now - sau.none_ms < SA_ACCOUNT * 1000u))
         return;
-    if (get_wifisignal() <= 0 || navigator_window_is_exist(SCROBUP_USB_PAGE))
-        return; /* (in USB mode the computer has the card) */
+    if (navigator_window_is_exist(SCROBUP_USB_PAGE)) return; /* (the computer has the card) */
     if (!sau.old) sa_old();
     if (!sau.pending || scrobup_busy()) return;
     /* the card's scrobble.ini as it is now (it may have been written on a computer since it was last read): one read a look that gets this far, so one every SA_ACCOUNT at
