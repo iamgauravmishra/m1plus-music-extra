@@ -18,7 +18,8 @@ keeps only its list, its nav buttons and its Add / Delete. Every page:
 - the bar holds ONE centred glass capsule of icon-only buttons (no text): two 60 px slots (Add to Playlist, Delete; 120 x 42) or
   one (Playlists, Podcasts: Delete, Unsubscribe; 60 x 42), vertically centred in the 64 px bar. Each slot is a slice of the
   capsule (`glass_piece`: `sg_bar_add`, `sg_bar_del`, `sg_bar_one`; `_down` with the round highlight; `_off` with the glyph at 35 %).
-  The bar has no background: the `sg_bar` view is the capsule's own box, floating over the rows (a touch beside it reaches them);
+  The bar has no background: the `sg_bar` view is the capsule's own box, floating over the rows (a touch beside it reaches them),
+  so its glass is denser than the navbar's (`SELBAR_FILL`, 0.96 against 0.82): with no blur, rows passing under it would show through the glyphs;
 - the buttons are insensitive and dim while nothing is marked (the `_off` images). The dim look is the
   `disable` style, which AWTK picks from `enable`, not `sensitive`: `m1_sel_head` sets both;
 - a marked row has a faint fill: white at alpha `0x12` (`LIST_SEL_FILL`; `#121212` on black), the

@@ -1430,14 +1430,14 @@ GLASS_H, GLASS_GLYPH = 42, 20                # the glass is 42 px high (y 4 .. 4
 NAV_SLOT_W, NAV_PLAY_W, NAV_CAPSULE_W = 46, 60, 141   # patch/offsets.inc NAV_VIEW_W; Now Playing's button; the pane of the capsule's pieces (any width: the Albums capsule is 177 .. 311, the Artists one 223 .. 311)
 NAV_PRESS_D, NAV_PRESS_ALPHA = 36, 0.14      # a pressed slice's highlight: a white disc 36 px across (3 px of glass above and below it), 14 % opaque
 
-def glass_piece(w, x0, x1, glyph, glyph_cx, pressed=False, cap=None, h=GLASS_H, ink=WHITE, glyph_px=GLASS_GLYPH):
+def glass_piece(w, x0, x1, glyph, glyph_cx, pressed=False, cap=None, h=GLASS_H, ink=WHITE, glyph_px=GLASS_GLYPH, fill=None):
     """A w x h image whose glass covers columns [x0, x1): a disc (r = h / 2) when x1 - x0 == h, else the slice of the capsule cap = (c0, c1) (image
     columns, c1 - c0 wide, r = h / 2, the pane glass_image(c1 - c0, ...)); `glyph` (Lucide / 'T:' Tabler name) in `ink` (white), glyph_px square, centred on column glyph_cx.
-    Pressed: a disc's glass is the lighter one, a slice's the rest glass with the round highlight under the glyph. Straight-alpha RGBA."""
+    Pressed: a disc's glass is the lighter one, a slice's the rest glass with the round highlight under the glyph. fill: glass_image's, for the slice (None: GLASS_FILL). Straight-alpha RGBA."""
     from PIL import Image
     c0, c1 = cap or (x0, x1)
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    out.alpha_composite(glass_image(c1 - c0, h, h // 2, pressed and not cap).crop((x0 - c0, 0, x1 - c0, h)), (x0, 0))
+    out.alpha_composite(glass_image(c1 - c0, h, h // 2, pressed and not cap, fill=fill).crop((x0 - c0, 0, x1 - c0, h)), (x0, 0))
     if pressed and cap:
         d = disc(NAV_PRESS_D, WHITE); d.putalpha(d.getchannel('A').point(lambda v: round(v * NAV_PRESS_ALPHA)))
         out.alpha_composite(d, (glyph_cx - NAV_PRESS_D // 2, (h - NAV_PRESS_D) // 2))
@@ -1491,6 +1491,7 @@ NB_FADE = ('nb_fade', 320, 20)
 # capsule as the navbar's pieces are: image -> (glyph, ink, capsule columns); _down has the round highlight, _off the glyph at 35 % (nothing marked).
 SELBAR_SLOT, SELBAR_GLYPH, SELBAR_RED, SELBAR_DIM, SELBAR_PLUS = 60, 22, (0xFF, 0x6B, 0x6B), 0.35, 16
 SELALL_GLASS = (72, 42, 21)
+SELBAR_FILL = ((0x2D, 0x2D, 0x2F), (0x23, 0x23, 0x25), 0.96)   # the capsule's glass: GLASS_FILL's colours, denser (no blur under it: rows and titles must not show through the glyphs)
 SELBAR_PIECES = {'sg_bar_add': ('list-plus', WHITE, (0, 2 * SELBAR_SLOT)), 'sg_bar_del': ('trash', SELBAR_RED, (-SELBAR_SLOT, SELBAR_SLOT)), 'sg_bar_one': ('trash', SELBAR_RED, (0, SELBAR_SLOT)),
                  'sg_bar_edel': ('trash', SELBAR_RED, (0, 2 * SELBAR_SLOT)), 'sg_bar_eplus': ('plus', WHITE, (-SELBAR_SLOT, SELBAR_SLOT), SELBAR_PLUS)}   # a playlist's Edit: Delete (left slot) | + (right slot, a 16 px plus: fit-to-box makes it look bigger than the trash)
 SELBAR_NAMES = sorted(['sg_selall_glass', 'sg_selall_glass_down'] + [n + s for n in SELBAR_PIECES for s in ('', '_down', '_off')])
@@ -1500,7 +1501,7 @@ def selbar_images():
     f = {'sg_selall_glass': glass_image(*SELALL_GLASS), 'sg_selall_glass_down': glass_image(*SELALL_GLASS, True)}
     for n, (g, ink, cap, *px) in SELBAR_PIECES.items():
         for suffix, pressed, k in (('', False, 1), ('_down', True, 1), ('_off', False, SELBAR_DIM)):
-            f[n + suffix] = glass_piece(SELBAR_SLOT, 0, SELBAR_SLOT, g, SELBAR_SLOT // 2, pressed, cap, ink=tuple(round(c * k) for c in ink), glyph_px=px[0] if px else SELBAR_GLYPH)
+            f[n + suffix] = glass_piece(SELBAR_SLOT, 0, SELBAR_SLOT, g, SELBAR_SLOT // 2, pressed, cap, ink=tuple(round(c * k) for c in ink), glyph_px=px[0] if px else SELBAR_GLYPH, fill=SELBAR_FILL)
     assert sorted(f) == SELBAR_NAMES
     return f
 
