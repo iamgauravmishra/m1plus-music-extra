@@ -21,6 +21,7 @@
 #include "pcnet.h"
 #include "shot.h"
 #include "upver.h"
+#include "bkpage.h" /* bk_kb_text */
 #include "entries.h"
 
 #define UP_TICK_MS 250
@@ -52,16 +53,23 @@ static struct {
 } up __attribute__((section(".scratch")));
 
 /* tpl with its %s replaced by val, into out (the translations are printf-like, never a format). */
-static void up_subst(char *out, unsigned size, const char *tpl, const char *val) {
+/* tpl with its first %s as val and any later one as val2 (NULL: val again), cut at size bytes. */
+static void up_subst2(char *out, unsigned size, const char *tpl, const char *val, const char *val2) {
     unsigned o = 0;
     while (*tpl && o + 1 < size) {
         if (tpl[0] == '%' && tpl[1] == 's') {
-            while (*val && o + 1 < size) out[o++] = *val++;
+            const char *v = val;
+            while (*v && o + 1 < size) out[o++] = *v++;
+            if (val2) val = val2;
             tpl += 2;
         } else
             out[o++] = *tpl++;
     }
     out[o] = 0;
+}
+
+static void up_subst(char *out, unsigned size, const char *tpl, const char *val) {
+    up_subst2(out, size, tpl, val, (const char *)0);
 }
 
 static void up_set(char *out, unsigned size, const char *s) { up_subst(out, size, s, ""); }
@@ -291,7 +299,13 @@ static int up_relabel(const void *timer) {
 static void up_ask(void) {
     char text[200];
     int code;
-    up_subst(text, sizeof text, TR("Download %s (55 MB)? It replaces update.bin on the card."), pn_up_tag());
+    char size[24];
+    unsigned kb = pn_up_kb(); /* (the release JSON's size, fetched with the notes; none: the question names no size) */
+    bk_kb_text(size, sizeof size, kb);
+    if (kb)
+        up_subst2(text, sizeof text, TR("Download %s (%s)? It replaces update.bin on the card."), pn_up_tag(), size);
+    else
+        up_subst(text, sizeof text, TR("Download %s? It replaces update.bin on the card."), pn_up_tag());
     up.tries = 0;
     up_hide_block(); /* the stock dialog is translucent: the page behind it is cleared, so its text does not show through */
     timer_add(up_relabel, (void *)0, SHOT_RELABEL_MS); /* a refused timer only leaves the buttons Yes / No */

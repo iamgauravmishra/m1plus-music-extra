@@ -63,7 +63,9 @@ for two digits a part; a longer number is clipped.
 Actions:
 
 - **Download and Install** asks first in the stock confirm dialog ([overlays](overlays.md)):
-  "Download 1.0.1 (55 MB)? It replaces update.bin on the card." Buttons are relabelled Cancel and
+  "Download 1.0.1 (58 MB)? It replaces update.bin on the card." The size is update.bin's in the
+  release JSON the check fetched for the notes (`assets[]`, `pn_up_kb`; `bk_kb_text` units); no
+  JSON or no such asset: "Download 1.0.1? It replaces ...". Buttons are relabelled Cancel and
   Download by a timer that finds the dialog by name. Cancel or Back starts nothing and makes no
   request.
 - **The download popup** is the Podcasts refresh dialog's scrim and card: title "Downloading 1.0.1", grey line "This may take a few minutes.", a 6 px

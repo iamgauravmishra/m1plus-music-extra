@@ -102,6 +102,8 @@ static struct {
     char utag[UP_TAG];
     char *
         unotes; /* the offered release's notes (heap, UP_NOTES_MAX + 1 bytes, set by the check before its state, freed by the next check), NULL for none */
+    unsigned
+        ukb; /* the offered update.bin's size in KB from the same JSON (its assets[]), 0 unknown; set and cleared with unotes */
     /* Podcast charts (docs/modules/podcasts.md "Discover"; new fields go below). Per chart, kind 0 the top shows and 1 the top episodes: cstate: 0 none (or the fetch was cancelled), 1 the answer is being fetched, 2 answered;
      * ccode: the answer's result; cn: rows (written before cstate is 2); creq / cshown: the storefront asked and the one the answer is of (it falls back to the United States); cthumb / cext as sthumb / sext; cres: the rows, in rank order.
      * ckind: the chart the running job is for; cgen: moves with every answer, thumbnail and end. The answers stay for the session (a changed region asks again). */
@@ -2714,6 +2716,23 @@ static unsigned pn_unwrite(char *d, unsigned size, unsigned nmemb, void *user) {
     return len;
 }
 
+/* The size in KB of the asset called update.bin in a release's JSON (its top-level assets[], each {"name":..., "size":bytes}); 0 when there is none, or no size. */
+static unsigned pn_up_asset_kb(const char *js, unsigned n) {
+    const char *arr, *el;
+    unsigned alen, elen, at = 0, i, kb;
+    char name[32], size[16];
+    pj_field_t f[2] = {{"name", name, sizeof name, 0, 0, 0}, {"size", size, sizeof size, 0, 0, 0}};
+    if (pj_span(js, n, "assets", (char *)0, 0, &arr, &alen) != PJ_M_OTHER) return 0;
+    while (pj_next(arr, alen, &at, &el, &elen)) {
+        if (!pj_object(el, elen, f, 2) || f[0].found != 1 || f[1].found != 2 || strcmp(name, "update.bin")) continue;
+        for (i = 0, kb = 0; size[i] >= '0' && size[i] <= '9' && kb < 0x7fffffffu / 10; ++i)
+            kb = kb * 10 + (unsigned)(size[i] - '0');
+        return size[i] ? 0
+                       : (kb + 1023) / 1024; /* (bytes; a size that is no plain number, or too big, counts as none) */
+    }
+    return 0;
+}
+
 /* The notes of the release the check just offered: GitHub's JSON of that tag (never "latest"), its top-level body for the screen, kept in pn.unotes. Only HTTP 200 counts; every failure (a 403 rate limit, a 404, the
  * network, a certificate, too big an answer, JSON without a body, null, empty) just leaves no notes: the offer stands. */
 static void pn_up_notes_fetch(const char *tag) {
@@ -2728,9 +2747,12 @@ static void pn_up_notes_fetch(const char *tag) {
     if (x.buf && notes) {
         pn_req(&r, url, pn_unwrite, &x, err, (void *)0);
         pn_up_https(&r);
-        if (net_perform(&r) == 0 && r.http == 200 && !pn.cancel && up_notes(x.buf, x.total, notes, UP_NOTES_MAX + 1)) {
-            pn.unotes = notes;
-            notes = (char *)0;
+        if (net_perform(&r) == 0 && r.http == 200 && !pn.cancel) {
+            pn.ukb = pn_up_asset_kb(x.buf, x.total); /* (before up_notes, which decodes the body in place) */
+            if (up_notes(x.buf, x.total, notes, UP_NOTES_MAX + 1)) {
+                pn.unotes = notes;
+                notes = (char *)0;
+            }
         }
     }
     free(notes);
@@ -2861,7 +2883,7 @@ static int pn_up_start(int mode) {
         return g;
     }
     if (!mode) {
-        pn.ures = 0, pn.utag[0] = 0; /* a new check forgets the offer and its notes */
+        pn.ures = 0, pn.utag[0] = 0, pn.ukb = 0; /* a new check forgets the offer, its notes and its size */
         free(pn.unotes);
         pn.unotes = (char *)0;
     }
@@ -2879,7 +2901,7 @@ static int pn_up_start(int mode) {
 
 void pn_up_reset(void) {
     if (pn.busy || (pn.ustate == PN_U_DOWNLOADED && !access(PN_UP_FILE, F_OK))) return;
-    pn.ustate = PN_U_IDLE, pn.ures = 0, pn.ucode = 0, pn.utag[0] = 0;
+    pn.ustate = PN_U_IDLE, pn.ures = 0, pn.ucode = 0, pn.utag[0] = 0, pn.ukb = 0;
     free(pn.unotes);
     pn.unotes = (char *)0;
 }
@@ -2891,6 +2913,7 @@ int pn_up_code(void) { return pn.ucode; }
 int pn_up_stage(void) { return pn.ustage; }
 int pn_up_result(void) { return pn.ures; }
 const char *pn_up_tag(void) { return pn.ures ? (const char *)pn.utag : ""; }
+unsigned pn_up_kb(void) { return pn.ures == PN_U_AVAILABLE ? pn.ukb : 0; }
 unsigned pn_up_pct(void) { return pn.part >= 1000 ? 100 : pn.part / 10; }
 
 /* ---------------------------------------------------------------------------

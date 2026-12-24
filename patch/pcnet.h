@@ -350,6 +350,8 @@ int pn_up_code(
 int pn_up_stage(void); /* 1 the check, 2 the download: the job of the last failure or the running one */
 int pn_up_result(void); /* PN_U_CURRENT, PN_U_AVAILABLE, or 0 (no check has found anything) */
 const char *pn_up_tag(void); /* the offered release ("1.0.1"), "" when none */
+unsigned pn_up_kb(
+    void); /* the offered update.bin's size in KB (the release JSON's assets[], fetched with the notes), 0 unknown */
 unsigned pn_up_pct(void); /* the download's progress, 0..100 */
 /* The notes of the offered release (GitHub's release body, cleaned for the screen, at most UP_NOTES_MAX bytes of UTF-8), "" when there are none. Memory only; the next check forgets them. */
 const char *pn_up_notes(void);

@@ -25,7 +25,8 @@ NAMES = ('up_icon', 'up_title', 'up_text', 'up_pill', 'up_pill2', 'btn_return', 
 VERSION = UP.build.about(UP.json.load(open(os.path.join(WORK, 'build.json')))['tag'])   # the About row's text: what M1PLUS_TAG is
 TITLE_PX, TEXT_PX, PILL_PX = 22, 18, 20
 PN, U = UP.PN, UP.U
-CONFIRM = 'Download %s (55 MB)? It replaces update.bin on the card.'
+CONFIRM = 'Download %s? It replaces update.bin on the card.'   # (the release JSON gave no size)
+CONFIRM_SIZE = 'Download %s (%s)? It replaces update.bin on the card.'   # (update.bin's size from the release JSON's assets[])
 BAR_W = O['PD_BAR_W']
 
 # the failures: code -> (glyph, title, text, pill) as the page shows them (a pill of None: none)
@@ -43,7 +44,7 @@ FAILS = {
     PN['CANCELLED']: ('pod_es_download', 'Download cancelled', '', 'Download and Install'),
 }
 STATE_KEYS = ['Version %s', 'Checking…', 'Up to Date', 'You have the latest version.', 'Version %s available', 'Current version: %s', 'Download and Install', 'Update Downloaded', 'Version %s is ready to install.',
-              'Install', 'Check Again', 'Check for Update', 'Software Update', 'Downloading %s', 'This may take a few minutes.', 'Cancel', 'Cancelling…', 'Download', CONFIRM]
+              'Install', 'Check Again', 'Check for Update', 'Software Update', 'Downloading %s', 'This may take a few minutes.', 'Cancel', 'Cancelling…', 'Download', CONFIRM, CONFIRM_SIZE]
 KEYS = sorted({k for g, t, x, p in FAILS.values() for k in (t, x, p) if k} | set(STATE_KEYS))
 
 
@@ -202,12 +203,14 @@ def asset_tests(ctx):
             st = StbText(font, TEXT_PX)
             lines = pod_wrap.wrap(t, [st.layout(c)[1] for c in t], 280, 3, st.layout('…')[1])
             if len(lines) > 2 or lines[-1].endswith('…') and not t.endswith('…'): long.append((loc, key, lines))
-        t = sub(built[loc].get(CONFIRM, CONFIRM), '1.10.10')   # the stock confirm dialog's label: 20 px, 236 px wide (260 less the 12 px margins), 80 px high: three lines
-        st = StbText(font, 20)
-        lines = pod_wrap.wrap(t, [st.layout(c)[1] for c in t], 236, 4, st.layout('…')[1])
-        if len(lines) > 3 or any(l.rstrip().endswith(('55', '(55')) or l.lstrip().startswith(('MB', 'Mo', 'МБ', 'MB)', 'Mo)', 'МБ)')) for l in lines): long.append((loc, 'the confirm text', len(lines)))
+        mb = built[loc].get('%d MB', '%d MB').replace('%d', '1023')   # (the widest size bk_kb_text gives below 1 GB)
+        for key in (CONFIRM, CONFIRM_SIZE):   # the stock confirm dialog's label: 20 px, 236 px wide (260 less the 12 px margins), 80 px high: three lines
+            t = built[loc].get(key, key).replace('%s', '1.10.10', 1).replace('%s', mb)
+            st = StbText(font, 20)
+            lines = pod_wrap.wrap(t, [st.layout(c)[1] for c in t], 236, 4, st.layout('…')[1])
+            if len(lines) > 3: long.append((loc, key, len(lines)))
     expect(not over, f'every title, pill and popup line fits its label in all 13 languages ({over[:30]})')
-    expect(not long, f'every explanation wraps to at most two lines of 280 px at 18 px, the confirm text to three at 20 px in 236 px with no break inside "55 MB", in all 13 languages ({long[:30]})')
+    expect(not long, f'every explanation wraps to at most two lines of 280 px at 18 px, the confirm text to three at 20 px in 236 px in all 13 languages ({long[:30]})')
     for key in ('Cancel', 'Download'):
         expect(max(StbText(font, 20).layout(built[loc][key])[1] for loc in pod_i18n.LOCALES) <= 120, f'the confirm dialog\'s button text "{key}" fits its 128 px button in all 13 languages')
     title_room = by['label_title'].w
@@ -690,6 +693,19 @@ def notes_asset_tests(ctx):
 
 def notes_flow_tests(ctx):
     expect = ctx.expect
+    # the question's size: update.bin's in the same JSON (60,600,320 bytes: 58 MB, as the app's other sizes count), none without it
+    import json as _json
+    rel = _json.loads(RELEASE)
+    def asked(notes):
+        m = with_notes(notes=notes); m.confirm_yes = False; m.click(); return m.confirms()
+    expect(asked(RELEASE) == ['Download 1.0.1 (58 MB)? It replaces update.bin on the card.'], f'with the release JSON: the size of its update.bin ({asked(RELEASE)})')
+    for what, notes in (('a 404', None), ('no assets', b'{"body":"x"}'), ('no update.bin', _json.dumps(dict(rel, assets=[a for a in rel['assets'] if a['name'] != 'update.bin'])).encode()),
+                        ('a size that is text', _json.dumps(dict(rel, assets=[dict(a, size='big') for a in rel['assets']])).encode()), ('truncated JSON', RELEASE[:2000])):
+        expect(asked(notes) == [sub(CONFIRM, '1.0.1')], f'{what}: the question without a size ({asked(notes)})')
+    big = _json.dumps(dict(rel, assets=[dict(a, size=1_300_000_000) if a['name'] == 'update.bin' else a for a in rel['assets']])).encode()
+    expect(asked(big) == ['Download 1.0.1 (1.2 GB)? It replaces update.bin on the card.'], f'a big one: in GB ({asked(big)})')
+    m = with_notes(); m.set_language('zh_CN'); m.confirm_yes = False; m.click()
+    expect(m.confirms() == ['下载 1.0.1（58MB）？这将替换存储卡上的 update.bin。'], f'Chinese: the size as the app writes it there, no space ({m.confirms()})')
     # the pill only when the check kept notes
     m = with_notes()
     v = m.view()
