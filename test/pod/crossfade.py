@@ -1523,7 +1523,7 @@ class StockAuto(Machine):
 
     def __init__(self, gapless, tracks=3):
         super().__init__()
-        for n in ('mclAutoChange', 'mclGetPlayTime', 'mclGetPlayPos', 'mclGetPlayStatus', 'mclGetPlayType', 'mclGetPlayMode'): self.handlers.pop(pod.FUNCTIONS[n][2])
+        for n in ('mclAutoChange', 'mclGetPlayTime', 'mclGetPlayPos', 'mclGetPlayStatus', 'mclGetPlayType', 'mclGetPlayMode', 'mclNextSong'): self.handlers.pop(pod.FUNCTIONS[n][2])
         self.handlers.update(STOCK_STUBS)
         self.handlers[MCL_ASK_STATUS] = 'ask_status'
         self.handlers[pod.START_PLAYER] = 'mclStartPlayer'
