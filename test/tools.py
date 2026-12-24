@@ -220,7 +220,24 @@ def icon_fetch_tests():
         expect('icon fetch refuses a required glyph the tarball lacks', refused and not os.path.exists(os.path.join(svg, 'typo.svg')))
 
 
+def publish_tests():
+    """The publish step stages the guide under exactly its name, and stops when a staged file (the guide included) is missing or empty."""
+    import publish
+    expect('publish attaches the guide as M1Plus-Music-User-Guide.pdf', publish.MANUAL == 'M1Plus-Music-User-Guide.pdf' and publish.ASSETS == ('update.bin', 'SHA256SUMS', publish.MANUAL))
+    with tempfile.TemporaryDirectory() as td:
+        for n in publish.ASSETS: open(os.path.join(td, n), 'wb').write(b'x')
+        expect('publish takes a complete staging folder', publish.staged(td) == [os.path.join(td, n) for n in publish.ASSETS])
+        for bad in ('missing', 'empty'):
+            if bad == 'missing': os.unlink(os.path.join(td, publish.MANUAL))
+            else: open(os.path.join(td, publish.MANUAL), 'wb').close()
+            with patch.object(publish, 'gh', side_effect=AssertionError('uploaded')):
+                try: publish.staged(td); stopped = False
+                except SystemExit as e: stopped = publish.MANUAL in str(e)
+            expect(f'publish stops on a {bad} guide before any upload', stopped)
+
+
 def main():
+    publish_tests()
     expect('good package verifies', problems() == [])
     expect('manifest-only archive rejected', problems(files={}) != [])
     with tempfile.TemporaryDirectory() as td:

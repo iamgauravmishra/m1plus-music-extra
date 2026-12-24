@@ -14,8 +14,10 @@ Then writes out/publish/<VERSION>/ (the package as update.bin, SHA256SUMS, M1Plu
 all assets (`gh release create --draft --target HEAD`: no tag is created or pushed here, GitHub
 creates it at HEAD when the draft is published; if the tag was already pushed, the release uses it),
 downloads the assets back and compares hashes. A new draft needs --notes; an existing draft keeps
-its notes unless --notes is given (so notes edited on GitHub survive a refresh). --publish then makes the release public.
-Only the release package is published; the stock restore image stays local.
+its notes unless --notes is given (so notes edited on GitHub survive a refresh). --publish then makes the release public, and the same three
+files, the guide under exactly the name MANUAL, become (or refresh) the release VERSION of the public feed build.REPO, the one Software Update
+reads and whose latest/download link the README gives, with the same notes; they are downloaded back and compared there too. Every step stops when
+a staged file is missing, the guide included. Only the release package is published; the stock restore image stays local.
 """
 import argparse, os, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +37,21 @@ def gh(*a, check=True):
     r = subprocess.run(['gh', *a], capture_output=True, text=True, cwd=ROOT)
     if check and r.returncode: sys.exit(f'gh {" ".join(a)} failed: {r.stderr.strip()}')
     return r
+
+def staged(out):
+    """The staged files in ASSETS order; stops when one is missing or empty (no release without the guide)."""
+    files = [os.path.join(out, n) for n in ASSETS]
+    missing = [n for n, f in zip(ASSETS, files) if not os.path.isfile(f) or not os.path.getsize(f)]
+    if missing: sys.exit(f'{", ".join(missing)} missing from {out}: nothing uploaded')
+    return files
+
+def verify(ver, out, *repo):
+    """Download ASSETS of release ver (of repo: '-R', name) back and compare them with the staged ones."""
+    with tempfile.TemporaryDirectory() as d:
+        gh('release', 'download', ver, *repo, '--dir', d, *(x for n in ASSETS for x in ('--pattern', n)))
+        for n in ASSETS:
+            got = os.path.join(d, n)
+            if not os.path.isfile(got) or sha256(got) != sha256(os.path.join(out, n)): sys.exit(f'remote {n} {" ".join(repo)} differs or is missing')
 
 def golden_release():
     for line in open(GOLDEN):
@@ -75,19 +92,32 @@ def main():
     print(f'{ver} ({tag})  {sha}  HEAD {head[:10]}  staged in {os.path.relpath(out, ROOT)}')
     if a.dry_run: return print('dry run: no upload')
 
-    files = [os.path.join(out, n) for n in ASSETS]
+    files = staged(out)
     if exists:
         gh('release', 'upload', ver, *files, '--clobber')
         if a.notes: gh('release', 'edit', ver, '--notes-file', a.notes)
     else:
         gh('release', 'create', ver, *files, '--draft', '--target', head, '--title', ver, '--notes-file', a.notes)
-    with tempfile.TemporaryDirectory() as d:
-        gh('release', 'download', ver, '--dir', d, *(x for n in ASSETS for x in ('--pattern', n)))
-        for n in ASSETS:
-            if sha256(os.path.join(d, n)) != sha256(os.path.join(out, n)): sys.exit(f'remote {n} differs: draft left unpublished')
+    verify(ver, out)
     print(f'draft {ver}: remote assets verified')
     if a.publish:
         gh('release', 'edit', ver, '--draft=false', '--latest')
         print(f'published {ver}')
+        public(ver, out, a.notes)
+
+def public(ver, out, notes):
+    """The public feed's release ver: created with the notes (from --notes, else the private release's), or its assets refreshed; then compared."""
+    repo = ('-R', build.REPO)
+    files = staged(out)
+    if gh('release', 'view', ver, *repo, '--json', 'tagName', check=False).returncode == 0:
+        gh('release', 'upload', ver, *repo, *files, '--clobber')
+        if notes: gh('release', 'edit', ver, *repo, '--notes-file', notes)
+    else:
+        if not notes:
+            body = gh('release', 'view', ver, '--json', 'body', '--jq', '.body').stdout
+            notes = os.path.join(out, 'notes-public.md'); open(notes, 'w').write(body)
+        gh('release', 'create', ver, *repo, *files, '--title', f'M1+ Music Navidrome {ver}', '--notes-file', notes, '--latest')
+    verify(ver, out, *repo)
+    print(f'public {build.REPO} {ver}: assets verified ({", ".join(ASSETS)})')
 
 if __name__ == '__main__': main()

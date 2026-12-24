@@ -49,8 +49,7 @@ make ota                       # push that build to the local update server (mak
 
 ### How much to run
 
-Size the checks to the change. A full suite never proves more than the sections the change can
-reach.
+Size the checks to the change: a full suite proves no more than the sections it can reach.
 
 | Change | Run |
 |---|---|
@@ -87,7 +86,6 @@ use the same tree; About, the preview and the package use its tag.
 
 ```sh
 uv run python -I tools/check.py --list
-uv run python -I tools/check.py --test albums/toggle_tests
 uv run python -I tools/check.py --tests-only --jobs 4 --timeout 300
 ```
 
@@ -140,13 +138,13 @@ Shanling's official V2.3 ([version](modules/version.md)).
 ## Publish
 
 After the integration commit and a matching `make check`, `make publish NOTES=<file>` uploads the
-golden release package (as `update.bin`, with `SHA256SUMS`) to a draft GitHub release named
-`VERSION` (`--target HEAD`) and compares the downloaded assets. The notes come from the `NOTES`
-file, never the commit message.
+golden package (`update.bin`, `SHA256SUMS`, the PDF guide) to a draft release `VERSION` (`--target
+HEAD`) and compares the downloaded assets. Notes come from `NOTES`, never the commit message.
 
 - No tag is created or pushed: GitHub tags `VERSION` at HEAD on publish.
 - A refresh keeps the draft's notes unless `NOTES` is given.
-- Review the draft, then `make publish PUBLISH=1` (or publish on GitHub).
+- Review the draft, then `make publish PUBLISH=1`: the same files go to the public feed
+  (`build.REPO`) and are compared. A missing file, guide included, stops it.
 - `DRY_RUN=1` checks and stages `out/publish/<VERSION>/` only.
 - It refuses a dirty tree, a package that is not the golden, a local tag on another commit and
   an already published release. The restore image stays local.
