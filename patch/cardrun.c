@@ -133,6 +133,8 @@ void cr_ext_yield(void) {
     for (i = 0; i < CR_YIELD_STEPS && cr_wanted(); ++i) usleep(20000);
 }
 
+int cr_ext_held(void) { return cr_hold; }
+
 /* One tick: a new want file takes the DAC (stop the station, stop local music, ready the output, then the ready file); while held the player stays awake; no want file ends the hold and leaves the DAC. */
 static void cr_poll(void) {
     int want = cr_wanted();

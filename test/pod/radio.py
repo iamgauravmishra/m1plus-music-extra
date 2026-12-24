@@ -525,7 +525,7 @@ def stop_tests(ctx):
         expect(m.proc == [('mclStop',)] and state(m) == ST['STOPPED'], f'a local track chosen while {label} wins')
     m = machine(); m.proc = []; m.calls = []
     rv = m.call(PSYMS['rd_start_player'], count=4000000)
-    expect(rv == 1 and not m.proc and not [c for c in m.calls if not c[0].startswith(('access', 'fopen', 'open', 'write', 'fsync', 'close', 'rename', 'mkdir', 'unlink'))], "with no radio (every boot, Memory Playback included) the hook is one comparison and stock's function")
+    expect(rv == 1 and not m.proc and not [c for c in m.calls if not c[0].startswith(('access', 'fopen', 'open', 'write', 'fsync', 'close', 'rename', 'mkdir', 'unlink', 'mclGetPlayPos'))], "with no radio (every boot, Memory Playback included) the hook makes no stock call but stock's function (and reads the position, patch/ndhold.c)")
     m = machine(); play(m); m.call(PSYMS['rd_stop'], count=40000000); m.proc = []
     m.call(PSYMS['rd_start_player'], count=4000000)
     expect(not m.proc, 'after a stop the hook does nothing')
@@ -589,18 +589,22 @@ def stop_tests(ctx):
         m = machine(); play(m); m.fs['/tmp/notfile'] = b''; m.fs['/tmp/notsupport'] = b''; m.fs[k] = b''
         m.call(PSYMS['rd_start_player'], count=40000000)
         expect('/tmp/notfile' in m.fs and '/tmp/notsupport' in m.fs, f'the kill switch {k}: a local track over a station leaves the markers to stock')
-    m = machine(); m.fs['/tmp/notfile'] = b''
+    m = machine(); m.fs['/tmp/notfile'] = b''; m.fs['/tmp/notsupport'] = b''
     m.call(PSYMS['rd_start_player'], count=4000000)
-    expect('/tmp/notfile' in m.fs, 'no station played: a local start leaves a marker alone (it is the local track\'s own)')
-    # ---- hook 37's local half (patch/songops.c so_notfile): a queue song whose file is gone is taken off stock's dialog and stop; stock's idle pass plays the next one
+    expect('/tmp/notfile' not in m.fs and '/tmp/notsupport' not in m.fs, 'no station played: a local start removes the markers too (they are the song\'s before it: this one is not open yet)')
+    # ---- hook 37's local half (patch/songops.c so_notfile): a queue song whose file is gone is taken off stock's dialog and stop. (Call by call; test/pod/ndhold.py runs both hooks against a model of the player.)
+    status = pod.DATA['MCL_STATUS'][0]
     def queue(n=3, pos=0, ptype=0):
-        m = machine(); m.fs['/tmp/mmc_add'] = b''; m.ps, m.ptype = 2, ptype
+        m = machine(); m.fs['/tmp/mmc_add'] = b''; m.ptype, m.toasted = ptype, 0
         m.play([m.record(path=f'/mnt/mmc/gone/{i}.flac') for i in range(n)], pos); return m
-    def fail(m, pos=None, path='/tmp/notfile'):
+    def broken(m, pos=None, path='/tmp/notfile', lost=False):
+        """hciplayer could not open the song: its marker, and the "error" stock's status poll read (lost: it did not, the status is still 2)."""
         if pos is not None: m.play_pos = pos
-        m.fs[path] = b''; return notice(m, path)
+        m.fs[path] = b''; m.run = 0; m.ps = 2 if lost else 1; m.setword(status, m.ps); m.setword(RESUME, -1 if lost else 0)
+    def fail(m, pos=None, path='/tmp/notfile'): broken(m, pos, path); return notice(m, path)
     m = queue()
     expect(fail(m) == 0xffffffff and '/tmp/notfile' not in m.fs and toasts(m) == ['File not found'], 'a queue song not found: the marker is taken and toasted (no dialog, no stop)')
+    expect(m.word(status) == 2 and m.run == 0 and m.s32(RESUME) == -1, 'the player is left as at a song\'s end: the idle pass plays the next one, from its beginning')
     expect(fail(m, 1) == 0xffffffff and '/tmp/notfile' not in m.fs, 'the next song not found too: taken again')
     expect(fail(m, 1) == 0 and '/tmp/notfile' in m.fs, 'the same position failing twice in a row (Repeat One): stock\'s dialog and stop')
     m = queue(n=1)
@@ -612,51 +616,56 @@ def stop_tests(ctx):
     expect(fail(m, 0) == 0xffffffff, 'a song played between: the run starts again')
     m = queue(n=40)
     expect(all(fail(m, i) == 0xffffffff for i in range(20)) and fail(m, 20) == 0, 'at most 20 failures in a row (SO_SKIP_MAX), whatever the queue size')
-    m = queue(ptype=1); expect(fail(m) == 0xffffffff, 'folder playback: taken')
-    for t in (2, 3, 0xf0, 0xf1):
+    for t in (1, 0xf001, 0xf003, 0xff10):
+        m = queue(ptype=t); expect(fail(m) == 0xffffffff, f'play type {t:#x} (a list\'s class, stock hands it to the player as the type): taken')
+    for t in (2, 3, 0xf0, 0xf1, 0xf2, 0xf3):
         m = queue(ptype=t); expect(fail(m) == 0 and '/tmp/notfile' in m.fs, f'stream play type {t:#x}: stock')
     m = queue(); del m.fs['/tmp/mmc_add']; expect(fail(m) == 0 and '/tmp/notfile' in m.fs, 'no card: stock')
-    m = queue(); m.ps = 1; expect(fail(m) == 0 and '/tmp/notfile' in m.fs, 'the player stopped (the idle pass would not advance): stock')
-    m = queue(); m.play_pos = -1; expect(fail(m) == 0 and '/tmp/notfile' in m.fs, 'no queue position: stock')
+    m = queue(); broken(m); m.setword(RESUME, -1); expect(notice(m, '/tmp/notfile') == 0 and '/tmp/notfile' in m.fs, 'the player stopped by somebody, not by an error: stock')
+    m = queue(); expect(fail(m, -1) == 0 and '/tmp/notfile' in m.fs, 'no queue position: stock')
     m = queue(); expect(fail(m, path='/tmp/notsupport') == 0 and '/tmp/notsupport' in m.fs, 'an unsupported file stays stock\'s')
     m = queue(); m.fail.add(('unlink', '/tmp/notfile')); expect(fail(m) == 0 and toasts(m) == [], 'a marker that cannot be removed: stock')
     for k in (KILL, KILL_DATA):
         m = queue(); m.fs[k] = b''; expect(fail(m) == 0 and '/tmp/notfile' in m.fs, f'the kill switch {k}: stock')
+    # the "error" is not read yet, or was dropped behind the "exit" of the song before (Gapless): the marker is judged when it has been there for 400 ms
+    m = queue(); broken(m, lost=True)
+    expect(notice(m, '/tmp/notfile') == 0xffffffff and '/tmp/notfile' in m.fs and toasts(m) == [], 'a marker without its "error": not stock\'s, not taken yet')
+    m.clock += 400
+    expect(notice(m, '/tmp/notfile') == 0xffffffff and '/tmp/notfile' not in m.fs and toasts(m) == ['File not found'], '400 ms on: taken')
+    m = queue(); broken(m, lost=True); m.run = m.hs = 1; notice(m, '/tmp/notfile'); m.clock += 400
+    expect(notice(m, '/tmp/notfile') == 0xffffffff and '/tmp/notfile' not in m.fs and toasts(m) == [], 'a song plays by then: the marker was an old one, removed without a word')
     # hook 36's local half (so_auto_hold): the idle pass starts the next song itself, several times between two timer ticks, so it takes each marker before it advances
-    def passes(m, k, step=1):   # k idle passes, each started song failing at once (the marker back, the running byte 0); True for each pass that advanced
+    def passes(m, k, lost, step=1):
+        """k songs in a row fail as they are started; for each, True when its marker was taken and the idle pass went on (the next song's start then runs hook 16)."""
         out = []
         for _ in range(k):
-            m.fs['/tmp/notfile'] = b''; m.run = 0; auto(m); out.append(m.proc == [('mclAutoChange',)]); m.toasted = getattr(m, 'toasted', 0) + len(toasts(m))
-            if out[-1]: m.play_pos = (m.play_pos + step) % 40
+            broken(m, lost=lost)
+            if lost: auto(m); assert not m.proc; m.clock += 400
+            auto(m); m.toasted += len(toasts(m)); out.append(m.proc == [('mclAutoChange',)] and '/tmp/notfile' not in m.fs)
+            if out[-1]: m.play_pos = (m.play_pos + step) % 40; m.call(PSYMS['rd_start_player'], count=40000000)
         return out
-    m = queue(n=40)
-    went = passes(m, 26)
-    expect(went == [True] * 20 + [False] * 6 and m.toasted == 20 and '/tmp/notfile' in m.fs,
-           f'26 idle passes with no timer tick between (Repeat All, every file gone): 20 failures taken, then the pass holds and leaves the marker ({went.count(True)})')
-    expect(notice(m, '/tmp/notfile') == 0, 'the run over: the timer\'s access finds the marker (stock\'s dialog and stop)')
-    del m.fs['/tmp/notfile']; m.proc = []; auto(m)
+    for lost in (False, True):
+        m = queue(n=40); went = passes(m, 26, lost)
+        expect(went == [True] * 20 + [False] * 6 and m.toasted == 20 and '/tmp/notfile' in m.fs,
+               f'26 failures with no timer tick between (Repeat All, every file gone; the "error" {"lost" if lost else "read"}): 20 taken, then the marker is left ({went.count(True)})')
+        expect(notice(m, '/tmp/notfile') == 0, 'the run over: the timer\'s access finds the marker (stock\'s dialog and stop)')
+        m = queue(n=40); expect(passes(m, 3, lost, step=0) == [True, False, False], 'Repeat One through the idle pass: the same song failing twice is stock\'s')
+    m = queue(n=40); passes(m, 26, True); del m.fs['/tmp/notfile']; auto(m)
     expect(not m.proc, 'stock\'s dialog up (the marker removed, the stop not yet called): the idle pass still starts no song')
-    m.ps = 1; expect(auto(m) == 7 and m.proc == [('mclAutoChange',)], 'stock stopped the player: the idle pass is stock\'s again')
-    m.ps = 2; expect(passes(m, 1) == [True], 'played again after the stop: a missing file is taken again')
-    m = queue(n=40); expect(passes(m, 3, step=0) == [True, False, False], 'Repeat One through the idle pass: the same song failing twice holds')
-    m = queue(n=40); passes(m, 20); m.run = 1; auto(m)
-    expect(passes(m, 1) == [False], 'a song starting does not end the run (only hciplayer reporting playing does)')
-    del m.fs['/tmp/notfile']; m.run = 1; auto(m)
-    expect(not m.proc, 'over: the running byte set (the failing player not gone yet, or a song) does not release the hold')
-    m.call(PSYMS['rd_start_player'], count=40000000); m.hs = 1; notice(m, '/tmp/notfile'); m.hs = 0
-    expect(passes(m, 1) == [True], 'over, then a song started (hook 16) and played: a new run')
-    # the timer reaches the limit before the failing player's running byte clears: the hold stays through stock's dialog
-    m = queue(n=1); fail(m); m.run = 1
-    expect(fail(m) == 0 and '/tmp/notfile' in m.fs, 'a one-song queue failing again on a timer tick: the run over, stock\'s dialog')
-    m.proc = []; auto(m); del m.fs['/tmp/notfile']; m.run = 0; auto(m)
-    expect(not m.proc, 'the running byte still set, then cleared under the dialog: the idle pass starts no song')
-    m.ps = 1; auto(m); expect(m.proc == [('mclAutoChange',)], 'stock\'s stop releases it')
-    m = queue(); passes(m, 1)
+    m.run = 1; auto(m); expect(not m.proc, 'the running byte set (the failing player not gone yet) does not release the hold')
+    m.run, m.ps = 0, 1; m.setword(RESUME, -1); expect(auto(m) == 7 and m.proc == [('mclAutoChange',)], 'stock stopped the player: the idle pass is stock\'s again')
+    m.call(PSYMS['rd_start_player'], count=40000000); expect(passes(m, 1, True) == [True], 'played again after the stop: a missing file is taken again')
+    m = queue(n=40); passes(m, 26, True); m.call(PSYMS['rd_start_player'], count=40000000)
+    expect(passes(m, 1, True) == [True], 'over, then a song is started (hook 16): a new run')
+    m = queue(); passes(m, 1, False)
     expect(notice(m, '/tmp/notfile') == 0xffffffff and m.toasted == 1 and toasts(m) == [], 'a marker the idle pass took is not the timer\'s (counted and toasted once)')
-    m = queue(); m.fs['/tmp/notfile'] = b''; m.run = 1; auto(m)
-    expect(m.proc == [('mclAutoChange',)] and '/tmp/notfile' in m.fs, 'a song running: the idle pass reads one byte and leaves a marker to the timer')
+    m = queue(); broken(m, lost=True); m.run = 1; auto(m)
+    expect(m.proc == [('mclAutoChange',)] and '/tmp/notfile' in m.fs, 'a song running: the idle pass leaves a marker to the timer')
+    looks = lambda m: (auto(m), len([c for c in m.calls if c[0] == 'access' and c[1].startswith('/tmp/not')]))[1]
+    m = queue(); m.ps = 1; m.setword(RESUME, -1); a = looks(m); m.setword(RESUME, 7); b = [looks(m) for _ in range(3)]
+    expect(a == 0 and b[0] > 0 and b[1:] == [0, 0], f'a stopped player: no file is looked for; stopped by an error: once, not on every pass ({a}, {b})')
     for k in (KILL, KILL_DATA):
-        m = queue(); m.fs[k] = b''; m.fs['/tmp/notfile'] = b''; auto(m)
+        m = queue(); m.fs[k] = b''; broken(m); auto(m)
         expect(m.proc == [('mclAutoChange',)] and '/tmp/notfile' in m.fs, f'the kill switch {k}: the idle pass is stock\'s')
     # ---- the radio after local music: Play works again
     m = machine(); up(m)

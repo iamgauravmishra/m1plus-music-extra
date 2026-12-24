@@ -269,9 +269,9 @@ when a stream does not open, and home's timer turns the file into a modal "File 
 retry or a new tap wrote the next one while the first was up, and the nested dialogs could stick.
 `rd_notice` removes the marker and reports it absent under the same condition as hook 36; the radio
 shows its own error words. A marker left while stock's timer skipped it (no valid play position) is
-removed when a local track takes over (hook 16, not with the kill switch), so it never reads as that track's error. Both hooks
-run stock with either kill switch file present (`home_off`). Outside the radio, hooks 36 and 37 also take a local
-queue song's `/tmp/notfile` ([queue](queue.md) "A missing file while playing").
+removed when a queue song starts (hook 16, not with the kill switch), so it never reads as that song's error. Both hooks
+run stock with either kill switch file present (`home_off`). Outside the radio they take a queue song's marker: a
+missing file's ([queue](queue.md) "A missing file while playing") or a failing server stream's ([ndkeep](ndkeep.md)).
 
 ## Now Playing entries
 

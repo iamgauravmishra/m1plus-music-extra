@@ -1229,6 +1229,8 @@ class Machine:
             self.setword(pod.DATA['PLAY_QUEUE'][0], self.new_deque(recs)); self.play_pos = a1; self.calls.append(('stock_loadplaylist', a1, a2))
         elif name == 'notifyPlayMode':
             self.calls.append(('notifyPlayMode',))
+        elif name in ('save_memoryplay_info', 'get_id3info', 'play_pause_music'):   # Resume's record of the playing song, the playing record's texts, the Play key (patch/ndresume.c, patch/ndhold.c)
+            self.calls.append((name,))
         elif name == 'dmrSendPlayMode':
             self.calls.append(('dmrSendPlayMode', a0))
         elif name == 'mclGetSavePlayStatus':   # stock's getter (a word the player keeps); the machine's callers that pass through it see 0 unless a test sets save_status

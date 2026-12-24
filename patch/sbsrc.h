@@ -27,6 +27,12 @@ const char *sbs_message(int code, int status);
 const char *sbs_request_message(int code, int status);
 /* 1 when the stock player is on the Navidrome track with this server id (a streamed or a downloaded file): the playing marker of a page with a Navidrome source. */
 int sbs_playing(const char *id);
+/* From the idle pass while the player plays `playing`, once a second: a server track always has the keep-awake and scrobble timer, however it was started (Play after the queue ended or came back after a restart,
+ * the next song after a library song in a server queue). */
+void sbs_watch(void *playing);
+/* The queue kept over a power-off (patch/ndresume.c) as queue records: a downloaded track plays from its file, any other from its stream address; the Wi-Fi is not asked for (it comes up after the start). A DSD track
+ * whose file is gone is left out, and t, *n and *at (the song the player is on; the one after it when it is gone) follow. NULL when nothing is left or for no memory. */
+void *sbs_queue_make(sba_track_t *t, unsigned *n, unsigned *at);
 void sbs_dl_resume(
     void); /* the Subsonic root page (its open, and Wi-Fi coming back while it is up): downloads that wait with no worker running start again (sba_dl_resume), with the keep-awake timer */
 void *sbs_playlist_scan(

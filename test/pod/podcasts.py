@@ -1762,6 +1762,7 @@ class ID3(PM):
         for off, name in GOT_FUNCS.items(): self.handlers[self.word(GOT + off)] = name
         for a, n in ((0x5d601c, 'mclGetPlayType'), (0x5d6158, 'mclGetCueFlag'), (0x4df420, 'setparsecover_info'), (0x5f0828, 'toolsGetMusicInfo'), (0x5e43ec, 'toolsTrimLeft')):
             self.handlers[a] = n
+        self.handlers.pop(pod.FUNCTIONS['get_id3info'][2])   # (the harness answers it otherwise)
         self.tags = dict(title='', artist='', album='')   # what toolsGetMusicInfo finds in the file
         self.cue = 0
         if stock: self.setword(ID3_SITE_VA, 0x0320f809)   # the stock word: no payload at the site

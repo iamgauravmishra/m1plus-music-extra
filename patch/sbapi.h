@@ -27,7 +27,7 @@
 #define SBA_MAX_ALBUMS 20000 /* a library with more albums or artists is cut here (sba_summary says so) */
 #define SBA_MAX_TRACKS 50000 /* the Songs list's cap (paged search3) */
 #define SBA_DIR \
-    "/mnt/mmc/.m1plus/subsonic" /* the cache: albums.idx, artists.idx, playlists.idx, starred.idx (tracks), songs.idx, search.idx, search-al.idx, search-ar.idx, al/<id>.idx, ar/<id>.idx, pl/<id>.idx, nd/dir/<key>.idx (Folders levels), covers/, sync.txt, bg.txt, songs.part; dl.idx is the download manifest (sbdl.c), not cache */
+    "/mnt/mmc/.m1plus/subsonic" /* the cache: albums.idx, artists.idx, playlists.idx, starred.idx (tracks), songs.idx, search.idx, search-al.idx, search-ar.idx, al/<id>.idx, ar/<id>.idx, pl/<id>.idx, nd/dir/<key>.idx (Folders levels), mix.idx, queue.idx, covers/, sync.txt, bg.txt, songs.part; dl.idx is the download manifest (sbdl.c), not cache */
 #define SBA_COVER_DIR \
     SBA_DIR \
     "/covers" /* Navidrome covers only (never Cover Flow's own folder): <hash of the coverArt id>-168.jpg, the Cover Flow cache file format; an empty file = the server has no art */
@@ -181,7 +181,8 @@ enum {
     SBA_K_SCROBBLE, /* id = the track; no status record (nobody waits for it) */
     SBA_K_FOLDER, /* id = a Folders level key (SBA_FOLDER_ROOT, SBA_FOLDER_MF + a music folder id, or a directory id) */
     SBA_K_LYRICS, /* id = the streamed track (getLyricsBySongId into memory, sba_stream_lyrics); no status record */
-    SBA_K_MIX /* id = the seed track ("" Shuffle All); the answer in mix.idx (sba_mix_tracks) */
+    SBA_K_MIX, /* id = the seed track ("" Shuffle All); the answer in mix.idx (sba_mix_tracks) */
+    SBA_K_TRACK /* id = a track: whether the server answers and has it (sba_check_track); nothing is kept */
 };
 
 unsigned sba_gen(
@@ -210,6 +211,8 @@ unsigned sba_trial_id(
     void); /* the request id of the trial ping the last successful sba_ping_try queued (never 0 once there was one). Each trial carries its own login and id, so a second sign-in is a second request and the first one's answer is for the first */
 int sba_trial_state(unsigned id,
                     int *code); /* SBA_ST_* of that trial ping (like sba_state); SBA_ST_NONE for another or no id */
+/* getSong with the saved login: sba_state(SBA_K_TRACK, id) then says whether the server answers, takes the login and has the track (SBA_NOTFOUND: it does not). */
+int sba_check_track(const char *id);
 int sba_sync_due(
     void); /* 1 when there is no finished sync, or the last is older than SBA_SYNC_MAX_AGE (or the clock was never set) */
 int sba_sync_auto(
@@ -368,6 +371,12 @@ void sba_queue_undo(void);
 int sba_queue_add(
     const sba_track_t *
         t); /* one more queued track (Play Next / Play After): its synthetic id (the one it already has when the map knows the track), 0 when the map is full or there is no memory */
+
+/* The queue kept over a power-off (patch/ndresume.c): row 0 is its state, its tracks follow. Save: SBA_OK or why not. Load: the rows (heap, sba_free_tracks), 0 none, -1 no memory. It goes with the cache (Sign Out, another server). */
+#define SBA_QUEUE_IDX SBA_DIR "/queue.idx"
+int sba_queue_save(const sba_track_t *rows, unsigned n);
+int sba_queue_load(sba_tracks_t *out);
+void sba_queue_forget(void);
 
 /* ---- downloads (patch/sbdl.c: the PR's resume, stall and free-space rules; one file at a time; the waiting queue dlq.idx, the files and the manifest dl.idx are on the card) ---- */
 

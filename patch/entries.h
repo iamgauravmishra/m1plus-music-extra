@@ -349,6 +349,24 @@ int kp_pocket_toggle(void);
 int kp_seek_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek handlers on window_manager once */
 void eb_boot(void); /* home_boot: binds Left-edge Back's touch handlers on window_manager once (patch/edgeback.c) */
+
+/* patch/ndresume.c: a server queue over a power-off */
+void nr_power_off(void); /* payload hook 54: into_poweroff's save_memoryplay_info call */
+void nr_boot(void); /* home_boot: the kept queue is the player's again and Now Playing shows it, stopped */
+void nr_start(void); /* mclStartPlayer's hook: the song that came back starts at its second */
+void nr_drop(void); /* mclLoadPlayList's hook: another queue is loaded */
+/* The player's clock, which every page reads: a stopped song shows where it will start (mclStartPlayer and mclStop clear it). */
+void nr_clock(int sec, int len);
+
+/* patch/ndhold.c: a Navidrome stream that fails keeps its place and goes on by itself */
+int nd_ours(void); /* the song hciplayer opened last is a stream of the server */
+/* so_take, with hciplayer's marker `mark` there: 1 when the song at the player is a server stream (the marker is gone, the queue waits). */
+int nd_take(const char *mark);
+/* rd_auto_change, every idle pass: 1 while the queue waits for the server (stock must not advance). */
+int nd_tick(void);
+int nd_holding(void); /* 0: no; 1: a song waits for Play; 2: it goes on by itself (the player is kept awake) */
+void nd_started(void); /* mclStartPlayer's hook, before stock's */
+void nd_shown(void); /* and after it */
 void hca_start(
     void *win); /* the Home instance just opened: its rows rise into place one after another (patch/cascade.c) */
 /* The card that grows into its page (patch/cardgrow.c): cg_grow(card, rect, rgb, open) on the card's tap (rect: a rectangle in the card widget, NULL all of it; rgb the page's

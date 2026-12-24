@@ -341,32 +341,37 @@ the Recently Played shelf, and scrobbling. The queue and its playback order stay
 A queue song whose file is gone (moved, renamed or deleted, the playlist or Favorites row keeping
 the old path) does not stop the queue.
 
-- **Stock.** hciplayer cannot open the file: it touches `/tmp/notfile` and ends (the running byte
-  `HCI_RUNNING` 0). Home's timer (`on_wm_timer_dialogresponse`, `0x4cf8b8`) then opens the modal
-  `msg_notfile` ("File Not Found") and calls `mclOrderStop`, whatever the dialog returns: the
-  queue stops there.
-- **Ours.** The marker is taken (removed, `so_missing` "File not found" toasted, counted) by
+- **Stock.** hciplayer cannot open the file: it touches `/tmp/notfile`, answers "error" and ends. The
+  status poll (`0x5d2508`) then clears the running byte `HCI_RUNNING`, sets the status word
+  `MCL_STATUS` to 1 (stopped) and keeps the clock's second in `RESUME_POS`. Home's timer
+  (`on_wm_timer_dialogresponse`, `0x4cf8b8`) opens the modal `msg_notfile` ("File Not Found") and
+  calls `mclOrderStop`: the queue stops there.
+- **Ours.** The marker is taken (`so_take`: removed, `so_missing` "File not found" toasted, counted) by
   whichever sees it first: `so_auto_hold` from `rd_auto_change` (hook 36, the idle pass, before
-  stock's `mclAutoChange`, only with the running byte 0 and the player not stopped) or
-  `so_notfile` from `rd_notice` (hook 37, the 500 ms home timer, which then reports it absent:
-  no dialog, no stop). The idle pass then reads the running byte 0 as the song's end and calls
-  `mclNextSong(1)`, as at any song's end: the queue's end, Repeat, Shuffle, Continue with Next
-  Album and Crossfade behave as there. No stock call is added.
-- **Why both.** The idle pass starts the next song itself and can run many times between two
-  timer ticks, so several failures can come and go while the timer sees one marker. The idle
-  pass runs between any two failures, so taking the marker there counts each one.
-- **Only when** the play type is 0 (list) or 1 (folder; the stream types are not advanced by
-  `mclAutoChange` that way), the card is in (`/tmp/mmc_add`), the player is not stopped
-  (`mclGetPlayStatus` 1) and the play position is inside the queue.
+  stock's `mclAutoChange`) or `so_notfile` from `rd_notice` (hook 37, the 500 ms home timer, which then
+  reports it absent: no dialog, no stop). `so_ready` leaves the player as a song's end does (status 2,
+  the running byte 0, no second kept), so the next idle pass calls `mclNextSong(1)`: the queue's end,
+  Repeat, Shuffle, Continue with Next Album and Crossfade behave as there.
+- **An "error" is told from a stop** by `RESUME_POS`: `mclStop` and `mclOrderStop` leave -1 in it, so a
+  player somebody stopped is never moved on.
+- **The marker comes before its "error"**, which would stop a song started in between: while the status
+  is not yet 1 it waits for `SO_SETTLE_MS` (400 ms). The marker of a song that plays is an old one and
+  is removed.
+- **Gapless** hands the next song over early (`MCL_PRELOAD` 1) and hciplayer opens it as the playing one
+  ends, so the marker is the next song's: the queue moves to it first (`so_follow`).
+- **Only when** `mclAutoChange` moves the queue on (`so_song`: every play type but the streams 2, 3 and
+  `0xf0`-`0xf3`), the song's path is a file and the card is in (`/tmp/mmc_add`).
 - **Bounded run** (`so_skip` in `.scratch`): the same position failing again with nothing played
   between (Repeat one, a one-song queue), or `SO_SKIP_MAX` (20) failures, never more than the
   queue's size, ends the run: the marker is left, the timer's access finds it (stock's dialog and
   stop), and `so_auto_hold` keeps the idle pass from starting a song (also while the dialog is up)
-  until the player stops (`mclGetPlayStatus` 1) or a song starts (`so_started` from
-  `rd_start_player`, hook 16). The running byte cannot release it: the timer can end the run
-  before the failing player's exit clears it. `mclGetHciplayerStatus` reporting playing on
-  a timer pass without a marker starts a new run.
-- `/tmp/notsupport` (an unsupported file) and the kill switch stay stock's.
+  until the player has stopped and the marker is gone, or a song starts (`so_started` from
+  `rd_start_player`, hook 16). `mclGetHciplayerStatus` reporting playing on a timer pass without a
+  marker starts a new run.
+- **At every start** `so_started` removes both markers: one of the song before would read as the new
+  one's.
+- A stream of the server takes both markers and waits: [ndkeep](ndkeep.md) "A stream that fails".
+  `/tmp/notsupport` of a file (an unsupported one) and the kill switch stay stock's.
 - **Starting a play over stale rows** (`so_play_with`, `shuffle_play`, `ip_play`; `so_next_present`): when the song a start would open is gone and the card is in, a random pick (Shuffle
   buttons, Shuffle Songs, Albums, Folders, the Pod's shuffle) tries the other rows from a random place on, and a Play (`SO_IN_ORDER`, and the Shuffle Albums / Folders queues) the rows after
   it, at most `SO_SKIP_MAX` tries in all and no more than the queue has rows. A row tap (`SO_KEEP`, `SO_ROW_ORDER`: the song asked for) and a card that is out are refused at once, as when

@@ -357,6 +357,10 @@ extern void pod_set_repeat(int mode); /* the stock repeat mode (0 off, 3 all, 1 
 #define POD_INSERT_MEMORY (-2)
 #define POD_INSERT_DLNA (-3)
 extern int pod_queue_insert(void *rows, int after);
+/* The queue kept over a power-off (patch/ndresume.c). pod_queue_was: the place the song at `slot` had before the shuffle (slot itself with none kept). pod_queue_load_kept: mclLoadPlayList for a queue that comes back
+ * in the order it had: with Shuffle on it is not shuffled again, and Shuffle off then puts back the order `was` (as pod_queue_was gave it; heap, taken over; NULL for none). */
+extern unsigned pod_queue_was(unsigned slot);
+extern int pod_queue_load_kept(void *queue, int pos, int cls, unsigned *was);
 /* patch/shuffle.c: move the Up Next row at absolute queue index `from` to index `to` (the rows between shift by one), or remove the row at `i`; in place, under the payload lock, Shuffle's
  * saved order kept valid. Both indices must be after the play position and inside the queue; from == to changes nothing. POD_EDIT_OK, or nothing changed: _RANGE (an index not in Up Next, nothing
  * playing), _DLNA (the DLNA renderer service runs), _LIBCSTL (remove: libcstl is not the pinned one). The UI offers the actions while pod_clear_ready() (the same conditions). */

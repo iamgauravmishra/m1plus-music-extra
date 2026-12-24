@@ -72,7 +72,7 @@ stock's own behaviour.
 | 13 | `mclSetPlayMode` `0x5d5150` | [shuffle](shuffle.md) | stock function (boot) |
 | 14 | `mclLoadPlayList` `0x5d4798` | [shuffle](shuffle.md) | queue as loaded (boot) |
 | 15 | `dialog_dropdown_dialog_init` `0x476514` | [pulldown](pulldown.md) | stock tiles; stock runs first |
-| 16 | `mclStartPlayer` `0x5d791c` | [radio](radio.md), [queue](queue.md) | one comparison and a store, then stock (boot) |
+| 16 | `mclStartPlayer` `0x5d791c` | [radio](radio.md), [queue](queue.md), [ndkeep](ndkeep.md) | a few comparisons and stores and two `unlink` of hciplayer's markers, then stock (boot) |
 | 17 | `on_backtoplayer_onclick` `0x4cd82c` | [radio](radio.md) | stock handler |
 | 18 | `save_stop_player` `0x4e2b70` / `save_start_player` `0x4e2c54` | [radio](radio.md) | one comparison, then stock |
 | 19 | `toolsGetFileCreateTime` `0x5e85d4` | [songs](songs.md) | stock date (boot) |
@@ -92,8 +92,8 @@ stock's own behaviour.
 | 33 | status bar tap's open of the volume dialog, call site `0x4cdc04` (`on_wm_tsup_fun`) | [volume](volume.md) | stock `navigator_to_with_context` |
 | 34 | scan dialog timer's finish refresh, call site `0x47c0fc` (`bal 0x47bc14`; `lu_scan_finish` records a completed scan) and the commit calls `0x4ea4b0`, `0x4ea5dc` (`lu_commit` flags it) and the insert path's batch COMMIT `0x5f2280` (`lu_batch_exec` flags a failure) | [libupdate](libupdate.md) | stock refresh and commit, no record |
 | 35 | event1 input thread's key table load, `0x63bdc8` (two words, asm stub `pod_keys_site`) | [keyspower](keyspower.md) | stock's key (boot); previous / next swapped only while Swap Prev / Next is on (one byte read, the file read once) |
-| 36 | `on_wm_idle_status` end-of-track call, call site `0x4ceb3c` | [radio](radio.md), [queue](queue.md) | stock `mclAutoChange` |
-| 37 | home timer's checks of hciplayer's failure markers, call sites `0x4cf8b8` (`/tmp/notfile`), `0x4cfbd8` (`/tmp/notsupport`) (`on_wm_timer_dialogresponse`) | [radio](radio.md), [queue](queue.md) | stock `access` |
+| 36 | `on_wm_idle_status` end-of-track call, call site `0x4ceb3c` | [radio](radio.md), [queue](queue.md), [ndkeep](ndkeep.md) | stock `mclAutoChange` |
+| 37 | home timer's checks of hciplayer's failure markers, call sites `0x4cf8b8` (`/tmp/notfile`), `0x4cfbd8` (`/tmp/notsupport`) (`on_wm_timer_dialogresponse`) | [radio](radio.md), [queue](queue.md), [ndkeep](ndkeep.md) | stock `access` |
 | 38 | `on_wm_idle_status` USB poll call, call site `0x4cf210` | [pulldown](pulldown.md) | stock `check_usb_status` |
 | 39 | `on_wm_timer_dialogresponse` read of the USB page request, `0x4cf55c` (two words, asm stub `pod_usb_site`) | [pulldown](pulldown.md) | stock's read; drops the request when the cable is gone |
 | 40 | SyncLink shown, call sites `0x546c68` / `0x4761c0` | [lineout](lineout.md) | stock `widget_set_visible`; hides SyncLink only when stock's marks would reach the clock |
@@ -110,6 +110,7 @@ stock's own behaviour.
 | 51 | message toast's close timer, `widget_add_timer` call site `0x478e38` (`dialog_msginfo_dialog_init`) | [overlays](overlays.md#message-toast-close) | stock `widget_add_timer` with our callback; each tick one walk of the window manager's windows, then stock `dialog_quit` or a retry |
 | 52 | Update Library scan dialog's poll timer, `widget_add_timer` call site `0x47bf74` | [libupdate](libupdate.md#scan-dialog-close) | stock `widget_add_timer` with our callback; once the scan ended, each tick one walk of the window manager's windows, then stock's callback or a retry |
 | 53 | the pull-down Output tile's `mclSetGainMode(1, 0)` as Line Out goes on, call site `0x474fb0` | [lineout](lineout.md#line-out-level) | stock `mclSetGainMode`; before it, with the jacks the output and the kill switch absent, one `mclSetVol` to where Line Out's rise starts (the volume, at most the level's step), the rise armed for the `set_devicevolume` that follows (a tap, not boot) |
+| 54 | `into_poweroff`'s `save_memoryplay_info`, call site `0x4e7750` | [ndkeep](ndkeep.md#over-a-power-off) | stock call; one compare and one lookup unless a server track is at the player, then one file on the card |
 
 Sites without a number:
 
@@ -134,14 +135,15 @@ Rules for the table:
   two compares of the radio's state before stock, plus at most two file checks (the kill switch)
   while the radio owns the player, then one byte and stock's play status while a song runs or the
   player is stopped (a marker check and the kill switch only between songs and while a run of
-  missing files is held); hook 38 runs on every idle pass and does one load before stock,
+  missing files is held), and four times a second a look at the clock of a server stream; hook 38 runs on every idle pass and does one load before stock,
   plus a window stack walk only while a USB state 2 outlives its cable; hook 39 does one load per
   timer pass (two while a USB page is requested); hook 37 runs on every home timer pass and does stock's `access`,
   then the same checks only when a marker exists.
 - Kill switch `/mnt/mmc/m1plus-off`: scope in [safety](safety.md#kill-switch). Hooks 5, 6, 22 and 33
   never read it (bounded work or tap-only, stock fallback); 43 reads `/mnt/mmc/m1plus-off` on every
-  call, before the file; 49 reads it only after stock's `access` failed, before the track; 13 and 14 use stock's own switch; 16, 36
-  and 37 read both switch files (`home_off`) only while the radio owns the player; 30, 38 and 39 read
+  call, before the file; 49 reads it only after stock's `access` failed, before the track; 13 and 14 use stock's own switch; 16
+  reads both switch files (`home_off`) at each start, 36 and 37 only while the radio owns the player or
+  a song has failed; 30, 38 and 39 read
   them once (cached) at the first stale word or USB state.
 - `tools/reach.py` decides boot reachability; hooks not marked "boot" are reached only through the navigator's page-init dispatcher, a tap or the status bar, never from `main` / `platform_init`.
 - Credit: hooks 4, 5, 6, 9 - 12, 16 and 19 follow q2-pod's equivalents; hook 31's lamp pins came

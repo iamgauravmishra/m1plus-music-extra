@@ -35,6 +35,7 @@
 #include "stock.h"
 #include "i18n.h"
 #include "podcasts.h"
+#include "entries.h"
 #include "home.h"
 #include "xfade.h"
 #include "nextalbum.h"
@@ -432,6 +433,7 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     int r;
     void *q;
     unsigned n;
+    nr_drop(); /* the song nr_boot brought back is not the one to start (patch/ndresume.c) */
     na_on_load(); /* Continue with Next Album: the armed load of an album page keeps its order, every other load drops it */
     sh_enter();
     r = stock_loadplaylist_trampoline(queue, pos, cls);
@@ -445,6 +447,32 @@ int sh_load_playlist(void *queue, int pos, int cls) {
             (n > SHUFFLE_MAX || !shuffle_load(q, n, pos >= 0 && (unsigned)pos < n ? (unsigned)pos : 0, flag())))
             flag_save(0);
     }
+    sh_leave();
+    return r;
+}
+
+unsigned pod_queue_was(unsigned slot) {
+    void *q;
+    unsigned was;
+    sh_enter();
+    q = play_queue();
+    was = sh.orig && slot < sh.n && q && deque_size(q) == sh.n ? sh.orig[slot] : slot;
+    sh_leave();
+    return was;
+}
+
+int pod_queue_load_kept(void *queue, int pos, int cls, unsigned *was) {
+    int r;
+    na_on_load();
+    sh_enter();
+    r = stock_loadplaylist_trampoline(queue, pos, cls);
+    ++queue_generation;
+    ++play_serial;
+    drop_order();
+    if (was && flag())
+        sh.orig = was, sh.n = deque_size(queue);
+    else
+        free(was);
     sh_leave();
     return r;
 }

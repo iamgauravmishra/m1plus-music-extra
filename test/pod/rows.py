@@ -265,6 +265,7 @@ def rows_tests(expect):
     allowed.add(pod.fileoff(built, pod.AUTOCHANGE_SITE))                                               # on_wm_idle_status's mclAutoChange call (patch/radio.c rd_auto_change)
     allowed.update(pod.fileoff(built, a) for a in pod.NOTICE_SITES)                                       # the home timer's access of hciplayer's markers (patch/radio.c rd_notice)
     allowed.add(pod.fileoff(built, pod.MEMTYPE_SITE))                                                  # save_memoryplay_info's mclGetPlayType call (patch/pcmodel.c pc_mem_type)
+    allowed.add(pod.fileoff(built, pod.POWEROFF_SITE))                                                 # into_poweroff's save_memoryplay_info call (patch/ndresume.c nr_power_off)
     allowed.add(pod.fileoff(built, pod.GENRES_SITE))                                                   # the Tidal Genres timer's parseTidalGenresJson call (patch/tidalgen.c tidal_genres_parse)
     allowed.add(pod.fileoff(built, pod.MSGINFO_SITE))                                                  # the message toast's widget_add_timer call (patch/common.c m1_msginfo_timer)
     allowed.add(pod.fileoff(built, pod.SCANCLOSE_SITE))                                                # the scan dialog's widget_add_timer call (patch/libupdate.c lu_scan_timer)

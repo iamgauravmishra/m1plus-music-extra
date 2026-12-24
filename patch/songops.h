@@ -51,16 +51,20 @@ int so_card(void);
 /* The translated message for a song whose file is not found: "File not found" with the card in, "Storage unavailable" without it. */
 const char *so_missing(void);
 unsigned so_next_present(void *queue, unsigned n, unsigned idx, int random);
-/* Hook 37's local half (rd_notice, the home timer's access of hciplayer's markers; present: that access found the marker): 1 when path is /tmp/notfile for a queue song whose
- * file is gone and the marker was taken (removed, "File not found" toasted; stock's idle pass then plays the next song instead of the timer's dialog and stop); 0: stock's
- * access decides. */
+/* Hook 37's local half (rd_notice, the home timer's access of hciplayer's markers; present: that access found `path`): 1 when the queue takes it (/tmp/notfile: a song on the card whose file is gone is left out,
+ * "File not found" toasted, and stock's idle pass plays the next one instead of the timer's dialog and stop; either marker of a server stream: it waits, patch/ndhold.c); 0: stock's access decides. */
 int so_notfile(const char *path, int present);
-/* Hook 36's local half (rd_auto_change, before stock's mclAutoChange on every idle pass): with the running byte 0 and the player not stopped, takes a /tmp/notfile
- * there as so_notfile does, before the pass starts the next song. 1 while a run of missing files is over (the pass must not advance: the marker waits for the
- * timer's dialog and stop) until the player stops or so_started; 0: stock's pass. */
+/* Hook 36's local half (rd_auto_change, before stock's mclAutoChange on every idle pass): with the running byte 0 and no stop but an error's, takes a marker there as so_notfile does, before the pass starts
+ * the next song. 1 while the pass must not advance: the marker is not judged yet, a server stream waits, or a run of missing files is over (the timer's dialog and stop come next); 0: stock's pass. */
 int so_auto_hold(void);
-/* Hook 16 (rd_start_player, every local track's start): a run of missing files that was over is released (a store, any thread). */
+/* Hook 16 (rd_start_player, every queue song's start, any thread): a marker of the song before is removed, a run of missing files that was over is released. */
 void so_started(void);
+/* The record at the player when it is a song of a queue stock's idle pass moves on, NULL else (nothing queued, DLNA and the other stream types). */
+void *so_song(void);
+/* The player as a song's end leaves it (the status 2, the running byte 0, no second kept): the next idle pass goes on from there. */
+void so_ready(void);
+/* The song at the player is left out: `why` is toasted and the idle pass goes on. 0 when that is one too many in a row (SO_SKIP_MAX, the whole queue, or the same song again): nothing done. */
+int so_leave_out(const char *why);
 /* Clean Up Playlist, the check: marks in sel ((count + 7) / 8 bytes, cleared first) the rows of list whose path is under /mnt/mmc/ and whose file is not there. Returns
  * how many; *checked is how many rows had a path on the card (the others are never marked). */
 unsigned so_gone_mark(void *list, unsigned count, unsigned char *sel, unsigned *checked);

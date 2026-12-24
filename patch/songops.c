@@ -6,6 +6,7 @@
 #include "stock.h"
 #include "common.h"
 #include "home.h"
+#include "entries.h"
 #include "covercache.h"
 #include "i18n.h"
 #include "podcasts.h"
@@ -68,66 +69,133 @@ int so_card(void) { return access("/tmp/mmc_add", F_OK) == 0; }
 
 const char *so_missing(void) { return TR(so_card() ? "File not found" : "Storage unavailable"); }
 
-/* A queue song whose file is gone (docs/modules/queue.md "A missing file while playing"). hciplayer touches /tmp/notfile when it cannot open the song and ends (the running byte
- * HCI_RUNNING 0); stock's home timer then opens the modal "File Not Found" and calls mclOrderStop, so the queue stops there. Taking the marker leaves the end to stock's idle pass:
- * mclAutoChange reads the running byte 0 as the song's end and calls mclNextSong(1), as at any song's end (the queue's end, Repeat, Shuffle and Continue with Next Album
- * included). Only for local play types (0 list, 1 folder: the stream types 2, 3, 0xf0, 0xf1 are not advanced that way), with the card in and the player not stopped.
- * The idle pass (hook 36, so_auto_hold) and the home timer (hook 37, so_notfile) both take a marker they see, so each failure is counted once: the idle pass runs
- * between two failures (it starts the next song), the 500 ms timer may not. A run of failures is bounded: the same position failing twice in a row (Repeat One, a one-song
- * queue) or SO_SKIP_MAX failures (no more than the queue's size) with nothing played between them is over: the marker is left to the timer's dialog and stop, and the idle
- * pass starts no song until the player is stopped (status 1) or a song starts (hook 16, so_started): the running byte cannot tell a new start from the failing player
- * that has not exited yet. hciplayer reporting playing ends the run. */
+/* A queue song that cannot be opened (docs/modules/queue.md "A missing file while playing"). hciplayer touches /tmp/notfile and then says "error"; stock's status poll stores the second in RESUME_POS, the status 1 and
+ * the running byte 0. mclAutoChange does nothing for a stopped player, so the queue stands there until stock's home timer finds the marker: the modal "File Not Found", then mclOrderStop. Taking the marker puts the
+ * player where a song's end leaves it (so_ready: the status 2, the running byte 0), and stock's idle pass goes on as at any song's end: the next song, the queue's end, Repeat, Shuffle, Continue with Next Album.
+ *
+ * The "error" can be lost: with Gapless or Crossfade the next song is opened when the playing one ends, and stock's poll drops what stands behind that "exit". The status is then still 2, so a marker is also taken when
+ * it has been there for SO_SETTLE_MS (before that the "error" may still be on its way, and would stop the song started next).
+ *
+ * The idle pass (hook 36, so_auto_hold) and the home timer (hook 37, so_notfile) both take a marker they see, so each failure is counted once. A run of failures is bounded: the same position failing twice in a row
+ * (Repeat One, a one-song queue) or SO_SKIP_MAX failures (no more than the queue's size) with nothing played between them is over: the marker is left to the timer's dialog and stop, and the idle pass starts no song
+ * until the marker is gone and the player stopped, or a song starts (hook 16, so_started). hciplayer reporting playing ends the run. A server stream is not left out: its place is kept (patch/ndhold.c), for
+ * /tmp/notsupport too (what came is no music hciplayer can play); an unsupported file on the card stays stock's. */
 #define SO_SKIP_MAX 20
+#define SO_SETTLE_MS 400
 #define SO_NOTFILE "/tmp/notfile"
+#define SO_NOTSUPPORT "/tmp/notsupport"
+#define SO_STOPPED 1 /* mclGetPlayStatus */
+#define SO_PLAYING 2
+#define so_running (*(volatile unsigned char *)HCI_RUNNING)
+#define so_resume (*(volatile int *)RESUME_POS)
+enum { SO_STOCK, SO_WAIT, SO_NEXT }; /* so_take */
 static struct {
-    unsigned n; /* failures taken since a song last played */
+    unsigned n; /* songs left out since one last played */
     unsigned at; /* the position of the last one plus 1, 0: none */
-    unsigned char over; /* the run is over: no advance until stock's stop or a running player */
+    unsigned seen; /* when the marker was first seen with no "error" read (never 0), 0: it was not */
+    unsigned char over; /* the run is over: the marker is stock's */
+    unsigned char looked; /* the idle pass has looked for the marker since the player stopped */
 } so_skip __attribute__((section(".scratch")));
 
-/* The marker is there: 1 taken (removed, counted, toasted); 0 left to stock (not a local queue song, a marker that stays, or the run over: so_skip.over). */
-static int so_take(void) {
-    int type = mclGetPlayType(), pos = mclGetPlayPos();
-    unsigned size = *(void **)PLAY_QUEUE ? deque_size(*(void **)PLAY_QUEUE) : 0,
-             cap = size < SO_SKIP_MAX ? size : SO_SKIP_MAX;
-    if (so_skip.over) return 0;
-    if ((type != 0 && type != 1) || !so_card() || mclGetPlayStatus() == 1 || pos < 0 || (unsigned)pos >= size) {
-        so_skip.n = so_skip.at = 0;
-        return 0;
-    }
-    if ((unsigned)pos + 1 == so_skip.at || so_skip.n >= cap) {
-        so_skip.n = so_skip.at = 0, so_skip.over = 1;
-        return 0;
-    }
-    if (unlink(SO_NOTFILE) != 0 && access(SO_NOTFILE, F_OK) == 0) return 0;
-    ++so_skip.n, so_skip.at = (unsigned)pos + 1;
-    pod_toast(so_missing());
+void *so_song(void) {
+    int type = mclGetPlayType();
+    return type == 2 || type == 3 || (type >= 0xf0 && type <= 0xf3) ? (void *)0 : cc_playing();
+}
+
+void so_ready(void) {
+    so_resume = -1; /* the failed song's second is not the next one's */
+    *(volatile int *)MCL_STATUS = SO_PLAYING;
+    so_running = 0;
+}
+
+/* One more failure is too many: this position failed last, or every song of the queue did, or SO_SKIP_MAX. */
+static int so_spent(void) {
+    void *q = *(void **)PLAY_QUEUE;
+    unsigned size = q ? deque_size(q) : 0, cap = size < SO_SKIP_MAX ? size : SO_SKIP_MAX;
+    if ((unsigned)mclGetPlayPos() + 1 != so_skip.at && so_skip.n < cap) return 0;
+    so_skip.n = so_skip.at = 0;
     return 1;
 }
 
-int so_notfile(const char *path, int present) {
-    if (strcmp(path, SO_NOTFILE) != 0 || home_off()) return 0;
-    if (!present) {
-        if (mclGetHciplayerStatus()) so_skip.n = so_skip.at = 0;
-        return 0;
+int so_leave_out(const char *why) {
+    if (so_spent()) return 0;
+    ++so_skip.n, so_skip.at = (unsigned)mclGetPlayPos() + 1;
+    pod_toast(why);
+    so_ready();
+    return 1;
+}
+
+/* A song handed to hciplayer before the playing one ended (MCL_PRELOAD 1) is opened again at that end, so the marker is that song's: the queue moves to it first, as mclAutoChange does (mclNextSong(1) with
+ * MCL_GAPLESS on moves the position and starts nothing; Crossfade hands songs over with the setting off, patch/xfadeset.c). */
+static void so_follow(void) {
+    volatile unsigned char *gapless = (volatile unsigned char *)MCL_GAPLESS;
+    unsigned char set = *gapless;
+    if (*(volatile int *)MCL_PRELOAD != 1) return;
+    *gapless = 1;
+    mclNextSong(1);
+    *gapless = set;
+}
+
+/* The marker hciplayer left for the queue; NULL: none, or stock's. */
+static const char *so_mark(void) {
+    if (access(SO_NOTFILE, F_OK) == 0) return SO_NOTFILE;
+    return nd_ours() && access(SO_NOTSUPPORT, F_OK) == 0 ? SO_NOTSUPPORT : (const char *)0;
+}
+
+/* `mark` is there. SO_NEXT: the song was left out, the idle pass goes on. SO_WAIT: the queue stays where it is (the "error" may still come; a server stream). SO_STOCK: the marker is left to stock (not a queue song,
+ * a player somebody stopped, a file outside the card, no card, a run that is over). */
+static int so_take(const char *mark) {
+    int status = mclGetPlayStatus();
+    unsigned now = (unsigned)time_now_ms();
+    void *rec;
+    if (so_skip.over || !so_song() || (status == SO_STOPPED && so_resume < 0)) return SO_STOCK;
+    if (status != SO_STOPPED) {
+        if (!so_skip.seen) so_skip.seen = now ? now : 1;
+        if (now - so_skip.seen < SO_SETTLE_MS) return SO_WAIT;
     }
-    return so_take();
+    so_skip.seen = 0;
+    if (status != SO_STOPPED && so_running && mclGetHciplayerStatus()) /* a song plays: the marker is an old one's */
+        return unlink(mark) == 0 ? SO_WAIT : SO_STOCK;
+    so_follow();
+    if (nd_take(mark)) return SO_WAIT;
+    rec = cc_playing();
+    if (!rec || cc_str(rec, REC_PATH)[0] != '/' || !so_card()) return SO_STOCK;
+    if (so_spent()) {
+        so_skip.over = 1;
+        return SO_STOCK;
+    }
+    if (unlink(mark) != 0) return SO_STOCK;
+    so_leave_out(so_missing());
+    return SO_NEXT;
+}
+
+int so_notfile(const char *path, int present) {
+    if ((strcmp(path, SO_NOTFILE) != 0 && !nd_ours()) || home_off()) return 0;
+    if (present) return so_take(path) != SO_STOCK;
+    if (mclGetHciplayerStatus()) so_skip.n = so_skip.at = 0;
+    return 0;
 }
 
 int so_auto_hold(void) {
-    if (so_skip
-            .over) { /* held until a confirmed stop or a new start (so_started): the running byte may still be the failing player's */
-        if (mclGetPlayStatus() != 1) return !home_off();
-        so_skip.over = 0;
-        return 0;
+    int stopped = mclGetPlayStatus() == SO_STOPPED;
+    const char *mark;
+    if (so_skip.over) {
+        if (stopped && access(SO_NOTFILE, F_OK) != 0) so_skip.over = 0;
+        return !stopped && !home_off();
     }
-    /* a song runs or the player stopped: nothing to take */
-    if (*(volatile unsigned char *)HCI_RUNNING || mclGetPlayStatus() == 1 || home_off()) return 0;
-    if (access(SO_NOTFILE, F_OK) == 0) so_take();
-    return so_skip.over;
+    if (!stopped) so_skip.looked = 0;
+    /* a song runs, or somebody stopped the player, or the marker was looked for since the error: nothing to take */
+    if (so_running || (stopped && (so_skip.looked || so_resume < 0)) || home_off()) return 0;
+    so_skip.looked = (unsigned char)stopped;
+    return (mark = so_mark()) && (so_take(mark) == SO_WAIT || so_skip.over);
 }
 
-void so_started(void) { so_skip.over = 0; }
+void so_started(void) {
+    so_skip.over = so_skip.looked = 0, so_skip.seen = 0;
+    if (home_off()) return;
+    unlink(SO_NOTFILE); /* the song before it failed as this one was chosen: its marker would read as this one's */
+    unlink(SO_NOTSUPPORT);
+}
 
 /* A row is checked only when its path is on the card (SO_CARD_ROOT): any other path (USB, none) is never tested, marked or deleted. */
 #define SO_CARD_ROOT "/mnt/mmc/"

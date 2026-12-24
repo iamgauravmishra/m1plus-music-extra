@@ -15,6 +15,7 @@
 #include "common.h"
 #include "covercache.h"
 #include "home.h" /* KILL_SD */
+#include "entries.h"
 #include "i18n.h"
 #include "songops.h"
 #include "libsrc.h"
@@ -732,15 +733,15 @@ static void nl_scrobble(void *rec, int st, int ours) {
 
 static int nl_awake_tick(const void *timer) {
     void *rec = cc_playing();
-    int st = mclGetPlayStatus(), ours = rec && sba_rec_track(I(rec, REC_ID))[0];
+    int st = mclGetPlayStatus(), ours = rec && sba_rec_track(I(rec, REC_ID))[0], hold = nd_holding();
     (void)timer;
     nl_scrobble(rec, st, ours);
-    if ((st == 2 && ours && sbn_http_url(P(rec, REC_PATH))) || sba_dl_busy()) {
-        reset_poweroptions_timer(1, 1,
-                                 0); /* a stream plays or a download runs: stock standby would stop Wi-Fi and the CPU */
+    if ((st == 2 && ours && sbn_http_url(P(rec, REC_PATH))) || hold == 2 || sba_dl_busy()) {
+        /* a stream plays, or waits for the Wi-Fi, or a download runs: stock standby would stop Wi-Fi and the CPU */
+        reset_poweroptions_timer(1, 1, 0);
         return RET_REPEAT;
     }
-    if ((int)((unsigned)time_now_ms() - nl.awake_until) < 0 || st == 3 || (st == 2 && ours)) return RET_REPEAT;
+    if ((int)((unsigned)time_now_ms() - nl.awake_until) < 0 || st == 3 || hold || (st == 2 && ours)) return RET_REPEAT;
     nl.awake = 0;
     nl.sc_id[0] = 0; /* (the same track started again later is a new play) */
     return RET_OK;
@@ -749,6 +750,10 @@ static int nl_awake_tick(const void *timer) {
 static void nl_awake_arm(void) {
     nl.awake_until = (unsigned)time_now_ms() + NL_AWAKE_GRACE_MS;
     if (!nl.awake) nl.awake = timer_add(nl_awake_tick, (void *)0, NL_AWAKE_MS);
+}
+
+void sbs_watch(void *playing) {
+    if (!nl.awake && sba_rec_track(I(playing, REC_ID))[0]) nl_awake_arm();
 }
 
 void sbs_dl_resume(void) {
@@ -1347,6 +1352,36 @@ static int nd_play(const lib_src_t *s, void *list, int at, int how, void (*open)
     nl_queue_free(q, t, local, ids);
     nl_awake_arm();
     return 0;
+}
+
+void *sbs_queue_make(sba_track_t *t, unsigned *n, unsigned *at) {
+    char (*local)[NL_PATH] = calloc(*n, sizeof *local);
+    int *ids = calloc(*n, sizeof *ids);
+    unsigned i, m = 0, idx = 0;
+    void *q = (void *)0;
+    for (i = 0; local && ids && i < *n; ++i) {
+        if (i == *at) idx = m;
+        if (!t[i].id[0] || (!sba_dl_path(t[i].id, local[m], NL_PATH) && sba_is_dsd(t[i].suffix))) continue;
+        if (i != m) memcpy(&t[m], &t[i], sizeof *t);
+        ++m;
+    }
+    if (m) {
+        sba_queue_note(t, (int)m, ids);
+        q = nl_new();
+        for (i = 0; q && i < m && nl_push_item(q, &t[i], ids[i], local[i]); ++i) {
+        }
+        if (q && deque_size(q) == m) {
+            sba_queue_keep();
+            *n = m, *at = idx < m ? idx : 0;
+        } else {
+            sba_queue_undo();
+            if (q) deque_destroy(q);
+            q = (void *)0;
+        }
+    }
+    free(local);
+    free(ids);
+    return q;
 }
 
 /* Play Next / Play After: the row as a queue record (the stream address, or the local file when downloaded) in a deque of one, its synthetic id added to the queue map so the playing marker and Now Playing's cover know it. */

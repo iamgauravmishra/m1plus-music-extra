@@ -60,7 +60,7 @@ Configure how tracks transition and how playback behaves in **Settings → Playb
 | **Gapless** | Plays consecutive tracks without silence between them. |
 | **Crossfade** | Overlaps the end of one track with the start of the next (1–12 s, default 5 s). **Keep Albums Gapless** (on by default) keeps same-album tracks gapless while crossfading album changes, playlists and shuffle. Not applied to DSD, CUE, podcasts or audiobooks. When consecutive tracks differ in sample rate, the output holds its rate and resamples seamlessly; Track Details displays both rates (e.g. `44.1 → 96 kHz`). |
 | **Folder Skip** | Automatically advances to the next folder when the current folder finishes. |
-| **Resume** | Choose **Off**, **Track** or **Location** to pick where playback resumes after a restart. |
+| **Resume** | Choose **Off**, **Track** or **Location** to pick where playback resumes after a restart. A Subsonic queue comes back too, stopped on its song. |
 | **Shuffle (Extras)** | Open **Extras → Shuffle** to shuffle **Songs**, **Albums** or **Folders**. |
 | **Sleep Timer** | Open **Now Playing → … → More → Sleep Timer** (or the Control Center tile) to shut down automatically after 15 minutes to 2 hours, or choose **End of Track** or **End of Album** to pause the music when the playing track or album ends. **Time Left** shows remaining hours and minutes, or the end you chose. |
 

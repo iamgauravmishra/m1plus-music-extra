@@ -72,6 +72,9 @@ without replacing the saved sign-in, leave the password field empty.
   the artist's top songs). Hold an artist on the Artists page for its **Instant Mix** (with **Play**
   and **Shuffle**). **Shuffle All** on the main Subsonic page plays 500 random songs from the whole library.
   Both need Wi-Fi.
+- When Wi-Fi or the server goes away, the queue waits at its place and goes on by itself for up to
+  10 minutes; after that, tap Play. A song the server no longer has is left out.
+- After a restart the queue comes back, stopped on its song (see **Resume** in Playback Settings).
 - The main page's **…** menu has **Sync Now** and **Server Settings**, where you can edit the account
   or **Sign Out**.
 

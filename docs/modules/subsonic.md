@@ -119,8 +119,7 @@ never shown, hashed, looked up or used as a key.
 - **Stock's play history**: `add_playrecord` would write the stream record (with the token) into
   `recentplay` and `oftenplay`. `jal sbs_play_record` ([payload](payload.md) hook 28) skips an
   http path; anything else, and the kill switch, calls stock.
-- **Reboot**: stock tests the saved playing file with `access`, which a stream address fails, so
-  a stream does not resume; the queue map is memory only.
+- **A stream that fails, a restart**: the queue keeps its place ([ndkeep](ndkeep.md)).
 
 ## Architecture
 
@@ -453,9 +452,9 @@ worker (no status record, `sba_gen` does not move); `sba_parse_lyrics` turns the
 - An answer for a track no longer playing is dropped, and so is one under the kill switch. No
   extension, no lyrics or a failure: nothing shows, and the track is not asked again.
 
-**Keep awake.** `nl_awake_tick` (a 1 s timer, armed by a play, Play Next / After or a queued
-download) calls `reset_poweroptions_timer(1, 1, 0)` while the player plays a server stream or
-`sba_dl_busy`. It ends once neither holds, after a 5 s grace. No new hook.
+**Keep awake.** `nl_awake_tick` (a 1 s timer, armed by a play, a server track that plays, Play Next /
+After or a queued download) calls `reset_poweroptions_timer(1, 1, 0)` while a server stream plays or
+waits (`nd_holding`) or `sba_dl_busy`. It ends after a 5 s grace.
 
 ### Songs memory
 
@@ -484,7 +483,7 @@ payload). The caps keep each list's worst case to a few MB, one list at a time:
 | Path | Content |
 |---|---|
 | `/mnt/mmc/.m1plus/subsonic.conf` | one line `url\|user\|secret` (salt and token, 48 hex digits; never the password), mode 0600 where the card allows |
-| `/mnt/mmc/.m1plus/subsonic/` | the cache: `albums.idx`, `albcov.idx`, `artists.idx`, `playlists.idx`, `starred.idx`, `songs.idx`, `search*.idx`, `sync.txt`, `bg.txt`, `songs.part`, `al/`, `ar/`, `pl/` |
+| `/mnt/mmc/.m1plus/subsonic/` | the cache: `albums.idx`, `albcov.idx`, `artists.idx`, `playlists.idx`, `starred.idx`, `songs.idx`, `search*.idx`, `sync.txt`, `bg.txt`, `songs.part`, `queue.idx`, `al/`, `ar/`, `pl/` |
 | `.../subsonic/covers/` | covers in the Cover Flow file format, separate from Cover Flow's own folder (Rebuild Covers and Developer > Cover Cache do not see them) |
 | `.../subsonic/dl.idx`, `dlq.idx` (+ `.tmp`) | the download manifest; the downloads that wait (removed when the queue drains and by Sign Out) |
 | `/mnt/mmc/Subsonic/` | downloaded music, `.part` until complete; kept by Sign Out; scanned into the local library |

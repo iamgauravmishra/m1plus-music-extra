@@ -137,6 +137,7 @@ void rd_dac_take(
     void); /* readies the output as stock's start_player does (the card script's external audio hold uses it too, patch/cardrun.c) */
 void cr_ext_yield(
     void); /* patch/cardrun.c: a card script holds the DAC, ask it to let go and wait up to 2 s (any thread) */
+int cr_ext_held(void); /* patch/cardrun.c: a card script holds the DAC */
 void rd_stop(void); /* the radio's own stop: mclStop, idempotent from any state */
 int rd_state(void);
 int rd_running(void); /* a station is connecting, playing or paused (the engine's timer lives) */

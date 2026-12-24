@@ -95,7 +95,8 @@ hciplayer (`$gp` `0xb17950`, payload `0xe20000`): equalizer `af_info` `0x895058`
 | `tk_utf8_to_utf16_ex` / `button_create` | `0x712d24` / `0x626cdc` | `wchar_t` is 32 bit |
 | `widget_invalidate_force` / `widget_invalidate` | `0x66d3d0` / `0x66cf9c` | non-NULL `rect_t` is x, y, w, h in the widget's coordinates |
 | `playpause_quick_click` / `next_quick_click` / `prev_quick_click` | `0x4cd3f0` / `0x4cd1a0` / `0x4ccf50` | the quick-click handlers; next and prev ignore a click within 1 s of the last |
-| `mclGetPlayStatus` | `0x5d6004` | 2 = playing, 3 = paused |
+| `mclGetPlayStatus` | `0x5d6004` | 1 = stopped, 2 = playing, 3 = paused; the word `0xa0f354` (`MCL_STATUS`) |
+| `mclOrderStop` / `mclNextSong` / `play_pause_music` | `0x5d4c44` / `0x5d7e40` / `0x4e47e4` | stop without waiting for hciplayer's exit / the next song (1: as at a song's end) / the Play key, which starts a stopped queue |
 | `get_playtime` | `0x4e0b50` | seconds; compared with each lyric row's `lrc_time` |
 | `mclLoadExLyric` | `0x5d4b54` | no arguments: clears the lyric deque, reads the play position's `.lrc` (tail call `0x5d3598`); stock follows it with `force_refreshflag` = 1 (`0x5398bc`) |
 | `loadAlbumdetailList(class, album record)` | `0x4ef160` | `0xf003` -> `0xff10`, `0xff01` -> `0xff11`, `0xff02` -> `0xff14` |
@@ -191,7 +192,8 @@ playlist's id, `classinfo[8]` = 1 for an artist's All songs row, the artist or c
 The Memory Playback record `g_memory_info` (`0xa11268`, `0xd94` bytes) is saved by
 `save_memoryplay_info` `0x4e3770`. The boot resume `memeory_startplayer` `0x4e390c` re-runs the
 saved class's query and matches name and path; no match resumes nothing. The payload only avoids
-it: `so_play_own` queues as class `0xf001` ([artists](artists.md)).
+it: `so_play_own` queues as class `0xf001` ([artists](artists.md)). `into_poweroff` `0x4e7714` calls
+the save at `0x4e7750`, before `stop_player`: hook 54, a server queue ([ndkeep](ndkeep.md)).
 
 ## Deleting by class
 

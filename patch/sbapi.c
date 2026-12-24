@@ -18,6 +18,7 @@
 #include "covercache.h"
 #include "sbnet.h"
 #include "sbapi.h"
+#include "sbsrc.h" /* sbs_watch */
 #include "fnv.h"
 #include "home.h" /* saver_hold */
 #include "lyrics.h" /* ly_reload */
@@ -1455,6 +1456,10 @@ static int sba_run(sba_wk_t *w, sba_slot_t *s) {
     }
     case SBA_K_MIX:
         return sba_run_mix(w, s->id, s->term, s->arg == SBA_MIX_ARTIST);
+    case SBA_K_TRACK: {
+        int code = sba_get(w, "getSong", s->id, 0);
+        return code ? code : sba_reply_code(w->sink);
+    }
     case SBA_K_STAR: {
         sba_star_arg_t *st = (sba_star_arg_t *)(unsigned long)s->arg;
         int code;
@@ -2079,6 +2084,7 @@ void sba_stream_watch(int radio) {
     rec = mclGetPlayStatus() == SBA_PLAYING ? cc_playing() : (void *)0;
     p = rec ? cc_str(rec, REC_PATH) : "";
     sba.streaming = radio || sba_is_http(p);
+    if (rec) sbs_watch(rec);
     sba_lyr_watch(rec, now);
 }
 
@@ -2282,6 +2288,8 @@ int sba_trial_state(unsigned id, int *code) {
     snprintf(name, sizeof name, "t%u", id);
     return id ? sba_state(SBA_K_PING, name, code) : SBA_ST_NONE;
 }
+
+int sba_check_track(const char *id) { return id && id[0] ? sba_ask(SBA_K_TRACK, id, 0, 0, 0) : SBA_NOTFOUND; }
 
 int sba_sync(void) {
     int was = sba.bg_want, rc;
@@ -2658,6 +2666,15 @@ int sba_mix_tracks(sba_tracks_t *out) {
     out->n = 0, out->v = (sba_track_t *)0;
     return sba_tracks_at(SBA_MIX, SBA_QUEUE_MAX, out);
 }
+
+int sba_queue_save(const sba_track_t *rows, unsigned n) {
+    return sba_wlist(SBA_QUEUE_IDX, SBK_TRACK, sizeof *rows, 0, rows, n);
+}
+int sba_queue_load(sba_tracks_t *out) {
+    out->n = 0, out->v = (sba_track_t *)0;
+    return sba_tracks_at(SBA_QUEUE_IDX, SBA_QUEUE_MAX + 1, out);
+}
+void sba_queue_forget(void) { unlink(SBA_QUEUE_IDX); }
 
 int sba_album_tracks(const char *id, sba_tracks_t *out) {
     char path[SBA_PATH];

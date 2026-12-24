@@ -120,7 +120,7 @@ section, key)`; "load" is `config_init`'s clamp.
 |---|---|---|---|---|
 | Play Mode | mode word + our flag | `PLAYSET PLAYMODE` | >= 4 -> 0; shipped 3 | set function: `mclSetPlayMode`, `notifyPlayMode`, `dmrSendPlayMode`, config, applied at once, no confirmation |
 | Gapless | byte | `PLAYSET GAPLESS` | >= 2 -> 0; 0 | turning off closes an open preload at once |
-| Resume | `memory_play` 0/1/2 | `PLAYSET MEMORYPLAY` | >= 3 -> 0; 2 | word then config only; no player action |
+| Resume | `memory_play` 0/1/2 | `PLAYSET MEMORYPLAY` | >= 3 -> 0; 2 | word then config only; no player action. At the next start Track (1) opens the song at its beginning, Location (2) and Car Mode at its second (`mclSetStartSeekTime`, `0x4e3ad0`); a server queue: [ndkeep](ndkeep.md) |
 | Folder Skip | byte | `PLAYSET JUMPFOLDER` | >= 2 -> 0; 1 | read by `change_music` (Next / Previous) |
 | Gain | word 0 Low / 1 High | `PLAYSET GAIN` | >= 2 -> 0; 0 | click is a no-op while Line Out is set; the store arg must be 1; no volume change |
 | ReplayGain | word 0/1/2 | `PLAYSET REPLAYGAIN` | >= 3 -> 0; 0 | live, the hciplayer is told; re-applied by `config_mplayer` |
@@ -163,5 +163,4 @@ from the Home grid's Play Settings icon (Developer > Open Shanling Home).
 - Stock does not clamp the Bluetooth volume to the max, and SyncLink's `responseSetVolume` does not
   clamp to it either.
 - Which hardware effect High gain and the Digital Output ioctl have is not read.
-- What Resume's Track and Location do differently, and Folder Skip's branch in `change_music`, are not
-  traced.
+- Folder Skip's branch in `change_music` is not traced.

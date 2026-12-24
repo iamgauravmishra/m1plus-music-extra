@@ -1183,6 +1183,7 @@ void rd_stop(void) {
 /* mclStartPlayer's hook: local music takes the output. Stock sends set-nexturl while its running byte is 1 and hciplayer does not leave a stream for it, so the stream is stopped first
  * (mclStop waits for hciplayer's exit). No widget, no timer call here (it may run off the UI thread): the engine's timer sees the state and ends itself. */
 int rd_start_player(void) {
+    int r;
     cr_ext_yield(); /* a card script holding the DAC lets go first (patch/cardrun.c) */
     peqout_sync(0); /* the track starts on whatever output is plugged in now: its EQ (patch/peqout.c) */
     if (rd_running()) rd_apply(RD_EV_LOCAL);
@@ -1193,7 +1194,11 @@ int rd_start_player(void) {
     }
     rd.owns = 0; /* local music takes the mini bar back */
     so_started(); /* a new song: a run of missing files that was over lets the idle pass go again (patch/songops.c) */
-    return stock_start_player_trampoline();
+    nr_start(); /* the song a restart brought back begins at its second (patch/ndresume.c) */
+    nd_started(); /* a server stream that failed goes on at its second (patch/ndhold.c) */
+    r = stock_start_player_trampoline();
+    nd_shown();
+    return r;
 }
 
 /* The output changes under a running station (a jack, a USB DAC, Bluetooth, the DSD mode): stock runs save_stop_player, set_outputchannel (and the volume), save_start_player in one
@@ -1225,7 +1230,8 @@ int rd_auto_change(void) {
     if (!(rd.owns && rd.state != RD_IDLE)) st_end_watch();
     if (rd.owns && rd.state != RD_IDLE && !home_off()) return 0;
     if (so_auto_hold())
-        return 0; /* a run of missing queue files is over: stock's dialog and stop come next (patch/songops.c) */
+        return 0; /* a missing file's marker is not judged yet, or stock's dialog and stop come next (patch/songops.c) */
+    if (nd_tick()) return 0; /* a server stream failed: the queue waits for the Wi-Fi or the server (patch/ndhold.c) */
     return xfade_auto_change();
 }
 

@@ -1772,6 +1772,22 @@ SHUTDOWN_PINS = (   # (address, stock word, what it proves)
     (0x658b10, 0x3c1c003b, 'image_base_set_image prologue (1/3)'), (0x658b14, 0x279cfa40, 'image_base_set_image prologue (2/3)'), (0x658b18, 0x0399e021, 'image_base_set_image prologue (3/3)'),
     (0x66fa88, 0x3c1c003a, 'widget_unload_image prologue (1/3)'), (0x66fa8c, 0x279c8ac8, 'widget_unload_image prologue (2/3)'), (0x66fa90, 0x0399e021, 'widget_unload_image prologue (3/3)'),
 )
+# A server queue over a power-off (patch/ndresume.c nr_power_off, payload hook 54, docs/modules/ndkeep.md): into_poweroff's `bal save_memoryplay_info`, the only call that saves the song
+# stock's Resume brings back, becomes `jal nr_power_off`, which calls stock's function for everything but a server track. Pinned with it: a missing record resumes nothing, playing_page_init starts nothing for class
+# 0xff, the Play key starts a stopped queue (mclStop, mclStartPlayer), and mclStartPlayer takes the second at 0xa0f334 once and clears the clock.
+POWEROFF_SITE = 0x4e7750
+POWEROFF_PINS = (   # (address, stock word, what it proves)
+    (0x4e7714, 0x3c1c0052, 'into_poweroff prologue (1/3)'), (0x4e7718, 0x279c0e3c, 'into_poweroff prologue (2/3)'), (0x4e771c, 0x0399e021, 'into_poweroff prologue (3/3)'),
+    (0x4e774c, 0x8f99b9f8, 'into_poweroff: lw t9, GOT save_memoryplay_info'), (POWEROFF_SITE, 0x0411f007, 'into_poweroff: bal save_memoryplay_info (the hook replaces it)'), (POWEROFF_SITE + 4, 0x00000000, 'its delay slot: nop'),
+    (0x4e7758, 0x8fbc0010, 'into_poweroff: lw gp after the call'), (0x4e7760, 0x0411e673, 'into_poweroff: bal stop_player, after the save'),
+    (0x4e36e8, 0x10400007, 'read_memory_from_file: beqz access: read only when the file is there'), (0x4e36f0, 0x2402ffff, 'read_memory_from_file: -1 without it'),
+    (0x4e39c8, 0x2403ffff, 'memeory_startplayer: li v1, -1'), (0x4e39cc, 0x1043ffe6, 'memeory_startplayer: beq v0, v1: no record, nothing resumes'),
+    (0x53ee7c, 0x240200ff, 'playing_page_init: li v0, 0xff'), (0x53ee80, 0x8e260008, 'playing_page_init: lw a2, 8(s1): the class in the context'), (0x53ee84, 0x10c20007, 'playing_page_init: beq a2, v0: class 0xff skips start_player'),
+    (0x4e4864, 0x24020001, 'play_pause_music: li v0, 1'), (0x4e4868, 0x12220025, 'play_pause_music: beq s1, v0: the stopped player starts'),
+    (0x4e49f8, 0x0320f809, 'play_pause_music: jalr mclStop'), (0x4e4a08, 0x0320f809, 'play_pause_music: jalr mclStartPlayer'),
+    (0x5d7994, 0x8c53f334, 'mclStartPlayer: lw s3, 0xa0f334: the second to start at'), (0x5d7998, 0x0660006a, 'mclStartPlayer: bltz: none, the record\'s CUE start'), (0x5d79a0, 0xac43f334, 'mclStartPlayer: sw -1: taken once'),
+    (0x5d7b08, 0xac400008, 'mclStartPlayer: sw zero, 8(v0): the clock\'s length'), (0x5d7b10, 0xac40000c, 'mclStartPlayer: sw zero, 0xc(v0): the clock\'s position'),
+)
 # Tidal Genres guard (patch/tidalgen.c tidal_genres_parse, payload hook 50, docs/modules/tidalkb.md "Genres guard"): the Genres page's timer (0x4b9224) parses the downloaded answer at 0x4b92e8;
 # that jalr becomes jal tidal_genres_parse. Pinned: the call and what a -1 does (s5 = 0, blez to the "Load Failure" path that goes back), the parser's records ({ name, path, image } on
 # *deqTidalGenre, a field stored only for a string) and its results, and the two NULL dereferences the guard keeps away (the list build's strlen of name, the row tap's strcpy of path).
