@@ -117,9 +117,8 @@ never shown, hashed, looked up or used as a key.
 - **Recently Played**: `recent_note` skips a record whose path is a stream address, so the
   credential never reaches the card.
 - **Stock's play history**: `add_playrecord` would write the stream record (with the token) into
-  `recentplay` and `oftenplay`. `jal sbs_play_record` ([payload](payload.md) hook 28) skips a
-  record whose path is an http address (the test is the path alone) and calls stock for
-  everything else, and always with the kill switch.
+  `recentplay` and `oftenplay`. `jal sbs_play_record` ([payload](payload.md) hook 28) skips an
+  http path; anything else, and the kill switch, calls stock.
 - **Reboot**: stock tests the saved playing file with `access`, which a stream address fails, so
   a stream does not resume; the queue map is memory only.
 
@@ -443,9 +442,10 @@ count), so the stream's start has the Wi-Fi first. The request is `SBA_K_LYRICS`
 worker (no status record, `sba_gen` does not move); `sba_parse_lyrics` turns the answer into
 `.lrc` text, the first synced entry or plain lines, at most `SBA_LYR_CAP` (48 KB).
 
-- **Memory only.** The worker hands the text over in a heap block of its own size through an
-  atomic exchange (`lyr_new`); the UI thread keeps one block, for the track playing, and frees it
-  when another track plays. Nothing is written to the card.
+- **Memory only**: a heap block passed by an atomic exchange (`lyr_new`); the UI thread keeps
+  one, for the track playing. Nothing is written to the card.
+- **Asked again** after a network or server error (`lyr_fail`), for the same track while it
+  plays: `SBA_LYR_RETRY_MS` (20 s) after the last ask, twice (`SBA_LYR_RETRIES`).
 - **Shown** as Find Cover & Lyrics does after a save: `mclLoadExLyric`, `force_refreshflag`, then
   `ly_reload`. Stock's reader finds no `.lrc` beside the address and its `.LRC` access hook
   (`ly_lrc_access`, [lyrics](lyrics.md) "Embedded lyrics") takes the text from

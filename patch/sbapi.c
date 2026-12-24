@@ -155,6 +155,11 @@ static struct {
     char lyr_id[SBA_ID];
     unsigned lyr_at;
     int lyr_asked;
+    /* A request that failed (the network, a server error; not "no lyrics"): the worker's lyr_fail is sba_fnv of its track; the UI thread asks again for the same track while it
+     * plays, SBA_LYR_RETRY_MS after the last ask, at most SBA_LYR_RETRIES times (lyr_tries: the asks for lyr_id, lyr_ask_ms the last). */
+    volatile unsigned lyr_fail;
+    unsigned lyr_ask_ms;
+    int lyr_tries;
 } sba __attribute__((section(".scratch")));
 
 /* One track's lyrics as an .lrc text (sba_parse_lyrics), n bytes and a NUL. */
@@ -1443,8 +1448,11 @@ static int sba_run(sba_wk_t *w, sba_slot_t *s) {
             sba_play_later(s->id, (unsigned)time((long *)0)); /* the play is kept and reported after the next sync */
         return code;
     }
-    case SBA_K_LYRICS:
-        return sba_run_lyrics(w, s->id);
+    case SBA_K_LYRICS: {
+        int code = sba_run_lyrics(w, s->id);
+        if (code == SBA_NET || code == SBA_HTTP) sba.lyr_fail = sba_fnv(s->id); /* (asked again: sba_lyr_watch) */
+        return code;
+    }
     case SBA_K_MIX:
         return sba_run_mix(w, s->id, s->term, s->arg == SBA_MIX_ARTIST);
     case SBA_K_STAR: {
@@ -2027,7 +2035,7 @@ static void sba_lyr_watch(void *playing, unsigned now) {
     const char *id = sba_lyr_track(cc_playing());
     if (strcmp(id, sba.lyr_id)) {
         sba_copy(sba.lyr_id, sizeof sba.lyr_id, id);
-        sba.lyr_at = 0, sba.lyr_asked = 0;
+        sba.lyr_at = 0, sba.lyr_asked = 0, sba.lyr_tries = 0, sba.lyr_fail = 0;
     }
     if (sba.lyr && strcmp(sba.lyr->id, id)) free(sba.lyr), sba.lyr = (sba_lyr_t *)0;
     if (got) {
@@ -2040,10 +2048,17 @@ static void sba_lyr_watch(void *playing, unsigned now) {
         } else
             free(got);
     }
-    if (!id[0] || sba.lyr_asked || !playing) return;
+    if (!id[0] || !playing) return;
+    if (sba.lyr_asked) { /* a failed request is asked again (lyr_fail), while the track plays */
+        if (sba.lyr || sba.lyr_tries > SBA_LYR_RETRIES || sba.lyr_fail != sba_fnv(id) ||
+            now - sba.lyr_ask_ms < SBA_LYR_RETRY_MS)
+            return;
+        sba.lyr_asked = 0;
+    }
     if (!sba.lyr_at) sba.lyr_at = now ? now : 1;
     if (now - sba.lyr_at < SBA_LYR_DELAY_MS) return;
-    if (sba.lyr || sba_ask(SBA_K_LYRICS, id, 0, 0, 0) != SBA_QFULL) sba.lyr_asked = 1;
+    if (sba.lyr || sba_ask(SBA_K_LYRICS, id, 0, 0, 0) != SBA_QFULL)
+        sba.lyr_asked = 1, sba.lyr_fail = 0, sba.lyr_ask_ms = now, ++sba.lyr_tries;
 }
 
 char *sba_stream_lyrics(void *rec, unsigned *n) {

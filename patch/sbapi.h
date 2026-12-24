@@ -397,6 +397,9 @@ void sba_stream_watch(
 int sba_stream_hold(void); /* a network stream plays: the workers wait (patch/sbapi.c sba_stream_watch) */
 #define SBA_LYR_CAP (48 * 1024) /* the largest lyrics text a stream keeps in memory (as SBD_LRC_CAP) */
 #define SBA_LYR_DELAY_MS 3000 /* a streamed track is asked for its lyrics once it has played this long */
+#define SBA_LYR_RETRY_MS \
+    20000 /* a failed lyrics request (network, server error) is asked again this long after the last ask, while the track plays */
+#define SBA_LYR_RETRIES 2 /* ... at most this many times */
 /* The server's lyrics of the streamed track rec stands for (UI thread: the stock .lrc reader's hook, patch/lyrics.c ly_lrc_access): a heap copy (the caller frees it) of the .lrc text
  * sba_stream_watch keeps for the playing server stream, its length in *n; NULL when rec is not that track or none came. */
 char *sba_stream_lyrics(void *rec, unsigned *n);

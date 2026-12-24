@@ -1896,6 +1896,32 @@ def lyrics(ctx):
     for _ in range(3): watch(m)
     th = watch(m); drain(m, th); m.present.add('/mnt/mmc/m1plus-off'); m.calls = []; watch(m)
     expect(take(m) is None and 'mclLoadExLyric' not in [c[0] for c in m.calls], 'the kill switch: the answer is dropped')
+    # a failed request (no answer, a server error) is asked again for the same track while it plays: 20 s after the last ask, at most twice; "no lyrics" is an answer
+    def asks(m, secs):
+        got = []
+        for k in range(secs):
+            th = watch(m)
+            if th is not None: got.append(k + 1); drain(m, th)
+        return got
+    for name, answer in (('no answer', {'rc': 7}), ('HTTP 500', {'rc': 22, 'code': 500})):
+        m, site = setup()
+        m.curl_site = site = Site(getLyricsBySongId=answer)
+        got = asks(m, 90)
+        expect(got == [4, 24, 44] and site.views() == ['getLyricsBySongId'] * 3, f'{name}: asked at 3 s, then 20 s after each failed ask, twice ({got})')
+    m, site = setup(); m.curl_site = Site(getLyricsBySongId={'rc': 7})
+    expect(asks(m, 4) == [4], 'the first ask')
+    status(m, 3); got = asks(m, 30)
+    expect(got == [], f'paused: not asked again ({got})')
+    status(m, 2); m.curl_site = Site(getLyricsBySongId={'body': lyrics_json()})
+    got = asks(m, 2); watch(m)
+    expect(got == [1] and take(m) == want, f'playing again (20 s since the ask): asked again, and the answer is used ({got}, {take(m)!r})')
+    m, site = setup(err_json(70))
+    got = asks(m, 60)
+    expect(got == [4], f'no lyrics on the server: never asked again ({got})')
+    m, site = setup(); m.curl_site = Site(getLyricsBySongId={'rc': 7})
+    asks(m, 10); m.play_pos = 1
+    got = asks(m, 15)
+    expect(got == [4], f'the next track: its own first ask after its 3 s, no retry of the other at 20 s ({got})')
 
 
 def mix(ctx):
