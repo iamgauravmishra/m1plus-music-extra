@@ -843,6 +843,23 @@ def page_machine(card=page_card, cls=None):
     return m
 
 
+def es_glyph():
+    """A stand-in pod_ic_es_* image (ES_ICON square) for the painted empty block's glyph."""
+    return (O['ES_ICON'], O['ES_ICON'], struct.pack('<I', 0xffeeeeee) * (O['ES_ICON'] * O['ES_ICON']))
+
+
+def es_stack(top, bottom, glyph, lines, pill=False):
+    """Where patch/grid.c grid_es_paint (as patch/libsrc.c ls_es_show) puts the parts of the painted empty block between content y top and bottom: icon, title, text (the first line), pill."""
+    h = (O['ES_ICON'] + O['ES_ICON_GAP'] if glyph else 0) + O['ES_TITLE_H'] + (O['ES_TITLE_GAP'] + lines * O['ES_LINE_H'] if lines else 0) + (O['ES_PILL_GAP'] + O['ES_PILL_H'] if pill else 0)
+    y = top + int((bottom - top - h) / 2)
+    out = {'icon': y if glyph else None, 'lines': lines}
+    y += O['ES_ICON'] + O['ES_ICON_GAP'] if glyph else 0
+    out['title'] = y; out['text'] = y + O['ES_TITLE_H'] + O['ES_TITLE_GAP']
+    y += O['ES_TITLE_H'] + (O['ES_TITLE_GAP'] + lines * O['ES_LINE_H'] if lines else 0)
+    out['pill'] = y + O['ES_PILL_GAP'] if pill else None
+    return out
+
+
 def opened(card=page_card, cls=None):
     m = page_machine(card, cls)
     assert m.call(PSYMS['podcasts_open'], count=40000000) == 0

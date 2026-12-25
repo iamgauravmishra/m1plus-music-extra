@@ -102,6 +102,25 @@ def ring(px, frac, rgb=WHITE, width=2):
     return out
 
 
+def es_block(s, im, top, bottom, glyph, title, text=None, pill=None, pill_rgb=(0xEB, 0xEB, 0xEC), pill_ink=(0x14,) * 3, text_px=15, pill_px=18):
+    """The empty-state block a level paints in its content (patch/grid.c grid_es_paint, the stacking of patch/libsrc.c ls_es_show): the glyph (a pod_ic_es_* image of the tree, or None), the
+    title (20 px white, one line), the grey text (wrapped to ES_TEXT_W, three lines at most) and the pill, each centred across the page, the stack centred between content y top and bottom."""
+    lines = wrap(s, text, text_px, O['ES_TEXT_W'], 3)[0] if text else []
+    h = (O['ES_ICON'] + O['ES_ICON_GAP'] if glyph else 0) + O['ES_TITLE_H'] + (O['ES_TITLE_GAP'] + len(lines) * O['ES_LINE_H'] if lines else 0) + (O['ES_PILL_GAP'] + O['ES_PILL_H'] if pill else 0)
+    y = top + int((bottom - top - h) / 2)
+    if glyph:
+        im.alpha_composite(s.img(glyph).resize((O['ES_ICON'], O['ES_ICON'])), ((W - O['ES_ICON']) // 2, y)); y += O['ES_ICON'] + O['ES_ICON_GAP']
+    s.text(im, W // 2, y + O['ES_TITLE_H'] / 2, title, 20, WHITE, 'm'); y += O['ES_TITLE_H']
+    if lines:
+        y += O['ES_TITLE_GAP']
+        for ln in lines: s.text(im, W // 2, y + O['ES_LINE_H'] / 2, ln, text_px, GREY, 'm'); y += O['ES_LINE_H']
+    if pill:
+        y += O['ES_PILL_GAP']
+        rrect(im, (W - O['ES_PILL_W']) // 2, y, O['ES_PILL_W'], O['ES_PILL_H'], O['ES_PILL_H'] // 2, pill_rgb + (255,))
+        s.text(im, W // 2, y + O['ES_PILL_H'] / 2, pill, pill_px, pill_ink, 'm')
+    return y
+
+
 def wrap(s, text, px, room, max_lines, tail=0):
     """Greedy word (Latin) / character (CJK) wrap into at most max_lines lines; the last one is cut with an ellipsis (leaving `tail` px) when the text goes on.
     Returns (lines, truncated)."""

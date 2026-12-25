@@ -114,6 +114,16 @@ int grid_spin_draw(void *canvas, grid_t *g, int x, int y, int view_h);
 /* An empty level's status line (patch/podcasts.c, the Discover and search levels; the Audiobooks levels): `key` (already translated) in grey 20 px `style`, wrapped to the margins in at most four lines, the lines
  * centred as a block between content y top and bottom (and each across the page); busy puts the spinner (the frames of g, grid_spin_open) before the first line, the two centred as a group. off: the scroll offset. */
 void grid_hint_paint(void *canvas, grid_t *g, void *style, const char *key, int busy, int top, int bottom, int off);
+/* The empty-state block painted in a page's content (the widget block of patch/libsrc.c ls_es_show, for the levels that paint their state in their scrolling view): the glyph (an ES_ICON bitmap,
+ * m1_asset_rgba of a pod_ic_es_* image; NULL: none), the title (one line, cut to ES_TITLE_W) in `ts`, the grey text (up to three lines wrapped to ES_TEXT_W) in `xs`, and the pill (ES_PILL_W x
+ * ES_PILL_H, fill pill_argb, its word in `ps`), each centred across the page; the stack centred between content y top and bottom, as ls_es_show stacks it. Keys are untranslated (NULL: no
+ * part; title NULL draws nothing). off: the scroll offset; clip_h: the view's height (what falls outside is not drawn). Returns the pill's top in content coordinates, -1 for none. */
+typedef struct {
+    void *glyph, *ts, *xs, *ps;
+    unsigned pill_argb;
+} grid_es_t;
+int grid_es_paint(void *canvas, const grid_es_t *es, const char *title, const char *text, const char *pill, int top,
+                  int bottom, int off, int clip_h);
 
 grid_tile_t *grid_find(grid_t *g, int album);
 /* The scroll_view sv is moving: a finger is dragging it (pressed and past the drag threshold) or its scroll animator (the fling) is running.

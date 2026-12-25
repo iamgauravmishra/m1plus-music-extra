@@ -126,7 +126,7 @@ def library(s, bs, scroll=0, hint_text=False, cont=None, all=False, tail=False):
         book_row(s, im, L['row'](i), b, sub)
     if L['all_row']: s.text(im, O['PP_SHOWS_X'], L['all_row'] + O['PS_MORE_H'] / 2, f'See All ({len(bs)})', 20, WHITE)
     if L['lv_row']: lv_row(s, im, L['lv_row'])
-    if hint_text: hint(s, im, L['lv_row'] + ROW, 'No audiobooks. Copy a folder for each book into Audiobooks on the card.')
+    if hint_text: R.es_block(s, im, L['lv_row'] + ROW, O['GRID_VIEW_H'], 'pod_ic_es_book', 'No Audiobooks', 'Copy a folder for each book into Audiobooks on the card.')   # (patch/bkpage.c bk_paint_lib: the room is the view's)
     if tail: scroll = max(0, L['h'] - (WIN - NAV))
     return window_of(s, im, scroll, 'Audiobooks' if all or scroll >= O['SG_COLLAPSE'] else None)
 
@@ -353,7 +353,7 @@ def main():
     f6 = book_page(s, long_title)
     f7 = book_page(s, long_title, scroll=f6[1]['collapse'] + 4)
     toast = R.toast_frame(f1[0], a.workdir, PS.fit(s, 'Too long. Split it into parts.', 18, 236))   # (the stock box shows its line 260 px wide and scrolls a longer one)
-    R.assemble([('A long title: two lines, ellipsis', f6[0]), ('scrolled: the small title in the navbar', f7[0]), ('the empty hint under the LibriVox row', library(s, [], hint_text=True)), ('the MP4 guard\'s toast (the box scrolls\nthe whole sentence)', toast)], 4, os.path.join(a.outdir, 'books-states.png'))
+    R.assemble([('A long title: two lines, ellipsis', f6[0]), ('scrolled: the small title in the navbar', f7[0]), ('the empty block under the LibriVox row', library(s, [], hint_text=True)), ('the MP4 guard\'s toast (the box scrolls\nthe whole sentence)', toast)], 4, os.path.join(a.outdir, 'books-states.png'))
     parts = [(f'Chapter {i + 1:02}', 1130 + 37 * i, 9_000_000 + 41_000 * i) for i in range(37)]
     pv, PH = preview_page(s, 'Pride and Prejudice', 'Jane Austen', parts)
     pv2, _ = preview_page(s, 'Pride and Prejudice', 'Jane Austen', parts, scroll=PH['y_list'] - 10)

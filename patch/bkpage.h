@@ -97,6 +97,7 @@ typedef struct {
     unsigned ctitle[BK_TITLE_MAX]; /* its title cut to PP_SHELF_W, ctn chars */
     int ctn;
     void *chev, *ltile; /* the shared chevron; the LibriVox row's tile (pod_ic_discovertile) */
+    void *esg; /* the Library's empty block glyph (pod_ic_es_book; NULL: the block has none) */
     unsigned name[BK_TITLE_MAX]; /* the header's title, wrapped */
     pw_line_t nl[BK_NAME_LINES];
     int nn, y_name, y_sub, y_btn, y_list, collapse;

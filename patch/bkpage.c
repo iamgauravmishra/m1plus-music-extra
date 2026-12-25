@@ -863,9 +863,8 @@ static void bk_paint_lib(void *canvas) {
                 ls_marks_draw(canvas, bk.win, &lr, LIST_TEXT_X,
                               bk.l_list + r * PC_ROW_H - off + LIST_SUB_Y + LIST_SUB_H / 2, GRID_VIEW_H);
         }
-        for (
-            r = r0; r <= r1;
-            ++r) { /* a started book's progress: the header's thin bar, under its grey line (the progress already read: no card read) */
+        /* a started book's progress: the header's thin bar, under its grey line (the progress already read: no card read) */
+        for (r = r0; r <= r1; ++r) {
             const bk_st_t *s = &bk.bst[r];
             int y = bk.l_list + r * PC_ROW_H - off + BK_ROW_PROG_Y, fw;
             if (!s->have || s->state != BK_IN_PROGRESS || y + BK_PROG_H <= 0 || y >= GRID_VIEW_H) continue;
@@ -884,11 +883,12 @@ static void bk_paint_lib(void *canvas) {
                 PS_TITLE_PITCH); /* (under the Books header and the covers, not at the Show page's cell x) */
     }
     if (bk.l_lv) bk_paint_lv_row(canvas, off);
-    if (!bk.nbooks) {
-        // clang-format off: a translation key stays on one line (test/pod/i18n.py reads the source)
-        const char *hint = TR("No audiobooks. Copy a folder for each book into Audiobooks on the card.");
-        // clang-format on
-        grid_hint_paint(canvas, &bk.hg, bk.st[BS_HINT], hint, 0, bk.l_lv + PC_ROW_H, GRID_VIEW_H, off);
+    if (!bk.nbooks) { /* the empty block (patch/grid.c grid_es_paint) in the room under the LibriVox row */
+        grid_es_t es;
+        memset(&es, 0, sizeof es);
+        es.glyph = bk.esg, es.ts = bk.st[BS_CTITLE], es.xs = bk.st[BS_META];
+        grid_es_paint(canvas, &es, "No Audiobooks", "Copy a folder for each book into Audiobooks on the card.",
+                      (const char *)0, bk.l_lv + PC_ROW_H, GRID_VIEW_H, off, GRID_VIEW_H);
     }
 }
 
@@ -2170,6 +2170,7 @@ static int bk_on_destroy(void *ctx, void *e) {
     if (bk.wave) bitmap_destroy(bk.wave);
     if (bk.chev) bitmap_destroy(bk.chev);
     if (bk.ltile) bitmap_destroy(bk.ltile);
+    if (bk.esg) bitmap_destroy(bk.esg);
     free(bk.books);
     free(bk.parts);
     free(bk.bst);
@@ -2246,6 +2247,7 @@ int books_open(void) {
     bk.g.st_title = bk.st_title, bk.g.st_sub = bk.st_sub;
     bk.pt.st_title = bk.st_title, bk.pt.st_sub = bk.st_sub;
     bk.ltile = pg_rgba_win(bk.win, "pod_ic_discovertile", PA_TILE_PX, PA_TILE_PX);
+    bk.esg = pg_rgba_win(bk.win, "pod_ic_es_book", ES_ICON, ES_ICON);
     bk.wave = grid_wave_make(bk.win); /* (NULL when it does not decode: no marker) */
     bk.pl_row = -1;
     bf_setup(bk.win);

@@ -78,7 +78,8 @@ Levels switch in place; Back goes up a level, and the Library returns at its off
   already read),
   then the header **Discover** and the **LibriVox** row. Past 20 books a **See All (N)** row opens
   the complete list. With no book the Discover header and LibriVox row stay (the only way to get
-  one), unlike Podcasts, which hides its rows. The navbar's small title appears when the large one
+  one), unlike Podcasts, which hides its rows; the room under them holds the painted empty block
+  (`grid_es_paint`: the book glyph, **No Audiobooks**, how to add books). The navbar's small title appears when the large one
   scrolls away. The shelf is absent when nothing is in progress; the Books header when there is no
   book. The See All page has no large title, shelf or LibriVox row (navbar title `Audiobooks`) and
   Back returns to the Library at its offset. A book that leaves the card sends the page back to the

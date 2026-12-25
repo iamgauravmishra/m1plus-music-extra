@@ -226,20 +226,28 @@ def open_tests(ctx):
     # the empty states
     for what, cardf in (('no Audiobooks folder', lambda mm: mm.folder('/mnt/mmc/Music')), ('an empty Audiobooks folder', lambda mm: mm.folder(BR))):
         e = PCP.page_machine(cardf, BKM.BM)
+        e.images['pod_ic_es_book'] = PCP.es_glyph(); e.load_image = 0
         for n in WIDGETS: e.widget(n)
         e.widgets['books_scrollview'] = e.sv
         e.call(PSYMS['books_open'], count=200000000)
         st = e.widgets['label_status']
         E = pod_books.library(0)
-        got = [(t, s) for t, r, s in texts_of(e)]
-        hint = [t for t, s in got if s == 'label_bk_hint']
-        expect(e.props.get((st, 'visible'), 0) == 0 and e.props.get((e.view, 'visible')) == 1 and e.props.get((e.widgets['bk_big'], 'visible')) == 1 and ' '.join(hint) == HINT and 1 < len(hint) <= 4
+        bl, _, _, _ = PCP.paint(e)
+        tx = texts_of(e)
+        got = [(t, s) for t, r, s in tx]
+        blk = [(t, r, s) for t, r, s in tx if r[1] >= E['lv_row'] + ROW]
+        glyph = [b for b in bl if tuple(b[2][2:]) == (O['ES_ICON'], O['ES_ICON'])]
+        es = PCP.es_stack(top=E['lv_row'] + ROW, bottom=O['GRID_VIEW_H'], glyph=True, lines=len([1 for t, r, s in blk if s == 'label_bk_meta']))
+        expect(e.props.get((st, 'visible'), 0) == 0 and e.props.get((e.view, 'visible')) == 1 and e.props.get((e.widgets['bk_big'], 'visible')) == 1
+               and [(t, s) for t, r, s in sorted(blk, key=lambda x: x[1][1])][:1] == [('No Audiobooks', 'label_ps_ctitle')] and ' '.join(t for t, r, s in blk if s == 'label_bk_meta') == 'Copy a folder for each book into Audiobooks on the card.'
+               and 1 <= len([1 for t, r, s in blk if s == 'label_bk_meta']) <= 3 and not [1 for t, s in got if s == 'label_bk_hint']
                and e.props.get((e.sv, 'virtual_h')) == E['h'] == O['GRID_VIEW_H'] and E['head_disc'] == BK['BK_TOP'] and not E['head_books'] and E['lv_row'] == BK['BK_TOP'] + O['PP_HEAD_PITCH'],
-               f'{what}: the hint is painted (the shared status line: wrapped, centred) under the heading and the header and row of LibriVox, which stay ({hint}, {e.props.get((e.sv, "virtual_h"))})')
-        got = [(t, s) for t, s in got if s != 'label_bk_hint']
+               f'{what}: the empty block (the title No Audiobooks, 20 px white; the grey 15 px text, wrapped) is painted under the heading and the header and row of LibriVox, which stay ({blk})')
+        expect(len(glyph) == 1 and glyph[0][2][:2] == ((320 - O['ES_ICON']) // 2, es['icon']) and all(r[1] == es['title'] for t, r, s in blk if s == 'label_ps_ctitle')
+               and [r[1] for t, r, s in blk if s == 'label_bk_meta'] == [es['text'] + k * O['ES_LINE_H'] for k in range(es['lines'])]
+               and all(abs(r[0] + r[2] / 2 - 160) <= 2 for t, r, s in blk), f'{what}: the book glyph, the title and the lines stacked as the widget block stacks them, centred across the page and in the room under the LibriVox row ({glyph}, {blk}, {es})')
+        got = [(t, s) for t, r, s in tx if r[1] < E['lv_row'] + ROW]
         expect(sorted(got) == [('Discover', 'label_ps_sech'), ('LibriVox', 'label_row_title'), ('Public domain audiobooks', 'label_row_sub')], f'{what}: no Books header (as Podcasts has no Shows header with no show); the header Discover and the LibriVox row are all there is ({got})')
-        room = [r for t, r, s in texts_of(e) if s == 'label_bk_hint']
-        expect(room and min(r[1] for r in room) >= E['lv_row'] + ROW and max(r[1] + r[3] for r in room) <= O['GRID_VIEW_H'], f'{what}: the hint is centred in the room under the LibriVox row ({room})')
     m5 = machine(); m5.calloc_fail_size = BK['BK_MAX_BOOKS'] * BK_BOOK_SIZE
     m5.call(PSYMS['books_open'], count=200000000)
     expect(('widget_set_tr_text', m5.widgets['label_status'], 'Not enough memory') in m5.calls, 'no memory for the books: "Not enough memory"')

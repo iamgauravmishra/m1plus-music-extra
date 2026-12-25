@@ -11,6 +11,7 @@
 #include "azlist.h"
 #include "pcwrap.h"
 #include "palette.h"
+#include "i18n.h"
 #include "home.h"
 
 void grid_shape(grid_t *g, int side, int round, int blend) {
@@ -432,6 +433,86 @@ int grid_spin_draw(void *canvas, grid_t *g, int x, int y, int view_h) {
 }
 
 /* The empty level's status line (the Discover and search levels of Podcasts, the Audiobooks levels): grey, wrapped to the margins, its lines centred as a block in the room under the header and each line across the page. */
+/* Wraps the translation of key into at most `max` lines of width w in style (pw_wrap: the last line cut with an ellipsis); t and adv hold GRID_ES_CHARS. The line count, 0 for none. */
+#define GRID_ES_CHARS 160
+static int grid_es_wrap(void *style, const char *key, int w, int max, unsigned *t, unsigned short *adv, pw_line_t *ln) {
+    const char *u = TR(key);
+    unsigned tmp[2], e[2];
+    unsigned cap = 0;
+    int n, i;
+    while (u[cap] && cap < 4 * (GRID_ES_CHARS - 1)) ++cap;
+    tk_utf8_to_utf16_ex(u, cap, t, GRID_ES_CHARS);
+    t[GRID_ES_CHARS - 1] = 0;
+    for (n = 0; t[n]; ++n) {
+    }
+    tmp[1] = 0;
+    for (i = 0; i < n; ++i) tmp[0] = t[i], adv[i] = (unsigned short)m1_text_w(style, tmp);
+    e[0] = ELLIPSIS, e[1] = 0;
+    return n ? pw_wrap(t, n, adv, w, max, m1_text_w(style, e), ln) : 0;
+}
+
+/* The lines of a wrap, each centred across the page, from y (view coordinates), `pitch` apart; a line wholly outside 0 .. clip_h is not drawn. */
+static void grid_es_lines(void *canvas, void *style, const unsigned *t, const pw_line_t *ln, int nl, int y, int pitch,
+                          int clip_h) {
+    unsigned tmp[2];
+    int k, i, len, w;
+    widget_prepare_text_style(style, canvas);
+    tmp[1] = 0;
+    for (k = 0; k < nl; ++k, y += pitch) {
+        const unsigned *s = t + ln[k].start;
+        int rect[4];
+        for (len = ln[k].len; len > 0 && s[len - 1] == ' '; --len) {
+        }
+        for (i = w = 0; i < len; ++i) tmp[0] = s[i], w += m1_text_w(style, tmp);
+        rect[0] = (320 - w) / 2, rect[1] = y, rect[2] = w + 2, rect[3] = pitch;
+        if (len > 0 && y >= 0 && y + pitch <= clip_h) canvas_draw_text_in_rect(canvas, s, (unsigned)len, rect);
+    }
+}
+
+int grid_es_paint(void *canvas, const grid_es_t *es, const char *title, const char *text, const char *pill, int top,
+                  int bottom, int off, int clip_h) {
+    unsigned t[GRID_ES_CHARS];
+    unsigned short adv[GRID_ES_CHARS];
+    pw_line_t ln[3];
+    int nt, nx = 0, y, h, py = -1, row;
+    if (!title || !es->ts) return -1;
+    if (text && es->xs) nx = grid_es_wrap(es->xs, text, ES_TEXT_W, 3, t, adv, ln);
+    if (!es->ps) pill = (const char *)0;
+    h = (es->glyph ? ES_ICON + ES_ICON_GAP : 0) + ES_TITLE_H + (nx ? ES_TITLE_GAP + nx * ES_LINE_H : 0) +
+        (pill ? ES_PILL_GAP + ES_PILL_H : 0);
+    y = top + (bottom - top - h) / 2;
+    if (es->glyph) {
+        grid_blit_from(canvas, es->glyph, 0, 0, ES_ICON, ES_ICON, (320 - ES_ICON) / 2, y - off, clip_h);
+        y += ES_ICON + ES_ICON_GAP;
+    }
+    if (nx) /* (the text first: t holds one wrap at a time) */
+        grid_es_lines(canvas, es->xs, t, ln, nx, y + ES_TITLE_H + ES_TITLE_GAP - off, ES_LINE_H, clip_h);
+    nt = grid_es_wrap(es->ts, title, ES_TITLE_W, 1, t, adv, ln);
+    grid_es_lines(canvas, es->ts, t, ln, nt, y - off, ES_TITLE_H, clip_h);
+    y += ES_TITLE_H + (nx ? ES_TITLE_GAP + nx * ES_LINE_H : 0);
+    if (pill) {
+        int x = (320 - ES_PILL_W) / 2, r = ES_PILL_H / 2;
+        unsigned a = es->pill_argb >> 24, rgb = es->pill_argb & 0xffffffu;
+        py = y + ES_PILL_GAP;
+        for (row = 0; row < ES_PILL_H; ++row) { /* a stadium (patch/bkpage.c bk_capsule), cut at the view's edges */
+            int d = 2 * row + 1 - ES_PILL_H, e16, xi, cov16, vy = py - off + row;
+            if (vy < 0 || vy >= clip_h) continue;
+            e16 = r * 16 - (int)m1_isqrt((unsigned)(4 * r * r - d * d) * 64u);
+            xi = (e16 + 15) / 16;
+            cov16 = xi * 16 - e16;
+            az_fill(canvas, x + xi, vy, vy + 1, ES_PILL_W - 2 * xi, es->pill_argb);
+            if (cov16 > 0) {
+                unsigned edge = (a * (unsigned)cov16 / 16) << 24 | rgb;
+                az_fill(canvas, x + xi - 1, vy, vy + 1, 1, edge);
+                az_fill(canvas, x + ES_PILL_W - xi, vy, vy + 1, 1, edge);
+            }
+        }
+        nt = grid_es_wrap(es->ps, pill, ES_PILL_W - 24, 1, t, adv, ln);
+        grid_es_lines(canvas, es->ps, t, ln, nt, py + (ES_PILL_H - ES_TITLE_H) / 2 - off, ES_TITLE_H, clip_h);
+    }
+    return py;
+}
+
 void grid_hint_paint(void *canvas, grid_t *g, void *style, const char *key, int busy, int top, int bottom, int off) {
     unsigned t[160], e[2], tmp[2];
     unsigned short adv[160];
