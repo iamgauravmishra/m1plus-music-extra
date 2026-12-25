@@ -77,6 +77,10 @@ Max Volume, Default Volume and Channel Balance (Volume & Sound) open slider page
 (`label_vol`, `label_balance`) over a control card holding stock's `btn_dec` and `btn_add` (`-` and
 `+`, on balance `L` and `R`) either side of stock's slider (`vol_slider` 0..100, `slider_balance`
 0..20) in the Display page's slider look. Default Volume has the Volume Memory switch row above.
+Channel Balance's bar is drawn by the payload in the slider's `EVT_BEFORE_PAINT` (`ps_bal_paint`;
+the asset leaves the slider's own track and fill out): the track, the accent fill from the middle
+(the centre, 0) to the thumb in either direction, and a 2 x 18 grey centre tick that the thumb
+covers at 0. The thumb is stock's.
 
 - **Stock's own handlers run** (`ps_vol_opened`, `PLAYSET_PINS`): the window binds stock's handlers to
   the widgets by name with the window as context, the slider's on `EVT_VALUE_CHANGING`, the buttons'

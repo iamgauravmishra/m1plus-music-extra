@@ -2600,7 +2600,9 @@ def cards_volcard(card):
     s = Widget('slider', sx, 1, ST.CARD_W - 8 - 2 * (VOL_BTN_W + VOL_GAP), 50, [('name', slider_name), ('max', str(top)), ('step', '1'), ('slide_with_bar', 'true'), ('bar_size', '6'), ('dragger_size', '50'), ('dragger_adapt_to_icon', 'true'), ('value', '0')])
     for st in ('normal', 'pressed', 'over', 'disable', 'focused'):
         styled(s, (st,), 'bg_color', '#00000000'); styled(s, (st,), 'fg_color', '#00000000')
-        styled(s, (st,), 'icon', 'pod_sl_thumb'); styled(s, (st,), 'bg_image', 'drop_bg'); styled(s, (st,), 'fg_image', 'drop_fg')
+        styled(s, (st,), 'icon', 'pod_sl_thumb')
+        if card.kind != 'balance':   # Channel Balance's track, its fill from the middle and the centre tick are drawn by the payload under the thumb (patch/playset.c ps_bal_paint)
+            styled(s, (st,), 'bg_image', 'drop_bg'); styled(s, (st,), 'fg_image', 'drop_fg')
     styled(s, ('normal',), 'round_radius', '6')
     v.children.append(s)
     return v

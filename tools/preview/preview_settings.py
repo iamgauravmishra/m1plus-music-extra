@@ -13,7 +13,7 @@ import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PIL import Image, ImageDraw
-import awtk_ui, build, palette, preview_icons as PI, pod_settings as ST
+import awtk_ui, build, palette, preview_icons as PI, pod_settings as ST, pod_ui
 from stb_raster import StbFont
 
 W, NAV, SCREEN = 320, 50, 450
@@ -177,8 +177,15 @@ def draw_slider(im, t, y, img, value, dx=0):
     by, travel = y + t.y + (t.h - bar) // 2, t.w - dot.width
     lo = int(t.get('min', '0'))
     tx = dx + t.x; x = tx + dot.width // 2 + travel * (value - lo) // (int(t.get('max', '100')) - lo)
-    im.alpha_composite(img(t.get('style:normal:bg_image')).resize((t.w, bar)), (tx, by))
-    if x > tx: im.alpha_composite(img(t.get('style:normal:fg_image')).resize((x - tx, bar)), (tx, by))
+    if t.name == 'slider_balance':   # Channel Balance: the payload's bar (patch/playset.c ps_bal_paint): track, fill from the middle to the thumb, the centre tick
+        O = pod_ui.OFFSETS; mid = tx + t.w // 2
+        im.alpha_composite(img('drop_bg').resize((t.w, bar)), (tx, by))
+        if x != mid: im.alpha_composite(img('drop_fg').crop((100, 0, 101, bar)).resize((abs(x - mid), bar)), (min(x, mid), by))
+        c = O['PS_BAL_TICK_COLOR']; tw, th = O['PS_BAL_TICK_W'], O['PS_BAL_TICK_H']
+        im.alpha_composite(Image.new('RGBA', (tw, th), (c & 255, c >> 8 & 255, c >> 16 & 255, c >> 24 & 255)), (mid - tw // 2, y + t.y + (t.h - th) // 2))
+    else:
+        im.alpha_composite(img(t.get('style:normal:bg_image')).resize((t.w, bar)), (tx, by))
+        if x > tx: im.alpha_composite(img(t.get('style:normal:fg_image')).resize((x - tx, bar)), (tx, by))
     im.alpha_composite(dot, (x - dot.width // 2, y + t.y + (t.h - dot.height) // 2))
 
 
@@ -891,7 +898,9 @@ def main():
                ('Volume: Bluetooth, no Max', draw_page(t, 'm1plus_volume', full=True, state=VOLUME_STATES(tr)[2])),
                ('Default Volume (Volume Memory off)', draw_page(t, 'm1plus_psbootvol')),
                ('Default Volume (Volume Memory on)', draw_page(t, 'm1plus_psbootvol', state={'vol_text': '30', 'vol': 30, 'vol_dim': True, 'switches': {'pod_switch0': True}})),
-               ('Channel Balance', draw_page(t, 'm1plus_psbal')),
+               ('Channel Balance: L3', draw_page(t, 'm1plus_psbal')),
+               ('Channel Balance: 0 (centre)', draw_page(t, 'm1plus_psbal', state={'vol_text': '0', 'vol': 10})),
+               ('Channel Balance: R6', draw_page(t, 'm1plus_psbal', state={'vol_text': 'R6', 'vol': 16})),
                ('Crossfeed', draw_page(t, 'm1plus_psxfeed')),
                ('Line Out Level', draw_page(t, 'm1plus_pslolevel')),
                ('Play Mode', draw_page(t, 'm1plus_psmode'))], os.path.join(os.path.dirname(out), 'playset', f'playset-{tag}.png'))

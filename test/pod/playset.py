@@ -653,6 +653,9 @@ def pin_tests(ctx):
         sw = m.widgets[slider]
         ours = {'max': PSYMS['ps_num_max'], 'boot': PSYMS['ps_num_boot']}.get(which)
         got = [c[1:] for c in m.calls if c[0] == 'widget_on' and c[1] in (sw, m.widgets['btn_dec'], m.widgets['btn_add'])]
+        paint = [c for c in got if c[1] == O['EVT_BEFORE_PAINT']]
+        expect(paint == ([(sw, O['EVT_BEFORE_PAINT'], PSYMS['ps_bal_paint'], sw)] if which == 'bal' else []), f'{which}: the bar painter only on Channel Balance\'s slider ({paint})')
+        got = [c for c in got if c not in paint]
         win = m.window
         stock = [c for c in got if c[2] != ours]
         expect(sorted(stock) == sorted([(sw, EVT_CHANGING, H[s], win), (m.widgets['btn_dec'], EVT_CLICK_, H[d], win), (m.widgets['btn_add'], EVT_CLICK_, H[a], win)]) and len(stock) == 3,
@@ -823,6 +826,24 @@ def balance_tests(ctx):
     m = loud_page('bal', bal=10)
     m.setword(BAL, 4); m.calls = []; m.fire(O['EVT_WINDOW_TO_FG'])
     expect(('widget_set_text_utf8', m.widgets['label_balance'], 'L6') in m.calls and ('slider_set_value', m.widgets['slider_balance'], 4.0) in m.calls and not [c for c in m.calls if c[0] in LOUD], 'back in front: the label and the slider follow the word, nothing is written')
+    # the bar: track, a fill from the middle (the centre 0) to the thumb either way, a 2 x 18 centre tick (patch/playset.c ps_bal_paint)
+    m = loud_page('bal', bal=10); s = m.widgets['slider_balance']
+    expect((s, O['EVT_BEFORE_PAINT']) in m.bound and not any(k == (m.widgets['vol_slider'] if 'vol_slider' in m.widgets else -1, O['EVT_BEFORE_PAINT']) for k in m.bound), 'Channel Balance\'s slider paints its own bar under the thumb')
+    m.canvas = m.alloc(0x80); m.load_image = 0
+    m.images.update({'pod_sl_thumb': (38, 34, bytes(38 * 34 * 4)), 'drop_bg': (200, 6, bytes(200 * 6 * 4)), 'drop_fg': (200, 6, bytes(200 * 6 * 4))})
+    m.props.update({(s, 'w'): 184, (s, 'h'): 50, (s, 'max'): 20})
+    def bar(v):
+        m.props[(s, 'value')] = v; m.blits = []; m.fills = []
+        fn, c_ = m.bound[(s, O['EVT_BEFORE_PAINT'])]; m.call(fn, a0=c_, a1=m.paint_event(), count=4000000)
+        return [d for _, _, d in m.blits], [(f[0], f[1:]) for f in m.fills]
+    TICK = (O['PS_BAL_TICK_COLOR'], (91, 16, 2, 18))
+    got = {v: bar(v) for v in (10, 0, 4, 16, 20, 11)}
+    thumb = lambda v: 19 + (184 - 38) * v // 20
+    expect(got[10] == ([(0, 22, 184, 6)], [TICK]), f'centred: the track and the tick, nothing filled ({got[10]})')
+    expect(all(got[v][0] == [(0, 22, 184, 6), (min(thumb(v), 92), 22, abs(thumb(v) - 92), 6)] and got[v][1] == [TICK] for v in (0, 4, 16, 20, 11)),
+           f'L10, L6, R6, R10, R1: the fill runs from the middle (x 92) to the thumb\'s centre, on its side ({[got[v][0][1:] for v in (0, 4, 16, 20, 11)]})')
+    m.load_image = 1   # the image manager fails (RET_FAIL)
+    expect(bar(4) == ([], [TICK]), 'images the manager cannot give are left out')
 
 
 
@@ -841,8 +862,8 @@ def loudpages_tests(ctx):
     for key, label, slider, top, texts in (('m1plus_psmaxvol', 'label_vol', 'vol_slider', '100', ('−', '+')), ('m1plus_psbootvol', 'label_vol', 'vol_slider', '100', ('−', '+')), ('m1plus_psbal', 'label_balance', 'slider_balance', '20', ('L', 'R'))):
         t = awtk_ui.parse(open(os.path.join(raw, key + '.bin'), 'rb').read())
         s, lab, dec, add = t.find(slider), t.find(label), t.find('btn_dec'), t.find('btn_add')
-        expect(s.type == 'slider' and s.get('max') == top and s.get('step') == '1' and s.get('slide_with_bar') == 'true' and s.get('style:normal:icon') == 'pod_sl_thumb' and s.get('style:normal:bg_image') == 'drop_bg' and s.get('style:normal:fg_image') == 'drop_fg',
-               f'{key}: stock\'s slider name, 0 .. {top}, the Display page\'s slider look')
+        expect(s.type == 'slider' and s.get('max') == top and s.get('step') == '1' and s.get('slide_with_bar') == 'true' and s.get('style:normal:icon') == 'pod_sl_thumb' and ((s.get('style:normal:bg_image'), s.get('style:normal:fg_image')) == ('drop_bg', 'drop_fg') if top == '100' else (s.get('style:normal:bg_image'), s.get('style:normal:fg_image')) == (None, None)),
+               f'{key}: stock\'s slider name, 0 .. {top}, the Display page\'s slider look (Channel Balance: the payload draws the track and fill)')
         num = t.find('pod_vsnum')
         expect((num is None) == (label == 'label_balance') and (num is None or (num.type == 'label' and num.get('sensitive') == 'false' and num.get('visible') != 'false' and num.get('text') == '' and num.w == lab.w and num.x == lab.x))
                and (lab.get('visible') == 'false') == (num is not None), f'{key}: stock\'s label is kept hidden (and insensitive) beside our number label on Max Volume and Default Volume; Channel Balance shows stock\'s')

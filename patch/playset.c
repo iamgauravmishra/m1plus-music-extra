@@ -252,6 +252,38 @@ static int ps_num_boot(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* Channel Balance's bar, drawn in the slider's EVT_BEFORE_PAINT (the slider's own track and fill are left out of the asset for this page, tools/pod_ui.py cards_volcard; the thumb stays stock's): the track
+ * (drop_bg), the fill (drop_fg, the accent) from the middle, which is the centre 0, to the thumb in either direction, and a PS_BAL_TICK_W x PS_BAL_TICK_H tick at the middle. At the centre nothing is filled and the
+ * thumb covers the tick. The thumb's centre is where the slider puts it: half its icon in from the ends, the rest of the width the travel. Images the manager cannot give are left out (a bare thumb). */
+static int ps_bal_paint(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0, *s = ctx;
+    unsigned bg[32], fg[32], th[32];
+    int w, h, v, top, dot, x, mid, by, src[4], dst[4];
+    if (!canvas || !s) return RET_OK;
+    w = widget_get_prop_int(s, "w", 0), h = widget_get_prop_int(s, "h", 0), top = widget_get_prop_int(s, "max", 0);
+    v = widget_get_prop_int(s, "value", 0);
+    memset(th, 0, sizeof th);
+    dot = widget_load_image(s, "pod_sl_thumb", th) == RET_OK ? (int)th[0] : 0;
+    if (w <= dot || top <= 0) return RET_OK;
+    v = v < 0 ? 0 : v > top ? top : v;
+    mid = w / 2, x = dot / 2 + (w - dot) * v / top, by = (h - PS_BAL_BAR_H) / 2;
+    memset(bg, 0, sizeof bg), memset(fg, 0, sizeof fg);
+    if (widget_load_image(s, "drop_bg", bg) == RET_OK) {
+        src[0] = src[1] = 0, src[2] = (int)bg[0], src[3] = (int)bg[1];
+        dst[0] = 0, dst[1] = by, dst[2] = w, dst[3] = PS_BAL_BAR_H;
+        canvas_draw_image(canvas, bg, src, dst);
+    }
+    if (x != mid && widget_load_image(s, "drop_fg", fg) == RET_OK && (int)fg[0] > 2) {
+        src[0] = (int)fg[0] / 2, src[1] = 0, src[2] = 1,
+        src[3] = (int)fg[1]; /* a column of the fill's middle: no rounded end at the centre */
+        dst[0] = x < mid ? x : mid, dst[1] = by, dst[2] = x < mid ? mid - x : x - mid, dst[3] = PS_BAL_BAR_H;
+        canvas_draw_image(canvas, fg, src, dst);
+    }
+    canvas_set_fill_color(canvas, PS_BAL_TICK_COLOR);
+    canvas_fill_rect(canvas, mid - PS_BAL_TICK_W / 2, (h - PS_BAL_TICK_H) / 2, PS_BAL_TICK_W, PS_BAL_TICK_H);
+    return RET_OK;
+}
+
 void ps_vol_refresh(void *win, int which) {
     const struct ps_vol *v;
     if (which < 0 || which >= PS_VOLS) return;
@@ -280,6 +312,7 @@ void ps_vol_opened(void *win, int which) {
             if (add) widget_on(add, EVT_CLICK, (void *)num, win);
         }
     }
+    if (which == PS_VOL_BAL) widget_on(s, EVT_BEFORE_PAINT, ps_bal_paint, s);
     widget_on(s, EVT_VALUE_CHANGING, (void *)v->slider_fn, win);
     if ((b = widget_lookup(win, "btn_dec", 1))) widget_on(b, EVT_CLICK, (void *)v->dec, win);
     if ((b = widget_lookup(win, "btn_add", 1))) widget_on(b, EVT_CLICK, (void *)v->add, win);
