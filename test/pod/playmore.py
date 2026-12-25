@@ -26,7 +26,7 @@ STOCK_CLICK = {'listitem0': 0x479568, 'listitem2': 0x479f00, 'listitem3': 0x479c
                'listitem6': 0x479804, 'img_1x': 0x47a204, 'img_1_25x': 0x47a130, 'img_1_5x': 0x47a05c, 'img_2x': 0x479f88}
 STOCK_NAMES = ['listitem0', 'listitem1', 'listitem2', 'listitem3', 'listitem4', 'listitem5', 'listitem6']
 GO_ALBUM, GO_ARTIST, ADD, MORE, BACK, SPEED, AB, DELETE, SEARCH, TAPE, VINYL, GOEP, ART, SLEEP, MODE, LYR, VU, SIGNAL, PREVQ = 4, 5, 2, 7, 8, 1, 0, 6, 3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18   # row indices (listitemN, 7 = pod_more, 8 = pod_back, 9 = pod_tape, 10 = pod_vinyl, 11 = pod_goep, 12 = pod_art, 13 = pod_sleep, 14 = pod_mode, 15 = pod_lyr, 16 = pod_vu)
-ROWS = STOCK_NAMES + ['pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_prevq', 'pod_endhd', 'pod_again', 'pod_moreby', 'pod_endshuf']
+ROWS = STOCK_NAMES + ['pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_prevq', 'pod_endhd', 'pod_again', 'pod_moreby', 'pod_similar']
 PAGE1, PAGE2 = [GO_ALBUM, GO_ARTIST, ADD, SLEEP, MODE, MORE], [BACK, SPEED, AB, ART, PREVQ, DELETE]
 PAGE_MODE = [BACK, TAPE, VINYL, VU, LYR, SIGNAL]   # the Display Mode page (a tap on page 1's Display Mode row)
 PAGE_EP = [GOEP, SPEED, SLEEP, AB]   # page 1 of a podcast episode
@@ -564,7 +564,7 @@ def run(ctx):
     expect(m.stock_kept(),
            'every stock handler is still bound to the same function and context after the hook, and still first in the order')
     expect(('widget_set_opacity', m.dialog, 0) in m.calls, 'the sheet fades in over the dim (m1_card_in on the dialog)')
-    expect(sorted(m.added()) == sorted([('pod_more', O['EVT_CLICK']), ('pod_back', O['EVT_CLICK']), ('pod_tape', O['EVT_CLICK']), ('pod_vinyl', O['EVT_CLICK']), ('pod_goep', O['EVT_CLICK']),  ('pod_art', O['EVT_CLICK']), ('pod_sleep', O['EVT_CLICK']), ('pod_mode', O['EVT_CLICK']), ('pod_lyr', O['EVT_CLICK']), ('pod_vu', O['EVT_CLICK']), ('pod_signal', O['EVT_CLICK']), ('pod_prevq', O['EVT_CLICK']), ('pod_again', O['EVT_CLICK']), ('pod_moreby', O['EVT_CLICK']), ('pod_endshuf', O['EVT_CLICK']), ('playmore_dialog', O['EVT_DESTROY']), ('playmore_listview', O['EVT_WINDOW_TO_BG']),
+    expect(sorted(m.added()) == sorted([('pod_more', O['EVT_CLICK']), ('pod_back', O['EVT_CLICK']), ('pod_tape', O['EVT_CLICK']), ('pod_vinyl', O['EVT_CLICK']), ('pod_goep', O['EVT_CLICK']),  ('pod_art', O['EVT_CLICK']), ('pod_sleep', O['EVT_CLICK']), ('pod_mode', O['EVT_CLICK']), ('pod_lyr', O['EVT_CLICK']), ('pod_vu', O['EVT_CLICK']), ('pod_signal', O['EVT_CLICK']), ('pod_prevq', O['EVT_CLICK']), ('pod_again', O['EVT_CLICK']), ('pod_moreby', O['EVT_CLICK']), ('pod_similar', O['EVT_CLICK']), ('playmore_dialog', O['EVT_DESTROY']), ('playmore_listview', O['EVT_WINDOW_TO_BG']),
                                         ('listitem4', O['EVT_CLICK']), ('listitem5', O['EVT_CLICK']), ('listitem6', O['EVT_CLICK']), ('listitem2', O['EVT_CLICK'])]),
            f'the hook adds the More, back, Tape, Vinyl, VU Meter, Find Cover & Lyrics, Sleep Timer, Display Mode, Lyrics Mode, Previous Queue and the three Album End clicks, the Look up album, artist, Delete and Add to playlist clicks, the destroy and the to-background handlers and nothing else ({m.added()})')
     expect(not any(c[0] in ('widget_off_by_func',) for c in m.calls), 'no stock handler is taken off')
@@ -1467,14 +1467,14 @@ def run(ctx):
     stock_ui = awtk_ui.parse(open(os.path.join(stock_raw, 'ui/dialog/playmore_dialog.bin'), 'rb').read())
     speed_names = ('scrlabel1', 'label1_msg', 'img_1x', 'img_1_25x', 'img_1_5x', 'img_2x')
     built_ui = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui/dialog/playmore_dialog.bin'), 'rb').read())
-    geo = lambda t: [(w.type, w.name, w.x, w.y, w.w, w.h) for w in t.walk() if not w.name.startswith(('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_prevq', 'pod_endhd', 'pod_again', 'pod_moreby', 'pod_endshuf', 'pod_glass')) and w.name not in speed_names]
+    geo = lambda t: [(w.type, w.name, w.x, w.y, w.w, w.h) for w in t.walk() if not w.name.startswith(('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_prevq', 'pod_endhd', 'pod_again', 'pod_moreby', 'pod_similar', 'pod_glass')) and w.name not in speed_names]
     expect(geo(built_ui) == geo(stock_ui), 'every stock widget but the speed row\'s keeps its type, name and rectangle (the M1+ Music ones are added)')
     expect([(w.type, w.name) for w in built_ui.walk() if w.name in speed_names] == [(w.type, w.name) for w in stock_ui.walk() if w.name in speed_names],
            'the speed row\'s widgets keep their type and name')
     expect([(built_ui.find(n).x, built_ui.find(n).y, built_ui.find(n).w, built_ui.find(n).h) for n in speed_names] ==
            [(48, 8, 96, 20), (48, 31, 262, 14), (148, 0, 36, 50), (188, 0, 36, 50), (228, 0, 36, 50), (268, 0, 36, 50)], 'the speed row\'s rectangles')
     sv = built_ui.find('playmore_scrollview')
-    expect([c.name for c in sv.children] == ROWS, 'pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu, pod_signal, pod_prevq and the Album End page rows pod_endhd, pod_again, pod_moreby and pod_endshuf are the eighth to twenty-third children of the scroll_view, after the seven stock rows')
+    expect([c.name for c in sv.children] == ROWS, 'pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu, pod_signal, pod_prevq and the Album End page rows pod_endhd, pod_again, pod_moreby and pod_similar are the eighth to twenty-third children of the scroll_view, after the seven stock rows')
     hl = built_ui.get('highlight')
     expect(hl is not None and hl.startswith('default(alpha=') and hl.endswith(')') and 40 <= int(hl[len('default(alpha='):-1]) <= 200, f'the dialog dims the page under it with the "default" highlighter ({hl!r})')
     imgs = {f[:-4] for f in os.listdir(os.path.join(WORK, 'rootfs/release/assets/default/raw/images/xx'))}

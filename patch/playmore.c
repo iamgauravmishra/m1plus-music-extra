@@ -52,7 +52,7 @@
 #include "albumend.h"
 
 #define PM_ROWS \
-    23 /* listitem0..6, then pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu, pod_signal, pod_prevq, pod_endhd, pod_again, pod_moreby, pod_endshuf */
+    23 /* listitem0..6, then pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu, pod_signal, pod_prevq, pod_endhd, pod_again, pod_moreby, pod_similar */
 #define PM_MORE 7
 #define PM_BACK 8
 #define PM_TAPE 9
@@ -67,8 +67,10 @@
 #define PM_PREVQ 18 /* Previous Queue: page 2, above Delete */
 #define PM_ENDHD 19 /* the Album End page (patch/albumend.c): its caption "<album> has ended", no tap */
 #define PM_AGAIN 20 /* Play Again: the queue from its first row */
-#define PM_MOREBY 21 /* More by <artist>: Look up artist's page */
-#define PM_ENDSHUF 22 /* Shuffle Songs: the library, as the Shuffle page's row */
+#define PM_MOREBY \
+    21 /* More by <artist>: the artist's other album nearest in year, its cover and name (patch/albumend.c); left out without one */
+#define PM_SIMILAR \
+    22 /* Something Similar: songs of the album's genre, then of near years (patch/albumend.c); left out with too few */
 #define PM_END_PAGE 3 /* pm.page of the Album End page */
 #define PM_ART_DIM \
     100 /* the Find Cover & Lyrics row's opacity (of 255) while the Wi-Fi is off: dimmed, and it takes no tap */
@@ -93,7 +95,7 @@ static const unsigned char pm_page[6][PM_PAGE_MAX] = {
     {PM_MODE, 1, PM_SLEEP,
      0}, /* page 1 of an audiobook part: Display Mode, Playback speed, Sleep Timer, A-B repeat (a part has no album or artist to look up, nor a playlist to join; no More page, so no Delete) */
     {PM_ENDHD, PM_AGAIN, PM_MOREBY,
-     PM_ENDSHUF}, /* the Album End page: the caption, Play Again, More by the artist, Shuffle Songs */
+     PM_SIMILAR}, /* the Album End page: the caption, Play Again, More by the artist, Something Similar (the last two only when they have something: pm_list) */
 };
 static const unsigned char pm_rows[6] = {PM_PAGE_N,      PM_PAGE2_N,     PM_PAGE_EP_N,
                                          PM_PAGE_MODE_N, PM_PAGE_BOOK_N, PM_PAGE_END_N};
@@ -129,17 +131,36 @@ static void pm_kind_now(void) {
     pm.book = track && bk_is_path(cc_str(track, REC_PATH));
 }
 
+/* The rows of set: pm_page[set] (the Album End page without More by or Something Similar when it has nothing for them); the count. */
+static unsigned pm_list(int set, const unsigned char **rows) {
+    static unsigned char end[PM_PAGE_END_N] __attribute__((section(".scratch")));
+    unsigned n = 2;
+    if (set != 5) {
+        *rows = pm_page[set];
+        return pm_rows[set];
+    }
+    end[0] = PM_ENDHD, end[1] = PM_AGAIN;
+    if (ae_moreby_album()) end[n++] = PM_MOREBY;
+    if (ae_similar_count()) end[n++] = PM_SIMILAR;
+    *rows = end;
+    return n;
+}
+
+static const char *const pm_sheets[PM_PAGE_MAX + 1] = {"",          "pc_sheet1", "pc_sheet2", "pc_sheet3",
+                                                       "pc_sheet4", "pc_sheet5", "pc_sheet6"};
+
 /* The rows as pm.page says: the shown ones at y = position x PM_ROW_H, the others hidden and parked under the sheet; the
  * children stacked in that order; the sheet PM_PAGE_N rows high on the bottom of the screen. */
 static void pm_arrange(void) {
     unsigned char used[PM_ROWS];
+    const unsigned char *rows;
     int set, stream = sbs_playing_stream(); /* (the track now: the sheet can stay open across a track change) */
     unsigned i, k = 0, n;
     int h;
     pm_kind_now(); /* so is its kind: an episode or a part that the queue reached under the open sheet gets its own page, without More and Delete */
     if ((pm.ep || pm.book) && pm.page == 1) pm.page = 0;
     set = pm_set();
-    n = pm_rows[set];
+    n = pm_list(set, &rows);
     h = (int)n * PM_ROW_H;
     memset(used, 0, sizeof used);
     widget_invalidate_force(pm.dlg, (void *)0);
@@ -150,8 +171,8 @@ static void pm_arrange(void) {
         widget_set_state(pm.row[i], "normal"); /* the row that was tapped is hidden by its own click */
     }
     for (i = 0; i < n; i++) {
-        void *r = pm.row[pm_page[set][i]];
-        used[pm_page[set][i]] = 1;
+        void *r = pm.row[rows[i]];
+        used[rows[i]] = 1;
         widget_move(r, 0, (int)i * PM_ROW_H);
         m1_show(r, 1);
     }
@@ -161,7 +182,7 @@ static void pm_arrange(void) {
         widget_move(pm.row[i], 0, h);
         m1_show(pm.row[i], 0);
     }
-    for (i = 0; i < n; i++) widget_restack(pm.row[pm_page[set][i]], k++);
+    for (i = 0; i < n; i++) widget_restack(pm.row[rows[i]], k++);
     if (set ==
         1) { /* Find Cover & Lyrics needs the Wi-Fi: looked at each time page 2 shows (stock's get_wifisignal, as the Podcasts guard) */
         int online = get_wifisignal() > 0 && !pm.srv;
@@ -195,7 +216,7 @@ static void pm_arrange(void) {
     for (i = 0; i < PM_ROWS; i++)
         if (!used[i]) widget_restack(pm.row[i], k++);
     widget_resize(pm.glass, PM_DIALOG_W, h); /* the glass of the page's own height: pm_glass[set], never a crop */
-    image_base_set_image(pm.glass, pm_glass[set]);
+    image_base_set_image(pm.glass, set == 5 ? pm_sheets[n] : pm_glass[set]);
     widget_resize(pm.dlg, PM_DIALOG_W, h);
     widget_move(pm.dlg, 0, PM_SCREEN_H - h);
     widget_resize(pm.lv, PM_DIALOG_W, h);
@@ -330,24 +351,46 @@ static int pm_on_again(void *ctx, void *e) {
     return RET_STOP;
 }
 
-static int pm_on_endshuf(void *ctx, void *e) {
+static int pm_on_similar(void *ctx, void *e) {
     (void)e;
     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
     window_close(ctx);
-    shuffle_play(PM_SHUFFLE_SONGS);
+    if (ae_similar_play() < 0) pod_toast(TR("Can't play"));
     return RET_STOP;
 }
 
-/* The end page's two texts: the album's name in the caption, the artist's in More by (Go to Artist for a song without one). Before the first row moves. */
-static int pm_end_texts(void *head, void *moreby) {
-    void *t = cc_playing();
-    const char *alb = t ? cc_str(t, REC_ALBUM) : "", *who = t ? cc_str(t, REC_ARTIST) : "";
+static int pm_on_moreby(void *ctx, void *e) {
+    (void)e;
+    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
+    window_close(ctx);
+    if (ae_moreby_play() < 0) pod_toast(TR("Can't play"));
+    return RET_STOP;
+}
+
+/* The end page's texts (ae_prep first): the album's name in the caption; More by's artist, the other album and its year under it, its cover in place of the glyph. Before the first row moves. */
+static int pm_end_texts(void *dlg, void *head, void *moreby) {
+    void *t = cc_playing(), *sub = widget_lookup(dlg, "pod_moreby_sub", 1),
+         *cover = widget_lookup(dlg, "pod_moreby_cover", 1), *icon = widget_lookup(dlg, "pod_moreby_icon", 1);
+    const char *alb = t ? cc_str(t, REC_ALBUM) : "", *who = t ? cc_str(t, REC_ARTIST) : "", *other;
     char buf[PM_END_TEXT];
+    if (!sub || !cover || !icon) return 0;
+    ae_prep();
     snprintf(buf, sizeof buf, TR("%s has ended"), alb && *alb ? alb : "");
     if (widget_set_text_utf8(head, buf) != RET_OK) return 0;
-    if (!who || !*who) return widget_set_tr_text(moreby, "Go to Artist") == RET_OK;
+    if (!(other = ae_moreby_album())) return 1; /* (the row is left out: pm_list) */
     snprintf(buf, sizeof buf, TR("More by %s"), who);
-    return widget_set_text_utf8(moreby, buf) == RET_OK;
+    if (widget_set_text_utf8(moreby, buf) != RET_OK) return 0;
+    if (ae_moreby_year())
+        snprintf(buf, sizeof buf, "%s, %d", other, ae_moreby_year());
+    else
+        snprintf(buf, sizeof buf, "%s", other);
+    if (widget_set_text_utf8(sub, buf) != RET_OK) return 0;
+    if (*ae_moreby_url()) {
+        image_base_set_image(cover, ae_moreby_url());
+        m1_show(cover, 1);
+        m1_show(icon, 0);
+    }
+    return 1;
 }
 
 static int pm_on_art(void *ctx, void *e) {
@@ -373,7 +416,8 @@ static int pm_on_sleep(void *ctx, void *e) {
 static int pm_on_bg(void *ctx, void *e) {
     (void)e;
     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    widget_move(ctx, 0, PM_SCREEN_H - (int)pm_rows[pm_set()] * PM_ROW_H);
+    const unsigned char *rows;
+    widget_move(ctx, 0, PM_SCREEN_H - (int)pm_list(pm_set(), &rows) * PM_ROW_H);
     return RET_OK;
 }
 
@@ -755,10 +799,10 @@ static void pm_start(void *dlg) {
     static const char *const names[PM_ROWS] = {
         "listitem0", "listitem1",  "listitem2", "listitem3", "listitem4", "listitem5",  "listitem6",  "pod_more",
         "pod_back",  "pod_tape",   "pod_vinyl", "pod_goep",  "pod_art",   "pod_sleep",  "pod_mode",   "pod_lyr",
-        "pod_vu",    "pod_signal", "pod_prevq", "pod_endhd", "pod_again", "pod_moreby", "pod_endshuf"};
+        "pod_vu",    "pod_signal", "pod_prevq", "pod_endhd", "pod_again", "pod_moreby", "pod_similar"};
     void *more_label, *back_label, *speed_label, *note_label, *tape_label, *vinyl_label, *goep_label, *art_label,
         *sleep_label, *mode_label, *lyr_label, *vu_label, *signal_label, *prevq_label, *track, *endhd_label,
-        *again_label, *moreby_label, *endshuf_label;
+        *again_label, *moreby_label, *similar_label;
     int end;
     unsigned i;
     if (pm.dlg) memset(&pm, 0, sizeof pm); /* an earlier dialog that never said it was gone */
@@ -784,9 +828,9 @@ static void pm_start(void *dlg) {
     endhd_label = widget_lookup(dlg, "pod_endhd_label", 1);
     again_label = widget_lookup(dlg, "pod_again_label", 1);
     moreby_label = widget_lookup(dlg, "pod_moreby_label", 1);
-    endshuf_label = widget_lookup(dlg, "pod_endshuf_label", 1);
+    similar_label = widget_lookup(dlg, "pod_similar_label", 1);
     end = ae_take(); /* (taken whatever comes: a sheet that falls back to stock's rows is not asked again) */
-    if (!endhd_label || !again_label || !moreby_label || !endshuf_label) goto fail;
+    if (!endhd_label || !again_label || !moreby_label || !similar_label) goto fail;
     if (!pm.lv || !pm.sv || !pm.bar || !pm.glass || !more_label || !back_label || !speed_label || !note_label ||
         !tape_label || !vinyl_label || !goep_label || !art_label || !sleep_label || !mode_label || !lyr_label ||
         !vu_label || !signal_label || !prevq_label)
@@ -811,8 +855,8 @@ static void pm_start(void *dlg) {
     if (widget_set_tr_text(signal_label, "Signal Path") != RET_OK) goto fail;
     if (widget_set_tr_text(prevq_label, "Previous Queue") != RET_OK) goto fail;
     if (widget_set_tr_text(again_label, "Play Again") != RET_OK) goto fail;
-    if (widget_set_tr_text(endshuf_label, "Shuffle Songs") != RET_OK) goto fail;
-    if (end && !pm_end_texts(endhd_label, moreby_label)) goto fail;
+    if (widget_set_tr_text(similar_label, "Something Similar") != RET_OK) goto fail;
+    if (end && !pm_end_texts(dlg, endhd_label, moreby_label)) goto fail;
     if (widget_set_tr_text(goep_label, "Go to Podcasts") != RET_OK) goto fail;
     if (widget_set_tr_text(art_label, "Cover & Lyrics") != RET_OK) goto fail;
     if (widget_set_tr_text(sleep_label, "powerm_sleep") != RET_OK)
@@ -833,8 +877,8 @@ static void pm_start(void *dlg) {
     if (!widget_on(pm.row[PM_SIGNAL], EVT_CLICK, pm_on_signal, dlg)) goto fail;
     if (!widget_on(pm.row[PM_PREVQ], EVT_CLICK, pm_on_prevq, dlg)) goto fail;
     if (!widget_on(pm.row[PM_AGAIN], EVT_CLICK, pm_on_again, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_MOREBY], EVT_CLICK, pm_on_lookup_artist, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_ENDSHUF], EVT_CLICK, pm_on_endshuf, dlg)) goto fail;
+    if (!widget_on(pm.row[PM_MOREBY], EVT_CLICK, pm_on_moreby, dlg)) goto fail;
+    if (!widget_on(pm.row[PM_SIMILAR], EVT_CLICK, pm_on_similar, dlg)) goto fail;
     pm.back_label = back_label;
     if (!widget_on(pm.row[GO_ALBUM], EVT_CLICK, pm_on_lookup_album, dlg)) goto fail;
     if (!widget_on(pm.row[GO_ARTIST], EVT_CLICK, pm_on_lookup_artist, dlg)) goto fail;

@@ -2389,6 +2389,9 @@ TEXT = dict([
     # Vinyl Mode: the arm dragged off the record (patch/vinyl.c vn_drag_times)
     _t('Lift to pause', '抬起以暂停', '抬起以暫停', '持ち上げて一時停止', '들어 올려 일시정지', 'Levez pour pause', 'Anheben pausiert',
        'Levanta para pausar', 'Solleva per pausa', 'ยกขึ้นเพื่อหยุด', 'Unieś, by wstrzymać', 'Поднять — пауза', 'Підняти — пауза'),
+    # the Album End page's row: songs like the album that ended (patch/playmore.c pm_on_similar)
+    _t('Something Similar', '相似的歌曲', '相似的歌曲', '似た曲', '비슷한 음악', 'Dans le même style', 'Etwas Ähnliches',
+       'Algo parecido', 'Qualcosa di simile', 'เพลงที่คล้ายกัน', 'Coś podobnego', 'Что-то похожее', 'Щось схоже'),
     _t('More by %s', '%s 的更多作品', '%s 的更多作品', '%s の他の作品', '%s의 다른 음악', 'Plus de %s', 'Mehr von %s',
        'Más de %s', 'Altro di %s', 'เพิ่มเติมจาก %s', 'Więcej: %s', 'Ещё от %s', 'Ще від %s'),
     _t('Previous Queue', '上一个队列', '上一個佇列', '前のキュー', '이전 대기열', 'File précédente', 'Vorherige Warteschlange', 'Cola anterior', 'Coda precedente', 'คิวก่อนหน้า', 'Poprzednia kolejka', 'Предыдущая очередь', 'Попередня черга'),

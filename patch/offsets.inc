@@ -701,6 +701,7 @@
 #define COVER_SRC_FOLDER 3
 #define COVER_SRC_CACHE 5
 #define NP_TICK_MS 500
+#define NP_AE_WAIT_MS 3000 /* the Album End card after a display page closed for it: shown if Now Playing is in front within this long, else dropped */
 #define NP_HASH_MAX 524288
 #define NP_KEY_NEUTRAL 1
 #define NP_KEY_TONE 2
@@ -1223,9 +1224,12 @@
 #define PM_PAGE_BOOK_N 4          /* page 1 of an audiobook part (Display Mode, Speed, Sleep Timer, A-B repeat) */
 #define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, A-B repeat, Find Cover & Lyrics, Previous Queue, Delete) */
 #define PM_PAGE_MODE_N 6          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode, Signal Path) */
+#define AE_SIM_POOL 60          /* Something Similar (patch/albumend.c): each query reads at most this many songs, at random */
+#define AE_SIM_YEARS 8          /* its second query: songs of years within this many of the ended album's */
+#define AE_SIM_MIN 10           /* fewer songs than this: the row is left out */
 #define PM_PAGE_END_N 4          /* the Album End page's rows (the caption, Play Again, More by, Shuffle Songs; patch/albumend.c) */
 #define PM_END_TEXT 288           /* its caption and More by texts: a 255 byte tag and the words round it */
-#define PM_SHUFFLE_SONGS 0        /* shuffle_play's kind for Shuffle Songs (tools/pod_pages.py SHUFFLE_SONGS) */
+
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480
 #define PM_DIALOG_W 320

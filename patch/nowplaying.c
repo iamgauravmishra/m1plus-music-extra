@@ -120,6 +120,8 @@ static struct {
     unsigned timer; /* the repeating np_tick timer */
     void *tip, *tiptext, *tiplocal; /* np_tip (the close tip's scrim), its label and view_local, its parent */
     int tipw; /* 1 while the close tip is still to be shown by the tick */
+    unsigned
+        aeat; /* time_now_ms (| 1) when a display page was closed for the Album End card: the sheet opens once the page is in front again, 0 none */
     unsigned interval; /* interval last accepted by timer_modify */
     unsigned key; /* what the colour was last made from: 0 nothing yet, NP_KEY_NEUTRAL, or a file's hash */
     unsigned sig; /* np_cover_sig at the last full hash: while it is unchanged the file is not hashed again */
@@ -2402,6 +2404,46 @@ static void np_title_sync(void) {
     np.tsig = h;
 }
 
+/* The display page in front of Now Playing (Cassette, Vinyl, VU Meter, Lyrics Mode: each one opened over it), else NULL. */
+static void *np_display_top(void) {
+    static const char *const names[] = {"m1plus_tape", "m1plus_vinyl", "m1plus_vinyl_white", "m1plus_vu",
+                                        "m1plus_idlelyrics"};
+    void *top = window_manager_get_top_window(window_manager());
+    const char *name = top ? *(const char **)((char *)top + WIDGET_NAME) : (const char *)0;
+    unsigned i;
+    for (i = 0; name && i < sizeof names / sizeof *names; ++i)
+        if (!strcmp(name, names[i])) return top;
+    return (void *)0;
+}
+
+/* The Album End card (patch/albumend.c): an album that ended with Now Playing in front opens its More sheet on the end page. With a display page in front the page
+ * closes first (as its own Back does: none of them carries a sheet) and the sheet opens once Now Playing is in front again, within NP_AE_WAIT_MS. */
+static void np_album_end(void) {
+    int top = np.fg && m1_is_top(np.win);
+    void *disp = (void *)0, *more;
+    if (np.aeat) {
+        if (!top && time_now_ms() - np.aeat <= NP_AE_WAIT_MS) return;
+        np.aeat = 0;
+        if (!top) {
+            ae_take(); /* (it never came back: the ask goes) */
+            return;
+        }
+    } else if (!top && !(disp = np_display_top()))
+        return;
+    else if (!ae_watch())
+        return;
+    if (disp) {
+        navigator_back();
+        np.aeat = time_now_ms() | 1;
+        return;
+    }
+    more = widget_lookup(np.win, "btn_more", 1);
+    if (more)
+        np_click(more);
+    else
+        ae_take();
+}
+
 static void np_work_lit(void) {
     np_title_sync();
     np_server_art();
@@ -2414,14 +2456,7 @@ static void np_work_lit(void) {
     np_fav_sync();
     np_mode_sync();
     np_skip_sync();
-    if (np.fg && m1_is_top(np.win) &&
-        ae_watch()) { /* an album ended here: the More sheet opens on its end page (patch/albumend.c) */
-        void *more = widget_lookup(np.win, "btn_more", 1);
-        if (more)
-            np_click(more);
-        else
-            ae_take();
-    }
+    np_album_end();
 }
 
 static void np_work(void) {
@@ -2489,7 +2524,10 @@ static int np_tick(const void *timer) {
     if (np.timer && np.interval != want && timer_modify(np.timer, want) == RET_OK) np.interval = want;
     /* another page on top: nothing of this one is seen, np_on_foreground catches up. A dialog (the pull-down) also clears np.fg
      * but leaves the page the top normal window and partly visible, so the work goes on under it. */
-    if (!np_bar_sync() && np.barok && !np.fg) return RET_REPEAT;
+    if (!np_bar_sync() && np.barok && !np.fg) {
+        if (lit) np_album_end(); /* (a display page in front: an album that ends under it brings the Album End card) */
+        return RET_REPEAT;
+    }
     np_tip_poll();
     np_work();
     return RET_REPEAT;

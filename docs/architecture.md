@@ -98,7 +98,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Listening Stats](modules/listens.md) | Local songs' listens and seconds heard, monthly files on the card; the week / month page |
 | [Queue History](modules/qhist.md) | Play log of local songs on the card, loader and Clear for the Queue page |
 | [Previous Queue](modules/prevq.md) | The queue a new one replaced, back at its song and second (Now Playing's More sheet) |
-| [Album End card](modules/albumend.md) | The More sheet opens on Play Again, More by the artist and Shuffle Songs when an album ends |
+| [Album End card](modules/albumend.md) | The More sheet opens on Play Again, the artist's nearest other album and Something Similar when an album ends |
 | [Learns from Skips](modules/skips.md) | Songs skipped early come up less in Daily Mix and Shuffle |
 | [Card script runner](modules/cardrun.md) | Card script runner, Card Script page |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |

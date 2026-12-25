@@ -22,6 +22,8 @@ PAGE_MODE = ['pod_back', 'pod_tape', 'pod_vinyl', 'pod_vu', 'pod_lyr']          
 PAGE2 = ['pod_back', 'listitem1', 'pod_sleep', 'listitem0', 'pod_art', 'listitem6']   # the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete
 PAGE_EP = ['pod_goep', 'listitem1', 'pod_sleep', 'listitem0']   # page 1 of a podcast episode: Go to Podcasts, Playback speed, Sleep Timer, A-B repeat
 PAGE_BOOK = ['pod_mode', 'listitem1', 'pod_sleep', 'listitem0']   # page 1 of an audiobook part: Display Mode, Playback speed, Sleep Timer, A-B repeat
+PAGE_END = ['pod_endhd', 'pod_again', 'pod_moreby', 'pod_similar']   # the Album End page (patch/albumend.c): the caption, Play Again, More by (two lines, the other album's cover), Something Similar
+END_SAMPLE = {'pod_endhd_label': 'Kind of Blue has ended', 'pod_again_label': 'Play Again', 'pod_moreby_label': 'More by Miles Davis', 'pod_moreby_sub': 'Sketches of Spain, 1960', 'pod_similar_label': 'Something Similar'}
 ART_DIM = 100                                                                     # the Find Cover & Lyrics row's opacity (of 255) with the Wi-Fi off, and the Lyrics Mode row's for a track without lyrics (patch/playmore.c PM_ART_DIM)
 DIM_ALPHA = 130                                                                   # the asset's highlight="default(alpha=130)"
 KEYS = {'scrlabel0': 'player_abrepeat', 'scrlabel1': 'Speed', 'scrlabel2': 'batch_addplaylist', 'scrlabel3': 'player_onlinesearch',
@@ -51,8 +53,10 @@ def sheet(p, im, tree, order, pressed=None, offline=False):
                 if c.name.startswith('img_'):
                     c.y, c.h = 8, 20
                     if c.name in SPEED_SEL: c.set('image', SPEED_SEL[c.name])
-        if name in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu'):
+        if name in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu') + tuple(PAGE_END):
             row.remove('visible'); row.remove('sensitive')       # the asset starts it hidden; the payload shows it
+        if name == 'pod_moreby' and getattr(p, 'cover', None) is not None:   # a cached cover: in place of the glyph (patch/playmore.c pm_end_texts)
+            row.children = [c for c in row.children if c.name != 'pod_moreby_icon']
         if name == pressed:
             im.alpha_composite(Image.new('RGBA', (SV_W, ROW_H), tint(tree.find(name).get('style:pressed:bg_color'))), (0, sy + pos * ROW_H))
         if row.get('style:normal:border') == 'top' and pos:
@@ -60,11 +64,21 @@ def sheet(p, im, tree, order, pressed=None, offline=False):
         box = (0, sy + pos * ROW_H, SV_W, sy + (pos + 1) * ROW_H)
         before = im.crop(box)
         p.walk(im, row, 0, sy, (0, sy, SV_W, sy + h), 0, tree)
+        if name == 'pod_moreby' and getattr(p, 'cover', None) is not None:
+            c = tree.find('pod_moreby_cover'); im.alpha_composite(p.cover.resize((c.w, c.h), Image.LANCZOS), (c.x, sy + pos * ROW_H + c.y))
         if name in ('pod_art', 'pod_lyr') and offline:
             im.paste(Image.blend(before, im.crop(box), ART_DIM / 255), box)   # the row's opacity (the painter has none): the row over what was under it
 
 
-def panel(work, lang, order, pressed=None, offline=False):
+def sample_cover(n=34):
+    """A made-up cover: a dusk gradient with a sun."""
+    k = 4; im = Image.new('RGBA', (n * k, n * k)); d = ImageDraw.Draw(im)
+    for y in range(n * k): d.line((0, y, n * k, y), fill=(200 - y // 3, 80 + y // 6, 60 + y // 2, 255))
+    d.ellipse((n * k // 3, n * k // 3, n * k * 2 // 3, n * k * 2 // 3), fill=(250, 210, 120, 255))
+    return im.resize((n, n), Image.LANCZOS)
+
+
+def panel(work, lang, order, pressed=None, offline=False, cover=False):
     raw = os.path.join(work, 'rootfs/release/assets', 'default', 'raw')
     strings = dict(awtk_strings.load(os.path.join(raw, 'strings', lang + '.bin')))
     page = awtk_ui.parse(open(os.path.join(raw, 'ui', 'playing_page.bin'), 'rb').read())
@@ -73,6 +87,8 @@ def panel(work, lang, order, pressed=None, offline=False):
     tree = awtk_ui.parse(open(os.path.join(raw, 'ui/dialog/playmore_dialog.bin'), 'rb').read())
     p.sample = {name: strings.get(key, key) for name, key in KEYS.items()}
     if order is PAGE_MODE: p.sample['pod_back_label'] = strings.get('Display Mode', 'Display Mode')   # the one back header names the page it heads
+    if order[0] == 'pod_endhd': p.sample.update(END_SAMPLE)
+    p.cover = sample_cover() if cover else None
     sheet(p, im, tree, order, pressed, offline)
     return im
 
@@ -84,7 +100,9 @@ def main():
     shots = [('page 1 (when it opens)', panel(a.work, a.lang, PAGE1)), ('Display Mode tapped', panel(a.work, a.lang, PAGE_MODE)),
              ('Display Mode, no lyrics (row dimmed)', panel(a.work, a.lang, PAGE_MODE, None, True)), ('page 2 (More tapped)', panel(a.work, a.lang, PAGE2)),
              ('page 2, Wi-Fi off (row dimmed)', panel(a.work, a.lang, PAGE2, None, True)), ('page 2, Delete pressed', panel(a.work, a.lang, PAGE2, 'listitem6')),
-             ('episode page 1', panel(a.work, a.lang, PAGE_EP)), ('audiobook page 1', panel(a.work, a.lang, PAGE_BOOK))]
+             ('episode page 1', panel(a.work, a.lang, PAGE_EP)), ('audiobook page 1', panel(a.work, a.lang, PAGE_BOOK)),
+             ('album end, cover cached', panel(a.work, a.lang, PAGE_END, cover=True)), ('album end, no cover', panel(a.work, a.lang, PAGE_END)),
+             ('album end, no other album', panel(a.work, a.lang, [PAGE_END[0], PAGE_END[1], PAGE_END[3]]))]
     pad, top = 10, 18
     out = Image.new('RGB', (len(shots) * (NP.W + pad) + pad, NP.BAR + NP.H + top + 18), (40, 40, 40)); d = ImageDraw.Draw(out)
     for i, (label, im) in enumerate(shots):
