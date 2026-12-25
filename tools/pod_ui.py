@@ -3282,7 +3282,7 @@ def cont():
 
 # Album of the Day on the menu's Home instance (patch/aotd.c, docs/modules/aotd.md; AD_* of patch/offsets.inc): a transparent view the width of the list, hidden and insensitive until there
 # is a pick; its heading (pod_ad_head, the shelf's), the card view pod_ad_card the payload paints whole in its EVT_AFTER_PAINT, and the hidden labels of its text styles.
-AD_NAMES = ('pod_aotd', 'pod_ad_head', 'pod_ad_card', 'pod_ad_title', 'pod_ad_artist', 'pod_ad_year')
+AD_NAMES = ('pod_aotd', 'pod_ad_head', 'pod_ad_card', 'pod_ad_title', 'pod_ad_artist')
 
 
 def aotd():
@@ -3299,7 +3299,7 @@ def aotd():
     card = Widget('view', o['AD_X'], o['AD_TOP'], o['AD_W'], o['AD_H'], [('name', 'pod_ad_card')])
     for st in STATES: styled(card, (st,), 'bg_color', '#00000000')
     sec.children = [head, card]
-    sec.children += style_labels((('pod_ad_title', o['AD_TITLE_PX'], INK_RGB), ('pod_ad_artist', o['AD_LINE_PX'], '#DDDDDD'), ('pod_ad_year', o['AD_LINE_PX'], SUB_RGB)))
+    sec.children += style_labels((('pod_ad_title', o['AD_TITLE_PX'], INK_RGB), ('pod_ad_artist', o['AD_LINE_PX'], '#DDDDDD')))
     return sec
 
 

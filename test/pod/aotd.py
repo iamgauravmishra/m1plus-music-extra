@@ -23,7 +23,6 @@ def machine(albums=ALBUMS, day=DAY0, files=None, present=()):
     m = Machine()
     m.wall = day * 86400 + 9 * 3600; m.tz = 0; m.clock = 1000
     lib = [m.record(album=a, artist=r, path=f'/mnt/mmc/m/{i}/1.flac', rid=100 + i) for i, (a, r, _) in enumerate(albums)]
-    for rec, (_, _, y) in zip(lib, albums): m.setword(rec + O['REC_YEAR'], y)
     m.class_lists[O['CLASS_ALBUMS']] = lib
     m.lib = lib
     for k, v in (files or {}).items(): m.fs[k] = v
@@ -77,9 +76,9 @@ def parse(m):
     t = m.fs[AD_FILE].decode()
     assert t.startswith(MAGIC), t
     lines = t[len(MAGIC):].split('\n')
-    day, key, ckey, tone, year = (int(x, 16) for x in lines[0].split(' '))
+    day, key, ckey, tone = (int(x, 16) for x in lines[0].split(' '))
     album, artist, path = lines[1].split('\t')
-    return dict(day=day, key=key, album=album, artist=artist, path=path, year=year, hist=[int(x, 16) for x in lines[2:-1]])
+    return dict(day=day, key=key, album=album, artist=artist, path=path, hist=[int(x, 16) for x in lines[2:-1]])
 
 
 def key_of(m, i):
@@ -96,8 +95,8 @@ def model_pick(m, day, hist):
     return s
 
 
-def file_text(day, key, album, artist, path, year, hist, ckey=None, tone=0):
-    return (MAGIC + f'{day:x} {key:x} {ckey or key:x} {tone:x} {year:x}\n{album}\t{artist}\t{path}\n' + ''.join(f'{h:x}\n' for h in hist)).encode()
+def file_text(day, key, album, artist, path, hist, ckey=None, tone=0):
+    return (MAGIC + f'{day:x} {key:x} {ckey or key:x} {tone:x}\n{album}\t{artist}\t{path}\n' + ''.join(f'{h:x}\n' for h in hist)).encode()
 
 
 def pick_tests(ctx):
@@ -111,11 +110,11 @@ def pick_tests(ctx):
     calls = list(m.calls)
     want = model_pick(m, DAY0, [])
     f = parse(m) if AD_FILE in m.fs else {}
-    expect(up(m) and f.get('album') == ALBUMS[want][0] and f.get('day') == DAY0 and f.get('hist') == [key_of(m, want)] and f.get('year') == ALBUMS[want][2],
+    expect(up(m) and f.get('album') == ALBUMS[want][0] and f.get('day') == DAY0 and f.get('hist') == [key_of(m, want)],
            f'past AD_PICK_MS: the day\'s album picked, shown and written with its day and the history ({f}, want {ALBUMS[want][0]})')
     expect(('rename', AD_FILE + '.tmp', AD_FILE) in calls, 'written atomically')
     texts = paint(m)
-    expect(texts == [ALBUMS[want][0], ALBUMS[want][1], str(ALBUMS[want][2])], f'the card: the album, the artist, the year ({texts})')
+    expect(texts == [ALBUMS[want][0], ALBUMS[want][1]], f'the card: the album and the artist ({texts})')
     # the next Home the same day: the file is not read again, no pick
     start(m); tick(m, 200)
     expect(up(m) and not lib_read(m) and not [c for c in m.calls if c[0] == 'rename'], 'the next Home the same day: the same card, the library not read, nothing written')
@@ -139,19 +138,19 @@ def pick_tests(ctx):
     expect(parse(ms2)['album'] != first, 'two albums: the other one the next day')
     # the history is capped
     hist = list(range(1, O['AD_HIST'] + 10))
-    mh = machine(day=DAY0 + 1, files={AD_FILE: file_text(DAY0, 7, 'Gone', 'X', '/mnt/mmc/x', 0, hist[:O['AD_HIST']])}); start(mh); tick(mh, 150); tick(mh, O['AD_PICK_MS'])
+    mh = machine(day=DAY0 + 1, files={AD_FILE: file_text(DAY0, 7, 'Gone', 'X', '/mnt/mmc/x', hist[:O['AD_HIST']])}); start(mh); tick(mh, 150); tick(mh, O['AD_PICK_MS'])
     expect(len(parse(mh)['hist']) == O['AD_HIST'], f'at most AD_HIST picks kept ({len(parse(mh)["hist"])})')
 
 
 def clock_and_file_tests(ctx):
     expect = ctx.expect
-    good = file_text(DAY0 - 3, 0x1234, 'Kept Album', 'Kept Artist', '/mnt/mmc/k/1.flac', 1977, [0x1234])
+    good = file_text(DAY0 - 3, 0x1234, 'Kept Album', 'Kept Artist', '/mnt/mmc/k/1.flac', [0x1234])
     m = machine(files={AD_FILE: good}); m.wall = 1000; start(m); tick(m, 150); tick(m, O['AD_PICK_MS'])
     expect(up(m) and paint(m)[:2] == ['Kept Album', 'Kept Artist'] and not lib_read(m) and m.fs[AD_FILE] == good, 'no clock: the last pick stays, nothing picked or written')
     m = machine(); m.wall = 1000; start(m); tick(m, 150); tick(m, O['AD_PICK_MS'])
     expect(hidden(m) and AD_FILE not in m.fs, 'no clock and no file: no card')
     for what, data in (('another magic', good.replace(b'AOTD 1', b'AOTD 9')), ('a cut line', good[:40]), ('too long', good + b'1\n' * 3000),
-                       ('a bad history line', good + b'zz\n'), ('no album', file_text(DAY0, 5, '', 'A', '/p', 0, [5]))):
+                       ('a bad history line', good + b'zz\n'), ('no album', file_text(DAY0, 5, '', 'A', '/p', [5]))):
         m = machine(files={AD_FILE: data}); m.wall = 1000; start(m); tick(m, 150)
         expect(hidden(m), f'{what}: the file is ignored (no clock: no card)')
         m = machine(files={AD_FILE: data}); start(m); tick(m, 150); tick(m, O['AD_PICK_MS'])

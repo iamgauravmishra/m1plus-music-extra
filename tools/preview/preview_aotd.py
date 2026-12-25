@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of Album of the Day on Home (patch/aotd.c, docs/modules/aotd.md): the heading, the card washed from the cover's tone into #1C1C1E at 120 degrees with BHC_R
-corners, the cover, the album, the artist and the year; Home under the Daily Mix card with it. The geometry is offsets.inc's AD_*; the labels' sizes and colours are the built asset's
+corners, the cover, the album and the artist; Home under the Daily Mix card with it. The geometry is offsets.inc's AD_*; the labels' sizes and colours are the built asset's
 pod_ad_* styles (tools/pod_ui.py aotd()). Not pixel-exact AWTK; sample data.
 
   uv run python -I tools/preview/preview_aotd.py WORKDIR [OUTDIR]       (WORKDIR: the built release tree, work/mod-release; default OUTDIR out/aotd)
@@ -11,7 +11,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 from PIL import Image, ImageDraw
 import preview, preview_icons as PI, preview_dailymix as PD, pod_ui as U
-from pod_roles import INK_RGB, SUB_RGB
+from pod_roles import INK_RGB
 
 O = U.OFFSETS
 CARD = (28, 28, 28)
@@ -28,7 +28,7 @@ def tone(c):
     return tuple(v * O['AD_TONE_MAX'] // k for v in c) if k > O['AD_TONE_MAX'] else c
 
 
-def card_image(s, album, artist, year, cover, pressed=False):
+def card_image(s, album, artist, _year, cover, pressed=False):
     """The card (AD_W x AD_H) as ad_bake and ad_on_paint make it."""
     k, w, h = 4, O['AD_W'], O['AD_H']
     fill = Image.new('RGBA', (w, h))
@@ -50,7 +50,6 @@ def card_image(s, album, artist, year, cover, pressed=False):
     im.paste(art, (O['AD_PAD'], O['AD_PAD']), am.resize((a, a), Image.LANCZOS))
     x, tw = O['AD_TEXT_X'], O['AD_TEXT_W']
     lines = [(O['AD_TITLE_Y'], O['AD_TITLE_H'], O['AD_TITLE_PX'], INK_RGB, album), (O['AD_ARTIST_Y'], O['AD_LINE_H'], O['AD_LINE_PX'], '#DDDDDD', artist)]
-    if year: lines.append((O['AD_YEAR_Y'], O['AD_LINE_H'], O['AD_LINE_PX'], SUB_RGB, str(year)))
     for y, hh, size, col, t_ in lines:
         s.text(im, x, y + hh / 2, s.clip(t_, size, tw), size, rgb(col) if isinstance(col, str) else col)
     return im

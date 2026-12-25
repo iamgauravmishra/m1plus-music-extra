@@ -1,4 +1,4 @@
-/* Album of the Day on Home (docs/modules/aotd.md): one album of the library a day, as a card: its cover, the album, the artist and the year on a wash of the cover's tone. A tap opens the album.
+/* Album of the Day on Home (docs/modules/aotd.md): one album of the library a day, as a card: its cover, the album and the artist on a wash of the cover's tone. A tap opens the album.
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
@@ -20,7 +20,7 @@
 #define AD_MAGIC "M1PLUS-AOTD 1\n"
 
 static struct {
-    void *win, *sec, *card, *st_title, *st_artist, *st_year, *bmp;
+    void *win, *sec, *card, *st_title, *st_artist, *bmp;
     unsigned timer, t0; /* t0: when Home opened (time_now_ms) */
     int fg, on, shown, down, art, gok;
     m1_tap_t tap;
@@ -30,7 +30,7 @@ static struct {
 /* The pick, across Home windows: read once a boot (read), have when there is one. day: the local day it was made for (ad_today), key its cc_album_key, ckey the key its cover is under,
  * tone the cover's tone (0x..BBGGRR | 1 << 24 when there is one); hist the keys of the last picks, the newest first (this one too). */
 static struct {
-    int read, have, year;
+    int read, have;
     unsigned day, key, ckey, tone, nh;
     char album[AD_NAME], artist[AD_NAME], path[AD_PATH];
     unsigned hist[AD_HIST];
@@ -66,7 +66,7 @@ __attribute__((noinline)) unsigned ad_mix(unsigned day) {
     return h;
 }
 
-/* ---- the file: AD_MAGIC, "day key ckey tone year" (hex), "album<TAB>artist<TAB>path", then a key a line (the last picks, the newest first) */
+/* ---- the file: AD_MAGIC, "day key ckey tone" (hex), "album<TAB>artist<TAB>path", then a key a line (the last picks, the newest first) */
 
 static int ad_hex(const char **p, unsigned *out, char end) {
     const char *s = *p;
@@ -104,19 +104,19 @@ static int ad_prefix(const char **p, const char *s) {
 
 /* The file into adc; a missing, long or damaged one is no pick (and no history). */
 __attribute__((noinline)) void ad_load(void) {
-    unsigned n = 0, yr = 0;
+    unsigned n = 0;
     char *buf = m1_read_file(AD_FILE, AD_FILE_MAX + 1, &n);
     const char *p = buf;
     memset(&adc, 0, sizeof adc);
     adc.read = 1;
     if (!buf) return;
     if (n <= AD_FILE_MAX && ad_prefix(&p, AD_MAGIC) && ad_hex(&p, &adc.day, ' ') && ad_hex(&p, &adc.key, ' ') &&
-        ad_hex(&p, &adc.ckey, ' ') && ad_hex(&p, &adc.tone, ' ') && ad_hex(&p, &yr, '\n') &&
-        ad_field(&p, adc.album, sizeof adc.album, '\t') && ad_field(&p, adc.artist, sizeof adc.artist, '\t') &&
-        ad_field(&p, adc.path, sizeof adc.path, '\n') && adc.album[0] && adc.key) {
+        ad_hex(&p, &adc.ckey, ' ') && ad_hex(&p, &adc.tone, '\n') && ad_field(&p, adc.album, sizeof adc.album, '\t') &&
+        ad_field(&p, adc.artist, sizeof adc.artist, '\t') && ad_field(&p, adc.path, sizeof adc.path, '\n') &&
+        adc.album[0] && adc.key) {
         while (*p && adc.nh < AD_HIST && ad_hex(&p, &adc.hist[adc.nh], '\n')) adc.nh++;
         if (!*p) {
-            adc.have = 1, adc.year = (int)yr;
+            adc.have = 1;
             free(buf);
             return;
         }
@@ -132,8 +132,8 @@ static int ad_save(void) {
     unsigned n, i;
     int rc;
     if (!buf) return -1;
-    n = (unsigned)snprintf(buf, AD_FILE_MAX, AD_MAGIC "%x %x %x %x %x\n%s\t%s\t%s\n", adc.day, adc.key, adc.ckey,
-                           adc.tone, (unsigned)(adc.year > 0 ? adc.year : 0), adc.album, adc.artist, adc.path);
+    n = (unsigned)snprintf(buf, AD_FILE_MAX, AD_MAGIC "%x %x %x %x\n%s\t%s\t%s\n", adc.day, adc.key, adc.ckey, adc.tone,
+                           adc.album, adc.artist, adc.path);
     for (i = 0; i < adc.nh && n + 10 < AD_FILE_MAX; ++i)
         n += (unsigned)snprintf(buf + n, AD_FILE_MAX - n, "%x\n", adc.hist[i]);
     rc = n < AD_FILE_MAX && m1_card_mounted() ? m1_card_write(CARD_DIR, AD_FILE, buf, n, (void *)0, 0) : -1;
@@ -187,7 +187,7 @@ __attribute__((noinline)) int ad_pick(unsigned day) {
     ad_copy(adc.album, sizeof adc.album, cc_str(r, REC_ALBUM));
     ad_copy(adc.artist, sizeof adc.artist, cc_str(r, REC_ARTIST));
     ad_copy(adc.path, sizeof adc.path, cc_str(r, REC_PATH));
-    adc.year = I(r, REC_YEAR), adc.key = key, adc.day = day;
+    adc.key = key, adc.day = day;
     url[0] = 0;
     adc.ckey = cc_cover_key(albums, key, adc.album, url);
     deque_destroy(albums);
@@ -270,7 +270,6 @@ static void ad_text(void *canvas, void *st, const char *utf8, int x, int y, int 
 static int ad_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int src[4], dst[4];
-    char year[16];
     (void)ctx;
     if (!canvas || !ad.win || !ad.shown) return RET_OK;
     if (ad.bmp) {
@@ -286,10 +285,6 @@ static int ad_on_paint(void *ctx, void *e) {
     }
     ad_text(canvas, ad.st_title, adc.album, AD_TEXT_X, AD_TITLE_Y, AD_TEXT_W, AD_TITLE_H);
     ad_text(canvas, ad.st_artist, adc.artist, AD_TEXT_X, AD_ARTIST_Y, AD_TEXT_W, AD_LINE_H);
-    if (adc.year > 0 && adc.year < 10000) {
-        snprintf(year, sizeof year, "%d", adc.year);
-        ad_text(canvas, ad.st_year, year, AD_TEXT_X, AD_YEAR_Y, AD_TEXT_W, AD_LINE_H);
-    }
     return RET_OK;
 }
 
@@ -422,8 +417,7 @@ void aotd_start(void *win) {
     ad.card = widget_lookup(win, "pod_ad_card", 1);
     ad.st_title = widget_lookup(win, "pod_ad_title", 1);
     ad.st_artist = widget_lookup(win, "pod_ad_artist", 1);
-    ad.st_year = widget_lookup(win, "pod_ad_year", 1);
-    if (!ad.sec || !ad.card || !ad.st_title || !ad.st_artist || !ad.st_year) {
+    if (!ad.sec || !ad.card || !ad.st_title || !ad.st_artist) {
         memset(&ad, 0, sizeof ad);
         return;
     }

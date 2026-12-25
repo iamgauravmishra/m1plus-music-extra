@@ -81,7 +81,7 @@ When an audiobook or a podcast episode was left part-way, Home shows a **Continu
 
 ## Album of the Day
 
-Under the Daily Mix card, **Album of the Day** shows one album from your library each day: its cover, name, artist and year. A new album comes each day, and one that was shown doesn't come back for a long while.
+Under the Daily Mix card, **Album of the Day** shows one album from your library each day: its cover, name and artist. A new album comes each day, and one that was shown doesn't come back for a long while.
 
 - **Open:** Tap the card to open the album.
 - **No clock:** If the player's clock isn't set, the last album stays.

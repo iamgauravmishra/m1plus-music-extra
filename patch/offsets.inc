@@ -2695,8 +2695,8 @@
 
 /* Album of the Day on Home (patch/aotd.c ad_*, tools/pod_ui.py aotd(), docs/modules/aotd.md). The section pod_aotd (SH_W x AD_SEC_H; Settings > Home Screen > Sections orders it, by default
  * right after Daily Mix) holds its heading pod_ad_head and the card view pod_ad_card (AD_W x AD_H at AD_X, AD_TOP, painted with everything on it in its EVT_AFTER_PAINT): the cover (AD_ART
- * square, AD_ART_R corners) at AD_PAD, AD_PAD, then from AD_TEXT_X, AD_TEXT_W wide, the album (AD_TITLE_Y), the artist (AD_ARTIST_Y) and the year (AD_YEAR_Y). Text styles: the hidden
- * labels pod_ad_title, pod_ad_artist, pod_ad_year. */
+ * square, AD_ART_R corners) at AD_PAD, AD_PAD, then from AD_TEXT_X, AD_TEXT_W wide, the album (AD_TITLE_Y) and the artist (AD_ARTIST_Y). Text styles: the hidden
+ * labels pod_ad_title, pod_ad_artist. (No year: the stock album list's records carry none.) */
 #define AD_TOP 44 /* the heading's room (the shelf's SH_HEAD_*) */
 #define AD_X 12
 #define AD_W 296
@@ -2711,7 +2711,6 @@
 #define AD_TITLE_H 24
 #define AD_TITLE_PX 18
 #define AD_ARTIST_Y 43
-#define AD_YEAR_Y 63
 #define AD_LINE_H 20
 #define AD_LINE_PX 14
 #define AD_TONE_MAX 120 /* the cover's tone is darkened to this brightest channel before the wash, so white text reads on it */
