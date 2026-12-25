@@ -52,6 +52,9 @@
 #define PG_LOAD_MS 16
 #define PG_TICK_MS 1000
 #define PG_HINT_H (8 + 4 * PS_TITLE_PITCH) /* the empty page's hint: room for four lines under the header */
+#define PG_ES_H \
+    (16 + ES_ICON + ES_ICON_GAP + ES_TITLE_H + ES_TITLE_GAP + 2 * ES_LINE_H) /* the room an empty block keeps (pg_es) */
+enum { PG_ES_PODCAST, PG_ES_BOOKMARK, PG_ES_DOWNLOAD, PG_ES_CHECK, PG_ES_SEARCH, PG_ES_N };
 #define PG_BOTTOM 20 /* the Show level's last cell has this much under it */
 #define PG_REC_SIZE 0x58
 #define PG_CELLS \
@@ -320,6 +323,8 @@ static struct {
         subtile; /* pod_ic_subtile (the Subscriptions row's tile), decoded the same way once the Shows level first paints */
     void *savetile; /* pod_ic_savetile (the Saved row's tile) */
     void *srchtile; /* pod_ic_discovertile (the Search row's tile) */
+    void *esg
+        [PG_ES_N]; /* the empty blocks' glyphs (pg_es_glyph: PG_ES_* order), each decoded when its block first paints */
     void *chev; /* the shared list chevron (m1_make_chevron), made on first use */
     pg_cell_t *cells; /* PG_CELLS layouts of the Show level's cells */
     pg_hdr_t *hdr; /* the Show header's layout */
@@ -484,6 +489,38 @@ static const char *pg_hint(void) {
     return (const char *)0;
 }
 static int pg_hint_y(void) { return pg.level == L_DLS ? pg_dh() : pg_top(); }
+/* The empty block for the state pg_hint names (patch/grid.c grid_es_paint): its title key, with *text (NULL: none) and *glyph (PG_ES_*); NULL keeps the plain line (the busy and failure lines of
+ * Discover and search, a Discover chart with nothing in it). */
+static const char *pg_es(const char **text, int *glyph) {
+    *text = (const char *)0, *glyph = PG_ES_PODCAST;
+    if (pg.det) return (const char *)0;
+    if (pg.level == L_SRCH) {
+        if (pg.loading || pg.sstate != SS_DONE || pg.scode != PN_OK || pg.srn || !pg.htext) return (const char *)0;
+        *glyph = PG_ES_SEARCH, *text = "Try other words or check the spelling.";
+        return "No Results";
+    }
+    if (pg.level == L_DLS && !pg.nrows && (pg.subs || !pg.dscan_on)) {
+        if (pg.subs) return "No subscriptions";
+        if (pg.saved) return *glyph = PG_ES_BOOKMARK, "No saved episodes";
+        *glyph = PG_ES_DOWNLOAD, *text = "Episodes you download play without Wi-Fi.";
+        return "No downloads";
+    }
+    if (pg.level == L_EPS && !pg.neps && !pg.preview) {
+        if (pg.shows[pg.sel].feed[0])
+            return *text = "Choose Refresh Feed in the menu at the top right.", "No episodes yet";
+        return *glyph = PG_ES_DOWNLOAD, "No downloaded episodes";
+    }
+    if (pg.level == L_EPS && pg.vis && !pg.nvis)
+        return pg.filt == PG_F_LOCAL ? (*glyph = PG_ES_DOWNLOAD, "No downloaded episodes")
+                                     : (*glyph = PG_ES_CHECK, "No unplayed episodes");
+    return (const char *)0;
+}
+/* The room under the header the state keeps: an empty block's (PG_ES_H) or the plain line's four lines (PG_HINT_H). */
+static int pg_hint_room(void) {
+    const char *t;
+    int g;
+    return pg_es(&t, &g) ? PG_ES_H : PG_HINT_H;
+}
 /* The Discover and search levels' status line says that a job is on (Loading…, Searching…): the spinner is drawn before it. */
 static int pg_hint_busy(void) { return (pg.level == L_DISC || pg.level == L_SRCH) && !pg.det && pg.htext && pg.hbusy; }
 static const char *pg_hint_text(void) {
@@ -504,11 +541,11 @@ static int pg_more_on(void) {
     return pg.has_arch ? pg.nall > pg_shown() || pg.filt != PG_F_ALL : pg_nrows() > pg_shown();
 }
 /* The top of the See All row: under the last cell, or under the hint of a Filter that leaves no row. */
-static int pg_more_y(void) { return pg_top() + (pg_shown() ? pg_shown() * pg_cell_h() : PG_HINT_H); }
+static int pg_more_y(void) { return pg_top() + (pg_shown() ? pg_shown() * pg_cell_h() : pg_hint_room()); }
 /* The bottom of the hint's room (content y; tools/pod_show.py hint_layout): the view's bottom where the header leaves more than the four lines' room, else that room's; with the See All row under the hint
  * always that room's. The hint's lines are centred as a block between pg_hint_y and this. */
 static int pg_hint_bottom(void) {
-    int b = pg_hint_y() + PG_HINT_H;
+    int b = pg_hint_y() + pg_hint_room();
     return pg_more_on() || b > GRID_VIEW_H ? b : GRID_VIEW_H;
 }
 static int pg_content(void) {
@@ -1905,8 +1942,20 @@ static void pg_paint_dls(void *canvas) {
 /* The empty page's hint: grey, wrapped to the margins (pg_hint), its lines centred as a block in the room under the header (pg_hint_y .. pg_hint_bottom) and each line centred across the page
  * (tools/pod_show.py hint_layout is the model). A busy line (Loading…, Searching…) has the See All row's spinner before its first line, the two centred as one group. */
 static void pg_paint_hint(void *canvas, int off) {
-    const char *key = pg_hint_text();
-    if (key) grid_hint_paint(canvas, &pg.hg, pg.st[ST_CDIM], key, pg_hint_busy(), pg_hint_y(), pg_hint_bottom(), off);
+    static const char *const glyphs[PG_ES_N] = {"pod_ic_es_podcast", "pod_ic_es_bookmark", "pod_ic_es_download",
+                                                "pod_ic_es_check", "pod_ic_es_search"};
+    const char *key = pg_hint_text(), *text, *title;
+    int g;
+    grid_es_t es;
+    if (!key) return;
+    if (!(title = pg_es(&text, &g))) {
+        grid_hint_paint(canvas, &pg.hg, pg.st[ST_CDIM], key, pg_hint_busy(), pg_hint_y(), pg_hint_bottom(), off);
+        return;
+    }
+    if (!pg.esg[g]) pg.esg[g] = pg_rgba(glyphs[g], ES_ICON, ES_ICON); /* (decoded once, when its block first paints) */
+    memset(&es, 0, sizeof es);
+    es.glyph = pg.esg[g], es.ts = pg.st[ST_CTITLE], es.xs = pg.st[ST_META];
+    grid_es_paint(canvas, &es, title, text, (const char *)0, pg_hint_y(), pg_hint_bottom(), off, GRID_VIEW_H);
 }
 
 /* The grey line under the large title: the chart's name and the storefront it is of ("Top 25 Shows in United States": the Downloads storage line's place and style). The storefront is the one the answer is of (a fall back
@@ -2994,8 +3043,7 @@ static pc_ep_t *pg_eps_of(int si, int *count) { return pc_load_recent(&pg.shows[
 static pc_ep_t *pg_eps_all_of(int si, int *count) { return pc_load_fit(&pg.shows[si], count, 1); }
 
 static const char *pg_no_eps_key(void) {
-    return pg.shows[pg.sel].feed[0] ? "No episodes yet. Choose Refresh Feed in the menu at the top right."
-                                    : "No downloaded episodes";
+    return pg.shows[pg.sel].feed[0] ? "No episodes yet" : "No downloaded episodes";
 }
 
 /* The Show level of show si (docs/modules/podcasts.md "Pages and controls"; Back goes to the Shows level). off: the scroll position to keep (a show opened again after a refresh), 0 the top. */
@@ -5841,6 +5889,7 @@ static int pg_on_bg(void *ctx, void *e) {
 }
 
 static int pg_on_destroy(void *ctx, void *e) {
+    int i;
     (void)ctx;
     (void)e;
     grid_close_stop(&pg.gc);
@@ -5873,6 +5922,8 @@ static int pg_on_destroy(void *ctx, void *e) {
     if (pg.subtile) bitmap_destroy(pg.subtile);
     if (pg.savetile) bitmap_destroy(pg.savetile);
     if (pg.srchtile) bitmap_destroy(pg.srchtile);
+    for (i = 0; i < PG_ES_N; ++i)
+        if (pg.esg[i]) bitmap_destroy(pg.esg[i]);
     if (pg.chev) bitmap_destroy(pg.chev);
     free(pg.sv_h);
     free(pg.sv_d);

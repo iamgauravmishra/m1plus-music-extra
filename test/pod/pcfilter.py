@@ -250,7 +250,7 @@ def empty_tests(ctx):
     expect(hint(m) == 'No unplayed episodes' and ids(m) == [], f'Unplayed with every episode played: the hint ({hint(m)!r})')
     # the See All row stays (a feed show with no archive), under the hint
     h, bottom = PCP.hdr(m), max(0, m.props[(m.sv, 'virtual_h')] - 400)
-    y = h + O['PG_HINT_H'] if 'PG_HINT_H' in O else h + 8 + 4 * O['PS_TITLE_PITCH']
+    y = h + O['ES_ICON'] + O['ES_ICON_GAP'] + O['ES_TITLE_H'] + O['ES_TITLE_GAP'] + 2 * O['ES_LINE_H'] + 16   # (patch/podcasts.c PG_ES_H: the room the empty block keeps)
     _, texts, styles, _ = PCP.paint(m, bottom)
     row = [(t, r) for (t, r), s in zip(texts, styles) if t == 'See All']
     expect(row and row[0][1][1] + bottom >= y and m.props[(m.sv, 'virtual_h')] == y + O['PS_MORE_H'], f'See All is still the last row, under the hint ({row}, content {m.props[(m.sv, "virtual_h")]}, row at {y})')

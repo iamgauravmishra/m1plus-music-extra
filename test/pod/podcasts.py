@@ -840,6 +840,7 @@ def page_machine(card=page_card, cls=None):
     m.images['pod_ic_subtile'] = atlas_image('pod_ic_subtile')
     m.images['pod_ic_savetile'] = atlas_image('pod_ic_savetile')
     m.images['pod_ic_discovertile'] = atlas_image('pod_ic_discovertile')
+    for g in ('podcast', 'bookmark', 'download', 'check', 'search'): m.images[f'pod_ic_es_{g}'] = es_glyph()   # (the painted empty blocks' glyphs)
     return m
 
 
@@ -878,8 +879,19 @@ def paint(m, off=0):
 
 
 def hint(m, off=0):
-    """The empty page's hint as painted in the content (its wrapped lines in the dim 20 px grey style, joined), '' for none."""
-    return ' '.join(' '.join(t.split()) for t, _ in drawn(m, off, 'label_ps_cdim'))
+    """The empty page's state as painted in the content: the plain line's wrapped lines in the dim 20 px grey style, joined, or the painted empty block's title (es_block); '' for none."""
+    line = ' '.join(' '.join(t.split()) for t, _ in drawn(m, off, 'label_ps_cdim'))
+    return ' '.join(t for t in (line, es_block(m, off)['title']) if t)
+
+
+def es_block(m, off=0):
+    """The empty block patch/grid.c grid_es_paint paints (each part centred across the page: x + w / 2 is 161): {'title', 'text' (the grey lines joined), 'rects' (the title's and the lines'), 'glyph' (its blit rect or None)}."""
+    bl, texts, styles, _ = paint(m, off)
+    mid = lambda r, h: abs(r[0] + r[2] / 2 - 161) <= 1 and r[3] == h
+    tt = [(t, r) for (t, r), s in zip(texts, styles) if s == 'label_ps_ctitle' and mid(r, O['ES_TITLE_H'])]
+    tx = [(t, r) for (t, r), s in zip(texts, styles) if s == 'label_ps_meta' and mid(r, O['ES_LINE_H']) and tt and r[1] > tt[0][1][1]]
+    g = [tuple(b[2]) for b in bl if tuple(b[2][2:]) == (O['ES_ICON'], O['ES_ICON'])]
+    return {'title': ' '.join(t for t, _ in tt), 'text': ' '.join(' '.join(t.split()) for t, _ in tx), 'rects': [r for _, r in tt + tx], 'glyph': g[0] if g else None}
 
 
 def paint_bottom(m):

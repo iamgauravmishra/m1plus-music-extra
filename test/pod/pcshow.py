@@ -486,10 +486,12 @@ def latest_tests(ctx):
     bottom = max(0, m.props[(m.sv, 'virtual_h')] - 400)
     expect(m.props.get((m.view, 'visible')) == 1 and 'No episodes yet' in PCP.hint(m, bottom),
            'the hint is painted under its header, in the content (the header stays: its sheet has Refresh Feed and Unsubscribe)')
-    got = PCP.drawn(m, bottom, 'label_ps_cdim')
-    HL = pod_show.hint_layout(PCP.hdr(m), [hint_w(m, t.rstrip()) for t, _ in got])
-    expect(len(got) > 1 and [(r[0], r[1] + bottom) for _, r in got] == HL['lines'] and m.props[(m.sv, 'virtual_h')] == HL['h'] and all(abs(2 * r[0] + hint_w(m, t.rstrip()) - 320) <= 1 for t, r in got),
-           f'its wrapped lines are centred as a block in the room under the header, each line centred across the page ({got}, {HL})')
+    eb = PCP.es_block(m, bottom)
+    top, vh = PCP.hdr(m), m.props[(m.sv, 'virtual_h')]
+    es = PCP.es_stack(top, max(top + O['ES_ICON'] + O['ES_ICON_GAP'] + O['ES_TITLE_H'] + O['ES_TITLE_GAP'] + 2 * O['ES_LINE_H'] + 16, O['GRID_VIEW_H']), True, len(eb['rects']) - 1)
+    expect(eb['glyph'] and eb['glyph'][1] + bottom == es['icon'] and eb['rects'][0][1] + bottom == es['title'] and [r[1] + bottom for r in eb['rects'][1:]] == [es['text'] + k * O['ES_LINE_H'] for k in range(es['lines'])]
+           and eb['text'] == 'Choose Refresh Feed in the menu at the top right.' and vh == max(top + O['ES_ICON'] + O['ES_ICON_GAP'] + O['ES_TITLE_H'] + O['ES_TITLE_GAP'] + 2 * O['ES_LINE_H'] + 16, O['GRID_VIEW_H']),
+           f'the empty block (glyph, title, the grey lines) is centred in the room under the header, each part centred across the page ({eb}, {es}, {vh})')
     expect(PCP.hdr(m) == pod_show.header(font(), SHOW_TITLE, SHOW_DESC, 'Technology', 'All-In Podcast', False)['h'], 'the header has no pill then')
 
 

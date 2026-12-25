@@ -311,10 +311,11 @@ The Show page ends with one row:
   per-attempt limit, a 32 MiB decoded cap, newest 2000 items. Refresh and Unsubscribe are refused
   while it runs. Long descriptions are not written for archive items (the episode page shows the
   short description).
-- **The hint** (`pg_paint_hint`): an empty page's words (No downloads, No subscriptions, No saved
-  episodes, a Filter's No unplayed / No downloaded episodes) and the Discover and search status
-  line are one painter, wrapped to the margins and centred in the room under the header. A busy
-  line has the spinner before the first line.
+- **The hint** (`pg_paint_hint`): an empty page (No downloads, No subscriptions, No saved
+  episodes, No episodes yet, a Filter's No unplayed / No downloaded episodes, a search's No
+  Results) paints the empty block (`pg_es`, `grid_es_paint`: glyph, title, grey text) centred in
+  the room under the header (`PG_ES_H` at least). Discover's and search's busy and failure lines
+  and an empty chart keep the plain line, wrapped to the margins, the spinner before a busy one.
 
 ## Filter
 

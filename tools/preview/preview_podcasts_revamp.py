@@ -751,7 +751,7 @@ def subs_page(s, shows, marked=None, empty=False):
         if marked is not None:
             _paste(win, s.img('selected' if sh.title in marked else 'unselect'), o['SG_MARK_X'], y + (o['PC_ROW_H'] - o['SG_MARK']) // 2)
     if marked is None: s.text(win, o['SG_TITLE_X'], NAV + o['PP_TITLE_H'] / 2, 'Subscriptions', o['PP_TITLE_PX'], WHITE)   # (the large heading)
-    if empty: s.text(win, W // 2, 180 + 45, 'No subscriptions', 18, WHITE, 'm')
+    if empty: es_block(s, win, NAV + o['PP_TITLE_H'], WIN, 'pod_ic_es_podcast', 'No subscriptions')   # (pg_paint_hint, the empty block)
     d = ImageDraw.Draw(win); d.rectangle((0, 0, W - 1, NAV - 1), fill=(0, 0, 0, 255))
     if marked is not None:
         PS.glass(s, win, 'ah_nav_close', 7, 44)
@@ -818,7 +818,7 @@ def downloads_page(s, ip, dl, scroll=0, marked=None, line='7 episodes · 217 MB 
         PS.glass(s, win, 'ah_nav_back', 7, 44)
         capsule(s, win, 'none' if empty else 'more')
         if scroll > o['SG_COLLAPSE']: s.text(win, o['NAV_TITLE_X'], 25, PS.fit(s, 'Downloaded', PI.title_px(s.tree), o['NAV_VIEW_X'] - o['NAV_TITLE_X']), PI.title_px(s.tree))   # (the large heading has scrolled away: the small title)
-    if empty: s.text(win, o['PP_LINE_X'], NAV + o['PDL_LINE_PITCH'] + 8 + o['PS_TITLE_PITCH'] / 2, 'No downloads', 20, DIMT)   # (painted in the content under the storage line: pg_paint_hint)
+    if empty: es_block(s, win, NAV + o['PDL_LINE_PITCH'], WIN, 'pod_ic_es_download', 'No downloads', 'Episodes you download play without Wi-Fi.')   # (painted in the content under the storage line: pg_paint_hint, the empty block)
     return frame(s, win, None)
 
 

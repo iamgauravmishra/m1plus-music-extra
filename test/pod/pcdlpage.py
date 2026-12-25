@@ -664,7 +664,8 @@ def heads_tests(ctx):
     # the empty page has no header either
     m = page(cardf=lambda mm: (card(mm), [mm.fs.pop(p) for p in [p for p in mm.fs if p.endswith(('.part', '.mp3'))]]))
     to_page(m)
-    expect(heads(m) == [] and 'No downloads' in ' '.join(t for t, _ in texts_at(m, 'label_ps_cdim')), f'nothing: the hint only ({heads(m)}, {PCP.hint(m)!r})')
+    eb = PCP.es_block(m)
+    expect(heads(m) == [] and eb['title'] == 'No downloads' and eb['text'] == 'Episodes you download play without Wi-Fi.' and eb['glyph'] and not texts_at(m, 'label_ps_cdim'), f'nothing: the empty block only, glyph, title and text ({heads(m)}, {eb})')
 
 
 def off_tests(ctx):

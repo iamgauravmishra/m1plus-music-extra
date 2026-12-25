@@ -1319,10 +1319,16 @@ TEXT = dict([
        'Odświeżanie %d/%d…', 'Обновление %d/%d…', 'Оновлення %d/%d…'),
     _t('Import from Card', '从存储卡导入', '從記憶卡匯入', 'カードから読み込む', '카드에서 가져오기', 'Importer depuis la carte', 'Von Karte importieren', 'Importar desde la tarjeta', 'Importa dalla scheda', 'นำเข้าจากการ์ด',
        'Importuj z karty', 'Импорт с карты', 'Імпорт з картки'),
-    _t('No episodes yet. Choose Refresh Feed in the menu at the top right.', '暂无单集。请在右上角的菜单中选择“刷新订阅源”。', '暫無單集。請在右上角的選單中選擇「更新訂閱源」。', 'エピソードはまだありません。右上のメニューで「フィードを更新」を選んでください。',
-       '아직 에피소드가 없습니다. 오른쪽 위 메뉴에서 "피드 새로고침"을 선택하세요.', "Aucun épisode pour l'instant. Choisissez Actualiser dans le menu en haut à droite.", 'Noch keine Folgen. Wähle oben rechts im Menü Aktualisieren.',
-       'Aún no hay episodios. Elige Actualizar en el menú de arriba a la derecha.', 'Ancora nessun episodio. Scegli Aggiorna nel menu in alto a destra.', 'ยังไม่มีตอน เลือกรีเฟรชฟีดในเมนูที่มุมขวาบน',
-       'Brak odcinków. Wybierz Odśwież w menu w prawym górnym rogu.', 'Эпизодов пока нет. Выберите «Обновить» в меню вверху справа.', 'Епізодів поки немає. Виберіть «Оновити» в меню вгорі праворуч.'),
+    _t('No episodes yet', '暂无单集', '暫無單集', 'エピソードはまだありません', '아직 에피소드가 없습니다', "Aucun épisode pour l'instant", 'Noch keine Folgen',
+       'Aún no hay episodios', 'Ancora nessun episodio', 'ยังไม่มีตอน', 'Brak odcinków', 'Эпизодов пока нет', 'Епізодів поки немає'),   # the Show page's empty block (patch/podcasts.c pg_es)
+    _t('Choose Refresh Feed in the menu at the top right.', '请在右上角的菜单中选择“刷新订阅源”。', '請在右上角的選單中選擇「更新訂閱源」。', '右上のメニューで「フィードを更新」を選んでください。',
+       '오른쪽 위 메뉴에서 "피드 새로고침"을 선택하세요.', 'Choisissez Actualiser dans le menu en haut à droite.', 'Wähle oben rechts im Menü Aktualisieren.',
+       'Elige Actualizar en el menú de arriba a la derecha.', 'Scegli Aggiorna nel menu in alto a destra.', 'เลือกรีเฟรชฟีดในเมนูที่มุมขวาบน',
+       'Wybierz Odśwież w menu w prawym górnym rogu.', 'Выберите «Обновить» в меню вверху справа.', 'Виберіть «Оновити» в меню вгорі праворуч.'),
+    _t('Episodes you download play without Wi-Fi.', '下载的单集无需 Wi-Fi 即可播放。', '下載的單集無需 Wi-Fi 即可播放。', 'ダウンロードしたエピソードは Wi-Fi なしで再生できます。',
+       '다운로드한 에피소드는 Wi-Fi 없이 재생됩니다.', 'Les épisodes téléchargés se lisent sans Wi-Fi.', 'Geladene Folgen spielen ohne WLAN.', 'Los episodios descargados suenan sin Wi-Fi.',
+       'Gli episodi scaricati si ascoltano senza Wi-Fi.', 'ตอนที่ดาวน์โหลดเล่นได้โดยไม่ต้องใช้ Wi-Fi', 'Pobrane odcinki grają bez Wi-Fi.', 'Загруженные выпуски играют без Wi-Fi.',
+       'Завантажені випуски грають без Wi-Fi.'),   # the Downloads page's empty block (pg_es)
     # The refresh dialog of the Podcasts page (patch/podcasts.c pg_dlg_*; Cancel is the key above)
     _t('Refreshing Podcasts', '正在刷新播客', '正在更新播客', 'ポッドキャストを更新中', '팟캐스트 새로고침 중', 'Actualisation des podcasts', 'Podcasts werden aktualisiert', 'Actualizando podcasts', 'Aggiornamento podcast',
        'กำลังรีเฟรชพอดแคสต์', 'Odświeżanie podcastów', 'Обновление подкастов', 'Оновлення подкастів'),

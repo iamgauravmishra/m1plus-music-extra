@@ -343,6 +343,8 @@ def search_tests(ctx):
     m = opened(site=site_for(**{SEARCH + 'zzz': {'body': b'{"resultCount":0,"results":[]}'}}))
     stage(m, 'zzz')
     expect(hint(m) == 'No Results' and hint(m) and m.props.get((m.sv, 'virtual_h')) == pod_show.search_layout(0)['h'], 'no results: the status line says so')
+    eb = PCP.es_block(m)
+    expect(eb['glyph'] and eb['text'] == 'Try other words or check the spelling.' and not PCP.drawn(m, 0, 'label_ps_cdim'), f'as the Search page\'s empty block: the magnifier glyph, No Results and the hint to try other words ({eb})')
     # every failure, in the existing words
     for label, reply, word in (('no connection', {'rc': 6}, "Can't connect"), ('a certificate error', {'rc': 60}, 'Certificate problem'), ('HTTP 403', {'rc': 22, 'code': 403}, 'Server error'),
                                ('an HTML page', {'body': b'<html>x</html>'}, 'Server error')):
