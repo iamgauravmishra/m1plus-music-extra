@@ -254,6 +254,13 @@ TEXT = dict([
        'Estadísticas', 'Statistiche', 'สถิติ', 'Statystyki', 'Статистика', 'Статистика'),
     _t('Continue', '继续', '繼續', '続きから', '이어서', 'Reprendre', 'Fortsetzen', 'Continuar', 'Continua', 'เล่นต่อ', 'Kontynuuj', 'Продолжить', 'Продовжити'),   # the Home section of albums and playlists left part-way (patch/contplaces.c)
     _t('Continue Albums', '继续播放专辑', '繼續播放專輯', 'アルバムの続き', '앨범 이어 듣기', 'Reprendre les albums', 'Alben fortsetzen', 'Seguir álbumes', 'Riprendi album', 'อัลบั้มที่ฟังค้าง', 'Kontynuuj albumy', 'Продолжить альбомы', 'Продовжити альбоми'),   # its row in Settings > Home Screen > Sections
+    _t('Your Mixes', '你的合辑', '你的合輯', 'あなたのミックス', '나의 믹스', 'Vos mix', 'Deine Mixe', 'Tus mixes', 'I tuoi mix', 'มิกซ์ของคุณ', 'Twoje miksy', 'Ваши миксы', 'Ваші мікси'),   # the Home section of mixes (patch/mixrow.c) and its row in Settings > Home Screen > Sections
+    _t('Forgotten Favorites', '遗忘的最爱', '遺忘的最愛', '忘れかけたお気に入り', '잊고 있던 애청곡', 'Favoris oubliés', 'Vergessene Lieblinge', 'Favoritas olvidadas', 'Preferiti dimenticati', 'เพลงโปรดที่ลืมไป', 'Zapomniane ulubione', 'Забытые любимые', 'Забуті улюблені'),   # Made for You's mixes (patch/mixrow.c)
+    _t('Not heard lately', '近来未听', '近來未聽', '最近聴いていない', '최근에 안 들은 곡', 'Pas écoutés récemment', 'Lange nicht gehört', 'Sin escuchar hace tiempo', 'Non ascoltati da poco', 'ไม่ได้ฟังนาน', 'Dawno niesłuchane', 'Давно не слушали', 'Давно не слухали'),
+    _t('Never Played', '从未播放', '從未播放', '未再生', '재생한 적 없음', 'Jamais écoutés', 'Nie gespielt', 'Nunca reproducidas', 'Mai ascoltati', 'ยังไม่เคยเล่น', 'Nigdy nie grane', 'Не слушали', 'Не слухали'),
+    _t('Still unheard', '尚未听过', '尚未聽過', 'まだ聴いていない', '아직 안 들은 곡', 'Encore inconnus', 'Noch ungehört', 'Aún sin escuchar', 'Ancora da ascoltare', 'ยังไม่ได้ฟัง', 'Jeszcze niesłuchane', 'Ещё не слушали', 'Ще не слухали'),
+    _t('Your decade mix', '你的年代合辑', '你的年代合輯', '年代ミックス', '연대별 믹스', 'Mix de la décennie', 'Jahrzehnt-Mix', 'Mix de la década', 'Mix del decennio', 'มิกซ์ตามยุค', 'Miks dekady', 'Микс десятилетия', 'Мікс десятиліття'),
+    _t('Your genre mix', '你的流派合辑', '你的流派合輯', 'ジャンルミックス', '장르 믹스', 'Mix du genre', 'Genre-Mix', 'Mix del género', 'Mix del genere', 'มิกซ์ตามแนว', 'Miks gatunku', 'Микс жанра', 'Мікс жанру'),
     _t('Album of the Day', '每日专辑', '每日專輯', '今日のアルバム', '오늘의 앨범', "Album du jour", 'Album des Tages', 'Álbum del día', 'Album del giorno', 'อัลบั้มประจำวัน', 'Album dnia', 'Альбом дня', 'Альбом дня'),   # the Home section of one album a day (patch/aotd.c)
     _t('Your Months', '月度回顾', '月度回顧', '月ごとの記録', '월별 기록', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
        'Tus meses', 'I tuoi mesi', 'เดือนของคุณ', 'Twoje miesiące', 'Ваши месяцы', 'Ваші місяці'),

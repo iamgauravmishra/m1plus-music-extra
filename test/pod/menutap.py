@@ -18,6 +18,7 @@ MONTHS_FILE = '/mnt/data/m1plus/home-your-months'
 CONT_FILE = '/mnt/data/m1plus/home-continue'
 AOTD_FILE = '/mnt/data/m1plus/home-album-of-day'
 CONTP_FILE = '/mnt/data/m1plus/home-continue-playing'
+MIXES_FILE = '/mnt/data/m1plus/home-made-for-you'
 F_VIS, F_SENS = 4, 8
 
 
@@ -300,35 +301,35 @@ def pulldown_tests(ctx):
 
 def sections_tests(ctx):
     """Settings > Home Screen > Sections (patch/menu.c menu_sections_opened, patch/lift.c single list): five Edit-mode rows, a tap toggles the setting, the handle moves a row, an off row stays in place.
-    Row ids: 0 Daily Mix (d), 1 Recent Albums (r), 2 Listening Stats (l), 3 Your Months (y), 4 Continue Listening (c, the Continue card), 5 Album of the Day (a), 6 Continue Albums (p); the default order is c p d a y r l."""
+    Row ids: 0 Daily Mix (d), 1 Recent Albums (r), 2 Listening Stats (l), 3 Your Months (y), 4 Continue Listening (c, the Continue card), 5 Album of the Day (a), 6 Continue Albums (p), 7 Your Mixes (x); the default order is c p d x a y r l."""
     expect = ctx.expect
     ROW_H, HDR_H = pod_ui.ROW_H, pod_pages.HDR_H
     HX, CX = O['SG_HANDLE_X'], O['SG_HANDLE_CX']
-    files = {'daily': DAILY_FILE, 'shelf': SHELF_FILE, 'week': WEEK_FILE, 'months': MONTHS_FILE, 'cont': CONT_FILE, 'aotd': AOTD_FILE, 'contp': CONTP_FILE}
+    files = {'daily': DAILY_FILE, 'shelf': SHELF_FILE, 'week': WEEK_FILE, 'months': MONTHS_FILE, 'cont': CONT_FILE, 'aotd': AOTD_FILE, 'contp': CONTP_FILE, 'mixes': MIXES_FILE}
     new = lambda order=None, **fs: TapMachine(order, sec=True, fs={files[k]: v for k, v in fs.items()})
     y_at = lambda m, i: m.tree.find('pod_listview').y + m.row_y(i) + ROW_H // 2
     img = lambda m, n: [c[2] for c in m.calls_all + m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets[n]][-1:]
     vis = lambda m, n: m.props.get((m.widgets[n], 'visible'))
-    LET, N = 'drlycap', 7
+    LET, N = 'drlycapx', 8
     order_of = lambda m: ''.join(LET[i] for i in sorted(range(N), key=m.row_y))
     in_place = lambda m: sorted(m.row_y(i) for i in range(N)) == [HDR_H + k * ROW_H for k in range(N)]
     m = new()
     t = m.tree
     expect([c.name for c in t.find('pod_scrollview').children if c.name.startswith('pod_hdr')] == ['pod_hdr0'] and 'pod_hdr1' not in m.widgets and [pod_i18n.shown_english(c.children[0]) for c in t.find('pod_scrollview').children if c.name == 'pod_hdr0'] == pod_pages.SECTIONS_TITLES == ['Below the Menu'],
            'the page has the one caption Below the Menu')
-    expect(m.file() is None and order_of(m) == 'cpdayrl' and in_place(m) and m.props.get((m.widgets['pod_hdr0'], 'y'), 0) == 0 and all(vis(m, f'pod_dim{i}') == 0 and vis(m, f'pod_handle{i}') == 1 and img(m, f'pod_mark{i}') == ['selected'] for i in range(N)),
-           f'no files: Continue Listening, Continue Albums, Daily Mix, Album of the Day, Your Months, Recent Albums, Listening Stats, all on (marks, no veil), all with a handle, nothing written ({order_of(m)})')
+    expect(m.file() is None and order_of(m) == 'cpdxayrl' and in_place(m) and m.props.get((m.widgets['pod_hdr0'], 'y'), 0) == 0 and all(vis(m, f'pod_dim{i}') == 0 and vis(m, f'pod_handle{i}') == 1 and img(m, f'pod_mark{i}') == ['selected'] for i in range(N)),
+           f'no files: Continue Listening, Continue Albums, Daily Mix, Your Mixes, Album of the Day, Your Months, Recent Albums, Listening Stats, all on (marks, no veil), all with a handle, nothing written ({order_of(m)})')
     # a tap toggles the row's own setting; the row stays in place with its handle, the veil shows
     for x, what in ((4, 'the left edge'), (20, 'the mark'), (HX - 1, 'the last pixel before the zone')):
         m = new(); m.tap(x, y_at(m, 0))
         expect(m.fs.get(DAILY_FILE) == b'0\n' and SHELF_FILE not in m.fs and m.file() is None and m.clicked() == ['pod_row0'] and img(m, 'pod_mark0') == ['unselect'] and vis(m, 'pod_dim0') == 1 and vis(m, 'pod_handle0') == 1
-               and order_of(m) == 'cpdayrl' and in_place(m), f'a tap on {what} (x {x}) turns Daily Mix off: its file, the mark, the veil; the row stays and keeps its handle')
+               and order_of(m) == 'cpdxayrl' and in_place(m), f'a tap on {what} (x {x}) turns Daily Mix off: its file, the mark, the veil; the row stays and keeps its handle')
     m = new(); m.tap(20, y_at(m, 1))
     expect(m.fs.get(SHELF_FILE) == b'0\n' and DAILY_FILE not in m.fs and img(m, 'pod_mark1') == ['unselect'] and vis(m, 'pod_dim1') == 1 and vis(m, 'pod_dim0') == 0, 'a tap on Recent Albums turns Recent Albums off')
     m.tap(20, y_at(m, 1))
     expect(m.fs.get(SHELF_FILE) == b'1\n' and img(m, 'pod_mark1') == ['selected'] and vis(m, 'pod_dim1') == 0, 'and on again')
-    m = new(); m.tap(20, y_at(m, 2))
-    expect(m.fs.get(WEEK_FILE) == b'0\n' and DAILY_FILE not in m.fs and SHELF_FILE not in m.fs and m.file() is None and img(m, 'pod_mark2') == ['unselect'] and vis(m, 'pod_dim2') == 1 and vis(m, 'pod_handle2') == 1 and vis(m, 'pod_dim0') == 0,
+    m = new(b'cpdxalyr\n'); m.tap(20, y_at(m, 2))   # (an order with it in view: the last of eight rows is below the screen)
+    expect(m.fs.get(WEEK_FILE) == b'0\n' and DAILY_FILE not in m.fs and SHELF_FILE not in m.fs and m.file() == b'cpdxalyr\n' and img(m, 'pod_mark2') == ['unselect'] and vis(m, 'pod_dim2') == 1 and vis(m, 'pod_handle2') == 1 and vis(m, 'pod_dim0') == 0,
            'a tap on Listening Stats turns the Listening Stats card off: its file, the mark, the veil, the handle stays')
     m.tap(20, y_at(m, 2))
     expect(m.fs.get(WEEK_FILE) == b'1\n' and img(m, 'pod_mark2') == ['selected'] and vis(m, 'pod_dim2') == 0, 'and on again')
@@ -352,13 +353,18 @@ def sections_tests(ctx):
            'a tap on Continue Albums turns it off: its file, the mark, the veil, the handle stays')
     m.tap(20, y_at(m, 6))
     expect(m.fs.get(CONTP_FILE) == b'1\n' and img(m, 'pod_mark6') == ['selected'] and vis(m, 'pod_dim6') == 0, 'and on again')
+    m = new(); m.tap(20, y_at(m, 7))
+    expect(m.fs.get(MIXES_FILE) == b'0\n' and DAILY_FILE not in m.fs and m.file() is None and img(m, 'pod_mark7') == ['unselect'] and vis(m, 'pod_dim7') == 1 and vis(m, 'pod_handle7') == 1,
+           'a tap on Your Mixes turns it off: its file, the mark, the veil, the handle stays')
+    m.tap(20, y_at(m, 7))
+    expect(m.fs.get(MIXES_FILE) == b'1\n' and img(m, 'pod_mark7') == ['selected'] and vis(m, 'pod_dim7') == 0, 'and on again')
     m = new(); m.fail.add(('write', DAILY_FILE + '.tmp')); m.tap(20, y_at(m, 0))
     expect(DAILY_FILE not in m.fs and img(m, 'pod_mark0') != ['unselect'] and not vis(m, 'pod_dim0'), 'a failed save changes nothing')
-    m = new(daily=b'0\n', shelf=b'0\n', week=b'0\n', months=b'0\n', cont=b'0\n', aotd=b'0\n', contp=b'0\n')
+    m = new(daily=b'0\n', shelf=b'0\n', week=b'0\n', months=b'0\n', cont=b'0\n', aotd=b'0\n', contp=b'0\n', mixes=b'0\n')
     expect(all(img(m, f'pod_mark{i}') == ['unselect'] and vis(m, f'pod_dim{i}') == 1 and vis(m, f'pod_handle{i}') == 1 for i in range(N)),
            'all off: all marks off, all veils, all handles')
     # the order: the saved letters in turn (unknown or repeated ones skipped), then the sections not named: d, r, l at the end, y (newer than an order saved without it) right after d,
-    # a (newer) right after d, c (newer still) first and p (the newest) right after c
+    # a (newer) right after d, c (newer still) first, p (newer again) right after c and x (the newest) right after d
     def model(content):
         seen = []
         for ch in content.decode():
@@ -368,10 +374,11 @@ def sections_tests(ctx):
             if c not in seen: out.insert(out.index('d') + 1, c)
         if 'c' not in seen: out.insert(0, 'c')
         if 'p' not in seen: out.insert(out.index('c') + 1, 'p')
+        if 'x' not in seen: out.insert(out.index('d') + 1, 'x')
         return ''.join(out)
-    expect(model(b'') == 'cpdayrl' and model(b'r\n') == 'cprdayl' and model(b'ldyrc\n') == 'ldayrcp' and model(b'dcyrl\n') == 'dacpyrl', 'the model of the order')
+    expect(model(b'') == 'cpdxayrl' and model(b'r\n') == 'cprdxayl' and model(b'ldyrc\n') == 'ldxayrcp' and model(b'dcyrl\n') == 'dxacpyrl', 'the model of the order')
     for content in (b'r\n', b'r', b'd\n', b'x', b'', b'rx', b'l\n', b'rld\n', b'lrd', b'ldr\n', b'rr\n', b'xlx', b'ydrl\n', b'lyrd\n', b'y',
-                    b'dcyrl\n', b'rdc', b'c', b'ldyrc\n', b'acdyrl\n', b'lryadc\n', b'a', b'ra', b'p', b'lpr\n', b'pcdayrl\n', b'cdayrlp'):
+                    b'dcyrl\n', b'rdc', b'c', b'ldyrc\n', b'acdyrl\n', b'lryadc\n', b'a', b'ra', b'p', b'lpr\n', b'pcdayrl\n', b'cdayrlp', b'lxr\n', b'xcpdayrl\n', b'cpdayrlx'):
         m = new(content, daily=b'0\n')
         expect(order_of(m) == model(content) and in_place(m), f'order file {content!r}: the rows in the order {model(content)} (Daily Mix off, still in its place) ({order_of(m)})')
     # a press in the handle zone lifts the row, released where it was: nothing is written or toggled
@@ -382,34 +389,34 @@ def sections_tests(ctx):
     # the drag swaps two and saves the order
     m = new(); y0 = y_at(m, 0)
     m.play([('d', CX, y0, 0), ('m', CX, y0 + 30), ('m', CX, y0 + ROW_H)])
-    expect(m.row_y(5) == HDR_H + 2 * ROW_H and m.file() is None, 'the other row closes up around the lifted one, nothing is written while it moves')
+    expect(m.row_y(7) == HDR_H + 2 * ROW_H and m.file() is None, 'the other row closes up around the lifted one, nothing is written while it moves')
     m.play([('u', CX, y0 + ROW_H, 80)])
-    expect(m.file() == b'cpadyrl\n' and order_of(m) == 'cpadyrl' and in_place(m) and m.states.get(m.widgets['pod_row0']) == 'normal' and DAILY_FILE not in m.fs and SHELF_FILE not in m.fs,
-           f'the drop saves the order (Daily Mix down one row: cpadyrl) and nothing else ({m.file()!r})')
+    expect(m.file() == b'cpxdayrl\n' and order_of(m) == 'cpxdayrl' and in_place(m) and m.states.get(m.widgets['pod_row0']) == 'normal' and DAILY_FILE not in m.fs and SHELF_FILE not in m.fs,
+           f'the drop saves the order (Daily Mix down one row: cpxdayrl) and nothing else ({m.file()!r})')
     m = new(); y1 = y_at(m, 1); m.play([('d', CX, y1, 0), ('m', CX, y1 - 400), ('u', CX, y1 - 400, 80)])
-    expect(m.file() == b'rcpdayl\n' and m.row_y(1) == HDR_H, f'Recent Albums dragged up: first ({m.file()!r})')
-    m = new(); y2 = y_at(m, 2); m.play([('d', CX, y2, 0), ('m', CX, y2 - 400), ('u', CX, y2 - 400, 80)])
-    expect(m.file() == b'lcpdayr\n' and order_of(m) == 'lcpdayr' and in_place(m), f'Listening Stats dragged to the top: lcpdayr ({m.file()!r})')
+    expect(m.file() == b'rcpdxayl\n' and m.row_y(1) == HDR_H, f'Recent Albums dragged up: first ({m.file()!r})')
+    m = new(b'cpdxalyr\n'); y2 = y_at(m, 2); m.play([('d', CX, y2, 0), ('m', CX, y2 - 400), ('u', CX, y2 - 400, 80)])
+    expect(m.file() == b'lcpdxayr\n' and order_of(m) == 'lcpdxayr' and in_place(m), f'Listening Stats dragged to the top: lcpdxayr ({m.file()!r})')
     m = new(b'ydrl\n'); y1 = y_at(m, 0); m.play([('d', CX, y1, 0), ('m', CX, y1 - ROW_H), ('u', CX, y1 - ROW_H, 80)])
-    expect(m.file() == b'cpdyarl\n' and m.row_y(0) == HDR_H + 2 * ROW_H, f'Daily Mix dragged up one row from the fourth place (cpydarl): cpdyarl ({m.file()!r})')
+    expect(m.file() == b'cpdyxarl\n' and m.row_y(0) == HDR_H + 2 * ROW_H, f'Daily Mix dragged up one row from the fourth place (cpydxarl): cpdyxarl ({m.file()!r})')
     m = new(); y0 = y_at(m, 2); m.play([('d', CX, y0, 0), ('m', CX, y0 + 400), ('u', CX, y0 + 400, 80)])
-    expect(m.file() is None and m.row_y(2) == HDR_H + 6 * ROW_H, 'the last row dragged far below: it lands in the last slot, the order as it was, nothing written')
+    expect(m.file() is None and m.row_y(2) == HDR_H + 7 * ROW_H, 'the last row dragged far below: it lands in the last slot, the order as it was, nothing written')
     m = new(); y0 = y_at(m, 4); m.play([('d', CX, y0, 0), ('m', CX, y0 + 400), ('u', CX, y0 + 400, 80)])
-    expect(m.file() == b'pdayrlc\n', f'the first row dragged far below: the last slot (pdayrlc) ({m.file()!r})')
+    expect(m.file() == b'pdxayrlc\n', f'the first row dragged far below: the last slot (pdxayrlc) ({m.file()!r})')
     m = new(daily=b'0\n'); y0 = y_at(m, 0); m.play([('d', CX, y0, 0), ('m', CX, y0 + ROW_H), ('u', CX, y0 + ROW_H, 80)])
-    expect(m.file() == b'cpadyrl\n' and m.fs.get(DAILY_FILE) == b'0\n', 'a row that is off is dragged by its handle too: the order follows, the setting stays off')
+    expect(m.file() == b'cpxdayrl\n' and m.fs.get(DAILY_FILE) == b'0\n', 'a row that is off is dragged by its handle too: the order follows, the setting stays off')
     m = new(); m.fail.add(('write', SEC_FILE + '.tmp')); y0 = y_at(m, 0); m.play([('d', CX, y0, 0), ('m', CX, y0 + ROW_H), ('u', CX, y0 + ROW_H, 80)])
-    expect(m.file() is None and order_of(m) == 'cpdayrl' and in_place(m) and m.word(PSYMS['m1_lift_sv']) == 0, 'a drop that could not be saved: the file as it was and the rows back in their places')
+    expect(m.file() is None and order_of(m) == 'cpdxayrl' and in_place(m) and m.word(PSYMS['m1_lift_sv']) == 0, 'a drop that could not be saved: the file as it was and the rows back in their places')
     m = new(); y0 = y_at(m, 0); m.play([('d', CX, y0, 0), ('m', CX, y0 + ROW_H)]); m.pointer('u', CX, y0 + ROW_H, 40, abort=True)
     expect(m.file() is None and m.row_y(0) == HDR_H + 2 * ROW_H and m.word(PSYMS['m1_lift_sv']) == 0, 'an abort: nothing written, the row back')
     # the navbar's restore button
     rb = next((c for c in t.find('navigationbar_view').children if c.name == 'btn_restore'), None)
     expect(rb is not None and (rb.x, rb.w) == (O['NAV_VIEW_X'], O['NAV_VIEW_W']) and rb.get('style:normal:icon') == 'pod_nav_restore', 'the page has a restore button on the 214 slot with its own name')
-    saved = dict(daily=b'0\n', shelf=b'0\n', week=b'0\n', months=b'0\n', cont=b'0\n', aotd=b'0\n', contp=b'0\n')
+    saved = dict(daily=b'0\n', shelf=b'0\n', week=b'0\n', months=b'0\n', cont=b'0\n', aotd=b'0\n', contp=b'0\n', mixes=b'0\n')
     m = new(b'r\n', **saved); asked = m.restore(False)
     expect(asked == ['Restore the default sections?'] and m.file() == b'r\n' and all(m.fs[f] == b'0\n' for f in files.values()) and m.row_y(1) == HDR_H + 2 * ROW_H, f'No: nothing is written, the rows stay ({asked})')
     m = new(b'rld\n', **saved); m.props[(m.sv, 'yoffset')] = 120; m.restore(True)
-    expect(m.file() == b'cpdayrl\n' and all(m.fs[f] == b'1\n' for f in files.values()) and order_of(m) == 'cpdayrl' and in_place(m)
-           and all(img(m, f'pod_mark{i}') == ['selected'] and vis(m, f'pod_dim{i}') == 0 for i in range(N)) and m.props[(m.sv, 'yoffset')] == 0, 'Yes: all seven on, the default order cpdayrl written, the list back at the top')
+    expect(m.file() == b'cpdxayrl\n' and all(m.fs[f] == b'1\n' for f in files.values()) and order_of(m) == 'cpdxayrl' and in_place(m)
+           and all(img(m, f'pod_mark{i}') == ['selected'] and vis(m, f'pod_dim{i}') == 0 for i in range(N)) and m.props[(m.sv, 'yoffset')] == 0, 'Yes: all eight on, the default order cpdxayrl written, the list back at the top')
     m = new(); m.restore(True); m.tap(20, y_at(m, 0))
     expect(m.fs.get(DAILY_FILE) == b'0\n', 'the page keeps working after a restore')

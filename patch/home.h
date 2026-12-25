@@ -111,7 +111,7 @@
 #define DAILY_SET_FILE \
     "/mnt/data/m1plus/home-daily-mix" /* the Daily Mix card: "0" = off, anything else or missing = on (Settings > Home Screen) */
 #define SECTIONS_FILE \
-    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'c' the Continue card, 'd' Daily Mix, 'a' Album of the Day, 'p' Continue albums and playlists, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
+    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'c' the Continue card, 'd' Daily Mix, 'a' Album of the Day, 'p' Continue albums and playlists, 'x' Your Mixes, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
 #define LSHOME_FILE \
     "/mnt/data/m1plus/home-listening-stats" /* the Listening Stats card on Home (patch/lspage.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define MONTHS_FILE \
@@ -120,6 +120,8 @@
     "/mnt/data/m1plus/home-continue" /* the Continue card on Home (patch/contcard.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define CONTP_FILE \
     "/mnt/data/m1plus/home-continue-playing" /* Continue albums and playlists on Home (patch/contplaces.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
+#define MIXES_FILE \
+    "/mnt/data/m1plus/home-made-for-you" /* Your Mixes on Home (patch/mixrow.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define AOTD_FILE \
     "/mnt/data/m1plus/home-album-of-day" /* Album of the Day on Home (patch/aotd.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define SHUFFLE_FILE \
@@ -265,6 +267,11 @@ extern int contplaces_setting(void);
 extern int contplaces_toggle(void);
 /* mclLoadPlayList's hook (patch/shuffle.c), under the payload lock: the album or playlist being left kept for cpl_flush (next: the queue about to load); cpl_flush once the lock is let go
  * writes it. patch/plmeta.c plm_played: a playlist just started (its place goes; a queue left before the next load is that playlist). */
+extern void menu_mixes(void *win, int on); /* patch/menu.c: the same for Your Mixes (patch/mixrow.c) */
+/* patch/mixrow.c: Your Mixes on the Home instance of the menu (called by home_menu_opened), and its setting (MIXES_FILE, the Your Mixes row of Sections) */
+extern void mixrow_start(void *win);
+extern int mixrow_setting(void);
+extern int mixrow_toggle(void);
 extern void cpl_capture(void *next);
 extern void cpl_flush(void);
 extern void cpl_playlist_played(int id, const char *name);
@@ -426,6 +433,10 @@ extern void menu_arrange(void *win,
 /* patch/dailymix.c: the library's records of these paths (stock's tools deque, until dailymix_lib_done), NULL when none or no memory. */
 extern void *dailymix_lib_rows(const char *const *paths, unsigned np);
 extern void dailymix_lib_done(void);
+/* patch/dailymix.c, for Your Mixes on Home (patch/mixrow.c): the Daily Mix page for another mix, grown from rect of card (NULL: all of it): its name, the line in the Updated line's place,
+ * its art's tones (up to 4, r | g << 8 | b << 16) and seed, its songs' paths (at most MIX_SONGS, copied). 0 when the page opens (or grows), -1 nothing. */
+int dailymix_open_mix(void *card, const int *rect, const char *title, const char *line, const unsigned *tone,
+                      unsigned ntone, unsigned seed, const char *const *paths, unsigned np);
 extern int
 dailymix_play_paths(const char *const *paths, unsigned np, const char *want,
                     int want_cue); /* patch/dailymix.c: the paths as the queue from `want`; -1 nothing started */

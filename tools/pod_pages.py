@@ -984,10 +984,10 @@ HOMESET_PAGE = Page('m1plus_homeset', 'm1plus_homeset_page', 'Home Screen', layo
 ])
 
 # Settings > Home Screen > Sections (patch/menu.c menu_sections_opened): the Main Menu page's look with one caption and five rows, Daily Mix (id 0), Recent Albums (id 1), Listening Stats (id 2, the Listening Stats card), Your Months (id 3) and
-# Continue Listening (id 4, the Continue card), Album of the Day (id 5), Continue Albums (id 6, the albums and playlists left part-way), whose marks are their on/off settings (a tap toggles; off = veil, the row stays in place with its handle) and whose order, drag to move, is the order of the sections on Home (SECTIONS_FILE, the
-# sections' letters 'd', 'r', 'l', 'y', 'c', 'a', 'p' first to last).
+# Continue Listening (id 4, the Continue card), Album of the Day (id 5), Continue Albums (id 6, the albums and playlists left part-way), Your Mixes (id 7, the mixes), whose marks are their on/off settings (a tap toggles; off = veil, the row stays in place with its handle) and whose order, drag to move, is the order of the sections on Home (SECTIONS_FILE, the
+# sections' letters 'd', 'r', 'l', 'y', 'c', 'a', 'p', 'x' first to last).
 SECTIONS_TITLES = ['Below the Menu']
-SECTIONS_ROWS = ['Daily Mix', 'Recent Albums', 'Listening Stats', 'Your Months', 'Continue Listening', 'Album of the Day', 'Continue Albums']
+SECTIONS_ROWS = ['Daily Mix', 'Recent Albums', 'Listening Stats', 'Your Months', 'Continue Listening', 'Album of the Day', 'Continue Albums', 'Your Mixes']
 SECTIONS_PAGE = Page('m1plus_sections', 'm1plus_sections_page', 'Sections', kind='sections')
 
 # Main Menu: the customise page (patch/menu.c builds its behaviour at run time), in the look of an Edit mode (docs/modules/menu.md): a row per item with the select mark at the left

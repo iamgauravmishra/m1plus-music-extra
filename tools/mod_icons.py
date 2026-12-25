@@ -299,7 +299,7 @@ POD_ROWS = {'Now Playing': ('pod_ic_nowplaying', 'audio-lines'), 'Cover Flow': (
             'Playlists': ('pod_ic_playlists', 'list-music'), 'Subsonic': ('pod_ic_navidrome', 'server'), 'Settings': ('pod_ic_prefs', 'sliders-horizontal'), 'Extras': ('pod_ic_extras', 'ellipsis'),
             'Shuffle Songs': ('pod_ic_songs', 'music'), 'Shuffle Albums': ('pod_ic_albums', 'disc-3'),   # the library rows' own images: one file per glyph
             'Shuffle Folders': ('pod_ic_folders', 'folder'),
-            'Daily Mix': ('pod_ic_shuffle', 'shuffle'), 'Recent Albums': ('pod_ic_recent', 'history'), 'Listening Stats': ('pod_ic_lsstats', 'chart-column'), 'Your Months': ('pod_ic_months', 'gallery-horizontal'), 'Continue Listening': ('pod_ic_audiobooks', 'book-headphones'), 'Album of the Day': ('pod_ic_aotd', 'calendar-days'), 'Continue Albums': ('pod_ic_contp', 'square-play'),   # the Sections page's rows
+            'Daily Mix': ('pod_ic_shuffle', 'shuffle'), 'Recent Albums': ('pod_ic_recent', 'history'), 'Listening Stats': ('pod_ic_lsstats', 'chart-column'), 'Your Months': ('pod_ic_months', 'gallery-horizontal'), 'Continue Listening': ('pod_ic_audiobooks', 'book-headphones'), 'Album of the Day': ('pod_ic_aotd', 'calendar-days'), 'Continue Albums': ('pod_ic_contp', 'square-play'), 'Your Mixes': ('pod_ic_mixes', 'disc-3'),   # the Sections page's rows
             # the Extras page (the stock Home tiles the menu does not repeat; glyphs as the Home grid's)
             'Favorites': ('pod_ic_fav', 'star'), 'Recently Added': ('pod_ic_recentadd', 'clock-plus'),
             'Recently Played': ('pod_ic_recent', 'history'), 'Most Played': ('pod_ic_most', 'flame'),

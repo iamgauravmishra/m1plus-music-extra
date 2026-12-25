@@ -56,6 +56,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Your Months](modules/months.md) | Home postcards: each past month's longest heard album, a swipeable stack |
 | [Continue card](modules/contcard.md) | Home card: the audiobook or episode left part-way, resume or open it |
 | [Continue albums and playlists](modules/contplaces.md) | Home row: the last five albums and playlists left part-way, resumed at their song and second |
+| [Your Mixes](modules/mixrow.md) | Home row of mixes made from the library: Forgotten Favorites, Never Played, the top decade and genres |
 | [Album of the Day](modules/aotd.md) | Home card: one album of the library a day, no repeats for a long while; a tap opens it |
 | [Playlists](modules/playlists.md) | Mosaics, list mode, cleanup |
 | [Playlist covers](modules/plcover.md) | Generated cover styles from album tones |

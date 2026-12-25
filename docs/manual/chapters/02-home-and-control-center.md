@@ -4,7 +4,7 @@ Home is your hub for music, playlists, podcasts and extras. Pull down from the t
 
 ## Home screen at a glance
 
-Home opens with your main library rows—**Cover Flow**, **Albums**, **Artists**, **Songs**, **Playlists** and **Extras**—followed, as you scroll down, by the sections **Continue** (an audiobook or podcast episode left part-way), **Continue** (albums and playlists left part-way), **Daily Mix**, **Album of the Day**, **Your Months**, **Recently Played** and **Stats** (the **Last 7 Days** card; see [Listening Stats](09-streaming-and-online.md#listening-stats)). Anything you pin sits above Cover Flow. While music is queued, a floating **mini player** appears at the bottom so you can see the playing track, pause, skip or jump straight to Now Playing without leaving Home.
+Home opens with your main library rows—**Cover Flow**, **Albums**, **Artists**, **Songs**, **Playlists** and **Extras**—followed, as you scroll down, by the sections **Continue** (an audiobook or podcast episode left part-way), **Continue** (albums and playlists left part-way), **Daily Mix**, **Your Mixes**, **Album of the Day**, **Your Months**, **Recently Played** and **Stats** (the **Last 7 Days** card; see [Listening Stats](09-streaming-and-online.md#listening-stats)). Anything you pin sits above Cover Flow. While music is queued, a floating **mini player** appears at the bottom so you can see the playing track, pause, skip or jump straight to Now Playing without leaving Home.
 
 Click any blue label below to jump straight to that chapter:
 
@@ -36,6 +36,7 @@ By default Home shows Cover Flow, Albums, Artists, Songs and Playlists, so those
 - **Open it:** Tap anywhere else on the card and it grows into the Daily Mix page; Back shrinks the page into the card again. **Play** starts the mix in order, **Shuffle** plays it in random order, and tapping a song starts the mix from that song. The line under the title shows when the mix was made.
 - **Save it:** Tap the **+** button on the page to save the mix as a normal playlist named **Daily Mix** plus its date. The button turns into a check once saved, so it is saved only once per mix.
 - **When it refreshes:** A new mix is made once a day while Home is open (a few seconds after you arrive), using your listening history and favourites. A small mark at the card's header shows while a new one is being made, and yesterday's mix stays until the new one is ready. The mix is kept on the card, so it follows the card.
+- **Your Mixes:** Under the Daily Mix, a row of more mixes made from your library: **Forgotten Favorites** (songs you played often that are not among your last 100 plays), **Never Played**, your top decade and your two top genres. Each has up to 25 songs at random and needs at least 10. Swipe the row sideways and tap a card to open its page, which works like the Daily Mix page. They are made a few seconds after Home opens and again on another day. To hide or move them, use **Your Mixes** in **Settings → Home Screen → Sections**.
 - **Turn off or regenerate:** Open **Settings → Home Screen → Sections** and switch **Daily Mix** off to hide the card. Open **Settings → Home Screen** and tap **Regenerate Daily Mix** to make a different mix the next time Home opens (a short message confirms). **Regenerate Daily Mix** is hidden while Daily Mix is off or the library is too small.
 
 ## Pin to Home
@@ -63,7 +64,7 @@ Pin up to **six** favourites—albums, playlists, songs, artists, folders or pod
 Open **Settings → Home Screen** to decide which pages sit directly on Home and which live under **Extras**:
 
 - **Main Menu:** Tap a row to show or hide it on Home (such as **Radio**, **Subsonic**, **Podcasts**, **Audiobooks**, **Folders**, **Search** or **Pod**). Drag a shown row's handle (the three bars at the right) to reorder the shown items; the captions **On Home** and **In Extras** tell the groups apart.
-- **Sections:** Lists **Daily Mix**, **Recent Albums**, **Listening Stats**, **Your Months**, **Continue Listening**, **Album of the Day** and **Continue Albums**, the sections below the menu rows. Tap a row to turn that section on or off and drag its handle to change their order on Home.
+- **Sections:** Lists **Daily Mix**, **Recent Albums**, **Listening Stats**, **Your Months**, **Continue Listening**, **Album of the Day**, **Continue Albums** and **Your Mixes**, the sections below the menu rows. Tap a row to turn that section on or off and drag its handle to change their order on Home.
 - **Extras:** Choose which items appear inside the Extras menu with the same marks. **Settings** always stays accessible even if other Extras items are hidden.
 - **Regenerate Daily Mix:** Tap it on the **Home Screen** page to make a different mix on the next visit to Home.
 - **Forget Skips:** The player learns from skips: a song you skip with Next in its first 30 seconds comes up less often in Daily Mix and Shuffle, and hearing it to the end gives some of its place back. Tap **Forget Skips** to make every song come up as often as the others again.

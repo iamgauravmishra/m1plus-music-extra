@@ -3327,6 +3327,30 @@ def contp():
     return sec
 
 
+# Your Mixes on the menu's Home instance (patch/mixrow.c, docs/modules/mixrow.md; MX_* of patch/offsets.inc): a transparent view the width of the list, hidden and insensitive until a
+# mix is made; its heading "Your Mixes" (pod_mx_head, the shelf's), the row view pod_mx_row the payload paints whole in its EVT_AFTER_PAINT (the mix cards, moved by a swipe sideways),
+# and the hidden labels of its text styles (light on the cards' dark foot; the palette makes them dark in Light Mode, on the paled cards).
+MX_NAMES = ('pod_mixes', 'pod_mx_head', 'pod_mx_row', 'pod_mx_title', 'pod_mx_sub')
+
+
+def mixrow():
+    o = OFFSETS
+    sec = hidden(Widget('view', 0, 0, SH_W, o['MX_SEC_H'], [('name', 'pod_mixes')]))
+    for st in STATES: styled(sec, (st,), 'bg_color', '#00000000')
+    head = Widget('hscroll_label', SH_HEAD_X, SH_HEAD_TOP, SH_HEAD_W, SH_HEAD_H, [
+        ('name', 'pod_mx_head'), pod_i18n.text_prop('Your Mixes'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(head, (st,), 'font_size', str(SH_HEAD_PX))
+        styled(head, (st,), 'text_color', SH_TITLE_RGB)
+        styled(head, (st,), 'text_align_h', 'left')
+        styled(head, (st,), 'text_align_v', 'middle')
+    row = Widget('view', 0, o['MX_TOP'], SH_W, o['MX_H'], [('name', 'pod_mx_row')])
+    for st in STATES: styled(row, (st,), 'bg_color', '#00000000')
+    sec.children = [head, row]
+    sec.children += style_labels((('pod_mx_title', o['MX_TITLE_PX'], INK_RGB), ('pod_mx_sub', o['MX_SUB_PX'], INK_RGB)))
+    return sec
+
+
 # Your Months on the menu's Home instance (patch/months.c, docs/modules/months.md; YM_* of patch/offsets.inc): a transparent view the width of the list, hidden and insensitive until there is a postcard.
 # Its heading "Your Months" (pod_ym_head) is the Recently Played shelf's; the payload paints the postcards and the dots in its EVT_BEFORE_PAINT, the lines in the three hidden labels' styles:
 # the month (pod_ym_month) and the album (pod_ym_album) dark on the paper, the "a year ago" tag (pod_ym_tag) light on its dark capsule.
@@ -4257,6 +4281,7 @@ def build_page(page):
         sv.children.append(pins())   # the Home pins (the payload puts them first, above the rows, and shows them when something is pinned)
         sv.children.append(cont())   # the Continue card (the payload places it in the Sections order, by default first under the rows, and shows it when there is something to continue)
         sv.children.append(contp())   # Continue albums and playlists (the payload places it in the Sections order, by default right after the Continue card, and shows it when there is a place)
+        sv.children.append(mixrow())   # Your Mixes (the payload places it in the Sections order, by default right after Daily Mix, and shows it when a mix is made)
         sv.children.append(aotd())   # Album of the Day (the payload places it in the Sections order, by default under Daily Mix, and shows it when there is a pick)
         sv.children.append(daily())   # after the rows, before the shelf: the Daily Mix card (the payload moves it below the last shown row and shows it when there is a mix)
         sv.children.append(shelf())   # then the shelf (the payload moves it below the last shown row and shows it when there are albums to show)

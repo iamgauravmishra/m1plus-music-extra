@@ -1481,6 +1481,7 @@
 #define CLASSINFO_GENRE_UNKNOWN 0xc
 #define NAV_TITLE_SIZE 0x200
 #define DM_X 12
+#define DPX_TEXT 96 /* the page of another mix (patch/dailymix.c dpx): its name and its line, bytes with the NUL */
 #define DM_W 296
 #define DM_H 220
 #define DM_R 12
@@ -2768,6 +2769,38 @@
 #define CP_NAME 128 /* the album or playlist and the song kept, bytes with the NUL (longer: cut) */
 #define CP_PATH 256
 #define CP_FILE_MAX 4096 /* a longer file is damaged: ignored */
+/* Your Mixes on Home (patch/mixrow.c, docs/modules/mixrow.md): the heading's band and a row of MX_W x MX_H cards (MX_STEP apart from MX_X), each its mix's gradient with BHC_R corners,
+ * the name (MX_TITLE_PX) and its line (MX_SUB_PX) at the foot, each one line or two cut at a space; MX_FIRST_MS after Home opens the first query, then one a tick MX_STEP_MS apart. A mix is up to MIX_SONGS songs at random
+ * (MX_MIN at least, else no card), a genre's or a decade's of the MX_GENRES top genres and the top decade by songs; Forgotten Favorites: played MX_FORGOT_PLAYS times or more, not among
+ * the last MX_RECENT played; Never Played: in neither. A name longer than MX_NAME - 1 bytes is left out. */
+#define MX_TOP 44
+#define MX_X 10
+#define MX_W 140
+#define MX_H 132
+#define MX_STEP 150
+#define MX_SEC_H 186
+#define MX_TEXT_X 12
+#define MX_TEXT_W 120
+#define MX_TITLE_Y 70         /* a name of one line; one of two: its first line MX_TITLE_H higher */
+#define MX_TITLE_H 23
+#define MX_TITLE_PX 18
+#define MX_SUB_Y 94           /* a line of one; one of two: its second line MX_SUB_H lower */
+#define MX_SUB_H 17
+#define MX_SUB_PX 13
+#define MX_PRESS 64          /* the pressed card: its colours this much (of 256) towards black */
+#define MX_FIRST_MS 7000
+#define MX_STEP_MS 400
+#define MX_TICK_MS 16
+#define MX_SETTLE_MS 260
+#define MX_DRAG_PX 8
+#define MX_SNAP_PX 30
+#define MX_MAX 5             /* Forgotten Favorites, Never Played, a decade, two genres */
+#define MX_GENRES 2
+#define MX_MIN 10
+#define MX_FORGOT_PLAYS 3
+#define MX_RECENT 100
+#define MX_NAME 64
+#define MX_SQL 512           /* a query's text, bytes (a genre's name quoted: at most 2 * MX_NAME) */
 
 /* Navidrome fetches ahead (patch/sbahead.c, docs/modules/subsonic.md "Fetch ahead") */
 #define FA_DIR "/mnt/mmc/.m1plus/subsonic/ahead" /* the copies: <id>.<suffix> (the sweep deletes what no queue row holds, after a Sign Out too) */

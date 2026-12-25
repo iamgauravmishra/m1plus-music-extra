@@ -989,7 +989,20 @@ class Machine:
             u_ = sql == pod.UNTAGGED_SQL and a2 == 0x4e9698   # patch/covercache.c cc_drop_unknown_album: the library's (class_lists[0xf001], else the shown list) first track without an album tag
             pk_ = sql == "select cd_num,min(id),max(id) from playlist where id>100 group by cd_num" and a2 not in (0x4e9698, 0x4e9a08) and a3 == 0   # the Playlists page's date-order keys (payload pl_keys): our own row callback, one row per playlist that has songs: (cd_num, lowest, highest song row id) from self.pl_rowids
             fav_ = sql == 'select * from myfav' and a2 not in (0x4e9698, 0x4e9a08) and a3 == 0   # the favourites set (payload favset.c fs_load): stock's getAllFav text with our own row callback, 18 columns a row from self.fav_rows (music only, as the Library filter: the Podcasts and Audiobooks rows are not sent)
-            if fav_:
+            db_ = self.__dict__.get('sql_db') is not None and a2 not in (0x4e9698, 0x4e9a08) and not fav_ and not pk_   # our own row callback over a test's sqlite database (patch/mixrow.c): the statement as the Library filter left it, each row's columns as text
+            if db_:
+                try: got = [tuple('' if v is None else str(v) for v in r_) for r_ in self.sql_db.execute(sql)]
+                except Exception: got = None
+                ret = -1 if got is None else 0
+                for row_ in got or []:
+                    cols = [self.cstr(x) for x in row_]
+                    arr = self.alloc(4 * max(1, len(cols)))
+                    for k, c_ in enumerate(cols): self.setword(arr + 4 * k, c_)
+                    saved = {r2: self.u.reg_read(r2) for r2 in (UC_MIPS_REG_SP, UC_MIPS_REG_RA, UC_MIPS_REG_T9, UC_MIPS_REG_GP, UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3)}
+                    for r2, v2 in ((UC_MIPS_REG_SP, sp - 0x400), (UC_MIPS_REG_RA, RET), (UC_MIPS_REG_T9, a2), (UC_MIPS_REG_A0, 0), (UC_MIPS_REG_A1, len(cols)), (UC_MIPS_REG_A2, arr), (UC_MIPS_REG_A3, 0)): self.u.reg_write(r2, v2)
+                    self.u.emu_start(a2, RET)
+                    for r2, v2 in saved.items(): self.u.reg_write(r2, v2)
+            elif fav_:
                 ret = -1 if self.__dict__.get('fav_fail') else 0
                 self.__dict__.setdefault('fav_cbs', []).append(a2)
                 for r_ in self.fav_rows:

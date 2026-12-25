@@ -356,6 +356,7 @@ void home_menu_opened(void *win, int settings, int entry) {
                 contcard_start(win);
                 aotd_start(win);
                 contplaces_start(win);
+                mixrow_start(win);
                 recent_start(win);
                 dailymix_start(win);
                 lshome_start(win);
