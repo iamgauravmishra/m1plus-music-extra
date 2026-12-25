@@ -67,7 +67,7 @@ ACT_KB_FR = 191  # switch row (Settings > General > Keyboards): French (AZERTY),
 ACT_CTHEME = 24  # value row: the Cassette Mode theme, Normal, Chrome, Metal or Auto; opens its picker page (arg = the page index); the payload shows the saved theme (patch/tape.c tape_theme)
 ACT_STOCK = 29   # open a stock page by name (arg = index in STOCK_PAGES; patch/m1plus.c navigator_to, no context); some show a value of the stock state at the right
 ACT_THEMESET = 31  # picker row (Cassette Theme): choose the theme (arg 0 Normal, 1 Chrome, 2 Metal, 3 Auto); a check shows on the chosen row (patch/tape.c tape_theme_set)
-ACT_PEQ = 57      # value row (Settings > Playback > EQ): what the equalizer plays (Off, the 10-Band EQ's curve or the preset's name); opens the Equalizer page (arg = its page index; patch/peq_ui.c)
+ACT_PEQ = 57      # value row (Settings > Playback > Equalizer): what the equalizer plays (Off, the 10-Band EQ's curve or the preset's name); opens the Equalizer page (arg = its page index; patch/peq_ui.c)
 ACT_INFO = 33     # an information row of the About page: a label and a grey value at the right, no chevron, not tappable (arg = INFO_*: where patch/m1plus.c reads the value; INFO_STATIC: the Row's own text)
 ACT_PCDIR = 137    # value row (Settings > Library > Podcasts): Podcast Directory, Apple Podcasts (the default) or Podcast Index, where the search and the lookup of a show's id go; opens its picker page (arg = the page index; patch/podcasts.c pcdir_setting). Dimmed and inert while Podcast Discover is off. File /mnt/data/m1plus/podcast-directory
 ACT_PCDIRSET = 138 # picker row (Podcast Directory): choose Apple Podcasts (arg 0) or Podcast Index (arg 1); a check shows on the chosen row (patch/podcasts.c pcdir_set)

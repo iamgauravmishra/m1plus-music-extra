@@ -181,7 +181,7 @@ Open **Extras → Settings** to change the player. A few places to start:
 <!-- shots: settings, settings-library | From left: Settings, and Settings → Library. -->
 
 - **Home Screen:** choose which items appear on Home and in Extras. In **Main Menu**, tap a row to show or hide it and drag its handle (the three bars at the right) to reorder the shown items; **Sections** lists Daily Mix, Recent Albums, Listening Stats, Your Months and Continue Listening, the sections below the menu: tap a row to turn it on or off and drag its handle to reorder them. **Extras** has the same marks to turn Extras items off. The round arrow at the top of Main Menu, Sections, Extras and Control Center asks before it restores the defaults (the default Main Menu, all five sections on in the default order, every item shown in Extras, the default controls).
-- **Playback → EQ:** adjust the sound or choose a preset.
+- **Playback → Equalizer:** adjust the sound or choose a preset.
 - **Now Playing:** change the idle display, cassette theme or lyrics size.
 - **Appearance:** choose an accent colour (it also colours the lock screen's clock and date) and customize Control Center (tap a tile to include or leave it out, drag its handle to reorder; at most eight), which also has Wi-Fi Transfer, Screenshot and Battery Saver tiles.
 - **Listening Stats** (tap the Last 7 Days card on Home, or **Library → View Stats**): see

@@ -4,7 +4,7 @@ Shape the sound with a 10-band graphic EQ, full parametric presets, built-in [Au
 
 ## Equalizer overview
 
-Open **Settings → Playback → EQ** (or use the Equalizer shortcut in Control Center or on the Volume page).
+Open **Settings → Playback → Equalizer** (or use the Equalizer shortcut in Control Center or on the Volume page).
 
 - **Per-output memory:** **Headphones**, **Line Out** and **USB DAC** each remember their own EQ state (on/off and chosen preset) and switch automatically when you plug or unplug outputs. The grey subtitle under the switch names the output currently being configured.
 - **Bit-perfect bypass:** When the EQ switch is off, audio passes untouched. When on, **EQ** appears next to the volume in the status bar. EQ works at every PCM sample rate on every output; DSD plays without EQ.
@@ -13,7 +13,7 @@ Open **Settings → Playback → EQ** (or use the Equalizer shortcut in Control 
 
 ## 10-Band EQ
 
-1. Connect the output you want to tune and open **Settings → Playback → EQ**.
+1. Connect the output you want to tune and open **Settings → Playback → Equalizer**.
 2. Turn the EQ switch on, select **10-Band EQ**, then open **Edit 10-Band EQ**.
 3. Drag vertically anywhere inside a band's column to adjust it from **−12 dB to +12 dB** in 0.5 dB steps; the response curve and audio update live.
 
@@ -28,7 +28,7 @@ M1+ Music supports full parametric EQ (PEQ) presets in [Equalizer APO](https://s
 
 ### Download headphone corrections from AutoEq
 
-1. Connect to Wi-Fi and open **Settings → Playback → EQ → Presets → Download from AutoEq**.
+1. Connect to Wi-Fi and open **Settings → Playback → Equalizer → Presets → Download from AutoEq**.
 2. Search the AutoEq database by headphone or IEM model name.
 3. Tap a result to save its correction to the card, then tap it again to activate it.
 

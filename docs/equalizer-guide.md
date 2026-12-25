@@ -2,7 +2,7 @@
 
 [User guide](guide.md) · [Settings](settings-guide.md) · [Features](features-guide.md)
 
-**Settings → Playback → EQ** opens the Equalizer. Its switch turns the EQ on or off; when off,
+**Settings → Playback → Equalizer** opens the Equalizer. Its switch turns the EQ on or off; when off,
 the EQ does not alter playback. The EQ works at every sample rate and on every output; DSD plays
 without it.
 While the switch is on, the status bar shows **EQ** after the volume.
@@ -13,7 +13,7 @@ are setting.
 
 ## Get started
 
-1. Connect the output you want to adjust and open **Settings → Playback → EQ**.
+1. Connect the output you want to adjust and open **Settings → Playback → Equalizer**.
 2. Turn the EQ on and choose **10-Band EQ** or a preset.
 3. To adjust the bands, open **Edit 10-Band EQ**. For a headphone correction, connect to Wi-Fi and open **Presets → Download from AutoEq**.
 

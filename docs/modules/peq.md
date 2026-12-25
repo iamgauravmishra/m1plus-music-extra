@@ -291,7 +291,7 @@ headphone EQ.
 
 ## Equalizer page (`patch/peq_ui.c`)
 
-**Settings > Playback > EQ** (its value is Off, the preset that plays, or the 10-Band curve name)
+**Settings > Playback > Equalizer** (its value is Off, the preset that plays, or the 10-Band curve name)
 and stock's All Playback Settings > Equalizer open it. It is a [Settings cards](settings.md) page,
 neutral white and grey.
 

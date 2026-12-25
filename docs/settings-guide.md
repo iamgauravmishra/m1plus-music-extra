@@ -15,7 +15,7 @@ Open **Extras → Settings**, then follow the path below. Paths start at Setting
 | Library, covers, list navigation or Cover Flow | **Library** |
 | Podcast discovery or scrobbling | **Library → Podcasts** or **Library → Scrobbling** |
 | Cassette, vinyl, lyrics or idle display | **Now Playing** |
-| Equalizer | **Playback → EQ**; see [Equalizer](equalizer-guide.md) |
+| Equalizer | **Playback → Equalizer**; see [Equalizer](equalizer-guide.md) |
 | Playback, volume or output | **Playback → Playback Settings** |
 | Brightness, lock screen or LED | **Display** |
 | Button lock, track buttons, wake or shutdown | **Buttons & Power** |
@@ -112,7 +112,7 @@ Settings > Developer > Cache; each asks first, then rebuilds every cover or arti
 
 ### Playback
 
-Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), or
+Open **Settings → Playback → Equalizer** for the [equalizer](equalizer-guide.md), or
 **Playback Settings** for these options:
 
 | Page | Settings |
