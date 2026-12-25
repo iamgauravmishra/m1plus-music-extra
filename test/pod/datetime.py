@@ -38,6 +38,8 @@ class DM(Machine):
         elif name == 'set_systime':   # (year, month, day, hour, minute): stock's date -s and hwclock -wu
             sp = u.reg_read(UC_MIPS_REG_SP)
             self.calls.append(('set_systime',) + tuple(u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3)) + (self.word(sp + 16),)); ret = 0
+        elif name == 'time_now_ms':   # (this machine's clock is the date: a fade's start time is any number)
+            ret = 1000
         elif name == 'text_selector_get_value':
             ret = self.sel[u.reg_read(UC_MIPS_REG_A0)]
         elif name == 'tk_snprintf':

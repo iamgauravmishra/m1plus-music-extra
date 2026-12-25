@@ -665,7 +665,7 @@ class PM(SM):
 
     def tick(self, n=1):   # (time_now_ms moves on by the timer's 250 ms: the spinners' frame is the clock's, patch/common.c m1_spin_frame)
         for _ in range(n):
-            self.clock += 250; self.call(self.timers[-1][0], a0=0, count=20000000)
+            self.clock += 250; self.call([t for t in self.timers if t[0] != PSYMS['pod_confirm_fade']][-1][0], a0=0, count=20000000)   # (a confirm's own fade timer apart)
 
     def tap(self, name, x=None):
         return self.click(name, count=20000000, x=100 if x is None else x)
