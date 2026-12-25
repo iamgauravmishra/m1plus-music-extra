@@ -52,7 +52,10 @@ def fetch_tests(ctx):
     expect = ctx.expect
     m = player(); m.go(12)
     expect(m.fetched == [] and copies(m) == [], f'the playing song has played 12 s: nothing is fetched yet ({m.fetched})')
+    old = m.word(m.queue()[1] + O['REC_PATH'])
     m.go(15)
+    kept = [m.word(PSYMS['old_paths'] + 4 * i) for i in range(32)]
+    expect(old in kept and m.read_cstr(old).startswith('http'), 'the stream address a copy replaced is kept, freed 32 replacements later (the player\'s thread may be reading it)')
     expect(m.fetched[:1] == ['t2'] and copy(2) in m.fs and len(m.fs[copy(2)]) == m.tracks[1]['size'], f'after 20 s of play the next song is fetched to the card ({m.fetched}, {copies(m)})')
     m.go(5)
     expect(m.fetched == ['t2', 't3'] and copies(m) == [copy(2), copy(3)], f'then the one after it; two ahead, one at a time ({m.fetched})')

@@ -534,6 +534,20 @@ int pod_queue_preloaded(void) {
     return rid;
 }
 
+/* A queue row's path string that was replaced is freed OLD_PATHS replacements later, not at once: the player's thread may be reading it without the lock (a gapless preload opening the
+ * next song as the check above passed), and a page may hold it for the rest of its call. */
+#define OLD_PATHS 32
+static struct {
+    char *p[OLD_PATHS];
+    unsigned n;
+} old_paths __attribute__((section(".scratch")));
+
+static void old_path_free(char *p) {
+    unsigned i = old_paths.n++ % OLD_PATHS;
+    free(old_paths.p[i]);
+    old_paths.p[i] = p;
+}
+
 /* The songs after the playing one with REC_ID rid whose path is a stream address get `path` (a fetched copy on the card) instead. The next song is left as it is while a gapless preload is open
  * on it (its stream is already opened). The count changed. */
 unsigned pod_queue_local(int rid, const char *path) {
@@ -550,7 +564,7 @@ unsigned pod_queue_local(int rid, const char *path) {
         if (I(r, REC_ID) != rid || !sbn_http_url(cc_str(r, REC_PATH))) continue;
         if (i == (unsigned)pos + 1 && *(volatile int *)MCL_PRELOAD == 1) continue;
         if (!(s = strdup(path))) break;
-        free(*(char **)((char *)r + REC_PATH)); /* (the deque's own copy of the string, made by the push) */
+        old_path_free(*(char **)((char *)r + REC_PATH)); /* (the deque's own copy of the string, made by the push) */
         *(char **)((char *)r + REC_PATH) = s;
         ++k;
     }

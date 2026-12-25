@@ -84,7 +84,7 @@ static void *nd_stream(void) {
 int nd_ours(void) {
     void *q = *(void **)PLAY_QUEUE, *rec = so_song();
     unsigned next = *(volatile unsigned *)MCL_PRELOAD_NEXT;
-    if (rec && *(volatile int *)MCL_PRELOAD == 1 && next < deque_size(q))
+    if (rec && q && *(volatile int *)MCL_PRELOAD == 1 && next < deque_size(q))
         rec = deque_at(q, next); /* (Gapless: opened as this one ends) */
     return nd_is(rec);
 }
