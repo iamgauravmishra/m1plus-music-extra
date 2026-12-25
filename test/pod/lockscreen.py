@@ -205,6 +205,15 @@ def layout_tests(ctx):
            'sensitivity, the page styles and the texts are stock\'s: untouched; only stock\'s own cover is hidden (ours is drawn instead)')
     expect({k[0] for k in m.props if k[1] in ('visible', 'sensitive', 'enable') and k[0] in m.w.values()} == {m.w['view_img_icon']}, 'nothing else was hidden or shown')
 
+    # the clock's shade: a static picture under the date and clock, over the wallpaper, taking no touch (docs/modules/lockscreen.md "Page asset")
+    g = root.find('app_gesture'); sh = root.find(ML.SHADE_IMAGE)
+    expect([c.name for c in g.children][:3] == ['img_screensaver', ML.SHADE_IMAGE, 'view_timeinfo'] and (sh.x, sh.y, sh.w, sh.h) == (0, 0, 320, 150) and sh.get('sensitive') == 'false' and sh.get('image') == ML.SHADE_IMAGE,
+           'the shade is the full width, 150 px, between the wallpaper and the time, insensitive')
+    from PIL import Image
+    a = [p[3] for p in Image.open(os.path.join(os.path.dirname(UI), '..', 'images', 'xx', ML.SHADE_IMAGE + '.png')).convert('RGBA').getdata()][::320]
+    expect(a[0] == 150 and a[-1] <= 2 and a == sorted(a, reverse=True) and a[75] == round(150 * 0.5 ** 1.2) and set(Image.open(os.path.join(os.path.dirname(UI), '..', 'images', 'xx', ML.SHADE_IMAGE + '.png')).convert('RGBA').getdata()) <= {(0, 0, 0, v) for v in range(151)},
+           f'black, alpha 150 at the top falling to 0 as (1 - y / 150) ** 1.2 ({a[0]}, {a[75]}, {a[-1]})')
+
     # -- 5. the Python model matches the asset's widgets (the mini tree passes the touch checks the large one does)
     tree = awtk_ui.parse(open(UI, 'rb').read())
     cover = ML.apply_mini(tree)

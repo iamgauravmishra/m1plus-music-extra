@@ -25,6 +25,10 @@ setting), `app_gesture` (swipe), `btn_play`, `btn_next`, `img_battery`, `pgbar_b
 
 Layout, top to bottom (window y):
 
+- The clock's shade `lk_shade` (an insensitive image, 320 x 150 at 0,0, between the wallpaper and
+  `view_timeinfo`): black, alpha 150 at the top falling to 0 as `(1 - y / 150) ** 1.2`, drawn by
+  `tools/mod_lockscreen.py` at build time. Static, so the date and clock read on a bright wallpaper
+  at no cost. It stays when Show Time is off.
 - Date, 20 px, ink top 12 ([The date](#the-date)).
 - The 68 px clock, centred ([The clock](#the-clock)).
 - A **glass card** at 16,108, 288x334, holding the **square 264x264 cover** at 12,12, title (20 px

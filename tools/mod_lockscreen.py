@@ -58,6 +58,7 @@ BTN_STATES = ('normal', 'disable', 'focused', 'over', 'pressed')
 CLOCK_SIZE, CLOCK_MARGIN, DATE_SIZE, DATE_FORMAT = 68, 11, 20, 'W, MMM D'
 TOP = 12                                       # y of the date ink
 COVER_SIZE, PAD = 264, 12                      # art size (= what demo writes, and Now Playing's art) and card edge to cover
+SHADE_IMAGE, SHADE_H, SHADE_ALPHA, SHADE_POW = 'lk_shade', 150, 150, 1.2   # the clock's shade: black over the wallpaper's top 150 rows, alpha 150 at the top to 0, (1 - y / h) ** 1.2
 CARD_IMAGE = 'lk_card'                         # the glass image of the card (tools/mod_icons.py glass_image, GLASS_CARD: 288 x 334, r 18)
 SLIDE_PCT = 65                                 # swipe hint size in % of the stock 48 x 22
 TITLE_PX, ARTIST_PX = 20, 16                   # stock sizes of the strip's labels
@@ -223,6 +224,13 @@ def slide_image(stock_png, w, h):
     from PIL import Image
     return Image.open(stock_png).convert('RGBA').convert('RGBa').resize((w, h), Image.LANCZOS).convert('RGBA')
 
+def shade_image():
+    """The clock's shade: full width, SHADE_H rows of black, alpha SHADE_ALPHA * (1 - y / SHADE_H) ** SHADE_POW."""
+    from PIL import Image
+    im = Image.new('RGBA', (SCREEN_W, SHADE_H))
+    im.putdata([(0, 0, 0, round(SHADE_ALPHA * (1 - y / SHADE_H) ** SHADE_POW)) for y in range(SHADE_H) for _ in range(SCREEN_W)])
+    return im
+
 def replace_stock_images(out, images):
     """{rel under assets: PIL image}: overwrite stock images (pinned by SHA-256), mode kept."""
     sizes = {}
@@ -315,6 +323,9 @@ def apply(root, ttf):
         'view_bottomview children changed (applied twice?)'
     assert (slide.x, slide.y, slide.w, slide.h) == STOCK_SLIDE and (img.w, img.h) == STOCK_IMG_SIZE
 
+    # --- the clock's shade: a static picture over the wallpaper and under the date and clock, so they read on a bright wallpaper; insensitive (a swipe goes on to app_gesture)
+    gesture.children.insert(1, awtk_ui.Widget('image', 0, 0, SCREEN_W, SHADE_H, [('name', SHADE_IMAGE), ('draw_type', 'default'), ('image', SHADE_IMAGE), ('sensitive', 'false')]))
+
     # --- the swipe hint: smaller (pre-scaled image, drawn 1:1), centred where the stock one is
     sw, sh = round(STOCK_SLIDE[2] * SLIDE_PCT / 100), round(STOCK_SLIDE[3] * SLIDE_PCT / 100)
     slide.x, slide.y = STOCK_SLIDE[0] + (STOCK_SLIDE[2] - sw) // 2, STOCK_SLIDE[1] + (STOCK_SLIDE[3] - sh) // 2
@@ -400,6 +411,9 @@ def main():
     so, sn = edit_page_style(out)
     images = {f'default/raw/images/xx/{n}.png': battery_art.png(battery_art.STATUS, st) for n, st in GAUGE_STATE.items()}
     sl = root.find('img_slide')
+    shade = os.path.join(out, IMAGES, SHADE_IMAGE + '.png')
+    if os.path.exists(shade): raise SystemExit(f'{shade}: already there (applied twice?)')
+    open(shade, 'wb').write(png_bytes(shade_image()))
     images[f'default/raw/images/xx/{SLIDE_IMAGE}.png'] = slide_image(os.path.join(out, ASSETS, 'default', 'raw/images/xx', SLIDE_IMAGE + '.png'), sl.w, sl.h)
     extra = f'; {PAGE_STYLE} {len(so)} -> {len(sn)} bytes'
     for rel, (n0, n1) in replace_stock_images(out, images).items(): extra += f'; {rel} {n0} -> {n1} bytes'
