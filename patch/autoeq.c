@@ -57,7 +57,8 @@
 #define AE_ACC_X 284 /* where they start */
 #define AE_TEXT_END 276 /* the texts are cut here */
 #define AE_ICON_GREY 0xaa /* the download glyph */
-#define AE_HINT_Y 96 /* the failure's "Try Again", content coordinates: under the state line */
+#define AE_PILL2 \
+    0xff1c1c1eu /* the block's Try Again: the second pill's fill (tools/pod_ui.py ES_PILL2_RGB) with the white title style (the page has no dark-ink style) */
 #define AE_VARIANTS 9 /* names tried for one result */
 
 enum { P_LIST, P_READY, P_FAIL };
@@ -96,8 +97,8 @@ static struct {
     grid_tile_t *tiles;
     peq_state *st;
     void *b_down, *b_check, *b_ring;
-    unsigned hint[24], hint_w;
-    int hint_n;
+    void *esg
+        [3]; /* the empty blocks' glyphs (ae_es: pod_ic_es_wifioff, pod_ic_es_server, pod_ic_es_search), each decoded when its block first paints */
 } ae __attribute__((section(".scratch")));
 
 static int ae_off(void) { return ae.sv ? I(ae.sv, SC_YOFF) : 0; }
@@ -470,8 +471,20 @@ static const char *ae_word(int code) {
     }
 }
 
+/* The empty block for the page's state (patch/grid.c grid_es_paint): a failed list (its word under the Wi-Fi or server glyph, Try Again as the pill: a tap anywhere on the page asks again, as
+ * before) or No Results with the keyboard down (the search glyph and a hint; with it up the state line between field and keyboard). *glyph: an index of ae.esg; NULL: none (the state line). */
+static const char *ae_es(const char **text, const char **pill, int *glyph) {
+    *text = *pill = (const char *)0, *glyph = 1;
+    if (ae.phase == P_FAIL) return *glyph = ae.fail == PN_NOWIFI ? 0 : 1, *pill = "Try Again", ae_word(ae.fail);
+    if (ae.phase == P_READY && ae.nterms && !ae.nres && !keyboard_shown())
+        return *glyph = 2, *text = "Try other words or check the spelling.", "No Results";
+    return (const char *)0;
+}
+
 static void ae_layout(void) {
-    int pad = keyboard_shown() ? KB_H : SE_BOTTOM, h, off = ae_off(), msg = 0;
+    int pad = keyboard_shown() ? KB_H : SE_BOTTOM, h, off = ae_off(), msg = 0, g, es;
+    const char *t, *p;
+    es = ae_es(&t, &p, &g) != (const char *)0;
     const char *key = (const char *)0;
     ae.content = ae.phase == P_READY ? ae.nres * AE_ROW_H + pad : AE_LIST_H;
     h = ae.content < AE_LIST_H ? AE_LIST_H : ae.content;
@@ -484,8 +497,8 @@ static void ae_layout(void) {
         key = ae_word(ae.fail), msg = 1;
     else if (ae.nterms && !ae.nres)
         key = "No Results", msg = 1;
-    m1_show(ae.list, ae.nres != 0 || ae.phase == P_FAIL);
-    m1_show(ae.status, msg);
+    m1_show(ae.list, ae.nres != 0 || ae.phase == P_FAIL || es);
+    m1_show(ae.status, msg && !es);
     if (key) widget_set_tr_text(ae.status, key);
 }
 
@@ -522,13 +535,16 @@ static void ae_paint_rows(void *canvas) {
     }
 }
 
-static void ae_paint_hint(void *canvas) { /* after a failure: "Try Again", grey, centred under the state line */
-    int rect[4];
-    if (!ae.hint_n) return;
-    widget_prepare_text_style(ae.st_sub, canvas);
-    rect[0] = (320 - (int)ae.hint_w) / 2, rect[1] = AE_HINT_Y - ae_off(), rect[2] = (int)ae.hint_w,
-    rect[3] = LIST_SUB_H;
-    canvas_draw_text_in_rect(canvas, ae.hint, (unsigned)ae.hint_n, rect);
+static void ae_paint_es(void *canvas) {
+    static const char *const glyphs[3] = {"pod_ic_es_wifioff", "pod_ic_es_server", "pod_ic_es_search"};
+    const char *text, *pill, *title;
+    int g;
+    grid_es_t es;
+    if (!(title = ae_es(&text, &pill, &g))) return;
+    if (!ae.esg[g]) ae.esg[g] = m1_asset_rgba(ae.win, glyphs[g], ES_ICON, ES_ICON, 0);
+    memset(&es, 0, sizeof es);
+    es.glyph = ae.esg[g], es.ts = ae.st_title, es.xs = ae.st_sub, es.ps = ae.st_title, es.pill_argb = AE_PILL2;
+    grid_es_paint(canvas, &es, title, text, pill, 0, AE_LIST_H, ae_off(), AE_LIST_H);
 }
 
 static int ae_on_paint(void *ctx, void *e) {
@@ -536,13 +552,13 @@ static int ae_on_paint(void *ctx, void *e) {
     int off = ae_off();
     (void)ctx;
     if (!canvas || !ae.view || !ae.rows) return RET_OK;
-    if (ae.phase == P_FAIL) {
+    if (ae.phase == P_FAIL || (ae.phase == P_READY && !ae.nres)) { /* the empty block, if the state has one */
         I(canvas, CANVAS_OY) += off;
-        ae_paint_hint(canvas);
+        ae_paint_es(canvas);
         I(canvas, CANVAS_OY) -= off;
         return RET_OK;
     }
-    if (ae.phase != P_READY || !ae.nres) return RET_OK;
+    if (ae.phase != P_READY) return RET_OK;
     I(canvas, CANVAS_OY) += off;
     ae_paint_rows(canvas);
     I(canvas, CANVAS_OY) -= off;
@@ -821,6 +837,7 @@ static void ae_on_go(void) { /* the action key: put the keyboard away (a failed 
 }
 
 static int ae_on_destroy(void *ctx, void *e) {
+    int i;
     (void)ctx;
     (void)e;
     keyboard_detach();
@@ -830,6 +847,8 @@ static int ae_on_destroy(void *ctx, void *e) {
     if (ae.b_down) bitmap_destroy(ae.b_down);
     if (ae.b_check) bitmap_destroy(ae.b_check);
     if (ae.b_ring) bitmap_destroy(ae.b_ring);
+    for (i = 0; i < 3; ++i)
+        if (ae.esg[i]) bitmap_destroy(ae.esg[i]);
     free(ae.rows);
     free(ae.tiles);
     free(ae.st);
@@ -895,15 +914,6 @@ int autoeq_open(void) {
     widget_move(ae.list, 0, AE_LIST_Y);
     widget_resize(ae.list, 320, AE_LIST_H);
     widget_resize(ae.sv, 320, AE_LIST_H);
-    {
-        const char *h = TR("Try Again");
-        float f;
-        memset(ae.hint, 0, sizeof ae.hint);
-        tk_utf8_to_utf16_ex(h, strlen(h) < 40 ? strlen(h) : 40, ae.hint, 23);
-        while (ae.hint[ae.hint_n]) ae.hint_n++;
-        f = widget_measure_text(ae.st_sub, ae.hint);
-        ae.hint_w = (unsigned)(f > 0.0f ? (int)(f + 0.999f) : ae.hint_n * 9);
-    }
     peq_state_load(ae.st);
     pn_eq_reset();
     if (!access(PN_EQ_INDEX, F_OK)) {

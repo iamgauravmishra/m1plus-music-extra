@@ -12,7 +12,7 @@ from unicorn.mips_const import UC_MIPS_REG_CP0_STATUS
 
 ROW = 52   # AE_ROW_H
 
-S, PCN, PEQ = sibling('search'), sibling('pcnet'), sibling('peq')
+S, PCN, PEQ, PCP = sibling('search'), sibling('pcnet'), sibling('peq'), sibling('podcasts')
 AE_LIST_Y = 98   # patch/autoeq.c AE_LIST_Y: the bar (50) and Radio's search list top (48)
 AE_ASSET = os.path.join(os.path.dirname(S.ASSET), 'm1plus_autoeq.bin')   # ui/m1plus_autoeq.bin: its own window (tools/pod_ui.py build_autoeq_page)
 LIST_Y0 = S.LIST_Y0 - S.D['SE_LIST_Y'] + AE_LIST_Y   # the list's top on the screen: the status bar (30) and the list's y
@@ -52,6 +52,8 @@ def machine(site=None, index=True, stamp=WALL, **kw):
     if index is not False and index is not None and stamp is not None: m.fs[STAMP] = f'{stamp}\n'.encode()
     S.search_widgets(m, asset=AE_ASSET, key='m1plus_autoeq', list_y=AE_LIST_Y)
     m.u.mem_write(pod.DATA['EQ_FLAG'][0], bytes([0])); m.setword(pod.DATA['EQ_MODE'][0], 4)
+    m.load_image = 0
+    for g in ('wifioff', 'server', 'search'): m.images[f'pod_ic_es_{g}'] = PCP.es_glyph()   # (the painted empty blocks' glyphs: patch/autoeq.c ae_es)
     for k, v in kw.items(): setattr(m, k, v)
     return m
 
@@ -286,7 +288,11 @@ def search2_tests(ctx):
     typed(m, '')
     expect(titles(m, 1) == [] and vis_prop(m, 'se_listview') == 0 and vis_prop(m, 'label_status') == 0, 'an emptied field: nothing is listed, no state line')
     typed(m, 'nothing')
-    expect(titles(m, 1) == [] and said(m) == 'No Results' and vis_prop(m, 'label_status') == 1, 'a query nothing matches: "No Results"')
+    expect(titles(m, 1) == [] and said(m) == 'No Results' and vis_prop(m, 'label_status') == 1 and not paint(m)[0], 'a query nothing matches: "No Results" (the state line, with the keyboard up)')
+    m.call(PSYMS['ae_on_go'], count=900000000)
+    texts = [t for t, _ in paint(m)[0]]
+    expect(vis_prop(m, 'label_status') == 0 and vis_prop(m, 'se_listview') == 1 and texts[-1] == 'No Results' and ' '.join(texts[:-1]) == 'Try other words or check the spelling.',
+           f'the keyboard put away: the empty block (the search glyph, No Results, the hint) in the list\'s room ({texts})')
     typed(m, 'foo')
     expect(vis_prop(m, 'label_status') == 0, 'and the state line goes when something matches')
     # the cap of 20, and a better tier replacing the worst once the rows are full
@@ -453,9 +459,14 @@ def list_tests(ctx):
         m = machine(site(index_over=resp or {}), index=False, wifi=-1 if resp is None else 4)
         m.call(PSYMS['autoeq_open'], count=400000000)
         n = settle(m)
-        expect(said(m) == word and vis_prop(m, 'label_status') == 1 and vis_prop(m, 'se_listview') == 1 and not kb_up(m) and n < 10, f'{what}: "{word}", the page is not left on its progress state (the timer ended after {n} ticks)')
-        texts, _, _ = paint(m)
-        expect([t for t, _ in texts] == ['Try Again'] and 0 < texts[0][1][0] < 200, 'under it a grey "Try Again", centred')
+        texts, blits, fills = paint(m)
+        tt = [t for t, r in texts if r[3] == O['ES_TITLE_H'] and t != 'Try Again']   # (the pill's word has a title-high line too)
+        expect(tt == [word] and vis_prop(m, 'label_status') == 0 and vis_prop(m, 'se_listview') == 1 and not kb_up(m) and n < 10, f'{what}: the empty block says "{word}" (the state line hidden), the page is not left on its progress state (the timer ended after {n} ticks, {tt})')
+        pill = [(t, r) for t, r in texts if t == 'Try Again']
+        es = PCP.es_stack(0, S.D['SE_LIST_H'] + S.D['SE_LIST_Y'] - AE_LIST_Y, True, 0, True)   # (patch/autoeq.c AE_LIST_H: the list's height)
+        g = [tuple(b[2]) for b in blits if tuple(b[2][2:]) == (O['ES_ICON'], O['ES_ICON'])]
+        expect(pill and abs(2 * pill[0][1][0] + pill[0][1][2] - 320) <= 2 and g == [((320 - O['ES_ICON']) // 2, es['icon'], O['ES_ICON'], O['ES_ICON'])]
+               and any(f[0] == 0xff1c1c1e for f in fills), f'under it the glyph ({"Wi-Fi" if resp is None else "server"}) and Try Again as the dark pill, centred ({pill}, {g}, {es})')
         m.wifi, m.curl_site = 4, site()
         m.calls = []
         m.touch('down', 100, LIST_Y0 + 100, 1000, fn='ae_on_down', count=30000000); m.touch('up', 100, LIST_Y0 + 100, 1080, fn='ae_on_up', count=30000000)
@@ -797,7 +808,7 @@ def ui_tests(ctx):
     m.call(PSYMS['autoeq_open'], count=400000000)
     expect(said(m) == 'Liste wird geladen…', f'German: the state line ({said(m)})')
     settle(m)
-    expect(said(m) == 'Kein WLAN' and [t for t, _ in paint(m)[0]] == ['Wiederholen'], 'a failure and its hint in German')
+    expect([t for t, _ in paint(m)[0]] == ['Kein WLAN', 'Wiederholen'], f'a failure and its pill in German ({[t for t, _ in paint(m)[0]]})')
     m = machine(site(presets=PRESETS))
     m.set_language('ge_DE')
     m.call(PSYMS['autoeq_open'], count=400000000)

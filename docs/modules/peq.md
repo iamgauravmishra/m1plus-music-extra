@@ -123,7 +123,9 @@ source, and the grey line says which. The request layer and job slot are in
   is there is used offline and never fetched on a keystroke. A missing one is downloaded when
   the page opens ("Downloading List…"). One older than 30 days, undated or future-dated is
   refreshed in the background (a failure is silent). Only a body that starts with `# Index` and is
-  at most 3 MB replaces the list. A failure shows its word with **Try Again**.
+  at most 3 MB replaces the list. A failure paints the empty block (`ae_es`: the Wi-Fi or server
+  glyph, its word, **Try Again** as a dark pill; a tap anywhere asks again). No Results is the
+  state line while the keyboard is up and the block (search glyph, a hint) once it is put away.
 - **Rows:** a result shows the ring and "Downloading…" while it fetches, then "Saved to EQ · Tap to
   use"; the grey line's kind is Over-ear, In-ear or Earbud (else the source alone).
 - **Search:** the file is scanned again for each query (nothing of the index is held in memory).

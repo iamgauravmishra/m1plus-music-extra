@@ -6,7 +6,8 @@ are the tree's Lucide images of the same shapes).
 
   preview_autoeq.py WORKDIR OUT.png [--lang CODE]
 
-Panels: typing "hd 6" (keyboard up), one result downloading, one saved and one in use, the list coming (first open), a failure of the list ("Try Again"). Each panel is also written as <stem>-<name>.png.
+Panels: typing "hd 6" (keyboard up), one result downloading, one saved and one in use, the list coming (first open), a failure of the list (the empty block, "Try Again" as its pill),
+No Results with the keyboard put away (the empty block). Each panel is also written as <stem>-<name>.png.
 """
 import argparse, os, sys
 from PIL import Image, ImageDraw
@@ -19,6 +20,7 @@ import preview_keyboard as PKV
 import preview_radio as PR
 import preview_search as PSR
 import pod_ui
+import preview_podcasts_revamp as PPR
 
 W, H, SS, BAR, D = PKV.W, PKV.H, PKV.SS, PKV.BAR, PS.D
 NAV = PR.NAV                       # the glass bar (50)
@@ -64,7 +66,7 @@ def draw_rows(s, page, rows, bottom, strings):
         s.text(page, TEXT_X, y + SUB_Y + 10, s.clip(text, 18, end - TEXT_X), 18, PSR.rgb(PS.SUB_RGB))
 
 
-def screen(s, root, kb, text, rows, keyboard, strings, status=None, hint=False):
+def screen(s, root, kb, text, rows, keyboard, strings, status=None, hint=False, block=None):
     im = Image.new('RGBA', (W, H), (0, 0, 0, 255))
     PI.status_bar(s, im)
     page = Image.new('RGBA', (W, H - BAR), (0, 0, 0, 255))   # the window: from the bar down
@@ -72,7 +74,9 @@ def screen(s, root, kb, text, rows, keyboard, strings, status=None, hint=False):
     PR.draw_field(s, page, root, 0, text, caret=keyboard, hint=strings['Search'])
     draw_rows(s, page, rows, H - BAR - (PK.KB_H if keyboard else 0), strings)
     if status: s.text(page, W / 2, 165, status, 20, anchor='m')
-    if hint: s.text(page, W / 2, LIST_Y + 96 + 10, strings['Try Again'], 18, PSR.rgb(PS.SUB_RGB), anchor='m')
+    if block:   # (patch/autoeq.c ae_es: the empty block in the list's room, to the window's bottom; the page has the 20 px white and 18 px grey styles, Try Again as the dark pill)
+        glyph, title, text, pill = block
+        PPR.es_block(s, page, LIST_Y, H - BAR, glyph, title, text, pill, pill_rgb=(0x1C, 0x1C, 0x1E), pill_ink=(0xFF,) * 3, text_px=18, pill_px=20)
     im.alpha_composite(page, (0, BAR))
     if keyboard: PKV.keyboard(kb, im, 'abc', None)
     return im
@@ -84,7 +88,7 @@ def main():
     a = ap.parse_args()
     s = PI.Side(a.workdir, True, a.lang)
     root, kb = PR.field_tree(s, 'm1plus_autoeq'), PKV.Page(s)
-    keys = ('AutoEq', 'Search', 'Downloading…', 'Saved to EQ · Tap to use', 'In use', 'Try Again', 'Downloading List…', 'No Wi-Fi')
+    keys = ('AutoEq', 'Search', 'Downloading…', 'Saved to EQ · Tap to use', 'In use', 'Try Again', 'Downloading List…', 'No Wi-Fi', 'No Results', 'Try other words or check the spelling.')
     strings = {k: s.strings.get(k, k) for k in keys}
     saved = [(r[0], r[1], 2 if i == 0 else r[2]) for i, r in enumerate(ROWS)]
     busy = [(r[0], r[1], 1 if i == 0 else r[2]) for i, r in enumerate(ROWS)]
@@ -94,7 +98,8 @@ def main():
               ('saved', 'Saved to EQ', screen(s, root, kb, 'hd 6', saved, False, strings)),
               ('inuse', 'In use, another saved', screen(s, root, kb, 'hd 6', using, False, strings)),
               ('list', 'First open: the list', screen(s, root, kb, '', [], False, strings, status=strings['Downloading List…'])),
-              ('failed', 'The list failed', screen(s, root, kb, '', [], False, strings, status=strings['No Wi-Fi'], hint=True))]
+              ('failed', 'The list failed', screen(s, root, kb, '', [], False, strings, block=('pod_ic_es_wifioff', strings['No Wi-Fi'], None, strings['Try Again']))),
+              ('noresults', 'No Results, keyboard put away', screen(s, root, kb, 'zzzz', [], False, strings, block=('pod_ic_es_search', strings['No Results'], strings['Try other words or check the spelling.'], None)))]
     base, ext = os.path.splitext(a.out)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     pad, lab = 12, 20
