@@ -957,11 +957,13 @@ void m1_title_set(void *w, int *cur, int on) {
     m1_soft(w, on);
 }
 
-/* A translated "%d songs" with the number put where the translation has its %d. The table's text is never a printf format. */
-void m1_fmt(char *out, unsigned size, const char *f, int n) {
-    char digits[12];
+static void m1_fmt_sep(char *out, unsigned size, const char *f, int n, int sep) {
+    char digits[16];
     unsigned o = 0, d = 0, i;
-    for (i = (unsigned)(n < 0 ? 0 : n); d == 0 || i; i /= 10) digits[d++] = (char)('0' + i % 10);
+    for (i = (unsigned)(n < 0 ? 0 : n); d == 0 || i; i /= 10) {
+        if (sep && d % 4 == 3) digits[d++] = ',';
+        digits[d++] = (char)('0' + i % 10);
+    }
     while (*f && o + 1 < size) {
         if (f[0] == '%' && f[1] == 'd') {
             while (d && o + 1 < size) out[o++] = digits[--d];
@@ -971,6 +973,12 @@ void m1_fmt(char *out, unsigned size, const char *f, int n) {
     }
     out[o] = 0;
 }
+
+/* A translated "%d songs" with the number put where the translation has its %d. The table's text is never a printf format. */
+void m1_fmt(char *out, unsigned size, const char *f, int n) { m1_fmt_sep(out, size, f, n, 0); }
+
+/* m1_fmt for a count: a thousands comma as the Songs row has (6,202 stations). */
+void m1_fmt_count(char *out, unsigned size, const char *f, int n) { m1_fmt_sep(out, size, f, n, 1); }
 
 void *m1_bind(void *win, const char *name, int (*fn)(void *, void *), const void *ctx) {
     void *w = widget_lookup(win, name, 1);

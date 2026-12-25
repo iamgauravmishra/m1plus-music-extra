@@ -612,7 +612,7 @@ int az_fit_room(void *w, const char *text, int room) {
             hi = mid - 1;
         s[mid] = t[mid], s[mid + 1] = mid + 1 < len ? t[mid + 1] : 0; /* put back from the text (s is its copy) */
     }
-    while (lo && s[lo - 1] == ' ') --lo; /* no space before the ellipsis */
+    while (lo && M1_CUT_TAIL(s[lo - 1])) --lo; /* no space or dot before the ellipsis */
     s[lo] = ELLIPSIS, s[lo + 1] = 0;
     for (i = 0; s[i]; ++i) { /* back to UTF-8 */
         c = s[i];

@@ -122,7 +122,7 @@ Back, the magnifier and Now Playing.
   shown. A failed chart is not asked again by the ticks; a tap or re-entering asks. Each chart
   keeps its own scroll offset.
 - **Statuses** are the page's words (Loading..., No Wi-Fi, Set the date first, Certificates
-  missing, Can't connect, Server error, No results ...), centred in the room under the control.
+  missing, Can't connect, Server error, No Results ...), centred in the room under the control.
 - **A tap on a row** opens the show's preview (an iTunes lookup of its Apple id in the chart's
   store, then the feed). A show whose lookup has no feed is remembered for the session as Not
   available (no toast); any other failure is the toast "Can't subscribe: why". Back returns to the
@@ -245,7 +245,7 @@ Discover. Purely local.
 
 - **Page:** `m1plus_pcfind`, a window over the Show page: the search field ("Search Episodes"), our
   keyboard, and compact 60 px rows (title, then date and "· Downloaded"). Empty field: no rows. No
-  match: "No results". The X and hardware Back close the page.
+  match: "No Results". The X and hardware Back close the page.
 - **Matching** (the library search's engine, [search](search.md)): titles only. The field is
   folded (case, Latin diacritics, kana, width) and split at spaces; every term must be in the
   title. A term of only digits is a **whole number**: `37` finds "Ep 37", "EP037" and "第37集" but not
@@ -263,7 +263,7 @@ Discover. Purely local.
   query runs again over the complete list and the row goes.
 - For a show with an archive the complete list is swapped in before the page opens and the Show
   page reads the recent list again once the search and any result's episode page are closed. With
-  no match, the Search All Episodes row stands alone at the top, above "No results".
+  no match, the Search All Episodes row stands alone at the top, above "No Results".
 - The search ignores the Show page's Filter and the queue is the show's full order.
 
 ## All episodes

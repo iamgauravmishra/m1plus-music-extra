@@ -6,6 +6,9 @@
 #include "palette.h" /* Light Mode: ui_ink, ui_fill_color, pal_tone (every page that paints its own colours includes this file) */
 
 #define ELLIPSIS 0x2026 /* U+2026 HORIZONTAL ELLIPSIS, the wide char texts are cut with */
+#define M1_CUT_TAIL(c) \
+    ((c) == ' ' || (c) == '.' || \
+     (c) == ELLIPSIS) /* dropped before the ellipsis of a cut: one ellipsis, no space or dot before it */
 #define POD_DARK_MS 1000
 
 /* A stock object's field at a byte offset (the offsets are patch/offsets.inc's): an int, a byte. */
@@ -173,6 +176,7 @@ static inline int m1_abs(int v) { return v < 0 ? -v : v; }
 void m1_title_set(void *w, int *cur, int on);
 /* The translated text f ("%d tracks") with n where it has its %d, into out (size bytes). */
 void m1_fmt(char *out, unsigned size, const char *f, int n);
+void m1_fmt_count(char *out, unsigned size, const char *f, int n);
 /* Bind fn to EVT_CLICK of the widget called name in win (ctx passed through); returns the widget, NULL if
  * the page has none (or fn is NULL). */
 

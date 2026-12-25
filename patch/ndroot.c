@@ -119,7 +119,8 @@ static void nr_footer(char *out, unsigned size) {
     unsigned songs, when;
     int trunc;
     out[0] = 0;
-    if (sba_summary(&songs, &when, &trunc)) m1_fmt(out, size, TR(songs == 1 ? "%d song" : "%d songs"), (int)songs);
+    if (sba_summary(&songs, &when, &trunc))
+        m1_fmt_count(out, size, TR(songs == 1 ? "%d song" : "%d songs"), (int)songs);
 }
 
 /* The glyph before the status text: the spinner while syncing, else the check circle (connected) or the unplugged plug (offline, not connected). */

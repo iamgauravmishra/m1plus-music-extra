@@ -363,7 +363,7 @@ static struct {
     char sq[KB_MAX_LONG + 1], sp_url[PC_URL], sp_art[PJ_ART], sp_id[16], sp_eid[16], sp_text[KB_MAX_LONG + 1];
     /* aqh: pc_hash of the text the Apple answer is of (0: none); sfok: the page has the field's widgets (without them it has no search). */
     unsigned aqh;
-    /* rown: 0, or 1 + pcdir_index() of the last TERM search (never an address or a link): the directory the held rows, or their state (Searching, No results, an error), are of; ldir: the choice the level's title and hint were
+    /* rown: 0, or 1 + pcdir_index() of the last TERM search (never an address or a link): the directory the held rows, or their state (Searching, No Results, an error), are of; ldir: the choice the level's title and hint were
      * set for. Settings > Library > Podcasts > Directory may change while the level is away or behind: pg_srch_dir_sync keeps the rows the chosen directory's or none. */
     int rown, ldir;
     int sfok,
@@ -3183,7 +3183,7 @@ static void pg_srch_hint(const char *text, int busy) {
     pg_spin_arm();
 }
 
-/* What the level shows for the state: the field's texts, the status line (Loading... while a preview is fetched, Searching..., No results, the failure's words) or the rows of the answer. */
+/* What the level shows for the state: the field's texts, the status line (Loading... while a preview is fetched, Searching..., No Results, the failure's words) or the rows of the answer. */
 static void pg_srch_apply(void) {
     int n = 0, max;
     const char *hint = (const char *)0;
@@ -3196,7 +3196,7 @@ static void pg_srch_apply(void) {
         if (pg.scode != PN_OK)
             hint = pg_status_word(pg.scode);
         else if (!(n = pn_search_count()))
-            hint = TR("No results");
+            hint = TR("No Results");
     }
     pg.srn = n;
     pg_srch_hint(hint, pg.loading || pg.sstate == SS_WAIT || pg.sstate == SS_RUN);
@@ -3224,7 +3224,7 @@ static void pg_srch_labels(void) {
     pg_title((const char *)0, TR(pg.ldir ? "Podcast Index" : "Apple Podcasts"));
 }
 
-/* The one invariant of the level: the rows shown (the held answer of pn_search_*, and the state that goes with it: Searching, No results, an error) are the chosen directory's, or there are none. When they are of
+/* The one invariant of the level: the rows shown (the held answer of pn_search_*, and the state that goes with it: Searching, No Results, an error) are the chosen directory's, or there are none. When they are of
  * another one (pg.rown) they go: a term search that is queued is dropped, one that runs is told to stop (a feed fetch or an id lookup is never touched), the state is reset so that the level shows the empty
  * state, and pn_search_clean removes the pictures when no search worker can be writing them (else the next pn_search does, and nothing reads the rows meanwhile: pg.srn is 0 with the state idle). aqh is reset
  * only for a term (the text of an address stays the one the level was entered with: Back never fetches it again). 1 when they went; asking the chosen directory for the field's term is the caller's. */
@@ -3602,7 +3602,7 @@ static void pg_subscribe(void) {
  * this reads its record from the page's 1 s tick and does no widget work in the dark. The downloads go on beside a job; a running one is cancelled by a newer one and by leaving the level. A row opens the show's
  * preview (the lookup of its Apple id gives the feed), the navbar's magnifier the search level.
  */
-/* What the level shows for the state of the chart in view: its rows, or the status line (Loading... while it is asked for, the failure's words, No results). */
+/* What the level shows for the state of the chart in view: its rows, or the status line (Loading... while it is asked for, the failure's words, No Results). */
 static void pg_disc_apply(void) {
     int t = pg.dtab, n = 0, max, cnt, code, busy = 0;
     const char *hint = (const char *)0;
@@ -3615,7 +3615,7 @@ static void pg_disc_apply(void) {
     else if (pn_chart_state(t) == 2 && !pg.dpend && pg.dtried[t] && code != PN_OK)
         hint = pg_status_word(code);
     else if (pn_chart_state(t) == 2 && !pg.dpend && pg.dtried[t] && !cnt)
-        hint = TR("No results");
+        hint = TR("No Results");
     else
         hint = TR("Loading…"), busy = 1;
     if (n != pg.dn) pg_srch_rows_reset();

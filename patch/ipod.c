@@ -1781,7 +1781,7 @@ static void ip_paint_list(void *canvas, int kind) {
                     m1_fmt(albums, sizeof albums, TR(a->albums == 1 ? "%d Album" : "%d Albums"), (int)a->albums);
                     snprintf(sub, sizeof sub, "%s, %s", artists, albums);
                 } else if (a) /* the count once the playlist has been read; blank until then */
-                    m1_fmt(sub, sizeof sub, TR(a->songs == 1 ? "%d song" : "%d songs"), (int)a->songs);
+                    m1_fmt_count(sub, sizeof sub, TR(a->songs == 1 ? "%d song" : "%d songs"), (int)a->songs);
                 else
                     sub[0] = 0;
                 widget_prepare_text_style(sel ? ip.st_subsel : ip.st_small, canvas);

@@ -483,7 +483,7 @@ static void ae_layout(void) {
     else if (ae.phase == P_FAIL)
         key = ae_word(ae.fail), msg = 1;
     else if (ae.nterms && !ae.nres)
-        key = "No results", msg = 1;
+        key = "No Results", msg = 1;
     m1_show(ae.list, ae.nres != 0 || ae.phase == P_FAIL);
     m1_show(ae.status, msg);
     if (key) widget_set_tr_text(ae.status, key);

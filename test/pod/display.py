@@ -11,7 +11,7 @@ LED_SWITCH, LED_ORANGE, LED_BLUE, LED_FOLLOW = 0x4a2690, 0x4a2874, 0x4a27ec, 0x4
 B_REFRESH, B_CHANGED, B_CHANGING = (pod.DATA[n][0] for n in ('BRIGHT_REFRESH', 'BRIGHT_CHANGED', 'BRIGHT_CHANGING'))
 ROT, ROTFLAG = pod.DATA['ROTATEMODE'][0], pod.DATA['ROTATE_FLAG'][0]
 ROT_CHOICE = {0: 0x4aba9c, 1: 0x4aba30}   # stock's systemset/screenrotate_page click handlers, 0 degrees and 180 degrees (the window in a0)
-TEXTS = ('Never', '15s', '30s', '1min', '5min')
+TEXTS = ('Never', '15 seconds', '30 seconds', '1 minute', '5 minutes')
 WIN = 0x30000000
 # leaves stock's handlers reach that the base machine does not mock: (address, name)
 LEAVES = {0x747030: 'memset', 0x713ad8: 'tk_snprintf', 0x66d520: 'widget_set_enable', 0x5e8a1c: 'toolSetBackLight', 0x6358dc: 'slider_set_value'}
@@ -202,12 +202,12 @@ def settings_tests(ctx):
            'no row opens stock\'s Display list or any of its four pages; Lock Screen is on Display only')
     stock_ui = os.path.join(paths.find_stock(), 'rootfs/release/assets/default/raw/ui')
     lt = awtk_ui.parse(open(os.path.join(stock_ui, 'systemset/lighttime_page.bin'), 'rb').read())
-    expect([lt.find(f'ltime_scrlabel{i}').get('text') for i in range(2, 6)] == list(TEXTS[1:]), 'the four timed choices are the texts of stock\'s page')
+    expect([lt.find(f'ltime_scrlabel{i}').get('text') for i in range(2, 6)] == ['15s', '30s', '1min', '5min'], 'the four timed choices are stock\'s, written out on our page')
     import pod_i18n
     import mod_icons
     for loc in pod_i18n.LOCALES:
         expect(all(pod_i18n.TEXT[k][loc] for k in ('Display', 'Screen Timeout', 'Lock Screen', 'LED Light', 'Follow Screen', 'The light is off while the screen is off', 'Never', 'Off', 'Green', 'Blue')), f'the page texts have a translation in {loc}')
-    expect(all(pod_i18n.key_for(t) is None for t in TEXTS[1:]) and pod_i18n.key_for('Never') == 'Never', '15s .. 5min are plain texts, Never is a key')
+    expect(all(pod_i18n.key_for(t) == t and all(pod_i18n.TEXT[t].values()) for t in TEXTS + P.LIGHTTIME_SHORT), 'the choices and the row\'s short values are keys, translated like the Sleep Timer\'s')
     expect([mod_icons.CARD_GLYPHS[k] for k in ('Screen Timeout', 'Lock Screen', 'LED Light')] == ['timer', 'lock', 'lightbulb'] and 'Follow Screen' not in mod_icons.CARD_GLYPHS, 'the glyphs (Follow Screen has none on the LED Light page)')
 
     def page(index, nrows, kinds=('pod_check', 'pod_label'), **state):
@@ -252,7 +252,7 @@ def settings_tests(ctx):
         return got, [t for n, t in got if n == 'widget_set_tr_text']   # (the machine records a translated text as a plain one too)
     for mode in range(5):
         got, tr = value(page(P.DISPLAY_PAGE_INDEX, 4, DK, mode=mode), 0)
-        expect(tr == (['Never'] if mode == 0 else []) and got[-1][1] == TEXTS[mode] and len(got) == 1 + len(tr), f'the word {mode}: the Screen Timeout row shows {got}')
+        expect(tr == [P.LIGHTTIME_SHORT[mode]] and got[-1][1] == P.LIGHTTIME_SHORT[mode], f'the word {mode}: the Screen Timeout row shows the translated short {P.LIGHTTIME_SHORT[mode]!r}: {got}')
     for led, want in ((0, 'Off'), (1, 'Green'), (2, 'Blue'), (7, 'Off')):
         got, tr = value(page(P.DISPLAY_PAGE_INDEX, 4, DK, led=led), 3)
         expect(tr == [want], f'the byte {led}: the LED Light row shows {tr}')
@@ -318,8 +318,8 @@ def settings_tests(ctx):
     for tree, n, title, first in ((pt, 5, 'Screen Timeout', 'Never'), (et, 7, 'LED Light', 'Off')):
         expect(all(tree.find(f'pod_check{i}').get('visible') == 'false' and tree.find(f'pod_check{i}').get('sensitive') == 'false' for i in range(n)) and tree.find('label_title').get('tr_text') == title
                and tree.find('pod_label0').get('tr_text') == first, f'the {title} picker asset: {n} rows, a hidden insensitive check each')
-    expect([pt.find(f'pod_label{i}').get('text') for i in range(1, 5)] == list(TEXTS[1:]) and [et.find(f'pod_label{i}').get('tr_text') for i in range(7)] == list(P.LED_VALUES),
-           'the times as stock writes them; the lamp modes translated')
+    expect([pt.find(f'pod_label{i}').get('tr_text') for i in range(1, 5)] == list(TEXTS[1:]) and [et.find(f'pod_label{i}').get('tr_text') for i in range(7)] == list(P.LED_VALUES),
+           'the times written out like the Sleep Timer\'s, and the lamp modes, translated')
 
 
 class RM(DM):

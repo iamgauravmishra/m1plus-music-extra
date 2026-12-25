@@ -35,7 +35,7 @@ Window 320 x 450 (numbers in `patch/search.h`).
   otherwise), title 21 px white and grey line 18 px `#AAAAAA` from x 68, chevron at x 288 on
   artists, albums and playlists (none on songs), hairline x 68..310. Grey line: `Artist`,
   `Album · <artist>`, `Song · <artist>`, `Playlist`.
-- **Empty state**: keyboard up, the recent searches or a blank list. `No results` for a query with
+- **Empty state**: keyboard up, the recent searches or a blank list. `No Results` for a query with
   no match, centred between field and keyboard; with the keyboard down, the empty-state block under
   the field instead (search glyph, "No Results", "Try other words or check the spelling.", no pill;
   [ui-rules](ui-rules.md) "Empty and loading states"). A server's refusal keeps its line.
@@ -204,7 +204,7 @@ search; Navidrome: [subsonic](subsonic.md) "What the user sees") keep the page b
 - The debounced text (480 ms) calls `sba_search`; rows are the cached `LS_SEARCH_*` lists in the
   server's order, all one quality. `se_tick` loads them when the request leaves LOAD.
 - A spinner (`se_spin`, the shared `ls_spin` timer) shows while a request is out. An empty answer
-  says `No results`, offline (`SBA_NOWIFI`) "Connect to Wi-Fi first", a failure the source's line.
+  says `No Results`, offline (`SBA_NOWIFI`) "Connect to Wi-Fi first", a failure the source's line.
 - Taps: artist `albums_open_src`, album `album_open_src`, song `so_play_src` (an undownloaded DSD
   track asks `ls_dsd_confirm`). No playlists results.
 - Recent searches live in `<Navidrome cache>/search-history`, apart from the local file.

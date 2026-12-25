@@ -358,7 +358,7 @@ def main():
     R.assemble([('LibriVox: the large title, the grey line,\nPopular, thumbnails, the magnifier', librivox_page(s, POPULAR)), ('scrolled: the small title in the navbar', librivox_page(s, POPULAR, scroll=120)),
                 ('the magnifier opens the search level:\nan empty field, the keyboard opens', librivox_page(s, search=True)), ('a search: the text, the clear button, the rows', librivox_page(s, SEARCH, text='mark twain', search=True)),
                 ('Loading... on LibriVox with the spinner', librivox_page(s, status='Loading…', busy=True)), ('a status: No Wi-Fi', librivox_page(s, status='No Wi-Fi')),
-                ('a search with no result', librivox_page(s, text='zzzz', status='No results', search=True)),
+                ('a search with no result', librivox_page(s, text='zzzz', status='No Results', search=True)),
                 ('no thumbnails yet (placeholders), and a row\nthat is Not available (dimmed, no chevron)', librivox_page(s, POPULAR, dim=(1,), covers=False)), ('Preview: the header, Download, the parts', pv),
                 ('the parts scrolled: plain rows', pv2), ('a book with no author: one grey line', pv3), ('the folder is on the card with parts missing:\na third line says how many, Open Book', pv4)], 6, os.path.join(a.outdir, 'books-librivox.png'))
 

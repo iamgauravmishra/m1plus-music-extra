@@ -142,6 +142,7 @@ static int grid_fit(void *canvas, unsigned *s, int maxw) {
                 hi = mid - 1;
             s[mid] = keep;
         }
+        while (lo && M1_CUT_TAIL(s[lo - 1])) --lo;
         s[lo] = ELLIPSIS;
         s[lo + 1] = 0;
         len = lo + 1;

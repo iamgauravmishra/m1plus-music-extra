@@ -286,7 +286,7 @@ def search2_tests(ctx):
     typed(m, '')
     expect(titles(m, 1) == [] and vis_prop(m, 'se_listview') == 0 and vis_prop(m, 'label_status') == 0, 'an emptied field: nothing is listed, no state line')
     typed(m, 'nothing')
-    expect(titles(m, 1) == [] and said(m) == 'No results' and vis_prop(m, 'label_status') == 1, 'a query nothing matches: "No results"')
+    expect(titles(m, 1) == [] and said(m) == 'No Results' and vis_prop(m, 'label_status') == 1, 'a query nothing matches: "No Results"')
     typed(m, 'foo')
     expect(vis_prop(m, 'label_status') == 0, 'and the state line goes when something matches')
     # the cap of 20, and a better tier replacing the worst once the rows are full

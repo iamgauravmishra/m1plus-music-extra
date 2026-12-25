@@ -1218,8 +1218,6 @@ TEXT = dict([
        'Todo aleatorio', 'Tutto casuale', 'สุ่มทั้งหมด', 'Wszystko losowo', 'Перемешать все', 'Перемішати все'),
     _t('No Mix Available', '没有可用的混合', '沒有可用的混合', '利用できるミックスがありません', '사용 가능한 믹스 없음', 'Aucun mix disponible', 'Kein Mix verfügbar',
        'No hay mezcla disponible', 'Nessun mix disponibile', 'ไม่มีมิกซ์ให้เล่น', 'Brak dostępnego mixu', 'Микс недоступен', 'Мікс недоступний'),
-    _t('No results', '无结果', '無結果', '結果なし', '결과 없음', 'Aucun résultat', 'Keine Ergebnisse',
-       'Sin resultados', 'Nessun risultato', 'ไม่พบผลลัพธ์', 'Brak wyników', 'Нет результатов', 'Немає результатів'),
     _t('Not available', '不可用', '無法使用', '利用できません', '사용할 수 없음', 'Indisponible', 'Nicht verfügbar',
        'No disponible', 'Non disponibile', 'ไม่พร้อมใช้งาน', 'Niedostępny', 'Недоступно', 'Недоступно'),
     _t('Subscribe', '订阅', '訂閱', '登録', '구독', "S'abonner", 'Abonnieren',
@@ -2661,6 +2659,21 @@ TEXT.update([
     _t('Sleep', '睡眠', '睡眠', 'スリープ', '수면', 'Veille', 'Sleep-Timer', 'Reposo', 'Timer', 'ตั้งเวลาปิด', 'Uśpienie', 'Сон', 'Сон'),   # the Control Center's page 2 Sleep card (patch/pulldown.c)
     _t('Station', '电台', '電台', 'ステーション', '방송국', 'Station', 'Sender', 'Emisora', 'Stazione', 'สถานี', 'Stacja', 'Станция', 'Станція'),   # the Control Center's page 2 radio Station card (patch/pulldown.c)
     _t('Not Saved', '未保存', '未儲存', '未保存', '저장 안 됨', 'Non enregistrée', 'Nicht gesichert', 'No guardada', 'Non salvata', 'ยังไม่บันทึก', 'Niezapisana', 'Не сохранена', 'Не збережена'),
+    _t('15 seconds', '15 秒', '15 秒', '15秒', '15초', '15 s', '15 Sek.', '15 s', '15 s', '15 วินาที', '15 s', '15 с', '15 с'),   # Screen Timeout (tools/pod_pages.py LIGHTTIME_VALUES) and Auto-Shutdown (SHUTDOWN_VALUES)
+    _t('30 seconds', '30 秒', '30 秒', '30秒', '30초', '30 s', '30 Sek.', '30 s', '30 s', '30 วินาที', '30 s', '30 с', '30 с'),
+    _t('1 minute', '1 分钟', '1 分鐘', '1分', '1분', '1 min', '1 Min.', '1 min', '1 min', '1 นาที', '1 min', '1 мин', '1 хв'),
+    _t('3 minutes', '3 分钟', '3 分鐘', '3分', '3분', '3 min', '3 Min.', '3 min', '3 min', '3 นาที', '3 min', '3 мин', '3 хв'),
+    _t('5 minutes', '5 分钟', '5 分鐘', '5分', '5분', '5 min', '5 Min.', '5 min', '5 min', '5 นาที', '5 min', '5 мин', '5 хв'),
+    _t('10 minutes', '10 分钟', '10 分鐘', '10分', '10분', '10 min', '10 Min.', '10 min', '10 min', '10 นาที', '10 min', '10 мин', '10 хв'),
+    _t('20 minutes', '20 分钟', '20 分鐘', '20分', '20분', '20 min', '20 Min.', '20 min', '20 min', '20 นาที', '20 min', '20 мин', '20 хв'),
+    _t('15 sec', '15 秒', '15 秒', '15秒', '15초', '15 s', '15 Sek.', '15 s', '15 s', '15 วินาที', '15 s', '15 с', '15 с'),   # the Screen Timeout and Auto-Shutdown rows' short values (patch/m1plus.c VK_LIGHT, VK_SHUTDOWN): the written-out ones do not fit beside the label in English
+    _t('30 sec', '30 秒', '30 秒', '30秒', '30초', '30 s', '30 Sek.', '30 s', '30 s', '30 วินาที', '30 s', '30 с', '30 с'),
+    _t('1 min', '1 分钟', '1 分鐘', '1分', '1분', '1 min', '1 Min.', '1 min', '1 min', '1 นาที', '1 min', '1 мин', '1 хв'),
+    _t('3 min', '3 分钟', '3 分鐘', '3分', '3분', '3 min', '3 Min.', '3 min', '3 min', '3 นาที', '3 min', '3 мин', '3 хв'),
+    _t('5 min', '5 分钟', '5 分鐘', '5分', '5분', '5 min', '5 Min.', '5 min', '5 min', '5 นาที', '5 min', '5 мин', '5 хв'),
+    _t('10 min', '10 分钟', '10 分鐘', '10分', '10분', '10 min', '10 Min.', '10 min', '10 min', '10 นาที', '10 min', '10 мин', '10 хв'),
+    _t('20 min', '20 分钟', '20 分鐘', '20分', '20분', '20 min', '20 Min.', '20 min', '20 min', '20 นาที', '20 min', '20 мин', '20 хв'),
+    _t('30 min', '30 分钟', '30 分鐘', '30分', '30분', '30 min', '30 Min.', '30 min', '30 min', '30 นาที', '30 min', '30 мин', '30 хв'),
     _t('15 minutes', '15 分钟', '15 分鐘', '15分', '15분', '15 min', '15 Min.', '15 min', '15 min', '15 นาที', '15 min', '15 мин', '15 хв'),
     _t('30 minutes', '30 分钟', '30 分鐘', '30分', '30분', '30 min', '30 Min.', '30 min', '30 min', '30 นาที', '30 min', '30 мин', '30 хв'),
     _t('45 minutes', '45 分钟', '45 分鐘', '45分', '45분', '45 min', '45 Min.', '45 min', '45 min', '45 นาที', '45 min', '45 мин', '45 хв'),
@@ -2847,7 +2860,7 @@ def english(key):
 
 
 import pod_pages
-BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA', '#') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES + pod_pages.SAVERAUTO_VALUES) + pod_pages.LIGHTTIME_VALUES[1:] + pod_pages.SHUTDOWN_VALUES[1:] + pod_pages.LOLEVEL_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; '#' the All Presets letter header the payload rewrites; the time zones' English names and the date pickers' numbers)
+BRANDS = ('M1+ Music', 'Tidal', 'Pod', 'AirPlay', 'DLNA', '#') + pod_pages.GUARD_FILES + (pod_pages.FOLDER_LABEL,) + pod_pages.SETTING_FILES + pod_pages.ASSEP_LABELS + pod_pages.pcregion.NAMES + pod_pages.GRAPH_TEXTS + pod_pages.HIST_AXIS + pod_pages.SLIDER_TEXTS + ('Q',) + tuple(f'{p}%' for p in pod_pages.CHGLIMIT_VALUES + pod_pages.SAVERAUTO_VALUES) + pod_pages.LOLEVEL_VALUES[1:] + ('−',) + pod_pages.TZ_LABELS + pod_pages.DT_NUMBERS   # shown as they are, no key (the Settings Files labels are file names; the minus is the loudness pages' - button; '#' the All Presets letter header the payload rewrites; the time zones' English names and the date pickers' numbers)
 
 
 def key_for(english):
@@ -3047,8 +3060,10 @@ def fix_tables(tables):
 # Stock English texts that are wrong in every table: key -> the text every shipped table reads (all tables ship the English one, tools/mod_strings.py).
 # "scaning" is the scan dialog's centre label while a scan runs (wait_specfolder_scan @0x47bde4, its only user); stock reads "Scan now", the Settings row's action.
 # The Control Center tiles' captions (tools/mod_pulldown.py TILE_KEYS): stock's "Buttons lock", "USB AUDIO", "Playback Setting", "System Setting" in the case and number of the
-# rest of the mod (each still fits its 71 x 36 caption box at 16 px, checked by mod_pulldown).
-EN_FIX = {"scaning": "Scanning", "system_keylock": "Button Lock", "usbmode_audio": "USB Audio", "playset": "Playback Settings", "sysset": "System Settings"}
+# rest of the mod (each still fits its 71 x 36 caption box at 16 px, checked by mod_pulldown). Now Playing's More sheet rows and the multi-select Add (patch/playmore.c, stock's batch add dialog)
+# in title case like every other row: stock's "Look up Album", "Look up Artist", "Add to playlist".
+EN_FIX = {"scaning": "Scanning", "system_keylock": "Button Lock", "usbmode_audio": "USB Audio", "playset": "Playback Settings", "sysset": "System Settings",
+          "player_albuminfo": "Look Up Album", "player_songerinfo": "Look Up Artist", "batch_addplaylist": "Add to Playlist"}
 
 
 def en_fix_tables(tables):

@@ -389,7 +389,7 @@ def page_tests(ctx):
     expect(cover in loads and loads.count(cover) >= 2, f'the album and the artist take the library\'s cover file; the others have none ({loads})')
     # no results
     typed(m, 'zzzz')
-    expect(rows(m) == [] and shown('label_status')[0] == 1 and said(m, 'label_status') == 'No results' and shown('se_listview') == (0, 0), 'no result: "No results" shows, the list is hidden')
+    expect(rows(m) == [] and shown('label_status')[0] == 1 and said(m, 'label_status') == 'No Results' and shown('se_listview') == (0, 0), 'no result: "No Results" shows, the list is hidden')
     expect(all(shown(n) == (0, 0) for n in ES_WIDGETS), 'with the keyboard up: the line between field and keyboard, no empty-state block')
     m.calls.clear()
     m.call(PSYMS['se_kb_hide'], count=900000000)
@@ -409,7 +409,7 @@ def page_tests(ctx):
     m.class_lists[ARTISTS] = []; m.class_lists[ALBUMS] = []; m.class_lists[ALL] = []
     m.call(PSYMS['search_open'], count=40000000)
     typed(m, 'love')
-    expect(rows(m) == [] and said(m, 'label_status') == 'No results', 'an empty library: No results')
+    expect(rows(m) == [] and said(m, 'label_status') == 'No Results', 'an empty library: No Results')
     # destroy frees and forgets the state; a second page opens
     m.call(PSYMS['se_on_destroy'], count=2000000)
     expect(state(m, 'win') == 0 and state(m, 'rows') == 0 and 'free' in m.names() and 'timer_remove' in m.names() or state(m, 'win') == 0, 'destroy frees the copies and the rows, removes the timer and clears the state')
@@ -1035,9 +1035,9 @@ def asset_tests(ctx):
            'the field, the chips, the line and the list stack without overlap; the thumbnail fits its row')
     expect(D['SE_TEXT_LEFT'] == D['SE_ART_X'] + D['SE_ART'] + 12 and D['SE_END_CHEV'] < D['SE_CHEV_X'] and D['SE_CHEV_X'] + 10 <= D['SE_SEP_END'] <= 310, 'the text starts 12 px after the thumbnail and ends before the chevron')
     # i18n: the new keys in 13 languages; every text fits its room in every language, measured in the real font
-    for k in ('Top Results', 'No results', 'Search', 'Artists', 'Albums', 'Songs', 'Playlists', 'Artist', 'Song', 'Playlist'):
+    for k in ('Top Results', 'No Results', 'Search', 'Artists', 'Albums', 'Songs', 'Playlists', 'Artist', 'Song', 'Playlist'):
         expect(k in pod_i18n.TEXT and set(pod_i18n.TEXT[k]) == set(pod_i18n.LOCALES), f'{k} is translated in the 13 languages')
-    wide = [(loc, k, width(pod_i18n.TEXT[k][loc], 20)) for k in ('No results',) for loc in pod_i18n.LOCALES]
+    wide = [(loc, k, width(pod_i18n.TEXT[k][loc], 20)) for k in ('No Results',) for loc in pod_i18n.LOCALES]
     expect(all(w <= 296 for *_, w in wide), f'the status line fits its room in every language ({max(wide, key=lambda t: t[2])})')
     room = D['SE_END_CHEV'] - D['SE_TEXT_LEFT']
     sub = [(loc, k, width(pod_i18n.TEXT[k][loc] if k in pod_i18n.TEXT else k, 18)) for k in ('Artist', 'Song', 'Playlist', 'album') for loc in pod_i18n.LOCALES]
@@ -1349,7 +1349,7 @@ def src_tests(ctx):
     m.call(PSYMS['se_on_text'], a0=m.cstr('mile'), count=2000000)
     ticks(m)
     expect([a for a in m.asked if a[0] == 'search'] == [('search', 'mile')], f'typing is debounced: one request with the last text ({m.asked})')
-    expect(rows(m) == [] and shown(m, 'label_status')[0] == 0, 'the results are not in: no rows, no "No results" yet')
+    expect(rows(m) == [] and shown(m, 'label_status')[0] == 0, 'the results are not in: no rows, no "No Results" yet')
     m.sstate, m.gen = 2, 2
     ticks(m)
     expect(rows(m) == [(ARTIST, 0), (ALBUM, 0), (SONG, 0), (SONG, 1)], f'the results arrived: Top Results lists artist, album, songs in the server order ({rows(m)})')
@@ -1372,7 +1372,7 @@ def src_tests(ctx):
     expect(m.fs.get(NDREC) == b'mile\n', f'a result tapped saves the query in the source\'s own history file ({m.fs.get(NDREC)})')
     # a new query asks again and clears the rows until it is answered; the spinner turns while it is out
     typed(m, 'zzz')
-    expect(shown(m, 'se_spin')[0] == 1 and shown(m, 'label_status')[0] == 0, 'the request is out: one spinner, no "No results"')
+    expect(shown(m, 'se_spin')[0] == 1 and shown(m, 'label_status')[0] == 0, 'the request is out: one spinner, no "No Results"')
     frames = lambda: [c for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['se_spin']]
     m.calls = []; r_ = m.call(PSYMS['ls_spin_tick'], a0=0x5a5a5a50, count=20000000)   # (stock's timer_info_t, not the ctx)
     expect(len(frames()) == 1 and r_ == RET_REPEAT, 'the spinner is on the shared ls_spin timer: a tick turns its frame and repeats')
@@ -1381,7 +1381,7 @@ def src_tests(ctx):
     expect([a for a in m.asked if a[0] == 'search'][-1] == ('search', 'zzz') and rows(m) == [], 'a new query asks again and the old rows are gone')
     m.results = {}; m.sstate = 2; m.gen += 1
     ticks(m)
-    expect(rows(m) == [] and shown(m, 'label_status')[0] == 1 and said(m, 'label_status') == 'No results' and shown(m, 'se_spin')[0] == 0, 'an empty answer: "No results", the spinner gone')
+    expect(rows(m) == [] and shown(m, 'label_status')[0] == 1 and said(m, 'label_status') == 'No Results' and shown(m, 'se_spin')[0] == 0, 'an empty answer: "No Results", the spinner gone')
     # typing sends no request per key, and a slow older answer does not overwrite the newer query
     m = src_machine(res)
     m.call(PSYMS['search_open_src'], a0=m.fake_src, count=40000000)

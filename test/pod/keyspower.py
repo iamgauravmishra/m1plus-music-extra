@@ -247,8 +247,8 @@ def settings_tests(ctx):
     expect([(r.label, r.action, r.arg) for r in T.rows] == [('Off', P.ACT_TAPWAKESET, 0), ('Single Tap', P.ACT_TAPWAKESET, 1), ('Double Tap', P.ACT_TAPWAKESET, 2)]
            and all(P.row_kind(r) == 'check' for r in T.rows) and [x.text for x in T.layout if isinstance(x, P.Note)] == [P.TAPWAKE_NOTE] and P.TAPWAKE_VALUES == ('Off', 'Single', 'Double'),
            'the Tap to Wake picker: Off, Single Tap, Double Tap and its screen-off note')
-    expect([(r.label, r.action, r.arg) for r in S.rows] == [(t, P.ACT_SHUTDOWNSET, i) for i, t in enumerate(('Off', '1min', '3min', '5min', '10min', '20min', '30min', '60min'))] and all(P.row_kind(r) == 'check' for r in S.rows)
-           and P.SHUTDOWN_VALUES == ('Off', '1min', '3min', '5min', '10min', '20min', '30min', '60min') and len(P.SHUTDOWN_VALUES) == savepower.STEPS + 1,
+    expect([(r.label, r.action, r.arg) for r in S.rows] == [(t, P.ACT_SHUTDOWNSET, i) for i, t in enumerate(('Off', '1 minute', '3 minutes', '5 minutes', '10 minutes', '20 minutes', '30 minutes', '1 hour'))] and all(P.row_kind(r) == 'check' for r in S.rows)
+           and P.SHUTDOWN_VALUES == ('Off', '1 minute', '3 minutes', '5 minutes', '10 minutes', '20 minutes', '30 minutes', '1 hour') and len(P.SHUTDOWN_VALUES) == savepower.STEPS + 1,
            'the Auto-Shutdown picker: Off, stock\'s four durations and the three longer ones, the argument is stock\'s word')
     expect((P.ACT_KEYLOCK, P.ACT_KEYLOCKSET, P.ACT_TAPWAKE, P.ACT_TAPWAKESET, P.ACT_STANDBY, P.ACT_SHUTDOWN, P.ACT_SHUTDOWNSET) == (102, 103, 104, 224, 105, 106, 107) and {P.ACT_STANDBY} <= set(P.SWITCH_ACTIONS)
            and {P.ACT_KEYLOCK, P.ACT_TAPWAKE, P.ACT_SHUTDOWN} <= set(P.VALUE_ACTIONS) and {P.ACT_KEYLOCKSET, P.ACT_TAPWAKESET, P.ACT_SHUTDOWNSET} <= set(P.CHECK_ACTIONS), 'the actions')
@@ -258,8 +258,8 @@ def settings_tests(ctx):
     for loc in pod_i18n.LOCALES:
         expect(all(pod_i18n.TEXT[k][loc] for k in ('Buttons & Power', 'Button Lock', 'Tap to Wake', 'Single', 'Double', 'Single Tap', 'Double Tap', P.TAPWAKE_NOTE, 'Auto-Standby', 'Auto-Shutdown', 'Off', 'Volume', 'Buttons', 'Both', 'Lock Volume Only', 'Lock Buttons Only',
                                                     'Lock Volume & Buttons', 'Only effective when the screen is off', 'Only one of Auto-Standby and Auto-Shutdown is on at a time')), f'the page texts have a translation in {loc}')
-    expect(all(pod_i18n.key_for(t) is None for t in ('1min', '3min', '5min', '10min')) and pod_i18n.TEXT['Tap to Wake']['en_US'] == 'Tap to Wake' and pod_i18n.key_for('Tap to Wake') == 'Tap to Wake',
-           'the times are plain texts; Tap to Wake is our own short key, not stock\'s long text')
+    expect(all(pod_i18n.key_for(t) == t for t in P.SHUTDOWN_VALUES + P.SHUTDOWN_SHORT) and pod_i18n.TEXT['Tap to Wake']['en_US'] == 'Tap to Wake' and pod_i18n.key_for('Tap to Wake') == 'Tap to Wake',
+           'the times are keys; Tap to Wake is our own short key, not stock\'s long text')
     expect([mod_icons.CARD_GLYPHS[k] for k in ('Buttons & Power', 'Button Lock', 'Tap to Wake', 'Auto-Standby', 'Auto-Shutdown')] == ['power', 'lock-keyhole', 'pointer', 'moon', 'power'], 'the glyphs')
 
     def page(index, nrows, kinds=('pod_check', 'pod_label'), fs=None, **state):
@@ -327,7 +327,7 @@ def settings_tests(ctx):
         expect(tr == [want], f'tap {tap}, dtap {bool(fs)}: the Tap to Wake row shows {tr}')
     for sh, want in ((0, ['Off']), (1, []), (4, []), (5, []), (7, [])):
         got, tr = value(page(P.KEYSPOWER_PAGE_INDEX, 9, PK, shutdown=sh), 7)
-        expect(tr == want and got[-1][1] == ('Off', '1min', '3min', '5min', '10min', '20min', '30min', '60min')[sh], f'the word {sh}: the Auto-Shutdown row shows {got}')
+        expect(tr == [P.SHUTDOWN_SHORT[sh]], f'the word {sh}: the Auto-Shutdown row shows the short {P.SHUTDOWN_SHORT[sh]!r}: {got}')
     for sb, img_s in ((0, 'sset_off'), (1, 'sset_on')):
         m = page(P.KEYSPOWER_PAGE_INDEX, 9, PK, standby=sb)
         expect(sw_images(m, 6) == [img_s] and not saves(m), f'Auto-Standby opens {img_s} with byte {sb}, nothing written')
@@ -354,7 +354,7 @@ def settings_tests(ctx):
     expect(tr == ['Buttons'] and tr_t == ['Single'] and sw_images(m, 6) == ['sset_on'] and not saves(m), f'back in front: the lock, Tap to Wake and Auto-Standby follow the state ({tr}, {tr_t}, {sw_images(m, 6)}), nothing written')
     m.setword(SHUTDOWN, 2); m.u.mem_write(STANDBY, b'\0'); m.calls = []; m.fire(O['EVT_WINDOW_TO_FG'])
     got, tr = value(m, 7)
-    expect(got[-1][1] == '3min' and sw_images(m, 6) == ['sset_off'], 'back in front: Auto-Shutdown shows the word stock\'s page set')
+    expect(tr == ['3 min'] and sw_images(m, 6) == ['sset_off'], 'back in front: Auto-Shutdown shows the word stock\'s page set')
     m = page(P.KEYLOCK_PAGE_INDEX, 4, flag=1, mode=1)
     m.u.mem_write(FLAG, b'\0'); m.calls = []; m.fire(O['EVT_WINDOW_TO_FG'])
     expect(checks(m, 4) == [1, 0, 0, 0], 'the picker follows the tile too: Off checked after the byte was cleared')
@@ -382,9 +382,9 @@ def settings_tests(ctx):
     for tree, n, title, first in ((lt, 4, 'Button Lock', 'Off'), (tt, 3, 'Tap to Wake', 'Off'), (st, 8, 'Auto-Shutdown', 'Off')):
         expect(all(tree.find(f'pod_check{i}').get('visible') == 'false' and tree.find(f'pod_check{i}').get('sensitive') == 'false' for i in range(n)) and tree.find('label_title').get('tr_text') == title
                and tree.find('pod_label0').get('tr_text') == first, f'the {title} picker asset: {n} rows, a hidden insensitive check each')
-    expect([st.find(f'pod_label{i}').get('text') for i in range(1, 8)] == ['1min', '3min', '5min', '10min', '20min', '30min', '60min'] and [lt.find(f'pod_label{i}').get('tr_text') for i in range(4)] == ['Off', 'Lock Volume Only', 'Lock Buttons Only', 'Lock Volume & Buttons']
+    expect([st.find(f'pod_label{i}').get('tr_text') for i in range(1, 8)] == list(P.SHUTDOWN_VALUES[1:]) and [lt.find(f'pod_label{i}').get('tr_text') for i in range(4)] == ['Off', 'Lock Volume Only', 'Lock Buttons Only', 'Lock Volume & Buttons']
            and [tt.find(f'pod_label{i}').get('tr_text') for i in range(3)] == ['Off', 'Single Tap', 'Double Tap'],
-           'the durations as stock writes them; the lock and tap-to-wake choices translated')
+           'the durations written out, all choices translated')
 
 
 def swap_tests(ctx):

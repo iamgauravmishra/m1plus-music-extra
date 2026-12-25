@@ -266,7 +266,7 @@ static void lsp_total(long secs) {
 static void lsp_counts(const struct ls_stats *s) {
     char a[32], b[32], c[32], line[112];
     m1_fmt(a, sizeof a, TR(s->plays == 1 ? "%d play" : "%d plays"), (int)s->plays);
-    m1_fmt(b, sizeof b, TR(s->songs == 1 ? "%d song" : "%d songs"), (int)s->songs);
+    m1_fmt_count(b, sizeof b, TR(s->songs == 1 ? "%d song" : "%d songs"), (int)s->songs);
     m1_fmt(c, sizeof c, TR(s->artists == 1 ? "%d artist" : "%d artists"), (int)s->artists);
     snprintf(line, sizeof line, "%s \xc2\xb7 %s \xc2\xb7 %s", a, b, c);
     lsp_text(lsp.sub, line);

@@ -237,7 +237,7 @@ static void rp_prep(grid_tile_t *t, int r) {
         unsigned v = 0;
         while (*c >= '0' && *c <= '9') v = v * 10 + (unsigned)(*c++ - '0');
         sub[0] = 0;
-        if (rp.genre) m1_fmt(sub, sizeof sub, TR("%d stations"), (int)v);
+        if (rp.genre) m1_fmt_count(sub, sizeof sub, TR("%d stations"), (int)v);
         grid_set(t, rp.genre ? rp_genre_name(rd_name(&rp.pick, r), name, sizeof name) : rd_name(&rp.pick, r), sub, 0);
     } else {
         char fav[RD_FAV_MAX + 1];

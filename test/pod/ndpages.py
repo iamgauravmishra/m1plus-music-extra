@@ -1071,7 +1071,12 @@ def root_footer(ctx):
     expect = ctx.expect
     m = root_opened(fresh=True, wall=1799999700 + 20)
     expect(text(m, 'nd_status') == 'Synced just now', f'under a minute: Synced just now ({text(m, "nd_status")!r})')
-    expect(text(m, 'nd_foot') == '2431 songs', f'the footer: the sync\'s total ({text(m, "nd_foot")!r})')
+    expect(text(m, 'nd_foot') == '2,431 songs', f'the footer: the sync\'s total, a comma in the thousands ({text(m, "nd_foot")!r})')
+    def fmt(fn, f, n_, size=32):
+        out = m.alloc(size); m.call(PSYMS[fn], a0=out, a1=size, a2=m.cstr(f), a3=n_, count=2000000); return m.read_cstr(out)
+    got = [fmt('m1_fmt_count', '%d stations', v) for v in (0, 7, 999, 1000, 6202, 123456, 1234567, 2147483647)] + [fmt('m1_fmt', '%d songs', 6202), fmt('m1_fmt_count', '%d songs', 6202, 8)]
+    expect(got == ['0 stations', '7 stations', '999 stations', '1,000 stations', '6,202 stations', '123,456 stations', '1,234,567 stations', '2,147,483,647 stations', '6202 songs', '6,202 s'],
+           f'm1_fmt_count puts a comma every three digits (m1_fmt none); a small buffer cuts the text, never past its end ({got})')
     m = root_opened(fresh=True)
     m.wall += 3 * 3600
     for _ in range(8): tick(m)

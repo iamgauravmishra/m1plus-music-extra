@@ -796,14 +796,9 @@ static void value_text(void *label, int kind) {
         kind ==
         VK_NA) { /* Off, Albums (the picker says Next Albums: the full text does not fit beside the label in English) */
         key = na_setting() == NA_ALBUMS ? "Albums" : "Off";
-    } else if (kind == VK_LIGHT) { /* Never, or stock's own plain texts (the same in every language) */
-        static const char *const light[] = {"Never", "15s", "30s", "1min", "5min"};
-        int v = disp_light();
-        if (v) {
-            widget_set_text_utf8(label, light[v]);
-            return;
-        }
-        key = light[0];
+    } else if (kind == VK_LIGHT) { /* tools/pod_pages.py LIGHTTIME_SHORT (the picker writes them out) */
+        static const char *const light[] = {"Never", "15 sec", "30 sec", "1 min", "5 min"};
+        key = light[disp_light()];
     } else if (kind == VK_LED) {
         static const char *const led[] = {"Off", "Red", "Green", "Blue", "Follow Accent", "Follow Cover", "Dynamic"};
         key = led[tl_led()];
@@ -825,14 +820,9 @@ static void value_text(void *label, int kind) {
     } else if (kind == VK_TAPWAKE) {
         static const char *const tap[] = {"Off", "Single", "Double"};
         key = tap[kp_tap()];
-    } else if (kind == VK_SHUTDOWN) { /* Off, or plain texts as stock writes its four (the same in every language) */
-        static const char *const off[] = {"Off", "1min", "3min", "5min", "10min", "20min", "30min", "60min"};
-        int v = kp_shutdown();
-        if (v) {
-            widget_set_text_utf8(label, off[v]);
-            return;
-        }
-        key = off[0];
+    } else if (kind == VK_SHUTDOWN) { /* tools/pod_pages.py SHUTDOWN_SHORT (the picker writes them out) */
+        static const char *const off[] = {"Off", "1 min", "3 min", "5 min", "10 min", "20 min", "30 min", "1 hour"};
+        key = off[kp_shutdown()];
     } else if (kind == VK_LANG) { /* the language's own name: stock's key, the same text in every table */
         key = lang_key(lang_get());
     } else if (kind == VK_DTZONE) { /* our table's English label of stock's saved zone */

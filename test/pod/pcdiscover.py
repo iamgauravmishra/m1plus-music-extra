@@ -339,7 +339,7 @@ def failure_tests(ctx):
     expect([u for u in urls(m.curl_site) if 'podcasts.json' in u] == [jp] * 3 and status(m, 0)['code'] == PN['HTTP'] and status(m, 0)['count'] == 0, 'a server error for JP is not a missing chart: three requests, the error, no fall back')
     m = machine(chart_site(**{CHART + 'podcasts.json': {'body': json.dumps({'feed': {'results': []}}).encode()}}))
     r, th = start(m, 0); PCN.work(m, th)
-    expect(status(m, 0)['state'] == 2 and status(m, 0)['code'] == 0 and status(m, 0)['count'] == 0 and status(m, 0)['held'] == 0, 'an empty United States chart: answered OK with no rows (the page says No results)')
+    expect(status(m, 0)['state'] == 2 and status(m, 0)['code'] == 0 and status(m, 0)['count'] == 0 and status(m, 0)['held'] == 0, 'an empty United States chart: answered OK with no rows (the page says No Results)')
     # the guards
     for label, setup, code in (('no Wi-Fi', lambda m: setattr(m, 'wifi', -1), PN['NOWIFI']), ('a clock never set', lambda m: setattr(m, 'wall', 1700000000), PN['NOCLOCK']),
                                ('no CA bundle', lambda m: m.present.discard(PCN.CA), PN['NOCERT']), ('no card', lambda m: setattr(m, 'card_mounted', False), PN['STORAGE'])):
@@ -888,7 +888,7 @@ def notavail_tests(ctx):
 
 
 def state_tests(ctx):
-    """The failure states in the page's words; asking again; No results; the magnifier and Back; the downloads that pause; the refresh that is waited for; leaving while the worker fetches; the screen-off rule."""
+    """The failure states in the page's words; asking again; No Results; the magnifier and Back; the downloads that pause; the refresh that is waited for; leaving while the worker fetches; the screen-off rule."""
     expect = ctx.expect
     for label, reply, word in (('no connection', {'rc': 6}, "Can't connect"), ('a certificate error', {'rc': 60}, 'Certificate problem'), ('HTTP 500', {'rc': 22, 'code': 500}, 'Server error'),
                                ('an HTML page', {'body': b'<html>x</html>'}, 'Server error'), ('a 404', {'rc': 22, 'code': 404}, 'Feed not found')):
@@ -922,7 +922,7 @@ def state_tests(ctx):
     # no results
     m = SU.opened(site=disc_site(**{CHART + 'podcasts.json': {'body': json.dumps({'feed': {'results': []}}).encode()}}))
     SU.discover(m)
-    expect(SU.hint(m) == 'No results' and SU.hint(m), 'a chart with no rows: No results')
+    expect(SU.hint(m) == 'No Results' and SU.hint(m), 'a chart with no rows: No Results')
     # the magnifier: the search level; Back returns to the chart; Back again to the Shows level
     m = SU.opened()
     SU.discover(m)

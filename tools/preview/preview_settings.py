@@ -35,12 +35,12 @@ STATE = {
     'm1plus_battery': {'values': {'pod_value1': '80%', 'pod_value2': 'On', 'pod_value4': '20%'}, 'switches': {'pod_switch0': True}},
     'm1plus_chargelimit': {'shown': {'pod_check0'}},
     'm1plus_saverauto': {'shown': {'pod_check2'}},
-    'm1plus_display': {'values': {'pod_value0': '30s', 'pod_value3': 'Green'}, 'switches': {'pod_switch2': True}},   # Screen Timeout, LED Light; Screen Rotation on
+    'm1plus_display': {'values': {'pod_value0': '30 sec', 'pod_value3': 'Green'}, 'switches': {'pod_switch2': True}},   # Screen Timeout, LED Light; Screen Rotation on
     'm1plus_sleeptimer': {'shown': {'pod_check0'}, 'hidden': {'pod_row9'}},   # a timer off: no Time Left card
     'm1plus_language': {'shown': {'pod_check0'}},
     'm1plus_datetime': {'values': {'pod_value1': 'Auckland', 'pod_value2': '2026-11-15', 'pod_value3': '14:05'}, 'switches': {'pod_switch0': False, 'pod_switch4': True}},
     'm1plus_lighttime': {'shown': {'pod_check2'}},
-    'm1plus_keyspower': {'values': {'pod_value0': 'Both', 'pod_value1': 'Double', 'pod_value6': '5min'}, 'switches': {'pod_switch2': False, 'pod_switch3': True, 'pod_switch4': True, 'pod_switch5': True, 'pod_switch7': False}},
+    'm1plus_keyspower': {'values': {'pod_value0': 'Both', 'pod_value1': 'Double', 'pod_value6': '10 min'}, 'switches': {'pod_switch2': False, 'pod_switch3': True, 'pod_switch4': True, 'pod_switch5': True, 'pod_switch7': False}},
     'm1plus_playset': {'values': {'pod_value0': 'Repeat All', 'pod_value1': 'Off', 'pod_value3': 'Location', 'pod_value5': '5 s'}, 'switches': {'pod_switch2': True, 'pod_switch4': False}},
     'm1plus_psxfade': XFADE_ON,
     'm1plus_psvolume': {'values': {'pod_value0': 'Low', 'pod_value1': '\u22126 dB', 'pod_value2': '80', 'pod_value3': 'Memory', 'pod_value4': 'Off', 'pod_value5': 'L3', 'pod_value7': 'Medium'}, 'switches': {'pod_switch6': True}},

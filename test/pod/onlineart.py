@@ -383,7 +383,7 @@ def failure_tests(ctx):
     r, th = start(m); PCN.work(m, th)
     st = state(m)
     expect(st['code'] == 0 and st['count'] == 4, f'Deezer failing: the store\'s four covers ({st})')
-    # an answer with no album: OK with 0 covers (the page says No results)
+    # an answer with no album: OK with 0 covers (the page says No Results)
     m = machine(site=Site(**{ITUNES: {'body': b'{"resultCount":0,"results":[]}'}, DEEZER: {'body': b'{"data":[],"total":0}'}}))
     r, th = start(m); PCN.work(m, th)
     st = state(m)

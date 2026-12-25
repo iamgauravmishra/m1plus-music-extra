@@ -73,8 +73,9 @@ off (stock hides it then).
 ## Screen Timeout
 
 Stock's backlight time: a value row and the picker `m1plus_lighttime` with stock's five choices
-(Never, 15s, 30s, 1min, 5min in stock's order; the times are plain text, the same in every
-language; `[SYSSET] LIGHTTIME`). Choosing one stores the word, saves it and
+(Never, 15 seconds, 30 seconds, 1 minute, 5 minutes in stock's order, written out and translated
+like the Sleep Timer's; the row shows them short, 15 sec to 5 min, to fit beside its label;
+`[SYSSET] LIGHTTIME`). Choosing one stores the word, saves it and
 resets the screen's countdown from it, as stock's page does.
 
 ## Screen Rotation

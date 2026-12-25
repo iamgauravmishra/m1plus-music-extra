@@ -147,7 +147,7 @@ def failure_tests(ctx):
         st = state(m)
         expect(r == 0 and st['state'] == 3 and st['code'] == code and st['count'] == 0 and st['busy'] == 0 and result(m, 0) is None, f'{label}: state done, code {code}, no result ({st})')
     m, r = run(lambda u, o: {'body': b'{"resultCount":0,"results":[]}'})
-    expect(state(m)['code'] == 0 and state(m)['count'] == 0, 'no result: OK with 0 (the page says No results)')
+    expect(state(m)['code'] == 0 and state(m)['count'] == 0, 'no result: OK with 0 (the page says No Results)')
     for label, kw, code in (('no Wi-Fi', dict(wifi=-1), PN['NOWIFI']), ('no card', dict(card_mounted=False), PN['STORAGE']), ('a clock never set', dict(wall=1700000000), PN['NOCLOCK'])):
         m = machine(site=lambda u, o: {'body': raw}, **kw)
         r, th = start_search(m, 'x')

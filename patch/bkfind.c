@@ -230,7 +230,7 @@ static const char *bf_status(int *busy) {
     c = bn_catalog_code();
     if (c == PN_CANCELLED || bn_catalog_search() != bf.want) return *busy = 1, TR("Loading…");
     if (c) return bf_word(c);
-    return bn_catalog_count() ? (const char *)0 : TR("No results");
+    return bn_catalog_count() ? (const char *)0 : TR("No Results");
 }
 
 static int bf_spin_busy(void) {

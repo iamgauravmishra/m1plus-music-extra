@@ -538,7 +538,7 @@ def shows_frame(s, shows, shelf_n=3, dl='12 episodes · 1.4 GB', scroll=0, refre
 def search_page(s, shows, results, text='all in', hint=None, status=None):
     """The search level as patch/podcasts.c paints it (docs/modules/podcasts.md "Search"): the field at PQ_FIELD_* under the navbar (the keyboard page's field look: #1C1C1E, the magnifier, the white text or the grey hint),
     the result rows from PQ_TOP (the Downloads rows' geometry: a LIST_ART px cover, the name 21 px, the author 18 px grey, a hairline), a result with no feed dimmed (PQ_DIM) with "Not available", or the status line
-    (Searching..., No results, a failure) 90 px high with its text centred. results: (name, author, show for the cover, has a feed)."""
+    (Searching..., No Results, a failure) 90 px high with its text centred. results: (name, author, show for the cover, has a feed)."""
     o = O
     win = Image.new('RGBA', (W, WIN), (0, 0, 0, 255))
     fx, fy = o['PQ_FIELD_X'], NAV + o['PQ_FIELD_Y']

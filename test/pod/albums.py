@@ -737,12 +737,12 @@ def taps_list_tests(ctx):
     #    or 9 wide characters, or 8 and an ellipsis. The artist line is cut by the same rule, separately.
     cw = COVER // 8
     longs = {0: 'Short', 1: 'T' * cw, 2: 'T' * (cw + 1), 3: 'A very long album title that cannot fit', 4: 'あ' * (cw // 2),
-             5: 'あ' * (cw // 2 + 1), 6: '日本語のアルバム名前を長くした', 7: ''}
+             5: 'あ' * (cw // 2 + 1), 6: 'Track 01 of the. mp3 file name', 7: ''}   # (6: the cut lands after "the." : the dot goes, one ellipsis)
     def mock_w(s): return sum(16 if ord(c) >= 0x2e80 or c == '…' else 8 for c in s)
     def model_cut(s):      # the longest prefix whose width with the ellipsis fits, else the whole text when it fits
         if mock_w(s) <= COVER: return s
         k = max(k for k in range(len(s)) if mock_w(s[:k] + '…') <= COVER)
-        return s[:k] + '…'
+        return s[:k].rstrip(' .…') + '…'   # (no space, dot or second ellipsis before it)
     m = albums_machine(8, cached=False, title=lambda i: longs[i]); m.fs[SORT_FILE] = b'3\n'; m.class_lists[O['CLASS_ALL_SONGS']] = []   # (Year with no song list keeps the stock rows' order, so tile i is row i)
     for i in range(8): m.setword(m.showlist[i] + O['REC_ARTIST'], m.cstr(longs[(i + 2) % 8]))
     open_grid(m)
@@ -760,6 +760,7 @@ def taps_list_tests(ctx):
     expect(got_s == want_s, f'artists: the same rule, separately ({got_s})')
     expect(got_t[1] == 'T' * cw and got_t[2] == 'T' * (cw - 2) + '…' and got_t[4] == 'あ' * (cw // 2) and got_t[5] == 'あ' * (cw // 2 - 1) + '…',
            f'18 narrow / 9 wide characters fit 144 px, one more is cut (8 px a character, 16 for CJK and the ellipsis) ({got_t[1:6]})')
+    expect(got_t[6] == 'Track 01 of the…', f'a cut after a dot drops the dot: one ellipsis, no ".…" ({got_t[6]!r})')
     expect(nmeasure <= 8 * 7, f'a text is measured about log2(48) times ({nmeasure} for 15 texts)')
     paint(m)
     expect(not m.measures, 'texts are measured once, when the tile is first drawn, never again')

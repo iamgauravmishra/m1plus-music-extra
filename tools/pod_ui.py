@@ -1507,7 +1507,7 @@ PF_LIST_Y = PS.SE_FIELD_Y + PS.SE_FIELD_H + 8   # the in-show search's list: und
 
 def build_pcfind_page(page):
     """The search inside one show (patch/pcfind.c, docs/modules/podcasts.md "Search inside a show"): the Search page's field (the keyboard's own field widgets) and its round X (pf_close), a stock list
-    holding one content view that paints the rows (a title, a grey line), the dim "No results" line and the keyboard's pad, strip and pop-up. Hidden labels carry the text styles (a played
+    holding one content view that paints the rows (a title, a grey line), the dim "No Results" line and the keyboard's pad, strip and pop-up. Hidden labels carry the text styles (a played
     episode's title is the dim one); label_title (hidden) is the page's title, which the asset tests read from every page."""
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')

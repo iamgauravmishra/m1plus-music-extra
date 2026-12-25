@@ -1,5 +1,5 @@
 """Podcast search on the Podcasts page (patch/podcasts.c, docs/modules/podcasts.md "Search"): the Discover row on the Shows page (there while Podcast Discover is on, the default) and the navbar's shapes; the search level, reached from the
-Discover level's magnifier (the field that opens our keyboard, Searching..., the rows, No results, every failure in the page's words, a result with no feed shown as Not available and dimmed, thumbnails arriving,
+Discover level's magnifier (the field that opens our keyboard, Searching..., the rows, No Results, every failure in the page's words, a result with no feed shown as Not available and dimmed, thumbnails arriving,
 leaving while the worker fetches, Back returning to Discover), what is typed (a term, a feed address, an Apple Podcasts link), the preview of a show (the Show page with its Subscribe pill, the episodes greyed, no
 sheets), Subscribe (what an import makes, already subscribed, a failed fetch makes nothing), the downloads pausing for a job, the screen-off rule and the strings' widths in 13 languages (test/pod/pcdiscover.py has
 the Discover level itself). The compiled payload runs under Unicorn; the card is a dict of paths and libcurl is scripted."""
@@ -280,7 +280,7 @@ def entry_tests(ctx):
 
 
 def search_tests(ctx):
-    """The level: the keyboard asked for, Searching..., the rows, the thumbnails, No results, every failure, Not available, leaving mid-fetch."""
+    """The level: the keyboard asked for, Searching..., the rows, the thumbnails, No Results, every failure, Not available, leaving mid-fetch."""
     expect = ctx.expect
     site = site_for()
     m = opened(site=site)
@@ -342,7 +342,7 @@ def search_tests(ctx):
     # no results
     m = opened(site=site_for(**{SEARCH + 'zzz': {'body': b'{"resultCount":0,"results":[]}'}}))
     stage(m, 'zzz')
-    expect(hint(m) == 'No results' and hint(m) and m.props.get((m.sv, 'virtual_h')) == pod_show.search_layout(0)['h'], 'no results: the status line says so')
+    expect(hint(m) == 'No Results' and hint(m) and m.props.get((m.sv, 'virtual_h')) == pod_show.search_layout(0)['h'], 'no results: the status line says so')
     # every failure, in the existing words
     for label, reply, word in (('no connection', {'rc': 6}, "Can't connect"), ('a certificate error', {'rc': 60}, 'Certificate problem'), ('HTTP 403', {'rc': 22, 'code': 403}, 'Server error'),
                                ('an HTML page', {'body': b'<html>x</html>'}, 'Server error')):
@@ -646,7 +646,7 @@ def width_tests(ctx):
             expect(w + 4 <= O['PQ_TEXT_W'], f'{loc}: the field\'s hint "{tr(key)}" ({w} px + the label\'s 2 px margins) fits the {O["PQ_TEXT_W"]} px text room')
         w = font.width(tr('Podcast Index'), 20)
         expect(w <= 200, f'{loc}: the title "Podcast Index" ({w} px of the 200 px title, 20 px) fits')
-        for key in ('Searching…', 'No results', 'Loading…', 'Not available'):
+        for key in ('Searching…', 'No Results', 'Loading…', 'Not available'):
             w = font.width(tr(key), 18)
             expect(w <= 280, f'{loc}: "{tr(key)}" fits the status line ({w} px of 280)')
         w = font.width(tr('Not available'), O['LIST_SUB_PX'] if 'LIST_SUB_PX' in O else 18)
@@ -904,7 +904,7 @@ def dirchange_table_tests(ctx):
                     want = 1 if now == 'term' else 0
                     expect(text(m, 'label_title') == B and (('widget_set_tr_text', m.widgets['ps_hint'], 'Search ' + B) in m.calls or text(m, 'ps_hint') == 'Search ' + B or now != 'empty'),
                            f'{tag}: the title is {B}')
-                    expect(not (rows and not (now == 'term' and own(rows, B))) and 'No results' != hint(m), f'{tag}: no row of {A}\'s answer is shown ({rows[:1]}, {hint(m)})')
+                    expect(not (rows and not (now == 'term' and own(rows, B))) and 'No Results' != hint(m), f'{tag}: no row of {A}\'s answer is shown ({rows[:1]}, {hint(m)})')
                     asked = searches(site)
                     expect(asked == ([dirs[B][1] + 'all%20in'] if want else []) and not [u for u in site.log if u == F_WSJ or u.endswith('cv4bkgpuglwp') or '/lookup' in u],
                            f'{tag}: {"one search to " + B if want else "no request"} ({site.log[:3]})')

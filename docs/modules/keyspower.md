@@ -18,7 +18,7 @@ calls in the same order.
 | Button Lock | flag byte (0/1), mode word (1..3) | `LOCKFLAG`, `LOCKMODE` | value row + picker (Off, Volume, Buttons, Both) |
 | Tap to Wake | byte (0/1) + ours: `/mnt/data/m1plus/double-tap-wake` | `DOUBLEWAKE` | value row + picker (Off, Single Tap, Double Tap) |
 | Auto-Standby | byte (0/1, 300 s fixed) | `STANDBYMODE` | switch row |
-| Auto-Shutdown | word (0 off, 1..4 = 1/3/5/10 min, ours 5..7 = 20/30/60 min) | `SAVEPOWERMODE` | value row + picker (Off, 1min, 3min, 5min, 10min, 20min, 30min, 60min) |
+| Auto-Shutdown | word (0 off, 1..4 = 1/3/5/10 min, ours 5..7 = 20/30/60 min) | `SAVEPOWERMODE` | value row + picker (Off, 1 minute, 3 minutes, 5, 10, 20, 30 minutes, 1 hour; the row says 1 min .. 30 min) |
 | Swap Prev / Next | ours: `/mnt/data/m1plus/buttons-swap` | none | switch row |
 | Hold to Seek | ours: `/mnt/data/m1plus/buttons-seek` (default on) | none | switch row |
 | Tap for Volume | ours: `/mnt/data/m1plus/volume-tap` (default on) | none | switch row ([volume](volume.md) "Entry") |

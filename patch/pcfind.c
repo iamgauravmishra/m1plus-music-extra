@@ -74,7 +74,7 @@ static int pf_more_get(void) {
     return ch;
 }
 
-/* The content: the rows, then the air under them or the keyboard's height while it is up; the list or "No results" shows. */
+/* The content: the rows, then the air under them or the keyboard's height while it is up; the list or "No Results" shows. */
 static void pf_layout(void) {
     int pad = keyboard_shown() ? KB_H : PF_BOTTOM, h, off = grid_sv_off(pf.sv);
     pf.content = pf_total() * PF_ROW_H + pad;
@@ -82,9 +82,9 @@ static void pf_layout(void) {
     widget_resize(pf.view, 320, h);
     widget_set_prop_int(pf.sv, "virtual_h", h);
     if (off > h - PF_LIST_H) widget_set_prop_int(pf.sv, "yoffset", h - PF_LIST_H);
-    m1_show(pf.list, pf_total() != 0); /* (with no match the row stands alone at the top and "No results" under it) */
+    m1_show(pf.list, pf_total() != 0); /* (with no match the row stands alone at the top and "No Results" under it) */
     m1_show(pf.status, pf.nrows == 0 && pf.nterms != 0);
-    if (pf.nrows == 0 && pf.nterms != 0) widget_set_tr_text(pf.status, "No results");
+    if (pf.nrows == 0 && pf.nterms != 0) widget_set_tr_text(pf.status, "No Results");
 }
 
 /* The text is applied: every episode's title is matched, the rows are the ones that hold every term. */

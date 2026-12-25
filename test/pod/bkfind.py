@@ -330,7 +330,7 @@ def status_tests(ctx):
              ('no card', dict(card_mounted=False), None, 'Storage unavailable'),
              ('no connection', {}, lambda u, o: {'rc': 6}, "Can't connect"), ('a time-out', {}, lambda u, o: {'rc': 28}, "Can't connect"), ('a certificate error', {}, lambda u, o: {'rc': 60}, 'Certificate problem'),
              ('HTTP 503', {}, lambda u, o: {'rc': 22, 'code': 503}, 'Server error'), ('an HTML page', {}, lambda u, o: {'body': b'<html>blocked</html>'}, 'Server error'),
-             ('an empty list', {}, lambda u, o: {'body': json.dumps({'response': {'docs': []}}).encode()}, 'No results')]
+             ('an empty list', {}, lambda u, o: {'body': json.dumps({'response': {'docs': []}}).encode()}, 'No Results')]
     for label, kw, site, word in cases:
         m = opened(site or archive([]), **kw)
         enter(m)
@@ -391,10 +391,10 @@ def search_tests(ctx):
            f'the search\'s rows (an author array shows its first), no Popular line ({got})')
     settle(m)
     expect(len([u for u in m.loads if u.startswith(f'file://{DL}/s')]) == 2, 'their thumbnails arrive (s0, s1)')
-    # a term with no answer: No results; the field keeps its text
+    # a term with no answer: No Results; the field keeps its text
     m.curl_site = archive(reqs, search=[])
     m.call(PSYMS['bf_done'], a0=m.cstr('zzzz'), count=40000000); work(m); tick(m)
-    expect(style(m, 'label_bk_hint') == ['No results'] and not rows(m) and field(m)[5] == 'zzzz', 'a search with no result: "No results", the field keeps what was typed')
+    expect(style(m, 'label_bk_hint') == ['No Results'] and not rows(m) and field(m)[5] == 'zzzz', 'a search with no result: "No Results", the field keeps what was typed')
     m.curl_site = archive(reqs, search=lambda u, o: {'rc': 6})
     m.call(PSYMS['bf_done'], a0=m.cstr('bad'), count=40000000); work(m); tick(m)
     expect(style(m, 'label_bk_hint') == ["Can't connect"], 'a failed search says why')
@@ -1367,7 +1367,7 @@ def width_tests(ctx):
         for k in ('Books', 'Discover', 'Popular'):
             if f.width(t(k), pod_ui.SECTION_PX) > 320 - 2 * O['PP_SHOWS_X']: over.append((loc, k, 'section header'))
         if f.width(t('Search LibriVox'), 18) > O['PQ_TEXT_W']: over.append((loc, 'Search LibriVox', 'field'))
-        for k in ('Loading…', 'No results'):
+        for k in ('Loading…', 'No Results'):
             if f.width(t(k), 20) > 3 * (320 - 2 * O['PP_LINE_X'] - O['PS_SPIN_PX'] - O['PS_SPIN_GAP']): over.append((loc, k, 'status line (three lines)'))
         for k in ('Queue is full', 'This book is playing'):
             if f.width(t(k), 18) > 300: over.append((loc, k, 'toast'))
