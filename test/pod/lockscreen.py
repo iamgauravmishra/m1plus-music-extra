@@ -1330,5 +1330,55 @@ def lks_tests(ctx):
     m = LKS(setting=b'0'); m.present.add(KILL); m.open()
     expect(m.props[(WIN, 'timer_idex')] == 42 and not m.wtimers, 'kill switch leaves stock timer_idex untouched')
 
+    # the Large Cover layout's cover with LK_COVER_R corners (patch/lockscreen.c lks_round): a rounded copy made once when stock sets the picture, drawn by the widget itself
+    S, CR = 264, 10
+    URL, URL2 = 'file:///tmp/coverpic.jpg', 'file:///tmp/externpic.jpg'
+
+    def big(setting=b'0', url=URL, size=(S, S), wsize=S):
+        mm = LKS(setting=setting)
+        mm.setword(DELAY, 0); mm.u.mem_write(TRK_D, b'\x00'); mm.u.mem_write(COV_D, b'\x00')
+        icon = mm.w['view_img_icon']; mm.setword(icon + O['W_W'], wsize); mm.setword(icon + O['W_H'], wsize)
+        mm.props[(icon, 'image')] = mm.cstr(url)
+        mm.images[URL] = (size[0], size[1], bytes((200, 40, 40, 255)) * (size[0] * size[1]))
+        mm.images[URL2] = (S, S, bytes((40, 40, 200, 255)) * (S * S))
+        mm.load_image = 0
+        mm.open()
+        return mm, icon
+    m, icon = big()
+    made = [b for b, (_, w, h) in m.bitmaps.items() if (w, h) == (S, S)]
+    img = m.read_cstr(m.props[(icon, 'image')])
+    expect(len(made) == 1 and img == '' and (icon, O['EVT_AFTER_PAINT']) in m.bound,
+           f'the Large Cover: a {S} px rounded copy is made once at open, the widget\'s own picture emptied (stock draws nothing under it) ({len(made)} copies, image {img!r})')
+    data, _, _ = m.bitmaps[made[0]]
+    px = struct.unpack(f'<{S * S}I', bytes(m.u.mem_read(data, S * S * 4)))
+    cov = MB.corner_coverage(CR)
+    alpha = [px[y * S + x] >> 24 for y in range(CR) for x in range(CR)]
+    mir = all(px[y * S + x] >> 24 == px[(S - 1 - y) * S + (S - 1 - x)] >> 24 == px[y * S + S - 1 - x] >> 24 == px[(S - 1 - y) * S + x] >> 24 for y in range(CR) for x in range(CR))
+    expect(alpha == [255 - c for c in cov] and mir and px[S // 2 * S + S // 2] == 0xff2828c8 and px[S // 2] >> 24 == 255,
+           f'the copy is the picture with its four {CR} px corners cut in the alpha (anti-aliased, 8 x 8 samples a pixel), opaque elsewhere, no edge (the lock screen\'s cover has none)')
+    m.blits = []; m.handler(icon, 'EVT_AFTER_PAINT', m.event())
+    expect(m.blits == [(made[0], (0, 0, S, S), (0, 0, S, S))], f'the widget\'s after-paint draws the copy over itself 1:1, so its opacity (the fade in) and place apply ({m.blits})')
+    # a new picture: a new copy, the old freed
+    m.props[(icon, 'image')] = m.cstr(URL2); m.u.mem_write(COV_D, b'\x01'); m.screen(True)
+    m.calls = []; m.call(PSYMS['lks_tick'], a0=0x1234, count=40000000)
+    made2 = [b for b, (_, w, h) in m.bitmaps.items() if (w, h) == (S, S)]
+    expect(('stock_lock_cover', WIN) in m.calls and ('bitmap_destroy', made[0]) in m.calls and len(made2) == 1 and m.read_cstr(m.props[(icon, 'image')]) == ''
+           and struct.unpack('<I', bytes(m.u.mem_read(m.bitmaps[made2[0]][0] + 4 * (S // 2 * S + S // 2), 4)))[0] == 0xffc82828,
+           'stock sets the next picture: the old copy is freed and the new one rounded')
+    m.calls = []; m.u.mem_write(COV_D, b'\x01'); m.call(PSYMS['lks_tick'], a0=0x1234, count=40000000)
+    expect(not [c for c in m.calls if c[0] in ('bitmap_create_ex', 'bitmap_destroy', 'widget_load_image')], 'a refresh that leaves the picture as it was keeps the copy (nothing decoded)')
+    m.calls = []; m.handler(WIN, 'EVT_DESTROY')
+    expect(('bitmap_destroy', made2[0]) in m.calls and not [b for b, (_, w, h) in m.bitmaps.items() if (w, h) == (S, S)], 'the page closes: the copy is freed')
+    # what keeps stock's square picture: a placeholder, a picture that is not 264 px square, the mini player, a failed copy
+    for label, kw in (('stock\'s placeholder (not a file)', dict(url='defaultcover')), ('a picture that is not square', dict(size=(200, S))),
+                      ('the mini player', dict(setting=b'1')), ('a widget that is not 264 px', dict(wsize=36))):
+        mm, ic = big(**kw)
+        expect(not [b for b, (_, w, h) in mm.bitmaps.items() if (w, h) == (S, S)] and mm.read_cstr(mm.props[(ic, 'image')]) == kw.get('url', URL),
+               f'{label}: no copy, stock\'s own picture stays')
+    mm = LKS(setting=b'0'); mm.bitmap_ok = False
+    ic = mm.w['view_img_icon']; mm.setword(ic + O['W_W'], S); mm.setword(ic + O['W_H'], S); mm.props[(ic, 'image')] = mm.cstr(URL)
+    mm.images[URL] = (S, S, bytes(4) * (S * S)); mm.load_image = 0; mm.open()
+    expect(mm.read_cstr(mm.props[(ic, 'image')]) == URL, 'no memory for the copy: stock\'s square picture stays')
+
 
 SECTIONS = [hook_tests, layout_tests, life_tests, bar_tests, radio_tests, setting_tests, wallpaper_tests, redirect_tests, date_tests, lks_tests]
