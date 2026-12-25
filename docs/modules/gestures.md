@@ -57,9 +57,14 @@ Back (`patch/edgeback.c`).
 - **The release.** A claimed release `EB_BACK_PX` (56) or more to the right, and no further up or
   down than right, sends `btn_return` the click AWTK's button sends (`EVT_CLICK`, the button as
   target). The page's own Back runs: its saves, its select mode, its slide. While it follows, the
-  page first eases on to the right edge (`EB_ON_MS`), where the picture covers the window, so the
-  page's slide out moves a picture of the page beneath over that page; a Back that leaves the page
-  open (select mode) eases it back. A shorter release eases it back (`EB_HOME_MS`) and does
+  page first eases on to the right edge (`EB_ON_MS`), where the picture covers the window, and
+  then closes **with no slide**: the slide out's preparation can lay the windows out again
+  (`window_animator_prepare` > `window_manager_check_and_layout`), which puts the moved children
+  back, so its picture of the page would show it a second time. Only for that click and that
+  window: its `close_anim_hint` is `""` while the click runs, and `eb_closing(win)` answers 1 then,
+  so `m1_close_as` (our pages' slides, fades and drops) and `cg_back` (the shrink into a card) set
+  none of their own. A Back that leaves the page open (select mode, a level up, a confirm) gets its
+  own hint back (at most `EB_HINT` bytes) and eases back. A shorter release eases it back (`EB_HOME_MS`) and does
   nothing else; a press while it eases waits. A release after another page came to the front does
   nothing either.
 - **What keeps a press for the page.** A control under the finger that drags sideways, found at the

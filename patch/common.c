@@ -362,6 +362,7 @@ static void m1_close_as(void *win, const char *anim) {
     unsigned n;
     int hint;
     ut_closing(top); /* a page closing: its Undo toast's delete happens now (patch/undotoast.c) */
+    if (eb_closing(top)) anim = ""; /* it followed a Left-edge Back to the edge: no second slide (patch/edgeback.c) */
     hint = m1_own(top) && m1_slide_free(wm);
     if (hint) widget_set_prop_str(top, "close_anim_hint", anim);
     if (win)

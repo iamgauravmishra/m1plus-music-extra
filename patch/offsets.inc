@@ -2598,6 +2598,7 @@
 #define EB_FRAME_MS 16
 #define EB_ON_MS 160 /* a Back: the page goes on right to the edge in at most this, eased; then the page's own Back runs */
 #define EB_HOME_MS 200 /* a short release: the page eases back to its place */
+#define EB_HINT 32 /* the close_anim_hint kept over a quiet Back click (stock's are under 32 bytes) */
 
 /* The Home cascade (patch/cascade.c, docs/modules/menu.md "Home cascade"): ms and px. */
 #define HCA_MAX 32 /* items at most (rows, section cards, tiles) */

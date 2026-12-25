@@ -354,6 +354,9 @@ int kp_pocket_toggle(void);
 int kp_seek_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek handlers on window_manager once */
 void eb_boot(void); /* home_boot: binds Left-edge Back's touch handlers on window_manager once (patch/edgeback.c) */
+int eb_closing(
+    void *
+        win); /* win's Back click runs after Left-edge Back's follow to the edge: it closes with no slide (patch/edgeback.c) */
 
 /* patch/scroll.c: the glide (docs/modules/gestures.md "The glide") */
 int sc_fling(void *sv, int xt, int yt,

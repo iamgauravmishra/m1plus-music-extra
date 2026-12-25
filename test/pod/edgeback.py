@@ -211,6 +211,23 @@ def follow_tests(ctx):
     expect(any(c[0] == 'bitmap_destroy' for c in m.calls), 'the window goes: the picture with it')
     m.setword(m.wm + O['WM_ANIMATOR'], 0)
 
+    # a page that followed the finger to the edge closes with no slide (a second slide would show it again): its close hint is "" during the click, and only then
+    for hint in ('htranslate', None):
+        m = follow_setup()
+        if hint: m.props[(m.win, 'close_anim_hint')] = hint
+        seen = []; m.on_click = lambda m=m, seen=seen: seen.append(m.props.get((m.win, 'close_anim_hint')))
+        swipe(m, RIGHT); m.run_wtimers(400, TICK)
+        expect(seen == [''], f'a page at the edge: its Back click runs with no close slide (hint {hint!r}: {seen})')
+    m = follow_setup(); m.props[(m.win, 'close_anim_hint')] = 'htranslate'
+    seen = []; m.on_click = lambda: seen.append(m.props.get((m.win, 'close_anim_hint')))
+    swipe(m, RIGHT); m.run_wtimers(400, TICK)
+    expect(seen == [''] and m.props.get((m.win, 'close_anim_hint')) == 'htranslate' and home(m), f'a Back that closes nothing: the page\'s own close hint again, the page back in place ({seen}, {m.props.get((m.win, "close_anim_hint"))})')
+    m = follow_setup(); m.snap_ok = 0; m.props[(m.win, 'close_anim_hint')] = 'htranslate'
+    seen = []; m.on_click = lambda: seen.append(m.props.get((m.win, 'close_anim_hint')))
+    swipe(m, RIGHT)
+    expect(seen == ['htranslate'], f'no follow (no picture): the page\'s own slide, as before ({seen})')
+    expect(m.call(PSYMS['eb_closing'], a0=m.win, count=400000) == 0, 'eb_closing answers 0 outside that click')
+
     # a Back that leaves the page open (select mode): it comes back
     m = follow_setup()
     n = []; m.on_click = lambda: n.append(1)

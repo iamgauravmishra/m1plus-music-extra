@@ -19,6 +19,11 @@
  * window_manager_snap_prev_window, painted after the window's children as Now Playing's close drag does). A Back release lets the page go on to the edge, where
  * the picture covers the whole window, then clicks btn_return: the page's slide out then moves a picture of the page beneath over that page. A Back that leaves
  * the page open (select mode) and a short release ease it back to its place. No picture (memory, a window with too many children): no follow, as before.
+ *
+ * A page that followed the finger to the edge closes with no slide: the slide out may snap the window again after a layout (window_animator_prepare's
+ * window_manager_check_and_layout puts the moved children back) and show the page a second time. Only for that click and that window: its close_anim_hint is ""
+ * while btn_return's click runs (eb_closing answers 1 for it, so m1_close_as and cg_back do not set their own), then its own hint again when the page is still
+ * there (a Back that closes nothing: select mode, a level up, a confirm).
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -36,6 +41,9 @@ static struct {
     int kx[EB_KIDS], nk, off, cx, under, uy;
     unsigned bmp[BITMAP_T_SIZE / 4];
     void *fwin; /* the window that follows (its children moved), 0 when none */
+    void *
+        quiet; /* the window whose Back click runs after a follow to the edge: it closes with no slide (eb_closing), 0 when none */
+    char hint[EB_HINT]; /* its close_anim_hint before that click */
     unsigned tm; /* the ease's timer (on fwin), 0 when none */
     int from, to; /* the ease, offsets */
     unsigned t0, ms;
@@ -108,6 +116,23 @@ static void eb_click(void *btn) {
     ev[PE_X / 4] = (unsigned)(widget_get_prop_int(btn, "w", 0) / 2);
     ev[PE_Y / 4] = (unsigned)(widget_get_prop_int(btn, "h", 0) / 2);
     widget_dispatch(btn, ev);
+}
+
+/* The window closes with no slide: its Back click runs after a follow to the edge (m1_close_as, cg_back). */
+int eb_closing(void *win) { return win && win == eb.quiet; }
+
+/* btn_return's click once the page has followed the finger to the edge: no slide for this close of this window; its own hint again when it is still there. */
+static void eb_click_quiet(void *btn, void *win) {
+    const char *h = widget_get_prop_str(win, "close_anim_hint", (const char *)0);
+    unsigned i;
+    for (i = 0; h && h[i] && i < EB_HINT - 1; ++i) eb.hint[i] = h[i];
+    eb.hint[i] = 0;
+    eb.quiet = win;
+    widget_set_prop_str(win, "close_anim_hint", "");
+    eb_click(btn);
+    eb.quiet = (void *)0;
+    if (eb.fwin == win)
+        widget_set_prop_str(win, "close_anim_hint", eb.hint); /* (eb_gone clears fwin when the window went) */
 }
 
 /* -- the follow -------------------------------------------------------------------------------------------------------------------------------------------- */
@@ -203,7 +228,7 @@ static int eb_tick(const void *timer) {
         eb_home();
         return RET_REMOVE;
     }
-    if (eb_back(&eb.win) == eb.btn && eb.win == eb.fwin) eb_click(eb.btn);
+    if (eb_back(&eb.win) == eb.btn && eb.win == eb.fwin) eb_click_quiet(eb.btn, eb.fwin);
     /* still the page in front with no slide: its Back did not close it (select mode): it comes back */
     if (eb.fwin && !m1_sliding() && window_manager_get_top_main_window(window_manager()) == eb.fwin)
         eb_ease(0, EB_HOME_MS);
@@ -221,7 +246,7 @@ static void eb_ease(int to, unsigned ms) {
     if (!to)
         eb_home();
     else if (eb_back(&eb.win) == eb.btn && eb.win == eb.fwin)
-        eb_click(eb.btn);
+        eb_click_quiet(eb.btn, eb.fwin);
 }
 
 static int eb_touch(void *ctx, void *e) {

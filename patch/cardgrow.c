@@ -285,6 +285,8 @@ unsigned cg_alpha(int k, int *dy) {
 int cg_back(void *page) {
     void *wm = window_manager(), *src = cg.src;
     if (page && page == cg.gone) return 1; /* (already going back) */
+    if (eb_closing(page))
+        return 0; /* it followed a Left-edge Back to the edge: no shrink into the card, it closes with no slide (patch/edgeback.c) */
     if (!page || page != cg.page || !src || cg.on || m1_sliding() || !wm || window_manager_get_prev_window(wm) != src)
         return 0;
     if (cg.still && !cg.still()) { /* the card under the page is not the one it grew from any more: the slide */

@@ -667,6 +667,7 @@ class Machine:
             self.props[(a0, self.read_cstr(a1))] = self.read_cstr(a2)
         elif name == 'widget_get_prop_str':
             ret = self.props.get((a0, self.read_cstr(a1)), a2)
+            if isinstance(ret, str): ret = self.cstr(ret)   # a string set before: a copy of it in memory
         elif name == 'widget_get_prop_int':
             prop = self.read_cstr(a1)
             ret = self.props.get((a0, prop), a2) & 0xffffffff
