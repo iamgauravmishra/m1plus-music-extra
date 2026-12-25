@@ -1053,8 +1053,9 @@
 #define PIN_W 310
 #define PIN_COLS 3
 #define PIN_MARGIN 12
-#define PIN_GAP 8
-#define PIN_COVER 90        /* (PIN_W - 2 * PIN_MARGIN - (PIN_COLS - 1) * PIN_GAP) / PIN_COLS */
+#define PIN_GAP 13
+#define PIN_COVER 90        /* (SCREEN_W - 2 * PIN_MARGIN - (PIN_COLS - 1) * PIN_GAP) / PIN_COLS: the grid runs x 12..308 like the album grid (GRID_MARGIN), 12 px from both screen edges */
+#define PIN_GRID_W (PIN_COLS * PIN_COVER + (PIN_COLS - 1) * PIN_GAP)   /* 296 */
 #define PIN_R 6
 #define PIN_TOP 6
 #define PIN_TGAP 6

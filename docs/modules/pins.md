@@ -17,8 +17,8 @@ hit tests, and Home is exactly the plain menu.
 
 | part | geometry |
 |---|---|
-| tile | 3 columns (`PIN_COLS`) of 90 px covers (`PIN_COVER`) at x 12 (`PIN_MARGIN`), 8 px apart (`PIN_GAP`); cover = (310 - 2 x 12 - 2 x 8) / 3 |
-| short row | with 1 or 2 pins the single row is centred in the section (same size and 8 px gap; first tile at x 110 or 61), as in Apple Music; from 3 pins on the grid starts at x 12 and a partial last row (4 or 5 pins) starts from the left |
+| tile | 3 columns (`PIN_COLS`) of 90 px covers (`PIN_COVER`) at x 12, 115 and 218 (`PIN_MARGIN`), 13 px apart (`PIN_GAP`), so the grid ends at 308 like the album grid, 12 px from both screen edges; cover = (320 - 2 x 12 - 2 x 13) / 3 |
+| short row | with 1 or 2 pins the single row is centred on the grid, the screen's middle (same size and 13 px gap; first tile at x 115 or 63), as in Apple Music; from 3 pins on the grid starts at x 12 and a partial last row (4 or 5 pins) starts from the left |
 | corners | 6 px (`PIN_R`), blended into black like the grid's; the tile is opaque |
 | top | 6 px (`PIN_TOP`) above the first row |
 | name | 6 px under the cover (`PIN_TGAP`), 20 px high (`PIN_TH`), 15 px white, centred under the cover, one line, ellipsis (style from hidden label `pod_pin_title`) |

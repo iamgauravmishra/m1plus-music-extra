@@ -3122,9 +3122,9 @@ PIN_W, PIN_TEXT_PX, PIN_COVER, PIN_TOP, PIN_PITCH, PIN_ROW_GAP, PIN_BOTTOM, PIN_
 def PIN_H(n): return PIN_TOP + n * PIN_PITCH - PIN_ROW_GAP + PIN_BOTTOM   # the section's height for n rows of tiles: 130, 256 (patch/offsets.inc PIN_H)
 PIN_HMAX = PIN_H(PIN_ROWS)
 def pin_x(i, n):
-    """Tile i's x with n pins (patch/pins.c pn_x): 1 or 2 pins are one row centred in the section, 3 or more start at PIN_MARGIN (a partial last row from the left)."""
+    """Tile i's x with n pins (patch/pins.c pn_x): 1 or 2 pins are one row centred on the grid (the screen's middle), 3 or more start at PIN_MARGIN (a partial last row from the left)."""
     cols, gap, margin = (OFFSETS[k] for k in ('PIN_COLS', 'PIN_GAP', 'PIN_MARGIN'))
-    x0 = (PIN_W - (n * PIN_COVER + (n - 1) * gap)) // 2 if n < cols else margin
+    x0 = margin + ((cols * PIN_COVER + (cols - 1) * gap) - (n * PIN_COVER + (n - 1) * gap)) // 2 if n < cols else margin
     return x0 + i % cols * (PIN_COVER + gap)
 PIN_NAMES = ('pod_pins', 'pod_pin_title')
 

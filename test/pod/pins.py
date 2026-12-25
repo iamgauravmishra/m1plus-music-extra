@@ -90,14 +90,14 @@ def constants_and_asset_tests(ctx):
     ui = awtk_ui.parse(open(os.path.join(raw, 'ui', 'm1plus_menu.bin'), 'rb').read())
 
     names = ('PIN_W', 'PIN_COLS', 'PIN_MARGIN', 'PIN_GAP', 'PIN_COVER', 'PIN_R', 'PIN_TOP', 'PIN_TGAP', 'PIN_TH', 'PIN_TEXT_PX', 'PIN_ROW_GAP', 'PIN_PITCH', 'PIN_BOTTOM', 'PIN_MAX', 'PIN_ROWS')
-    expect([O[k] for k in names] == [310, 3, 12, 8, 90, 6, 6, 6, 20, 15, 10, 126, 8, 6, 2], f'the tiles: 3 columns of 90 px covers (x 12, 8 apart), 6 px corners, 6 px on top, name line 20 px 6 px under, rows 126 apart ({[O[k] for k in names]})')
-    expect(O['PIN_COVER'] == (O['PIN_W'] - 2 * O['PIN_MARGIN'] - (O['PIN_COLS'] - 1) * O['PIN_GAP']) // O['PIN_COLS'] and O['PIN_PITCH'] == O['PIN_COVER'] + O['PIN_TGAP'] + O['PIN_TH'] + O['PIN_ROW_GAP']
-           and O['PIN_MAX'] == O['PIN_COLS'] * O['PIN_ROWS'] and O['PIN_W'] == O['SH_W'], 'the cover is what the 310 px list leaves for three columns; the pitch is cover + 6 + 20 + 10; six pins fill two rows')
+    expect([O[k] for k in names] == [310, 3, 12, 13, 90, 6, 6, 6, 20, 15, 10, 126, 8, 6, 2], f'the tiles: 3 columns of 90 px covers (x 12, 13 apart), 6 px corners, 6 px on top, name line 20 px 6 px under, rows 126 apart ({[O[k] for k in names]})')
+    expect(O['PIN_COVER'] == (320 - 2 * O['PIN_MARGIN'] - (O['PIN_COLS'] - 1) * O['PIN_GAP']) // O['PIN_COLS'] and O['PIN_PITCH'] == O['PIN_COVER'] + O['PIN_TGAP'] + O['PIN_TH'] + O['PIN_ROW_GAP']
+           and O['PIN_MAX'] == O['PIN_COLS'] * O['PIN_ROWS'] and O['PIN_W'] == O['SH_W'], 'the cover is what the screen leaves for three columns inside 12 px margins; the pitch is cover + 6 + 20 + 10; six pins fill two rows')
     heights = [pod_ui.PIN_H(n) for n in (1, 2)]
     expect(heights == [130, 256] and pod_ui.PIN_HMAX == 256 and O['PIN_BOTTOM'] == 8, f'a section is 6 + rows of tiles (the last without its 10 px of row gap) + 8 px of air: 130 and 256 ({heights})')
     expect((O['PIN_STR'], O['PIN_PATH'], O['PIN_FILE_MAX']) == (H.STR, H.PATH, H.FILE_MAX) and O['PIN_MAX'] == H.MAX, 'the file model and the payload agree on the cap and the sizes')
     expect(O['PIN_FIRST_MS'] > 0 and O['PIN_TICK_MS'] > 0 and O['PIN_CHECK_MS'] == O['RC_RESOLVE_MS'], 'a one-shot before the first decode, a tick per cover, the library check after the same 5 s as Recently Played\'s resolve')
-    expect(O['PIN_MARGIN'] + O['PIN_COLS'] * O['PIN_COVER'] + (O['PIN_COLS'] - 1) * O['PIN_GAP'] + O['PIN_MARGIN'] == 310, 'the margins are equal on both sides')
+    expect(O['PIN_MARGIN'] + O['PIN_GRID_W'] + O['PIN_MARGIN'] == 320 and O['PIN_MARGIN'] + O['PIN_GRID_W'] == O['GRID_MARGIN'] + 2 * O['GRID_COVER'] + O['GRID_GAP'] == 308, 'the grid ends at 308 like the album grid: 12 px from both screen edges')
 
     sv = ui.find('pod_scrollview')
     kids = [c.name for c in sv.children]
@@ -400,8 +400,8 @@ def section_tests(ctx):
         expect(shown and m.s32(m.pins + 0xc) == h and m.s32(m.pins + 4) == 0, f'{n} pins: the section is shown, {h} px high, at the top')
         expect(m.order()[0] == 'pins' and all(m.row_ys()[i] == ys[i] + h for i in ys) and m.vh() == base_vh + h,
                f'{n} pins: the first child, every row {h} px lower, virtual_h grows by {h} ({sorted(m.row_ys().items())[:2]})')
-    # tile x: 1 or 2 pins are one row centred in the section, 3 or more start at the margin (a partial last row from the left)
-    for n, xs in ((1, [110]), (2, [61, 159]), (3, [12, 110, 208]), (4, [12, 110, 208, 12]), (5, [12, 110, 208, 12, 110]), (6, [12, 110, 208, 12, 110, 208])):
+    # tile x: 1 or 2 pins are one row centred on the grid, 3 or more start at the margin (a partial last row from the left)
+    for n, xs in ((1, [115]), (2, [63, 166]), (3, [12, 115, 218]), (4, [12, 115, 218, 12]), (5, [12, 115, 218, 12, 115]), (6, [12, 115, 218, 12, 115, 218])):
         m = PH(entries=ENTRIES[:n]); m.begin()
         got = [m.call(PSYMS['pn_x'], a0=i, count=100000) for i in range(n)]
         expect(got == xs and [pod_ui.pin_x(i, n) for i in range(n)] == xs, f'{n} pins: tile x {xs} (centred row for 1 and 2, left-aligned otherwise), got {got}')

@@ -970,10 +970,10 @@ static void pn_apply(void) {
 /* ---------------------------------------------------------------------------
  * Paint: the resident covers and the names. Nothing is decoded here.
  */
-/* The first tile's x: one short row (1 or 2 pins) is centred in the section, as Apple Music does; from a full row on, the grid starts at the margin and a partial last row at its left. */
+/* The first tile's x: one short row (1 or 2 pins) is centred on the grid (the screen's middle), as Apple Music does; from a full row on, the grid starts at the margin and a partial last row at its left. */
 static int pn_x0(void) {
     int n = pn_cells();
-    return n < PIN_COLS ? (PIN_W - (n * PIN_COVER + (n - 1) * PIN_GAP)) / 2 : PIN_MARGIN;
+    return n < PIN_COLS ? PIN_MARGIN + (PIN_GRID_W - (n * PIN_COVER + (n - 1) * PIN_GAP)) / 2 : PIN_MARGIN;
 }
 static int pn_x(int i) { return pn_x0() + i % PIN_COLS * (PIN_COVER + PIN_GAP); }
 static int pn_y(int i) { return PIN_TOP + i / PIN_COLS * PIN_PITCH; }
