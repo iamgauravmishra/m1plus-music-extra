@@ -151,15 +151,16 @@ def asset_tests(ctx):
     order = [w.name for w in tree.children]
     expect(order.index('navigationbar_view') < order.index('up_icon') < order.index('up_pill2') < order.index('up_pd_scrim') < order.index('up_pd_card') and order[-1] == 'up_pd_card',
            'the block is over the navbar, the popup (scrim, card) over everything')
-    expect(box('up_icon')[2:] == (48, 48) and box('up_title')[2:] == (288, 30) and box('up_text')[2:] == (280, 48) and box('up_pill')[2:] == (260, 48) and box('up_pill2')[2:] == (260, 48), 'the parts: 48 px glyph, title 288 x 30, detail 280 x 48, pills 260 x 48')
-    expect(by['up_title'].get('style:normal:font_size') == '22' and by['up_title'].get('style:normal:text_color') == '#FFFFFF' and by['up_text'].get('style:normal:font_size') == '18'
+    expect(box('up_icon')[2:] == (48, 48) and box('up_title')[2:] == (288, 28) and box('up_text')[2:] == (264, 40) and box('up_pill')[2:] == (220, 40) and box('up_pill2')[2:] == (220, 40),
+           'the empty-state block\'s parts: 48 px glyph, title 288 x 28, detail 264 x 40 (two lines), pills 220 x 40')
+    expect(by['up_title'].get('style:normal:font_size') == '20' and by['up_title'].get('style:normal:text_color') == '#FFFFFF' and by['up_text'].get('style:normal:font_size') == '15'
            and by['up_text'].get('style:normal:text_color') == '#AAAAAA' and by['up_title'].get('style:normal:text_align_h') == 'center' and by['up_text'].get('style:normal:text_align_h') == 'center'
-           and by['up_pill'].get('style:normal:font_size') == '20' and by['up_pill2'].get('style:normal:font_size') == '20', 'the title is white 22 px centred, the detail grey #AAAAAA 18 px centred, the pill text 20 px')
+           and by['up_pill'].get('style:normal:font_size') == '18' and by['up_pill2'].get('style:normal:font_size') == '18', 'the title is white 20 px centred, the detail grey #AAAAAA 15 px centred, the pill text 18 px')
     ys = tuple(box(n)[1] for n in ('up_icon', 'up_title', 'up_text', 'up_pill', 'up_pill2'))
     expect(ys == pod_ui.UP_YS, f'the places are the fixed ones of tools/pod_ui.py UP_YS ({ys})')
-    gaps = (ys[1] - ys[0] - 48, ys[2] - ys[1] - 30, ys[3] - ys[2] - 48, ys[4] - ys[3] - 48)
-    expect(gaps == (16, 8, 24, 12), f'spacing: glyph, 16, title, 8, detail, 24, pill, 12, second pill ({gaps})')
-    top, bottom = ys[0] - 50, 450 - (ys[4] + 48)
+    gaps = (ys[1] - ys[0] - 48, ys[2] - ys[1] - 28, ys[3] - ys[2] - 40, ys[4] - ys[3] - 40)
+    expect(gaps == (14, 4, 20, 12), f'spacing: glyph, 14, title, 4, detail, 20, pill, 12, second pill ({gaps})')
+    top, bottom = ys[0] - 50, 450 - (ys[4] + 40)
     expect(abs(top - bottom) <= 1 and top >= 40, f'the block is centred in the 400 px under the navbar ({top} above, {bottom} below), the same in every state')
     expect(all(box(n)[0] * 2 + box(n)[2] == 320 for n in ('up_icon', 'up_title', 'up_text', 'up_pill', 'up_pill2')), 'every part is centred horizontally')
     # the popup is the Podcasts refresh dialog's: the same scrim and card boxes
@@ -177,7 +178,8 @@ def asset_tests(ctx):
     for pill in ('up_pill', 'up_pill2'):
         for st in ('normal', 'pressed'):
             expect(rat(by[pill].get(f'style:{st}:text_color'), by[pill].get(f'style:{st}:bg_color')) >= 7, f'{pill}: the text keeps 7:1 on its fill ({st})')
-        expect(rat(by[pill].get('style:normal:bg_color'), '#000000') < 1.5, f'{pill} is a neutral grey (no accent colour)')
+    expect(by['up_pill'].get('style:normal:bg_color') == pod_ui.ES_PILL_RGB and by['up_pill'].get('style:normal:text_color') == pod_ui.ES_PILL_INK, 'up_pill is the empty-state block\'s accent pill (the fill role) with dark text')
+    expect(by['up_pill2'].get('style:normal:bg_color') == '#1C1C1E' and by['up_pill2'].get('style:normal:text_color') == '#FFFFFF', 'up_pill2 is the #1C1C1E pill with white text')
     built = {f[:-4]: dict(__import__('awtk_strings').load(os.path.join(WORK, RAW, 'strings', f))) for f in sorted(os.listdir(os.path.join(WORK, RAW, 'strings')))}
     font = Ttf(os.path.join(WORK, RAW, 'fonts', 'default.ttf'))
     import pod_wrap

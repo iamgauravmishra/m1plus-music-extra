@@ -21,9 +21,11 @@ numbers, and the package's own version lines are checked.
 right below About, in General's first card. Back returns to General. Stock's TF card update page is
 not linked; it stays under All System Settings.
 
-The page is black with the stock navbar and neutral colours; only the download popup's progress fill
-takes the accent. One block with fixed places (`UP_YS` in `tools/pod_ui.py`, the same in every state):
-48 px glyph, title (22 px), detail (18 px grey, two lines at most), a 260 x 48 pill, a second pill.
+The page is black with the stock navbar. One block with fixed places (`UP_YS` in `tools/pod_ui.py`,
+the same in every state) in the empty-state block's look ([ui-rules](ui-rules.md) "Empty and loading
+states"): 48 px glyph, title (20 px), detail (15 px grey, two lines at most within 264 px), the
+220 x 40 pill in the accent, and 12 px under it a second pill in `#1C1C1E` (Release Notes, Check
+Again). The download popup's progress fill takes the accent too.
 `%s` in a text is the version, put in by the payload.
 The detail is put a second time at the page's first tick (hidden, then shown with its text): on the
 device the one set before the window's first paint was not drawn, so the Idle version was missing.

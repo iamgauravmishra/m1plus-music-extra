@@ -2141,12 +2141,14 @@ def build_onlineart_page(page):
 
 
 
-# Software Update (patch/update.c, docs/modules/update.md): the stock navbar over one block with FIXED places (the same in every state, so nothing jumps between states), centred in the 400 px under the navbar: a 48 px glyph, 16 px, the title
-# (22 px white, UP_TITLE_W wide), 8 px, the detail (18 px grey #AAAAAA, centred, wrapped to at most two lines, UP_TEXT_W), 24 px, a pill (UP_PILL_W x UP_PILL_H, 20 px text), 12 px, a second pill. The payload shows the parts a state has. A download runs in
-# a modal popup over the page: the Podcasts refresh dialog's scrim and card (podcasts_dialog(big=True), names up_pd_*: the title "Downloading 1.0.1", a grey line, a 6 px bar, the percentage and Cancel). Neutral white and grey, no accent colour.
-UP_ICON, UP_ICON_GAP, UP_TITLE_H, UP_TITLE_GAP, UP_TITLE_W = 48, 16, 30, 8, 288
-UP_TEXT_H, UP_TEXT_W, UP_TEXT_PX, UP_TITLE_PX, UP_PILL_PX = 48, 280, 18, 22, 20
-UP_PILL_GAP, UP_PILL_W, UP_PILL_H, UP_PILL2_GAP = 24, 260, 48, 12
+# Software Update (patch/update.c, docs/modules/update.md): the stock navbar over one block with FIXED places (the same in every state, so nothing jumps between states), centred in the 400 px under the navbar, in the empty-state
+# block's look (docs/modules/ui-rules.md "Empty and loading states"; ES_*): a 48 px glyph, 14 px, the title (20 px white, 28 high), 4 px, the detail (15 px grey, centred, two lines of 20 px at most within 264 px), 20 px, the
+# 220 x 40 pill in the accent (18 px dark text), 12 px, a second pill in #1C1C1E (white text). The payload shows the parts a state has. A download runs in a modal popup over the page: the Podcasts refresh dialog's scrim and
+# card (podcasts_dialog(big=True), names up_pd_*: the title "Downloading 1.0.1", a grey line, a 6 px bar, the percentage and Cancel).
+UP_ICON, UP_ICON_GAP, UP_TITLE_H, UP_TITLE_GAP, UP_TITLE_W = ES['ICON'], ES['ICON_GAP'], ES['TITLE_H'], ES['TITLE_GAP'], ES['TITLE_W']
+UP_TEXT_H, UP_TEXT_W, UP_TEXT_PX, UP_TITLE_PX, UP_PILL_PX = 2 * ES['LINE_H'], ES['TEXT_W'], ES['TEXT_PX'], ES['TITLE_PX'], ES['PILL_PX']
+UP_PILL_GAP, UP_PILL_W, UP_PILL_H, UP_PILL2_GAP = ES['PILL_GAP'], ES['PILL_W'], ES['PILL_H'], 12
+UP_PILL2_RGB, UP_PILL2_DOWN_RGB = '#1C1C1E', '#3A3A3C'
 UP_BLOCK_H = UP_ICON + UP_ICON_GAP + UP_TITLE_H + UP_TITLE_GAP + UP_TEXT_H + UP_PILL_GAP + UP_PILL_H + UP_PILL2_GAP + UP_PILL_H
 UP_TOP = NAVBAR_H + (CLIENT_H - NAVBAR_H - UP_BLOCK_H) // 2
 UP_YS = (UP_TOP, UP_TOP + UP_ICON + UP_ICON_GAP, UP_TOP + UP_ICON + UP_ICON_GAP + UP_TITLE_H + UP_TITLE_GAP)   # icon, title, detail
@@ -2160,8 +2162,10 @@ def build_update_page(page):
     root.children.append(hidden(Widget('image', (SCREEN_W - UP_ICON) // 2, UP_YS[0], UP_ICON, UP_ICON, [('name', 'up_icon'), ('image', 'pod_es_download'), ('draw_type', 'center'), ('sensitive', 'false')])))
     root.children.append(_oa_label('up_title', (SCREEN_W - UP_TITLE_W) // 2, UP_YS[1], UP_TITLE_W, UP_TITLE_H, UP_TITLE_PX, INK_RGB))
     root.children.append(hidden(_oa_label('up_text', (SCREEN_W - UP_TEXT_W) // 2, UP_YS[2], UP_TEXT_W, UP_TEXT_H, UP_TEXT_PX, SUB_RGB, valign='top')))
-    root.children.append(_oa_pill('up_pill', (SCREEN_W - UP_PILL_W) // 2, UP_YS[3], UP_PILL_W, UP_PILL_H, UP_PILL_PX))
-    root.children.append(_oa_pill('up_pill2', (SCREEN_W - UP_PILL_W) // 2, UP_YS[4], UP_PILL_W, UP_PILL_H, UP_PILL_PX))
+    root.children.append(flat_pill(hidden(Widget('button', (SCREEN_W - UP_PILL_W) // 2, UP_YS[3], UP_PILL_W, UP_PILL_H, [('name', 'up_pill'), ('enable', 'true'), ('text', '')])),
+                                   ES_PILL_RGB, ES_PILL_DOWN_RGB, UP_PILL_H // 2, None, ES_PILL_INK, UP_PILL_PX))   # the accent pill (the fill role, as the empty-state block's)
+    root.children.append(flat_pill(hidden(Widget('button', (SCREEN_W - UP_PILL_W) // 2, UP_YS[4], UP_PILL_W, UP_PILL_H, [('name', 'up_pill2'), ('enable', 'true'), ('text', '')])),
+                                   UP_PILL2_RGB, UP_PILL2_DOWN_RGB, UP_PILL_H // 2, None, INK_RGB, UP_PILL_PX))
     root.children.extend(podcasts_dialog('up_pd', 'Downloading %s', big=True))   # last: above everything
     return root
 
