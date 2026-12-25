@@ -31,7 +31,7 @@ Layout, top to bottom (window y):
   at no cost. It stays when Show Time is off.
 - Date, 20 px, ink top 12 ([The date](#the-date)).
 - The 68 px clock, centred ([The clock](#the-clock)).
-- A **glass card** at 16,108, 288x334, holding the **square 264x264 cover** at 12,12, title (20 px
+- A **glass card** at 16,108, 288x334, holding the **264x264 cover** at 12,12 (corners `LK_COVER_R` 10, see below), title (20 px
   white) and artist (16 px `#DDDDDD`) at 12,282 / 12,306, and play and next at 180,278 / 228,278
   (48x56, off-white `np_*` glyphs via the page theme's `btn_imgplay1/pause1_style`).
 - The swipe hint `img_slide` at 144,452.
@@ -63,9 +63,16 @@ middle would smear the gradient and rim.
   boxes on white and on black (`test/pod/assets.py`).
 - **No baked blur.** The wallpaper can be any picture, so a blur baked at build time would match only
   the default. The large card has no blur; the mini player has the live one.
-- **The cover is square** on purpose. A corner mask paints one fixed colour, wrong over a translucent
-  card on any wallpaper, and AWTK cannot clip an image to a radius, so rounding the picture would
-  need payload code. The card is rounded and the cover sits 12 px inside, clear of the arcs.
+- **The cover has 10 px corners** (`lks_round`). A corner mask would paint one fixed colour, wrong over
+  the translucent card on any wallpaper, so the corners are cut in a copy's alpha: when stock sets the
+  track's picture (a `file://` image on the 264 px widget; at open and after each `LOCK_COVER`), it is
+  decoded once into a 264 px RGBA copy (about 280 KB) with the `LK_COVER_R` corners cut, the widget's
+  own image is emptied (`image_base_set_image(icon, "")`) and the widget's `EVT_AFTER_PAINT` draws the
+  copy 1:1, so its opacity (the fade in) and place still apply. A refresh that keeps the picture keeps
+  the copy; the next picture frees it, and so does the page's close. The cached cover file is never
+  touched, and nothing but the blit runs at paint time. Stock's placeholders, a picture that is not 264 px
+  square, the mini player, radio and any failure (no handler, no memory, no decode) keep stock's square
+  picture. The lock screen's cover has no faint edge ([ui-rules](ui-rules.md)).
 
 ## Cover size patch
 
