@@ -4,7 +4,7 @@ Home is your hub for music, playlists, podcasts and extras. Pull down from the t
 
 ## Home screen at a glance
 
-Home opens with your main library rows—**Cover Flow**, **Albums**, **Artists**, **Songs**, **Playlists** and **Extras**—followed, as you scroll down, by the sections **Continue** (an audiobook or podcast episode left part-way), **Daily Mix**, **Album of the Day**, **Your Months**, **Recently Played** and **Stats** (the **Last 7 Days** card; see [Listening Stats](09-streaming-and-online.md#listening-stats)). Anything you pin sits above Cover Flow. While music is queued, a floating **mini player** appears at the bottom so you can see the playing track, pause, skip or jump straight to Now Playing without leaving Home.
+Home opens with your main library rows—**Cover Flow**, **Albums**, **Artists**, **Songs**, **Playlists** and **Extras**—followed, as you scroll down, by the sections **Continue** (an audiobook or podcast episode left part-way), **Continue** (albums and playlists left part-way), **Daily Mix**, **Album of the Day**, **Your Months**, **Recently Played** and **Stats** (the **Last 7 Days** card; see [Listening Stats](09-streaming-and-online.md#listening-stats)). Anything you pin sits above Cover Flow. While music is queued, a floating **mini player** appears at the bottom so you can see the playing track, pause, skip or jump straight to Now Playing without leaving Home.
 
 Click any blue label below to jump straight to that chapter:
 
@@ -63,7 +63,7 @@ Pin up to **six** favourites—albums, playlists, songs, artists, folders or pod
 Open **Settings → Home Screen** to decide which pages sit directly on Home and which live under **Extras**:
 
 - **Main Menu:** Tap a row to show or hide it on Home (such as **Radio**, **Subsonic**, **Podcasts**, **Audiobooks**, **Folders**, **Search** or **Pod**). Drag a shown row's handle (the three bars at the right) to reorder the shown items; the captions **On Home** and **In Extras** tell the groups apart.
-- **Sections:** Lists **Daily Mix**, **Recent Albums**, **Listening Stats**, **Your Months**, **Continue Listening** and **Album of the Day**, the sections below the menu rows. Tap a row to turn that section on or off and drag its handle to change their order on Home.
+- **Sections:** Lists **Daily Mix**, **Recent Albums**, **Listening Stats**, **Your Months**, **Continue Listening**, **Album of the Day** and **Continue Albums**, the sections below the menu rows. Tap a row to turn that section on or off and drag its handle to change their order on Home.
 - **Extras:** Choose which items appear inside the Extras menu with the same marks. **Settings** always stays accessible even if other Extras items are hidden.
 - **Regenerate Daily Mix:** Tap it on the **Home Screen** page to make a different mix on the next visit to Home.
 - **Forget Skips:** The player learns from skips: a song you skip with Next in its first 30 seconds comes up less often in Daily Mix and Shuffle, and hearing it to the end gives some of its place back. Tap **Forget Skips** to make every song come up as often as the others again.
@@ -78,6 +78,14 @@ When an audiobook or a podcast episode was left part-way, Home shows a **Continu
 - **Resume:** Tap the round play button. It plays from where you stopped.
 - **Open:** Tap the card to open the book or the show.
 - **Turn off or move:** Open **Settings → Home Screen → Sections** (**Continue Listening**).
+
+## Continue albums and playlists
+
+When you leave an album or a playlist part-way by starting something else, a row of cards headed **Continue** keeps your place: the last five, newest first. Each card shows the cover, the album or playlist, the song you were on and how far into it, and a red bar for how far through the album or playlist you got. Swipe the row sideways to see more.
+
+- **Pick up again:** Tap a card. It plays from the same song and second, and the card goes away.
+- **What's kept:** An album you played to its end isn't kept, and neither is anything you left in the first 20 seconds. Playing an album or playlist again from its page takes its card away too.
+- **Turn off or move:** Open **Settings → Home Screen → Sections** (**Continue Albums**).
 
 ## Album of the Day
 

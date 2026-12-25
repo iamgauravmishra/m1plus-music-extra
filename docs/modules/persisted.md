@@ -49,6 +49,7 @@ Every choice the payload saves, where it lives and what its values mean.
 | `home-your-months` | Home Screen > Sections > Your Months | `0` off; missing/other on ([Your Months](months.md)) |
 | `home-continue` | Home Screen > Sections > Continue Listening | `0` off; missing/other on (the Home [Continue card](contcard.md)) |
 | `home-album-of-day` | Home Screen > Sections > Album of the Day | `0` off; missing/other on ([Album of the Day](aotd.md)) |
+| `home-continue-playing` | Home Screen > Sections > Continue Albums | `0` off; missing/other on ([Continue albums and playlists](contplaces.md)) |
 | `home-listening-stats` | Home Screen > Sections > Listening Stats | `0` off; missing/other on (the Listening Stats card, [Listening Stats](listens.md#home-card)) |
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
 | `buttons-swap` | Swap Prev / Next | `1` on; missing/other off (the default) ([keyspower](keyspower.md) "Swap Prev / Next") |

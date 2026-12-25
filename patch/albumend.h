@@ -14,6 +14,9 @@ const char *ae_moreby_album(void);
 int ae_moreby_year(void);
 const char *ae_moreby_url(void);
 int ae_moreby_play(void);
+/* The album (its title, the cover key of its rows: cc_album_key) from the song at path and cue (NULL: the first; one gone: the first), in its order (disc, then track), started at sec
+ * seconds (0: its start), the songs on the card only; -1 nothing started. */
+int ae_album_play(const char *album, unsigned key, const char *path, int cue, int sec);
 /* Something Similar: its songs (0 when fewer than AE_SIM_MIN: the row is left out); play them in order (-1 nothing started). */
 unsigned ae_similar_count(void);
 int ae_similar_play(void);

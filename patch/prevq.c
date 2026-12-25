@@ -177,6 +177,8 @@ static void pq_arm(void *rec, int sec) {
     pq.acue = I(rec, REC_CUE_START), pq.asec = sec;
 }
 
+void pq_resume_at(void *rec, int sec) { pq_arm(rec, sec); }
+
 /* A server queue back: 0 started, else what to say. */
 static const char *pq_server(int sec_hint) {
     sba_tracks_t l;

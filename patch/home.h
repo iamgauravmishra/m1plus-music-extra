@@ -111,13 +111,15 @@
 #define DAILY_SET_FILE \
     "/mnt/data/m1plus/home-daily-mix" /* the Daily Mix card: "0" = off, anything else or missing = on (Settings > Home Screen) */
 #define SECTIONS_FILE \
-    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'c' the Continue card, 'd' Daily Mix, 'a' Album of the Day, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
+    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'c' the Continue card, 'd' Daily Mix, 'a' Album of the Day, 'p' Continue albums and playlists, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
 #define LSHOME_FILE \
     "/mnt/data/m1plus/home-listening-stats" /* the Listening Stats card on Home (patch/lspage.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define MONTHS_FILE \
     "/mnt/data/m1plus/home-your-months" /* Your Months on Home (patch/months.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define CONT_FILE \
     "/mnt/data/m1plus/home-continue" /* the Continue card on Home (patch/contcard.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
+#define CONTP_FILE \
+    "/mnt/data/m1plus/home-continue-playing" /* Continue albums and playlists on Home (patch/contplaces.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define AOTD_FILE \
     "/mnt/data/m1plus/home-album-of-day" /* Album of the Day on Home (patch/aotd.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define SHUFFLE_FILE \
@@ -255,6 +257,17 @@ extern void menu_aotd(void *win, int on); /* patch/menu.c: the same for Album of
 extern void aotd_start(void *win);
 extern int aotd_setting(void);
 extern int aotd_toggle(void);
+extern void menu_contp(void *win,
+                       int on); /* patch/menu.c: the same for Continue albums and playlists (patch/contplaces.c) */
+/* patch/contplaces.c: Continue albums and playlists on the Home instance of the menu (called by home_menu_opened), and its setting (CONTP_FILE, the Continue Albums row of Sections) */
+extern void contplaces_start(void *win);
+extern int contplaces_setting(void);
+extern int contplaces_toggle(void);
+/* mclLoadPlayList's hook (patch/shuffle.c), under the payload lock: the album or playlist being left kept for cpl_flush (next: the queue about to load); cpl_flush once the lock is let go
+ * writes it. patch/plmeta.c plm_played: a playlist just started (its place goes; a queue left before the next load is that playlist). */
+extern void cpl_capture(void *next);
+extern void cpl_flush(void);
+extern void cpl_playlist_played(int id, const char *name);
 extern int contcard_toggle(void);
 extern int pod_open_listens(
     void); /* patch/m1plus.c: open_page(POD_LISTENS_PAGE), Listening Stats (on Week, this week); 0 once its window is up */
@@ -406,7 +419,10 @@ extern void menu_arrange(void *win,
 /* Previous Queue's card file (patch/prevq.c). */
 #define PRQ_FILE CARD_DIR "/prev-queue"
 #define SK_FILE CARD_DIR "/skips" /* Learns from Skips: the songs' weights (patch/skips.c) */
-#define AD_FILE CARD_DIR "/album-of-day" /* Album of the Day: the day's pick and the last picks (patch/aotd.c) */
+#define AD_FILE CARD_DIR "/album-of-day"
+#define CPL_FILE \
+    CARD_DIR \
+    "/continue-places" /* Continue albums and playlists: the places left (patch/contplaces.c) */ /* Album of the Day: the day's pick and the last picks (patch/aotd.c) */
 /* patch/dailymix.c: the library's records of these paths (stock's tools deque, until dailymix_lib_done), NULL when none or no memory. */
 extern void *dailymix_lib_rows(const char *const *paths, unsigned np);
 extern void dailymix_lib_done(void);

@@ -69,7 +69,7 @@ a browser, open **Wi-Fi Transfer**; see [Wi-Fi Transfer](features-guide.md#wi-fi
 
 ### Home Screen and Control Center
 
-Daily Mix, Your Months, Recent Albums, the Listening Stats card, the Continue card (Continue Listening) and Album of the Day are under **Home Screen → Sections**, where they can also be reordered. Settings remains accessible when Extras items are hidden. **Regenerate Daily Mix** takes effect
+Daily Mix, Your Months, Recent Albums, the Listening Stats card, the Continue card (Continue Listening), Album of the Day and Continue albums and playlists (Continue Albums) are under **Home Screen → Sections**, where they can also be reordered. Settings remains accessible when Extras items are hidden. **Regenerate Daily Mix** takes effect
 on the next Home visit.
 
 Control Center holds up to eight tiles. Sleep Timer, Settings, Equalizer, Power Off, AirPlay,

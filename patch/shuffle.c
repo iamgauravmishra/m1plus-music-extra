@@ -469,6 +469,7 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     pq_capture(queue, sh.orig && q && deque_size(q) == sh.n
                           ? sh.orig
                           : (unsigned *)0); /* the queue being replaced, for Previous Queue (patch/prevq.c) */
+    cpl_capture(queue); /* and the album or playlist left, for Continue (patch/contplaces.c) */
     keep = sh.keep_next, was = sh.keep_was;
     sh.keep_next = 0, sh.keep_was = (unsigned *)0;
     r = stock_loadplaylist_trampoline(queue, pos, cls);
@@ -490,6 +491,7 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     }
     sh_leave();
     pq_flush();
+    cpl_flush();
     return r;
 }
 

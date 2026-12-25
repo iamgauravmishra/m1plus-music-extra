@@ -217,7 +217,7 @@ static int backup_choice(const backup_setting_t *setting) {
         v = (unsigned char)buf[0];
     } else if (setting->texts) {
         if (setting->texts ==
-            backup_orders) { /* the order of the five sections the table knows; the newer ones (patch/menu.c SC_CHARS past them) go back to their default places */
+            backup_orders) { /* the order of the five sections the table knows; the newer ones (patch/menu.c SC_CHARS past them: 'a', 'p') go back to their default places */
             for (k = v = 0; k < n; ++k)
                 if (buf[k] == 'c' || buf[k] == 'd' || buf[k] == 'y' || buf[k] == 'r' || buf[k] == 'l')
                     buf[v++] = buf[k];

@@ -22,6 +22,7 @@
 #include "nextalbum.h"
 #include "entries.h"
 #include "albumend.h"
+#include "prevq.h"
 #include "skips.h"
 #include "songops.h"
 #include "home.h"
@@ -247,17 +248,17 @@ int ae_similar_play(void) {
 }
 
 /* More by's album from its first song, in the album page's order (stock's getMusicByAlbum: disc, then track), the songs of other artists' albums of that name left out. -1: nothing started. */
-int ae_moreby_play(void) {
+int ae_album_play(const char *album, unsigned key, const char *path, int cue, int sec) {
     void *rows, *small = (void *)0, *queue = (void *)0, *saved, *pick;
     unsigned n, i, m = 0, start, *idx;
     int r = -1;
-    if (!aes.album[0] || getMusicByAlbum(aes.album) < 0) return -1;
+    if (!album || !album[0] || getMusicByAlbum(album) < 0) return -1;
     rows = *(void **)PDEQ_TOOLS_TMP;
     n = rows ? deque_size(rows) : 0;
     idx = n ? (unsigned *)calloc(n, sizeof *idx) : (unsigned *)0;
     for (i = 0; idx && i < n; ++i) {
         void *row = deque_at(rows, i);
-        if (cc_album_key(row) == aes.key && access(cc_str(row, REC_PATH), F_OK) == 0) idx[m++] = i;
+        if (cc_album_key(row) == key && access(cc_str(row, REC_PATH), F_OK) == 0) idx[m++] = i;
     }
     if (m) small = _create_deque("stSongInfo");
     if (small) queue = _create_deque("stSongInfo");
@@ -265,17 +266,24 @@ int ae_moreby_play(void) {
         deque_init(small);
         deque_init(queue);
         for (i = 0; i < m; ++i) _deque_push_back(small, deque_at(rows, idx[i]));
-        pick = deque_at(small, 0);
+        for (i = 0; path && i < m &&
+                    (strcmp(cc_str(deque_at(small, i), REC_PATH), path) || I(deque_at(small, i), REC_CUE_START) != cue);
+             ++i) {
+        }
+        if (!path || i == m) i = 0, sec = 0; /* (that song gone: the album from its first) */
+        pick = deque_at(small, i);
         saved = *(void **)PDEQ_SHOWLIST;
         *(void **)PDEQ_SHOWLIST = small; /* loadSongList copies the shown list (patch/dailymix.c dm_queue_at) */
         *(int *)G_CLASS_TYPE = CLASS_ALL_SONGS;
         loadSongList(queue, cc_str(pick, REC_NAME), I(pick, REC_CUE_START), CLASS_ALL_SONGS);
         *(void **)PDEQ_SHOWLIST = saved;
         n = deque_size(queue);
-        for (start = 0; start < n && strcmp(cc_str(deque_at(queue, start), REC_PATH), cc_str(pick, REC_PATH));
+        for (start = 0; start < n && (strcmp(cc_str(deque_at(queue, start), REC_PATH), cc_str(pick, REC_PATH)) ||
+                                      I(deque_at(queue, start), REC_CUE_START) != I(pick, REC_CUE_START));
              ++start) {
         }
         if (start < n) {
+            if (sec > 0) pq_resume_at(deque_at(queue, start), sec);
             pod_set_in_order_for_queue();
             pod_open_player(queue, (int)start, CLASS_ALL_SONGS);
             r = 0;
@@ -287,6 +295,8 @@ int ae_moreby_play(void) {
     ae_done();
     return r;
 }
+
+int ae_moreby_play(void) { return ae_album_play(aes.album, aes.key, (const char *)0, 0, 0); }
 
 int ae_take(void) {
     int w = aend.want;

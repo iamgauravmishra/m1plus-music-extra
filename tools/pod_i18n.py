@@ -252,6 +252,8 @@ TEXT = dict([
        'Estadísticas', 'Statistiche di ascolto', 'สถิติการฟัง', 'Statystyki słuchania', 'Статистика', 'Статистика'),
     _t('Stats', '统计', '統計', '統計', '통계', 'Statistiques', 'Statistik',   # the Home card's heading
        'Estadísticas', 'Statistiche', 'สถิติ', 'Statystyki', 'Статистика', 'Статистика'),
+    _t('Continue', '继续', '繼續', '続きから', '이어서', 'Reprendre', 'Fortsetzen', 'Continuar', 'Continua', 'เล่นต่อ', 'Kontynuuj', 'Продолжить', 'Продовжити'),   # the Home section of albums and playlists left part-way (patch/contplaces.c)
+    _t('Continue Albums', '继续播放专辑', '繼續播放專輯', 'アルバムの続き', '앨범 이어 듣기', 'Reprendre les albums', 'Alben fortsetzen', 'Seguir álbumes', 'Riprendi album', 'อัลบั้มที่ฟังค้าง', 'Kontynuuj albumy', 'Продолжить альбомы', 'Продовжити альбоми'),   # its row in Settings > Home Screen > Sections
     _t('Album of the Day', '每日专辑', '每日專輯', '今日のアルバム', '오늘의 앨범', "Album du jour", 'Album des Tages', 'Álbum del día', 'Album del giorno', 'อัลบั้มประจำวัน', 'Album dnia', 'Альбом дня', 'Альбом дня'),   # the Home section of one album a day (patch/aotd.c)
     _t('Your Months', '月度回顾', '月度回顧', '月ごとの記録', '월별 기록', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
        'Tus meses', 'I tuoi mesi', 'เดือนของคุณ', 'Twoje miesiące', 'Ваши месяцы', 'Ваші місяці'),

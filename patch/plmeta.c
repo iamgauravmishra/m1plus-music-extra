@@ -246,7 +246,10 @@ static int plm_set(int id, const char *name, int row) { return plm_set_many(1, &
 
 int plm_added(int id, const char *name) { return plm_set(id, name, 0); }
 int plm_updated(int id, const char *name) { return plm_set(id, name, PLM_UPDATED); }
-int plm_played(int id, const char *name) { return plm_set(id, name, PLM_PLAYED); }
+int plm_played(int id, const char *name) {
+    cpl_playlist_played(id, name); /* Continue albums and playlists (patch/contplaces.c) */
+    return plm_set(id, name, PLM_PLAYED);
+}
 
 int plm_imported(unsigned n, const int *id, const char *const *name, const int *was) {
     char nm[PLM_NAME];

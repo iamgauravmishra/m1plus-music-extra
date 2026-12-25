@@ -43,7 +43,7 @@ queue: "No previous queue"):
   saved login. Offline with the playing song not downloaded: "Connect to Wi-Fi first".
 - **Order:** `pod_queue_keep_next` makes the next load keep the queue as it is. With Shuffle on it
   is not shuffled again, and Shuffle off puts back the order before the shuffle (the kept places).
-- **The second:** `pq_start` in mclStartPlayer's hook sets `RESUME_POS` once, for that song.
+- **The second:** `pq_start` in mclStartPlayer's hook sets `RESUME_POS` once, for that song. `pq_resume_at` arms it the same way for a song another module starts ([Continue albums and playlists](contplaces.md)).
 
 ## Limits
 

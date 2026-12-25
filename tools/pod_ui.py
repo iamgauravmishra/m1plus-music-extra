@@ -3303,6 +3303,30 @@ def aotd():
     return sec
 
 
+# Continue albums and playlists on the menu's Home instance (patch/contplaces.c, docs/modules/contplaces.md; CP_* of patch/offsets.inc): a transparent view the width of the list, hidden
+# and insensitive until there is a place; its heading "Continue" (pod_cp_head, the shelf's), the row view pod_cp_row the payload paints whole in its EVT_AFTER_PAINT (the cards, moved by a
+# swipe sideways), and the hidden labels of its text styles.
+CP_NAMES = ('pod_contp', 'pod_cp_head', 'pod_cp_row', 'pod_cp_title', 'pod_cp_sub')
+
+
+def contp():
+    o = OFFSETS
+    sec = hidden(Widget('view', 0, 0, SH_W, o['CP_SEC_H'], [('name', 'pod_contp')]))
+    for st in STATES: styled(sec, (st,), 'bg_color', '#00000000')
+    head = Widget('hscroll_label', SH_HEAD_X, SH_HEAD_TOP, SH_HEAD_W, SH_HEAD_H, [
+        ('name', 'pod_cp_head'), pod_i18n.text_prop('Continue'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(head, (st,), 'font_size', str(SH_HEAD_PX))
+        styled(head, (st,), 'text_color', SH_TITLE_RGB)
+        styled(head, (st,), 'text_align_h', 'left')
+        styled(head, (st,), 'text_align_v', 'middle')
+    row = Widget('view', 0, o['CP_TOP'], SH_W, o['CP_H'], [('name', 'pod_cp_row')])
+    for st in STATES: styled(row, (st,), 'bg_color', '#00000000')
+    sec.children = [head, row]
+    sec.children += style_labels((('pod_cp_title', o['CP_TITLE_PX'], INK_RGB), ('pod_cp_sub', o['CP_SUB_PX'], SUB_RGB)))
+    return sec
+
+
 # Your Months on the menu's Home instance (patch/months.c, docs/modules/months.md; YM_* of patch/offsets.inc): a transparent view the width of the list, hidden and insensitive until there is a postcard.
 # Its heading "Your Months" (pod_ym_head) is the Recently Played shelf's; the payload paints the postcards and the dots in its EVT_BEFORE_PAINT, the lines in the three hidden labels' styles:
 # the month (pod_ym_month) and the album (pod_ym_album) dark on the paper, the "a year ago" tag (pod_ym_tag) light on its dark capsule.
@@ -4232,6 +4256,7 @@ def build_page(page):
         assert sv.w == SH_W
         sv.children.append(pins())   # the Home pins (the payload puts them first, above the rows, and shows them when something is pinned)
         sv.children.append(cont())   # the Continue card (the payload places it in the Sections order, by default first under the rows, and shows it when there is something to continue)
+        sv.children.append(contp())   # Continue albums and playlists (the payload places it in the Sections order, by default right after the Continue card, and shows it when there is a place)
         sv.children.append(aotd())   # Album of the Day (the payload places it in the Sections order, by default under Daily Mix, and shows it when there is a pick)
         sv.children.append(daily())   # after the rows, before the shelf: the Daily Mix card (the payload moves it below the last shown row and shows it when there is a mix)
         sv.children.append(shelf())   # then the shelf (the payload moves it below the last shown row and shows it when there are albums to show)

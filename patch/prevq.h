@@ -11,4 +11,6 @@ int pq_have(void);
 void pq_restore(void);
 /* mclStartPlayer's hook: the song pq_restore started begins at its second. */
 void pq_start(void);
+/* That record, about to start (pod_open_player next), begins at sec seconds (pq_start: the record must still be the one that starts). */
+void pq_resume_at(void *rec, int sec);
 #endif

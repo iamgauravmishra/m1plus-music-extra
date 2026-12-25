@@ -2726,6 +2726,49 @@
 #define AD_PATH 256
 #define AD_FILE_MAX 4096 /* a longer file is damaged: ignored */
 
+/* Continue albums and playlists on Home (patch/contplaces.c cpl_*, tools/pod_ui.py contp(), docs/modules/contplaces.md). The section pod_contp (SH_W x CP_SEC_H; Settings > Home Screen >
+ * Sections orders it, by default right after the Continue card) holds its heading pod_cp_head ("Continue") and the row view pod_cp_row (SH_W x CP_H at 0, CP_TOP), painted in its
+ * EVT_AFTER_PAINT: the cards side by side (CP_W x CP_H, CP_STEP apart from CP_X, moved by a swipe sideways), each the baked card (BHC_R corners, the play disc at CP_DISC_CX, CP_DISC_CY),
+ * the cover (CP_ART square, CP_ART_R corners) at CP_PAD, CP_PAD, the album or playlist (CP_TITLE_Y) and the song with its time (CP_SUB_Y) from CP_TEXT_X, CP_TEXT_W wide, and the
+ * CP_BAR_H px progress bar (CP_BAR_RGB on CN_TRACK_RGB) at CP_TEXT_X, CP_BAR_Y, CP_BAR_W wide. Text styles: the hidden labels pod_cp_title, pod_cp_sub. */
+#define CP_TOP 44 /* the heading's room (the shelf's SH_HEAD_*) */
+#define CP_X 10
+#define CP_W 252
+#define CP_H 76
+#define CP_STEP 262 /* CP_W + 10 px between two cards */
+#define CP_SEC_H 128 /* CP_TOP + CP_H + 8 px of air under the cards */
+#define CP_PAD 12
+#define CP_ART 52
+#define CP_ART_R 6
+#define CP_TEXT_X 76 /* CP_PAD + CP_ART + 12 */
+#define CP_TEXT_W 120 /* to the play disc's room */
+#define CP_TITLE_Y 10
+#define CP_TITLE_H 22
+#define CP_TITLE_PX 16
+#define CP_SUB_Y 32
+#define CP_SUB_H 18
+#define CP_SUB_PX 13
+#define CP_BAR_Y 58
+#define CP_BAR_W 164 /* to CP_PAD before the card's right edge */
+#define CP_BAR_H 3
+#define CP_BAR_RGB 0xff6b6bffu /* #FF6B6B, a color_t word */
+#define CP_DISC_CX 222 /* the play disc's centre, CP_DISC_R round: white, a dark play glyph */
+#define CP_DISC_CY 32
+#define CP_DISC_R 16
+#define CP_PRESS 18 /* the pressed card: each channel this much lighter */
+#define CP_OPEN_MS 150 /* the file is read and the covers made on this timer after Home opens or comes back, not before the first frame */
+#define CP_TICK_MS 16 /* the row's settle frames and one cover made a tick */
+#define CP_SETTLE_MS 260 /* the row eases to a card over this (cubic out) */
+#define CP_DRAG_PX 8 /* a press that moves this far sideways, more than up or down, swipes the row (under the list's SC_DRAG_PX) */
+#define CP_SNAP_PX 30 /* a swipe this far goes to the next card */
+#define CP_MAX 5 /* places kept, the newest first */
+#define CP_EARLY_S 20 /* left in the first song before this second: not kept */
+#define CP_END_S 30 /* the last song of an album with fewer seconds than this to go (or stopped): the album ended, not kept */
+#define CP_ALBUM_MAX 400 /* a longer queue is never one album */
+#define CP_NAME 128 /* the album or playlist and the song kept, bytes with the NUL (longer: cut) */
+#define CP_PATH 256
+#define CP_FILE_MAX 4096 /* a longer file is damaged: ignored */
+
 /* Navidrome fetches ahead (patch/sbahead.c, docs/modules/subsonic.md "Fetch ahead") */
 #define FA_DIR "/mnt/mmc/.m1plus/subsonic/ahead" /* the copies: <id>.<suffix> (the sweep deletes what no queue row holds, after a Sign Out too) */
 #define FA_AHEAD 2 /* songs after the playing one fetched */

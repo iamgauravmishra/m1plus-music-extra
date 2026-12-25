@@ -44,7 +44,7 @@ pages' machinery (`pm.page` 3, set 5):
 |---|---|---|
 | caption | `pod_endhd` | "%s has ended" with the album tag, grey `#AAAAAA`, no hairline, insensitive |
 | Play Again | `pod_again` (`pod_ic_play`) | closes the sheet, `start_playqueue(0)` |
-| More by %s | `pod_moreby` | the artist tag, and under it (`pod_moreby_sub`, 14 px grey) the other album and its year; its cached cover (`pod_moreby_cover`, 34 px) replaces the glyph; closes the sheet and plays that album from its first song (`ae_moreby_play`) |
+| More by %s | `pod_moreby` | the artist tag, and under it (`pod_moreby_sub`, 14 px grey) the other album and its year; its cached cover (`pod_moreby_cover`, 34 px) replaces the glyph; closes the sheet and plays that album from its first song (`ae_moreby_play`, through `ae_album_play`, which [Continue albums and playlists](contplaces.md) also plays from a song and second) |
 | Something Similar | `pod_similar` (`pod_ci_audio_lines`) | closes the sheet and plays the songs in order (`ae_similar_play`, the Daily Mix's `dailymix_play_paths`) |
 
 `ae_prep` (from `pm_end_texts`, when the sheet opens) reads both, through stock's song query and
