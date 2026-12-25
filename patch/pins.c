@@ -5,7 +5,7 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * The file .m1plus/home-pins on the card (PINS_FILE; no card: no pins, nothing written; tools/pod_pins_home.py is the model the tests compare with), strictly validated when read (anything else shows no pins and is never written over: pn_load, pn.good):
+ * The files .m1plus/home-pins (PINS_FILE, the first PIN_PAGE pins) and home-pins-2 (PINS2_FILE, the rest) on the card (no card: no pins, nothing written; tools/pod_pins_home.py is the model the tests compare with), strictly validated when read (anything else shows no pins and is never written over: pn_load, pn.good):
  *     M1P1\n
  *     <a|p|s|r|f|c>\t<key 8 hex>\t<cover key 8 hex> x 4\t<name>\t<path>\n      (one line per pin, in the user's order)
  * An album's key is its title's identity as Recently Played has it (the stock list groups albums by title alone), its first cover key the Cover Flow cache key of the album row and its
@@ -29,7 +29,7 @@
  *            Held and then dragged SC_DRAG_PX, the tile (drawn larger) follows the finger, the others slide to close up around the slot under it, the release saves the new order and
  *            the tile glides into its cell (pn_anim_*: one frame timer while something moves, M1_LIFT_* as patch/lift.c; none: all at once); the
  *            list's yslidable is off and the touch grabbed at the list for the lift (pn_lift_end gives both back on a release, an abort, the window leaving). Before the hold a
- *            drag is the scroll view's. The section never consumes an event.
+ *            drag is the scroll view's, but for a sideways swipe above one page (pn_sw_*: the pages follow the finger, the list's sliding off). The section never consumes an event.
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -58,8 +58,8 @@
 #define PN_MAGIC_LEN 5
 #define PN_HEAD 47 /* kind, tab, key, tab, four cover keys each followed by a tab: the bytes before the name */
 
-#if PIN_MAX != PIN_COLS * PIN_ROWS
-#error the section shows every pin the file keeps: PIN_MAX = PIN_COLS * PIN_ROWS
+#if PIN_PAGE != PIN_COLS * PIN_ROWS || PIN_MAX != PIN_PAGE * PIN_PAGES
+#error a page is PIN_COLS x PIN_ROWS tiles and the section shows every pin the files keep: PIN_MAX = PIN_PAGE * PIN_PAGES
 #endif
 
 typedef struct {
@@ -75,7 +75,8 @@ typedef struct {
 static struct {
     pin_t ent[PIN_MAX];
     unsigned n; /* pins held, in the user's order */
-    int good; /* the last pn_load read the file (or found none): pn_save writes nothing else, so an unreadable file is never overwritten */
+    int good; /* the last pn_load read the files (or found none): pn_save writes nothing else, so an unreadable file is never overwritten */
+    int two; /* PINS2_FILE was there at the last pn_load (or has been written since): a save writes it even when it is to hold none */
     void *win, *sec, *sv, *st_title; /* sv: the list's scroll_view (its yslidable is off while a tile is lifted) */
     char xname[PIN_STR],
         xpath
@@ -108,6 +109,10 @@ static struct {
     unsigned tkey[PIN_MAX], tck[PIN_MAX][4];
     unsigned tcov[PIN_MAX]; /* a playlist tile's chosen cover (plc_t.sig), 0 the mosaic */
     rowmenu_t rm; /* the long press sheet */
+    /* The pages (above PIN_PAGE pins): the one in front, its x offset (page * PIN_STEP at rest), a sideways swipe (1 a press that may become one, 2 swiping: the list does not slide), the
+     * ease to a page (pe_t0 0: at rest), and a dragged tile held at a side edge (edge -1 or 1 since edge_t; its widget timer et turns the page). */
+    int page, ox, sw, sw_x0, sw_y0, sw_ox0, sw_slide, pe_from, pe_to, edge;
+    unsigned pe_t0, edge_t, et;
 } pn __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -220,53 +225,85 @@ static int pn_absent(void) {
     return e == PN_ENOENT || e == PN_ENOTDIR;
 }
 
-/* PINS_FILE into pn.ent. 0: the list is in pn (the file absent, or empty, is no pins). -1: the file is there but could not be read (open, read) or is not a list we understand (magic, a field, a
- * seventh pin, too big, an unknown kind from a later version): pn.n is 0 (a display shows no pins; an unreadable one keeps the list it had) and pn.good is 0, so nothing is written over the file. */
+/* The whole of a pins file into buf (at most max bytes): 1 read (*len its bytes), 0 not there, -1 an error (open, read), -2 longer than max (not a list we understand). */
+static int pn_slurp(const char *path, char *buf, unsigned max, int *len) {
+    int fd = open(path, O_RDONLY, 0), n = 0, r = 1;
+    *len = 0;
+    if (fd < 0) return pn_absent() ? 0 : -1;
+    while (n <= (int)max && (r = read(fd, buf + n, max + 1 - (unsigned)n)) > 0) n += r;
+    close(fd);
+    if (r < 0) return -1;
+    if (n > (int)max) return -2;
+    *len = n;
+    return 1;
+}
+
+/* The n bytes of a pins file appended to ent (*count held, at most cap): 1 when it is a list we understand (no bytes: none), 0 when not (magic, a field, too many, the same pin twice in it). A pin the
+ * entries before `base` already hold is skipped: a save cut between the two files leaves one in both. */
+static int pn_parse(const char *buf, int n, pin_t *ent, unsigned *count, unsigned cap, unsigned base) {
+    const char *p = buf, *stop = buf + n;
+    unsigned i, j, start = *count;
+    if (!n) return 1;
+    if (n < PN_MAGIC_LEN) return 0;
+    for (i = 0; i < PN_MAGIC_LEN; ++i)
+        if (buf[i] != PN_MAGIC[i]) return 0;
+    p += PN_MAGIC_LEN;
+    while (p < stop) {
+        pin_t *e = &ent[*count];
+        int dup = 0;
+        if (*count - start >= cap || !pn_line(&p, stop, e)) return 0;
+        for (j = 0; j < *count; ++j)
+            if (ent[j].kind == e->kind && ent[j].key == e->key) {
+                if (j >= base) return 0;
+                dup = 1;
+            }
+        if (!dup) ++*count;
+    }
+    return 1;
+}
+
+/* PINS_FILE, then PINS2_FILE (the pins after the first page), into pn.ent. 0: the list is in pn (a file absent, or empty, holds none). -1: a file is there but could not be read (open, read) or is not a
+ * list we understand (magic, a field, a seventh pin in the first, too big, an unknown kind from a later version): the first file's pins stay (a display shows them; none when the first is the bad one;
+ * an unreadable first keeps the list it had) and pn.good is 0, so nothing is written over either file. */
 static int pn_load(void) {
-    char buf[PIN_FILE_MAX + 1];
-    const char *p = buf, *stop;
-    int fd, n = 0, r = 1, ok = 1;
-    unsigned i, j;
+    char buf[PIN_FILE2_MAX + 1];
+    int n, r;
+    unsigned first;
     pn.good = 0;
     if (!m1_card_mounted()) { /* the pins belong to the card: no card, no pins (a write fails on its own) */
         pn.n = 0;
         return 0;
     }
-    fd = open(PINS_FILE, O_RDONLY, 0);
-    if (fd < 0) {
-        if (!pn_absent()) return -1; /* an error is not "no pins" */
-        pn.n = 0, pn.good = 1;
-        return 0;
-    }
-    while (n < (int)sizeof buf && (r = read(fd, buf + n, sizeof buf - (unsigned)n)) > 0) n += r;
-    close(fd);
-    if (r < 0) return -1;
+    r = pn_slurp(PINS_FILE, buf, PIN_FILE_MAX, &n);
+    if (r == -1) return -1; /* an error is not "no pins": the list stays */
     pn.n = 0;
-    if (!n) { /* a file with nothing in it holds nothing to lose */
-        pn.good = 1;
-        return 0;
-    }
-    if (n < PN_MAGIC_LEN || n > PIN_FILE_MAX) return -1;
-    stop = buf + n;
-    for (i = 0; i < PN_MAGIC_LEN; ++i)
-        if (buf[i] != PN_MAGIC[i]) return -1;
-    p += PN_MAGIC_LEN;
-    while (ok && p < stop) {
-        pin_t *e = &pn.ent[pn.n];
-        if (pn.n >= PIN_MAX || !pn_line(&p, stop, e)) {
-            ok = 0;
-            break;
-        }
-        for (j = 0; j < pn.n; ++j)
-            if (pn.ent[j].kind == e->kind && pn.ent[j].key == e->key) ok = 0;
-        if (ok) ++pn.n;
-    }
-    if (!ok) {
+    if (r < 0 || !pn_parse(buf, n, pn.ent, &pn.n, PIN_PAGE, 0)) {
         pn.n = 0;
+        return -1;
+    }
+    first = pn.n;
+    r = pn_slurp(PINS2_FILE, buf, PIN_FILE2_MAX, &n);
+    pn.two = r > 0;
+    if (r == -1) return -1; /* (the first page shows) */
+    if (r < 0 || !pn_parse(buf, n, pn.ent, &pn.n, PIN_MAX - PIN_PAGE, first)) {
+        pn.n = first; /* the first page as the first file has it */
         return -1;
     }
     pn.good = 1;
     return 0;
+}
+
+/* A pins file at path is a list we understand (Settings Backup's check of each file when it saves and restores it). */
+int pins_file_ok(const char *path, int second) {
+    char *buf = (char *)calloc(1, PIN_FILE2_MAX + 1);
+    pin_t *ent = (pin_t *)calloc(PIN_MAX, sizeof *ent);
+    int n = 0, ok = 0;
+    unsigned c = 0;
+    if (buf && ent && pn_slurp(path, buf, second ? PIN_FILE2_MAX : PIN_FILE_MAX, &n) > 0)
+        ok = pn_parse(buf, n, ent, &c, second ? PIN_MAX - PIN_PAGE : PIN_PAGE, 0);
+    free(buf);
+    free(ent);
+    return ok;
 }
 
 static void pn_put(char **o, const char *end, const char *s) {
@@ -295,16 +332,14 @@ static void pn_putdec(char **o, const char *end, unsigned v) {
     }
 }
 
-/* The list as the file holds it, on the card; 0 when it was written. -1 and nothing written while the last pn_load did not read the file: the list in memory is not the file's, and the file may be one
- * that is only unreadable now (a card that errors, a list written by a later version), so it is left as it is. */
-static int pn_save(void) {
-    char buf[PIN_FILE_MAX + 1], *o = buf, kind[2];
-    const char *end = buf + PIN_FILE_MAX;
+/* Entries from .. to as a pins file into buf (at most max bytes): its length. */
+static unsigned pn_format(char *buf, unsigned max, unsigned from, unsigned to) {
+    char *o = buf, kind[2];
+    const char *end = buf + max;
     unsigned i, k;
-    if (!pn.good) return -1;
     pn_put(&o, end, PN_MAGIC);
     kind[1] = 0;
-    for (i = 0; i < pn.n; ++i) {
+    for (i = from; i < to; ++i) {
         kind[0] = pn.ent[i].kind;
         pn_put(&o, end, kind);
         pn_put(&o, end, "\t");
@@ -323,8 +358,29 @@ static int pn_save(void) {
         pn_put(&o, end, pn.ent[i].path);
         pn_put(&o, end, "\n");
     }
-    return m1_card_write(CARD_DIR, PINS_FILE, buf, (unsigned)(o - buf), (const void *)0,
-                         0); /* -1 and nothing written while the card is out */
+    return (unsigned)(o - buf);
+}
+
+/* The list as the files hold it, on the card: the first PIN_PAGE pins in PINS_FILE, the rest in PINS2_FILE (written when there are more, or when it was there: then it may hold none). 0 when it was
+ * written. -1 and nothing written while the last pn_load did not read the files: the list in memory is not theirs, and a file may be one that is only unreadable now (a card that errors, a list written
+ * by a later version), so it is left as it is. The first file is written first; when the second then fails the first is put back as it was (a reorder across the two would otherwise lose a pin). */
+static int pn_save(void) {
+    char buf[PIN_FILE2_MAX + 1], was[PIN_FILE_MAX + 1];
+    unsigned first = pn.n < PIN_PAGE ? pn.n : PIN_PAGE, len;
+    int wn = 0, had;
+    if (!pn.good) return -1;
+    had = pn.n > PIN_PAGE || pn.two ? pn_slurp(PINS_FILE, was, PIN_FILE_MAX, &wn) : 0;
+    len = pn_format(buf, PIN_FILE_MAX, 0, first);
+    if (m1_card_write(CARD_DIR, PINS_FILE, buf, len, (const void *)0, 0) != 0)
+        return -1; /* -1 and nothing written while the card is out */
+    if (pn.n <= PIN_PAGE && !pn.two) return 0;
+    len = pn_format(buf, PIN_FILE2_MAX, first, pn.n);
+    if (m1_card_write(CARD_DIR, PINS2_FILE, buf, len, (const void *)0, 0) == 0) {
+        pn.two = 1;
+        return 0;
+    }
+    if (had > 0) m1_card_write(CARD_DIR, PINS_FILE, was, (unsigned)wn, (const void *)0, 0);
+    return -1;
 }
 
 /* s into out (size bytes with the NUL), control bytes as spaces, cut before a UTF-8 continuation byte that would be split. */
@@ -721,6 +777,9 @@ const char *pins_label_show(const char *dir) { return pins_has_show(dir) ? "Unpi
  */
 static int pn_cells(void) { return pn.n < PIN_MAX ? (int)pn.n : PIN_MAX; }
 
+/* The pages the pins take (1 with none). */
+static int pn_pages(void) { return pn_cells() ? (pn_cells() + PIN_PAGE - 1) / PIN_PAGE : 1; }
+
 static int pn_same_ck(const unsigned *a, const unsigned *b) {
     return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
 }
@@ -955,10 +1014,13 @@ static void pn_apply(void) {
     int want = pn.n > 0;
     pn_anim_stop(); /* (the tiles may be redone in another order: every tile in its cell) */
     pn_tiles();
+    if (pn.page >= pn_pages()) /* (fewer pins: the last page there is, at once) */
+        pn.page = pn_pages() - 1, pn.pe_t0 = 0, pn.ox = pn.page * PIN_STEP;
     if (want)
         widget_resize(
             pn.sec, PIN_W,
-            PIN_H((pn_cells() + PIN_COLS - 1) / PIN_COLS)); /* ceil(pins / 3) rows: set before the rows are arranged */
+            PIN_SEC_H(
+                pn_cells())); /* ceil(pins / 3) rows, two and the dots above a page: set before the rows are arranged */
     if (want || want != pn.shown) menu_pins(pn.win, want);
     pn.shown = want;
     if (want) {
@@ -975,8 +1037,27 @@ static int pn_x0(void) {
     int n = pn_cells();
     return n < PIN_COLS ? PIN_MARGIN + (PIN_GRID_W - (n * PIN_COVER + (n - 1) * PIN_GAP)) / 2 : PIN_MARGIN;
 }
-static int pn_x(int i) { return pn_x0() + i % PIN_COLS * (PIN_COVER + PIN_GAP); }
-static int pn_y(int i) { return PIN_TOP + i / PIN_COLS * PIN_PITCH; }
+
+/* 0 .. 256 along len ms from t0 (256: done). */
+static unsigned pn_k(unsigned t0, unsigned len) {
+    unsigned dt = time_now_ms() - t0;
+    if ((int)dt < 0) dt = 0;
+    return dt >= len ? 256 : m1_ease(dt, len);
+}
+
+/* The pages' x offset now: the finger's while swiping, on its way while easing to a page, else the page in front's. */
+static int pn_ox(void) {
+    unsigned k;
+    if (!pn.pe_t0) return pn.ox;
+    k = pn_k(pn.pe_t0, PIN_PAGE_MS);
+    return k >= 256 ? pn.pe_to : pn.pe_from + (pn.pe_to - pn.pe_from) * (int)k / 256;
+}
+
+/* Slot i's cover's top left: its page PIN_STEP to the right of the one before, less the pages' offset; on its page by rows of PIN_COLS. */
+static int pn_x(int i) {
+    return i / PIN_PAGE * PIN_STEP + pn_x0() + i % PIN_PAGE % PIN_COLS * (PIN_COVER + PIN_GAP) - pn_ox();
+}
+static int pn_y(int i) { return PIN_TOP + i % PIN_PAGE / PIN_COLS * PIN_PITCH; }
 
 /* The tile shown in slot p: while one is dragged the others close up around the slot it would land in. */
 static int pn_tile_in(int p) {
@@ -987,25 +1068,20 @@ static int pn_tile_in(int p) {
     return k < pn.lift - 1 ? k : k + 1;
 }
 
-/* The slot of the cell under section point (x, y), clamped to the tiles there are (a point beside or above the grid is its nearest cell). */
+/* The slot of the cell under section point (x, y) on the page in front, clamped to the tiles there are (a point beside or above the grid is its nearest cell). */
 static int pn_slot(int x, int y) {
-    int cx = x - pn_x0(), cy = y - PIN_TOP, col, row, rows = (pn_cells() + PIN_COLS - 1) / PIN_COLS, a;
+    int base = pn.page * PIN_PAGE, on = pn_cells() - base, cx = x - pn_x0(), cy = y - PIN_TOP, col, row, rows, a;
+    if (on > PIN_PAGE) on = PIN_PAGE;
+    rows = on > 0 ? (on + PIN_COLS - 1) / PIN_COLS : 1;
     col = cx < 0 ? 0 : cx / (PIN_COVER + PIN_GAP);
     row = cy < 0 ? 0 : cy / PIN_PITCH;
     if (col >= PIN_COLS) col = PIN_COLS - 1;
     if (row >= rows) row = rows - 1;
-    a = row * PIN_COLS + col;
+    a = base + row * PIN_COLS + col;
     return a < pn_cells() ? a : pn_cells() - 1;
 }
 
 /* ---- the glide: one frame timer on the section (lift.c's constants and easing) while the lifted tile grows, a tile slides to its new cell or the dropped tile lands */
-
-/* 0 .. 256 along len ms from t0 (256: done). */
-static unsigned pn_k(unsigned t0, unsigned len) {
-    unsigned dt = time_now_ms() - t0;
-    if ((int)dt < 0) dt = 0;
-    return dt >= len ? 256 : m1_ease(dt, len);
-}
 
 /* The slot tile t shows in now. */
 static int pn_cell_of(int t) {
@@ -1046,6 +1122,10 @@ static int pn_float(int *x, int *y, int *g) {
 
 static int pn_busy(void) {
     int i;
+    if (pn.pe_t0) {
+        if (pn_k(pn.pe_t0, PIN_PAGE_MS) < 256) return 1;
+        pn.pe_t0 = 0, pn.ox = pn.pe_to; /* (at rest on the page) */
+    }
     if (pn.lift && pn_k(pn.t_lift, M1_LIFT_IN_MS) < 256) return 1;
     if (pn.gl && pn_k(pn.gl_t0, M1_LIFT_GLIDE_MS) < 256) return 1;
     for (i = 0; i < PIN_MAX; ++i)
@@ -1053,17 +1133,22 @@ static int pn_busy(void) {
     return 0;
 }
 
-/* The timer removed and every tile in its cell (the caller repaints). */
+/* The timer removed and every tile in its cell, the pages on the one in front (the caller repaints). */
 static void pn_anim_stop(void) {
     if (pn.at && pn.sec) widget_remove_timer(pn.sec, pn.at);
     pn.at = 0, pn.gl = 0;
+    if (pn.pe_t0) pn.pe_t0 = 0, pn.ox = pn.pe_to;
     memset(pn.mv, 0, sizeof pn.mv);
 }
 
 /* The area the glide paints, repainted: each sliding tile's way (from where it left to its cell), the floating tile's way and grow; nothing else of Home. */
 static void pn_anim_inval(void) {
     int x0 = 1 << 20, y0 = 1 << 20, x1 = -(1 << 20), y1 = -(1 << 20), i, t, x, y, g, r[4], ax[2], ay[2], n = pn_cells(),
-        h = PIN_H((pn_cells() + PIN_COLS - 1) / PIN_COLS);
+        h = PIN_SEC_H(pn_cells());
+    if (pn.pe_t0) { /* the pages move: all of them */
+        widget_invalidate_force(pn.sec, (void *)0);
+        return;
+    }
     for (i = 0; i <= n; ++i) {
         if (i < n) {
             t = pn_tile_in(i);
@@ -1149,6 +1234,22 @@ static void pn_lifted(void *canvas, const grid_tile_t *t, int x, int y, int g) {
     canvas_draw_image(canvas, bmp, src, dst);
 }
 
+/* A tile whose cover starts at section x shows on the screen (the section is the list's width, the screen a little wider). */
+static int pn_on_screen(int x) { return x + PIN_COVER + PIN_LIFT > -(PIN_STEP - PIN_W) && x - PIN_LIFT < PIN_STEP; }
+
+/* The page dots under the tiles, above PIN_PAGE pins: one PIN_DOT round dot a page, PIN_DOT_GAP apart, centred; the page nearest the offset now white, the others grey. */
+static void pn_dots(void *canvas) {
+    static const unsigned char in[PIN_DOT] = {2, 1, 0, 0, 1, 2}; /* (a row's inset: the dot's round) */
+    int pages = pn_pages(), cur = (pn_ox() + PIN_STEP / 2) / PIN_STEP, k, r, x,
+        y = PIN_H(PIN_ROWS) - PIN_BOTTOM + (PIN_DOTS_H + PIN_BOTTOM - PIN_DOT) / 2;
+    if (pn_cells() <= PIN_PAGE) return;
+    x = (PIN_W - (pages * PIN_DOT + (pages - 1) * PIN_DOT_GAP)) / 2;
+    for (k = 0; k < pages; ++k, x += PIN_DOT + PIN_DOT_GAP) {
+        canvas_set_fill_color(canvas, k == cur ? 0xffffffffu : 0xff5e5a5au); /* (ABGR: #5A5A5E) */
+        for (r = 0; r < PIN_DOT; ++r) canvas_fill_rect(canvas, x + in[r], y + r, PIN_DOT - 2 * in[r], 1);
+    }
+}
+
 /* The section's own EVT_AFTER_PAINT, in its coordinates. The scroll view clips its children to its own rectangle, so a tile below the list's bottom edge, or behind the mini
  * bar's pill (a later sibling, painted over it), is cut exactly as a row is. */
 static int pn_on_paint(void *ctx, void *e) {
@@ -1157,21 +1258,25 @@ static int pn_on_paint(void *ctx, void *e) {
     (void)ctx;
     if (!canvas || !pn.win || !pn.shown || !pn.g.tiles) return RET_OK;
     lt = pn_float(&lx, &ly, &g);
-    for (i = 0; i < n;
-         ++i) { /* the lifted (or landing) tile is drawn last, over the others; a dragged one leaves its slot empty */
+    for (
+        i = 0; i < n;
+        ++i) { /* the lifted (or landing) tile is drawn last, over the others; a dragged one leaves its slot empty; a tile on a page off the screen is not drawn */
         t = pn_tile_in(i);
         pn_pos_in(t, i, &x[i], &y[i]);
-        if (t != lt) grid_blit(canvas, &pn.g, &pn.g.tiles[t], x[i], y[i], 0);
+        if (t != lt && pn_on_screen(x[i])) grid_blit(canvas, &pn.g, &pn.g.tiles[t], x[i], y[i], 0);
     }
     for (i = 0; i < n; ++i) {
         t = pn_tile_in(i);
-        if (t != lt && pn.tkind[t] == 'p') grid_plc_name(canvas, &pn.g, &pn.g.tiles[t], pn.ent[t].name, x[i], y[i], 0);
+        if (t != lt && pn.tkind[t] == 'p' && pn_on_screen(x[i]))
+            grid_plc_name(canvas, &pn.g, &pn.g.tiles[t], pn.ent[t].name, x[i], y[i], 0);
     }
     widget_prepare_text_style(pn.st_title, canvas);
     for (i = 0; i < n; ++i) {
         t = pn_tile_in(i);
-        if (t != lt) grid_text(canvas, &pn.g.tiles[t], 0, x[i], y[i] + PIN_COVER + PIN_TGAP, PIN_COVER, PIN_TH, 0);
+        if (t != lt && pn_on_screen(x[i]))
+            grid_text(canvas, &pn.g.tiles[t], 0, x[i], y[i] + PIN_COVER + PIN_TGAP, PIN_COVER, PIN_TH, 0);
     }
+    pn_dots(canvas);
     if (lt >= 0 && lt < n) {
         pn_lifted(canvas, &pn.g.tiles[lt], lx, ly, g);
         if (pn.tkind[lt] == 'p') grid_plc_name(canvas, &pn.g, &pn.g.tiles[lt], pn.ent[lt].name, lx, ly, 0);
@@ -1618,13 +1723,15 @@ static void pn_check(void) {
  */
 /* The tile under the section point (x, y), or -1: the cover and the name; the margins, the gaps between tiles and the air are dead, and so is a place with no pin. */
 static int pn_tile_at(int x, int y) {
-    int cy = y - PIN_TOP, cx = x - pn_x0(), row, col, a;
-    if (cy < 0 || cx < 0) return -1;
+    int at = x + pn_ox(), page, cy = y - PIN_TOP, cx, row, col, a;
+    if (cy < 0 || at < 0) return -1;
+    page = at / PIN_STEP, cx = at - page * PIN_STEP - pn_x0();
+    if (cx < 0 || page >= pn_pages()) return -1;
     row = cy / PIN_PITCH, col = cx / (PIN_COVER + PIN_GAP);
     if (row >= PIN_ROWS || col >= PIN_COLS || cy % PIN_PITCH >= PIN_COVER + PIN_TGAP + PIN_TH ||
         cx % (PIN_COVER + PIN_GAP) >= PIN_COVER)
         return -1;
-    a = row * PIN_COLS + col;
+    a = page * PIN_PAGE + row * PIN_COLS + col;
     return a < pn_cells() ? a : -1;
 }
 
@@ -1653,8 +1760,11 @@ static void pn_scroll(int on) {
 /* (m1_lift_sv, set at a lift and cleared at its end, is the list gesture hook's: patch/scroll.c.) */
 
 /* The lift is over (release, abort, window away): the touch is let go, the list slides again. */
+static void pn_edge_stop(void);
+
 static void pn_lift_end(int repaint) {
     if (!pn.lift) return;
+    pn_edge_stop();
     pn.lift = pn.drag = 0;
     m1_lift_sv = (void *)0;
     widget_ungrab(pn.sv ? pn.sv : pn.win, pn.sec);
@@ -1858,6 +1968,101 @@ static void pn_land(int n, const char *kind, const unsigned *key, const int *x, 
     memset(pn.mv, 0, sizeof pn.mv);
 }
 
+/* ---- the pages: a sideways swipe moves them with the finger, the release eases to one (PIN_PAGE_MS on the glide's frame timer) */
+
+/* The pages ease from where they are to page `to` (clamped); no timer: there at once. */
+static void pn_go(int to) {
+    int from = pn_ox();
+    if (to < 0) to = 0;
+    if (to >= pn_pages()) to = pn_pages() - 1;
+    pn.page = to, pn.ox = to * PIN_STEP;
+    pn.pe_from = from, pn.pe_to = pn.ox, pn.pe_t0 = 0;
+    if (from != pn.ox) {
+        pn.pe_t0 = time_now_ms() | 1;
+        if (!pn_anim_arm()) pn.pe_t0 = 0;
+    }
+    widget_invalidate_force(pn.sec, (void *)0);
+}
+
+/* The page nearest the offset now. */
+static int pn_near(void) { return (pn_ox() + PIN_STEP / 2) / PIN_STEP; }
+
+/* The direction lock of a swipe (as Your Months' stack): once it is sideways the list does not slide (yslidable off, kept off through a layout by m1_lift_sv: patch/scroll.c) until the
+ * release; on = 0 gives it back. */
+static void pn_sw_lock(int on) {
+    if (!pn.sv) return;
+    if (on) {
+        pn.sw_slide = widget_get_prop_int(pn.sv, "yslidable", 1);
+        widget_set_prop_int(pn.sv, "yslidable", 0);
+        m1_lift_sv = pn.sv;
+    } else {
+        if (m1_lift_sv == pn.sv) m1_lift_sv = (void *)0;
+        widget_set_prop_int(pn.sv, "yslidable", pn.sw_slide);
+    }
+}
+
+/* A swipe is over (release, abort, the window away): the list slides again; settle: the pages ease to the next or previous page when it moved more than PIN_SNAP_PX, else to the nearest. */
+static void pn_sw_end(int settle) {
+    int was = pn.sw, moved = pn_ox() - pn.sw_ox0, at = (pn.sw_ox0 + PIN_STEP / 2) / PIN_STEP;
+    pn.sw = 0;
+    if (was != 2) return;
+    pn_sw_lock(0);
+    if (settle) pn_go(moved > PIN_SNAP_PX ? at + 1 : moved < -PIN_SNAP_PX ? at - 1 : pn_near());
+}
+
+/* A move of a press that began on the section: sideways past PIN_SWIPE_PX (more than twice up or down) it swipes the pages and the press opens nothing; up, down or slanted it is the list's. */
+static void pn_sw_move(void *e) {
+    int pt[2], dx, dy, ax, ay, max = (pn_pages() - 1) * PIN_STEP;
+    pn_pt(e, pt);
+    dx = pt[0] - pn.sw_x0, dy = pt[1] - pn.sw_y0, ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    if (pn.sw == 1) {
+        if (ax >= PIN_SWIPE_PX && ax > 2 * ay) {
+            pn.sw = 2;
+            rowmenu_hold_stop();
+            pn.down = 0; /* (a swipe never opens the tile it began on) */
+            pn_sw_lock(
+                1); /* (this MOVE reaches the section before the list's own handler: the list never starts its drag) */
+        } else if (ax >= PIN_SWIPE_PX || ay >= PIN_SWIPE_PX)
+            pn.sw = 0;
+    }
+    if (pn.sw != 2) return;
+    pn.ox = pn.sw_ox0 - dx;
+    if (pn.ox < 0) pn.ox /= 3; /* past the ends: a third of the finger */
+    if (pn.ox > max) pn.ox = max + (pn.ox - max) / 3;
+    widget_invalidate_force(pn.sec, (void *)0);
+}
+
+/* A dragged tile held at a side edge: after PIN_EDGE_MS the page beside comes to the front (and the next one after as long again), the tile's slot follows. */
+static int pn_edge_tick(const void *timer) {
+    int to = pn.page + pn.edge;
+    (void)timer;
+    if (!pn.et || !pn.lift || !pn.drag || !pn.edge || to < 0 || to >= pn_pages() || !pn.win || !pn.fg) {
+        pn.et = 0;
+        return RET_REMOVE;
+    }
+    pn_go(to);
+    pn_reflow(pn_slot(pn.fx, pn.fy));
+    widget_invalidate_force(pn.sec, (void *)0);
+    if (to + pn.edge >= 0 && to + pn.edge < pn_pages()) return RET_REPEAT;
+    pn.et = 0;
+    return RET_REMOVE;
+}
+
+static void pn_edge_stop(void) {
+    if (pn.et && pn.sec) widget_remove_timer(pn.sec, pn.et);
+    pn.et = 0, pn.edge = 0;
+}
+
+/* The dragged tile's finger at section x: near a side edge with a page beyond it, the edge timer runs; elsewhere it stops. */
+static void pn_edge(int x) {
+    int side = x < PIN_EDGE_PX ? -1 : x >= PIN_W - PIN_EDGE_PX ? 1 : 0;
+    if (side && (pn.page + side < 0 || pn.page + side >= pn_pages())) side = 0;
+    if (side == pn.edge) return;
+    pn_edge_stop();
+    pn.edge = side;
+    if (side && pn.sec) pn.et = widget_add_timer(pn.sec, pn_edge_tick, PIN_EDGE_MS);
+}
+
 /* A move while lifted: past SC_DRAG_PX the tile follows the finger and the others close up around the slot under it. */
 static void pn_follow(void *e) {
     int pt[2];
@@ -1866,6 +2071,7 @@ static void pn_follow(void *e) {
     if (!pn.drag && m1_tap_near(&pn.tap, e)) return;
     if (!pn.drag) rowmenu_close(&pn.rm); /* the drag takes over from the sheet */
     pn_reflow(pn_slot(pt[0], pt[1])); /* (dragged; the tiles whose cell changed slide there) */
+    pn_edge(pt[0]);
     widget_invalidate_force(pn.sec, (void *)0);
 }
 
@@ -1878,7 +2084,7 @@ static void pn_drop_lift(void *e) {
     if (e && !m1_tap_near(&pn.tap, e)) drag = 1;
     if (e) {
         pn_pt(e, pt);
-        in = pt[0] >= 0 && pt[0] < PIN_W && pt[1] >= 0 && pt[1] < PIN_H((pn_cells() + PIN_COLS - 1) / PIN_COLS);
+        in = pt[0] >= 0 && pt[0] < PIN_W && pt[1] >= 0 && pt[1] < PIN_SEC_H(pn_cells());
     }
     for (i = 0; i < n;
          ++i) /* where each tile is drawn now, by its pin (the commit may redo the tiles in another order) */
@@ -1898,10 +2104,18 @@ static int pn_on_down(void *ctx, void *e) {
     (void)ctx;
     pn.down = 0;
     if (!e || !pn.win) return RET_OK;
+    if (pn.pe_t0) pn.ox = pn_ox(), pn.pe_t0 = 0, pn.page = pn_near(); /* (pages on their way stop under the finger) */
     pn_anim_settle(); /* (tiles still moving: in their cells at once, the press goes through) */
     a = pn_local(e);
     pn.down = a + 1;
     m1_tap_at(&pn.tap, e);
+    pn.sw = 0;
+    if (pn_pages() > 1) { /* (a swipe may start anywhere on the section) */
+        int pt[2];
+        pn_pt(e, pt);
+        pn.sw = 1, pn.sw_x0 = pt[0], pn.sw_y0 = pt[1], pn.sw_ox0 = pn.ox;
+        eb_cancel(); /* (no Left-edge Back from the pages) */
+    }
     if (a >= 0) rowmenu_hold_start(a, pn_on_hold);
     return RET_OK;
 }
@@ -1910,8 +2124,10 @@ static int pn_on_move(void *ctx, void *e) {
     (void)ctx;
     if (pn.lift && e)
         pn_follow(e);
-    else if (pn.down && e)
-        rowmenu_hold_move(&pn.tap, e);
+    else if (e) {
+        if (pn.sw) pn_sw_move(e);
+        if (pn.down && pn.sw != 2) rowmenu_hold_move(&pn.tap, e);
+    }
     return RET_OK;
 }
 
@@ -1924,6 +2140,12 @@ static int pn_on_up(void *ctx, void *e) {
         pn_drop_lift(e);
         return RET_OK;
     }
+    if (pn.sw == 2) { /* a swipe: the pages settle, nothing opens */
+        pn_sw_end(1);
+        return RET_OK;
+    }
+    pn.sw = 0;
+    if (pn.ox != pn.page * PIN_STEP) pn_go(pn_near()); /* (stopped under the finger mid-way: on to a page) */
     if (a < 0 || !e || !pn.win || !pn.shown) return RET_OK;
     if (m1_tap_near(&pn.tap, e) && pn_local(e) == a) pn_open(a);
     return RET_OK;
@@ -1934,9 +2156,11 @@ static int pn_on_abort(void *ctx, void *e) {
     (void)e;
     rowmenu_hold_stop();
     pn.down = 0;
+    pn_sw_end(0);
     if (pn.lift) rowmenu_close(&pn.rm); /* a cancelled hold takes its sheet with it */
     pn_anim_stop(); /* (every tile in its cell at once) */
     pn_lift_end(1); /* the order as it was, nothing saved */
+    if (pn.ox != pn.page * PIN_STEP) pn_go(pn_near()); /* (a swipe the list took over: the pages settle) */
     return RET_OK;
 }
 
@@ -1945,6 +2169,7 @@ static int pn_on_abort(void *ctx, void *e) {
  */
 static void pn_stop(void) {
     if (pn.win) pn_lift_end(0);
+    pn_sw_end(0);
     pn_anim_stop();
     pn_unarm();
     rowmenu_free(&pn.rm);
@@ -1964,8 +2189,10 @@ static int pn_on_background(void *ctx, void *e) {
     if (!pn.win || ctx != pn.win) return RET_OK;
     pn.fg = 0;
     pn.down = 0;
+    pn_sw_end(0);
     pn_anim_stop();
     pn_lift_end(0);
+    pn.page = pn_near(), pn.ox = pn.page * PIN_STEP; /* (back in front: at rest on a page) */
     pn_unarm();
     rowmenu_close(&pn.rm);
     return RET_OK;

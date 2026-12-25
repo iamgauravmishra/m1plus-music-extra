@@ -100,6 +100,9 @@
 #define PINS_FILE \
     CARD_DIR \
     "/home-pins" /* the albums, playlists and songs pinned at the top of Home, newest first (patch/pins.c): on the card, like the keys and paths it holds; missing, malformed or no card = none */
+#define PINS2_FILE \
+    CARD_DIR \
+    "/home-pins-2" /* the Home pins after the first PIN_PAGE, in the same format (patch/pins.c); missing = none */
 #define SEARCH_RECENT_FILE \
     "/mnt/data/m1plus/search-history" /* the last searches, newest first, one UTF-8 line each (patch/search.c); missing or malformed = none */
 #define SHELF_FILE \

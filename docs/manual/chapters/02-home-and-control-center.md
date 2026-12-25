@@ -52,10 +52,11 @@ Pin up to **six** favourites—albums, playlists, songs, artists, folders or pod
 
 - **Open or play:** Tap a tile to open or play it. A folder tile opens **Folders** at that folder, and a show tile opens the show's page; **Back** returns directly to Home.
 - **Quick actions:** Touch and hold a tile for **Play**, **Shuffle**, **Unpin**—plus **Add to Playlist**, **Play Next** and **Play After** on albums and playlists (or on folders, using songs directly inside the folder). Hold a podcast show tile for **Play Latest** or **Unpin Show**.
-- **Reorder pins:** Touch and hold a tile until it lifts, then drag it to a new position.
+- **More pins:** Up to 18 pins, six to a page. Above six, dots show under the tiles: swipe sideways to turn the page.
+- **Reorder pins:** Touch and hold a tile until it lifts, then drag it to a new position. Hold it at the left or right edge to take it to the page beside.
 - **Unpin:** Choose **Unpin** from its long-press menu. Unsubscribing from a podcast show also unpins it.
 
-> **Note:** A pinned artist stays tied to the list it came from (**Artists** or **Album Artists**). With **Split Artists** off, a pinned guest artist reports "Can't play" until Split Artists is turned back on. If a pinned item is removed from the library, tapping it shows "Not found". To reset corrupted pins, delete `.m1plus/home-pins` on the card.
+> **Note:** A pinned artist stays tied to the list it came from (**Artists** or **Album Artists**). With **Split Artists** off, a pinned guest artist reports "Can't play" until Split Artists is turned back on. If a pinned item is removed from the library, tapping it shows "Not found". To reset corrupted pins, delete `.m1plus/home-pins` and `.m1plus/home-pins-2` on the card.
 
 ## Customize Home and Extras
 

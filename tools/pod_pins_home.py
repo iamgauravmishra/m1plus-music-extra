@@ -20,7 +20,9 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pod_mix
 MAGIC = b'M1P1\n'
-MAX = 6            # patch/offsets.inc PIN_MAX
+MAX = 18           # patch/offsets.inc PIN_MAX: three pages
+PAGE = 6           # PIN_PAGE: the first file holds the first page's pins, the second (home-pins-2, the same format) the rest
+FILE2_MAX = 6144   # PIN_FILE2_MAX
 STR = 96           # PIN_STR: bytes of a name with its NUL
 PATH = 256         # PIN_PATH
 FILE_MAX = 3072    # PIN_FILE_MAX
@@ -87,9 +89,11 @@ def _hex8(b):
     return len(b) == 8 and all(c in b'0123456789abcdef' for c in b)
 
 
-def parse(data):
-    """The entries [(kind, key, (c0, c1, c2, c3), name, path)] (kind 'a' / 'p' / 's' / 'r' / 'f' / 'c', the strings keep the file's bytes decoded as latin-1), or [] when anything is malformed."""
-    if not isinstance(data, bytes) or len(data) > FILE_MAX or not data.startswith(MAGIC):
+def parse(data, second=False):
+    """The entries [(kind, key, (c0, c1, c2, c3), name, path)] (kind 'a' / 'p' / 's' / 'r' / 'f' / 'c', the strings keep the file's bytes decoded as latin-1), or [] when anything is malformed.
+    second: the second file (at most MAX - PAGE pins, FILE2_MAX bytes)."""
+    cap, size = (MAX - PAGE, FILE2_MAX) if second else (PAGE, FILE_MAX)
+    if not isinstance(data, bytes) or len(data) > size or not data.startswith(MAGIC):
         return []
     body = data[len(MAGIC):]
     if body and not body.endswith(b'\n'):
@@ -97,7 +101,7 @@ def parse(data):
     out, seen = [], set()
     for line in body.split(b'\n')[:-1] if body else []:
         f = line.split(b'\t')
-        if len(f) != 8 or len(out) >= MAX: return []
+        if len(f) != 8 or len(out) >= cap: return []
         kind, key, c0, c1, c2, c3, name, path = f
         if kind not in (ALBUM, PLAYLIST, SONG, ARTIST, FOLDER, SHOW) or not all(_hex8(x) for x in (key, c0, c1, c2, c3)): return []
         k, cs = int(key, 16), tuple(int(x, 16) for x in (c0, c1, c2, c3))
@@ -123,6 +127,19 @@ def dump(entries):
     """The file for entries [(kind, key, cover keys, name, path)] (latin-1 strings as parse gives them)."""
     return MAGIC + b''.join(b'%s\t%08x\t%08x\t%08x\t%08x\t%08x\t%s\t%s\n' % (kind.encode(), k, c[0], c[1], c[2], c[3], n.encode('latin-1'), p.encode('latin-1'))
                             for kind, k, c, n, p in entries)
+
+
+def parse_two(first, second):
+    """The list the two files hold (either None: absent): the first's pins, then the second's that the first does not hold; None when either is malformed (an absent or empty file holds none)."""
+    a = [] if not first else parse(first)
+    b = [] if not second else parse(second, True)
+    if (first and not a and first != MAGIC) or (second and not b and second != MAGIC): return None
+    return a + [e for e in b if not has(a, e[0], e[1])]
+
+
+def dump_two(entries):
+    """(first file, second file) for entries: the first PAGE in the first, the rest in the second."""
+    return dump(entries[:PAGE]), dump(entries[PAGE:])
 
 
 def field(s, size):

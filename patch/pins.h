@@ -20,6 +20,8 @@ int pins_pin_playlist(int id, const char *name, const unsigned *keys, unsigned n
 const char *pins_label_playlist(int id, const char *name);
 /* 1 when the album / playlist is pinned (read from the file). */
 int pins_has_album(const char *album);
+/* A pins file at path (PINS_FILE, or PINS2_FILE when second) is a list pn_load takes (Settings Backup checks each file with it). */
+int pins_file_ok(const char *path, int second);
 int pins_has_playlist(int id, const char *name);
 /* Removes the pin; 1 when there was one, 0 when not (or when the file could not be written: "Can't update pins", the pin stays). */
 int pins_unpin_album(const char *album);

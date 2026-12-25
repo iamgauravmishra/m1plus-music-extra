@@ -1053,8 +1053,8 @@
  * Home pins at the very top of the Home instance of the menu (patch/pins.c, docs/modules/pins.md; the widgets are in ui/m1plus_menu.bin, tools/pod_ui.py pins(), tools/pod_pins_home.py).
  * pod_pins is a view PIN_W (the list's width) wide, the first shown child of pod_scrollview, hidden and insensitive in the asset: PIN_COLS columns of PIN_COVER px covers at x PIN_MARGIN,
  * PIN_GAP apart, PIN_R px corners blended into black, PIN_TOP from the section's top; under a cover PIN_TGAP of air, then the name, PIN_TH high, PIN_TEXT_PX white, centred, one line cut with an ellipsis;
- * rows PIN_PITCH apart (cover + PIN_TGAP + PIN_TH + PIN_ROW_GAP); PIN_BOTTOM of air under the last row. PIN_MAX items (two rows), in the user's order (a new pin joins the end); none: the section is hidden and the menu is the plain one.
- * The file /mnt/mmc/.m1plus/home-pins (on the card): magic line, then one line per pin (tools/pod_pins_home.py); PIN_STR bytes per name (NUL included), PIN_PATH per track path, PIN_FILE_MAX bytes read at most.
+ * rows PIN_PITCH apart (cover + PIN_TGAP + PIN_TH + PIN_ROW_GAP); PIN_BOTTOM of air under the last row. PIN_MAX items on pages of PIN_PAGE (two rows; the page dots under them above one page), in the user's order (a new pin joins the end); none: the section is hidden and the menu is the plain one.
+ * The files /mnt/mmc/.m1plus/home-pins (the first page) and home-pins-2 (the rest), on the card: magic line, then one line per pin (tools/pod_pins_home.py); PIN_STR bytes per name (NUL included), PIN_PATH per track path, PIN_FILE_MAX bytes read at most.
  * PIN_TICK_MS: one cover (or one mosaic quarter) per tick, first PIN_FIRST_MS after the menu opened (its first paint decodes nothing).
  */
 #define PIN_W 310
@@ -1072,13 +1072,26 @@
 #define PIN_PITCH (PIN_COVER + PIN_TGAP + PIN_TH + PIN_ROW_GAP)   /* 126 */
 #define PIN_BOTTOM 8
 #define PIN_LIFT 4          /* the tile held for a reorder is drawn this many px larger on each side */
-#define PIN_MAX 6
+#define PIN_MAX 18          /* PIN_PAGES pages of PIN_PAGE */
+#define PIN_PAGE 6          /* a page: PIN_COLS x PIN_ROWS; the first file holds the first page's pins (a build that knows six reads it as it always did), HOME_PINS2_FILE the rest */
+#define PIN_PAGES 3
 #define PIN_ROWS 2
+#define PIN_STEP 320        /* a page's x step: the pages beside the one in front are wholly off the screen */
+#define PIN_DOTS_H 14       /* the page dots' strip under the tiles, only above PIN_PAGE pins */
+#define PIN_DOT 6           /* a dot's size, PIN_DOT_GAP apart, the page in front white, the others #5A5A5E */
+#define PIN_DOT_GAP 6
+#define PIN_SWIPE_PX 8      /* a press that moves this far sideways, more than twice up or down, swipes the pages (under the list's SC_DRAG_PX: the section decides first) */
+#define PIN_SNAP_PX 40      /* a swipe this far goes to the next page */
+#define PIN_PAGE_MS 260     /* the pages ease to the one in front over this (cubic out) */
+#define PIN_EDGE_PX 24      /* a dragged tile held this near a side edge ... */
+#define PIN_EDGE_MS 500     /* ... this long turns the page */
 #define PIN_H(n) (PIN_TOP + (n) * PIN_PITCH - PIN_ROW_GAP + PIN_BOTTOM)   /* the section's height for n rows of tiles: 130, 256 */
-#define PIN_HMAX PIN_H(PIN_ROWS)
+#define PIN_SEC_H(n) ((n) > PIN_PAGE ? PIN_H(PIN_ROWS) + PIN_DOTS_H : PIN_H(((n) + PIN_COLS - 1) / PIN_COLS))   /* the section's height for n pins: 130, 256, 270 with the dots */
+#define PIN_HMAX PIN_H(PIN_ROWS)   /* the asset's height (the payload sizes the section: PIN_SEC_H) */
 #define PIN_STR 96
 #define PIN_PATH 256
 #define PIN_FILE_MAX 3072
+#define PIN_FILE2_MAX 6144   /* the second file: up to PIN_MAX - PIN_PAGE pins */
 #define PIN_TICK_MS 30
 #define PIN_FIRST_MS 150
 #define PIN_CHECK_MS 5000   /* the menu's to-foreground checks the pins against the library (loads the stock album list) only this long after the menu opened */

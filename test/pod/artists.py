@@ -2395,9 +2395,10 @@ def find_photo_tests(ctx):
            f'a tap pins the artist (name key, photo key, name), closes the card and the row now reads Unpin Artist ({got})')
     m.click('btn_more'); m.click('vs_item7', count=40000000)
     expect(PH_.parse(m.fs.get(PINS, b'')) == [] and ('widget_set_tr_text', m.widgets['vs_label7'], 'Pin Artist') in m.calls, 'a tap on Unpin Artist removes the line')
-    m.fs[PINS] = PH_.dump([PH_.pin([], ('a', i + 1, (i + 1, 0, 0, 0), f'A{i}', ''))[0][0] for i in range(6)])
+    full = [('a', i + 1, (i + 1, 0, 0, 0), f'A{i}', '') for i in range(PH_.MAX)]
+    m.fs[PINS], m.fs[PINS + '-2'] = PH_.dump_two(full)
     m.calls = []; m.click('btn_more'); m.click('vs_item7', count=40000000)
-    expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Unpin an item first'] and len(PH_.parse(m.fs[PINS])) == 6, 'with six pinned the tap shows "Unpin an item first" and changes nothing')
+    expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Unpin an item first'] and PH_.parse_two(m.fs[PINS], m.fs[PINS + '-2']) == full, 'with 18 pinned the tap shows "Unpin an item first" and changes nothing')
     # a composer's page: no row
     m = artists_machine(albums_page=True, photos=False, composers=('Bach',))
     m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'

@@ -7,6 +7,7 @@ import mod_icons, pod_pins_home as H
 recent = sibling('recent')
 
 PINS, PINS_TMP = '/mnt/mmc/.m1plus/home-pins', '/mnt/mmc/.m1plus/home-pins.tmp'
+PINS2 = '/mnt/mmc/.m1plus/home-pins-2'   # the pins after the first page
 PIN_KEYS = ('Pin Album', 'Unpin Album', 'Pin Playlist', 'Unpin Playlist', 'Pin Song', 'Unpin Song', 'Pin Artist', 'Unpin Artist', 'Unpin an item first')
 
 
@@ -34,6 +35,19 @@ def playlist(pid, name, keys=()):
 
 ENTRIES = [album('Kind of Blue', 'Miles Davis'), playlist(3, 'Late Night Jazz', (11, 22, 33)), album('Homogenic', 'Bjork'), playlist(9, 'Road Trip', (44,)),
            album('Mezzanine', 'Massive Attack'), playlist(12, 'Empty')]
+FULL = ENTRIES + [album(f'More {i}', f'Band {i}') for i in range(H.MAX - len(ENTRIES))]   # three pages
+
+
+def put_pins(m, entries):
+    """The two files as the payload writes them for entries (the second only above a page)."""
+    m.fs[PINS] = H.dump(entries[:H.PAGE])
+    if len(entries) > H.PAGE: m.fs[PINS2] = H.dump(entries[H.PAGE:])
+    else: m.fs.pop(PINS2, None)
+
+
+def read_pins(m):
+    """The list the two files hold now (None: malformed)."""
+    return H.parse_two(m.fs.get(PINS), m.fs.get(PINS2))
 
 
 class PM(Machine):
@@ -89,13 +103,15 @@ def constants_and_asset_tests(ctx):
     raw = os.path.join(WORK, 'rootfs', 'release/assets/default/raw')
     ui = awtk_ui.parse(open(os.path.join(raw, 'ui', 'm1plus_menu.bin'), 'rb').read())
 
-    names = ('PIN_W', 'PIN_COLS', 'PIN_MARGIN', 'PIN_GAP', 'PIN_COVER', 'PIN_R', 'PIN_TOP', 'PIN_TGAP', 'PIN_TH', 'PIN_TEXT_PX', 'PIN_ROW_GAP', 'PIN_PITCH', 'PIN_BOTTOM', 'PIN_MAX', 'PIN_ROWS')
+    names = ('PIN_W', 'PIN_COLS', 'PIN_MARGIN', 'PIN_GAP', 'PIN_COVER', 'PIN_R', 'PIN_TOP', 'PIN_TGAP', 'PIN_TH', 'PIN_TEXT_PX', 'PIN_ROW_GAP', 'PIN_PITCH', 'PIN_BOTTOM', 'PIN_PAGE', 'PIN_ROWS')
     expect([O[k] for k in names] == [310, 3, 12, 13, 90, 6, 6, 6, 20, 15, 10, 126, 8, 6, 2], f'the tiles: 3 columns of 90 px covers (x 12, 13 apart), 6 px corners, 6 px on top, name line 20 px 6 px under, rows 126 apart ({[O[k] for k in names]})')
     expect(O['PIN_COVER'] == (320 - 2 * O['PIN_MARGIN'] - (O['PIN_COLS'] - 1) * O['PIN_GAP']) // O['PIN_COLS'] and O['PIN_PITCH'] == O['PIN_COVER'] + O['PIN_TGAP'] + O['PIN_TH'] + O['PIN_ROW_GAP']
-           and O['PIN_MAX'] == O['PIN_COLS'] * O['PIN_ROWS'] and O['PIN_W'] == O['SH_W'], 'the cover is what the screen leaves for three columns inside 12 px margins; the pitch is cover + 6 + 20 + 10; six pins fill two rows')
+           and O['PIN_PAGE'] == O['PIN_COLS'] * O['PIN_ROWS'] and O['PIN_MAX'] == O['PIN_PAGE'] * O['PIN_PAGES'] == 18 and O['PIN_W'] == O['SH_W'],
+           'the cover is what the screen leaves for three columns inside 12 px margins; the pitch is cover + 6 + 20 + 10; six pins fill a page of two rows, three pages')
     heights = [pod_ui.PIN_H(n) for n in (1, 2)]
     expect(heights == [130, 256] and pod_ui.PIN_HMAX == 256 and O['PIN_BOTTOM'] == 8, f'a section is 6 + rows of tiles (the last without its 10 px of row gap) + 8 px of air: 130 and 256 ({heights})')
-    expect((O['PIN_STR'], O['PIN_PATH'], O['PIN_FILE_MAX']) == (H.STR, H.PATH, H.FILE_MAX) and O['PIN_MAX'] == H.MAX, 'the file model and the payload agree on the cap and the sizes')
+    expect((O['PIN_STR'], O['PIN_PATH'], O['PIN_FILE_MAX'], O['PIN_FILE2_MAX']) == (H.STR, H.PATH, H.FILE_MAX, H.FILE2_MAX) and (O['PIN_MAX'], O['PIN_PAGE']) == (H.MAX, H.PAGE),
+           'the file model and the payload agree on the cap, the page and the sizes')
     expect(O['PIN_FIRST_MS'] > 0 and O['PIN_TICK_MS'] > 0 and O['PIN_CHECK_MS'] == O['RC_RESOLVE_MS'], 'a one-shot before the first decode, a tick per cover, the library check after the same 5 s as Recently Played\'s resolve')
     expect(O['PIN_MARGIN'] + O['PIN_GRID_W'] + O['PIN_MARGIN'] == 320 and O['PIN_MARGIN'] + O['PIN_GRID_W'] == O['GRID_MARGIN'] + 2 * O['GRID_COVER'] + O['GRID_GAP'] == 308, 'the grid ends at 308 like the album grid: 12 px from both screen edges')
 
@@ -176,8 +192,8 @@ def file_and_api_tests(ctx):
     expect(H.parse(H.dump(songs + ENTRIES[:2])) == songs + ENTRIES[:2] and H.song_id('/mnt/mmc/A/b.flac') == pod_mix_fnv('/mnt/mmc/A/b.flac') and H.song_id('/mnt/mmc/a/b.flac') != H.song_id('/mnt/mmc/A/b.flac'),
            'the model round-trips songs among albums and playlists; a song\'s key is the FNV-1a of its path as written (case matters)')
     expect(H.parse(H.dump([album('x' * 95)])) != [] and H.parse(H.dump([('a', 1, (1, 0, 0, 0), 'n', 'p' * 255)])) != [], 'names of 95 and paths of 255 bytes are the longest')
-    expect(H.pin([], ENTRIES[0]) == ([ENTRIES[0]], 'ok') and H.pin(ENTRIES, album('Seven'))[1] == 'full' and H.pin(ENTRIES[:2], ENTRIES[1]) == (ENTRIES[:2], 'ok')
-           and H.pin(ENTRIES[:2], ENTRIES[2])[0] == ENTRIES[:3] and H.unpin(ENTRIES, 'p', 3) == [e for e in ENTRIES if e[1] != 3], 'the model: a new pin joins the end, full at six, no pin twice, unpin')
+    expect(H.pin([], ENTRIES[0]) == ([ENTRIES[0]], 'ok') and H.pin(FULL, album('Nineteen'))[1] == 'full' and H.pin(ENTRIES, album('Seven'))[1] == 'ok' and H.pin(ENTRIES[:2], ENTRIES[1]) == (ENTRIES[:2], 'ok')
+           and H.pin(ENTRIES[:2], ENTRIES[2])[0] == ENTRIES[:3] and H.unpin(ENTRIES, 'p', 3) == [e for e in ENTRIES if e[1] != 3], 'the model: a new pin joins the end, no pin twice, unpin')
     expect(H.move(ENTRIES, 0, 3) == ENTRIES[1:4] + ENTRIES[:1] + ENTRIES[4:] and H.move(ENTRIES, 5, 0) == ENTRIES[5:] + ENTRIES[:5] and H.move(ENTRIES, 2, 2) == ENTRIES and H.move(ENTRIES, 2, 9) == ENTRIES,
            'the model: a move takes the pin out and puts it at the slot, the others close up')
     expect(H.keys4([5, 0, 5, 6, 7, 8, 9]) == (5, 6, 7, 8) and H.keys4([]) == (0, 0, 0, 0), 'a playlist\'s keys: the distinct non-zero ones, at most four')
@@ -193,18 +209,24 @@ def file_and_api_tests(ctx):
     expect(pin_album(m, ENTRIES[0]) == 0 and m.fs[PINS] == before, 'pinning what is pinned changes nothing')
     for e in ENTRIES[2:]:
         (pin_album(m, e) if e[0] == 'a' else pin_playlist(m, e, [k for k in e[2] if k]))
-    expect(m.fs[PINS] == H.dump(ENTRIES) and H.parse(m.fs[PINS]) == ENTRIES, 'six pins, in the order they were pinned')
+    expect(m.fs[PINS] == H.dump(ENTRIES) and H.parse(m.fs[PINS]) == ENTRIES and PINS2 not in m.fs, 'six pins, in the order they were pinned: the first file alone')
+    for e in FULL[6:]: pin_album(m, e)
+    expect(m.fs[PINS] == H.dump(ENTRIES) and m.fs.get(PINS2) == H.dump(FULL[6:]) and read_pins(m) == FULL, 'the seventh to the eighteenth go to the second file, the first stays as it was')
     m.calls = []
-    full = album('Seventh')
+    full = album('Nineteenth')
     r = pin_album(m, full)
-    expect(r == -1 and m.fs[PINS] == H.dump(ENTRIES) and toasts(m) == ['Unpin an item first'],
-           f'a seventh pin is refused ({r}) with the toast "Unpin an item first", the file untouched ({toasts(m)})')
+    expect(r == -1 and read_pins(m) == FULL and toasts(m) == ['Unpin an item first'],
+           f'a nineteenth pin is refused ({r}) with the toast "Unpin an item first", the files untouched ({toasts(m)})')
     m.calls = []
-    expect(pin_playlist(m, playlist(77, 'Seventh'), ()) == -1 and len(toasts(m)) == 1, 'a playlist is refused the same way')
-    expect(m.call(PSYMS['pins_unpin_album'], a0=m.cstr('Homogenic'), count=4000000) == 1 and m.fs[PINS] == H.dump(H.unpin(ENTRIES, 'a', ENTRIES[2][1])), 'unpin removes the pin and keeps the order')
+    expect(pin_playlist(m, playlist(77, 'Nineteenth'), ()) == -1 and len(toasts(m)) == 1, 'a playlist is refused the same way')
+    expect(m.call(PSYMS['pins_unpin_album'], a0=m.cstr('Homogenic'), count=4000000) == 1 and read_pins(m) == H.unpin(FULL, 'a', ENTRIES[2][1])
+           and H.parse(m.fs[PINS]) == H.unpin(FULL, 'a', ENTRIES[2][1])[:6], 'unpin removes the pin and keeps the order: the seventh moves up into the first file')
     expect(m.call(PSYMS['pins_unpin_album'], a0=m.cstr('Homogenic'), count=4000000) == 0 and m.call(PSYMS['pins_unpin_playlist'], a0=3, a1=m.cstr('Late Night Jazz'), count=4000000) == 1 and m.call(PSYMS['pins_unpin_playlist'], a0=3, a1=m.cstr('Late Night Jazz'), count=4000000) == 0,
            'unpinning what is not pinned answers 0')
-    expect(pin_album(m, full) == 0 and H.parse(m.fs[PINS])[-1] == full, 'with room again the seventh item is pinned, at the end')
+    expect(pin_album(m, full) == 0 and read_pins(m)[-1] == full and len(read_pins(m)) == 17, 'with room again the item is pinned, at the end')
+    for e in FULL[6:]: m.call(PSYMS['pins_unpin_album'], a0=m.cstr(e[3]), count=4000000)
+    m.call(PSYMS['pins_unpin_album'], a0=m.cstr(full[3]), count=4000000)
+    expect(m.fs.get(PINS2) == H.MAGIC and len(read_pins(m)) == 4, 'down to a page: the second file is left holding none')
     # ------------------------------------------------------------------ songs
     m = machine()
     S = '/mnt/mmc/Artist/Album/01 Track.flac'
@@ -217,11 +239,11 @@ def file_and_api_tests(ctx):
     expect(pin_song(m, S, 'Track', 'Artist', 'Album') == 0 and m.fs[PINS] == before, 'a song that is pinned is not pinned twice')
     expect(pin_song(m, '/mnt/mmc/x/y.flac', '', 'A', 'B') == 0 and H.parse(m.fs[PINS])[-1][3] == 'y.flac', 'a song with no title is named by its file')
     expect(pin_song(m, '', 'T') == -2 and pin_song(m, 'rel/x.flac', 'T') == -2 and len(H.parse(m.fs[PINS])) == 2, 'no path, or not an absolute one: nothing to pin (PINS_FAIL)')
-    for i in range(4): pin_song(m, f'/mnt/mmc/n{i}.flac', f'N{i}')
+    for i in range(16): pin_song(m, f'/mnt/mmc/n{i}.flac', f'N{i}')
     m.calls = []
-    before = m.fs[PINS]
-    expect(pin_song(m, '/mnt/mmc/seventh.flac', 'S') == -1 and m.fs[PINS] == before and toasts(m) == ['Unpin an item first'], 'a seventh pin, a song among them, shows the toast and changes nothing')
-    expect(m.call(PSYMS['pins_unpin_song'], a0=m.cstr(S), count=4000000) == 1 and m.call(PSYMS['pins_unpin_song'], a0=m.cstr(S), count=4000000) == 0 and len(H.parse(m.fs[PINS])) == 5, 'unpin by path: 1 once, then 0')
+    before = (m.fs[PINS], m.fs[PINS2])
+    expect(pin_song(m, '/mnt/mmc/nineteenth.flac', 'S') == -1 and (m.fs[PINS], m.fs[PINS2]) == before and toasts(m) == ['Unpin an item first'], 'a nineteenth pin, a song among them, shows the toast and changes nothing')
+    expect(m.call(PSYMS['pins_unpin_song'], a0=m.cstr(S), count=4000000) == 1 and m.call(PSYMS['pins_unpin_song'], a0=m.cstr(S), count=4000000) == 0 and len(read_pins(m)) == 17, 'unpin by path: 1 once, then 0')
     # nothing to pin, no write
     m = machine(); m.calls = []
     expect(m.call(PSYMS['pins_pin_album'], a0=m.cstr(''), a1=5, a2=0, count=4000000) & 0xffffffff == 0xfffffffe and m.call(PSYMS['pins_pin_album'], a0=m.cstr('x'), a1=0, a2=0, count=4000000) & 0xffffffff == 0xfffffffe
@@ -296,7 +318,9 @@ class PH(recent.ST):
         self.folder_files = {}   # folder path -> the direct audio files folders_pin_files answers with (patch/folders.c is tested in its own module)
         self.album_tracks, self.cur_album, self.plays, self.type_seen = {}, None, [], []   # album title -> its track rows (loadAlbumdetailList / loadLocalClassList); so_play's (class, [(path, cue start)], from, how); artist_type seen by songs_play_artist
         self.up_calls, self.up_ret = [], 1
-        if entries is not None: self.fs[PINS] = H.dump(entries) if not isinstance(entries, bytes) else entries
+        if entries is not None:
+            if isinstance(entries, bytes): self.fs[PINS] = entries
+            else: put_pins(self, entries)
         self.arrange(); self.relayout()
 
     def trap_upnext(self, ret=1):
@@ -744,6 +768,104 @@ def reorder_tests(ctx):
 
 
 
+def page_tests(ctx):
+    """Above six pins (patch/pins.c pn_go, pn_sw_*, pn_edge, pn_dots): pages of six PIN_STEP apart, the page dots under them; a sideways swipe moves the pages with the finger and the list does not
+    slide, the release settles on a page and opens nothing; an upright or slanted swipe is the list's; a dragged tile held at a side edge turns the page and drops there, into the second file."""
+    expect = ctx.expect
+    n = 10
+    STEP, COVER = O['PIN_STEP'], O['PIN_COVER']
+
+    def mk(k=n):
+        m = PH(entries=FULL[:k])
+        for nm in SHEET_WIDGETS: Machine.widget(m, nm)
+        m.begin()
+        return m
+
+    def wy(m, row=0):
+        return O['HOME_PAD'] + m.y_of(m.pins) - m.yoff() + O['PIN_TOP'] + row * O['PIN_PITCH'] + COVER // 2
+
+    x_of = lambda m, i: struct.unpack('<i', struct.pack('<I', m.call(PSYMS['pn_x'], a0=i, count=100000)))[0]
+    slide = lambda m: m.props.get((m.sv, 'yslidable'))
+    order = lambda m: [e[1] for e in read_pins(m)]
+
+    for k, h in ((6, 256), (7, 256 + O['PIN_DOTS_H']), (18, 256 + O['PIN_DOTS_H'])):
+        m = mk(k)
+        expect(m.s32(m.pins + 0xc) == h, f'{k} pins: the section is {h} px high (two rows, and the dots strip above a page)')
+    m = mk()
+    expect([x_of(m, i) for i in (0, 2, 6, 8, 9)] == [12, 218, STEP + 12, STEP + 218, STEP + 12], 'the second page starts PIN_STEP to the right, its tiles in the same cells, wholly off the screen')
+    e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e + O['EVENT_PAINT_CANVAS'], 0x22220000)
+    m.texts.clear(); m.fills.clear()
+    m.call(PSYMS['pn_on_paint'], a0=0, a1=e, count=40000000)
+    dots = [f for f in m.fills if f[4] == 1 and f[2] > 2 * O['PIN_PITCH']]
+    expect(len(m.texts) == 6 and m.texts[2][0] == 'Homogenic' and len(dots) == 2 * O['PIN_DOT'] and {f[0] for f in dots[:O['PIN_DOT']]} == {0xffffffff} and {f[0] for f in dots[O['PIN_DOT']:]} == {0xff5e5a5a},
+           f'at rest on the first page: its six tiles are drawn, the others are not; two dots, the first white ({len(m.texts)} names, {len(dots)} dot rows)')
+    m6 = mk(6); m6.fills.clear(); m6.call(PSYMS['pn_on_paint'], a0=0, a1=e, count=40000000)
+    expect(not [f for f in m6.fills if f[4] == 1 and f[2] > 2 * O['PIN_PITCH']], 'six pins: no dots')
+
+    # a sideways swipe: the pages follow the finger, the list's sliding is off, nothing opens; past PIN_SNAP_PX the next page
+    m = mk(); y = wy(m)
+    m.gesture([('d', 200, y, 0), ('m', 190, y + 1, 10)])
+    expect(slide(m) == 0 and x_of(m, 0) == 12 - 10, f'past PIN_SWIPE_PX sideways: the lock (yslidable off), the pages 10 px left ({x_of(m, 0)})')
+    got = m.gesture([('m', 120, y + 3, 20), ('u', 120, y + 3, 30)])
+    expect(m.yoff() == 0 and slide(m) == 1 and x_of(m, 6) == 12 and x_of(m, 0) == 12 - STEP and not m.opened() and not [c for c in got if c[0] in ('navigator_to_with_context', 'navigator_to')],
+           f'released 80 px left: the second page is in front, the list did not move and slides again, nothing opened ({x_of(m, 6)})')
+    got = m.tap(12 + COVER // 2, y)
+    expect([c[1] for c in got if c[0] == 'toast'] == ['Not found'], f'on the second page a tap opens its pin (here one the library does not have: Not found) ({[c for c in got if c[0] == "toast"]})')
+    m.gesture([('d', 20, y, 0), ('m', 40, y, 10), ('m', 300, y, 20), ('u', 300, y, 30)])
+    expect(x_of(m, 0) == 12, f'a swipe right: back to the first page ({x_of(m, 0)}, {x_of(m, 6)})')
+    m.gesture([('d', 20, y, 0), ('m', 40, y, 10), ('m', 300, y, 20), ('u', 300, y, 30)])
+    expect(x_of(m, 0) == 12, 'past the first page: it stays (the pages follow a third of the finger there)')
+    m.gesture([('d', 200, y, 0), ('m', 190, y, 10), ('m', 175, y, 20), ('u', 175, y, 30)])
+    expect(x_of(m, 0) == 12, 'a short swipe (25 px): back to the page it began on')
+    # upright and slanted: the list's
+    for dx, dy in ((0, 30), (-12, -9), (-20, 15)):
+        m = mk(); y = wy(m, 1)
+        m.gesture([('d', 200, y, 0), ('m', 200 + dx // 2, y + dy // 2, 10), ('m', 200 + dx, y + dy, 20)])
+        expect(slide(m) in (None, 1) and x_of(m, 0) == 12, f'a swipe {dx}, {dy}: not sideways enough, the list\'s: no lock, the pages stay ({x_of(m, 0)})')
+        m.gesture([('u', 200 + dx, y + dy, 30)])
+    # six pins or fewer: no pages, a sideways move is nothing of ours
+    m = mk(6); y = wy(m)
+    m.gesture([('d', 200, y, 0), ('m', 150, y, 10)])
+    expect(slide(m) in (None, 1) and x_of(m, 0) == 12, 'one page: a sideways drag does not lock the list or move the tiles')
+    m.gesture([('u', 150, y, 20)])
+
+    # a dragged tile held at the right edge turns the page; dropped there it joins the second page (the second file)
+    m = mk(); y = wy(m)
+    m.gesture([('d', 12 + COVER // 2, y, 0)])
+    m.call(PSYMS['rm_on_hold'], count=900000000)
+    m.gesture([('m', 12 + COVER // 2 + 30, y, 20), ('m', O['PIN_W'] - 4, y, 30)])
+    edge = [v for v in m.wtimers.values() if v[1] == PSYMS['pn_edge_tick']]
+    expect(len(edge) == 1 and x_of(m, 0) == 12, 'held at the right edge: the edge timer runs, the page has not turned yet')
+    m.run_wtimers(O['PIN_EDGE_MS'], PSYMS['pn_edge_tick'])
+    slot = m.call(PSYMS['pn_slot'], a0=O['PIN_W'] - 4, a1=O['PIN_TOP'] + COVER // 2, count=100000)
+    expect(x_of(m, 6) == 12 and slot == 8, f'after PIN_EDGE_MS the second page is in front, the slot under the finger is its last of the row ({slot})')
+    m.gesture([('m', 218 + COVER // 2, y, 40), ('u', 218 + COVER // 2, y, 50)])
+    want = [e[1] for e in H.move(FULL[:n], 0, 8)]
+    expect(order(m) == want and H.parse(m.fs[PINS])[0] == FULL[1] and FULL[0] in H.parse(m.fs[PINS2], True) and slide(m) == 1,
+           f'dropped on the second page: the pin moved to slot 8, the first file starts with the next pin, it is in the second file ({order(m)[:3]})')
+    m = mk(); y = wy(m)
+    m.gesture([('d', 12 + COVER // 2, y, 0)]); m.call(PSYMS['rm_on_hold'], count=900000000)
+    m.gesture([('m', 60, y, 20), ('m', O['PIN_W'] - 4, y, 30), ('m', 150, y, 40)])
+    expect(not [v for v in m.wtimers.values() if v[1] == PSYMS['pn_edge_tick']], 'leaving the edge before PIN_EDGE_MS stops the timer')
+    m.gesture([('u', 150, y, 50)])
+
+    # the files: a seventh pin goes to the second; the second damaged: the first page shows, nothing is written; a pin in both (a cut save) is shown once
+    m = machine(); put_pins(m, FULL[:6]); m.fs[PINS2] = b'junk'; m.calls = []
+    expect(pin_album(m, album('New')) == -2 and toasts(m) == ["Can't update pins"] and m.fs[PINS2] == b'junk' and m.fs[PINS] == H.dump(FULL[:6]), 'a damaged second file: pins are refused, neither file is written')
+    m = PH(entries=FULL[:6]); m.fs[PINS2] = b'junk'; m.begin()
+    expect(m.is_shown(m.pins) and m.s32(m.pins + 0xc) == 256, 'a damaged second file: the first page still shows')
+    m = machine(); m.fs[PINS] = H.dump(FULL[:6]); m.fs[PINS2] = H.dump([FULL[5]] + FULL[6:9])
+    expect(has_album(m, FULL[7]) == 1 and m.call(PSYMS['pins_unpin_album'], a0=m.cstr(FULL[7][3]), count=4000000) == 1 and read_pins(m) == FULL[:7] + FULL[8:9],
+           'a pin in both files is read once and written once')
+    m = machine(); put_pins(m, FULL[:12]); m.fail.add(('rename', PINS2)); m.calls = []
+    before = (m.fs[PINS], m.fs[PINS2])
+    m.call(PSYMS['pins_unpin_album'], a0=m.cstr(FULL[0][3]), count=4000000)
+    expect((m.fs[PINS], m.fs[PINS2]) == before and toasts(m) == ["Can't update pins"], 'the second file fails after the first was written: the first is put back as it was')
+    m = machine(); put_pins(m, FULL)
+    expect(m.call(PSYMS['pins_file_ok'], a0=m.cstr(PINS), a1=0, count=4000000) == 1 and m.call(PSYMS['pins_file_ok'], a0=m.cstr(PINS2), a1=1, count=4000000) == 1
+           and m.call(PSYMS['pins_file_ok'], a0=m.cstr(PINS2), a1=0, count=4000000) == 0, 'pins_file_ok: each file by its own cap (six in the first, twelve in the second)')
+
+
 def glide_tests(ctx):
     """The reorder glide (patch/pins.c pn_anim_* on one frame timer, pn_reflow, pn_land): the lifted tile's grow eases in, the tiles whose cell changed slide there, the dropped tile lands from the finger into
     its cell; the order written at the release as without the glide; an abort, the background or a press: every tile in its cell at once, no timer; a refused timer: the instant lift."""
@@ -876,8 +998,8 @@ def artist_tests(ctx):
     expect(pin_a(m, '') == -2 and pin_a(m, '   ') == -2 and pin_a(m, 'x' * 96) == -2 and pin_a(m, 'x' * 95) == 0, 'a blank name or one too long for the file pins nothing (PINS_FAIL)')
     expect(pin_album(m, ENTRIES[0]) == 0 and pin_a(m, 'The Beatles') == 0 and [e[0] for e in H.parse(m.fs[PINS])] == ['r', 'r', 'a', 'r'], 'artists join the end among the others')
     expect(m.call(PSYMS['pins_unpin_artist'], a0=m.cstr('miles davis'), count=4000000) == 1 and m.call(PSYMS['pins_unpin_artist'], a0=m.cstr('miles davis'), count=4000000) == 0 and not H.has(H.parse(m.fs[PINS]), 'r', me[1]), 'unpin: 1 once, then 0')
-    m = machine(H.dump(ENTRIES)); m.calls = []
-    expect(pin_a(m, 'Nina Simone') == -1 and toasts(m) == ['Unpin an item first'], 'a seventh pin is refused with the toast')
+    m = machine(); put_pins(m, FULL); m.calls = []
+    expect(pin_a(m, 'Nina Simone') == -1 and toasts(m) == ['Unpin an item first'], 'a nineteenth pin is refused with the toast')
 
     # ---- the tiles: a photo as a circle, else the Artists page's placeholder circle, both cut in the alpha (transparent corners: a lifted tile drawn over its neighbours shows no black)
     def mk(entries, photos=('Miles Davis',), library=ARTISTS):
@@ -1321,10 +1443,10 @@ def folder_tests(ctx):
     quotes = '/mnt/mmc/' + "'" * 246
     m = PH(entries=None); folder_world(m, [])
     expect(pin_folder(m, quotes) == 0 and any(c[0] == 'toolsQueryDbTable' and c[2] == fq(quotes) for c in m.calls), 'a path of 246 apostrophes: the statement holds them doubled twice and fits its buffer')
-    m = PH(entries=ENTRIES); m.calls = []
-    expect(pin_folder(m, JAZZ) == -1 and toasts(m) == ['Unpin an item first'] and m.fs[PINS] == H.dump(ENTRIES) and not [c for c in m.calls if c[0] == 'toolsQueryDbTable'], 'a seventh pin is refused with the toast, and no query is made for it')
-    m = PH(entries=ENTRIES[:5])
-    expect(pin_folder(m, JAZZ) == 0 and len(H.parse(m.fs[PINS])) == 6, 'the sixth pin fits')
+    m = PH(entries=FULL); m.calls = []
+    expect(pin_folder(m, JAZZ) == -1 and toasts(m) == ['Unpin an item first'] and read_pins(m) == FULL and not [c for c in m.calls if c[0] == 'toolsQueryDbTable'], 'a nineteenth pin is refused with the toast, and no query is made for it')
+    m = PH(entries=FULL[:17])
+    expect(pin_folder(m, JAZZ) == 0 and len(read_pins(m)) == 18, 'the eighteenth pin fits')
     m = PH(entries=[f2]); m.fail.add(('rename', PINS)); m.calls = []
     expect(pin_folder(m, JAZZ) == -2 and m.fs[PINS] == H.dump([f2]) and toasts(m) == ["Can't update pins"] and has(JAZZ) == 0, 'a failed write restores the list and says so')
 
@@ -1472,8 +1594,8 @@ def show_tests(ctx):
     m = machine()
     for d in ('', '.hidden', 'a/b', '/x', 'x' * 128):
         expect(pin_show(m, d) == -2 and has(d) == 0 and m.call(PSYMS['pins_unpin_show'], a0=m.cstr(d), count=4000000) == 0 and PINS not in m.fs, f'{d[:20]!r} cannot be pinned: PINS_FAIL, nothing written')
-    m = machine(H.dump(ENTRIES)); m.calls = []
-    expect(pin_show(m, 'Alpha Show') == -1 and toasts(m) == ['Unpin an item first'] and m.fs[PINS] == H.dump(ENTRIES), 'a seventh pin is refused with the toast')
+    m = machine(); put_pins(m, FULL); m.calls = []
+    expect(pin_show(m, 'Alpha Show') == -1 and toasts(m) == ['Unpin an item first'] and read_pins(m) == FULL, 'a nineteenth pin is refused with the toast')
     m = machine(H.dump([s2])); m.fail.add(('rename', PINS)); m.calls = []
     expect(pin_show(m, 'Alpha Show') == -2 and m.fs[PINS] == H.dump([s2]) and toasts(m) == ["Can't update pins"] and has('Alpha Show') == 0, 'a failed write restores the list and says so')
 
@@ -1576,4 +1698,4 @@ def show_tests(ctx):
     expect(H.parse(m.fs[PINS]) == [s2, ENTRIES[0]], 'Unpin Show removes the line')
 
 
-SECTIONS = [constants_and_asset_tests, file_and_api_tests, section_tests, sheet_tests, reorder_tests, glide_tests, recent_sheet_tests, artist_tests, read_error_tests, artist_scope_tests, cue_and_album_tests, pin_write_tests, folder_tests, show_tests]   # tools/check.py runs each as its own task
+SECTIONS = [constants_and_asset_tests, file_and_api_tests, section_tests, sheet_tests, reorder_tests, page_tests, glide_tests, recent_sheet_tests, artist_tests, read_error_tests, artist_scope_tests, cue_and_album_tests, pin_write_tests, folder_tests, show_tests]   # tools/check.py runs each as its own task

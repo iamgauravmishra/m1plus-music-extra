@@ -407,7 +407,7 @@ def backup_tests(ctx):
     m.confirm_yes = True
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB5') and ('rename', backup + '.tmp', backup) in m.calls
+    expect(saved.startswith(b'M1SB6') and ('rename', backup + '.tmp', backup) in m.calls
            and toasts(m) == ['Settings backup saved to the card'], 'backup commits atomically through the General row')
     m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
     m.fs[backup] = saved[:-1]
@@ -459,7 +459,7 @@ def backup_led_tests(ctx):
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
     body = saved[5:5 + 42]   # (format 4's records; format 5's follow)
-    expect(saved.startswith(b'M1SB5') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to the card']
+    expect(saved.startswith(b'M1SB6') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to the card']
            and list(body[33:38]) == [4, 255, 0b101, 12, ord('0')],
            'format 2 saves the theme, no custom mode, the options (an old two-digit record reads VU Light on), the VU style and the lamp byte')
     expect(list(body[38:41]) == [3, ord('0'), 255], 'format 3 saves the sections\' order by its index, the Listening Stats card and an absent Auto-Delete Played')
@@ -523,7 +523,7 @@ def backup_v5_tests(ctx):
     for k, v in {**ins, **keep_out}.items(): m.fs[d + k] = v
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB5') and toasts(m) in (['Settings backup saved to the card'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
+    expect(saved.startswith(b'M1SB6') and toasts(m) in (['Settings backup saved to the card'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
     for k, v in ins.items(): expect(v.rstrip(b'\n') in saved[5:], f'{k} is in the backup')
     for k in ins: m.fs[d + k] = b'0\n' if k != 'home-menu' else b'01\n'
     for k in ('pulldown-tiles', 'podcast-region'): m.fs.pop(d + k)
@@ -560,9 +560,45 @@ def backup_v5_tests(ctx):
     on = m.call(PSYMS['saver_setting'], count=200000)
     m.click('pod_row4'); saved = m.fs.get(backup, b'')
     m.click('pod_row5')
-    expect(on == 1 and saved.startswith(b'M1SB5') and not any(k in m.fs for k in (d + 'battery-saver', d + 'battery-saver-auto')) and toasts(m)[-1] == 'Settings restored. Restart to apply.',
+    expect(on == 1 and saved.startswith(b'M1SB6') and not any(k in m.fs for k in (d + 'battery-saver', d + 'battery-saver-auto')) and toasts(m)[-1] == 'Settings restored. Restart to apply.',
            'a backup made with the saver on by itself: the saver\'s files are neither saved nor written back')
 
+
+
+def backup_v6_tests(ctx):
+    """Format 6: format 5's records, then the Home pins' two files (patch/pins.c), each saved and restored when its own reader (pins_file_ok) takes it; a format 5 backup still restores and leaves the pins."""
+    import pod_pins_home as H
+    expect = ctx.expect
+    backup, p1, p2 = '/mnt/mmc/.m1plus/settings-backup', '/mnt/mmc/.m1plus/home-pins', '/mnt/mmc/.m1plus/home-pins-2'
+    pins = [('a', H.identity(f'Album {i}'), (1000 + i, 0, 0, 0), f'Album {i}', f'/mnt/mmc/A/{i}/1.flac') for i in range(9)]
+    f1, f2 = H.dump_two(pins)
+    m = settings_page_machine(pod_pages.GENERAL_PAGE); m.confirm_yes = True
+    m.fs[p1], m.fs[p2] = f1, f2
+    m.click('pod_row4')
+    saved = m.fs.get(backup, b'')
+    expect(saved.startswith(b'M1SB6') and f1 in saved and f2 in saved, 'both pins files are in the backup')
+    m.fs[p1] = H.dump(pins[:2]); m.fs.pop(p2)
+    m.click('pod_row5')
+    expect(m.fs.get(p1) == f1 and m.fs.get(p2) == f2 and toasts(m)[-1] == 'Settings restored. Restart to apply.' and p1 + '.bk' not in m.fs, 'restored: both files as they were saved')
+    # a damaged second file is not saved (the backup keeps none of it) and is left as it is by a restore
+    m.fs[p2] = b'junk'
+    m.click('pod_row4')
+    expect(toasts(m)[-1] == 'Backup saved. Some settings could not be read and were skipped.' and b'junk' not in m.fs[backup], 'a second file its reader does not take: skipped')
+    # a format 5 backup (the ten text records, no pins): read, restored, the pins left as they are
+    m = settings_page_machine(pod_pages.GENERAL_PAGE); m.confirm_yes = True
+    m.fs['/mnt/data/m1plus/podcast-region'] = b'GB\n'
+    m.click('pod_row4')
+    six = m.fs[backup]
+    body = six[:-4]
+    # drop the last two text records (both missing here: 2 bytes each)
+    expect(body[-4:] == b'\xfe\xff\xfe\xff', f'(no pins: two missing records at the end, {body[-4:]!r})')
+    five = b'M1SB5' + body[5:-4]
+    h = 2166136261
+    for c in five: h = ((h ^ c) * 16777619) & 0xffffffff
+    m.fs[backup] = five + struct.pack('<I', h)
+    m.fs['/mnt/data/m1plus/podcast-region'] = b'FR\n'; m.fs[p1] = f1
+    m.click('pod_row5')
+    expect(m.fs['/mnt/data/m1plus/podcast-region'] == b'GB\n' and m.fs[p1] == f1 and toasts(m)[-1] == 'Settings restored. Restart to apply.', 'a format 5 backup restores; the pins stay as they are')
 
 
 def switch_glide_tests(ctx):
@@ -644,4 +680,4 @@ def switch_glide_tests(ctx):
         expect(shown == ['sset_on'] and not timers(m) and not drawn, f'{what}: the final image at once, no timer, nothing drawn over it')
 
 
-SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests, backup_v5_tests, switch_glide_tests]
+SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests, backup_v5_tests, backup_v6_tests, switch_glide_tests]

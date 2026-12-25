@@ -26,10 +26,34 @@ hit tests, and Home is exactly the plain menu.
 | below | 8 px of air (`PIN_BOTTOM`) before the first menu row |
 | height | `PIN_H(rows)` = 130 (1 row) or 256 (2 rows) |
 
-At most six pins (`PIN_MAX` = `PIN_COLS` x `PIN_ROWS`), in the user's order (a new pin joins the end, the others keep their places), filled row by row. `menu.c` puts
-`pod_pins` first in the child order, sets its height with `widget_resize` before the rows are arranged
+At most 18 pins (`PIN_MAX`: `PIN_PAGES` pages of `PIN_PAGE` = `PIN_COLS` x `PIN_ROWS`), in the user's order (a new pin joins the end, the others keep their places), filled row by row and page by page. `menu.c` puts
+`pod_pins` first in the child order, the payload sets its height (`PIN_SEC_H`: above a page, two rows and the dots strip, 270) with `widget_resize` before the rows are arranged
 and gives the rows a y offset of its height (`mn_arrange`); the Daily Mix section, shelf and spacer follow
 as before, and `virtual_h` includes it.
+
+## Pages
+
+Above six pins the tiles are on pages `PIN_STEP` (320) apart: slot i is on page i / 6, in the same cell
+as slot i % 6 of the first, less the pages' offset (`pn_ox`), so the pages beside the one in front are
+wholly off the screen and are not drawn (`pn_on_screen`). Under the tiles, `pn_dots` draws one 6 px
+round dot a page (`PIN_DOT`, `PIN_DOT_GAP` apart, centred; the page nearest the offset white, the
+others `#5A5A5E`). Six pins or fewer: one page, no dots, no swipe.
+
+- **Swipe** (`pn_sw_move`): a press on the section that moves `PIN_SWIPE_PX` (8, under the list's
+  drag threshold) sideways and more than twice as far as up or down moves the pages with the finger
+  (a third of it past the ends), cancels the hold and never opens the tile it began on. From then the
+  list does not slide until the release (`pn_sw_lock`: its `yslidable` off, kept off by `m1_lift_sv`,
+  as Your Months' stack). A move up, down or slanted first is the list's (it aborts the section's
+  pointer; the pages settle where they were). The release settles (`pn_go`, `PIN_PAGE_MS`, cubic out,
+  on the glide's frame timer; none: at once) on the next or previous page past `PIN_SNAP_PX` (40),
+  else on the nearest. A press while they move stops them under the finger; a release then settles.
+  The press cancels the Left-edge Back.
+- **Edge turn** (`pn_edge`): a dragged tile held within `PIN_EDGE_PX` (24) of a side edge with a page
+  beyond it turns the page after `PIN_EDGE_MS` (500; again after as long while it stays), on one
+  widget timer (`pn_edge_tick`); the slot follows the finger on the new page (`pn_slot` takes the page
+  in front). Leaving the edge, the release, an abort or the window leaving stops it.
+- Fewer pins (an unpin) put the last page there is in front at once; the window leaving puts the
+  pages at rest on the nearest page.
 
 ## Covers
 
@@ -46,7 +70,7 @@ Covers come from the Cover Flow cache, as on the Albums grid, one per `PIN_TICK_
 ## Touch
 
 A tile is its cover and its name; margins, gaps and empty places are dead. The section never consumes an
-event and the scroll view takes every drag.
+event and the scroll view takes every drag but a sideways swipe of the pages (see Pages).
 
 - **Tap** (released within `SC_DRAG_PX` of the press, same tile): an album opens our album page
   (`cc_open_album`, as Recently Played); a playlist opens our Songs page (`songs_open_playlist`, the
@@ -86,14 +110,22 @@ Without `pod_scrollview` there is no lift: the hold only opens the sheet.
 
 ## The file
 
-`/mnt/mmc/.m1plus/home-pins` (on the card, like `recently-played`: no card, no pins and nothing written, a pin action answers failure; another card has its own pins; model `tools/pod_pins_home.py`):
+`/mnt/mmc/.m1plus/home-pins` and `home-pins-2` (on the card, like `recently-played`: no card, no pins and nothing written, a pin action answers failure; another card has its own pins; model `tools/pod_pins_home.py`):
 
 ```
 M1P1\n
 <kind>\t<key: 8 hex>\t<cover key x 4: 8 hex each, tab-separated>\t<name>\t<path>\n
 ```
 
-One line per pin, in the user's order (a new pin is appended), at most six.
+One line per pin, in the user's order (a new pin is appended): the first six in `home-pins` (a build
+that knows six pins reads it as it always did), the rest, up to twelve, in `home-pins-2` (the same
+format, up to `PIN_FILE2_MAX` (6144) bytes). Both are in Settings Backup ([settings](settings.md)).
+
+- **Two files** (`pn_load`, `pn_save`): the first is read, then the second; a pin of the second that the
+  first already holds (a save cut between the two) is skipped. A save writes the first, then the second
+  (when there are more than six pins, or it was there: then it may hold none); when the second fails
+  the first is put back as it was read before the save. A damaged second file leaves the first page
+  shown and nothing written (`pn.good` 0).
 
 - **Kind** `a` album, `p` playlist, `s` song, `r` artist, `f` folder or `c` podcast show. The kind field is the type: a later kind adds a
   letter and the rules for its fields; every other reader still rejects the file.
@@ -106,10 +138,10 @@ One line per pin, in the user's order (a new pin is appended), at most six.
   and `pins_has_playlist` / `pins_unpin_playlist` / `pins_label_playlist` take the page's name (`sg.name`), so a
   replacement playlist of the same id is not pinned by the deleted one's pin. Pinning the replacement replaces the
   stale entry in place (never two entries for one id).
-- **Strict read** (`pn_load`): exact magic, at most 6 lines of exactly eight fields, known kind, non-zero key (a playlist's id may be 0),
+- **Strict read** (`pn_parse`, `pins_file_ok` for Settings Backup): exact magic, at most 6 lines (12 in the second file) of exactly eight fields, known kind, non-zero key (a playlist's id may be 0),
   no (kind, key) twice, eight lowercase hex digits per cover key, non-empty name, no control bytes, every line
   newline-terminated, names under `PIN_STR` (96) bytes, paths under `PIN_PATH` (256), file under
-  `PIN_FILE_MAX` (3072). Anything else shows no pins.
+  `PIN_FILE_MAX` (3072). Anything else in the first file shows no pins.
 - **Read errors never overwrite** (`pn_load` returns 0 or -1; `pn.good`): an absent file (`ENOENT` / `ENOTDIR`) or one
   with no bytes is an empty list. A failed open (any other errno), a read error, or a file that does not parse
   (junk, a short or cut file, a later version's kind, a seventh pin, too big) is **unreadable**: the display keeps

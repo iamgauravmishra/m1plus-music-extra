@@ -1110,11 +1110,11 @@ def pin_tests(ctx):
     expect(pins(m) == [] and PINS in m.fs, 'Unpin Show removes the line')
     show_sheet(m)
     expect(text_of(m, 'pg_sh_pin_tx') == 'Pin Show' and ic(m) == 'rm_ic_pin', 'and the row offers Pin Show again')
-    # the pin file is read as the model reads it: a seventh pin is refused with the pins' own toast
-    m = shown(); full = [('a', H.identity(f'A{i}'), (i + 1, 0, 0, 0), f'A{i}', '') for i in range(6)]
-    m.fs[PINS] = H.dump(full); show_sheet(m); m.calls = []
+    # the pin files are read as the model reads them: a nineteenth pin is refused with the pins' own toast
+    m = shown(); full = [('a', H.identity(f'A{i}'), (i + 1, 0, 0, 0), f'A{i}', '') for i in range(H.MAX)]
+    m.fs[PINS], m.fs[PINS + '-2'] = H.dump_two(full); show_sheet(m); m.calls = []
     PCP.click(m, 'pg_sh_pin')
-    expect(pins(m) == full and [c[1] for c in m.calls if c[0] == 'toast'] == ['Unpin an item first'], 'a full list: the toast of the pins, nothing pinned')
+    expect(H.parse_two(m.fs[PINS], m.fs[PINS + '-2']) == full and [c[1] for c in m.calls if c[0] == 'toast'] == ['Unpin an item first'], 'a full list: the toast of the pins, nothing pinned')
     # Unsubscribe drops the pin (a show whose files stay, and one with nothing left); an unreadable pins file is not touched
     m = shown(); m.confirm_yes = True
     show_sheet(m); PCP.click(m, 'pg_sh_pin')

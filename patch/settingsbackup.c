@@ -18,9 +18,10 @@
 #include "pcregion.h"
 #include "peq.h"
 #include "peqout.h"
+#include "pins.h"
 
 #define BACKUP_FILE CARD_DIR "/settings-backup"
-#define BACKUP_MAGIC "M1SB5"
+#define BACKUP_MAGIC "M1SB6"
 #define BACKUP_MISSING 255u /* the file was absent: restore removes it (the default comes back) */
 #define BACKUP_KEEP \
     254u /* not saved (unreadable when the backup was made, or a record the backup predates): restore leaves it */
@@ -128,50 +129,68 @@ static const backup_setting_t backup_settings[] = {
 #define BACKUP_HEAD (sizeof(BACKUP_MAGIC) - 1)
 #define HEAD_AT(i) (BACKUP_HEAD + (i))
 
-/* Format 5's text records, after the one-character ones: each a two-byte length (little-endian; BACKUP_TEXT_KEEP, BACKUP_TEXT_MISSING) and that many bytes of the file. Each file is
- * checked with its own reader's rules when saved (a file that fails is not saved) and again when restored (a text that fails is left out). */
+/* Format 5's and 6's text records, after the one-character ones: each a two-byte length (little-endian; BACKUP_TEXT_KEEP, BACKUP_TEXT_MISSING) and that many bytes of the file (at most its max). Each
+ * file is checked with its own reader's rules when saved (a file that fails is not saved) and again when restored (a text that fails is left out); dir is the folder synced after it is put back. */
 typedef struct {
     const char *path;
     int (*ok)(const char *path);
+    unsigned max;
+    const char *dir;
 } backup_text_t;
+
+/* The Home pins' two files (patch/pins.c), each by its own reader's rules. */
+static int backup_pins_ok(const char *path) { return pins_file_ok(path, 0); }
+static int backup_pins2_ok(const char *path) { return pins_file_ok(path, 1); }
 
 static int backup_peq_ok(const char *path) {
     peq_state st;
     return peq_state_load_from(path, &st);
 }
 
+#define BACKUP_TEXT_MAX \
+    2560u /* a settings text record's largest (an EQ record is 2256 bytes); a longer file is not saved */
+#define BACKUP_TEXT_ROOM \
+    PIN_FILE2_MAX /* the largest of any record (the second pins file): each record's room in a set */
+
+/* Format 5's ten, then format 6's two (never reorder, only append). */
 static const backup_text_t backup_texts[] = {
-    {MENU_FILE, menu_file_ok},
-    {PULLDOWN_FILE, pulldown_file_ok},
-    {PCREGION_FILE, pcregion_file_ok},
-    {AS_FILE, m1_split_file_ok},
-    {GS_FILE, m1_split_file_ok},
-    {PEQ_STATE,
-     backup_peq_ok}, /* the playing EQ record, the three outputs' slots and whose the playing one is (docs/modules/peq.md "Per-output EQ") */
-    {PEQ_STATE_DIR "/playback-eq-headphones", backup_peq_ok},
-    {PEQ_STATE_DIR "/playback-eq-lineout", backup_peq_ok},
-    {PEQ_STATE_DIR "/playback-eq-usb", backup_peq_ok},
-    {PO_OUTPUT_FILE, peqout_file_ok},
+    {MENU_FILE, menu_file_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {PULLDOWN_FILE, pulldown_file_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {PCREGION_FILE, pcregion_file_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {AS_FILE, m1_split_file_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {GS_FILE, m1_split_file_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {PEQ_STATE, backup_peq_ok, BACKUP_TEXT_MAX,
+     SET_DIR}, /* the playing EQ record, the three outputs' slots and whose the playing one is (docs/modules/peq.md "Per-output EQ") */
+    {PEQ_STATE_DIR "/playback-eq-headphones", backup_peq_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {PEQ_STATE_DIR "/playback-eq-lineout", backup_peq_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {PEQ_STATE_DIR "/playback-eq-usb", backup_peq_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {PO_OUTPUT_FILE, peqout_file_ok, BACKUP_TEXT_MAX, SET_DIR},
+    {PINS_FILE, backup_pins_ok, PIN_FILE_MAX, CARD_DIR},
+    {PINS2_FILE, backup_pins2_ok, PIN_FILE2_MAX, CARD_DIR},
 };
 #define BACKUP_TEXTS (sizeof backup_texts / sizeof backup_texts[0])
-#define BACKUP_TEXT_MAX 2560u /* the largest text record (an EQ record is 2256 bytes); a longer file is not saved */
+#define BACKUP_TEXTS5 10u /* format 5's (1.28.0 and before): the records up to the pins */
 #define BACKUP_TEXT_KEEP 0xffffu
 #define BACKUP_TEXT_MISSING 0xfffeu
-#define BACKUP_MAX (BACKUP_HEAD + BACKUP_COUNT + BACKUP_TEXTS * (2 + BACKUP_TEXT_MAX) + 4)
+#define BACKUP_MAX \
+    (BACKUP_HEAD + BACKUP_COUNT + BACKUP_TEXTS5 * (2 + BACKUP_TEXT_MAX) + 2 * 2 + PIN_FILE_MAX + PIN_FILE2_MAX + 4)
 
 /* A backup's contents: the one-character records and the text records. */
 typedef struct {
     unsigned char v[BACKUP_COUNT];
     unsigned short len[BACKUP_TEXTS];
-    unsigned char text[BACKUP_TEXTS][BACKUP_TEXT_MAX];
+    unsigned char text[BACKUP_TEXTS][BACKUP_TEXT_ROOM];
 } backup_set_t;
 
-/* The formats read, and their one-character record counts (only format 5 has text records). Temporary: M1SB4 (1.27.0) and M1SB3 (1.19.0), read so the released backups still restore;
+/* The formats read, their one-character record counts and their text record counts. Temporary: M1SB5 (1.28.0), M1SB4 (1.27.0) and M1SB3 (1.19.0), read so the released backups still restore;
  * the records they predate stay as they are. */
 static const struct {
     char magic[sizeof BACKUP_MAGIC];
-    unsigned char count;
-} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT}, {"M1SB4", 42}, {"M1SB3", 41}};
+    unsigned char count, texts;
+} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT, BACKUP_TEXTS},
+                      {"M1SB5", BACKUP_COUNT, BACKUP_TEXTS5},
+                      {"M1SB4", 42, 0},
+                      {"M1SB3", 41, 0}};
 
 static int backup_accepts(const backup_setting_t *setting, unsigned v) {
     const char *p = setting->choices;
@@ -225,9 +244,10 @@ static int backup_choice(const backup_setting_t *setting) {
 /* Text record i's file into b: its length, BACKUP_TEXT_MISSING when there is none, BACKUP_TEXT_KEEP when it cannot be read, is too long or fails its check. */
 static unsigned backup_text_read(unsigned i, unsigned char *b) {
     int fd = open(backup_texts[i].path, O_RDONLY, 0), n, got = 0;
+    unsigned max = backup_texts[i].max;
     if (fd < 0) return *__errno_location() == BACKUP_ENOENT ? BACKUP_TEXT_MISSING : BACKUP_TEXT_KEEP;
-    while (got <= (int)BACKUP_TEXT_MAX && (n = read(fd, b + got, BACKUP_TEXT_MAX + 1 - (unsigned)got)) > 0) got += n;
-    if (close(fd) || n < 0 || got <= 0 || got > (int)BACKUP_TEXT_MAX || !backup_texts[i].ok(backup_texts[i].path))
+    while (got <= (int)max && (n = read(fd, b + got, max + 1 - (unsigned)got)) > 0) got += n;
+    if (close(fd) || n < 0 || got <= 0 || got > (int)max || !backup_texts[i].ok(backup_texts[i].path))
         return BACKUP_TEXT_KEEP;
     return (unsigned)got;
 }
@@ -235,7 +255,7 @@ static unsigned backup_text_read(unsigned i, unsigned char *b) {
 /* Every record's current value; one that cannot be read is BACKUP_KEEP (a text one BACKUP_TEXT_KEEP). The number of such records. */
 static unsigned backup_capture(backup_set_t *b) {
     unsigned i, skipped = 0;
-    unsigned char *tmp = (unsigned char *)calloc(1, BACKUP_TEXT_MAX + 1);
+    unsigned char *tmp = (unsigned char *)calloc(1, BACKUP_TEXT_ROOM + 1);
     for (i = 0; i < BACKUP_COUNT; ++i) {
         int choice = backup_choice(&backup_settings[i]);
         if (choice < 0) choice = (int)BACKUP_KEEP, ++skipped;
@@ -244,7 +264,7 @@ static unsigned backup_capture(backup_set_t *b) {
     for (i = 0; i < BACKUP_TEXTS; ++i) {
         unsigned n = tmp ? backup_text_read(i, tmp) : BACKUP_TEXT_KEEP;
         if (n == BACKUP_TEXT_KEEP) ++skipped;
-        if (n <= BACKUP_TEXT_MAX) memcpy(b->text[i], tmp, n);
+        if (n <= backup_texts[i].max) memcpy(b->text[i], tmp, n);
         b->len[i] = (unsigned short)n;
     }
     free(tmp);
@@ -266,7 +286,7 @@ static int backup_store(const backup_set_t *b) {
     memcpy(buf + BACKUP_HEAD, b->v, BACKUP_COUNT);
     for (i = 0; i < BACKUP_TEXTS; ++i) {
         buf[k++] = (unsigned char)b->len[i], buf[k++] = (unsigned char)(b->len[i] >> 8);
-        if (b->len[i] <= BACKUP_TEXT_MAX) memcpy(buf + k, b->text[i], b->len[i]), k += b->len[i];
+        if (b->len[i] <= backup_texts[i].max) memcpy(buf + k, b->text[i], b->len[i]), k += b->len[i];
     }
     sum = backup_sum(buf, k + 4);
     for (i = 0; i < 4; ++i) buf[k + i] = (unsigned char)(sum >> (i * 8));
@@ -282,14 +302,14 @@ static int backup_magic(const unsigned char *buf, const char *magic) {
     return 1;
 }
 
-/* The text records from k on in the size bytes of buf (the sum excluded): 1 when they are all there and end the file. */
-static int backup_texts_parse(const unsigned char *buf, unsigned k, unsigned size, backup_set_t *b) {
+/* The format's `texts` text records from k on in the size bytes of buf (the sum excluded): 1 when they are all there and end the file. */
+static int backup_texts_parse(const unsigned char *buf, unsigned k, unsigned size, backup_set_t *b, unsigned texts) {
     unsigned i, len;
-    for (i = 0; i < BACKUP_TEXTS; ++i) {
+    for (i = 0; i < texts; ++i) {
         if (k + 2 > size) return 0;
         len = buf[k] | (unsigned)buf[k + 1] << 8, k += 2;
         if (len != BACKUP_TEXT_KEEP && len != BACKUP_TEXT_MISSING) {
-            if (len > BACKUP_TEXT_MAX || len > size - k) return 0;
+            if (len > backup_texts[i].max || len > size - k) return 0;
             memcpy(b->text[i], buf + k, len), k += len;
         }
         b->len[i] = (unsigned short)len;
@@ -317,7 +337,7 @@ static int backup_read(backup_set_t *b) {
     }
     if (f == sizeof backup_formats / sizeof backup_formats[0]) goto out;
     count = backup_formats[f].count;
-    if (f ? n != (int)(BACKUP_HEAD + count + 4) : n < (int)(BACKUP_HEAD + count + 4)) goto out;
+    if (!backup_formats[f].texts ? n != (int)(BACKUP_HEAD + count + 4) : n < (int)(BACKUP_HEAD + count + 4)) goto out;
     sum = backup_sum(buf, (unsigned)n);
     for (i = 0; i < 4; ++i)
         if (buf[n - 4 + i] != (unsigned char)(sum >> (i * 8))) goto out;
@@ -325,7 +345,9 @@ static int backup_read(backup_set_t *b) {
         if (buf[HEAD_AT(i)] != BACKUP_KEEP && !backup_accepts(&backup_settings[i], buf[HEAD_AT(i)])) goto out;
     for (i = 0; i < BACKUP_COUNT; ++i) b->v[i] = i < count ? buf[HEAD_AT(i)] : (unsigned char)BACKUP_KEEP;
     for (i = 0; i < BACKUP_TEXTS; ++i) b->len[i] = (unsigned short)BACKUP_TEXT_KEEP;
-    if (!f && !backup_texts_parse(buf, BACKUP_HEAD + count, (unsigned)n - 4, b)) goto out;
+    if (backup_formats[f].texts &&
+        !backup_texts_parse(buf, BACKUP_HEAD + count, (unsigned)n - 4, b, backup_formats[f].texts))
+        goto out;
     ok = 1;
 out:
     free(buf);
@@ -338,7 +360,7 @@ static int backup_text_apply(unsigned i, unsigned len, const unsigned char *data
     char tmp[80];
     if (len == BACKUP_TEXT_MISSING) {
         if (unlink(t->path)) return *__errno_location() == BACKUP_ENOENT;
-        return m1_sync_dir(SET_DIR);
+        return m1_sync_dir(t->dir);
     }
     snprintf(tmp, sizeof tmp, "%s.bk", t->path);
     if (!m1_save(tmp, 0644, data, len)) return 0;
@@ -350,13 +372,13 @@ static int backup_text_apply(unsigned i, unsigned len, const unsigned char *data
         unlink(tmp);
         return 0;
     }
-    return m1_sync_dir(SET_DIR);
+    return m1_sync_dir(t->dir);
 }
 
 static int backup_text_same(const backup_set_t *a, const backup_set_t *b, unsigned i) {
     unsigned k;
     if (a->len[i] != b->len[i]) return 0;
-    for (k = 0; a->len[i] <= BACKUP_TEXT_MAX && k < a->len[i]; ++k)
+    for (k = 0; a->len[i] <= backup_texts[i].max && k < a->len[i]; ++k)
         if (a->text[i][k] != b->text[i][k]) return 0;
     return 1;
 }
@@ -385,7 +407,7 @@ static int backup_apply(unsigned i, unsigned v) {
     return home_write_atomic(setting->path, text) == 0;
 }
 
-/* The three sets (the backup, its second read, the settings now): one heap block, 80 KB. */
+/* The three sets (the backup, its second read, the settings now): one heap block, about 220 KB. */
 typedef struct {
     backup_set_t desired, verified, current;
 } backup_sets_t;
