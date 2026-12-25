@@ -371,8 +371,8 @@ def layout_tests(ctx):
     expect(all(grid.get(f'style:normal:{k}') == v for k, v in (('text_color', '#FFFFFF'), ('font_size', '16'),
                                                                  ('text_align_h', 'left'), ('bg_color', '#000000'))),
            'its style is the 16 px white title text on black (what widget_prepare_text_style reads)')
-    expect(not [w for w in tree.walk() if w.type in ('list_item', 'slide_menu') or (w.type == 'image' and w.name not in ('img_nb_fade', 'al_spin') and not w.name.startswith(('vs_', 'rm_')))],
-           'no widget per album: the page is a navbar, a list, the fade under the bar, a status label and the loading spinner')
+    expect(not [w for w in tree.walk() if w.type in ('list_item', 'slide_menu') or (w.type == 'image' and w.name not in ('img_nb_fade', 'al_spin', 'es_icon') and not w.name.startswith(('vs_', 'rm_')))],
+           'no widget per album: the page is a navbar, a list, the fade under the bar, a status label, the loading spinner and the empty block glyph')
     bar = tree.find('scroll_bar_m')
     expect(bar is not None and bar.type == 'scroll_bar_m' and (bar.x, bar.w) == (SVW, 10) and bar in tree.find('albums_listview').children,
            'the list_view has the stock scroll_bar_m beside the scroll_view: the list_view layouter makes the scroll_view yslidable only for a mobile bar (scroll scenario: SA)')
@@ -848,6 +848,26 @@ def taps_list_tests(ctx):
     expect(('widget_set_text_utf8', m.widgets['label_status'], 'Update Library first') in m.calls, 'an empty library says so')
     expect(('widget_set_visible', m.widgets['view_grid'], 0) not in m.calls and ('widget_move', m.widgets['label_status'], 10, 50 + O['SG_TITLE_H'] + (450 - 50 - O['SG_TITLE_H'] - 30) // 2) in m.calls,
            'and keeps the large title with the line under it')
+    # with the empty-state block in the asset: the glyph, "No Albums", the line and the Update Library pill take the line's place; the pill opens stock's scan dialog
+    m = albums_machine(0)
+    for w in ES_WIDGETS: Machine.widget(m, w)
+    open_grid(m)
+    iy, ty, xy, py = pod_ui.es_layout(50 + O['SG_TITLE_H'])
+    expect(vis(m, 'label_status')[0] == 0 and all(vis(m, n)[0] == 1 for n in ES_WIDGETS) and vis(m, 'es_pill') == (1, 1)
+           and ('widget_set_tr_text', m.widgets['es_title'], 'No Albums') in m.calls and ('widget_set_tr_text', m.widgets['es_pill'], 'sset_updatemusic') in m.calls
+           and ('widget_move', m.widgets['es_icon'], (320 - O['ES_ICON']) // 2, iy) in m.calls and ('widget_move', m.widgets['es_pill'], (320 - O['ES_PILL_W']) // 2, py) in m.calls,
+           'an empty library: the empty-state block (album glyph, No Albums, the line, the Update Library pill), no hint line')
+    m.calls.clear()
+    m.click('es_pill', count=900000000)
+    expect(any(c[:2] == ('navigator_to_with_context', 'dialog/scanmusic_dialog') for c in m.calls), 'its pill opens stock\'s Update Library scan dialog')
+    for px, lines in ((4, 1), (8, 2), (20, 3)):   # the block is as high as the lines the text wraps to in ES_TEXT_W (48 characters of px each; patch/libsrc.c ls_es_lines)
+        m = albums_machine(0)
+        for w in ES_WIDGETS: Machine.widget(m, w)
+        m.text_w = px
+        open_grid(m)
+        iy, ty, xy, py = pod_ui.es_layout(50 + O['SG_TITLE_H'], lines=lines)
+        expect(('widget_move', m.widgets['es_title'], 16, ty) in m.calls and ('widget_move', m.widgets['es_pill'], (320 - O['ES_PILL_W']) // 2, py) in m.calls,
+               f'text {48 * px} px wide: {lines} line(s), the block centred for that height')
     m = albums_machine(3); del m.widgets['view_grid']
     open_grid(m)
     expect('navigator_back' in m.names(), 'an asset without view_grid leaves the page')

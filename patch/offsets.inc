@@ -1327,8 +1327,9 @@
 #define ES_TITLE_H 28
 #define ES_TITLE_PX 20
 #define ES_TITLE_GAP 4
-#define ES_TEXT_W 260
-#define ES_TEXT_H 60
+#define ES_TEXT_W 264
+#define ES_TEXT_H 60 /* three lines at most */
+#define ES_LINE_H 20 /* a line of the grey text: the block counts the lines the text takes */
 #define ES_TEXT_PX 15
 #define ES_PILL_GAP 20
 #define ES_PILL_W 220

@@ -584,6 +584,16 @@ def page_tests(expect, cover_asset):
     expect(any(c[0] == 'widget_set_text_utf8' and 'Update Library first' in c[2] for c in m.calls), 'no artists says so')
     expect(m.props.get((m.lv, 'sensitive')) == 0 and m.props.get((m.widgets['label_status'], 'visible')) == 1 and vis(m, 'sg_rail')[0] == 0, 'the empty list is hidden, the message shown, no rail')
     expect(('widget_move', m.widgets['label_status'], 10, 235) in m.calls, 'the title is hidden with the list: the message is centred in the 400 px under the navbar (y 235, 30 px high)')
+    m = artists_machine(artists=())
+    for w in ES_WIDGETS: Machine.widget(m, w)
+    m.call(open_, count=2000000)
+    iy, ty, xy, py = pod_ui.es_layout(50 + O['SG_TITLE_H'])
+    expect(vis(m, 'label_status')[0] == 0 and all(vis(m, n)[0] == 1 for n in ES_WIDGETS) and ('widget_set_tr_text', m.widgets['es_title'], 'No Artists') in m.calls
+           and ('widget_move', m.widgets['es_title'], 16, ty) in m.calls and ('widget_move', m.widgets['es_pill'], (320 - O['ES_PILL_W']) // 2, py) in m.calls,
+           'with the empty-state block in the asset: the glyph, No Artists, the line and the Update Library pill, no hint line')
+    m.calls.clear()
+    m.click('es_pill', count=900000000)
+    expect(any(c[:2] == ('navigator_to_with_context', 'dialog/scanmusic_dialog') for c in m.calls), 'its pill opens stock\'s Update Library scan dialog')
     for gone in ('artists_scrollview', 'view_grid', 'sg_rail', 'label_hdr', 'label_row_title', 'sg_bubble_letter', 'artists_listview'):
         m = artists_machine(); del m.widgets[gone]
         expect(m.call(open_, count=2000000) == 0xffffffff and 'navigator_back' in m.names(), f'an Artists asset without {gone} closes')

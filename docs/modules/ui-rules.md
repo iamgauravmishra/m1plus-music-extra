@@ -148,14 +148,17 @@ spinner, centred across the page and in the room between the kept header and the
 - large title's bottom on a source page that keeps the title (`ls_room`, `patch/libsrc.c`);
 - header's bottom on a Podcasts level (`pg_paint_hint`, [podcasts](podcasts.md)).
 
-Where an empty page is common and the mod owns it (a source's Downloaded list, Playlists, Podcasts
-with no shows) the line is an **empty-state block** instead, in the same room: a 48 px outline glyph
-(`pod_ic_es_*`, `mod_icons.EMPTY_ICONS`: the accent tints it, Neutral `#EEEEEC`), a 20 px white
-title, a 15 px grey line (three wrapped lines at most) and, where a next step already exists, a
-220 x 40 pill in the accent (`#EBEBEC`, the fill role; pressed `#BDBDBD`; dark 18 px label). One
-asset helper (`pod_ui.empty_block`: `es_icon`, `es_title`, `es_text`, `es_pill`) and one payload
-helper (`ls_es_bind`, `ls_es_show` in `patch/libsrc.c`) stack the parts a state has and centre
-them as a whole (`ES_*` in `offsets.inc`). Loading, offline and failed states keep the line.
+Where the mod owns the empty page (the library's Songs, Albums and Artists; a source's lists;
+Playlists; Podcasts with no shows) the line is an **empty-state block** instead, in the same room: a
+48 px outline glyph (`pod_ic_es_*`, `mod_icons.EMPTY_ICONS`: the accent tints it, Neutral
+`#EEEEEC`), 14 px gap, a 20 px white title (28 high), 4 px gap, a 15 px grey line within 264 px
+(20 px a line, three at most: the block is as high as the lines the text takes, `ls_es_lines`),
+20 px gap and, only where a real next step exists, a 220 x 40 pill in the accent (`#EBEBEC`, the
+fill role; pressed `#BDBDBD`; dark 18 px label). One asset helper (`pod_ui.empty_block`:
+`es_icon`, `es_title`, `es_text`, `es_pill`) and one payload helper (`ls_es_bind`, `ls_es_show`,
+`ls_es_state` in `patch/libsrc.c`) stack the parts a state has and centre them as a whole (`ES_*`
+in `offsets.inc`). A source's no Wi-Fi and failed states are the shared **No Wi-Fi** and **Can't
+Connect** blocks (`ls_es_state`, no pill). Loading keeps the spinner and its line.
 `tools/preview/preview_empty.py` draws them.
 
 Exceptions: keyboard pages (Search, AutoEq) centre the line between field and keyboard. A status

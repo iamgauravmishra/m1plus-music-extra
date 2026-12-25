@@ -117,6 +117,7 @@ static struct {
     void *spin; /* a source's loading spinner (ar_spin, optional) */
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c): a source's picture on its way is asked for again, its spinner turned */
+    ls_es_t es; /* the empty-state block (patch/libsrc.h ls_es_state): the page with no artists */
 } ar __attribute__((section(".scratch")));
 
 static void ar_redraw(void) { grid_sv_redraw(ar.sv); }
@@ -687,9 +688,17 @@ static int ar_on_destroy(void *ctx, void *e) {
 static void *ar_pre __attribute__((
     section(".scratch"))); /* a source's list already read by ar_on_gen, which ar_load takes instead of asking again */
 
+/* The empty block's pill: the library's Update Library (stock's scan dialog); a source's states have none. */
+static int ar_on_es_pill(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (!ar.src) lu_update_now();
+    return RET_OK;
+}
+
 static void ar_load(int keep) {
     void *list;
-    int h, off = keep ? az_off(&ar.al) : 0, st = LS_ST_READY;
+    int h, off = keep ? az_off(&ar.al) : 0, st = LS_ST_READY, es;
     if (ar.artists) deque_destroy(ar.artists);
     ar.artists = (void *)0;
     free(ar.order);
@@ -748,7 +757,12 @@ static void ar_load(int keep) {
                 ar.src != (const lib_src_t *)0); /* (a source's page keeps the large title when it has no rows) */
     ls_room(ar.status, ar.spin,
             LS_ROOM_NAV + (ar.src ? SG_TITLE_H : 0)); /* (under the title the source's page keeps) */
-    m1_show(ar.status, ar.count == 0 && (!(st == LS_ST_LOADING && ar.spin) || ls_wait_line(ar.status, ar.spin)));
+    es = !ar.count &&
+         ls_es_state(&ar.es, LS_ROOM_NAV + SG_TITLE_H, ar.src ? st : LS_ST_READY, "pod_ic_es_artist", "No Artists",
+                     ar.src ? (const char *)0 : "Copy music to the card, then update the library.",
+                     ar.src ? (const char *)0 : "sset_updatemusic");
+    if (ar.count) ls_es_show(&ar.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
+    m1_show(ar.status, ar.count == 0 && !es && (!(st == LS_ST_LOADING && ar.spin) || ls_wait_line(ar.status, ar.spin)));
     if (!ar.count) widget_set_tr_text(ar.status, ar.src ? ls_empty_key(st, "No artists") : "Update Library first");
     if (ls_spin(ar.spin, st == LS_ST_LOADING && ar.count == 0 && ar.spin != (void *)0) && ar.count)
         grid_reveal(&ar.g); /* the rows came after the wait: they fade in */
@@ -873,6 +887,7 @@ static int ar_open_page(int home, const lib_src_t *src) {
     ar.sv = widget_lookup(ar.win, "artists_scrollview", 1);
     ar.view = widget_lookup(ar.win, "view_grid", 1);
     ar.status = widget_lookup(ar.win, "label_status", 1);
+    ls_es_bind(&ar.es, ar.win, ar_on_es_pill); /* optional: without it an empty page keeps its line */
     ar.spin = widget_lookup(ar.win, "ar_spin", 1); /* optional: a source's loading spinner */
     ar.title = widget_lookup(ar.win, "label_title", 1);
     ar.big = widget_lookup(ar.win, "ar_title", 1);

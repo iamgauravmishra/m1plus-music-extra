@@ -1455,11 +1455,22 @@ static void sg_load(int keep) {
         sg.count != 0 || sg.wait || !sg.head ||
             sg.addrow); /* (a list still loading, or an empty one without a header: the title block, the spinner or the status line under it) */
     if (!sg.head) ls_room(sg.status, (void *)0, LS_ROOM_NAV + SG_TITLE_H);
-    es = sg.es.title && !sg.count && !sg.head && !list && sg.src && sg.which == LS_DOWNLOADED && st == LS_ST_READY;
-    ls_es_show(&sg.es, LS_ROOM_NAV + SG_TITLE_H, es ? "pod_ic_es_download" : (const char *)0,
-               es ? "No downloads yet" : (const char *)0, "Songs you download play without Wi-Fi.",
-               lib_navidrome() == sg.src ? "Browse Albums"
-                                         : (const char *)0); /* (the albums of a saved server; signed out, no pill) */
+    if (!sg.es.title || sg.count || sg.head || list || sg.wait || sg.addrow)
+        es = 0, ls_es_show(&sg.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
+    else if (sg.src && sg.which == LS_DOWNLOADED)
+        es = ls_es_state(&sg.es, LS_ROOM_NAV + SG_TITLE_H, st, "pod_ic_es_download", "No downloads yet",
+                         "Songs you download play without Wi-Fi.",
+                         lib_navidrome() == sg.src
+                             ? "Browse Albums"
+                             : (const char *)0); /* (the albums of a saved server; signed out, no pill) */
+    else if (sg_lib())
+        es = ls_es_state(&sg.es, LS_ROOM_NAV + SG_TITLE_H, LS_ST_READY, "pod_ic_es_music", "No Songs",
+                         "Copy music to the card, then update the library.", "sset_updatemusic");
+    else if (sg.src)
+        es = ls_es_state(&sg.es, LS_ROOM_NAV + SG_TITLE_H, st, "pod_ic_es_music", "No Songs", (const char *)0,
+                         (const char *)0);
+    else
+        es = 0, ls_es_show(&sg.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
     m1_show(sg.status, sg.count == 0 && !(sg.wait && sg.spin) && !sg.addrow && !es);
     if (sg.foot)
         widget_set_visible(sg.foot, !sg.rv && !sg.wait && !sg.part && !sg.addrow,
@@ -2659,7 +2670,10 @@ static int gs_split_next
 static int sg_on_es_pill(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (sg.src) albums_open_src(sg.src, (void *)0);
+    if (sg.src)
+        albums_open_src(sg.src, (void *)0);
+    else if (sg_lib())
+        lu_update_now(); /* the library's empty block: stock's Update Library */
     return RET_OK;
 }
 

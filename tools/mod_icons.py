@@ -193,7 +193,11 @@ ES_ICONS = {'pod_es_timer': 'timer', 'pod_es_music': 'music', 'pod_es_image': 'i
             'pod_es_info': 'info', 'pod_es_card': 'memory-stick', 'pod_es_drive': 'hard-drive', 'pod_es_download': 'download', 'pod_es_check': 'badge-check'}
 ES_PX, ES_RGB = 40, (0x8E, 0x8E, 0x93)
 # The list pages' empty-state blocks (tools/pod_ui.py empty_block; Downloaded, Playlists, Podcasts): EMPTY_PX px, stroke 2, in the Neutral fill's light grey; pod_ic_ names, so an accent tints them (ACCENT_GLYPH)
-EMPTY_ICONS = {'pod_ic_es_download': 'download', 'pod_ic_es_playlist': 'list-music', 'pod_ic_es_podcast': 'podcast'}
+EMPTY_ICONS = {'pod_ic_es_download': 'download', 'pod_ic_es_playlist': 'list-music', 'pod_ic_es_podcast': 'podcast',
+               # the shared states and the other list pages (patch/libsrc.c ls_es_state; docs/modules/ui-rules.md "Empty and loading states")
+               'pod_ic_es_wifioff': 'wifi-off', 'pod_ic_es_server': 'server', 'pod_ic_es_music': 'music', 'pod_ic_es_album': 'disc-3', 'pod_ic_es_artist': 'mic-vocal',
+               'pod_ic_es_folder': 'folder', 'pod_ic_es_search': 'search', 'pod_ic_es_book': 'book-headphones', 'pod_ic_es_queue': 'list-end', 'pod_ic_es_radio': 'radio',
+               'pod_ic_es_check': 'circle-check', 'pod_ic_es_update': 'circle-arrow-up', 'pod_ic_es_bookmark': 'bookmark', 'pod_ic_es_image': 'image'}
 EMPTY_PX, EMPTY_RGB = 48, (0xEE, 0xEE, 0xEC)
 # A page hero's glyph (tools/pod_pages.py Hero, tools/pod_ui.py cards_hero; the Wi-Fi Transfer page): white, HERO_PX px, stroke 2, centred in a rounded tile the page draws
 HERO_ICONS = {'pod_hero_wifi': 'wifi'}

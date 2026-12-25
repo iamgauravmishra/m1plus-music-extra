@@ -152,6 +152,9 @@ typedef struct {
 } ls_es_t;
 int ls_es_bind(ls_es_t *es, void *win, int (*on_pill)(void *, void *));
 void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, const char *text, const char *pill);
+/* ls_es_show for a list page with no rows by its source's state st (LS_ST_*): loading hides the block (the page's spinner and line); no Wi-Fi and a failed request are the shared No Wi-Fi and
+ * Can't Connect states (no pill); ready is the page's own glyph, title, text and pill. 1 when the block shows (the page hides its one-line hint). on_pill of ls_es_bind may be NULL. */
+int ls_es_state(ls_es_t *es, int top, int st, const char *glyph, const char *title, const char *text, const char *pill);
 /* While the page waits (after ls_room):the spinner and the hint's "Loading…" centred as one group on the hint's row, LS_WAIT_GAP apart, as Podcasts' busy line. 1: laid out (the page
  * shows the hint with the spinner); 0: no measure, the spinner stays alone. */
 #define LS_WAIT_GAP 8

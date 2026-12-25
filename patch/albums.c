@@ -184,6 +184,7 @@ static struct {
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): asks again and turns the cover spinners while a tile's cover is on its way */
     int grow; /* the album whose tile grows into its page (al_grow_open) */
+    ls_es_t es; /* the empty-state block (patch/libsrc.h ls_es_state): the page with no albums */
     grid_t
         g; /* the tile ring (heap), the placeholder, the cell geometry (cols, pitch, ...), the mode's cover size (g.side): patch/grid.c; LAST (test/pod/albums.py reads the fields above by index) */
 } al __attribute__((section(".scratch")));
@@ -1349,10 +1350,18 @@ static int al_begin(void) {
     return 1;
 }
 
+/* The empty block's pill: the library's Update Library (stock's scan dialog); a source's states have none. */
+static int al_on_es_pill(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (!al.src) lu_update_now();
+    return RET_OK;
+}
+
 /* The empty page: the status line says why. A source's page keeps the large title (the content view) and shows, by the source's state: while the list is on its way only the one spinner;
  * no Wi-Fi or a failed request, the reason; else "No albums". */
 static void al_empty(void) {
-    int st = LS_ST_READY;
+    int st = LS_ST_READY, es;
     if (al.src && !al.count && al.src->state)
         st = al.src->state(al.src, LS_ALBUMS, al.artist_row ? deque_at(al.artist_row, 0) : (void *)0);
     /* The large title stays; an artist's header page without a source has nothing to show over: the navbar's title instead (al_fade, at the end) */
@@ -1362,7 +1371,13 @@ static void al_empty(void) {
                            : al.head
                                ? AL_HEAD_END - al_gone()
                                : SG_TITLE_H)); /* (under the title, or the artist's header, the source's page keeps) */
-    m1_show(al.status, !(st == LS_ST_LOADING && al.spin) || ls_wait_line(al.status, al.spin));
+    es = !al.count && !al.head &&
+         ls_es_state(&al.es, LS_ROOM_NAV + SG_TITLE_H, al.src ? st : LS_ST_READY, "pod_ic_es_album", "No Albums",
+                     al.src ? (const char *)0 : "Copy music to the card, then update the library.",
+                     al.src ? (const char *)0
+                            : "sset_updatemusic"); /* (an artist's page keeps the line under its header) */
+    if (al.count || al.head) ls_es_show(&al.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
+    m1_show(al.status, !es && (!(st == LS_ST_LOADING && al.spin) || ls_wait_line(al.status, al.spin)));
     if (ls_spin(al.spin, st == LS_ST_LOADING && al.spin != (void *)0) && al.count)
         grid_reveal(&al.g); /* the albums came after the wait: they fade in */
     if (al.az_ok) m1_show(al.az.rail, 0), m1_show(al.az.bubble, 0); /* (nothing to index) */
@@ -1495,6 +1510,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.view = widget_lookup(al.win, "view_grid", 1);
     al.sv = widget_lookup(al.win, "albums_scrollview", 1);
     al.status = widget_lookup(al.win, "label_status", 1);
+    ls_es_bind(&al.es, al.win, al_on_es_pill); /* optional: without it an empty page keeps its line */
     al.spin = widget_lookup(al.win, "al_spin", 1); /* optional */
     al.btn_play = widget_lookup(al.win, "btn_play", 1); /* optional: an artist's page only */
     al.btn_shuffle = widget_lookup(al.win, "btn_shuffle", 1);

@@ -15,6 +15,7 @@
 #include "libsrc.h"
 #include "sbapi.h"
 #include "palette.h"
+#include "pcwrap.h"
 
 /* A stock list copied; NULL when empty or the copy failed. */
 static void *ls_copy(void *list) {
@@ -337,7 +338,8 @@ int ls_es_bind(ls_es_t *es, void *win, int (*on_pill)(void *, void *)) {
     es->icon = widget_lookup(win, "es_icon", 1);
     es->title = widget_lookup(win, "es_title", 1);
     es->text = widget_lookup(win, "es_text", 1);
-    es->pill = m1_bind(win, "es_pill", on_pill, (void *)0);
+    es->pill = on_pill ? m1_bind(win, "es_pill", on_pill, (void *)0)
+                       : widget_lookup(win, "es_pill", 1); /* (a page whose states have no pill) */
     if (!es->icon || !es->title || !es->text || !es->pill) {
         es->icon = es->title = es->text = es->pill = (void *)0;
         return 0;
@@ -347,11 +349,34 @@ int ls_es_bind(ls_es_t *es, void *win, int (*on_pill)(void *, void *)) {
     return 1;
 }
 
+/* The lines the grey text takes in the block (1 .. 3): the translated text wrapped as the label wraps it (patch/pcwrap.c, the label's own font); 3 when it cannot be measured. */
+#define LS_ES_CHARS 160
+static int ls_es_lines(void *label, const char *key) {
+    unsigned s[LS_ES_CHARS], t[2], e[2];
+    unsigned short adv[LS_ES_CHARS];
+    pw_line_t out[3];
+    const char *u = TR(key);
+    int n = 0, i, k;
+    while (u[n] && n < 4 * (LS_ES_CHARS - 1)) ++n;
+    tk_utf8_to_utf16_ex(u, (unsigned)n, s, LS_ES_CHARS);
+    s[LS_ES_CHARS - 1] = 0;
+    for (n = 0; s[n]; ++n) {
+        t[0] = s[n], t[1] = 0;
+        k = (int)(widget_measure_text(label, t) + 0.999f);
+        if (k <= 0) return 3;
+        adv[n] = (unsigned short)k;
+    }
+    e[0] = ELLIPSIS, e[1] = 0;
+    i = pw_wrap(s, n, adv, ES_TEXT_W, 3, (int)(widget_measure_text(label, e) + 0.999f), out);
+    return i < 1 ? 1 : i;
+}
+
 void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, const char *text, const char *pill) {
-    int on = es->title && title, y;
+    int on = es->title && title, y, lines = 0;
     if (on) {
+        if (text) lines = ls_es_lines(es->text, text);
         y = top + (450 - top -
-                   ((glyph ? ES_ICON + ES_ICON_GAP : 0) + ES_TITLE_H + (text ? ES_TITLE_GAP + ES_TEXT_H : 0) +
+                   ((glyph ? ES_ICON + ES_ICON_GAP : 0) + ES_TITLE_H + (text ? ES_TITLE_GAP + lines * ES_LINE_H : 0) +
                     (pill ? ES_PILL_GAP + ES_PILL_H : 0))) /
                       2;
         if (glyph) {
@@ -366,7 +391,7 @@ void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, cons
             y += ES_TITLE_GAP;
             widget_set_tr_text(es->text, text);
             widget_move(es->text, (320 - ES_TEXT_W) / 2, y);
-            y += ES_TEXT_H;
+            y += lines * ES_LINE_H;
         }
         if (pill) {
             widget_set_tr_text(es->pill, pill);
@@ -377,6 +402,20 @@ void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, cons
     m1_show(es->title, on);
     m1_show(es->text, on && text);
     m1_show(es->pill, on && pill);
+}
+
+int ls_es_state(ls_es_t *es, int top, int st, const char *glyph, const char *title, const char *text,
+                const char *pill) {
+    if (st == LS_ST_LOADING)
+        title = (const char *)0; /* (the spinner and its line) */
+    else if (st == LS_ST_OFFLINE)
+        glyph = "pod_ic_es_wifioff", title = "No Wi-Fi", text = "Turn on Wi-Fi to reach your server.",
+        pill = (const char *)0;
+    else if (st == LS_ST_FAILED)
+        glyph = "pod_ic_es_server", title = "Can't Connect",
+        text = "The server didn't answer. Check that it's running.", pill = (const char *)0;
+    ls_es_show(es, top, glyph, title, text, pill);
+    return es->title && title;
 }
 
 void ls_spin_end(void *img) {

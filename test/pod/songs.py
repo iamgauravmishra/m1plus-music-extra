@@ -2214,12 +2214,23 @@ def src_tests(ctx):
     m = list_machine(['Stock'])
     src = fake_source(m, {})
     m.call(OPEN, a0=src, a1=LS_DOWNLOADED, a2=m.cstr('Downloaded'), count=900000000)
-    iy, ty, xy, _ = pod_ui.es_layout(50 + O['SG_TITLE_H'], pill=False)
+    mv = {c[1]: c[2:] for c in m.calls if c[0] == 'widget_move'}   # the block is as high as the lines its text wraps to (patch/libsrc.c ls_es_lines): the stack fits one of 1 .. 3 lines
+    iy, ty, xy, _ = next((ys for ys in (pod_ui.es_layout(50 + O['SG_TITLE_H'], pill=False, lines=n) for n in (1, 2, 3)) if mv.get(m.widgets['es_title'], (0, 0))[1] == ys[1]), (None,) * 4)
     expect(vis(m, 'label_status') == (0, 0) and vis(m, 'view_grid')[0] == 1 and vis(m, 'sg_title')[0] == 1 and vis(m, 'es_icon')[0] == 1 and vis(m, 'es_title')[0] == 1 and vis(m, 'es_text')[0] == 1
            and vis(m, 'es_pill') == (0, 0) and ('widget_set_tr_text', m.widgets['es_title'], 'No downloads yet') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], 'Songs you download play without Wi-Fi.') in m.calls
-           and ('widget_move', m.widgets['es_icon'], (320 - O['ES_ICON']) // 2, iy) in m.calls and ('widget_move', m.widgets['es_title'], 16, ty) in m.calls and ('widget_move', m.widgets['es_text'], 30, xy) in m.calls,
+           and ('widget_move', m.widgets['es_icon'], (320 - O['ES_ICON']) // 2, iy) in m.calls and ('widget_move', m.widgets['es_title'], 16, ty) in m.calls and ('widget_move', m.widgets['es_text'], (320 - O['ES_TEXT_W']) // 2, xy) in m.calls,
            'an empty Downloaded list keeps the large title with the empty-state block under it (glyph, title, line; no pill for a source that is not the saved server), no hint line')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
+    for st, title, text in ((2, "Can't Connect", "The server didn't answer. Check that it's running."), (3, 'No Wi-Fi', 'Turn on Wi-Fi to reach your server.')):   # the shared states: the block, no pill, no line
+        for which, name in ((LS_DOWNLOADED, 'Downloaded'), (LS_SONGS, 'Songs')):
+            m = list_machine(['Stock'])
+            src = fake_source(m, {})
+            m.fake['state'] = st
+            m.call(OPEN, a0=src, a1=which, a2=m.cstr(name), count=900000000)
+            expect(vis(m, 'label_status') == (0, 0) and vis(m, 'es_title')[0] == 1 and vis(m, 'es_text')[0] == 1 and vis(m, 'es_pill') == (0, 0)
+                   and ('widget_set_tr_text', m.widgets['es_title'], title) in m.calls and ('widget_set_tr_text', m.widgets['es_text'], text) in m.calls,
+                   f'{name}, state {st}: the shared {title!r} block, no pill, no hint line')
+            m.call(PSYMS['sg_on_destroy'], count=4000000)
     # an incomplete list: no rail, grows on gen without losing the place; complete: the rail comes
     n0 = 60
     titles = src_titles(n0)

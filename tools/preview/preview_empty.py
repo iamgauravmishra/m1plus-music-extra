@@ -33,6 +33,19 @@ PANELS = [
     ('Podcasts, nothing', 'm1plus_podcasts', None, None, pod_ui.NAVBAR_H,
      ('pod_ic_es_podcast', 'No podcasts yet', 'Copy a folder for each show into Podcasts on the card, or import subscriptions.txt.', None)),
 ]
+# the library's pages and the shared source states (patch/libsrc.c ls_es_state; --set library)
+LIBRARY = [
+    ('Songs', 'm1plus_songs', None, ('sg_title', 'Songs'), TOP_TITLE,
+     ('pod_ic_es_music', 'No Songs', 'Copy music to the card, then update the library.', 'sset_updatemusic')),
+    ('Albums', 'm1plus_albums', None, ('al_title', 'Albums'), TOP_TITLE,
+     ('pod_ic_es_album', 'No Albums', 'Copy music to the card, then update the library.', 'sset_updatemusic')),
+    ('Artists', 'm1plus_artists', None, ('ar_title', 'Artists'), TOP_TITLE,
+     ('pod_ic_es_artist', 'No Artists', 'Copy music to the card, then update the library.', 'sset_updatemusic')),
+    ('server, no Wi-Fi', 'm1plus_songs', None, ('sg_title', 'Songs'), TOP_TITLE,
+     ('pod_ic_es_wifioff', 'No Wi-Fi', 'Turn on Wi-Fi to reach your server.', None)),
+    ('server, failed', 'm1plus_albums', None, ('al_title', 'Albums'), TOP_TITLE,
+     ('pod_ic_es_server', "Can't Connect", "The server didn't answer. Check that it's running.", None)),
+]
 
 
 def hexrgb(s): return tuple(int(s[k:k + 2], 16) for k in (1, 3, 5))
@@ -46,12 +59,16 @@ class Page:
 
     def tr(self, s): return self.strings.get(s, s)
 
+    def rows(self, wd, s, w, lines):
+        st = self.p.stb(int(wd.get('style:normal:font_size')))
+        return pod_wrap.wrap(s, [st.layout(c)[1] for c in s], w, lines, st.layout('…')[1])
+
     def text(self, win, wd, s, r, lines=1):
         px = int(wd.get('style:normal:font_size')); st = self.p.stb(px); f = self.p.font(px); d = ImageDraw.Draw(win)
-        rows = pod_wrap.wrap(s, [st.layout(c)[1] for c in s], r[2], lines, st.layout('…')[1]) if lines > 1 else [s]
+        rows = self.rows(wd, s, r[2], lines) if lines > 1 else [s]
         for i, ln in enumerate(rows):
             x0 = r[0] + (r[2] - st.layout(ln)[1]) // 2
-            y0 = r[1] + (r[3] - px) // 2 if lines == 1 else r[1] + i * (px + 5)
+            y0 = r[1] + (r[3] - px) // 2 if lines == 1 else r[1] + i * pod_ui.ES['LINE_H'] + (pod_ui.ES['LINE_H'] - px) // 2
             for ch, pen in st.layout(ln)[0]: d.text((x0 + pen, y0 + f.getmetrics()[0]), ch, font=f, fill=wd.get('style:normal:text_color'), anchor='ls')
 
     def panel(self, spec, ac):
@@ -66,7 +83,8 @@ class Page:
         if big:
             wd = tree.find(big[0]); wd.set('visible', 'true'); self.p.sample[big[0]] = self.tr(big[1])
             self.p.walk(win, wd, 0, pod_ui.NAVBAR_H, (0, 0, W, H), 0, tree)
-        iy, ty, xy, py = pod_ui.es_layout(top, glyph=True, text=True, pill=pill is not None)
+        n = max(1, len(self.rows(tree.find('es_text'), self.tr(line), pod_ui.ES['TEXT_W'], 3)))   # the lines the text takes (patch/libsrc.c ls_es_lines)
+        iy, ty, xy, py = pod_ui.es_layout(top, glyph=True, text=True, pill=pill is not None, lines=n)
         icon = Image.open(os.path.join(self.raw, 'images', 'xx', glyph + '.png'))
         icon = palette.render_image(glyph, icon, ac=ac)
         e = pod_ui.ES
@@ -85,8 +103,9 @@ class Page:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('work'); ap.add_argument('out'); ap.add_argument('--lang', default='en_US')
+    ap.add_argument('work'); ap.add_argument('out'); ap.add_argument('--lang', default='en_US'); ap.add_argument('--set', choices=('lists', 'library'), default='lists')
     a = ap.parse_args()
+    PANELS[:] = LIBRARY if a.set == 'library' else PANELS
     page = Page(a.work, a.lang)
     pad, top = 10, 18
     accents = ('neutral', 'orange')

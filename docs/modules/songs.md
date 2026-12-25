@@ -232,7 +232,11 @@ What a list is:
 - **A list read again keeps its tiles** when it is the same rows (`sg_load`: count, cover key,
   section and a 24 bit hash of both text lines in `song_t.sig`). A play does not flash covers to
   placeholders.
-- **Empty**: a list without a header keeps its large title with the grey line centred under it (`ls_room`): "No songs", the library's "Update Library first".
+- **Empty**: a list without a header keeps its large title with the empty-state block under it
+  ([ui-rules](ui-rules.md) "Empty and loading states"): the library's "No Songs" with its line and
+  the Update Library pill (stock's scan dialog), a source's "No Songs" or Downloaded's "No downloads
+  yet", the shared No Wi-Fi and Can't Connect blocks for a source's states. Other lists keep the grey
+  line (`ls_room`): "No songs".
 
 ### A genre's songs
 

@@ -46,19 +46,20 @@ def styled(w, states, prop, value):
 
 OFFSETS = cdefs.defines(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'patch', 'offsets.inc'))
 
-ES = {k: OFFSETS['ES_' + k] for k in ('ICON', 'ICON_GAP', 'TITLE_W', 'TITLE_H', 'TITLE_PX', 'TITLE_GAP', 'TEXT_W', 'TEXT_H', 'TEXT_PX', 'PILL_GAP', 'PILL_W', 'PILL_H', 'PILL_PX')}
+ES = {k: OFFSETS['ES_' + k] for k in ('ICON', 'ICON_GAP', 'TITLE_W', 'TITLE_H', 'TITLE_PX', 'TITLE_GAP', 'TEXT_W', 'TEXT_H', 'TEXT_PX', 'LINE_H', 'PILL_GAP', 'PILL_W', 'PILL_H', 'PILL_PX')}
 # The empty-state pill: palette.ROLE_FILL (#EBEBEB one blue level up: the accent maps it, Neutral keeps the light grey), pressed a mid grey; the dark label of every accent fill.
 ES_PILL_RGB, ES_PILL_DOWN_RGB, ES_PILL_INK = '#EBEBEC', '#BDBDBD', '#141414'
 
 
-def es_layout(top, glyph=True, text=True, pill=True):
-    """The empty-state block's y's (window coordinates) as patch/libsrc.c ls_es_show stacks them: (icon, title, text, pill), None for a part the state does not have; the whole centred in the room under `top`."""
-    h = (ES['ICON'] + ES['ICON_GAP'] if glyph else 0) + ES['TITLE_H'] + (ES['TITLE_GAP'] + ES['TEXT_H'] if text else 0) + (ES['PILL_GAP'] + ES['PILL_H'] if pill else 0)
+def es_layout(top, glyph=True, text=True, pill=True, lines=3):
+    """The empty-state block's y's (window coordinates) as patch/libsrc.c ls_es_show stacks them: (icon, title, text, pill), None for a part the state does not have; the whole centred in the room under `top`.
+    lines: the lines the grey text takes (ES_LINE_H each; es_lines counts them as the payload does)."""
+    h = (ES['ICON'] + ES['ICON_GAP'] if glyph else 0) + ES['TITLE_H'] + (ES['TITLE_GAP'] + lines * ES['LINE_H'] if text else 0) + (ES['PILL_GAP'] + ES['PILL_H'] if pill else 0)
     y = top + (CLIENT_H - top - h) // 2
     ys = [None, None, None, None]
     if glyph: ys[0], y = y, y + ES['ICON'] + ES['ICON_GAP']
     ys[1], y = y, y + ES['TITLE_H']
-    if text: y += ES['TITLE_GAP']; ys[2], y = y, y + ES['TEXT_H']
+    if text: y += ES['TITLE_GAP']; ys[2], y = y, y + lines * ES['LINE_H']
     if pill: ys[3] = y + ES['PILL_GAP']
     return tuple(ys)
 
@@ -476,6 +477,8 @@ def build_grid_page(page, toggle='list', coverflow=True, names=('albums_listview
     root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
     if albums or title_name:   # a source's list still loading: the one spinner, centred in the room under the navbar here and under the large title by the payload (patch/libsrc.c ls_spin)
         root.children.append(hidden(wf_image((title_name or 'al_title')[:2] + '_spin', (SCREEN_W - WF_SPIN_PX) // 2, room_y(WF_SPIN_PX), WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')))
+    if albums:   # no albums (patch/albums.c al_empty): under the kept large title
+        root.children += empty_block(NAVBAR_H + OFFSETS['SG_TITLE_H'], 'pod_ic_es_album')
     # The two modes' text styles (patch/albums.c reads them with widget_prepare_text_style; never shown)
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_sub', LIST_SUB_PX, SUB_RGB),
                                    ('label_grid_title', GRID_ALBUM_PX, INK_RGB), ('label_grid_sub', GRID_ARTIST_PX, SUB_RGB)))
@@ -1418,6 +1421,7 @@ def build_artists_page(page):
     root.children.append(nav_fade(shown=False))   # patch/artists.c shows it while yoffset > 0 (at rest it would darken the large title)
     root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
     root.children.append(hidden(wf_image('ar_spin', (SCREEN_W - WF_SPIN_PX) // 2, room_y(WF_SPIN_PX), WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')))   # a source's list still loading (patch/libsrc.c ls_spin)
+    root.children += empty_block(NAVBAR_H + OFFSETS['SG_TITLE_H'], 'pod_ic_es_artist')   # no artists (patch/artists.c ar_load): under the kept large title
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB),))   # the row text style (the stock srlabel_leftwhite21_style's 21 px white)
     root.children.extend(azlist_labels())
     root.children.extend(azlist_rail())
