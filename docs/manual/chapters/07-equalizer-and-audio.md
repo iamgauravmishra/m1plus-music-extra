@@ -21,6 +21,7 @@ Open **Settings → Playback → Equalizer** (or use the Equalizer shortcut in C
 - **Preamp:** Leave on **Auto** (automatically attenuates by the largest boost to prevent clipping) or set a fixed cut.
 - **Reset:** Returns all bands to Flat.
 - **Save as Preset:** Saves your current 10-band curve as a preset file in `EQ/` on the card.
+- **Distortion warning:** With a fixed preamp that cuts less than your boosts need, the line under the graph says **Boosts can distort**; tap it to set a safe cut (a preset's page shows it under its bands).
 - **Compare:** Press and hold the graph to hear the music flat at the same level; let go to hear your EQ again. It also works on the graph of a preset page while that preset plays.
 
 ## Parametric presets and AutoEq

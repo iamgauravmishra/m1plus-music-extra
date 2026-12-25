@@ -970,7 +970,7 @@ def preset_page_tests(ctx):
     expect(ptext(m, 'pod_gr_top') == ['+18'] and ptext(m, 'pod_gr_bot') == ['−18'], f'a +14 dB boost: the scale goes to +18 / −18 ({ptext(m, "pod_gr_top")})')
     nt = m.lookups[(m.widgets['pod_note0'], 'pod_note0_t')]
     note = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == nt]
-    expect(note == ['6 of 64 bands. 2 lines not supported were skipped.'], f'the note under the band card: the count, then the skipped lines ({note})')
+    expect([u8(t) for t in note] == ['Boosts can distort · Tap for \u221212 dB'], f'the note under the band card: a +14 dB shelf over a -3.5 dB preamp: the distortion warning first, at the largest cut ({note})')
 
     # the graph: one bitmap, the card baked in, against the model pixel by pixel; the curve against the response
     expect([c for c in m.calls if c[0] == 'bitmap_create_ex'] == [('bitmap_create_ex', 300, 170)] and len(m.bitmaps) == 1, 'one 300 x 170 bitmap')
@@ -2347,7 +2347,9 @@ def edit_channels_tests(ctx):
     expect(ok == 1 and m0.skipped == 0 and 'Device' not in text and 'LP' not in text and 'OFF' not in text and len(back['bands']) == 6 and back['preamp'] == -3.5,
            f'a Save rewrites the supported lines only: the Device line, the LP filter and the OFF filter are not written back ({len(back["bands"])} bands, {m0.skipped} skipped)')
     nt = m.lookups[(m.widgets['pod_note0'], 'pod_note0_t')]
-    expect([u8(c[2]) for c in m.hist if c[0] == 'widget_set_text_utf8' and c[1] == nt][-1:] == ['6 of 64 bands'], 'the skipped-lines sentence goes after a Save (nothing is skipped in the file any more): the count alone')
+    expect([u8(c[2]) for c in m.hist if c[0] == 'widget_set_text_utf8' and c[1] == nt][-1:] == ['Boosts can distort · Tap for \u22128 dB'], 'after a Save the note is written again: the shelf at about +8 dB over a -3.5 dB preamp warns (the skipped-lines sentence would go, as nothing is skipped in the file any more)')
+    m.hist.clear(); pev(m, m.widgets['pod_note0'], 'EVT_POINTER_DOWN', 100, 10); pev(m, m.widgets['pod_note0'], 'EVT_POINTER_UP', 100, 10)
+    expect([u8(c[2]) for c in m.hist if c[0] == 'widget_set_text_utf8' and c[1] == nt][-1:] == ['6 of 64 bands'], 'a tap sets the cut: the count alone, the skipped-lines sentence gone with the lines')
     # a file with no Preamp line and a balance cannot exist; a Preamp of 0 is written as "Preamp: 0 dB" (it stays a file with a preamp)
     m = epage([('z.txt', b'Preamp: 0 dB\nFilter 1: ON PK Fc 1000 Hz Gain 3 dB Q 1\n')], 'z.txt')
     open_band(m, 1); drag_to(m, 1, 0.8); fire(m, m.window, 'EVT_WINDOW_TO_FG')
@@ -3577,4 +3579,47 @@ def compare_tests(ctx):
     expect(m.fs[STATE] == orig and CMP not in m.fs and sent(m) == 0, 'the Preset page while another EQ plays: no compare')
 
 
-SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_morph_tests, tenband_curve_tests, tenband_preamp_tests, compare_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]
+def warn_tests(ctx):
+    """The distortion warning (patch/peqcmp.c peq_safe_cut): with a hand-set preamp that cuts more than PEQ_WARN_DB less than Auto would, the 10-Band region line and a Preset page's note
+    say so; a tap sets the cut Auto's sum needs, in whole dB, up to PEQ_CMP_CUT_MAX. Auto never warns."""
+    expect = ctx.expect
+    rock = [float(g) for g in CURVES[2]]
+    need = -20 * math.log10(auto_gain(tbands(rock), 48000)); cut = math.ceil(need)
+    def region(m): return ([u8(c[2]) for c in m.calls if c[0] in ('widget_set_text_utf8', 'widget_set_tr_text') and c[1] == m.widgets['pod_region']] or [None])[-1]
+    def sens(m, n): return m.props.get((m.widgets[n], 'sensitive'))
+    def tap(m, n):
+        pev(m, m.widgets[n], 'EVT_POINTER_DOWN', 100, 10); pev(m, m.widgets[n], 'EVT_POINTER_UP', 102, 11)
+    want = f'Boosts can distort · Tap for \u2212{cut} dB'
+    m = tpage(tenband(rock, 0, 2))
+    expect(region(m) == want and sens(m, 'pod_region') == 1, f'Rock at a 0 dB cut: the region line warns and names Auto\'s cut in whole dB ({region(m)!r}, Auto {need:.2f} dB)')
+    m.calls = []; tap(m, 'pod_region')
+    expect(rec_fields(m.fs[STATE])[1] == cut and sent(m) == 1 and region(m) == '' and sens(m, 'pod_region') == 0, 'a tap: the preamp is that cut, saved and played; the line is empty and no longer takes a touch')
+    m.calls = []; tap(m, 'pod_region')
+    expect(saves(m) == 0, 'a tap on the empty line does nothing')
+    for pre, what in ((-1, 'Auto'), (cut, 'a cut that is enough'), (12, 'the largest cut')):
+        m = tpage(tenband(rock, pre, 2))
+        expect(region(m) in ('', None) and not sens(m, 'pod_region'), f'{what}: no warning')
+    m = tpage(tenband([0.0] * 10, 0, 0))
+    expect(region(m) in ('', None), 'Flat at 0 dB: no warning')
+    # while a band is dragged the line names the band's region; the warning comes back after the release
+    m = tpage(tenband(rock, 0, 2)); sl_drag(m, 8, 10, up=False)
+    expect(region(m) != want and not sens(m, 'pod_region'), 'while dragging the line is the band\'s and takes no touch')
+    sl_event(m, 'EVT_POINTER_UP', TBM.center_x(8), MID, 200)
+    expect(region(m).startswith('Boosts can distort'), f'after the release the warning is back ({region(m)!r})')
+    # the Preset page: in the note, a tap sets the cut; the file's own enough cut, or Auto, says nothing
+    def note(m): return ([u8(c[2]) for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.lookups[(m.widgets['pod_note0'], 'pod_note0_t')]] or [None])[-1]
+    loud = AUTOEQ.replace(b'Preamp: -6.2 dB', b'Preamp: 0 dB')
+    pn = -20 * math.log10(auto_gain(AUTOEQ_BANDS, 48000)); pc = math.ceil(pn)
+    m = epage([(HD, loud)], bitmap_ok=True)
+    expect(note(m) == f'Boosts can distort · Tap for \u2212{pc} dB' and sens(m, 'pod_note0') == 1, f'a preset at 0 dB with boosts: the note warns ({note(m)!r}, Auto {pn:.2f} dB)')
+    m.calls = []; tap(m, 'pod_note0')
+    expect(note(m) == '4 of 64 bands' and sens(m, 'pod_note0') == 0, f'a tap: the note is the band count again ({note(m)!r})')
+    m = epage([(HD, AUTOEQ)], bitmap_ok=True)
+    expect(note(m) == '4 of 64 bands' and not sens(m, 'pod_note0'), 'the file\'s own -6.2 dB: no warning')
+    m = epage([('Long.txt', PLONG)], name='Long.txt', bitmap_ok=True); m.calls = []; tap(m, 'pod_note0')
+    expect(note(m) == '6 of 64 bands. 2 lines not supported were skipped.', f'a +14 dB shelf: a tap sets the largest cut, -12 dB; then the count and the skipped lines ({note(m)!r})')
+    m.calls = []; tap(m, 'pod_note0')
+    expect(note(m) is None, 'past the largest cut nothing more is offered')
+
+
+SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_morph_tests, tenband_curve_tests, tenband_preamp_tests, compare_tests, warn_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]

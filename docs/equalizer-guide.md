@@ -25,7 +25,9 @@ Below the preset list:
   graph and the sound follow. **Curve** picks Flat, a genre curve or Custom (moving a slider on a
   genre curve copies it into Custom). **Preamp** is Auto, which lowers the level by the largest
   boost to prevent distortion, or a fixed cut. **Reset** returns to Flat. **Save as Preset** saves
-  the curve as a preset file. **Hold the graph** to hear the music flat at the same level (so a
+  the curve as a preset file. With a fixed preamp that cuts too little
+  for your boosts, the line under the graph says **Boosts can distort**: tap it for a safe cut (a
+  preset's page shows the same under its bands). **Hold the graph** to hear the music flat at the same level (so a
   louder EQ does not sound better only because it is louder); let go and your EQ is back. A
   preset's page does the same while that preset plays.
 - **Presets:** **Get from AutoEq** searches the AutoEq database by headphone name (with

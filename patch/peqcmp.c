@@ -7,7 +7,7 @@
  * the player reread it (set_equalizer_value: the 20 ms crossfade of any reload). The end saves the copy back, removes it and has the player reread. The copy is the guard:
  * the release, an abort, the window leaving the front or going (the page calls peq_cmp_left / peq_cmp_gone from its own handlers), a dark screen (the hold timer looks every PEQ_CMP_MS), and at the next start a copy left by a power
  * loss (peq_cmp_recover from Home's start) all put it back; an output switch while comparing files the copy, not the flat record, under the old output (peq_cmp_take,
- * patch/peqout.c). Nothing happens with stock's Equalizer off, the kill switch, a record that cannot be read or a copy that cannot be written.
+ * patch/peqout.c). peq_safe_cut is the distortion warning's sum (Auto's cut against a hand-set preamp). Nothing happens with stock's Equalizer off, the kill switch, a record that cannot be read or a copy that cannot be written.
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -78,7 +78,8 @@ static int pc_start(const char *file) {
 /* The EQ's own record back from the copy (none, or one an output switch took: nothing). */
 static void pc_restore(void) {
     peq_state s;
-    if (peq_state_load_from(PEQ_CMP_FILE, &s) && peq_state_save(&s) != 0) return; /* (the copy stays: the next start puts it back) */
+    if (peq_state_load_from(PEQ_CMP_FILE, &s) && peq_state_save(&s) != 0)
+        return; /* (the copy stays: the next start puts it back) */
     unlink(PEQ_CMP_FILE);
     pc_notify();
 }
@@ -164,6 +165,20 @@ void peq_cmp_bind(void *win, void *graph, void *label, void (*shown)(int on), co
 }
 
 int peq_cmp_on(void) { return pc.on; }
+
+int peq_safe_cut(const peq_preset *p, double set) {
+    peq_preset a = *p;
+    double need, g;
+    int cut;
+    a.automatic = 1, a.balance = 0;
+    g = peq_preamp_gain(&a, 48000);
+    need = g > 0 && g < 1 ? -2 * pp_db10(g) : 0; /* (Auto's cut, dB: 0 with nothing to cut) */
+    if (need - -set <= PEQ_WARN_DB) return -1; /* (the preamp cuts enough, within the margin) */
+    cut = (int)need;
+    if (cut < need) ++cut; /* (whole dB, up: at least Auto's cut) */
+    if (cut > PEQ_CMP_CUT_MAX) cut = PEQ_CMP_CUT_MAX;
+    return cut > -set + 1e-9 ? cut : -1; /* (nothing safer that the Preamp page offers) */
+}
 
 int peq_cmp_take(peq_state *out) {
     if (!peq_state_load_from(PEQ_CMP_FILE, out)) return 0;

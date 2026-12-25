@@ -56,6 +56,8 @@ static struct {
     int drag, dirty, last_graph, last_send, sent,
         slide; /* drag: the column being dragged, -1 none; slide: yslidable before the gesture */
     int graph_due;
+    int need; /* the distortion warning: the cut a tap on the region line sets (peq_safe_cut), -1 none */
+    m1_tap_t wtap; /* where a press on the warning began */
     float *
         mor; /* a morph's columns (heap, while it runs): GR_PW from (dB / range, the shape drawn when it began), GR_PW to (dB); NULL none */
     unsigned mt0, mtimer; /* its start (time_now_ms) and its widget timer on the graph view */
@@ -326,7 +328,15 @@ static void tb_rows(void) {
     widget_set_tr_text(tb.curve_val, peq_curve_key(tb.st.curve));
     tb_preamp_text(text, sizeof text, &tb.st);
     widget_set_text_utf8(tb.pre_val, text);
+    tb.need = -1;
+    if (tb.st.preamp != PEQ_PREAMP_AUTO) { /* (Auto never clips: no warning) */
+        peq_preset p;
+        peq_tenband(&p, tb.st.gain, 0);
+        tb.need = peq_safe_cut(&p, -tb.st.preamp);
+    }
 }
+
+static void tb_region(int c);
 
 /* Everything from the record: the graph (morph: eased into place, else at once), the ten values, the two rows, the sliders. */
 static void tb_show(int morph) {
@@ -337,6 +347,7 @@ static void tb_show(int morph) {
     else
         tb_graph();
     tb_rows();
+    if (tb.drag < 0) tb_region(tb.pick); /* (the warning follows the preamp and the gains) */
     widget_invalidate_force(tb.view, (void *)0);
 }
 static void tb_refresh(void) { tb_show(0); }
@@ -389,10 +400,34 @@ static void tb_region(int c) {
                                        "Air · openness"};
     static const unsigned char of[TB_COLS] = {0, 1, 1, 2, 2,
                                               3, 3, 3, 4, 5}; /* 31, 63, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz */
+    char text[160], cut[24];
     if (c >= 0)
         widget_set_tr_text(tb.region, key[of[c]]);
-    else
+    else if (tb.need >
+             0) { /* the distortion warning: boosts the hand-set preamp does not cut enough; a tap sets the cut */
+        tb_cut_text(cut, sizeof cut, tb.need);
+        snprintf(text, sizeof text, TR("Boosts can distort · Tap for %s"), cut);
+        widget_set_text_utf8(tb.region, text);
+    } else
         widget_set_text_utf8(tb.region, "");
+    widget_set_sensitive(tb.region, c < 0 && tb.need > 0);
+}
+
+static int tb_on_warn_down(void *ctx, void *e) {
+    (void)ctx;
+    m1_tap_at(&tb.wtap, e);
+    return RET_OK;
+}
+
+/* A tap on the warning (a label: the release near the press): the preamp to the cut it names, saved and played as a Preamp page pick is. */
+static int tb_on_warn(void *ctx, void *e) {
+    (void)ctx;
+    if (!tb.win || tb.drag >= 0 || tb.pick >= 0 || tb.need <= 0 || !m1_tap_near(&tb.wtap, e)) return RET_OK;
+    tb.st.preamp = tb.need;
+    tb_commit();
+    tb_rows();
+    tb_region(-1);
+    return RET_OK;
 }
 
 static unsigned tb_time(void *e) { return (unsigned)I(e, 8); }
@@ -587,6 +622,7 @@ static void tb_flush(void) {
         tb.dirty = 0;
         tb_commit();
         tb_rows(); /* the Preamp row's Auto cut follows the gains */
+        if (tb.drag < 0) tb_region(tb.pick);
     }
     if (tb.replaced) {
         if (tb.st.mode == PEQ_TENBAND_MODE) pod_toast(TR("Switched to 10-Band EQ"));
@@ -855,6 +891,8 @@ void tenband_opened(void *win) {
     widget_on(tb.view, EVT_POINTER_ABORT, tb_on_abort, (void *)0);
     widget_on(tb.curve_row, EVT_CLICK, tb_on_curve, (void *)0);
     widget_on(tb.pre_row, EVT_CLICK, tb_on_preamp, (void *)0);
+    widget_on(tb.region, EVT_POINTER_DOWN, tb_on_warn_down, (void *)0);
+    widget_on(tb.region, EVT_POINTER_UP, tb_on_warn, (void *)0);
     widget_on(tb.reset_row, EVT_CLICK, tb_on_reset, (void *)0);
     widget_on(tb.save_row, EVT_CLICK, tb_on_save, (void *)0);
     widget_on(tb.pk_minus, EVT_POINTER_DOWN, tb_on_btn_down, (void *)-1L);

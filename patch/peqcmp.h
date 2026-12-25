@@ -13,6 +13,9 @@ void peq_cmp_gone(void *win);
 int peq_cmp_on(void);
 /* patch/peqout.c, an output switch while comparing: the EQ's own record (the copy) into out, the compare ended without putting it back; 0 when none is held. */
 int peq_cmp_take(peq_state *out);
+/* The distortion warning (the 10-Band editor's region line, a Preset page's note): the cut in whole dB, up to PEQ_CMP_CUT_MAX, that keeps p's boosts from clipping at
+ * 48 kHz (Auto's own sum, peq_preamp_gain), when the hand-set preamp set (dB, a cut is negative) cuts more than PEQ_WARN_DB less than that; -1 when it is enough. */
+int peq_safe_cut(const peq_preset *p, double set);
 /* Home's start: a copy a power loss left is put back as the record (a damaged one is removed). */
 void peq_cmp_recover(void);
 #endif

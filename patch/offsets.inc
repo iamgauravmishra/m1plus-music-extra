@@ -436,6 +436,8 @@
 #define M1_TINT_LATE_MS 150 /* a page colour that comes this long after the page (or its level) opened fades in ... */
 #define M1_TINT_FADE_MS 200 /* ... over this (patch/common.c m1_win_color) */
 #define PEQ_CMP_MS 200 /* EQ compare (patch/peqcmp.c): a press on an EQ graph held this long plays it flat; then a dark screen is looked for this often */
+#define PEQ_WARN_DB 0.5 /* the distortion warning (patch/peqcmp.c peq_safe_cut): a hand-set preamp this much short of Auto's cut warns */
+#define PEQ_CMP_CUT_MAX 12 /* the largest cut the warning's tap sets: the Preamp pages' last row */
 #define M1_SOFT_CHANGE_A 96 /* a picture or value that changed in place comes up from this opacity (patch/common.c m1_soft_from) */
 #define M1_BAR_EASE_MS 200 /* the status bar's colour eases to a page's over this (patch/common.c bar_set) */
 #define M1_SOFT_IN_MS 150  /* patch/common.c m1_soft: a piece of chrome fades in (eased out) ... */

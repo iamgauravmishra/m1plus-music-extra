@@ -307,6 +307,13 @@ draws flat and the 10-Band region line reads "Flat at the same level".
 - Nothing happens with stock's Equalizer off, the kill switch, a record that cannot be read or a
   copy that cannot be written.
 
+**Distortion warning** (`peq_safe_cut`): with a hand-set preamp (a 10-Band fixed cut, a preset's
+own or picked number) that cuts more than `PEQ_WARN_DB` less than Auto's sum at 48 kHz, the
+10-Band region line (while no band is dragged or picked) and a Preset page's note read "Boosts can
+distort · Tap for −N dB". The line is sensitive only then; a tap (a release near the press) sets
+the cut N, Auto's need rounded up to whole dB and at most `PEQ_CMP_CUT_MAX`, and plays it as a
+Preamp page pick does. Auto never warns.
+
 ## Equalizer page (`patch/peq_ui.c`)
 
 **Settings > Playback > Equalizer** (its value is Off, the preset that plays, or the 10-Band curve name)

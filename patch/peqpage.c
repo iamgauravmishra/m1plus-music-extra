@@ -60,6 +60,8 @@ static struct {
     peq_preset work,
         saved; /* the bands that play (the band page edits them) and the file's own (what Save wrote or the file parsed to) */
     unsigned skipped; /* the lines the parser left out of the file (a Save drops them) */
+    int need; /* the distortion warning in the note: the cut a tap on it sets (peq_safe_cut), -1 none */
+    m1_tap_t wtap; /* where a press on the note began */
     int owner; /* the output whose record received this session's live edits, plus 1; 0 before the first edit (peqpage_commit(1) sets it) */
 } pg __attribute__((section(".scratch")));
 
@@ -455,6 +457,16 @@ static int pg_playing(void) {
 /* The note under the band card: "8 of 64 bands", and the lines the parser skipped (their count is the file's: a Save writes none of them back). */
 static void pg_note(void) {
     char text[200], count[64], skip[120];
+    pg.need = pg.work.automatic == 2 ? peq_safe_cut(&pg.work, pg.work.preamp)
+                                     : -1; /* (a hand-set preamp: Auto never clips) */
+    widget_set_sensitive(pg.note, pg.need > 0);
+    if (pg.need > 0) { /* the distortion warning first: a tap sets the cut it names */
+        m1_fmt(skip, sizeof skip, TR("%d dB"), pg.need);
+        snprintf(count, sizeof count, "%s%s", MINUS, skip);
+        snprintf(text, sizeof text, TR("Boosts can distort · Tap for %s"), count);
+        widget_set_text_utf8(pg.note_t, text);
+        return;
+    }
     m1_fmt(count, sizeof count, TR("%d of 64 bands"), pg.work.count);
     if (pg.skipped) {
         m1_fmt(skip, sizeof skip,
@@ -799,6 +811,23 @@ int peqpage_delete_band(int k) {
     return 1;
 }
 
+static int pg_on_warn_down(void *ctx, void *e) {
+    (void)ctx;
+    m1_tap_at(&pg.wtap, e);
+    return RET_OK;
+}
+
+/* A tap on the note's distortion warning (the release near the press): the preamp to the cut it names, played as a Preamp page pick is. */
+static int pg_on_warn(void *ctx, void *e) {
+    (void)ctx;
+    if (!pg.win || pg.dlg || pg.need <= 0 || !m1_tap_near(&pg.wtap, e)) return RET_OK;
+    pg.work.automatic = 2;
+    pg.work.preamp = -pg.need;
+    peqpage_commit(1);
+    pg_fill();
+    return RET_OK;
+}
+
 static int pg_on_preamp(void *ctx, void *e) {
     (void)ctx;
     (void)e;
@@ -997,6 +1026,8 @@ void peqpage_opened(void *win) {
     widget_on(pg.use, EVT_CLICK, pg_on_use, (void *)0);
     widget_on(pg.add, EVT_CLICK, pg_on_add, (void *)0);
     widget_on(pg.row[0], EVT_CLICK, pg_on_preamp, (void *)0);
+    widget_on(pg.note, EVT_POINTER_DOWN, pg_on_warn_down, (void *)0);
+    widget_on(pg.note, EVT_POINTER_UP, pg_on_warn, (void *)0);
     for (i = 1; i <= PP_N; i++) widget_on(pg.row[i], EVT_CLICK, pg_on_band, (void *)(long)(i - 1));
     for (i = 0; i < 4; ++i) widget_on(pg.ditem[i], EVT_CLICK, pg_on_item, (void *)(long)i);
     widget_on(pg.dscrim, EVT_CLICK, pg_on_item, (void *)3L);
