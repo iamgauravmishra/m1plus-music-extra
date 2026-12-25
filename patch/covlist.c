@@ -24,6 +24,7 @@
 #include "grid.h"
 #include "i18n.h"
 #include "entries.h"
+#include "libsrc.h"
 
 #define CV_W 320 /* the content's width: the list_view's */
 #define CV_RING 12 /* tiles: the rows in view are at most GRID_VIEW_H / LIST_ROW_H + 2 */
@@ -43,7 +44,19 @@ static struct {
     grid_tile_t ring[CV_RING];
     grid_close_t
         gc; /* Unsupported Files: a row that left fades and the rows after it close up (patch/grid.c grid_close_*) */
+    ls_es_t es; /* the empty-state block (patch/libsrc.h): Unsupported Files with none */
 } cv __attribute__((section(".scratch")));
+
+/* No rows: Unsupported Files has the empty-state block under the navbar (no pill: nothing to do), else (or without the block) the grey line. */
+static void cv_empty(void) {
+    int es;
+    ls_es_show(&cv.es, LS_ROOM_NAV, "pod_ic_es_check", cv.files ? "No Unsupported Files" : (const char *)0,
+               "Every music file on the card can play.", (const char *)0);
+    es = cv.files && cv.es.title;
+    widget_set_visible(cv.status, !es, 0);
+    widget_set_sensitive(cv.status, !es);
+    widget_set_tr_text(cv.status, cv.files ? "No unsupported files" : "No albums");
+}
 
 /* The tile of row r: its texts made when the ring slot held another row. */
 static grid_tile_t *cv_tile(void *ctx, int r) {
@@ -154,9 +167,7 @@ static void cv_rows_changed(void) {
     } else {
         widget_set_visible(cv.view, 0, 0);
         widget_set_sensitive(cv.view, 0);
-        widget_set_visible(cv.status, 1, 0);
-        widget_set_sensitive(cv.status, 1);
-        widget_set_tr_text(cv.status, "No unsupported files");
+        cv_empty();
     }
     cv_clamp_off();
     grid_sv_redraw(cv.sv);
@@ -267,6 +278,7 @@ int covlist_open(int kind, const unsigned short *idx, unsigned n) {
     cv.view = widget_lookup(cv.win, "view_grid", 1);
     cv.sv = widget_lookup(cv.win, "covlist_scrollview", 1);
     cv.status = widget_lookup(cv.win, "label_status", 1);
+    ls_es_bind(&cv.es, cv.win, (int (*)(void *, void *))0); /* optional: without it the empty list keeps its line */
     cv.fade = widget_lookup(cv.win, "img_nb_fade", 1); /* optional */
     cv.st_title = widget_lookup(cv.win, "label_row_title", 1);
     cv.st_sub = widget_lookup(cv.win, "label_row_sub", 1);
@@ -297,9 +309,7 @@ int covlist_open(int kind, const unsigned short *idx, unsigned n) {
     if (!cv.n) {
         widget_set_visible(cv.view, 0, 0);
         widget_set_sensitive(cv.view, 0);
-        widget_set_visible(cv.status, 1, 0);
-        widget_set_sensitive(cv.status, 1);
-        widget_set_tr_text(cv.status, cv.files ? "No unsupported files" : "No albums");
+        cv_empty();
         return 0;
     }
     widget_set_visible(cv.status, 0, 0);

@@ -1280,6 +1280,19 @@ def unsupported_tests(ctx):
     expect(confirms(m) == [ASK_ONE] and unlinks(m) == [D + 'm1plus-kbzh'] and ('widget_set_tr_text', m.widgets['label_status'], 'No unsupported files') in m.calls and ('widget_set_visible', m.widgets['view_grid'], 0) in m.calls,
            'the last file: deleted, the status says No unsupported files, the list view hides')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
+    # with the empty-state block in the asset: the check glyph, "No Unsupported Files" and its line under the navbar (no pill) take the line's place
+    m = files_machine([D + 'm1plus-kbzh'])
+    for w in ES_WIDGETS: m.widget(w)
+    list_geometry(m)
+    tap(m, COUNT, True)
+    m.confirm_yes = True
+    m.calls.clear()
+    tap_row(m, 0, 3000)
+    es = {n: m.props.get((m.widgets[n], 'visible')) for n in ES_WIDGETS}
+    expect(es == {'es_icon': 1, 'es_title': 1, 'es_text': 1, 'es_pill': 0} and m.props.get((m.widgets['label_status'], 'visible')) == 0
+           and ('widget_set_tr_text', m.widgets['es_title'], 'No Unsupported Files') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], 'Every music file on the card can play.') in m.calls,
+           f'the last file gone: the empty-state block (check glyph, title, line, no pill), no hint line ({es})')
+    m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
 
     # 5. Delete Unsupported Files: a confirm; Yes unlinks every retired file that is there and none else, then the count reads 0 and a toast says so.
     m = files_machine(RET + [D + 'm1plus-cfsort'])

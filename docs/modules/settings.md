@@ -356,8 +356,8 @@ fixed table `sf_retired` in `patch/setfiles.c` (mirrored as `RETIRED_FILES` in `
 name with its `.tmp` sibling. A renamed setting gets its old name added to that table, not a migration.
 The table is checked with `access()` once as the page opens and the count is kept in memory; a delete
 checks again. The tap opens a plain list (`covlist_open(2)`), one row per file that is there, with its
-folder under it; a tap takes its row away at once (the shared close-up; the last one shows "No unsupported
-files") and shows the Undo toast ([UI rules](ui-rules.md) "Confirm dialog"); the file is unlinked when the toast
+folder under it; a tap takes its row away at once (the shared close-up; the last one leaves the empty-state block, "No Unsupported Files"
+under the navbar with no pill) and shows the Undo toast ([UI rules](ui-rules.md) "Confirm dialog"); the file is unlinked when the toast
 ends without Undo, by its entry number in the fixed table. Under the kill switch the tap asks "Delete this
 unsupported file?" and deletes at once, as before. Delete Unsupported Files asks "Delete all
 unsupported files?", unlinks every entry and toasts "Unsupported files deleted" (or "Storage unavailable"

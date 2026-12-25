@@ -4096,7 +4096,9 @@ def build_page(page):
     if page.kind == 'extrascfg':
         return build_extrascfg_page(page)
     if page.kind == 'covlist':
-        return build_grid_page(page, toggle=None, coverflow=False, names=('covlist_listview', 'covlist_scrollview'))
+        root = build_grid_page(page, toggle=None, coverflow=False, names=('covlist_listview', 'covlist_scrollview'))
+        root.children += empty_block(NAVBAR_H, 'pod_ic_es_check')   # Unsupported Files with none (patch/covlist.c cv_empty): under the navbar
+        return root
     if page.kind == 'grid':
         return build_grid_page(page, toggle=None, coverflow=False, albums=True, az=True)   # the Albums page: its list mode has the A-Z furniture (patch/azlist.c)
     if page.kind == 'podcasts':
