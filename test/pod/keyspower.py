@@ -541,10 +541,20 @@ def double_tap_tests(ctx):
         _, d = send(m, UP, move[0] if move else x, move[1] if move else y, t0 + hold); out += d
         return out
 
-    # Lit screen: passes straight through with zero I/O or time_now_ms calls
+    # Lit screen: passes straight through with zero I/O or timer calls; every sample gets its touch time here (stock's emitter_dispatch would stamp it only
+    # when the main loop gets to it, so the samples a busy frame held back shared one time: patch/scroll.c measures the finger's speed from these)
     m = KM(tap=0); m.fs[DTAP] = b'1\n'; m.u.mem_write(BL, b'\1')
-    r, d = send(m, DN, 100, 200, 1000)
-    expect(r == 0 and d == [('input_dispatch_to_main_loop', CTX, DN, 100, 200)] and not any(c[0] in ('time_now_ms', 'open', 'access') for c in m.calls), 'lit screen: fast pass-through with no timer or file calls')
+    sent = []
+    def send_t(m, etype, x, y, t, stamp=0):
+        m.clock = t
+        req = m.alloc(0x30)
+        m.u.mem_write(req, struct.pack('<8I', etype, 0, stamp, 0, 0, 0, x & 0xffffffff, y & 0xffffffff))
+        m.calls = []; r = m.call(ts_fn, a0=CTX, a1=req, a2=TAG, count=400000)
+        sent.append(m.word(req + O['PE_TIME'])); return r, [c for c in m.calls if c[0] == 'input_dispatch_to_main_loop']
+    r, d = send_t(m, DN, 100, 200, 1000)
+    expect(r == 0 and d == [('input_dispatch_to_main_loop', CTX, DN, 100, 200)] and not any(c[0] in ('open', 'access', 'timer_add', 'widget_add_timer') for c in m.calls), 'lit screen: fast pass-through with no timer or file calls')
+    send_t(m, MV, 100, 190, 1008); send_t(m, MV, 100, 180, 1016, stamp=999)
+    expect(sent == [1000, 1008, 999], f'each sample carries its touch time from here; one stamped already keeps its own ({sent})')
     _, d = send(m, UP, 100, 200, 1050)
     expect(d == [('input_dispatch_to_main_loop', CTX, UP, 100, 200)], 'lit release passes through')
 

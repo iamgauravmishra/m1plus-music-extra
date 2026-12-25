@@ -156,7 +156,7 @@ int kp_tp_power(int on) {
 }
 
 /* Hook 45: tslib_run (0x63b84c) input_dispatch_to_main_loop call (runs on the tslib input thread).
- * While the screen is lit, events pass straight through with zero I/O or timer calls; kp_lit_down tracks an active lit press so screen-off (or the first dark event) queues EVT_POINTER_ABORT before dark touches
+ * Every event gets its touch time (one clock read) unless it has one. While the screen is lit, events then pass straight through with no I/O or timer calls; kp_lit_down tracks an active lit press so screen-off (or the first dark event) queues EVT_POINTER_ABORT before dark touches
  * are swallowed. While dark with kp_tp_kept (or waiting for a just-posted wake to light the screen), all pointer events are swallowed; two short stationary taps within DTAP_GAP_MS and DTAP_DIST_PX post a
  * synthetic KEY_POWER press. */
 static struct {
@@ -178,6 +178,12 @@ int kp_ts_dispatch(void *ctx, void *req, const char *tag) {
     if (!req) return input_dispatch_to_main_loop(ctx, req, tag);
     const unsigned *ev = (const unsigned *)req;
     unsigned type = ev[0];
+    if (!ev[2] &&
+        !ev[3]) { /* the touch time, here as the panel gives the sample: unstamped, stock's emitter_dispatch stamps it when the main loop gets to it,
+                               so the samples a busy frame held back share one time (patch/scroll.c measures the finger's speed from these) */
+        unsigned long long now = (unsigned long long)time_now_ms();
+        memcpy((char *)req + PE_TIME, &now, sizeof now);
+    }
     if (*(volatile unsigned char *)BACKLIGHT_STATUS) {
         kp_dt.down = 0;
         kp_dt.tap1 = 0;

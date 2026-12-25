@@ -52,7 +52,9 @@ first). The stock rows are not in key order (choice 1 = Volume, 2 = Buttons, 3 =
     Because `DOUBLEWAKE` is 0, entering deep standby (`into_standby`) still lets `goodix_ts_suspend` power the
     touch IC off (and `goodix_ts_resume` powers and resets it on wake).
   - **Hook 45** (`kp_ts_dispatch`, replacing `jalr t9` at `0x63b84c` in `tslib_run`, the `/dev/input/event3` thread):
-    while `backlight_status != 0`, touches pass straight through to `input_dispatch_to_main_loop` with zero file
+    every pointer event first gets its touch time (`time_now_ms` into the event's time, unless it has one; stock's
+    `emitter_dispatch` would stamp it only when the main loop gets to it, [gestures](gestures.md) "The glide").
+    While `backlight_status != 0`, touches then pass straight through to `input_dispatch_to_main_loop` with no file
     or timer calls. While dark with `kp_tp_kept`, all pointer events are swallowed so nothing behind the dark
     screen can be tapped; two short stationary taps (each ≤ 300 ms, drift ≤ 32 px) within 450 ms and 60 px post a
     synthetic `KEY_POWER` (`0xd2`) down/up through `input_dispatch_to_main_loop`, matching stock's wake path. If a

@@ -134,15 +134,33 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
 
 The UP's fling call (`scroll_view_scroll_to(sv, x, y, 200)` at `FLING_SITE`, payload hook 55) is
 `sc_fling`. While the finger is on a vertical list (y-only, not `snap_to_page`) the hook keeps the
-last four MOVE samples, stores each MOVE's time as the press time (so stock's 200 ms test reads
-"the finger was still moving at the release", not "the press was short") and, once the list claims
-the drag, sets the press position to where the claim happened: the list follows the finger with no
-jump. At the release `sc_fling` measures the speed over the samples of the last `SC_GLIDE_WIN_MS`
-(capped at `SC_GLIDE_MAX_PPS`). Under `SC_GLIDE_MIN_PPS`, or when stock decided on no fling, it
-calls stock with the current offset. Otherwise one widget timer (`SC_GLIDE_FRAME_MS`) moves the
-list toward `offset + speed × SC_GLIDE_TAU_MS`, clamped to the list's ends, as an exponential
-approach (time constant `SC_GLIDE_TAU_MS`): it leaves at the finger's speed, slows smoothly and
-eases into the end with no overshoot.
+last `SC_GLIDE_SAMPLES` samples (the press, the moves, the release: screen y and touch time),
+stores each MOVE's time as the press time (so stock's 200 ms test reads "the finger was still
+moving at the release", not "the press was short") and, once the list claims the drag, sets the
+press position to where the claim happened: the list follows the finger with no jump.
+
+- **The touch time.** Stock stamps a pointer event in `emitter_dispatch` when its time is 0, which
+  for the panel's samples means when the main loop gets to them: a frame that held samples back
+  (a cover decode, a heavy paint) gave them all one time. Hook 45 (`kp_ts_dispatch`,
+  [keyspower](keyspower.md)) now stamps each sample with `time_now_ms` on the input thread as the
+  panel gives it; the glide, Cover Flow's shelf and Now Playing's close drag read that time.
+- **The speed** is measured at the release over the samples of the last `SC_GLIDE_WIN_MS` up to
+  the newest, the release included, capped at `SC_GLIDE_MAX_PPS`. A release at the last move's
+  place within `SC_GLIDE_LIFT_MS` is the panel repeating that move as the finger lifts: the window
+  ends at that move. Two samples count at least `SC_GLIDE_DT_MS` apart (samples read in a burst).
+  With no other sample in the window, the last step counts when it moved `SC_DRAG_PX` (moves a full
+  queue dropped); otherwise the finger stood and there is no glide.
+- **Stock's test.** Under `SC_GLIDE_MIN_PPS`, or a release `SC_FLING_MS` or more after the last
+  move (stock's no-fling case, pinned), it calls stock with the current offset. Stock's own target
+  is not used: its velocity reads 0 for a flick whose only move claimed the drag, or whose samples
+  share a time, and the list would not move at all.
+- **The glide.** One widget timer (`SC_GLIDE_FRAME_MS`) moves the list toward
+  `offset + speed × SC_GLIDE_TAU_MS`, clamped to the list's ends, as an exponential approach (time
+  constant `SC_GLIDE_TAU_MS`): it leaves at the finger's speed, slows smoothly and eases into the
+  end with no overshoot.
+- **Quick swipes add up.** A press on a gliding list stops it and keeps its speed then. A swipe the
+  same way released within `SC_GLIDE_STACK_MS` of that press adds it, up to `SC_GLIDE_STACK_PPS`;
+  a swipe the other way, a tap or a later swipe starts from the finger's speed alone.
 
 - It stops where it is when the offset is not the one it set (another writer: a jump, a reload),
   when a stock animation starts or the list is pressed, and after `SC_GLIDE_MAX_MS`. Its end runs

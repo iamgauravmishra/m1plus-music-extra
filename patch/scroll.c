@@ -52,7 +52,6 @@ static int sc_off(void) {
  * SC_GLIDE_SAMPLES, screen y and time), where the drag was claimed, and whether its start was moved there. One glide at a
  * time: the list, its timer, where it started, its target and when.
  */
-#define SC_GLIDE_SAMPLES 4
 static struct {
     void *sv; /* the list the finger is on (set at DOWN) */
     int y[SC_GLIDE_SAMPLES];
@@ -63,6 +62,8 @@ static struct {
     unsigned timer, t0;
     float from, to; /* the offsets at the start and at the end */
     int last; /* the offset the glide set last: another writer stops it */
+    int carry; /* the glide's speed (px/s of offset) when a press stopped it, 0 none: a swipe the same way soon after adds it */
+    unsigned carry_t; /* that press's time */
 } sg __attribute__((section(".scratch")));
 
 static void sc_sample(int y, unsigned t) {
@@ -70,21 +71,27 @@ static void sc_sample(int y, unsigned t) {
     sg.y[i] = y, sg.t[i] = t, ++sg.n;
 }
 
-/* The finger's speed in px/s along y (screen down positive) over the samples of the last SC_GLIDE_WIN_MS up to the newest (the
- * release): 0 with fewer than two there, so a finger that stood before it lifted does not glide. */
+#define SY(j) sg.y[(j) % SC_GLIDE_SAMPLES]
+#define ST(j) sg.t[(j) % SC_GLIDE_SAMPLES]
+
+/* The finger's speed in px/s along y (screen down positive) at the release, from the touch times (patch/keyspower.c kp_ts_dispatch stamps each sample as the
+ * panel gives it): over the samples of the last SC_GLIDE_WIN_MS up to the newest, the release included. A release at the last move's place within
+ * SC_GLIDE_LIFT_MS is the panel repeating that move as the finger lifts: the window ends at that move. Two samples are at least SC_GLIDE_DT_MS apart (samples
+ * read in a burst share a time). No other sample in the window: the last step, when it moved SC_DRAG_PX (moves the queue dropped); else 0, so a finger
+ * that stood before it lifted does not glide. */
 static int sc_speed(void) {
-    int k, newest, oldest, n = sg.n < SC_GLIDE_SAMPLES ? sg.n : SC_GLIDE_SAMPLES, dt, v;
-    if (n < 2) return 0;
-    newest = (sg.n - 1) % SC_GLIDE_SAMPLES;
-    oldest = newest;
-    for (k = 1; k < n; ++k) {
-        int i = (sg.n - 1 - k) % SC_GLIDE_SAMPLES;
-        if ((int)(sg.t[newest] - sg.t[i]) > SC_GLIDE_WIN_MS) break;
-        oldest = i;
+    int hi = sg.n - 1, lo = sg.n > SC_GLIDE_SAMPLES ? sg.n - SC_GLIDE_SAMPLES : 0, j, old, dt, dy, v;
+    if (hi <= lo) return 0;
+    if (hi - 1 > lo && SY(hi) == SY(hi - 1) && (int)(ST(hi) - ST(hi - 1)) <= SC_GLIDE_LIFT_MS) --hi;
+    for (old = hi, j = hi - 1; j >= lo && (int)(ST(hi) - ST(j)) <= SC_GLIDE_WIN_MS; --j) old = j;
+    if (old == hi) {
+        dy = SY(hi) - SY(hi - 1);
+        if (dy < SC_DRAG_PX && dy > -SC_DRAG_PX) return 0;
+        old = hi - 1;
     }
-    dt = (int)(sg.t[newest] - sg.t[oldest]);
-    if (oldest == newest || dt <= 0) return 0;
-    v = (sg.y[newest] - sg.y[oldest]) * 1000 / dt;
+    dt = (int)(ST(hi) - ST(old));
+    if (dt < (hi - old) * SC_GLIDE_DT_MS) dt = (hi - old) * SC_GLIDE_DT_MS;
+    v = (SY(hi) - SY(old)) * 1000 / dt;
     if (v > SC_GLIDE_MAX_PPS) v = SC_GLIDE_MAX_PPS;
     if (v < -SC_GLIDE_MAX_PPS) v = -SC_GLIDE_MAX_PPS;
     return v;
@@ -98,6 +105,15 @@ static float sc_expneg(float x) {
     r = 1.0f - a + a * a * 0.5f - a * a * a * (1.0f / 6.0f) + a * a * a * a * (1.0f / 24.0f);
     r *= r, r *= r, r *= r;
     return r;
+}
+
+/* The glide's speed now, px/s of offset (signed); 0 when sv is not gliding. */
+static int sc_glide_speed(void *sv) {
+    int dt;
+    if (!sv || sv != sg.gsv) return 0;
+    dt = (int)(time_now_ms() - sg.t0);
+    if (dt < 0) return 0;
+    return (int)((sg.to - sg.from) * sc_expneg((float)dt / SC_GLIDE_TAU_MS) * 1000.0f / SC_GLIDE_TAU_MS);
 }
 
 static int sc_max(void *sv) {
@@ -177,16 +193,29 @@ void m1_scroll_stop(void *sv) {
 /* Payload hook (FLING_SITE): scroll_view_on_event's UP calls scroll_view_scroll_to(sv, x, y, 200) for its fling. A vertical list
  * the finger was on glides from the finger's speed instead; anything else, no speed or no timer is stock's call. */
 int sc_fling(void *sv, int xt, int yt, int ms) {
-    int v, from, to, max;
+    int v, from, to, max, c;
     if (sv != sg.sv || sc_off() || B(sv, SC_SNAP) || B(sv, SC_XSLIDE) || !B(sv, SC_YSLIDE) || P(sv, SC_WA))
         return scroll_view_scroll_to(sv, xt, yt, ms);
     v = sc_speed();
     from = I(sv, SC_YOFF);
-    if (yt == from || (v < SC_GLIDE_MIN_PPS && v > -SC_GLIDE_MIN_PPS))
-        return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from,
-                                     ms); /* no fling in stock's test, or no speed: it stays */
+    /* no fling in stock's time test (the release SC_FLING_MS after the last move, pinned @0x614c54), or no speed: it stays. Not stock's target: its velocity
+     * reads 0 for a flick whose samples share a time or whose only move claimed the drag (yt is then the offset) */
+    (void)yt;
+    if ((int)(ST(sg.n - 1) - (unsigned)I(sv, SC_PRESS_T)) >= SC_FLING_MS ||
+        (v < SC_GLIDE_MIN_PPS && v > -SC_GLIDE_MIN_PPS))
+        return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from, ms);
     max = sc_max(sv);
-    to = from - v * SC_GLIDE_TAU_MS / 1000; /* the finger down: the offset falls */
+    v = -v; /* the finger down: the offset falls */
+    c = sg.carry;
+    if (c && (c > 0) == (v > 0) &&
+        (int)(ST(sg.n - 1) - sg.carry_t) <=
+            SC_GLIDE_STACK_MS) { /* a swipe the same way soon after a press stopped the glide */
+        v += c;
+        if (v > SC_GLIDE_STACK_PPS) v = SC_GLIDE_STACK_PPS;
+        if (v < -SC_GLIDE_STACK_PPS) v = -SC_GLIDE_STACK_PPS;
+    }
+    sg.carry = 0;
+    to = from + v * SC_GLIDE_TAU_MS / 1000;
     if (to < 0) to = 0;
     if (to > max) to = max;
     if (to == from) return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from, ms);
@@ -221,7 +250,10 @@ __attribute__((noinline)) static int sc_down(void *w,
     if (sc_off()) return RET_OK;
     sg.sv = w, sg.n = 0, sg.rebased = 0, sg.claim_y = I(e, PE_Y); /* a new gesture: the press is its first sample */
     sc_sample(I(e, PE_Y), *(unsigned *)((char *)e + PE_TIME));
-    if (w == sg.gsv) { /* a touch on a gliding list stops it where it is and presses nothing */
+    sg.carry = 0;
+    if (w ==
+        sg.gsv) { /* a touch on a gliding list stops it where it is and presses nothing; a swipe the same way soon after goes on with its speed */
+        sg.carry = sc_glide_speed(w), sg.carry_t = *(unsigned *)((char *)e + PE_TIME);
         sc_glide_end(1);
         widget_dispatch(w, e);
         return SC_RET_STOP;

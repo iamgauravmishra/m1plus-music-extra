@@ -22,7 +22,7 @@ class SM(StockEventMachine):
         super().__init__()
         self.u.mem_write(SLOT, struct.pack("<I", PSYMS["m1plus_scroll_event"] if hooked else 0))
 
-    def build(self, yslide=1, xslide=0, snap=0, button=False):
+    def build(self, yslide=1, xslide=0, snap=0, button=False, virt=None):
         """root > list_view > scroll_view > ROWS list_item rows; row 0 also holds a switch image and, with button, an up-arrow button."""
         self.root = self.widget(LV_VT, 0, 0, 320, SV_H)
         self.lv = self.widget(LV_VT, 0, 0, 320, SV_H, self.root)
@@ -36,7 +36,7 @@ class SM(StockEventMachine):
         if button:
             self.button = self.widget(BTN_VT, 180, 0, 40, ROW_H, self.rows[0], emitter=True); kids.append(self.button)
         self.kids(self.rows[0], kids)
-        for off, v in ((0x78, SV_W), (0x7c, ROWS * ROW_H), (0xec, 0x615650)): self.setword(sv + off, v)   # virtual size; scroll_view_create's clamp hook
+        for off, v in ((0x78, SV_W), (0x7c, virt or ROWS * ROW_H), (0xec, 0x615650)): self.setword(sv + off, v)   # virtual size (virt: a long list, rows past ROWS not built); scroll_view_create's clamp hook
         self.u.mem_write(sv + 0x90, bytes([xslide, yslide, snap]))
         speed = self.word(0x75e544); self.setword(sv + 0x88, speed); self.setword(sv + 0x8c, speed)   # the speed scales scroll_view_create stores
 
@@ -63,6 +63,31 @@ class SM(StockEventMachine):
     def wa(self): return self.word(self.sv + 0xe8)
     def row_at(self, y): return self.rows[(y + self.yoff()) // ROW_H]
     def row_flags(self, row): return tuple(self.u.mem_read(row + 0x7c, 3))     # list_item: cancelled, pressed, down
+
+
+def swipe(speed, hz, moves, y0=430, gap=None, lift=None, burst=None, drop=None, x=100):
+    """A swipe up at speed px/s sampled at hz: the press, moves samples, the release one sample on (the finger still moving). lift: the release at the last
+    move's place, lift ms after it (the panel repeating it as the finger goes). burst: stall ms before the first move, then every sample at that one time (a
+    frame that held them back, stamped when the main loop got to them). drop: the moves after the second lost (a full queue), the release drop ms later, where
+    the finger got to."""
+    dt = 1000 // hz
+    step = speed * dt // 1000
+    out = [('d', x, y0, 0)]
+    for i in range(1, moves + 1): out.append(('m', x, y0 - step * i, dt))
+    out.append(('u', x, y0 - step * (moves + 1), dt))
+    if lift is not None: out[-1] = ('u', x, y0 - step * moves, lift)
+    if burst is not None: out = [out[0], (*out[1][:3], burst)] + [(*e[:3], 0) for e in out[2:]]
+    if drop is not None: out = out[:3] + [('u', x, y0 - 2 * step - speed * drop // 1000, drop)]
+    return out
+
+
+def glided(m):
+    """The glide after the release, to its end: how far it took the list (px)."""
+    start = m.yoff(); m.glide(8000)
+    return m.yoff() - start
+
+
+def long_list(hooked=True): m = SM(hooked); m.build(virt=5000 * ROW_H); return m
 
 
 def machine(hooked, steps=(), **build):
@@ -100,7 +125,8 @@ def run(ctx):
         expect(hooked.clicked == [], f'HOOKED {name}: no click ({len(hooked.clicked)})')
         row = hooked.rows[steps[0][2] // ROW_H]
         expect(hooked.row_flags(row) == (0, 0, 0) and hooked.states.get(row) in (None, 'normal'), f'HOOKED {name}: the row dropped its press ({hooked.row_flags(row)})')
-        expect(stock.yoff() == hooked.yoff() and (stock.wa() != 0) == hooked.gliding() and hooked.wa() == 0, f'{name}: the offset is stock\'s, and the hook glides where stock flings (offsets {stock.yoff()} / {hooked.yoff()}, stock fling {stock.wa() != 0}, glide {hooked.gliding()}, timers {hooked.wtimers})')
+        quick = name.startswith('a quick flick')   # stock: no fling (its velocity reads 0: no move dragged), so the list stays put; the hook glides from the finger's speed
+        expect(stock.yoff() == hooked.yoff() and ((stock.wa() != 0) or quick) == hooked.gliding() and hooked.wa() == 0, f'{name}: the offset is stock\'s, and the hook glides where stock flings{" and where it does not move at all" if quick else ""} (offsets {stock.yoff()} / {hooked.yoff()}, stock fling {stock.wa() != 0}, glide {hooked.gliding()}, timers {hooked.wtimers})')
     # the quick flick flings in stock and glides with the hook; the list follows the finger from where the drag was claimed (stock jumps the 30 px of the claim)
     stock, hooked = machine(False, FLICK), machine(True, FLICK)
     expect(stock.wa() != 0 and hooked.wa() == 0 and hooked.gliding() and stock.clicked == hooked.clicked == [], 'a flick: stock\'s animator, the hook\'s glide, no click')
@@ -209,6 +235,44 @@ def run(ctx):
     for kw in (dict(xslide=1, yslide=1), dict(snap=1)):
         m = machine(True, FLICK, **kw)
         expect(not m.gliding(), f'{kw}: no glide')
+
+    # -- 2c. fast swipes on a long list (Songs with 5,000 rows): the distance grows with the finger's speed whatever the panel's rate, the samples a frame
+    # held back, a late lift or moves a full queue lost; quick swipes the same way add up
+    tau, stack = O['SC_GLIDE_TAU_MS'], O['SC_GLIDE_STACK_PPS']
+    def dist(steps):
+        m = long_list(); m.play(steps); return glided(m), m
+    for hz in (60, 120):
+        for moves in (2, 3, 4):
+            ds = [dist(swipe(v, hz, moves))[0] for v in (800, 1600, 3200)]
+            print(f'  glide at {hz} Hz, {moves} moves, 800 / 1600 / 3200 px/s: {ds} px')
+            expect(0 < ds[0] < ds[1] < ds[2] and all(abs(d - v * tau // 1000) <= v * tau // 4000 for d, v in zip(ds, (800, 1600, 3200))),
+                   f'{hz} Hz, {moves} moves: the glide grows with the finger\'s speed, about speed x {tau} ms ({ds})')
+    for stall in (40, 80, 150):
+        ds = [dist(swipe(v, 120, 3, burst=stall))[0] for v in (800, 1600, 3200)]
+        print(f'  glide after a {stall} ms held-back frame, 800 / 1600 / 3200 px/s: {ds} px')
+        expect(0 < ds[0] < ds[1] < ds[2], f'the samples of a held-back frame ({stall} ms) share one time: still a glide, growing with the finger\'s speed ({ds})')
+    for hz in (60, 120):
+        plain, late = dist(swipe(1600, hz, 3))[0], dist(swipe(1600, hz, 3, lift=30))[0]
+        expect(abs(late - plain) <= plain // 4, f'{hz} Hz: a release at the last move\'s place 30 ms on (the finger lifting) glides as far ({plain} / {late})')
+    d, m = dist(swipe(1600, 120, 4, drop=150))
+    expect(d > 0, f'moves a full queue lost, the release 150 ms after the last one, far from it: still a glide ({d})')
+    expect(dist(swipe(1600, 120, 3, lift=150))[0] == 0, 'a finger that stood 150 ms before it lifted: no glide')
+    one = dist(swipe(2400, 120, 3))[0]
+    m = long_list(); ds = []
+    for i in range(5):
+        if i: m.play([(*e[:3], 100 if j == 0 else e[3]) for j, e in enumerate(swipe(2400, 120, 3))][:1]); m.play(swipe(2400, 120, 3)[1:])
+        else: m.play(swipe(2400, 120, 3))
+        start = m.yoff(); m.glide(100 if i < 4 else 8000); ds.append(m.yoff() - start)
+    print(f'  five quick swipes at 2400 px/s: {ds} px ({one} alone)')
+    expect(ds[4] > 2 * one and m.clicks() == [] and max(ds) <= stack * tau // 1000 + 1, f'five quick swipes up: each goes on with what was left, up to {stack} px/s ({one} alone; {ds})')
+    m = long_list(); m.play(swipe(2400, 120, 3)); m.glide(100)
+    m.play([('d', 100, 300, 100), ('u', 100, 300, 60)])
+    still = m.yoff()
+    expect(not m.gliding() and m.clicks() == [] and (m.glide(200), m.yoff())[1] == still, 'a still press on the gliding list stops it there, no click, no glide')
+    m = long_list(); m.play(swipe(2400, 120, 3)); m.glide(100)
+    back = [('d', 100, 100, 100)] + [(k, x, 200 - y + 200, *t) for k, x, y, *t in swipe(2400, 120, 3, y0=300)[1:]]
+    m.play(back); start = m.yoff(); m.glide(8000)
+    expect(start - m.yoff() <= one * 5 // 4, f'a swipe the other way does not add the glide it stopped ({start - m.yoff()}, {one} alone)')
 
     # -- 3. the other widgets in a row: the up-arrow button and the switch image of the Main Menu rows ---------------------
     for hooked in (False, True):
