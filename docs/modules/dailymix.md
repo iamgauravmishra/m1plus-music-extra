@@ -121,7 +121,8 @@ each slot it can be in (`dm_weigh`, model `weights`); `p` is its plays, capped a
 | new | `MIX_SLOT_NEW` 5 | never played | `MIX_W_BASE + lg(artist's plays, cap 4000)`, `MIX_NEW_X` (3) times when `time_create` is in the last `MIX_NEW_DAYS` (30) days |
 | any | the rest (2) | every song | 1 |
 
-`lg(n) = 16 log2(1 + n)` in fixed point.
+`lg(n) = 16 log2(1 + n)` in fixed point. A song skipped early has each weight times its percent,
+at least 1 ([skips](skips.md)).
 
 - **A weighted draw, not a ranking.** Every song gets one exponential variate for the day from
   (seed, path hash) (`dm_expo`, 1..8192; the word is mixed with multiplies, `dm_mix`, because a

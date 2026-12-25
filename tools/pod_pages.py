@@ -111,6 +111,7 @@ ACT_PEQ_ADDBAND = 274  # the preset page's Add Band row under the band rows (a b
 ACT_PEQ_DELBAND = 275  # the band page's Delete Band row (red, plain; dimmed with one band left)
 ACT_SAVER = 277  # switch row (Settings > Battery) and the Control Center's Battery Saver tile: Battery Saver, off by default (patch/saver.c saver_toggle, /mnt/data/m1plus/battery-saver)
 ACT_SAVERAUTO = 282     # value row (Settings > Battery): Auto Turn-On, the battery level Battery Saver comes on at by itself ("10%" .. "30%", or Off); opens its picker page (arg = the page index; patch/saver.c saver_auto)
+ACT_SKIPCLEAR = 284     # action row (Settings > Home Screen): Forget Skips, every song's Learns from Skips weight back to normal, with a toast (patch/skips.c skips_clear)
 ACT_SAVERAUTOSET = 283  # picker row (Auto Turn-On): choose the level (arg = 0 Off, 10, 20 or 30); a check shows on the chosen row (patch/saver.c saver_auto_set, /mnt/data/m1plus/battery-saver-auto)
 ACT_PEQ_NEWKIND = 276  # the New Preset page's rows (arg 0 Empty Preset, 1 Copy 10-Band EQ; a glyph and a chevron): the name entry, then the new file (patch/peqlib.c)
 ACT_LOCKON = 79   # switch row (Settings > Lock Screen > Enable): stock's lock screen switch, the byte screensaver_mode saved as [SYSSET] SCREENSAVER (patch/lockscreen.c lk_enabled_toggle)
@@ -251,7 +252,7 @@ assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mir
 SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_PCDEL, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPSHRINK, ACT_NPAWAKE)
 SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_SEEKKEYS, ACT_VOLTAP, ACT_LISTENS, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_CFBAR, ACT_RGBVOLUME, ACT_RGBREMINDERS, ACT_RGBVU)
 SWITCH_ACTIONS += (ACT_POCKET_FAV, ACT_SAVER, ACT_SCROBSRV)
-NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
+NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN, ACT_SKIPCLEAR)   # rows that play or act in place (a switch or a value row has none either)
 VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_CFSTART, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_TAPWAKE, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE, ACT_NPPOS, ACT_VUSTYLE, ACT_LOLEVEL)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
 CHECK_ACTIONS = (ACT_PEQ_USE, ACT_PCDIRSET, ACT_THEMESET, ACT_RECSET, ACT_VTHSET, ACT_BGSET, ACT_ACCENTSET, ACT_LOCKSET, ACT_REGIONSET, ACT_CHGLIMSET, ACT_PEQ_PICK, ACT_PEQ_CPICK, ACT_PEQ_PAUTO, ACT_PEQ_PVAL, ACT_IDLESET, ACT_LYRSIZESET, ACT_CFSTARTSET, ACT_NASET, ACT_LIGHTSET, ACT_LEDSET, ACT_KEYLOCKSET, ACT_TAPWAKESET, ACT_SHUTDOWNSET, ACT_RGBTHEME, ACT_PLAYMODESET, ACT_MEMPLAYSET, ACT_GAINSET, ACT_RGSET, ACT_FILTERSET, ACT_DSDSET, ACT_USBVOLSET, ACT_XFEEDSET, ACT_LOLEVELSET, ACT_SLEEPSET, ACT_NPPOSSET, ACT_VUSTYLESET)   # picker rows: a check at the right of the chosen one (the image pod_check<row>), no icon
 ACTION_ACTIONS = NO_CHEVRON_ACTIONS + (ACT_PEQ_SEARCH, ACT_PEQ_ADDBAND, ACT_LUNOW, ACT_SHOT, ACT_REBUILD, ACT_AREBUILD, ACT_CLEARCACHE, ACT_CLEARDUR, ACT_SFDELALL, ACT_RESETALL, ACT_GRID, ACT_NDACT, ACT_SCROBUP, ACT_SCROBRESEND, ACT_SETTINGS_BACKUP)   # rows that act in place on a settings page: no chevron
@@ -966,8 +967,8 @@ DEVELOPER_PAGE = Page('m1plus_developer', 'm1plus_developer_page', 'Developer', 
     Row('Reset All Settings', ACT_RESETALL),
 ])
 
-# Settings > Home Screen: the three pages that arrange Home (patch/menu.c): the Main Menu, the Sections below it (Daily Mix, Recent Albums and the Listening Stats card) and Extras, and last
-# Regenerate Daily Mix in a card of its own, which (with its note, pod_note3)
+# Settings > Home Screen: the three pages that arrange Home (patch/menu.c): the Main Menu, the Sections below it (Daily Mix, Recent Albums and the Listening Stats card) and Extras, then
+# Forget Skips (patch/skips.c) and last Regenerate Daily Mix in a card of its own, which (with its note, pod_note4)
 # is hidden while Daily Mix is off (patch/m1plus.c regen_show: the row and the note).
 HOMESET_PAGE = Page('m1plus_homeset', 'm1plus_homeset_page', 'Home Screen', layout=[
     Row('Main Menu', ACT_PAGE, MENUCFG_PAGE_INDEX),
@@ -976,6 +977,8 @@ HOMESET_PAGE = Page('m1plus_homeset', 'm1plus_homeset_page', 'Home Screen', layo
     Note('Shown on Home below the menu'),
     Row('Extras', ACT_PAGE, EXTRASCFG_PAGE_INDEX),
     Note('Items the menu does not show'),
+    Row('Forget Skips', ACT_SKIPCLEAR),
+    Note('Skipped songs back to normal'),
     Row('Regenerate Daily Mix', ACT_REGEN),
     Note('A new mix the next time Home opens'),
 ])

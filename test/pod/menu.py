@@ -618,7 +618,7 @@ def settings_tests(ctx):
     pb = next(r for r in S.rows if r.label == 'Playback Settings'); ss = next(r for r in S.rows if r.label == 'All System Settings')
     expect((pb.action, pb.arg) == (P.ACT_PAGE, P.PLAYSET_PAGE_INDEX) and (ss.action, ss.arg) == (P.ACT_HOME, P.HOME_SYSSET),
            'Playback Settings opens our page, All System Settings the stock list')
-    expect([r.label for r in P.HOMESET_PAGE.rows]== ['Main Menu', 'Sections', 'Extras', 'Regenerate Daily Mix'] and P.HOMESET_PAGE.title == 'Home Screen', 'Home Screen has Main Menu, Sections, Extras and Regenerate Daily Mix (no switches)')
+    expect([r.label for r in P.HOMESET_PAGE.rows]== ['Main Menu', 'Sections', 'Extras', 'Forget Skips', 'Regenerate Daily Mix'] and P.HOMESET_PAGE.title == 'Home Screen', 'Home Screen has Main Menu, Sections, Extras, Forget Skips and Regenerate Daily Mix (no switches)')
     # Settings > Home Screen > Sections: the page's asset (patch/menu.c menu_sections_opened drives it; taps and drags: menutap)
     SC, sec_row = P.SECTIONS_PAGE, next(r for r in P.HOMESET_PAGE.rows if r.label == 'Sections')
     sec = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui', SC.key + '.bin'), 'rb').read())

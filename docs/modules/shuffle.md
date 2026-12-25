@@ -36,7 +36,7 @@ for any list. Shuffle and Repeat are independent: Shuffle plus Repeat all is all
 
 - **Turning on** (`flag_set(1)`, `shuffle_load`): the playing song moves to slot 0 and becomes the
   play position (`mclSetPlayPos(0)`), and all the other songs, the ones before it too, are shuffled
-  behind it (Fisher-Yates, xorshift32). A queue loaded while Shuffle is on gets the same. Up Next is
+  behind it (Fisher-Yates, xorshift32; songs skipped early then come later, [skips](skips.md)). A queue loaded while Shuffle is on gets the same. Up Next is
   the whole queue except the playing song. A play position outside the queue shuffles the whole
   queue and leaves the position alone. `apply_perm` moves whole records cycle by cycle, so every
   string stays owned by one slot. Each slot's original position is kept in `sh.orig` (4 bytes a

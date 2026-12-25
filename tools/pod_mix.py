@@ -104,7 +104,8 @@ def weights(s, artist_total, now):
                    keeps REC_MIN % (the last one played) to 100 %
       again        played and not among the last 100 played: its plays (capped)
       new          never played: W_BASE + lg(the artist's plays over the library), NEW_X times when added in the last NEW_DAYS days
-      any          1"""
+      any          1
+    A skipped song (s['skip'] percent under 100) has each weight that times its percent, at least 1."""
     p = min(s['plays'], PLAYS_CAP)
     wf = wb = wn = 0
     if p or s['fav']:
@@ -115,6 +116,8 @@ def weights(s, artist_total, now):
         wn = W_BASE + lg16(min(artist_total, ARTIST_CAP))
         added = s.get('added', 0)
         if added and added <= now and now - added < NEW_DAYS * 86400: wn *= NEW_X
+    k = s.get('skip', 100)   # Learns from Skips (patch/skips.c): the song's percent
+    if k < 100: wf, wb, wn = (w and max(1, w * k // 100) for w in (wf, wb, wn))
     return wf, wb, wn, 1
 
 

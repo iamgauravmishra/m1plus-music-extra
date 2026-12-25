@@ -43,6 +43,7 @@
 #include "prevq.h"
 #include "covercache.h"
 #include "sbnet.h"
+#include "skips.h"
 
 #define P(r, off) (*(char **)((char *)(r) + (off)))
 #define I(r, off) (*(int *)((char *)(r) + (off)))
@@ -176,6 +177,26 @@ static void permute(unsigned *p, unsigned m) {
     }
 }
 
+/* Learns from Skips (patch/skips.c): the songs of p[0..m) (slots of q) in a weighted random order: each gets an exponential variate (fixed point, 8 bits of fraction)
+ * divided by its weight, and the order is by that key, smallest first, so each next song is drawn with a chance in proportion to its weight among those left. With
+ * every weight 100 it is as uniform as permute. Shell sort (no qsort among the imports); without memory p is left as it is. */
+static void skip_order(void *q, unsigned *p, unsigned m) {
+    unsigned *key = calloc(m, sizeof *key), i, j, g;
+    if (!key) return;
+    for (i = 0; i < m; ++i) {
+        unsigned u = rand_below(1u << 24) + 1u, e = 31u - (unsigned)__builtin_clz(u);
+        unsigned x = 24u * 256u + 1u - (256u * e + ((u << (31 - e)) >> 23 & 255u));
+        key[i] = x * 100u / sk_weight(cc_fnv(FNV_SEED, cc_str(deque_at(q, p[i]), REC_PATH)));
+    }
+    for (g = m / 2; g; g = g == 2 ? 1 : g * 5 / 11)
+        for (i = g; i < m; ++i) {
+            unsigned k = key[i], v = p[i];
+            for (j = i; j >= g && key[j - g] > k; j -= g) key[j] = key[j - g], p[j] = p[j - g];
+            key[j] = k, p[j] = v;
+        }
+    free(key);
+}
+
 /* Slots lo .. lo + m of the queue q become new[lo + i] = old[p[i]], p[i] being a slot number (lo .. lo + m), the same meaning as sh.orig: p = sh.orig + lo.
  * Cycle-following with one record of temporary storage, so every string stays owned by one slot, as group_order
  * does it. 0 when the done-bitmap cannot be allocated (nothing is touched then). */
@@ -223,6 +244,7 @@ static int shuffle_load(void *q, unsigned n, int pos, int kind) {
         }
     } else {
         permute(p + lo, n - lo);
+        if (sk_any()) skip_order(q, p + lo, n - lo);
         if (!apply_perm(q, 0, n, p)) {
             free(p);
             return 0;

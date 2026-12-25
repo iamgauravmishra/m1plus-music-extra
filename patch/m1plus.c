@@ -118,6 +118,7 @@ static const char HOME_NAMES[18][3] = {"0", "1",  "2",  "3",  "4",  "5",  "6",  
                                        "9", "10", "11", "12", "13", "14", "15", "16", "17"};
 
 #include "home.h"
+#include "skips.h"
 #include "common.h"
 #include "i18n.h"
 #include "pcregion.h"
@@ -535,6 +536,8 @@ static int on_row(void *ctx, void *e) {
         reset_all_ask(); /* Developer > Tools: a confirm, then every settings file is deleted */
     else if (row->action == ACT_SETTINGS_BACKUP)
         settings_backup_ask(row->arg);
+    else if (row->action == ACT_SKIPCLEAR)
+        skips_clear(); /* patch/skips.c: a toast, no page */
     else if (row->action == ACT_REGEN)
         dailymix_regen(); /* patch/dailymix.c: no page, a toast when asked; the card is made again when the Home menu is back in front */
     else if (row->action == ACT_STOCK) {
@@ -565,7 +568,7 @@ static void *pod_fg_prev[POD_PAGE_COUNT] __attribute__((section(".scratch")));
 
 /* Settings > Home Screen > Regenerate Daily Mix: its row and its note are hidden (not visible, not sensitive: the list_view layouter skips them and the rows below close up, though
  * there are none) while no mix can be made (Daily Mix off on the Sections page, or a library under MIX_MIN_LIB songs); the page follows when it is back in front (page_refresh). The row is a card of its own
- * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and fourth note (pod_note3; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
+ * (a single piece) at the end of the page, so nothing else changes with it. They are the page's last row and fifth note (pod_note4; tools/pod_pages.py HOMESET_PAGE, pinned by test). */
 static void *regen_row __attribute__((section(".scratch"))), *regen_note __attribute__((section(".scratch")));
 #define KB_EN_DIM \
     153 /* 60 %: a dimmed row that takes no tap (first: Settings > General > Keyboards, the only keyboard on) */
@@ -1299,7 +1302,7 @@ static int open_page(int index, int as_home) {
         if (row->action == ACT_REGION) pcreg_row = widget_lookup(win, row->name, 1), pcrows = 1;
         if (row->action == ACT_REGEN) {
             regen_row = widget_lookup(win, row->name, 1);
-            regen_note = widget_lookup(win, "pod_note3", 1);
+            regen_note = widget_lookup(win, "pod_note4", 1);
             regen_show();
             refresh = 1; /* back in front from the Sections page: the row follows Daily Mix */
         }

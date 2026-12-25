@@ -16,7 +16,7 @@ stock pages we open (the settings-file table is in [persisted](persisted.md)); a
 | top | Wi-Fi | our Wi-Fi page | [wifi](wifi.md) |
 | | Bluetooth | our Bluetooth page | [bluetooth](bluetooth.md) |
 | | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md) |
-| | Home Screen | Main Menu / Sections / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
+| | Home Screen | Main Menu / Sections / Extras, Regenerate Daily Mix, Forget Skips | [dailymix](dailymix.md), [menu](menu.md) |
 | | Library | [Update Library](libupdate.md), Split Artists, Split Genres, List Navigation, Folders, Cover Flow, Listening Stats, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
 | | Now Playing | Display Mode (Keep Screen On, Cassette Theme, Vinyl Record / Base), Idle Display, Lyrics Text Size, Cover Shrink, Center Info | [tape](tape.md), [bigcover](bigcover.md) |
 | **Playback** | Equalizer | our Equalizer page | [peq](peq.md) |
@@ -113,7 +113,8 @@ the look moves.
 - **Home Screen.** Main Menu, Sections (the five sections, on or off, in order) and Extras links (Edit-mode pages,
   [menu](menu.md)), then **Regenerate Daily Mix** in a card of its own: it requests a new seed (toast "New mix when
   Home opens"). The row and its note are hidden (`regen_show`) while no mix can be made: Daily Mix off, or a library
-  under `MIX_MIN_LIB`; `page_refresh` follows Daily Mix when the page is back in front.
+  under `MIX_MIN_LIB`; `page_refresh` follows Daily Mix when the page is back in front. **Forget Skips** comes
+  before it ([skips](skips.md)).
 - **Battery.** First row **Battery Percentage** (switch, off by default, `battpct_toggle`), note "The exact
   charge beside the battery icon". The status bar reads the payload's cached flag ([battery](battery.md)).
   Then Charge Limit ([charging](charging.md)).

@@ -2684,3 +2684,9 @@
 #define FA_MAX_KB (400u * 1024u) /* all the copies at most */
 #define FA_SWEEP_MS 60000 /* copies no queue row holds are deleted this often (and before each fetch) */
 #define FA_PLAYING 2 /* mclGetPlayStatus() while playing */
+
+/* Learns from Skips (patch/skips.c, docs/modules/skips.md) */
+#define SK_MAX 1024  /* songs with a weight under 100 % (8 KB of RAM, the card file at most 12 + 8 * SK_MAX bytes) */
+#define SK_FLOOR 15  /* a song's weight never goes under this many percent */
+#define SK_BACK 25   /* percent a song heard to its end gets back */
+#define SK_EARLY_S 30 /* Next within this many seconds of a song longer than this (plus SC_SLACK_S) is a skip */

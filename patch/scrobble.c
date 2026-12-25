@@ -43,6 +43,7 @@
 #include "listens.h"
 #include "qhist.h"
 #include "sbapi.h"
+#include "skips.h"
 
 /* The log's lock (scrobble.h): a zeroed pthread mutex (24 bytes on MIPS glibc), as the cover worker's. */
 static unsigned sc_mutex[8] __attribute__((section(".scratch"), aligned(8)));
@@ -87,6 +88,15 @@ static struct {
     char artist[SC_STR], album[SC_STR], title[SC_TITLE];
     char path[LS_PATH]; /* the track's path for the history; "" when it was too long or had a control byte */
 } sc __attribute__((section(".scratch")));
+
+/* Learns from Skips (patch/skips.c): the play that just ended, judged by the next poll (it may end in the tag reader's hook, which writes no file and asks the player nothing).
+ * ph: the path hash of the playing local song (0 not one), qpos: its queue row at the last look (-1 none). The parked play: phash, the row it had, 1 skipped early (the
+ * next poll looks whether the row after it plays) or 0 heard to its end; set last, cleared by the poll. */
+static struct {
+    unsigned ph, phash;
+    int qpos, prow, kind;
+    volatile int due;
+} skn __attribute__((section(".scratch")));
 
 /* A play's judged bits. The two listens (the scrobble log, the listening history) are judged together at the listen; Queue History (patch/qhist.c) has its own rule, QH_MIN_S seconds heard. */
 #define SC_DONE_LOG 1
@@ -528,6 +538,11 @@ static void sc_forget(void) {
 static void sc_leave(unsigned now) {
     if (sc.key && sc.len > 0 && sc.pos >= 0) {
         sc_catch(now); /* (only when the last look saw it playing) */
+        if (sc.local == 1 && skn.ph && !skn.due) { /* (a local song: the table is the library's) */
+            int end = sc.pos + SC_SLACK_S >= sc.len,
+                early = sc.run && sc.pos < SK_EARLY_S && sc.len > SK_EARLY_S + SC_SLACK_S && skn.qpos >= 0;
+            if (end || early) skn.phash = skn.ph, skn.prow = skn.qpos, skn.kind = !end, skn.due = 1;
+        }
         sc.lfail = sc.qfail = 0; /* the last look at this play: its history lines are tried whatever the wait */
         sc_judge(now);
     }
@@ -567,6 +582,7 @@ static void sc_begin(unsigned key, int pos, unsigned now, const char *path, int 
     sc.local = -1, sc.sbdl = sc.srv = 0;
     sc_play(pos, now);
     sc_path(path);
+    skn.ph = 0, skn.qpos = -1; /* (the poll's first look sets them: the hook pays for nothing) */
 }
 
 /* The tags: stock's parsed struct (the file's tags, or the record's for a CUE track) when it is this track's, else the record's (rec). */
@@ -603,6 +619,11 @@ void scrobble_note(void *t) {
     sc_unpark();
     sc_unpark_qh();
     if (sc_preview) return;
+    if (skn.due &&
+        t) { /* the play before: a skip when the row after it is the one playing now (Previous, a jump or a new queue is none) */
+        if (!skn.kind || mclGetPlayPos() == skn.prow + 1) sk_note(skn.phash, skn.kind);
+        skn.due = 0;
+    }
     if (!t) { /* (for a moment between two tracks the player has none) */
         sc_still(); /* nothing is playing as far as this look can tell */
         return;
@@ -629,6 +650,8 @@ void scrobble_note(void *t) {
         sc.local = *path == '/' && !bk_is_path(path) && !sc_downloaded(path) && !*sba_rec_track(I(t, REC_ID)),
         sc.sbdl = sc_downloaded(path) && !*sba_rec_track(I(t, REC_ID)),
         sc.srv = sc_downloaded(path) || *sba_rec_track(I(t, REC_ID)), sc.ckey = cc_album_key(t);
+    if (sc.local == 1 && !skn.ph)
+        skn.ph = cc_fnv(FNV_SEED, path), skn.qpos = mclGetPlayPos(); /* Learns from Skips: once a play */
     if (sc.srv) scrobble_server_setting(); /* (read here, by the poll: the hook that judges reads no file) */
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0 || pos < 0) {
         sc_still(); /* the player has no time (stopped) */

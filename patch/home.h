@@ -397,6 +397,7 @@ extern void menu_arrange(void *win,
                          int extras); /* patch/menu.c: the rows as the saved list says (the scroll offset is clamped) */
 /* Previous Queue's card file (patch/prevq.c). */
 #define PRQ_FILE CARD_DIR "/prev-queue"
+#define SK_FILE CARD_DIR "/skips" /* Learns from Skips: the songs' weights (patch/skips.c) */
 /* patch/dailymix.c: the library's records of these paths (stock's tools deque, until dailymix_lib_done), NULL when none or no memory. */
 extern void *dailymix_lib_rows(const char *const *paths, unsigned np);
 extern void dailymix_lib_done(void);

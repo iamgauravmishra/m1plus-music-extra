@@ -43,7 +43,7 @@ SCROBBLE_SET = '/mnt/data/m1plus/scrobbling'   # patch/home.h SCROBBLE_FILE
 HISTORY_SET = '/mnt/data/m1plus/listening-history'   # patch/home.h LISTENS_FILE
 
 
-def quiet(m): return [c for c in m.calls if c[0] != 'get_playtimeandlength'] == []   # no call but the scrobble poll asking the player (patch/scrobble.c, through recent_note)
+def quiet(m): return [c for c in m.calls if c[0] not in ('get_playtimeandlength', 'mclGetPlayPos')] == []   # no call but the scrobble poll asking the player (patch/scrobble.c, through recent_note: the time; a new local song's queue row, once)
 
 
 def tile_x(i): return GRID_MARGIN + i % GRID_COLS * (GRID_COVER + GRID_GAP)       # cell i's x
@@ -1056,7 +1056,7 @@ def refresh_and_fallback_tests(ctx):
     # ------------------------------------------------------------------ the Settings > Home Screen setting (its switch is a row of the Sections page, patch/menu.c; tests: menutap)
     homeset = pod_pages.HOMESET_PAGE
     homeset_i = next(i for i, r in enumerate(pod_pages.SETTINGS_PAGE.rows) if r.action == pod_pages.ACT_PAGE and r.arg == pod_pages.HOMESET_PAGE_INDEX)
-    expect([(r.label, r.action) for r in homeset.rows] == [('Main Menu', pod_pages.ACT_PAGE), ('Sections', pod_pages.ACT_PAGE), ('Extras', pod_pages.ACT_PAGE), ('Regenerate Daily Mix', pod_pages.ACT_REGEN)]
+    expect([(r.label, r.action) for r in homeset.rows] == [('Main Menu', pod_pages.ACT_PAGE), ('Sections', pod_pages.ACT_PAGE), ('Extras', pod_pages.ACT_PAGE), ('Forget Skips', pod_pages.ACT_SKIPCLEAR), ('Regenerate Daily Mix', pod_pages.ACT_REGEN)]
            and not [r for r in homeset.rows if r.action in pod_pages.SWITCH_ACTIONS] and homeset.rows[1].arg == pod_pages.SECTIONS_PAGE_INDEX and pod_pages.SECTIONS_ROWS == ['Daily Mix', 'Recent Albums', 'Listening Stats', 'Your Months', 'Continue Listening'],
            'the Home Screen page has the link row Sections instead of the Recent Albums and Daily Mix switches; the page\'s rows are the five sections')
     expect('Recent Albums' in pod_i18n.TEXT and all(pod_i18n.TEXT['Recent Albums'][l] for l in pod_i18n.LOCALES) and len(pod_i18n.TEXT['Recent Albums']) == 13,
@@ -1074,14 +1074,14 @@ def refresh_and_fallback_tests(ctx):
     expect(sm.call(PSYMS['recent_toggle'], count=400000) == 0xffffffff and sm.fs.get(SHELF_SET) == b'1\n' and SHELF_TMP not in sm.fs, 'a failed save changes nothing and answers -1')
     def settings_machine(content=None, daily=None):
         sm = Machine()
-        for n in ['btn_return', 'btn_backtoplayer'] + [f'pod_note{i}' for i in range(4)] + [f'pod_row{i}' for i in range(len(homeset.rows))]: sm.widget(n)
+        for n in ['btn_return', 'btn_backtoplayer'] + [f'pod_note{i}' for i in range(5)] + [f'pod_row{i}' for i in range(len(homeset.rows))]: sm.widget(n)
         if content is not None: sm.fs[SHELF_SET] = content
         if daily is not None: sm.fs[DAILY_SET] = daily   # (patch/home.h DAILY_SET_FILE)
         sm.call(PSYMS['on_row'], a0=PSYMS[f'pod_rows_{pod_pages.SETTINGS_PAGE_INDEX}'] + 12 * homeset_i, count=3000000)
         return sm
     # Regenerate Daily Mix (patch/m1plus.c regen_show): hidden (card, note and row) and insensitive while no mix can be made; it follows the Daily Mix setting each time the page is back in front
     regen_i = next(i for i, r in enumerate(homeset.rows) if r.action == pod_pages.ACT_REGEN)
-    regen_state = lambda sm: tuple(sm.props.get((sm.widgets[n], k)) for n, k in ((f'pod_row{regen_i}', 'visible'), (f'pod_row{regen_i}', 'sensitive'), ('pod_note3', 'visible'), ('pod_note3', 'sensitive')))
+    regen_state = lambda sm: tuple(sm.props.get((sm.widgets[n], k)) for n, k in ((f'pod_row{regen_i}', 'visible'), (f'pod_row{regen_i}', 'sensitive'), ('pod_note4', 'visible'), ('pod_note4', 'sensitive')))
     sm = settings_machine()
     sm.click(f'pod_row{regen_i}')
     expect(toasts(sm) == ['New mix when Home opens'], 'a tap on Regenerate Daily Mix (accepted) shows the toast')

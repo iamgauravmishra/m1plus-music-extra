@@ -199,7 +199,7 @@ def layout_tests(ctx):
     regen_i = next(i for i, r in enumerate(page.rows) if r.action == P.ACT_REGEN)
     regen_row, regen_note = f'pod_row{regen_i}', f'pod_note{sum(isinstance(it, P.Note) for it in page.layout) - 1}'
     expect(regen_i == len(page.rows) - 1 and isinstance(page.layout[-1], P.Note) and page.layout[-1].text == 'A new mix the next time Home opens' and page.layout[-2].label == 'Regenerate Daily Mix'
-           and page.layout[-3].text == 'Items the menu does not show' and regen_note == 'pod_note3', 'Regenerate Daily Mix and its note end the Home Screen page, after Extras and its note (pod_note3, the name the payload hides)')
+           and page.layout[-3].text == 'Skipped songs back to normal' and regen_note == 'pod_note4', 'Regenerate Daily Mix and its note end the Home Screen page, after Forget Skips and its note (pod_note4, the name the payload hides)')
     full, hid = SL(page),SL(page, hide=(regen_row, regen_note))
     placed, end = ST.layout(page.layout)
     expect(ST.pieces(page.layout)[regen_i] == 'single', 'Regenerate Daily Mix is a card of its own: a single piece, correct whatever its neighbours do')

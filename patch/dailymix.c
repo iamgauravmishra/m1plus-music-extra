@@ -27,6 +27,7 @@
 #include "offsets.inc"
 #include "stock.h"
 #include "home.h"
+#include "skips.h"
 #include "covercache.h"
 #include "common.h"
 #include "entries.h"
@@ -986,6 +987,10 @@ static void dm_weigh(cand_t *c, unsigned atot, unsigned seed) {
     } else {
         wx = MIX_W_BASE + dm_lg(atot < MIX_ARTIST_CAP ? atot : MIX_ARTIST_CAP);
         if (c->fresh) wx *= MIX_NEW_X;
+    }
+    if (sk_any()) { /* Learns from Skips: a skipped song's weights shrink to its percent (never to 0) */
+        unsigned k = sk_weight(c->path);
+        if (k < 100) wf = wf ? (wf * k / 100 ? wf * k / 100 : 1) : 0, wx = wx ? (wx * k / 100 ? wx * k / 100 : 1) : 0;
     }
     c->wf = (unsigned short)wf, c->wx = (unsigned short)wx, c->e = (unsigned short)dm_expo(c->path, seed);
 }

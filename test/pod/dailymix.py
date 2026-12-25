@@ -346,8 +346,8 @@ def text_tests(ctx):
     lab_w = lambda r: next(w for w in r.children if w.type == 'hscroll_label').w
     secs = awtk_ui.parse(open(os.path.join(raw, 'ui', 'm1plus_sections.bin'), 'rb').read())
     sec_rows = [w for w in secs.find('pod_scrollview').children if w.type == 'list_item']
-    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(4)] and [r.name for r in sec_rows] == [f'pod_row{i}' for i in range(5)] and len({lab_w(r) for r in sec_rows}) == 1,
-           'Settings > Home Screen has four rows (Regenerate Daily Mix the last); the Sections page has the rows Daily Mix, Recent Albums, Listening Stats, Your Months and Continue Listening with one label box')
+    expect([r.name for r in rows] == [f'pod_row{i}' for i in range(5)] and [r.name for r in sec_rows] == [f'pod_row{i}' for i in range(5)] and len({lab_w(r) for r in sec_rows}) == 1,
+           'Settings > Home Screen has five rows (Forget Skips, then Regenerate Daily Mix the last); the Sections page has the rows Daily Mix, Recent Albums, Listening Stats, Your Months and Continue Listening with one label box')
     sw_room, act_room = lab_w(sec_rows[0]), lab_w(rows[3])
     over = []
     for l in D.LOCALES:
@@ -403,10 +403,10 @@ def asset_tests(ctx):
                f'{n}.png: the 48 px glass disc (pressed={pressed}) with the white play glyph in the middle, the committed file')
     expect(set(n for n in ('dm_disc', 'dm_disc_down') if os.path.exists(os.path.join(mod_icons.PNG, n + '.png'))) == {'dm_disc', 'dm_disc_down'}
            and {'dm_disc', 'dm_disc_down'} <= set(mod_icons.pod_names()), 'the disc images are committed and added by the build')
-    regen_row = rows[3]
+    regen_row = rows[4]
     expect(not [w for w in regen_row.children if w.type == 'image' and w.name != 'pod_icon'] and not any(w.name.startswith('pod_switch') for r in rows for w in r.walk())
-           and homeset.find('pod_note3') is not None and homeset.find('pod_note3').get('sensitive') == 'false' and homeset.find('pod_row3').get('style:normal:bg_image') == 'pod_cd_single',
-           'Regenerate Daily Mix is an action row without a chevron or a switch, in a card of its own (a single piece) and note (pod_note3) at the end of the page, the payload hides with it; the page has no switch')
+           and homeset.find('pod_note4') is not None and homeset.find('pod_note4').get('sensitive') == 'false' and homeset.find('pod_row4').get('style:normal:bg_image') == 'pod_cd_single',
+           'Regenerate Daily Mix is an action row without a chevron or a switch, in a card of its own (a single piece) and note (pod_note4) at the end of the page, the payload hides with it; the page has no switch')
     expect(pod_pages.ACT_REGEN in pod_pages.NO_CHEVRON_ACTIONS and pod_pages.ACT_REGEN not in pod_pages.SWITCH_ACTIONS,
            'the rows\' kinds in tools/pod_pages.py')
 
