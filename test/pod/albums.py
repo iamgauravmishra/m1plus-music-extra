@@ -332,8 +332,19 @@ class SA(pulldown.SM):
         wa = self.wa()
         return self.anims[wa]['y1'] if wa else None
 
+    def gliding(self): return any(v[1] == PSYMS['sc_glide_tick'] and v[0] == self.sv for v in self.wtimers.values())
+
     def finish_fling(self):
-        """The scroll animation ends: the offset is the target, then the animator's end handler runs (stock: wa cleared, the scroll end events)."""
+        """The scroll animation ends: the offset is the target, then the animator's end handler runs (stock: wa cleared, the scroll end events).
+        A glide (patch/scroll.c) runs its frames to its end instead."""
+        if self.gliding():
+            self.queue, calls = [], []
+            for _ in range(400):
+                if not self.gliding(): break
+                self.run_wtimers(O['M1_FADE_MS'], PSYMS['sc_glide_tick']); calls += self.calls
+            self.calls_all = calls
+            self.deliver()
+            return self.calls_all
         wa = self.wa()
         fn, ctx = self.end[wa]
         self.setword(self.sv + SC_YOFF, self.anims[wa]['y1'] & 0xffffffff)
@@ -1224,7 +1235,7 @@ def stock_widget_tests(ctx):
         m = fresh(cached=True); base = len(file_loads(m))
         m.play(FLICK)
         wa = m.wa()
-        expect(wa != 0 and m.word(wa + 0x28) == 1 and m.fling_target() > m.off() > 0, f'{mode}: a quick swipe starts the scroll animation (to {m.fling_target()}, now at {m.off()})')
+        expect(wa == 0 and m.gliding() and m.off() > 0, f'{mode}: a quick swipe glides (patch/scroll.c; now at {m.off()})')
         for _ in range(3):
             calls = tick(m)
             expect(len(file_loads(m)) == base and armed(calls), f'{mode}: a loader tick while the animation runs decodes nothing and polls')
@@ -1283,7 +1294,7 @@ def stock_widget_tests(ctx):
             wa, before = m.wa(), m.off()
             x, y = pos(mid_album(before), before)
             m.play([('d', x, y, 100)])
-            if hooked: expect(m.wa() == 0 and m.word(wa + 0x28) == 0 and not pressed_fill(m), f'{mode}: a touch on the coasting list stops it and presses nothing')
+            if hooked: expect(wa == 0 and m.wa() == 0 and not m.gliding() and not pressed_fill(m), f'{mode}: a touch on the gliding list stops it and presses nothing')
             m.play([('u', x, y, 60)])
             if hooked: expect(m.opened() == [] and m.off() == before, f'{mode}: and its release opens nothing ({m.off()} = {before})')
             else: expect(m.opened() != [], f'{mode}, stock list without the hook: the same touch opens an album (the hole patch/scroll.c closes)')
@@ -1308,9 +1319,12 @@ def stock_widget_tests(ctx):
         view_switch(m, 40000000); m.relayout()
         expect(m.off() == TOP + (first_g // COLS * PITCH if mode == 'grid' else first_g * ROW) and m.vh() == TOP + (RGAP + 150 * PITCH if mode == 'grid' else 300 * ROW),
                f'and back: the same album is first ({m.off()})')
-        m = fresh(); m.play(FLICK); wa = m.wa()
+        m = fresh(); m.play(FLICK); glided = m.gliding()
         view_switch(m, 40000000); m.relayout()
-        expect(m.wa() == 0 and m.word(wa + 0x28) == 0, f'{mode}: the mode switch stops a coasting list')
+        expect(glided and m.wa() == 0 and not m.gliding(), f'{mode}: the mode switch stops a gliding list')
+        m = fresh(); m.wtimer_fail = True; m.play(FLICK); wa = m.wa()
+        view_switch(m, 40000000); m.relayout()
+        expect(wa and m.wa() == 0 and m.word(wa + 0x28) == 0, f'{mode}: and stock\'s coast (no timer for a glide)')
 
     # 15b. The navbar's fade (img_nb_fade, built hidden) is shown only while the list is scrolled: hidden at rest, shown at any offset > 0, hidden back at 0, kept across a
     #      mode switch; it stays insensitive; without the widget nothing happens.

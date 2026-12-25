@@ -41,6 +41,7 @@ AUTOCHANGE_SITE = (pod.AUTOCHANGE_SITE, 4)  # on_wm_idle_status's `jalr mclAutoC
 USBPOLL_SITE = (pod.USBPOLL_SITE, 4)  # on_wm_idle_status's `bal check_usb_status`, now jal pd_usb_poll (patch/pulldown.c, docs/modules/payload.md hook 38)
 NOTICE_SITES = [(a, 4) for a in pod.NOTICE_SITES]  # on_wm_timer_dialogresponse's `jalr access` of /tmp/notfile and /tmp/notsupport, now jal rd_notice (patch/radio.c, hook 37)
 MEMTYPE_SITE = (pod.MEMTYPE_SITE, 4)  # save_memoryplay_info's `jalr mclGetPlayType`, now jal pc_mem_type (patch/pcmodel.c, docs/modules/payload.md hook 42)
+FLING_SITE = (pod.FLING_SITE, 4)  # scroll_view_on_event's UP fling `bal scroll_view_scroll_to`, now jal sc_fling (patch/scroll.c, docs/modules/payload.md hook 55)
 VOLUME_SITE = (pod.VOLUME_SITE, 4)  # on_wm_tsup_fun's `bal navigator_to_with_context("dialog/volume_dialog", 2)`, now jal vol_tap_open (patch/volume.c, docs/modules/payload.md hook 33)
 VOLKEY_SITE = (pod.VOLKEY_SITE, 4)  # on_wm_keyup_fun's `bal navigator_to_with_context("dialog/volume_dialog", 1)`, now jal vol_key_open; its three loads of a0 (VOLKEY_NOPS) are nops (patch/volume.c, docs/modules/payload.md hook 46)
 SHUTDOWN_SITE = (pod.SHUTDOWN_SITE, 4)  # poweroff_page_init's `jalr widget_lookup(win, "img_shutdown", 1)`, now jal pwr_shutdown_image (patch/power.c, docs/modules/payload.md hook 48)
@@ -131,6 +132,7 @@ def main():
     allow(va_to_off(s, LIBUPDATE_SITE[0]), LIBUPDATE_SITE[1], 'scan dialog finish hook')
     for a in LIBUPDATE_COMMIT_SITES + (LIBUPDATE_BATCH_SITE,): allow(va_to_off(s, a), 4, 'scan commit hook')
     allow(va_to_off(s, VOLUME_SITE[0]), VOLUME_SITE[1], 'Volume page hook (the status bar tap)')
+    allow(va_to_off(s, FLING_SITE[0]), FLING_SITE[1], 'the glide (the list fling call)')
     allow(va_to_off(s, VOLKEY_SITE[0]), VOLKEY_SITE[1], 'Key HUD hook (the volume keys)')
     for a in pod.VOLKEY_NOPS: allow(va_to_off(s, a), 4, 'Key HUD hook: a nopped load of a0')
     allow(va_to_off(s, MEMTYPE_SITE[0]), MEMTYPE_SITE[1], 'saved play type hook (Memory Playback record)')
@@ -271,6 +273,10 @@ def main():
     o = va_to_off(s, BTHUB_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'Bluetooth hub row hook {BTHUB_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
+    ok = ok and good
+    o = va_to_off(s, FLING_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
+    good = sw == 0x0411fe2a and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
+    print(f'Glide hook {FLING_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good
     o = va_to_off(s, VOLUME_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
     good = sw == 0x0411111d and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))

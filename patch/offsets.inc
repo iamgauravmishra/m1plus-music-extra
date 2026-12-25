@@ -243,6 +243,7 @@
 #define EVT_POINTER_ABORT 0x107 /* widget_on_pointer_up/move dispatch it @0x675bb8 */
 #define PE_X 0x18               /* pointer_event_t: x, y (screen coordinates, widget_to_local turns them local); event_t.time u64 @0x8 */
 #define PE_Y 0x1c
+#define PE_TIME 0x08            /* event_t.time (u64 ms; the low word) */
 #define EV_TIME 0x08
 
 /* AWTK ABI used by the Cover Flow renderer (all read from this demo) */
@@ -1163,6 +1164,17 @@
 #define SC_DRAG_PX 10           /* scroll_view_is_dragged's threshold: slti .., 0xa @0x6148e0 (kept) */
 #define SC_YOFF 0x84            /* scroll_view_t yoffset (int): the setter 0x614108 stores it `sw s1, 0x84(s0)` @0x614178, the list_view layouter clamps it @0x60f450..0x60f478 (xoffset 0x80, virtual_h 0x7c) */
 #define EVT_SCROLL_END 0x151    /* widget_dispatch_simple_event(scroll_view, 0x151), the last thing the scroll animation's end handler 0x6143b8 does (@0x614438..0x614448; 0x14f before it) */
+#define SC_XOFF 0x80            /* scroll_view_t xoffset (int) */
+#define SC_VIRT_H 0x7c          /* scroll_view_t virtual_h (int) */
+#define SC_PRESS_T 0x110        /* scroll_view_t: the press time (u32, stored at DOWN @0x614ab8); UP flings only when e->time - it < 200 (@0x614c3c..0x614c54). The hook stores each MOVE's time there: the rule becomes "moving at the release" */
+/* The glide (patch/scroll.c, docs/modules/gestures.md "The glide"): stock's fling (scroll_view_scroll_to with a fixed 200 ms animator, FLING_SITE) becomes an exponential slow-down from the finger's own speed. */
+#define SC_GLIDE_TAU_MS 550     /* the time constant: the list goes on v x TAU, slowing to 37 % of its speed every TAU */
+#define SC_GLIDE_WIN_MS 100     /* the finger's speed is measured over the moves of the last WIN before the release */
+#define SC_GLIDE_MIN_PPS 120    /* slower than this (px/s) is no glide */
+#define SC_GLIDE_MAX_PPS 6000   /* the speed is capped here (px/s) */
+#define SC_GLIDE_DECODE_PPS 600 /* grid_moving says moving only while the glide is faster than this (px/s): covers decode as it slows */
+#define SC_GLIDE_MAX_MS 4000    /* a glide ends at its target by this time whatever the clock did */
+#define SC_GLIDE_FRAME_MS 16
 
 /* libc constants (MIPS Linux) the payload passes to the stock libc stubs */
 #define F_OK 0

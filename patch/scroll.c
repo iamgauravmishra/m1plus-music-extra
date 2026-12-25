@@ -30,6 +30,7 @@
 #include "stock.h"
 #include "scroll.h"
 #include "home.h"
+#include "entries.h"
 
 #define B(w, off) (*(unsigned char *)((char *)(w) + (off)))
 #define I(w, off) (*(int *)((char *)(w) + (off)))
@@ -46,10 +47,184 @@ static int sc_off(void) {
     return sc_state != 1;
 }
 
+/* ---------------------------------------------------------------------------
+ * The glide (docs/modules/gestures.md "The glide"). One gesture at a time: the moves of the press on `sv` (the last
+ * SC_GLIDE_SAMPLES, screen y and time), where the drag was claimed, and whether its start was moved there. One glide at a
+ * time: the list, its timer, where it started, its target and when.
+ */
+#define SC_GLIDE_SAMPLES 4
+static struct {
+    void *sv;           /* the list the finger is on (set at DOWN) */
+    int y[SC_GLIDE_SAMPLES];
+    unsigned t[SC_GLIDE_SAMPLES];
+    int n;              /* samples taken (the ring holds the last SC_GLIDE_SAMPLES) */
+    int claim_y, rebased;
+    void *gsv;          /* the gliding list, 0 none */
+    unsigned timer, t0;
+    float from, to;     /* the offsets at the start and at the end */
+    int last;           /* the offset the glide set last: another writer stops it */
+} sg __attribute__((section(".scratch")));
+
+static void sc_sample(int y, unsigned t) {
+    int i = sg.n % SC_GLIDE_SAMPLES;
+    sg.y[i] = y, sg.t[i] = t, ++sg.n;
+}
+
+/* The finger's speed in px/s along y (screen down positive) over the samples of the last SC_GLIDE_WIN_MS up to the newest (the
+ * release): 0 with fewer than two there, so a finger that stood before it lifted does not glide. */
+static int sc_speed(void) {
+    int k, newest, oldest, n = sg.n < SC_GLIDE_SAMPLES ? sg.n : SC_GLIDE_SAMPLES, dt, v;
+    if (n < 2) return 0;
+    newest = (sg.n - 1) % SC_GLIDE_SAMPLES;
+    oldest = newest;
+    for (k = 1; k < n; ++k) {
+        int i = (sg.n - 1 - k) % SC_GLIDE_SAMPLES;
+        if ((int)(sg.t[newest] - sg.t[i]) > SC_GLIDE_WIN_MS) break;
+        oldest = i;
+    }
+    dt = (int)(sg.t[newest] - sg.t[oldest]);
+    if (oldest == newest || dt <= 0) return 0;
+    v = (sg.y[newest] - sg.y[oldest]) * 1000 / dt;
+    if (v > SC_GLIDE_MAX_PPS) v = SC_GLIDE_MAX_PPS;
+    if (v < -SC_GLIDE_MAX_PPS) v = -SC_GLIDE_MAX_PPS;
+    return v;
+}
+
+/* e^-x for x >= 0, to about 1e-4: (series of x / 8) ^ 8. */
+static float sc_expneg(float x) {
+    float a, r;
+    if (x >= 12.0f) return 0.0f;
+    a = x * 0.125f;
+    r = 1.0f - a + a * a * 0.5f - a * a * a * (1.0f / 6.0f) + a * a * a * a * (1.0f / 24.0f);
+    r *= r, r *= r, r *= r;
+    return r;
+}
+
+static int sc_max(void *sv) {
+    int m = I(sv, SC_VIRT_H) - I(sv, W_H);
+    return m > 0 ? m : 0;
+}
+
+/* End the glide: its timer goes, and stock's end of a scroll animation runs (wa = 0, the end events) as after its own fling. */
+static void sc_glide_end(int timer_too) {
+    void *sv = sg.gsv;
+    if (!sv) return;
+    if (timer_too && sg.timer) widget_remove_timer(sv, sg.timer);
+    sg.gsv = (void *)0, sg.timer = 0;
+    stock_scroll_done(sv, (void *)0);
+}
+
+static int sc_glide_gone(void *ctx, void *e) {
+    (void)e;
+    if (sg.gsv == ctx) sg.gsv = (void *)0, sg.timer = 0; /* (its timer went with it) */
+    if (sg.sv == ctx) sg.sv = (void *)0;
+    return RET_OK;
+}
+
+static int sc_glide_tick(const void *timer) {
+    void *sv = *(void *const *)((const char *)timer + TIMER_CTX);
+    int dt, y, done;
+    float f;
+    if (sv != sg.gsv) return RET_REMOVE;
+    if (I(sv, SC_YOFF) != sg.last || P(sv, SC_WA) || B(sv, SC_PRESSED)) { /* another writer, a stock animation or a press: it stops where it is */
+        sg.timer = 0;
+        sc_glide_end(0);
+        return RET_REMOVE;
+    }
+    dt = (int)(time_now_ms() - sg.t0);
+    if (dt < 0) dt = SC_GLIDE_MAX_MS;
+    f = sg.to + (sg.from - sg.to) * sc_expneg((float)dt / SC_GLIDE_TAU_MS);
+    y = (int)(f + 0.5f);
+    done = dt >= SC_GLIDE_MAX_MS || (f - sg.to < 0.5f && sg.to - f < 0.5f);
+    if (done) y = (int)sg.to;
+    if (y != sg.last) {
+        scroll_view_set_offset(sv, I(sv, SC_XOFF), y);
+        sg.last = I(sv, SC_YOFF);
+        if (sg.last != y) done = 1; /* the list clamped it: its end */
+    }
+    if (!done) return RET_REPEAT;
+    sg.timer = 0;
+    sc_glide_end(0);
+    return RET_REMOVE;
+}
+
+/* A gliding list moving faster than SC_GLIDE_DECODE_PPS (patch/grid.c grid_moving: covers wait until then). */
+int m1_glide_fast(void *sv) {
+    float left;
+    int dt;
+    if (!sv || sv != sg.gsv) return 0;
+    dt = (int)(time_now_ms() - sg.t0);
+    if (dt < 0) return 0;
+    left = (sg.to - sg.from) * sc_expneg((float)dt / SC_GLIDE_TAU_MS); /* speed = left / tau */
+    if (left < 0) left = -left;
+    return left * 1000.0f > (float)SC_GLIDE_DECODE_PPS * SC_GLIDE_TAU_MS;
+}
+
+/* A coasting list stops where it is: stock's fling animator (destroyed, then stock's end of a scroll) or the glide. For the pages that
+ * change a list under the finger (a mode switch, a reload, a jump). */
+void m1_scroll_stop(void *sv) {
+    void *wa;
+    if (!sv) return;
+    if (sv == sg.gsv) sc_glide_end(1);
+    wa = P(sv, SC_WA);
+    if (wa && I(wa, SC_AN_STATE) == SC_AN_RUNNING && P(wa, SC_AN_WIDGET) == sv) {
+        widget_animator_destroy(wa);
+        stock_scroll_done(sv, (void *)0);
+    }
+}
+
+/* Payload hook (FLING_SITE): scroll_view_on_event's UP calls scroll_view_scroll_to(sv, x, y, 200) for its fling. A vertical list
+ * the finger was on glides from the finger's speed instead; anything else, no speed or no timer is stock's call. */
+int sc_fling(void *sv, int xt, int yt, int ms) {
+    int v, from, to, max;
+    if (sv != sg.sv || sc_off() || B(sv, SC_SNAP) || B(sv, SC_XSLIDE) || !B(sv, SC_YSLIDE) || P(sv, SC_WA))
+        return scroll_view_scroll_to(sv, xt, yt, ms);
+    v = sc_speed();
+    from = I(sv, SC_YOFF);
+    if (yt == from || (v < SC_GLIDE_MIN_PPS && v > -SC_GLIDE_MIN_PPS))
+        return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from, ms); /* no fling in stock's test, or no speed: it stays */
+    max = sc_max(sv);
+    to = from - v * SC_GLIDE_TAU_MS / 1000; /* the finger down: the offset falls */
+    if (to < 0) to = 0;
+    if (to > max) to = max;
+    if (to == from) return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from, ms);
+    if (!widget_get_prop_int(sv, "m1_gl_l", 0) && widget_on(sv, EVT_DESTROY, sc_glide_gone, sv))
+        widget_set_prop_int(sv, "m1_gl_l", 1); /* one destroy listener a list, for its life */
+    if (sg.gsv) sc_glide_end(1);
+    sg.timer = widget_add_timer(sv, sc_glide_tick, SC_GLIDE_FRAME_MS);
+    if (!sg.timer) return scroll_view_scroll_to(sv, xt, yt, ms);
+    sg.gsv = sv, sg.t0 = (unsigned)time_now_ms(), sg.from = (float)from, sg.to = (float)to, sg.last = from;
+    return RET_OK;
+}
+
+/* A MOVE of the press on a vertical list: a sample, its time where stock's fling test reads the press time (so the test is "the finger was
+ * moving at the release", not "the press was short"), and the start of the drag moved to where it was claimed, so the list follows
+ * from the claim without the SC_DRAG_PX jump. */
+__attribute__((noinline)) static void sc_move(void *w, void *e) {
+    unsigned t = *(unsigned *)((char *)e + PE_TIME);
+    if (B(w, SC_SNAP) || B(w, SC_XSLIDE) || !B(w, SC_YSLIDE) || sc_state != 1) return;
+    sc_sample(I(e, PE_Y), t);
+    I(w, SC_PRESS_T) = (int)t;
+    if (!B(w, SC_DRAGGED))
+        sg.claim_y = I(e, PE_Y); /* (the move that claims the drag is the last one seen undragged) */
+    else if (!sg.rebased) {
+        I(w, SC_DOWN_Y) = sg.claim_y;
+        sg.rebased = 1;
+    }
+}
+
 __attribute__((noinline)) static int sc_down(void *w,
                                              void *e) { /* noinline: a MOVE (the common event) stays frameless */
     void *wa = P(w, SC_WA);
-    if (!wa || B(w, SC_SNAP) || sc_off()) return RET_OK;
+    if (sc_off()) return RET_OK;
+    sg.sv = w, sg.n = 0, sg.rebased = 0, sg.claim_y = I(e, PE_Y); /* a new gesture: the press is its first sample */
+    sc_sample(I(e, PE_Y), *(unsigned *)((char *)e + PE_TIME));
+    if (w == sg.gsv) { /* a touch on a gliding list stops it where it is and presses nothing */
+        sc_glide_end(1);
+        widget_dispatch(w, e);
+        return SC_RET_STOP;
+    }
+    if (!wa || B(w, SC_SNAP)) return RET_OK;
     if (I(wa, SC_AN_STATE) != SC_AN_RUNNING || P(wa, SC_AN_WIDGET) != w)
         return RET_OK; /* not a live animator of this list: stock */
     widget_animator_destroy(wa);
@@ -83,7 +258,14 @@ int m1plus_scroll_event(void *w, void *e) {
     if (w == m1_lift_sv)
         B(w, SC_YSLIDE) =
             0; /* a Home pin or a playlist row is lifted (patch/pins.c, patch/songs.c): the list does not slide with its drag or fling at its drop, whatever a layout set since the hold; no late-drag abort either */
+    if (type == EVT_POINTER_MOVE) {
+        if (w == sg.sv && B(w, SC_PRESSED)) sc_move(w, e);
+        return RET_OK;
+    }
     if (type == EVT_POINTER_DOWN) return sc_down(w, e);
-    if (type == EVT_POINTER_UP) return sc_up(w, e);
+    if (type == EVT_POINTER_UP) {
+        if (w == sg.sv && B(w, SC_PRESSED)) sc_sample(I(e, PE_Y), *(unsigned *)((char *)e + PE_TIME));
+        return sc_up(w, e);
+    }
     return RET_OK;
 }

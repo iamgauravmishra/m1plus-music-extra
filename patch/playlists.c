@@ -1068,7 +1068,6 @@ static void pl_reorder(void) {
     unsigned n = pl.count > (unsigned)pl_v() ? pl.count - (unsigned)pl_v() : 0, k, v = (unsigned)pl_v(), *old = pl.ord,
              *inv = (unsigned *)0;
     info_t *fresh = (info_t *)0;
-    void *wa = P(pl.sv, SC_WA);
     pl.ord = (unsigned *)0;
     pl_sort();
     if (n && pl.info) {
@@ -1095,11 +1094,7 @@ static void pl_reorder(void) {
     pl.info = fresh;
     free(inv);
     free(old);
-    if (wa && I(wa, SC_AN_STATE) == SC_AN_RUNNING &&
-        P(wa, SC_AN_WIDGET) == pl.sv) { /* a coasting list stops (patch/scroll.c sc_down) */
-        widget_animator_destroy(wa);
-        stock_scroll_done(pl.sv, (void *)0);
-    }
+    m1_scroll_stop(pl.sv); /* a coasting list stops (patch/scroll.c sc_down) */
     m1_timer_stop(&pl.more_timer);
     pl.press = pl.down = 0, pl.dir = 1;
     grid_drop(&pl.g); /* the tiles were of the other places */
@@ -1852,12 +1847,7 @@ static int pl_first(void) {
 /* Switches the mode in place; the first playlist in view stays at the top. */
 static void pl_set_mode(int list) {
     int first = pl_first(), max;
-    void *wa = P(pl.sv, SC_WA);
-    if (wa && I(wa, SC_AN_STATE) == SC_AN_RUNNING &&
-        P(wa, SC_AN_WIDGET) == pl.sv) { /* a coasting list stops (patch/scroll.c sc_down) */
-        widget_animator_destroy(wa);
-        stock_scroll_done(pl.sv, (void *)0);
-    }
+    m1_scroll_stop(pl.sv); /* a coasting list stops (patch/scroll.c sc_down) */
     m1_timer_stop(&pl.more_timer);
     pl.list = list, pl.press = 0, pl.down = 0, pl.dir = 1;
     grid_drop(&pl.g); /* the tiles were made for the other shape */

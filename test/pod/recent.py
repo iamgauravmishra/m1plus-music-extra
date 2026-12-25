@@ -930,9 +930,10 @@ def grid_and_tap_tests(ctx):
     m = covered(ST(ents(3))); library(m)
     m.gesture([('d', 160, 300, 0), ('m', 160, 280), ('m', 160, 230), ('u', 160, 200, 16)])          # a flick up: the list coasts
     m.setword(m.sv + 0x84, m.vh() - 430)                                                         # (and is at its end, the shelf under the finger, as a flick down would leave it)
-    expect(m.wa() != 0, 'a flick leaves a running scroll animation')
+    glides = lambda: any(v[1] == PSYMS['sc_glide_tick'] and v[0] == m.sv for v in m.wtimers.values())
+    expect(m.wa() == 0 and glides(), 'a flick leaves the list gliding')
     m.gesture([('d', cx(1), sy(SH_TOP + 48), 40), ('u', cx(1), sy(SH_TOP + 48), 60)])
-    expect(m.opened() == [] and m.wa() == 0 and ('rc_on_down' not in m.names()),
+    expect(m.opened() == [] and m.wa() == 0 and not glides() and ('rc_on_down' not in m.names()),
            f'a touch on a tile while the list coasts only stops it, nothing opens, the animation is gone ({m.opened()}, animator {m.wa():#x})')
     m.gesture([('d', cx(1), sy(SH_TOP + 48), 400), ('u', cx(1), sy(SH_TOP + 48), 60)])
     expect(m.opened() == [(O['CLASS_ALBUMS'], row_of[1])], f'and the next tap opens the album ({m.opened()})')

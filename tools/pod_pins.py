@@ -1104,6 +1104,18 @@ SCROLL_PINS = (
     (0x677458, 0x8e040004, 'widget_animator_stop: lw widget (@4)'),
     (0x6777d0, 0x8c830048, 'widget_animator_destroy: lw destroy flag (@0x48)'),
 )
+# The glide (patch/scroll.c sc_fling, docs/modules/gestures.md "The glide"): scroll_view_on_event's UP flings with scroll_view_scroll_to(sv, x, y, 200); the call becomes ours.
+FLING_SITE = 0x614c94
+FLING_PINS = (
+    (0x614c88, 0x240700c8, 'on_event UP: a3 = 200 (the fling\'s duration)'), (0x614c8c, 0x8e0500a4, 'on_event UP: a1 = the x target'),
+    (0x614c90, 0x02002025, 'on_event UP: a0 = the scroll_view'), (FLING_SITE, 0x0411fe2a, 'on_event UP: bal scroll_view_scroll_to (the hook replaces it)'),
+    (FLING_SITE + 4, 0x8e0600a8, 'its delay slot: a2 = the y target'), (0x614c9c, 0x8fbc0018, 'on_event UP: lw gp after the call'),
+    (0x614ab8, 0xae020110, 'on_event DOWN: the press time (0x110)'), (0x614c3c, 0x8e030110, 'on_event UP: lw the press time'),
+    (0x614c40, 0x8e220008, 'on_event UP: lw the event time'), (0x614c54, 0x284200c8, 'on_event UP: a fling needs under 200 ms since the press time'),
+    (0x614d04, 0x8e32001c, 'on_event MOVE: lw e->y'), (0x614d18, 0x8e13009c, 'on_event MOVE: lw down y (the drag runs from it)'),
+    (0x614540, 0x3c1c003f, 'scroll_view_scroll_to prologue'), (0x614544, 0x279c4010, 'scroll_view_scroll_to prologue'),
+    (0x6157f0, 0x3c1c003f, 'scroll_view_set_offset prologue'), (0x6157f4, 0x279c2d60, 'scroll_view_set_offset prologue'),
+)
 FOLDER_PINS = (   # (address, stock word, what it proves)
     (0x4dc1e4, 0x3c1c0053, 'folder_enter prologue'), (0x4dc1e8, 0x279cc36c, 'folder_enter prologue'), (0x4dc1ec, 0x0399e021, 'folder_enter prologue'),
     (0x4dc220, 0x04810002, 'folder_enter: bgez a0 (an index below 0 ...)'), (0x4dc228, 0xae400000, '... clears the layer: the root list is loaded again'),

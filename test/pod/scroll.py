@@ -50,6 +50,15 @@ class SM(StockEventMachine):
         return out
 
     def clicks(self): return [e[1] for e in self.log if e[0] == 'emit' and e[2] == CLICK]
+    def gliding(self): return any(v[1] == PSYMS['sc_glide_tick'] and v[0] == self.sv for v in self.wtimers.values())
+    def glide(self, ms=6000):
+        """Run the glide's frames (the clock steps M1_FADE_MS a frame): the offsets it set, frame by frame."""
+        out = []
+        for _ in range(ms // O['M1_FADE_MS']):
+            if not self.gliding(): break
+            self.run_wtimers(O['M1_FADE_MS'], PSYMS['sc_glide_tick']); out.append(self.yoff())
+        return out
+    def flings(self): return self.wa() != 0 or self.gliding()   # stock's animator, or the glide
     def yoff(self): return struct.unpack('<i', self.u.mem_read(self.sv + 0x84, 4))[0]
     def wa(self): return self.word(self.sv + 0xe8)
     def row_at(self, y): return self.rows[(y + self.yoff()) // ROW_H]
@@ -91,10 +100,11 @@ def run(ctx):
         expect(hooked.clicked == [], f'HOOKED {name}: no click ({len(hooked.clicked)})')
         row = hooked.rows[steps[0][2] // ROW_H]
         expect(hooked.row_flags(row) == (0, 0, 0) and hooked.states.get(row) in (None, 'normal'), f'HOOKED {name}: the row dropped its press ({hooked.row_flags(row)})')
-        expect(stock.yoff() == hooked.yoff() and (stock.wa() != 0) == (hooked.wa() != 0), f'{name}: the scroll (offset, fling) is the stock one')
-    # the quick flick still flings, with and without the hook
+        expect(stock.yoff() == hooked.yoff() and (stock.wa() != 0) == hooked.gliding() and hooked.wa() == 0, f'{name}: the offset is stock\'s, and the hook glides where stock flings (offsets {stock.yoff()} / {hooked.yoff()}, stock fling {stock.wa() != 0}, glide {hooked.gliding()}, timers {hooked.wtimers})')
+    # the quick flick flings in stock and glides with the hook; the list follows the finger from where the drag was claimed (stock jumps the 30 px of the claim)
     stock, hooked = machine(False, FLICK), machine(True, FLICK)
-    expect(stock.wa() != 0 and hooked.wa() != 0 and stock.yoff() == hooked.yoff() and stock.clicked == hooked.clicked == [], 'a flick starts the same scroll animation and is no click')
+    expect(stock.wa() != 0 and hooked.wa() == 0 and hooked.gliding() and stock.clicked == hooked.clicked == [], 'a flick: stock\'s animator, the hook\'s glide, no click')
+    expect(stock.yoff() == 100 and hooked.yoff() == 70, f'a flick: the list follows from the claim (stock {stock.yoff()} px, the hook {hooked.yoff()} px)')
 
     # drag out and back near the start: a MOVE past the threshold cancels in stock (the row and the scroll_view); the hook adds nothing
     for name, steps in (('out 40 px and back to 3 px', [('d', 100, 200, 0), ('m', 100, 240), ('m', 100, 203), ('u', 100, 203)]),
@@ -115,8 +125,12 @@ def run(ctx):
     # a slow drag scrolls and ends without a click, as before
     SLOW = [('d', 100, 300, 0)] + [('m', 100, 300 - 6 * i) for i in range(1, 25)] + [('u', 100, 150, 400)]
     stock, hooked = machine(False, SLOW), machine(True, SLOW)
-    expect(stock.yoff() > 100 and stock.yoff() == hooked.yoff() and stock.clicked == hooked.clicked == [],
-           f'a slow drag scrolls the list ({stock.yoff()} / {hooked.yoff()} px) with no click, with and without the hook')
+    expect(stock.yoff() > 100 and hooked.yoff() == stock.yoff() - 12 and stock.clicked == hooked.clicked == [] and not stock.flings() and not hooked.flings(),
+           f'a slow drag scrolls the list ({stock.yoff()} / {hooked.yoff()} px: the 12 px of the claim are not jumped) with no click and no fling, with and without the hook')
+    # no jump: the first move after the claim moves the list by that move only
+    for hooked_ in (False, True):
+        m = machine(hooked_, [('d', 100, 300, 0), ('m', 100, 294), ('m', 100, 288), ('m', 100, 282)])
+        expect(m.yoff() == (6 if hooked_ else 18), f'{"HOOKED" if hooked_ else "STOCK"}: the first scrolling move moves the list {m.yoff()} px')
 
     # what the hook leaves alone: a horizontal drag in a vertical list (a slider in a row), a list that cannot scroll, a page-snapping scroll_view
     for name, steps, kw in (('a horizontal drag of 75 px in a vertical list', [('d', 100, 200, 0), ('m', 130, 201), ('u', 175, 201, 60)], {}),
@@ -126,11 +140,14 @@ def run(ctx):
         expect(len(stock.clicked) == 1 and len(hooked.clicked) == 1, f'{name}: as stock')
 
     # -- 2. a touch on a coasting list stops it and presses nothing ---------------------------------------------------
-    for hooked in (False, True):
+    # stock's coast (the hook's glide without a timer falls back to it, so the DOWN path for a live animator is still tested) and the glide
+    for hooked, mode in ((False, 'stock'), (True, 'animator'), (True, 'glide')):
         tag = 'HOOKED' if hooked else 'STOCK'
-        m = machine(hooked, FLICK)
+        m = SM(hooked); m.build(); m.wtimer_fail = mode == 'animator'; m.play(FLICK)
         wa = m.wa()
-        expect(wa != 0 and m.word(wa + 0x28) == 1, f'{tag}: the fling leaves a running scroll animator')
+        if mode != 'glide': expect(wa != 0 and m.word(wa + 0x28) == 1, f'{tag} {mode}: the fling leaves a running scroll animator')
+        else: expect(wa == 0 and m.gliding(), 'HOOKED: the flick glides')
+        if mode == 'glide': m.glide(48)
         row = m.row_at(200)
         m.pointer('d', 100, 200, 100)
         down = list(m.log)
@@ -139,12 +156,13 @@ def run(ctx):
             expect(m.clicks() == [row], 'STOCK: a tap on the coasting list clicks the row under the finger')
             expect(m.wa() == wa and not any(e[0] == 'anim_destroy' for e in down), 'STOCK: the touch does not stop the coast')
         else:
-            expect(m.clicks() == [], f'HOOKED: a tap on the coasting list clicks nothing ({len(m.clicks())})')
-            expect(m.wa() == 0 and ('anim_destroy', wa) in down and m.word(wa + 0x28) == 0, 'HOOKED: the animator is destroyed and the scroll_view forgets it')
-            expect(('simple', m.sv, 0x14f) in down and ('simple', m.sv, 0x151) in down, 'HOOKED: the stock end-of-scroll events are sent')
-            expect(m.row_flags(row) == (0, 0, 0) and m.states.get(row) in (None, 'normal') and m.word(m.sv + 0x4c) == 0, 'HOOKED: the row was never pressed')
+            expect(m.clicks() == [], f'HOOKED {mode}: a tap on the coasting list clicks nothing ({len(m.clicks())})')
+            if mode == 'animator': expect(m.wa() == 0 and ('anim_destroy', wa) in down and m.word(wa + 0x28) == 0, 'HOOKED: the animator is destroyed and the scroll_view forgets it')
+            else: expect(m.wa() == 0 and not m.gliding() and any(c[0] == 'widget_remove_timer' for c in m.calls_all), 'HOOKED: the glide stops: its timer goes')
+            expect(('simple', m.sv, 0x14f) in down and ('simple', m.sv, 0x151) in down, f'HOOKED {mode}: the stock end-of-scroll events are sent')
+            expect(m.row_flags(row) == (0, 0, 0) and m.states.get(row) in (None, 'normal') and m.word(m.sv + 0x4c) == 0, f'HOOKED {mode}: the row was never pressed')
             y = m.yoff()
-            expect(m.play(TAP) == [m.row_at(200)] and m.yoff() == y, 'HOOKED: the next plain tap clicks the row, and the list stays')
+            expect(m.play(TAP) == [m.row_at(200)] and m.yoff() == y, f'HOOKED {mode}: the next plain tap clicks the row, and the list stays')
     # a drag that starts on a coasting list scrolls it from there (stock: the list ignores the finger until the animation ends)
     for hooked in (False, True):
         m = machine(hooked, FLICK)
@@ -154,9 +172,43 @@ def run(ctx):
         if hooked: expect(moved > 0 and m.wa() == 0 and m.clicks() == [], f'HOOKED: a drag that starts on the coasting list scrolls it ({moved} px)')
         else: expect(moved == 0, f'STOCK: the finger cannot move the coasting list ({moved} px)')
     # a coast that is not a live animator of the list is left to stock (a stale pointer is never destroyed)
-    m = machine(True, FLICK); an = m.wa(); m.setword(an + 0x28, 4)   # finished
+    m = SM(True); m.build(); m.wtimer_fail = True; m.play(FLICK); an = m.wa(); m.setword(an + 0x28, 4)   # finished
     m.play(TAP)
     expect(not any(e[0] == 'anim_destroy' for e in m.log) and m.wa() == an, 'an animator that is not running is left to stock')
+
+    # -- 2b. the glide: from the finger's speed, slowing down, a soft stop at the end; covers decode once it is slow; another writer or a touch stops it
+    tau, maxy = O['SC_GLIDE_TAU_MS'], ROWS * ROW_H - SV_H
+    m = machine(True, [('d', 100, 300, 0), ('m', 100, 280), ('m', 100, 260), ('u', 100, 250)])
+    start = m.yoff(); fast0 = m.call(PSYMS['m1_glide_fast'], a0=m.sv)
+    ys = m.glide()
+    want = start + (300 - 250) * 1000 // 48 * tau // 1000
+    steps = [b - a for a, b in zip([start] + ys, ys)]
+    expect(start == 20 and abs(ys[-1] - want) <= 1 and not m.gliding(), f'a short flick glides to its target, the finger\'s speed x {tau} ms ({start} -> {ys[-1]}, want {want})')
+    expect(all(d >= 0 for d in steps) and all(steps[i + 1] <= steps[i] + 1 for i in range(len(steps) - 1)), f'it slows down all the way ({steps[:6]} ... {steps[-4:]})')
+    expect(('simple', m.sv, 0x14f) in m.log and ('simple', m.sv, 0x151) in m.log, 'the end of the glide sends stock\'s end-of-scroll events')
+    expect(fast0 == 1 and m.call(PSYMS['m1_glide_fast'], a0=m.sv) == 0, 'grid_moving: covers wait while the glide is fast, and decode again once it is slow or over')
+    m = machine(True, FLICK); ys = m.glide()
+    steps = [b - a for a, b in zip([70] + ys, ys)]
+    expect(ys[-1] == maxy and max(ys) == maxy and not m.gliding(), f'a flick past the end stops at the end, with no overshoot ({ys[-1]} of {maxy})')
+    expect(steps[-1] <= steps[0] // 4, f'and slows into it (first step {steps[0]} px, last {steps[-1]} px)')
+    # a long press that ends in a flick glides (stock: no fling after a press of 200 ms)
+    LATE = [('d', 100, 300, 0), ('m', 100, 299, 600), ('m', 100, 270), ('m', 100, 230), ('u', 100, 200)]
+    stock, hooked = machine(False, LATE), machine(True, LATE)
+    expect(not stock.flings() and hooked.gliding(), f'a flick after a long hold: stock does not fling ({stock.flings()}), the hook glides ({hooked.gliding()})')
+    # a finger that stood before it lifted does not glide
+    m = machine(True, [('d', 100, 300, 0), ('m', 100, 270), ('m', 100, 230), ('u', 100, 230, 150)])
+    expect(not m.flings(), 'a finger that stood 150 ms before the release: no glide')
+    # another writer (a list scrolled to the playing song, a layout) stops the glide where it put the list
+    m = machine(True, FLICK); m.glide(48); m.setword(m.sv + 0x84, 5)
+    m.run_wtimers(32, PSYMS['sc_glide_tick'])
+    expect(m.yoff() == 5 and not m.gliding(), f'another writer of the offset stops the glide ({m.yoff()})')
+    # the kill switch: stock's fling
+    m = SM(True); m.build(); m.present.add(KILL_SD); m.play(FLICK)
+    expect(m.wa() != 0 and not m.gliding() and m.yoff() == 100, 'kill switch: stock\'s fling, and the claim jump as stock')
+    # a horizontal list and a page-snapping one keep stock's fling
+    for kw in (dict(xslide=1, yslide=1), dict(snap=1)):
+        m = machine(True, FLICK, **kw)
+        expect(not m.gliding(), f'{kw}: no glide')
 
     # -- 3. the other widgets in a row: the up-arrow button and the switch image of the Main Menu rows ---------------------
     for hooked in (False, True):
@@ -185,18 +237,17 @@ def run(ctx):
         for s in steps:
             m.pointer(s[0], s[1], s[2], *s[3:])
             seen.extend(c for c in m.calls if c[0] == 'access')
-    probe(TAP + [('d', 100, 200, 100)] + [('m', 100, 200 + i) for i in range(1, 8)] + [('u', 100, 207, 60)] + SLOW)
-    expect(seen == [], 'taps, short touches and a normal drag: the kill switch is never read')
-    probe([('d', 100, 200, 0), ('u', 100, 280, 40)])
-    expect(seen == [('access', KILL_SD), ('access', KILL_FLASH)], f'the first late-drag release reads the kill switch, both files, once: {seen}')
-    probe([('d', 100, 200, 0), ('u', 100, 280, 40)] + [('d', 100, 200, 100), ('u', 100, 270, 40)])
+    probe(TAP)
+    expect(seen == [('access', KILL_SD), ('access', KILL_FLASH)], f'the first press reads the kill switch, both files, once: {seen}')
+    probe([('d', 100, 200, 100)] + [('m', 100, 200 + i) for i in range(1, 8)] + [('u', 100, 207, 60)] + SLOW + [('d', 100, 200, 0), ('u', 100, 280, 40)] + FLICK)
     expect(len(seen) == 2, 'and never again')
     # instructions of the hook itself (called directly, on a fresh list)
     c = SM(True).count(); c.build()
     e = c.alloc(0x30); c.u.mem_write(e, bytes(0x30))
     cost = {}
+    c.play([('d', 100, 200, 0), ('u', 100, 200, 60)])   # (the session's first press read the kill switch)
     for kind in ('m', 'd', 'u'):
         c.setword(e, POINTER_EVT[kind]); c.call(PSYMS['m1plus_scroll_event'], a0=c.sv, a1=e, count=1000); cost[kind] = c.icount
         expect(c.calls == [], f'an idle {kind} event: the hook calls nothing')
-    expect(cost['m'] <= 20 and cost['d'] <= 44 and cost['u'] <= 24, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
+    expect(cost['m'] <= 32 and cost['d'] <= 90 and cost['u'] <= 40, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
     print(f'  hook cost per event (instructions, incl. call/return): MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')

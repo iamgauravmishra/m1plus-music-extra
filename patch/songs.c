@@ -1605,11 +1605,7 @@ static int rv_load(void) {
 
 /* A coasting list stops (patch/scroll.c sc_down), as the Albums page's mode switch does. */
 static void sg_stop_scroll(void) {
-    void *wa = P(sg.sv, SC_WA);
-    if (wa && I(wa, SC_AN_STATE) == SC_AN_RUNNING && P(wa, SC_AN_WIDGET) == sg.sv) {
-        widget_animator_destroy(wa);
-        stock_scroll_done(sg.sv, (void *)0);
-    }
+    m1_scroll_stop(sg.sv);
 }
 
 static int rv_enter(void) {

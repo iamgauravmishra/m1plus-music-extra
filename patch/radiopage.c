@@ -13,6 +13,7 @@
  * outlive the window (docs/modules/radio.md).
  */
 #include "offsets.inc"
+#include "entries.h"
 #include "stock.h"
 #include "home.h"
 #include "scroll.h"
@@ -893,12 +894,8 @@ static int rp_on_find(void *ctx, void *e) {
 /* The station lists' mode, list or grid, in place (the Albums page's: a coasting list stops), the first station in view stays at the top, the choice saved. */
 /* The stations go to the list (1) or the grid (0): L_LIST's kept offset is the one that keeps the first station in view (the large title while it shows). A coasting list stops first (patch/scroll.c sc_down): its animation would go on setting the other mode's offsets. The caller shows the level. */
 static void rp_view_as(int list) {
-    void *wa = P(rp.sv, SC_WA);
     int first, off;
-    if (wa && I(wa, SC_AN_STATE) == SC_AN_RUNNING && P(wa, SC_AN_WIDGET) == rp.sv) {
-        widget_animator_destroy(wa);
-        stock_scroll_done(rp.sv, (void *)0);
-    }
+    m1_scroll_stop(rp.sv);
     first = rp_first(), off = rp_off();
     rp.vlist = list, rp.dir = 1, rp.seen = off;
     rp.sel[L_LIST] =

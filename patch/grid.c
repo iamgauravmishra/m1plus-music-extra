@@ -13,6 +13,7 @@
 #include "palette.h"
 #include "i18n.h"
 #include "home.h"
+#include "entries.h"
 
 void grid_shape(grid_t *g, int side, int round, int blend) {
     if (round > GRID_MAX_ROUND) round = GRID_MAX_ROUND;
@@ -175,6 +176,7 @@ int grid_moving(void *sv) {
     if (m1_sliding())
         return 1; /* a window slides, fades or drops: a decode now would cost it frames (the loaders look again next tick) */
     if (*(unsigned char *)((char *)sv + SC_PRESSED) && *(unsigned char *)((char *)sv + SC_DRAGGED)) return 1;
+    if (m1_glide_fast(sv)) return 1; /* (a glide: until it is slow enough for a decode, patch/scroll.c) */
     wa = *(void **)((char *)sv + SC_WA);
     return wa && *(int *)((char *)wa + SC_AN_STATE) == SC_AN_RUNNING && *(void **)((char *)wa + SC_AN_WIDGET) == sv;
 }

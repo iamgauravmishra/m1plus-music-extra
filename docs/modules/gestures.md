@@ -84,8 +84,9 @@ Our lyrics page has no slidable axis, so this does nothing there; its own listen
 - **A `scroll_view`** tracks pressed, dragged, the press position and the running scroll animator
   `wa`. On MOVE it decides by the slidable axes only (10 px or more, always true for
   `snap_to_page`): it then sends the abort to the children, marks dragged and returns without
-  scrolling; later MOVEs scroll, but not while `wa` is set. On UP it decides the fling (a 200 ms
-  animator). **The abort is never sent from UP**, and the UP reaches the scroll_view after its rows.
+  scrolling; later MOVEs scroll from the press, so the list jumps the 10 px of the claim, but not
+  while `wa` is set. On UP it decides the fling: a fixed 200 ms animator, and none when the press
+  lasted 200 ms or more. **The abort is never sent from UP**, and the UP reaches the scroll_view after its rows.
 
 ### Holes in stock
 
@@ -101,8 +102,8 @@ Our lyrics page has no slidable axis, so this does nothing there; its own listen
 The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_scroll_event`
 (`demo_diff` allows exactly this word). It sees the event before the children:
 
-- **DOWN on a coasting list** (a live animator on this scroll_view, not `snap_to_page`): destroy the
-  animator, run the stock end handler (clears `wa`, sends the end events), let the scroll_view take
+- **DOWN on a coasting list** (a live animator on this scroll_view, not `snap_to_page`, or the
+  glide below): destroy the animator or end the glide, run the stock end handler (clears `wa`, sends the end events), let the scroll_view take
   its own press and return stop. The rows never see this DOWN; a drag scrolls from the touch and a
   tap is no click.
 - **UP after a late drag** (pressed, not dragged, released at least 10 px from the press along a
@@ -114,14 +115,36 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
 - MOVE, key and wheel events: three compares and out. Only slidable axes count, so a horizontal drag
   in a vertical list (a slider in a settings row) is not aborted.
 
+### The glide
+
+The UP's fling call (`scroll_view_scroll_to(sv, x, y, 200)` at `FLING_SITE`, payload hook 55) is
+`sc_fling`. While the finger is on a vertical list (y-only, not `snap_to_page`) the hook keeps the
+last four MOVE samples, stores each MOVE's time as the press time (so stock's 200 ms test reads
+"the finger was still moving at the release", not "the press was short") and, once the list claims
+the drag, sets the press position to where the claim happened: the list follows the finger with no
+jump. At the release `sc_fling` measures the speed over the samples of the last `SC_GLIDE_WIN_MS`
+(capped at `SC_GLIDE_MAX_PPS`). Under `SC_GLIDE_MIN_PPS`, or when stock decided on no fling, it
+calls stock with the current offset. Otherwise one widget timer (`SC_GLIDE_FRAME_MS`) moves the
+list toward `offset + speed × SC_GLIDE_TAU_MS`, clamped to the list's ends, as an exponential
+approach (time constant `SC_GLIDE_TAU_MS`): it leaves at the finger's speed, slows smoothly and
+eases into the end with no overshoot.
+
+- It stops where it is when the offset is not the one it set (another writer: a jump, a reload),
+  when a stock animation starts or the list is pressed, and after `SC_GLIDE_MAX_MS`. Its end runs
+  stock's end handler, as a fling's end does.
+- `m1_glide_fast` tells `grid_moving` ([albums](albums.md)) that covers wait while the list is faster than
+  `SC_GLIDE_DECODE_PPS`. `m1_scroll_stop` stops either kind of coast, for the pages that change a
+  list in place (the Albums and Stations mode switches, Songs, the A-Z rail, Playlists' reloads).
+- A sideways list, a page-snapping one, no timer or the kill switch: stock's call, unchanged.
+
 ### Safety
 
-- The pinned words (`SCROLL_PINS`: the vtable words, the dispatcher's call, the call sites and the
-  field accesses) must all match or the build refuses, and the slot must be zero.
-- The hook runs on the UI thread in the input path only: never at boot, in paint or in a timer. No
-  allocation, no log, no syscall on the hot path.
-- The kill switch (`home_off()`, both files) is read once, the first time a late-drag UP or a DOWN
-  on a coasting list needs it, and the hook is then a no-op for the session. Creating the file
+- The pinned words (`SCROLL_PINS`, and `FLING_PINS` for the glide: the call, its arguments, the
+  press-time accesses and the callees' prologues) must all match or the build refuses, and the slot must be zero.
+- The hook runs on the UI thread in the input path, and the glide in its own widget timer on the
+  list (removed with it). No allocation, no log, no syscall on the hot path.
+- The kill switch (`home_off()`, both files) is read once, at the first press, and the hook and the
+  glide are then a no-op for the session. Creating the file
   mid-session takes effect at the next start.
 
 ### Limits

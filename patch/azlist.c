@@ -4,6 +4,7 @@
  * Moved from patch/songs.c; the comments that say why are docs/modules/songs.md's (the rail's alignment and evidence).
  */
 #include "offsets.inc"
+#include "entries.h"
 #include "stock.h"
 #include "scroll.h"
 #include "common.h"
@@ -420,11 +421,7 @@ static void az_bubble(az_t *az, int i) { /* the bubble shows section i's letter,
 static void az_jump(az_t *az, int i) {
     int v = i ? az_hdr_y(az, i) : 0,
         max = az_max_scroll(az); /* (the first section: the top, the large title and the pills with it) */
-    void *wa = P(az->sv, SC_WA);
-    if (wa && I(wa, SC_AN_STATE) == SC_AN_RUNNING && P(wa, SC_AN_WIDGET) == az->sv) { /* patch/scroll.c sc_down */
-        widget_animator_destroy(wa);
-        stock_scroll_done(az->sv, (void *)0);
-    }
+    m1_scroll_stop(az->sv); /* patch/scroll.c sc_down */
     widget_set_prop_int(az->sv, "yoffset", v > max ? max : v);
 }
 

@@ -1963,7 +1963,7 @@ class StockEventMachine(Machine):
     def __init__(self):
         super().__init__()
         for a, n in {**self.LEAVES, **STOCK_LIBC}.items(): self.handlers[a] = n
-        for n in ('widget_grab', 'widget_ungrab', 'widget_dispatch', 'widget_dispatch_event_to_target_recursive') + tuple(self.REAL):
+        for n in ('widget_grab', 'widget_ungrab', 'widget_dispatch', 'widget_dispatch_event_to_target_recursive', 'scroll_view_scroll_to', 'scroll_view_set_offset') + tuple(self.REAL):
             if n in pod.FUNCTIONS: self.handlers.pop(pod.FUNCTIONS[n][2], None)        # stock's own, run for real
         self.u.reg_write(_STATUS, self.u.reg_read(_STATUS) | 1 << 29 | 1 << 26)   # CU1 and FR: the velocity code is floating point (-mfp64)
         self.setword(pod.GP - 0xd3c, self.alloc(8))   # the GOT slot of `stdout` (the dynamic loader fills it): the debug fflush(stdout) reads through it

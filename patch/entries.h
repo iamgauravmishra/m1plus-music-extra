@@ -354,6 +354,11 @@ int kp_seek_toggle(void); /* flip it, saved atomically; the new state, or -1 whe
 void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek handlers on window_manager once */
 void eb_boot(void); /* home_boot: binds Left-edge Back's touch handlers on window_manager once (patch/edgeback.c) */
 
+/* patch/scroll.c: the glide (docs/modules/gestures.md "The glide") */
+int sc_fling(void *sv, int xt, int yt, int ms); /* payload hook 55: scroll_view_on_event's UP fling call (scroll_view_scroll_to) */
+void m1_scroll_stop(void *sv); /* a coasting list stops: stock's fling animator or the glide */
+int m1_glide_fast(void *sv); /* sv glides faster than SC_GLIDE_DECODE_PPS (patch/grid.c grid_moving) */
+
 /* patch/ndresume.c: a server queue over a power-off */
 void nr_power_off(void); /* payload hook 54: into_poweroff's save_memoryplay_info call */
 void nr_boot(void); /* home_boot: the kept queue is the player's again and Now Playing shows it, stopped */

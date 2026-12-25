@@ -111,6 +111,7 @@ stock's own behaviour.
 | 52 | Update Library scan dialog's poll timer, `widget_add_timer` call site `0x47bf74` | [libupdate](libupdate.md#scan-dialog-close) | stock `widget_add_timer` with our callback; once the scan ended, each tick one walk of the window manager's windows, then stock's callback or a retry |
 | 53 | the pull-down Output tile's `mclSetGainMode(1, 0)` as Line Out goes on, call site `0x474fb0` | [lineout](lineout.md#line-out-level) | stock `mclSetGainMode`; before it, with the jacks the output and the kill switch absent, one `mclSetVol` to where Line Out's rise starts (the volume, at most the level's step), the rise armed for the `set_devicevolume` that follows (a tap, not boot) |
 | 54 | `into_poweroff`'s `save_memoryplay_info`, call site `0x4e7750` | [ndkeep](ndkeep.md#over-a-power-off) | stock call; one compare and one lookup unless a server track is at the player, then one file on the card |
+| 55 | `scroll_view_on_event`'s UP fling, `scroll_view_scroll_to` call site `0x614c94` | [gestures](gestures.md#the-glide) | stock call for a list that is not a plain vertical one, has no finger speed or no timer; else one widget timer that sets the list's offset each frame until it stops, is touched or is moved by another writer |
 
 Sites without a number:
 
