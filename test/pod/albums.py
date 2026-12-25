@@ -505,8 +505,10 @@ def layout_tests(ctx):
     tile = struct.unpack(f'<{bw * bh}I', bytes(m.u.mem_read(data, bw * bh * 4)))
     R = O['GRID_R']
     in_corner = lambda x, y: min(x, bw - 1 - x) < R and min(y, bh - 1 - y) < R
-    expect((bw, bh) == (COVER, COVER) and {tile[y * bw + x] for y in range(bh) for x in range(bw) if not in_corner(x, y)} == {colour(0)},
-           f'album 0\'s tile is its cache picture reduced to {COVER}x{COVER}')
+    lit = cover_edge([colour(0)] * (bw * bh), bw, R)   # (with every cover's faint inside edge, patch/common.c m1_cover_edge)
+    expect((bw, bh) == (COVER, COVER) and all(tile[y * bw + x] == lit[y * bw + x] for y in range(bh) for x in range(bw) if not in_corner(x, y))
+           and {tile[y * bw + x] for y in range(1, bh - 1) for x in range(1, bw - 1) if not in_corner(x, y)} == {colour(0)},
+           f'album 0\'s tile is its cache picture reduced to {COVER}x{COVER}, the faint edge inside it')
     corners = [tile[y * bw + x] for x, y in ((0, 0), (bw - 1, 0), (0, bh - 1), (bw - 1, bh - 1))]
     inner = [tile[y * bw + x] for x, y in ((R - 1, R - 1), (bw - R, R - 1), (R - 1, bh - R), (bw - R, bh - R))]
     expect(corners == [0xff000000] * 4 and inner == [colour(0)] * 4 and all(v >> 24 == 255 for v in tile),
@@ -524,7 +526,7 @@ def layout_tests(ctx):
     m.count(); open_grid(m); settle(m)
     data = m.bitmaps[m.blits[0][0]][0]
     row0 = struct.unpack(f'<{COVER}I', bytes(m.u.mem_read(data + 40 * COVER * 4, COVER * 4)))
-    expect(set(row0[:COVER // 2]) == {0xff0000ff} and set(row0[COVER // 2:]) == {0xffff0000},
+    expect(set(row0[1:COVER // 2]) == {0xff0000ff} and set(row0[COVER // 2:-1]) == {0xffff0000},
            f'a {ART} px cache picture reduces to {COVER} px with its halves intact')
     print(f'  one {ART}->{COVER} tile: {m.icount:,} payload instructions')
 
@@ -793,7 +795,7 @@ def taps_list_tests(ctx):
     open_grid(m); blits, _ = settle(m)
     d = m.bitmaps[blits[0][0]][0]
     mid = d + COVER * (COVER // 2) * 4   # a whole row through the middle: no corner on it
-    expect(len(blits) == 3 and set(struct.unpack(f'<{COVER}I', bytes(m.u.mem_read(mid, COVER * 4)))) == {0xff2b2b2b}
+    expect(len(blits) == 3 and set(struct.unpack(f'<{COVER}I', bytes(m.u.mem_read(mid, COVER * 4)))[1:-1]) == {0xff2b2b2b}
            and struct.unpack('<I', bytes(m.u.mem_read(d, 4)))[0] == 0xff000000, 'without the stock disc the placeholder is flat grey, its corners rounded like the covers')
     m = albums_machine(3, cached=False); m.bitmap_ok = False
     open_grid(m); blits, texts = paint(m)
@@ -875,8 +877,8 @@ def taps_list_tests(ctx):
     expect(len(blits) == 6 and nbmp(m) == 1 + 6 + 2, f'every visible row has its own cover once loaded, and the next two rows are ready ({nbmp(m)} bitmaps)')
     data, bw, bh = m.bitmaps[m.blits[0][0]]
     lt, LR = struct.unpack(f'<{bw * bh}I', bytes(m.u.mem_read(data, bw * bh * 4))), O['LIST_R']
-    expect((bw, bh) == (LART, LART) and {lt[y * bw + x] for y in range(bh) for x in range(bw) if not (min(x, bw - 1 - x) < LR and min(y, bh - 1 - y) < LR)} == {colour(0)},
-           f'row 0\'s cover is its cache picture reduced to {LART}x{LART} (its rounded corners aside)')
+    expect((bw, bh) == (LART, LART) and {lt[y * bw + x] for y in range(1, bh - 1) for x in range(1, bw - 1) if not (min(x, bw - 1 - x) < LR and min(y, bh - 1 - y) < LR)} == {colour(0)},
+           f'row 0\'s cover is its cache picture reduced to {LART}x{LART} (its rounded corners and faint edge aside)')
     m.count(); paint(m)
     expect('widget_load_image' not in m.names() and 'bitmap_create_ex' not in m.names() and not m.measures,
            'a steady list frame decodes, allocates and measures nothing')
@@ -1006,7 +1008,7 @@ def taps_list_tests(ctx):
     m = albums_machine(3, cached=False); m.fs[ALBUMS_FILE] = b'0\n'; m.images.pop('p_default'); open_grid(m)
     blits, _ = settle(m); d = m.bitmaps[blits[0][0]][0]
     mid_row = d + LART * (LART // 2) * 4   # a whole row through the middle: no corner on it
-    expect(set(struct.unpack(f'<{LART}I', bytes(m.u.mem_read(mid_row, LART * 4)))) == {0xff2b2b2b}, 'without the stock disc the placeholder is flat grey')
+    expect(set(struct.unpack(f'<{LART}I', bytes(m.u.mem_read(mid_row, LART * 4)))[1:-1]) == {0xff2b2b2b}, 'without the stock disc the placeholder is flat grey (the faint edge aside)')
     m = albums_machine(3, cached=False); m.fs[ALBUMS_FILE] = b'0\n'; m.bitmap_ok = False; open_grid(m)
     blits, texts = paint(m)
     expect(blits == [] and len(texts) == 6, 'if bitmaps cannot be made the texts still show')
@@ -3055,7 +3057,35 @@ def grow_tests(ctx):
     expect(fill and (fill[0] >> 16 & 255) > (fill[0] & 255), f'a first open grows in the cover\'s colour (blue), not the black fallback ({[hex(v) for v in fill[:2]]})')
 
 
-SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests, long_press_tests, grow_tests]   # tools/check.py runs each as its own task
+def edge_tests(ctx):
+    """Every cover's faint inside edge (patch/common.c m1_cover_edge, docs/modules/ui-rules.md "Covers have a faint inside edge"): 1 px of white at 20 % alpha just inside the picture, following its corner radius, the
+    alpha bytes kept; made once with the tile (grid_round, mb_art_end, Cover Flow's textures), never at paint time."""
+    expect = ctx.expect
+    import random
+    expect(O['M1_EDGE_A'] == 51, 'the edge is white at 20 % alpha (51 / 255)')
+    rnd = random.Random(7)
+    for side, r in ((40, 0), (160, 8), (44, 22), (96, 10), (168, 0)):
+        m = Machine()
+        words = [0xff000000 | rnd.randrange(1 << 24) for _ in range(side * side)]
+        buf = m.alloc(side * side * 4); m.u.mem_write(buf, struct.pack(f'<{side * side}I', *words))
+        m.call(PSYMS['m1_cover_edge'], a0=buf, a1=side, a2=r, count=40000000)
+        got = list(struct.unpack(f'<{side * side}I', bytes(m.u.mem_read(buf, side * side * 4))))
+        want = cover_edge(words, side, r)
+        inner = [i for i in range(side * side) if 0 < i % side < side - 1 and 0 < i // side < side - 1 and got[i] != words[i]]
+        expect(got == want and all(g >> 24 == w >> 24 for g, w in zip(got, words)), f'{side} px, radius {r}: the edge as the model has it, the alpha bytes kept')
+        expect(not inner or r, f'{side} px, square: only the outer ring of pixels changes')
+        mid = side // 2
+        expect(got[mid] != words[mid] and got[mid * side] != words[mid * side], f'{side} px: the middle of the top row and of the left column are lit')
+        if r:
+            expect(got[0] == words[0], f'radius {r}: the corner pixel outside the arc is left to the rounding')
+    # made once, with the tile: grid_round calls it before the cut (the tiles are made once per cover), the mini bar's mb_art_end, Cover Flow's decode
+    src = {f: open(os.path.join(ROOT, 'patch', f)).read() for f in ('grid.c', 'minibar.c', 'coverflow.c', 'nowplaying.c', 'lockscreen.c')}
+    expect('m1_cover_edge(px, s, r);' in src['grid.c'].split('static void grid_round')[1].split('}')[0] and 'm1_cover_edge(px, s, r);' in src['minibar.c']
+           and src['coverflow.c'].count('m1_cover_edge(') == 1 and 'm1_cover_edge' not in src['nowplaying.c'] and 'm1_cover_edge' not in src['lockscreen.c'],
+           'the edge is made with the tiles (grid_round, mb_art_end, Cover Flow\'s textures); not Now Playing\'s large cover nor the lock screen\'s')
+
+
+SECTIONS = [edge_tests, layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests, long_press_tests, grow_tests]   # tools/check.py runs each as its own task
 
 
 # ---------------------------------------------------------------------------

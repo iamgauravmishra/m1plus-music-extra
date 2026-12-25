@@ -2567,6 +2567,39 @@ def scroll_to(m, v):
     m.call(fn, a0=ctx, a1=0, count=80000000)
 
 
+def edge_ring(r):
+    """patch/common.c m1_cover_edge's corner table: r x r coverages (0..255) of the 1 px ring inside a quarter circle of radius r, 8 x 8 samples a pixel."""
+    c, ci, out = 16 * r, 16 * r - 16, []
+    for y in range(r):
+        for x in range(r):
+            n = sum(ci * ci < (2 * (x * 8 + s) + 1 - c) ** 2 + (2 * (y * 8 + t) + 1 - c) ** 2 <= c * c for s in range(8) for t in range(8))
+            out.append((n * 255 + 32) // 64)
+    return out
+
+
+def cover_edge(words, side, r):
+    """patch/common.c m1_cover_edge on a list of side * side pixel words (a copy): every cover's 1 px inside edge of white at M1_EDGE_A, following the corner radius r."""
+    px, a = list(words), O['M1_EDGE_A']
+    r = min(r, side // 2)
+    if r > O['M1_EDGE_MAX_R']: r = 0
+
+    def lit(i, e):
+        c = px[i]
+        ch = [(c >> s & 255) for s in (0, 8, 16)]
+        ch = [v + (255 - v) * e // 255 for v in ch]
+        px[i] = (c & 0xff000000) | ch[0] | ch[1] << 8 | ch[2] << 16
+    for i in range(r, side - r):
+        lit(i, a); lit((side - 1) * side + i, a)
+        if not r and i in (0, side - 1): continue
+        lit(i * side, a); lit(i * side + side - 1, a)
+    ring = edge_ring(r) if r else []
+    for k in range(4 if r else 0):
+        for y in range(r):
+            for x in range(r):
+                if ring[y * r + x]: lit((side - 1 - y if k & 2 else y) * side + (side - 1 - x if k & 1 else x), a * ring[y * r + x] // 255)
+    return px
+
+
 def tone_word(rgb):
     import mod_nowplaying as mn
     t = mn.tone(*rgb)

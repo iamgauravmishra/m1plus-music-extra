@@ -794,6 +794,9 @@ static void fx_load(int a, int c, int n) {
     fx.art[slot] = file && cc_decode(cf.win, file, 1, ART_SIZE, 0, fx.tex + slot * CF_TEXELS)
                        ? fx.tex + slot * CF_TEXELS
                        : PLACE; /* no art, or no cache file yet */
+    if (fx.art[slot] != PLACE)
+        m1_cover_edge(fx.tex + slot * CF_TEXELS, ART_SIZE,
+                      0); /* every cover's faint inside edge (square here), once, as it is decoded */
 }
 
 /* Each ring slot's texture at centre c from what is resident (the placeholder for a cover not decoded

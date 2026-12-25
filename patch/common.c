@@ -1306,6 +1306,55 @@ __attribute__((noinline)) void m1_corner_fill(unsigned char *tab, unsigned r) {
         }
 }
 
+static unsigned char m1_ring[M1_EDGE_MAX_R * M1_EDGE_MAX_R]
+    __attribute__((section(".scratch"))); /* the 1 px ring inside a corner's arc of radius m1_ring_r, 0..255 */
+static unsigned m1_ring_r __attribute__((section(".scratch")));
+
+static void m1_edge_px(unsigned *p, unsigned e) {
+    unsigned c = *p, r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255;
+    r += (255 - r) * e / 255, g += (255 - g) * e / 255, b += (255 - b) * e / 255;
+    *p = (c & 0xff000000u) | r | g << 8 | b << 16;
+}
+
+__attribute__((noinline)) void m1_cover_edge(unsigned *px, unsigned side, unsigned r) {
+    unsigned i, k, x, y;
+    if (!px || side < 4) return;
+    if (r * 2 > side) r = side / 2;
+    if (r > M1_EDGE_MAX_R) r = 0; /* (no table for its arc: the straight parts run to the ends) */
+    if (r &&
+        r !=
+            m1_ring_r) { /* the ring's coverage, 8 x 8 samples a pixel (m1_corner_fill's grid): inside the arc and outside the arc 1 px in */
+        unsigned c = 16 * r, ci = c - 16, n, s, t;
+        for (y = 0; y < r; ++y)
+            for (x = 0; x < r; ++x) {
+                for (n = 0, s = 0; s < 8; ++s)
+                    for (t = 0; t < 8; ++t) {
+                        int dx = (int)(2 * (x * 8 + s) + 1) - (int)c, dy = (int)(2 * (y * 8 + t) + 1) - (int)c;
+                        unsigned d2 = (unsigned)(dx * dx + dy * dy);
+                        n += d2 <= c * c && d2 > ci * ci;
+                    }
+                m1_ring[y * r + x] = (unsigned char)((n * 255 + 32) / 64);
+            }
+        m1_ring_r = r;
+    }
+    for (i = r; i < side - r;
+         ++i) { /* the straight parts: the top and bottom rows whole when square, the columns between */
+        m1_edge_px(px + i, M1_EDGE_A);
+        m1_edge_px(px + (side - 1) * side + i, M1_EDGE_A);
+        if (!r && (i == 0 || i == side - 1)) continue;
+        m1_edge_px(px + i * side, M1_EDGE_A);
+        m1_edge_px(px + i * side + side - 1, M1_EDGE_A);
+    }
+    for (k = 0; r && k < 4; ++k)
+        for (y = 0; y < r; ++y)
+            for (x = 0; x < r; ++x) {
+                unsigned cov = m1_ring[y * r + x];
+                if (cov)
+                    m1_edge_px(px + (k & 2 ? side - 1 - y : y) * side + (k & 1 ? side - 1 - x : x),
+                               M1_EDGE_A * cov / 255);
+            }
+}
+
 __attribute__((noinline)) void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned side,
                                           unsigned color, int row0, unsigned a_top, unsigned a_bot, unsigned rows) {
     unsigned k, x, y;

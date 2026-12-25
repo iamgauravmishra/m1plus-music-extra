@@ -189,6 +189,9 @@ unsigned m1_alpha(unsigned y, unsigned a_top, unsigned a_bot, unsigned rows);
 unsigned m1_shade(unsigned color, unsigned y, unsigned a_top, unsigned a_bot, unsigned rows);
 /* The top left corner's coverage (0..255) outside a quarter circle of radius r, r * r bytes. */
 void m1_corner_fill(unsigned char *tab, unsigned r);
+/* Every cover's faint inside edge (docs/modules/ui-rules.md "Covers have a faint inside edge"): a 1 px line of white at M1_EDGE_A alpha just inside the side x side picture px, following the corner radius r (the 1 px ring
+ * inside its arc, by coverage), blended into the pixels once when the cover is made, before the corners are cut; the alpha bytes are kept. */
+void m1_cover_edge(unsigned *px, unsigned side, unsigned r);
 /* A square cover's four corners painted in the colour the window has behind them (a canvas in the cover's own
  * coordinates): cover row 0 is window row row0, under the gradient (a_top, a_bot, rows). Returns nothing. */
 void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned side, unsigned color, int row0,

@@ -631,6 +631,8 @@
 #define GRID_GAP 8              /* between columns */
 #define GRID_ROW_GAP 10         /* between rows, and above the first / below the last: two rows (10 + 190 + 10 + 190) fill the 400 px view exactly */
 #define GRID_MARGIN 12
+#define M1_EDGE_A 51 /* every cover's faint inside edge: a 1 px line of white at 20 % alpha following its corner radius (patch/common.c m1_cover_edge) */
+#define M1_EDGE_MAX_R 32 /* the largest radius whose arc the edge follows (a larger one: the edge's straight parts only) */
 #define GRID_R 8                /* the covers' corner radius (the Albums grid and the Recently Played shelf), blended into the black behind them (patch/grid.c) */
 #define GRID_TITLE_GAP 4
 #define GRID_TITLE_H 22         /* the album, the grid title style (18 px white) */

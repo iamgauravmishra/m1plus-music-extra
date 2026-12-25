@@ -519,14 +519,15 @@ def file_and_layout_tests(ctx):
     p, w = px(0)
     word = lambda x, y: struct.unpack_from('<I', p, 4 * (y * w + x))[0]
     cov = minibar.corner_coverage(SH_R)
-    want = [tuple(ch * (255 - c) // 255 for ch in rgbs[0]) for c in cov]   # each channel kept by the coverage inside the arc: blended into black
+    lit = cover_edge([minibar.word_of(rgbs[0])] * (w * w), w, SH_R)   # every cover's faint inside edge first (patch/common.c m1_cover_edge), then the cut
+    want = [tuple(ch * (255 - c) // 255 for ch in minibar.rgb_of(lit[y * w + x])) for (y, x), c in zip(((y, x) for y in range(SH_R) for x in range(SH_R)), cov)]   # each channel kept by the coverage inside the arc: blended into black
     got = [minibar.rgb_of(word(x, y)) for y in range(SH_R) for x in range(SH_R)]
     expect(got == want and got[0] == (0, 0, 0) and got[-1] == rgbs[0] and all(word(x, y) >> 24 == 255 for y in range(SH_R) for x in range(SH_R)),
            'the corner arc is anti-aliased (radius GRID_R = 8), blended into the black behind it; every pixel stays opaque')
     mirrored = all(word(x, y) == word(w - 1 - x, w - 1 - y) == word(w - 1 - x, y) == word(x, w - 1 - y) for y in range(SH_R) for x in range(SH_R))
     corners = [minibar.rgb_of(word(x, y)) for x, y in ((0, 0), (w - 1, 0), (0, w - 1), (w - 1, w - 1))]
     mids = [minibar.rgb_of(word(x, y)) for x, y in ((w // 2, 0), (0, w // 2), (w - 1, w // 2), (w // 2, w - 1))]
-    expect(mirrored and corners == [(0, 0, 0)] * 4 and mids == [rgbs[0]] * 4, 'all four corners are rounded the same, the edges between them keep the cover')
+    expect(mirrored and corners == [(0, 0, 0)] * 4 and mids == [minibar.rgb_of(lit[w // 2])] * 4, 'all four corners are rounded the same, the edges between them keep the cover (with its faint edge)')
     expect(struct.unpack('<H', m.u.mem_read(bm[0] + O['BITMAP_FLAGS'], 2))[0] & 1, 'the shelf\'s tiles are flagged opaque (a plain blit, nothing blended per frame)')
 
     # the placeholder: no cache file, the "no art" marker, a picture that does not decode, no placeholder image

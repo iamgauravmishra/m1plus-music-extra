@@ -189,6 +189,7 @@ unsigned *mb_art_begin(mb_art_t *a) {
 /* The four corners' alpha: 255 less the coverage outside the arc (the colour channels are left as they are); unlocks. */
 void mb_art_end(mb_art_t *a, unsigned *px) {
     unsigned k, x, y, s = MBS(a), r = MBR(a);
+    m1_cover_edge(px, s, r); /* every cover's faint inside edge (patch/common.c), once, before the corners are cut */
     for (k = 0; k < 4; ++k)
         for (y = 0; y < r; ++y)
             for (x = 0; x < r; ++x) {

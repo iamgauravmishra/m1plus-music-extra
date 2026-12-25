@@ -309,7 +309,7 @@ def is_art(m, b, side, e, r):
     """The bitmap is plc_art of the entry at side x side with the corners (r x r each) left to the rounding: every other pixel equal to the model's, the corner pixel itself not."""
     w, px = bmp_words(m, b)
     if w != side: return False
-    want = words_of(P.art(e[1], list(e[4]), e[3], side))
+    want = cover_edge(words_of(P.art(e[1], list(e[4]), e[3], side)), side, r)   # (with every cover's faint inside edge, patch/common.c m1_cover_edge)
     bad = [i for i in range(side * side) if not ((i % side < r or i % side >= side - r) and (i // side < r or i // side >= side - r)) and px[i] != want[i]]
     return not bad and px[0] != want[0]
 
@@ -377,7 +377,7 @@ def draw_tests(ctx):
     m = songs_page([hc])
     blits = SG.settle(m)[0]
     h = hb(blits)
-    expect(len(h) == 1 and is_art(m, h[0][0], PHC, hc, PHR) and pixel(m, h[0][0], 0, 0) & 0xffffff == 0, 'the playlist\'s header shows plc_art at 160 px, the corner rounded into black')
+    expect(len(h) == 1 and is_art(m, h[0][0], PHC, hc, PHR) and pixel(m, h[0][0], 0, 0) >> 24 == 0, 'the playlist\'s header shows plc_art at 160 px, the corner cut in the alpha (the page\'s tint shows around it)')
     keep = h[0][0]
     m.setword(SG.SHOWLIST, m.new_deque([])); m.call(PSYMS['sg_on_fg'], a0=0, a1=0, count=900000000)
     expect(hb(SG.settle(m)[0])[0][0] == keep, 'a list read again keeps the tile (no flicker)')
@@ -429,9 +429,9 @@ def draw_tests(ctx):
     m = home([pc, PN.playlist(9, 'Road Trip', (44,))], [pe])
     decode(m)
     t = tiles(m)
-    want = words_of(P.art(pe[1], list(pe[4]), pe[3], side))
-    px = px_of(m, t[0])
     r = O['PIN_R']
+    want = cover_edge(words_of(P.art(pe[1], list(pe[4]), pe[3], side)), side, r)   # (every cover's faint inside edge)
+    px = px_of(m, t[0])
     inner = [i for i in range(side * side) if not ((i % side < r or i % side >= side - r) and (i // side < r or i // side >= side - r))]
     expect(len(t) == 2 and all(px[i] & 0xffffff == want[i] & 0xffffff for i in inner) and px[0] >> 24 == 0, 'a pinned playlist with a cover shows plc_art at the pin size, the corners cut in the alpha')
     expect(px_of(m, t[1])[side * side // 2 + side // 2] != want[side * side // 2 + side // 2] and t[1][0] != t[0][0], 'a pin of a playlist without one keeps its own tile')
@@ -439,7 +439,7 @@ def draw_tests(ctx):
     m.fs[PLC] = P.dump([pe2])
     m.call(PSYMS['pn_on_foreground'], a0=m.root, a1=0, count=8000000)
     decode(m)
-    t = tiles(m); px = px_of(m, t[0]); want = words_of(P.art(pe2[1], list(pe2[4]), pe2[3], side))
+    t = tiles(m); px = px_of(m, t[0]); want = cover_edge(words_of(P.art(pe2[1], list(pe2[4]), pe2[3], side)), side, r)
     expect(all(px[i] & 0xffffff == want[i] & 0xffffff for i in inner), 'another style chosen meanwhile shows at the next to-foreground')
     keep = t[0][0]
     m.fs[PLC] = P.dump([pe2, E(8, P.SOLID, (), 'Elsewhere')])

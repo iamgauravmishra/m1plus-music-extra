@@ -45,6 +45,11 @@
 - **Progress fills glide** (`m1_glide_w`): a fill that grows eases to its new width over
   `M1_GLIDE_MS` (400 ms) instead of jumping at each poll (the Home cover build's pill, the podcast
   download and the updater's popups); a shrink, a hidden fill or a dark screen is set at once.
+- **Covers have a faint inside edge** (`m1_cover_edge`, patch/common.c): 1 px of white at 20 %
+  alpha (`M1_EDGE_A`) just inside every cover, following its corner radius (the 1 px ring inside the
+  arc, by coverage), so a dark cover keeps its shape on black and on a tint. It is blended into the
+  pixels once when the tile is made (`grid_round` before the corners are cut, `mb_art_end`, Cover
+  Flow's textures), never at paint time. Now Playing's large cover and the lock screen's have none.
 - **Covers and late rows fade in** (patch/grid.c, `GRID_FADE_MS`): a cover a loader makes calls
   `grid_arrived` and paints over the placeholder at `grid_cover_alpha`; a source page's rows that came
   after its spinner (`ls_spin` returns 1 as it stops) call `grid_reveal` and paint between

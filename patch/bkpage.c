@@ -693,15 +693,16 @@ void bk_relight(void) {
 
 static unsigned bk_art_key(const bk_book_t *b);
 
-/* The cover's average colour, its cut corners left out (alpha under half): 0x01BBGGRR, 0 when no pixel counts. */
+/* The cover's average colour, its cut corners (alpha under half) and its 1 px edge left out: 0x01BBGGRR, 0 when no pixel counts. */
 static unsigned bk_tile_avg(void *bmp, int side) {
     const unsigned *px = (const unsigned *)bitmap_lock_buffer_for_read(bmp);
     unsigned long r = 0, g = 0, b = 0, n = 0;
     int i;
     if (!px) return 0;
     for (i = 0; i < side * side; i += 3) { /* every third pixel: plenty for an average */
-        unsigned c = px[i];
-        if ((c >> 24) < 128) continue;
+        unsigned c = px[i], x = (unsigned)i % (unsigned)side;
+        if ((c >> 24) < 128 || i < side || i >= side * (side - 1) || x == 0 || x == (unsigned)side - 1)
+            continue; /* (the cut corners, and the faint edge every cover has: the cover's own colours) */
         r += c & 255, g += c >> 8 & 255, b += c >> 16 & 255, ++n;
     }
     bitmap_unlock_buffer(bmp);

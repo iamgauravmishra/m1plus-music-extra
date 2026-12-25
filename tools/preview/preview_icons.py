@@ -382,9 +382,33 @@ def view_card(s, im, rows, glass_name, hairs, pressed=None):
             s.text(im, x, y + rh / 2, PS.tr(s, key), 18, (0xFF, 0x6B, 0x6B) if red and red[0] else (255, 255, 255))
     return im
 
-def rounded(c, r, k=4):
-    """Cover image c with r px rounded corners (drawn k times larger and reduced), as patch/grid.c rounds the Albums covers."""
+def cover_edge(c, r):
+    """patch/common.c m1_cover_edge: every cover's 1 px inside edge of white at M1_EDGE_A alpha, following the corner radius r (the 1 px ring inside the arc, 8 x 8 samples a pixel)."""
+    o = offsets(); a, n = o['M1_EDGE_A'], c.width
+    r = min(r, n // 2)
+    if r > o['M1_EDGE_MAX_R']: r = 0
+    c = c.convert('RGBA'); px = c.load()
+
+    def lit(x, y, e):
+        p = px[x, y]; px[x, y] = tuple(v + (255 - v) * e // 255 for v in p[:3]) + (p[3],)
+    for i in range(r, n - r):
+        lit(i, 0, a); lit(i, n - 1, a)
+        if not r and i in (0, n - 1): continue
+        lit(0, i, a); lit(n - 1, i, a)
+    cc, ci = 16 * r, 16 * r - 16
+    for y in range(r):
+        for x in range(r):
+            m = sum(ci * ci < (2 * (x * 8 + s) + 1 - cc) ** 2 + (2 * (y * 8 + t) + 1 - cc) ** 2 <= cc * cc for s in range(8) for t in range(8))
+            cov = (m * 255 + 32) // 64
+            if cov:
+                for k in range(4): lit(n - 1 - x if k & 1 else x, n - 1 - y if k & 2 else y, a * cov // 255)
+    return c
+
+
+def rounded(c, r, k=4, edge=True):
+    """Cover image c with r px rounded corners (drawn k times larger and reduced), as patch/grid.c rounds the Albums covers; edge: with every cover's faint inside edge (cover_edge)."""
     n = c.width
+    if edge: c = cover_edge(c, r)
     mask = Image.new('L', (n * k, n * k), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, n * k - 1, n * k - 1), radius=r * k, fill=255)
     c = c.copy(); c.putalpha(mask.resize((n, n), Image.LANCZOS))

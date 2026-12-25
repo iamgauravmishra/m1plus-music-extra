@@ -95,6 +95,7 @@ static void *grid_bitmap(grid_t *g, unsigned **px) {
 #define GRID_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8)
 static void grid_round(grid_t *g, unsigned *px) {
     unsigned k, x, y, r = (unsigned)g->round, s = (unsigned)g->side;
+    m1_cover_edge(px, s, r); /* every cover's faint inside edge, once, before the corners are cut */
     for (k = 0; r && k < 4; ++k)
         for (y = 0; y < r; ++y)
             for (x = 0; x < r; ++x) {
