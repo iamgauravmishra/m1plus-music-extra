@@ -17,6 +17,7 @@
 #include "common.h"
 #include "peqpage.h"
 #include "stereo.h"
+#include "peqcmp.h"
 
 static const char *const po_file[PO_N] = {PEQ_STATE_DIR "/playback-eq-headphones", PEQ_STATE_DIR "/playback-eq-lineout",
                                           PEQ_STATE_DIR "/playback-eq-usb"};
@@ -100,7 +101,8 @@ int peqout_sync(int notify) {
     }
     if (r.owner != cur) {
         r.on[r.owner] = flag;
-        have_old = peq_state_load(&old);
+        have_old = peq_cmp_take(&old) ||
+                   peq_state_load(&old); /* (comparing: the EQ's own record, not the flat one, is filed) */
         if (have_old && peq_state_save_to(po_file[r.owner], &old) != 0)
             goto done; /* the old output's EQ could not be filed: keep it playing */
         had = peq_state_load_from(po_file[cur], &s);

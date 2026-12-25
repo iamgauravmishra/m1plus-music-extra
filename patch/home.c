@@ -27,6 +27,7 @@
 #include "home.h"
 #include "xfade.h"
 #include "entries.h"
+#include "peqcmp.h"
 
 enum { H_NEW = 0, H_OFF, H_ARMED, H_PROVEN };
 
@@ -347,6 +348,7 @@ static int hm_fill_window(void *win) {
 void home_menu_opened(void *win, int settings, int entry) {
     if (entry) {
         hs.entry = win;
+        peq_cmp_recover(); /* (an EQ compare a power loss cut: the EQ's own record back) */
         if (hs.as_home) {
             if (hm_fill_window(win)) { /* the mini player bar and the Recently Played shelf: this instance only */
                 minibar_start(win);

@@ -35,6 +35,7 @@
 #include "tenband.h"
 #include "home.h"
 #include "entries.h"
+#include "peqcmp.h"
 
 #define MINUS "\xe2\x88\x92" /* U+2212: the sign of a cut */
 #define DOT " \xc2\xb7 "
@@ -742,6 +743,7 @@ static int tb_on_bg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (tb.win && tb.pick >= 0) tb_pick_set(-1);
+    if (tb.win) peq_cmp_left(tb.win);
     return RET_OK;
 }
 
@@ -754,6 +756,7 @@ void tenband_output_changed(void) {
 
 /* The editor's bitmaps and graph go, the state is cleared. */
 static void tb_release(void) {
+    if (tb.win) peq_cmp_gone(tb.win);
     if (tb.win && tb.drag >= 0) tb_slide(1);
     m1_timer_stop(&tb.pick_timer);
     m1_timer_stop(&tb.rep_timer);
@@ -773,6 +776,22 @@ static int tb_on_destroy(void *ctx, void *e) {
 }
 
 int tenband_open(void) { return pod_open_tenband() == 0; }
+
+/* The compare (patch/peqcmp.c) holds: the graph is drawn flat; let go, the curve again. */
+static void tb_cmp_shown(int on) {
+    static const float zero[PEQ_TENBAND];
+    peq_preset p;
+    if (!tb.win) return;
+    if (!on) {
+        tb_graph();
+        return;
+    }
+    tb_morph_stop();
+    peq_tenband(&p, zero, 0);
+    peq_graph_curve(&tb.g, &p);
+    peq_graph_scale(&tb.g, tb.gtop, tb.gbot);
+    tb_draw();
+}
 
 static int tb_on_gpaint(void *ctx, void *e) {
     (void)ctx;
@@ -848,6 +867,8 @@ void tenband_opened(void *win) {
     widget_on(win, EVT_WINDOW_TO_FG, tb_on_fg, (void *)0);
     widget_on(win, EVT_WINDOW_TO_BG, tb_on_bg, (void *)0);
     widget_on(win, EVT_DESTROY, tb_on_destroy, win);
+    peq_cmp_bind(win, tb.graph, tb.region, tb_cmp_shown,
+                 (const char *)0); /* (hold the graph: the EQ heard flat at its level, patch/peqcmp.c) */
     return;
 bad: /* an asset that is not ours */
     memset(&tb, 0, sizeof tb);

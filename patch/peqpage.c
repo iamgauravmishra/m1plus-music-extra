@@ -24,6 +24,7 @@
 #include "keyboard.h"
 #include "tenband.h"
 #include "home.h"
+#include "peqcmp.h"
 
 #define PP_N PEQ_BANDS
 #define PP_RATE 48000
@@ -504,15 +505,36 @@ static void pg_title(void) {
     az_fit(pg.title, shown);
 }
 
+/* The compare (patch/peqcmp.c) holds: the graph is drawn flat (the bands at 0 dB); let go, the preset again. */
+static void pg_cmp_shown(int on) {
+    peq_preset p = pg.work;
+    int i;
+    if (!pg.win) return;
+    for (i = 0; on && i < p.count && i < PEQ_BANDS; ++i) p.bands[i].gain = 0;
+    peq_graph_curve(&pg.g, &p);
+    peq_graph_scale(&pg.g, pg.top, pg.bot);
+    peq_graph_draw(&pg.g);
+    widget_invalidate_force(pg.graph, (void *)0);
+}
+
 static int pg_on_paint(void *ctx, void *e) {
     (void)ctx;
     if (pg.win) peq_graph_paint(&pg.g, e);
     return RET_OK;
 }
 
+/* Out of the front: a compare held ends (patch/peqcmp.c). */
+static int pg_on_bg(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (pg.win) peq_cmp_left(pg.win);
+    return RET_OK;
+}
+
 static int pg_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
+    if (pg.win) peq_cmp_gone(pg.win);
     peq_graph_free(&pg.g);
     memset(&pg, 0, sizeof pg);
     return RET_OK;
@@ -980,6 +1002,9 @@ void peqpage_opened(void *win) {
     widget_on(pg.dscrim, EVT_CLICK, pg_on_item, (void *)3L);
     widget_on(win, EVT_WINDOW_TO_FG, pg_on_fg, (void *)0);
     widget_on(win, EVT_DESTROY, pg_on_destroy, (void *)0);
+    widget_on(win, EVT_WINDOW_TO_BG, pg_on_bg, (void *)0);
+    peq_cmp_bind(win, pg.graph, (void *)0, pg_cmp_shown,
+                 pg.file); /* (hold the graph while this preset plays: heard flat at its level) */
     return;
 bad: /* an asset that is not ours */
     memset(&pg, 0, sizeof pg);

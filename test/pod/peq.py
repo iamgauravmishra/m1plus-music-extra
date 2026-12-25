@@ -3486,4 +3486,95 @@ def tenband_morph_tests(ctx):
     expect(tick(m, 1100) == O['RET_REMOVE'] and not [x for x in m.calls if x[0] in ('widget_invalidate_force', 'bitmap_lock_buffer_for_write')], 'closed mid-morph: the next frame ends its timer and draws nothing')
 
 
-SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_morph_tests, tenband_curve_tests, tenband_preamp_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]
+CMP = '/mnt/data/m1plus/playback-eq-compare'
+
+
+def compare_tests(ctx):
+    """Hold an EQ graph (patch/peqcmp.c): after PEQ_CMP_MS the record plays the same bands at 0 dB with the EQ's own cut as a fixed preamp; the release, a dark screen, the page
+    leaving the front or going, and the next start after a power loss put the EQ's record back. No player change: two record saves and two rereads."""
+    expect = ctx.expect
+    rock = [float(g) for g in CURVES[2]]
+    def ev(m, kind):
+        fn, c = m.bound[(m.widgets['pod_graph'], O[kind])]
+        e = m.alloc(0x40); m.setword(e + O['PE_X'], 100); m.setword(e + O['PE_Y'], 40)
+        m.call(fn, a0=c, a1=e, count=1 << 40)
+    def holds(m): return [i for i, v in m.wtimers.items() if v[1] == PSYMS['pcmp_tick']]
+    def tick(m):
+        (i,) = holds(m); w, cb, ms = m.wtimers[i]
+        e = m.alloc(0x60); m.u.mem_write(e, bytes(0x60)); m.setword(e + O['TIMER_CTX'], w)
+        r = m.call(cb, a0=e, count=1 << 40)
+        if r == O['RET_REMOVE']: m.wtimers.pop(i, None)
+        return ms, r
+    def rec(m): return m.fs[STATE][16:16 + PRESET_SIZE]
+    def mode(m): return struct.unpack_from('<i', m.fs[STATE], 8)[0]
+    def region(m): return [c[2] for c in m.calls if c[0] in ('widget_set_tr_text', 'widget_set_text_utf8') and c[1] == m.widgets['pod_region']][-1:]
+    orig = tenband(rock, -1, 2)
+    m = tpage(orig); m.calls = []
+    ev(m, 'EVT_POINTER_DOWN')
+    expect(len(holds(m)) == 1 and m.wtimers[holds(m)[0]][2] == O['PEQ_CMP_MS'] and m.fs[STATE] == orig and sent(m) == 0, 'a press on the graph starts the hold timer and changes nothing yet')
+    m.calls = []; ms, r = tick(m)
+    p = unpack_preset(rec(m)); want = 20 * math.log10(auto_gain(tbands(rock), 48000))
+    expect(r == O['RET_REPEAT'] and mode(m) == 1 and p['count'] == 10 and all(b[3] == 0 for b in p['bands']) and [b[2] for b in p['bands']] == list(GRAPHIC_F)
+           and p['automatic'] == 0 and abs(p['preamp'] - want) < 0.01 and m.fs.get(CMP, b'') == orig and sent(m) == 1,
+           f'held: the same ten bands at 0 dB with Auto\'s cut as a fixed preamp ({p["preamp"]:.3f} dB, Auto {want:.3f}); the EQ\'s record is kept aside; the player rereads once')
+    expect(region(m) == ['Flat at the same level'], f'the line under the graph says what is heard ({region(m)})')
+    m.calls = []; ev(m, 'EVT_POINTER_UP')
+    expect(m.fs[STATE] == orig and CMP not in m.fs and sent(m) == 1 and not holds(m) and region(m) == [''], 'the release: the EQ\'s record back, the copy gone, one reread, the line cleared')
+    # a release before the hold time: nothing at all
+    m.calls = []; ev(m, 'EVT_POINTER_DOWN'); ev(m, 'EVT_POINTER_UP')
+    expect(not holds(m) and m.fs[STATE] == orig and sent(m) == 0 and CMP not in m.fs, 'a short tap: no compare')
+    # the screen goes dark while held
+    ev(m, 'EVT_POINTER_DOWN'); tick(m); m.screen(False); m.calls = []
+    ms, r = tick(m)
+    expect(r == O['RET_REMOVE'] and m.fs[STATE] == orig and CMP not in m.fs and sent(m) == 1, 'a dark screen while held: the EQ back')
+    m.screen(True)
+    # the page leaves the front while held
+    ev(m, 'EVT_POINTER_DOWN'); tick(m)
+    fn, c = m.bound[(m.window, O['EVT_WINDOW_TO_BG'])]; m.call(fn, a0=c, count=1 << 30)
+    expect(m.fs[STATE] == orig and CMP not in m.fs and not holds(m), 'the page going to the back while held: the EQ back')
+    # the page goes while held
+    ev(m, 'EVT_POINTER_DOWN'); tick(m)
+    fn, c = m.bound[(m.window, O['EVT_DESTROY'])]; m.call(fn, a0=c, count=1 << 30)
+    expect(m.fs[STATE] == orig and CMP not in m.fs, 'the page going while held: the EQ back')
+    # with the EQ off, or the kill switch, nothing
+    for flag, kill, what in ((0, False, 'stock\'s Equalizer off'), (1, True, 'the kill switch')):
+        m = tpage(orig, flag=flag)
+        if kill: m.fs[KILL] = b''
+        m.calls = []; ev(m, 'EVT_POINTER_DOWN'); tick(m)
+        expect(m.fs[STATE] == orig and CMP not in m.fs and sent(m) == 0, f'{what}: no compare')
+    # the copy cannot be written: nothing changes
+    m = tpage(orig); m.fail.add(('rename', CMP)); m.calls = []
+    ev(m, 'EVT_POINTER_DOWN'); tick(m)
+    expect(m.fs[STATE] == orig and sent(m) == 0, 'no room for the copy: no compare')
+    # an output switch while held takes the copy (patch/peqout.c files it, not the flat record): the release puts nothing back
+    m = tpage(orig); ev(m, 'EVT_POINTER_DOWN'); tick(m); flat = m.fs[STATE]
+    out = m.alloc(STATE_SIZE + 64)
+    got = m.call(PSYMS['peq_cmp_take'], a0=out, count=1 << 40)
+    expect(got == 1 and CMP not in m.fs and bytes(m.u.mem_read(out + 4, 4)) == orig[8:12], 'peq_cmp_take: the EQ\'s own record for the old output, the copy gone')
+    m.calls = []; ev(m, 'EVT_POINTER_UP')
+    expect(m.fs[STATE] == flat and sent(m) == 0, 'and the release then leaves the new output\'s record alone')
+    expect(m.call(PSYMS['peq_cmp_take'], a0=out, count=1 << 40) == 0, 'with no copy peq_cmp_take finds nothing')
+    # a power loss while held: the next start puts the EQ back; a damaged copy is removed and changes nothing
+    m = demo_machine(); m.u.mem_write(pod.DATA['EQ_FLAG'][0], b'\x01'); m.fs[STATE], m.fs[CMP] = flat, orig
+    m.call(PSYMS['peq_cmp_recover'], count=1 << 40)
+    expect(m.fs[STATE] == orig and CMP not in m.fs, 'at the start a copy left by a power loss is the record again')
+    m.fs[STATE], m.fs[CMP] = flat, b'M1PEQ03\0junk'
+    m.call(PSYMS['peq_cmp_recover'], count=1 << 40)
+    expect(m.fs[STATE] == flat and CMP not in m.fs, 'a damaged copy is removed and changes nothing')
+    m.calls = []; m.call(PSYMS['peq_cmp_recover'], count=1 << 40)
+    expect(m.fs[STATE] == flat and not [c for c in m.calls if c[0] == 'set_equalizer_value'], 'no copy: nothing')
+    # the Preset page: only while its preset plays; the file's own preamp is the cut
+    playing = pack_state(1, pack_preset(AUTOEQ_BANDS, preamp=-6.2, automatic=2), HD.encode())
+    m = epage([(HD, AUTOEQ)], state=playing, bitmap_ok=True); m.calls = []
+    ev(m, 'EVT_POINTER_DOWN'); tick(m)
+    p = unpack_preset(rec(m))
+    expect(mode(m) == 1 and NAME_OF(m.fs[STATE]) == HD.encode() and all(b[3] == 0 for b in p['bands']) and abs(p['preamp'] + 6.2) < 1e-3 and p['automatic'] == 0 and m.fs[CMP] == playing,
+           f'the Preset page while it plays: its bands at 0 dB, the file\'s -6.2 dB kept ({p["preamp"]:.3f})')
+    ev(m, 'EVT_POINTER_UP')
+    expect(m.fs[STATE] == playing and CMP not in m.fs, 'and the release puts it back')
+    m = epage([(HD, AUTOEQ)], state=orig, bitmap_ok=True); m.calls = []
+    ev(m, 'EVT_POINTER_DOWN'); tick(m)
+    expect(m.fs[STATE] == orig and CMP not in m.fs and sent(m) == 0, 'the Preset page while another EQ plays: no compare')
+
+
+SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_morph_tests, tenband_curve_tests, tenband_preamp_tests, compare_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]

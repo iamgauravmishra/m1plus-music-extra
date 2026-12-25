@@ -3,7 +3,8 @@
 **Sources:** `patch/peq.c` / `peq.h` (engine, parser, record), `patch/peq_player.c` (hciplayer
 filter), `patch/peq_ui.c` (Equalizer page), `patch/peqlib.c` (Presets page), `patch/peqpage.c`
 (Preset page), `patch/peqband.c` (band page), `patch/autoeq.c` and `AutoEq` in `patch/pcnet.c`
-(download), `patch/tenband.c` (10-Band editor), `patch/peqout.c` (per-output EQ);
+(download), `patch/tenband.c` (10-Band editor), `patch/peqout.c` (per-output EQ), `patch/peqcmp.c`
+(compare);
 `tools/mod_player.py` (hciplayer patch), `tools/peq_graph.py` and `tools/tenband_model.py`
 (page models), `build_peq_page` / `build_peqpage_page` in `tools/pod_ui.py`.
 User instructions: [equalizer guide](../equalizer-guide.md).
@@ -288,6 +289,23 @@ headphone EQ.
   owner's slot, never on the output now playing. Rename and Delete Preset rewrite every slot that
   names the file (a deleted file's slots point at the 10-Band EQ with the switch off). Open pages
   reload when the output changes.
+
+## Compare (`patch/peqcmp.c`)
+
+Holding the graph of the 10-Band editor or of a Preset page (while that preset plays) for
+`PEQ_CMP_MS` plays the music flat at the EQ's own level. No player change: the record that plays is
+copied to `playback-eq-compare`, then a record of the same bands at 0 dB, the same balance and, as a
+fixed preamp, the cut the EQ makes at 48 kHz (`peq_preamp_gain`: Auto's, the fixed cut, or the
+file's Preamp) is saved and the player rereads it (the 20 ms crossfade of any reload). The graph
+draws flat and the 10-Band region line reads "Flat at the same level".
+
+- **The way back:** the release, an abort, the page leaving the front or going, and a dark screen
+  (the hold timer looks every `PEQ_CMP_MS`) save the copy back, remove it and have the player
+  reread. A copy a power loss left is put back by `peq_cmp_recover` when Home opens.
+- **Output switch while held:** `peqout_sync` files the copy (`peq_cmp_take`), not the flat
+  record, under the old output; the release then puts nothing back.
+- Nothing happens with stock's Equalizer off, the kill switch, a record that cannot be read or a
+  copy that cannot be written.
 
 ## Equalizer page (`patch/peq_ui.c`)
 
