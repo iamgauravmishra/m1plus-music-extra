@@ -376,6 +376,7 @@ extern int pod_queue_load_kept(void *queue, int pos, int cls, unsigned *was);
 extern void pod_queue_keep_next(unsigned *was);
 unsigned pod_queue_streams_after(int *rid, unsigned n);
 unsigned pod_queue_local(int rid, const char *path);
+int pod_queue_preloaded(void);
 void pod_queue_paths(const char *prefix, void (*fn)(const char *path, void *ctx), void *ctx);
 /* patch/shuffle.c: move the Up Next row at absolute queue index `from` to index `to` (the rows between shift by one), or remove the row at `i`; in place, under the payload lock, Shuffle's
  * saved order kept valid. Both indices must be after the play position and inside the queue; from == to changes nothing. POD_EDIT_OK, or nothing changed: _RANGE (an index not in Up Next, nothing

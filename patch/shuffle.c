@@ -500,7 +500,8 @@ void pod_queue_keep_next(unsigned *was) {
     sh_leave();
 }
 
-/* Navidrome's fetch ahead (patch/sbahead.c): of the n songs after the playing one, the REC_IDs of those whose path is a stream address, in play order. The count. */
+/* Navidrome's fetch ahead (patch/sbahead.c): of the n songs after the playing one, the REC_IDs of those whose path is a stream address, in play order; not the next one while a gapless preload is
+ * open on it (its stream is opened already: a copy could not take its place). The count. */
 unsigned pod_queue_streams_after(int *rid, unsigned n) {
     void *q;
     unsigned size, i, k = 0;
@@ -511,10 +512,24 @@ unsigned pod_queue_streams_after(int *rid, unsigned n) {
     pos = mclGetPlayPos();
     for (i = pos < 0 ? size : (unsigned)pos + 1; i < size && i <= (unsigned)pos + n; ++i) {
         void *r = deque_at(q, i);
+        if (i == (unsigned)pos + 1 && *(volatile int *)MCL_PRELOAD == 1) continue;
         if (sbn_http_url(cc_str(r, REC_PATH))) rid[k++] = I(r, REC_ID);
     }
     sh_leave();
     return k;
+}
+
+/* The REC_ID of the song after the playing one while a gapless preload is open on it, else 0. */
+int pod_queue_preloaded(void) {
+    void *q;
+    int pos, rid = 0;
+    sh_enter();
+    q = play_queue();
+    pos = mclGetPlayPos();
+    if (q && pos >= 0 && (unsigned)pos + 1 < deque_size(q) && *(volatile int *)MCL_PRELOAD == 1)
+        rid = I(deque_at(q, (unsigned)pos + 1), REC_ID);
+    sh_leave();
+    return rid;
 }
 
 /* The songs after the playing one with REC_ID rid whose path is a stream address get `path` (a fetched copy on the card) instead. The next song is left as it is while a gapless preload is open

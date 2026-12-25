@@ -66,6 +66,14 @@ def fetch_tests(ctx):
     expect(m.call(PSYMS['sbs_playing_stream'], count=100000) == 1 and m.call(PSYMS['sbs_playing_server'], count=100000) == 1, 'a copy plays as the stream it stands for (no Delete, no stock play record)')
     m.go(120)
     expect(m.fetched == ['t2', 't3'], 'nothing more is asked without Wi-Fi')
+    # Gapless on: the copy lands before the preload opens the next song, so the next song plays it
+    m = player(seconds=60); m.u.mem_write(NH.GAPLESS, b'\x01'); m.go(30)
+    expect(paths(m)[1] == copy(2) and m.word(NH.PRELOAD) != 1, f'Gapless on: the next row has its copy well before the preload ({paths(m)[1][:40]})')
+    log = m.go(40)
+    expect(NH.starts(log)[:1] == [(copy(2), 0)] or m.play_pos == 1 and paths(m)[1] == copy(2), f'... and the preload opens the copy ({NH.starts(log)}, pos {m.play_pos})')
+    # a song so short that the preload opens the next song's stream before the 20 s: that song is not fetched (its copy could not be used), the one after it is
+    m = player(seconds=23); m.u.mem_write(NH.GAPLESS, b'\x01'); m.go(21.5)
+    expect(m.word(NH.PRELOAD) == 1 and 't2' not in m.fetched and m.fetched[:1] == ['t3'], f'the preload opened first: t2 is not fetched, t3 is ({m.fetched})')
 
 
 def limits_tests(ctx):

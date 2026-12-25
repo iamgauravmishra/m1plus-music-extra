@@ -191,6 +191,15 @@ static void fa_take(void) {
     fa.res_new = 0, fa.posted = 0, fa.stop = 0, fa.fetch[0] = 0;
 }
 
+/* A row with REC_ID rid streams after the next one too (a song twice in the queue): its copy is still of use. */
+static int fa_held_later(int rid) {
+    int r[FA_AHEAD];
+    unsigned n = pod_queue_streams_after(r, FA_AHEAD), i;
+    for (i = 0; i < n; ++i)
+        if (r[i] == rid) return 1;
+    return 0;
+}
+
 static int fa_failed(const char *id) {
     unsigned i;
     for (i = 0; i < FA_AHEAD; ++i)
@@ -235,6 +244,8 @@ void fa_watch(unsigned now) {
         fa.steady = 0;
         return;
     }
+    if (fa.posted && !fa.stop && fa.want_rid && fa.want_rid == pod_queue_preloaded() && !fa_held_later(fa.want_rid))
+        fa.stop = 1; /* gapless opened the next song's stream first: its copy would not be used */
     if (!fa_settled(now) || fa.posted) return;
     n = pod_queue_streams_after(rid, FA_AHEAD);
     for (i = 0; i < n; ++i) {

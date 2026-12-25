@@ -22,7 +22,11 @@ not stop the music ([subsonic](subsonic.md)). No setting.
 - **The copy:** `FA_DIR/<id>.<suffix>` (ids and suffixes of plain letters, digits, `-` and `_`
   only). On success the UI thread calls `pod_queue_local` ([shuffle](shuffle.md) lock): the rows
   after the playing one with that REC_ID and a stream address get the copy's path, except the next
-  row while a gapless preload is open on it. The queue map, scrobbles, the power-off queue and
+  row while a gapless preload is open on it.
+- **Gapless** (off by default; on, the preload opens the next song about 6 s before the end): a
+  copy fetched in time is what the preload opens. A next song whose preload opened first is not
+  fetched (`pod_queue_streams_after` leaves it out), and a fetch still running for it is stopped
+  (`pod_queue_preloaded`), unless the song also streams later in the queue. The queue map, scrobbles, the power-off queue and
   Previous Queue keep using the song's id, so a copy plays as the stream it stands for:
   `sbs_playing_stream`, `sbs_playing_server`, `sbs_play_record` and the lyrics for streams treat
   it as a stream.
