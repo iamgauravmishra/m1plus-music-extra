@@ -2684,6 +2684,36 @@
 #define CN_DISC_GLYPH 16
 #define CN_MS 120 /* after Home opens (and after each return to the front) the item is looked up and the cover made on this timer, not before the first frame */
 
+/* Album of the Day on Home (patch/aotd.c ad_*, tools/pod_ui.py aotd(), docs/modules/aotd.md). The section pod_aotd (SH_W x AD_SEC_H; Settings > Home Screen > Sections orders it, by default
+ * right after Daily Mix) holds its heading pod_ad_head and the card view pod_ad_card (AD_W x AD_H at AD_X, AD_TOP, painted with everything on it in its EVT_AFTER_PAINT): the cover (AD_ART
+ * square, AD_ART_R corners) at AD_PAD, AD_PAD, then from AD_TEXT_X, AD_TEXT_W wide, the album (AD_TITLE_Y), the artist (AD_ARTIST_Y) and the year (AD_YEAR_Y). Text styles: the hidden
+ * labels pod_ad_title, pod_ad_artist, pod_ad_year. */
+#define AD_TOP 44 /* the heading's room (the shelf's SH_HEAD_*) */
+#define AD_X 12
+#define AD_W 296
+#define AD_H 146
+#define AD_SEC_H 198 /* AD_TOP + AD_H + 8 px of air under the card */
+#define AD_PAD 12
+#define AD_ART 122
+#define AD_ART_R 6
+#define AD_TEXT_X 147 /* AD_PAD + AD_ART + 13 */
+#define AD_TEXT_W 137 /* to AD_PAD before the card's right edge */
+#define AD_TITLE_Y 17
+#define AD_TITLE_H 24
+#define AD_TITLE_PX 18
+#define AD_ARTIST_Y 43
+#define AD_YEAR_Y 63
+#define AD_LINE_H 20
+#define AD_LINE_PX 14
+#define AD_TONE_MAX 120 /* the cover's tone is darkened to this brightest channel before the wash, so white text reads on it */
+#define AD_PRESS 18 /* the pressed card: each channel this much lighter */
+#define AD_MS 150 /* the file is read and the cover made on this timer after Home opens or comes back, not before the first frame */
+#define AD_PICK_MS 6000u /* a new day's pick waits until Home has been open this long (past the boot guard's 5 s) */
+#define AD_HIST 90 /* the last picks kept: none of them comes back while the library has twice as many albums */
+#define AD_NAME 128 /* the album and the artist kept, bytes with the NUL (longer: cut) */
+#define AD_PATH 256
+#define AD_FILE_MAX 4096 /* a longer file is damaged: ignored */
+
 /* Navidrome fetches ahead (patch/sbahead.c, docs/modules/subsonic.md "Fetch ahead") */
 #define FA_DIR "/mnt/mmc/.m1plus/subsonic/ahead" /* the copies: <id>.<suffix> (the sweep deletes what no queue row holds, after a Sign Out too) */
 #define FA_AHEAD 2 /* songs after the playing one fetched */

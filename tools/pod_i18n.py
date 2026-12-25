@@ -252,6 +252,7 @@ TEXT = dict([
        'Estadísticas', 'Statistiche di ascolto', 'สถิติการฟัง', 'Statystyki słuchania', 'Статистика', 'Статистика'),
     _t('Stats', '统计', '統計', '統計', '통계', 'Statistiques', 'Statistik',   # the Home card's heading
        'Estadísticas', 'Statistiche', 'สถิติ', 'Statystyki', 'Статистика', 'Статистика'),
+    _t('Album of the Day', '每日专辑', '每日專輯', '今日のアルバム', '오늘의 앨범', "Album du jour", 'Album des Tages', 'Álbum del día', 'Album del giorno', 'อัลบั้มประจำวัน', 'Album dnia', 'Альбом дня', 'Альбом дня'),   # the Home section of one album a day (patch/aotd.c)
     _t('Your Months', '月度回顾', '月度回顧', '月ごとの記録', '월별 기록', 'Vos mois', 'Deine Monate',   # the Home section of monthly postcards (patch/months.c)
        'Tus meses', 'I tuoi mesi', 'เดือนของคุณ', 'Twoje miesiące', 'Ваши месяцы', 'Ваші місяці'),
     # the Undo toast of a deferred delete (patch/undotoast.c, docs/modules/ui-rules.md "Confirm dialog")

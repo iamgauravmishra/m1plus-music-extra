@@ -203,7 +203,7 @@ static int backup_accepts(const backup_setting_t *setting, unsigned v) {
 
 /* A present preference must contain one known choice and at most one newline. -1: unreadable or unknown. */
 static int backup_choice(const backup_setting_t *setting) {
-    char buf[7];
+    char buf[16];
     int fd, n, k;
     unsigned v = 0;
     if (!setting->path) return '0' + disp_led();
@@ -216,6 +216,13 @@ static int backup_choice(const backup_setting_t *setting) {
         if (n != 1) return -1;
         v = (unsigned char)buf[0];
     } else if (setting->texts) {
+        if (setting->texts ==
+            backup_orders) { /* the order of the five sections the table knows; the newer ones (patch/menu.c SC_CHARS past them) go back to their default places */
+            for (k = v = 0; k < n; ++k)
+                if (buf[k] == 'c' || buf[k] == 'd' || buf[k] == 'y' || buf[k] == 'r' || buf[k] == 'l')
+                    buf[v++] = buf[k];
+            n = (int)v;
+        }
         for (v = 0; v < setting->max; ++v) {
             const char *t = setting->texts[v];
             for (k = 0; k < n && t[k] && t[k] == buf[k]; ++k) {
@@ -385,7 +392,7 @@ static int backup_text_same(const backup_set_t *a, const backup_set_t *b, unsign
 
 static int backup_apply(unsigned i, unsigned v) {
     const backup_setting_t *setting = &backup_settings[i];
-    char text[5];
+    char text[8];
     unsigned k;
     if (!setting->path) return disp_led_set((int)v - '0') == 0;
     if (v == BACKUP_MISSING) {

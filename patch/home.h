@@ -111,13 +111,15 @@
 #define DAILY_SET_FILE \
     "/mnt/data/m1plus/home-daily-mix" /* the Daily Mix card: "0" = off, anything else or missing = on (Settings > Home Screen) */
 #define SECTIONS_FILE \
-    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'c' the Continue card, 'd' Daily Mix, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
+    "/mnt/data/m1plus/home-sections" /* the order of the Home sections below the menu (patch/menu.c mn_sections): the sections' letters first to last, 'c' the Continue card, 'd' Daily Mix, 'a' Album of the Day, 'y' Your Months, 'r' Recent Albums, 'l' the Listening Stats card; one left out goes after the one before it in that order (Settings > Home Screen > Sections) */
 #define LSHOME_FILE \
     "/mnt/data/m1plus/home-listening-stats" /* the Listening Stats card on Home (patch/lspage.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define MONTHS_FILE \
     "/mnt/data/m1plus/home-your-months" /* Your Months on Home (patch/months.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define CONT_FILE \
     "/mnt/data/m1plus/home-continue" /* the Continue card on Home (patch/contcard.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
+#define AOTD_FILE \
+    "/mnt/data/m1plus/home-album-of-day" /* Album of the Day on Home (patch/aotd.c): "0" = off, anything else or missing = on (Settings > Home Screen > Sections) */
 #define SHUFFLE_FILE \
     "/mnt/data/m1plus/playback-shuffle" /* Shuffle (patch/shuffle.c): "1" = songs, "2" = albums, anything else or missing = off; stock's play mode is never 2 */
 #define REBUILD_FILE \
@@ -248,6 +250,11 @@ extern void menu_cont(void *win, int on); /* patch/menu.c: the same for the Cont
 /* patch/contcard.c: the Continue card of the Home instance of the menu (called by home_menu_opened), and its setting (CONT_FILE, the Continue Listening row of Settings > Home Screen > Sections) */
 extern void contcard_start(void *win);
 extern int contcard_setting(void);
+extern void menu_aotd(void *win, int on); /* patch/menu.c: the same for Album of the Day (patch/aotd.c) */
+/* patch/aotd.c: Album of the Day on the Home instance of the menu (called by home_menu_opened), and its setting (AOTD_FILE, the Album of the Day row of Settings > Home Screen > Sections) */
+extern void aotd_start(void *win);
+extern int aotd_setting(void);
+extern int aotd_toggle(void);
 extern int contcard_toggle(void);
 extern int pod_open_listens(
     void); /* patch/m1plus.c: open_page(POD_LISTENS_PAGE), Listening Stats (on Week, this week); 0 once its window is up */
@@ -398,6 +405,7 @@ extern void menu_arrange(void *win,
 /* Previous Queue's card file (patch/prevq.c). */
 #define PRQ_FILE CARD_DIR "/prev-queue"
 #define SK_FILE CARD_DIR "/skips" /* Learns from Skips: the songs' weights (patch/skips.c) */
+#define AD_FILE CARD_DIR "/album-of-day" /* Album of the Day: the day's pick and the last picks (patch/aotd.c) */
 /* patch/dailymix.c: the library's records of these paths (stock's tools deque, until dailymix_lib_done), NULL when none or no memory. */
 extern void *dailymix_lib_rows(const char *const *paths, unsigned np);
 extern void dailymix_lib_done(void);

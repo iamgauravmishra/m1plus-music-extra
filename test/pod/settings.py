@@ -471,6 +471,13 @@ def backup_led_tests(ctx):
            and m.u.mem_read(lamp, 1)[0] == 0 and any(c[0] == 'write_int_config' for c in m.calls)
            and toasts(m) == ['Settings restored. Restart to apply.'], 'restore puts back every LED Light file and stock\'s lamp mode')
     expect(m.fs[order] == b'rld\n' and m.fs[stats] == b'0\n' and pcdel not in m.fs and m.fs[view] == b'=\n', 'restore puts back the VU view and writes the sections\' order text and removes an Auto-Delete Played the backup did not have')
+    m.fs[order] = b'rldacy\n'   # Album of the Day (a) is newer than the table of orders: the five older sections' order is kept, and restored whole
+    m.click('pod_row4')
+    idx = m.fs.get(backup, b'')[5 + 38]
+    m.fs[order] = b'drl\n'
+    m.click('pod_row5')
+    expect(m.fs[order] == b'rldcy\n' and toasts(m) == ['Settings restored. Restart to apply.'],
+           f'a six-letter order is backed up as the order of the five older sections ({idx}) and restored with all five letters (Album of the Day then takes its default place) ({m.fs[order]!r})')
     m.fs[order] = b'rrl\n'
     m.click('pod_row4')
     expect(m.fs.get(backup, b'')[5 + 38] == 254 and toasts(m) == ['Backup saved. Some settings could not be read and were skipped.'],

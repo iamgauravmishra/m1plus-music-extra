@@ -354,6 +354,7 @@ void home_menu_opened(void *win, int settings, int entry) {
                 minibar_start(win);
                 pins_start(win);
                 contcard_start(win);
+                aotd_start(win);
                 recent_start(win);
                 dailymix_start(win);
                 lshome_start(win);

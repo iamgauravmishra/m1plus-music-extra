@@ -246,9 +246,11 @@ void menu_plain_paint(void *sv) { mn_plain_paint(sv); } /* patch/pulldown.c: its
 #define SC_WEEK 2
 #define SC_MONTHS 3
 #define SC_CONT 4
-#define SC_N 5
-static const char SC_CHARS[SC_N] = {'d', 'r', 'l', 'y', 'c'};
-static const unsigned char SC_DEF[SC_N] = {SC_CONT, SC_DAILY, SC_MONTHS, SC_SHELF, SC_WEEK}; /* the default order */
+#define SC_AOTD 5
+#define SC_N 6
+static const char SC_CHARS[SC_N] = {'d', 'r', 'l', 'y', 'c', 'a'};
+static const unsigned char SC_DEF[SC_N] = {SC_CONT,   SC_DAILY, SC_AOTD,
+                                           SC_MONTHS, SC_SHELF, SC_WEEK}; /* the default order */
 
 /* The Home sections' order (SECTIONS_FILE), first to last: the file's letters in turn (an unknown or repeated one is skipped), then the sections it does not name: Daily Mix, Recent
  * Albums and Listening Stats in that order at the end, Your Months (newer than an order saved without it) right after Daily Mix, and Continue (newer still) first. So "r" is Continue,
@@ -269,7 +271,7 @@ static void mn_sections(unsigned char order[SC_N]) {
             }
     /* The ones left out, in the order of their ids (Daily Mix, Recent Albums, Listening Stats) ... */
     for (id = 0; id < SC_N; id++)
-        if (id != SC_MONTHS && id != SC_CONT && !(seen >> id & 1)) order[k++] = (unsigned char)id;
+        if (id != SC_MONTHS && id != SC_CONT && id != SC_AOTD && !(seen >> id & 1)) order[k++] = (unsigned char)id;
     /* ... and Your Months, newer than an order saved without it, right after Daily Mix. */
     if (!(seen >> SC_MONTHS & 1)) {
         unsigned at = k, j;
@@ -277,6 +279,14 @@ static void mn_sections(unsigned char order[SC_N]) {
             if (order[j] == SC_DAILY) at = j + 1;
         for (j = k; j > at; j--) order[j] = order[j - 1];
         order[at] = SC_MONTHS, k++;
+    }
+    /* ... and Album of the Day, newer than an order saved without it, right after Daily Mix. */
+    if (!(seen >> SC_AOTD & 1)) {
+        unsigned at = k, j;
+        for (j = 0; j < k; j++)
+            if (order[j] == SC_DAILY) at = j + 1;
+        for (j = k; j > at; j--) order[j] = order[j - 1];
+        order[at] = SC_AOTD, k++;
     }
     /* ... and Continue, newer than an order saved without it, first. */
     if (!(seen >> SC_CONT & 1)) {
@@ -309,8 +319,10 @@ static int mn_arrange(void *win, int extras) {
     void *cont =
         extras ? (void *)0
                : widget_lookup(win, "pod_cont", 1); /* the Continue card (patch/contcard.c), if the asset has it */
+    void *aotd = extras ? (void *)0
+                        : widget_lookup(win, "pod_aotd", 1); /* Album of the Day (patch/aotd.c), if the asset has it */
     unsigned total = extras ? POD_EXTRAS_ROWS : POD_MENU_ROWS, i, pos = 0, k = 0;
-    int vh, max, shelf_h, daily_h, week_h, months_h, cont_h, rows_h, pins_h;
+    int vh, max, shelf_h, daily_h, week_h, months_h, cont_h, aotd_h, rows_h, pins_h;
     if (!sv) return 0;
     for (i = 0; i < total; i++) {
         row[i] = mn_find(win, "pod_row", i);
@@ -328,6 +340,7 @@ static int mn_arrange(void *win, int extras) {
         week && widget_get_visible(week) ? LHC_SEC_H : 0; /* the Listening Stats card's section: a fixed LHC_SEC_H */
     months_h = months && widget_get_visible(months) ? YM_SEC_H : 0; /* Your Months: a fixed YM_SEC_H */
     cont_h = cont && widget_get_visible(cont) ? CN_SEC_H : 0; /* the Continue card: a fixed CN_SEC_H */
+    aotd_h = aotd && widget_get_visible(aotd) ? AD_SEC_H : 0; /* Album of the Day: a fixed AD_SEC_H */
     if (extras) { /* the rows the menu does not show and the list did not turn off, in the fixed Extras order, under the headers of their groups; the others hidden, last */
         for (i = 0; i < POD_EXTRAS_GROUPS; i++)
             hdr[i] = mn_find(win, "pod_hdr", i); /* (a missing header: that group has none) */
@@ -349,8 +362,8 @@ static int mn_arrange(void *win, int extras) {
         {
             /* the sections below the rows (hidden, the layouter skips them), in the order of Settings > Home Screen > Sections */
             unsigned char ord[SC_N];
-            void *sec[SC_N] = {daily, shelf, week, months, cont};
-            int h[SC_N] = {daily_h, shelf_h, week_h, months_h, cont_h}, y = rows_h, j;
+            void *sec[SC_N] = {daily, shelf, week, months, cont, aotd};
+            int h[SC_N] = {daily_h, shelf_h, week_h, months_h, cont_h, aotd_h}, y = rows_h, j;
             mn_sections(ord);
             for (j = 0; j < SC_N; j++)
                 if (sec[ord[j]]) {
@@ -370,8 +383,9 @@ static int mn_arrange(void *win, int extras) {
     mn_plain_paint(sv);
     /* the spacer row is visible only while the mini player bar shows (patch/minibar.c mb_pad); then it is the last row, MB_PAD high, and the
      * stock layout, which sums the heights of the visible children, keeps it */
-    if (pad) widget_move(pad, 0, rows_h + daily_h + shelf_h + week_h + months_h + cont_h);
-    vh = rows_h + daily_h + shelf_h + week_h + months_h + cont_h + (pad && widget_get_visible(pad) ? MB_PAD : 0);
+    if (pad) widget_move(pad, 0, rows_h + daily_h + shelf_h + week_h + months_h + cont_h + aotd_h);
+    vh = rows_h + daily_h + shelf_h + week_h + months_h + cont_h + aotd_h +
+         (pad && widget_get_visible(pad) ? MB_PAD : 0);
     widget_set_prop_int(sv, "virtual_h", vh);
     max = vh - widget_get_prop_int(sv, "h", 0); /* a shorter list may not stay scrolled past its end */
     if (max < 0) max = 0;
@@ -400,6 +414,7 @@ void menu_daily(void *win, int on) { mn_section(win, "pod_daily", on); }
 void menu_lsweek(void *win, int on) { mn_section(win, "pod_lsweek", on); }
 void menu_months(void *win, int on) { mn_section(win, "pod_months", on); }
 void menu_cont(void *win, int on) { mn_section(win, "pod_cont", on); }
+void menu_aotd(void *win, int on) { mn_section(win, "pod_aotd", on); }
 void menu_pins(void *win, int on) { mn_section(win, "pod_pins", on); }
 
 /* ---- the Main Menu page (the rows, their layout and the lift are patch/lift.c m1_wl_*) */
@@ -491,7 +506,7 @@ static void sc_layout(unsigned focus) {
     mn_sections(sc.order);
     sc.on_bits = (unsigned)(dailymix_setting() ? 1 << SC_DAILY : 0) | (unsigned)(recent_setting() ? 1 << SC_SHELF : 0) |
                  (unsigned)(lshome_setting() ? 1 << SC_WEEK : 0) | (unsigned)(months_setting() ? 1 << SC_MONTHS : 0) |
-                 (unsigned)(contcard_setting() ? 1 << SC_CONT : 0);
+                 (unsigned)(contcard_setting() ? 1 << SC_CONT : 0) | (unsigned)(aotd_setting() ? 1 << SC_AOTD : 0);
     m1_wl_layout(&sc, focus);
 }
 
@@ -500,6 +515,7 @@ static int sc_set(unsigned id) {
            : id == SC_SHELF  ? recent_setting()
            : id == SC_MONTHS ? months_setting()
            : id == SC_CONT   ? contcard_setting()
+           : id == SC_AOTD   ? aotd_setting()
                              : lshome_setting();
 }
 
@@ -508,6 +524,7 @@ static int sc_flip(unsigned id) {
            : id == SC_SHELF  ? recent_toggle()
            : id == SC_MONTHS ? months_toggle()
            : id == SC_CONT   ? contcard_toggle()
+           : id == SC_AOTD   ? aotd_toggle()
                              : lshome_toggle();
 }
 

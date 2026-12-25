@@ -625,10 +625,10 @@ def settings_tests(ctx):
     sec_rows = [c for c in sec.find('pod_scrollview').children if c.name.startswith('pod_row')]
     expect(P.PAGES[P.SECTIONS_PAGE_INDEX] is SC and (sec_row.action, sec_row.arg) == (P.ACT_PAGE, P.SECTIONS_PAGE_INDEX) and SC.key in P.PAGE_ORDER and SC.kind == 'sections' and SC.rows == [] and SC.title == 'Sections',
            'the Home Screen page\'s Sections row opens the page')
-    expect([r.name for r in sec_rows] == ['pod_row0', 'pod_row1', 'pod_row2', 'pod_row3', 'pod_row4'] and [pod_i18n.shown_english(next(c for c in r.children if c.type == 'hscroll_label')) for r in sec_rows] == P.SECTIONS_ROWS == ['Daily Mix', 'Recent Albums', 'Listening Stats', 'Your Months', 'Continue Listening']
-           and [next(c for c in r.children if c.name == 'pod_icon').get('image') for r in sec_rows] == ['pod_ic_shuffle', 'pod_ic_recent', 'pod_ic_lsstats', 'pod_ic_months', 'pod_ic_audiobooks']
+    expect([r.name for r in sec_rows] == [f'pod_row{i}' for i in range(6)] and [pod_i18n.shown_english(next(c for c in r.children if c.type == 'hscroll_label')) for r in sec_rows] == P.SECTIONS_ROWS == ['Daily Mix', 'Recent Albums', 'Listening Stats', 'Your Months', 'Continue Listening', 'Album of the Day']
+           and [next(c for c in r.children if c.name == 'pod_icon').get('image') for r in sec_rows] == ['pod_ic_shuffle', 'pod_ic_recent', 'pod_ic_lsstats', 'pod_ic_months', 'pod_ic_audiobooks', 'pod_ic_aotd']
            and all(r.find(f'pod_mark{i}').get('image') == 'selected' and r.find(f'pod_handle{i}').get('image') == 'sg_cfghandle' and r.find(f'pod_dim{i}') is not None for i, r in enumerate(sec_rows)),
-           'the page has the rows Daily Mix, Recent Albums, Listening Stats, Your Months and Continue Listening with their glyphs, each with its mark, handle and veil')
+           'the page has the rows Daily Mix, Recent Albums, Listening Stats, Your Months, Continue Listening and Album of the Day with their glyphs, each with its mark, handle and veil')
     hdrs = [c for c in sec.find('pod_scrollview').children if c.name.startswith('pod_hdr')]
     expect([h.name for h in hdrs] == ['pod_hdr0'] and [pod_i18n.shown_english(h.children[0]) for h in hdrs] == P.SECTIONS_TITLES == ['Below the Menu'] and hdrs[0].children[0].x == pod_ui.EDIT_HDR_X,
            'one caption, Below the Menu, at the x the other Edit-mode pages use')
