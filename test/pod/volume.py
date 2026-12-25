@@ -339,7 +339,7 @@ def open_tests(ctx):
         m.tap()
         expect(not m.seen('window_open', 'switch_to', 'window_close') and len(m.seen('nav_ctx')) == nav and m.names_() == list(stack), f'with Tap for Volume off the tap opens nothing over {stack}, stock only for its own strip ({m.calls})')
     # the VU Meter or Vinyl page in front: the tap opens nothing (their top strip holds their own keys); behind another page, the tap opens ours
-    for sym, fg in (('vu', 52), ('vn', 68)):
+    for sym, fg in (('vu', 52), ('vn', 72)):
         m = VM(('home_page', 'playing_page'))
         m.setword(PSYMS[sym], 0x1000); m.setword(PSYMS[sym] + fg, 1)
         m.tap()
