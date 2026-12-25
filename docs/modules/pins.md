@@ -227,3 +227,10 @@ Kind `c`: key = `pc_hash` of the show's folder name (the show's ring key, `shows
 - **Tap:** `podcasts_open_show(key)`: the Podcasts page opens at that show's Show page; **Back** there leaves to Home (`pg.from_pin`). A show that is not on the card (or the page already up) answers -1 with no window and the toast "Not found"; the pin stays.
 - **Sheet** (hold): **Play Latest** | **Unpin Show**. Play Latest is `podcasts_play_latest(key)`: the newest episode on the card by the show's order, its local episodes the queue, Now Playing opens, the Podcasts page need not be open; "Can't play" when there is none.
 - **Entries:** the show sheet (the "..." of a Show page, a Shows tile's or a Subscriptions row's long press: **Pin Show** / **Unpin Show**, glyphs `rm_ic_pin` / `rm_ic_unpin`; [podcasts](podcasts.md) "Pages and controls"). Unsubscribing from the show (its sheet, a tile or row sheet, the select bar) unpins it. API: `pins_pin_show(dir, title, feed)`, `pins_heal_shows()`, `pins_has_show(dir)`, `pins_unpin_show(dir)`, `pins_label_show(dir)`. Strings "Pin Show", "Unpin Show".
+
+## Possible improvements
+
+- Up to 18 pins as pages of the grid, turned by a sideways swipe on the section with page dots
+  under it. The extra pins would go in a second file, so a build that reads at most six still shows
+  the first six. A sideways drag on the section would turn the page and never open a tile; any
+  other drag stays the scroll view's.

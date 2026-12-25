@@ -351,3 +351,4 @@ section `pod_lsweek`, `tools/pod_ui.py` `lsweek`, after the Recently Played shel
 ### Possible improvements
 
 - Albums by album and artist rather than by folder.
+- The segmented control's thumb glides between its segments, as Podcasts' does (`m1_segmented_at`).
