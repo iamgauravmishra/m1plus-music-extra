@@ -33,6 +33,8 @@
 #define PRQ_MAGIC "M1PQ1\n"
 
 static struct {
+    /* first (the tests' word): 1 from a pq_capture to its pq_flush (pq_take): any thread may load a queue (the boot resume, DLNA); the copy and the file are one thread's at a time */
+    volatile int wr;
     int have; /* a previous queue is on the card: 0 unknown (looked at once), 1 yes, -1 no */
     int due; /* pq_capture made a copy for pq_flush */
     char head[48]; /* its text file's first two lines */
@@ -79,7 +81,9 @@ static int pq_append(char **buf, unsigned *len, unsigned *cap, const char *s) {
     return 1;
 }
 
-void pq_capture(void *next, const unsigned *was) {
+static int pq_take(void) { return !__sync_lock_test_and_set(&pq.wr, 1); }
+
+static void pq_capture_in(void *next, const unsigned *was) {
     void *cur = *(void **)PLAY_QUEUE, *rec;
     unsigned n = cur ? deque_size(cur) : 0, lo, hi, i, k = 0, cap = 0, len = 0, mine = ~0u;
     int at = mclGetPlayPos(), sec = 0, tlen = 0, server;
@@ -135,13 +139,24 @@ void pq_capture(void *next, const unsigned *was) {
     pq.due = 1;
 }
 
-void pq_flush(void) {
+int pq_capture(void *next, const unsigned *was) {
+    if (!pq_take()) return 0; /* (another thread's copy is being written: this load keeps none) */
+    pq_capture_in(next, was);
+    return 1;
+}
+
+void pq_flush(int held) {
     int ok;
-    if (!pq.due) return;
+    if (!held) return;
+    if (!pq.due) {
+        __sync_lock_release(&pq.wr);
+        return;
+    }
     ok = !pq.rows || sba_prevq_save(pq.rows, pq.nrows) == SBA_OK;
     if (ok) ok = m1_card_write(CARD_DIR, PRQ_FILE, pq.head, strlen(pq.head), pq.text, pq.len) >= 0;
     if (ok) pq.have = 1;
     pq_drop_copy();
+    __sync_lock_release(&pq.wr);
 }
 
 int pq_have(void) {

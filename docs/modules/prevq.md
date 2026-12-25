@@ -17,7 +17,9 @@ mclLoadPlayList's hook (`sh_load_playlist`, no new hook) calls `pq_capture` unde
 lock before stock replaces the queue. It copies the playing queue into the heap; `pq_flush` writes
 it after the lock is let go. At most `PRQ_MAX` songs are kept, from `PRQ_BEFORE` before the
 playing one (near the end of a long queue, more of the songs before it). Each keeps the place it
-had before a Shuffle.
+had before a Shuffle. Any thread may load a queue (the boot resume, DLNA), so the copy and its
+write are one thread's at a time: a writer's flag (`pq_take`), never waited for, from the capture
+to its flush. A load while another thread holds it keeps no previous queue.
 
 - **Local queue:** one text file, `PRQ_FILE` (`/mnt/mmc/.m1plus/prev-queue`): `M1PQ1`, then
   `L<TAB>row<TAB>second`, then a line a song: CUE start, place, path. Written atomically

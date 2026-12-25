@@ -36,6 +36,10 @@ def keep_tests(ctx):
     expect(got[0] == 'M1PQ1' and got[1] == 'L\t3\t95' and [l.split('\t', 2)[2] for l in got[2:] if l] == old_paths and [l.split('\t')[:2] for l in got[2:4]] == [['0', '0'], ['0', '1']],
            f'a new queue: the old one is kept, the row that played, its second, a line a song (CUE start, place, path) in play order ({got[:4]})')
     expect(paths(m, SH.queue_of(m)) == [f'/mnt/mmc/new/{i}.flac' for i in range(5)], 'and the new queue plays as loaded')
+    m2 = machine(); m2.setword(PSYMS['pq'], 1); SH.load(m2, new_album(m2), 0)   # (pq.wr: another thread's copy is being written)
+    expect(FILE not in m2.fs and m2.word(PSYMS['pq']) == 1, 'another thread writing its copy: this load keeps none, writes nothing and leaves the flag to it')
+    m2.setword(PSYMS['pq'], 0); SH.load(m2, new_album(m2, 4), 0)
+    expect(lines(m2)[0] == 'M1PQ1' and m2.word(PSYMS['pq']) == 0, 'the flag given back: the next load is kept, and let go after its write')
     before = m.fs[FILE]
     SH.load(m, m.new_deque(list(SH.queue_of(m))), 2)
     expect(m.fs[FILE] == before, 'the same queue loaded again (a tap on another of its songs) keeps the previous queue')

@@ -3,8 +3,11 @@
 #define PREVQ_H
 /* mclLoadPlayList's hook (patch/shuffle.c sh_load_playlist), under the payload lock: the queue that plays now copied for pq_flush, unless next (the queue about to load) is the same one.
  * was: the place each slot had before a Shuffle (NULL: the play order). pq_flush, once the lock is let go: the copy written to the card. */
-void pq_capture(void *next, const unsigned *was);
-void pq_flush(void);
+int pq_capture(
+    void *next,
+    const unsigned *
+        was); /* 1: the copy is this thread's until its pq_flush (a load while another thread's is not yet written keeps none) */
+void pq_flush(int held);
 /* A previous queue is on the card (looked at once, then kept up to date). */
 int pq_have(void);
 /* The More sheet's row: the previous queue plays from its song and second (the queue playing now becomes the previous one); a toast says why not. */
