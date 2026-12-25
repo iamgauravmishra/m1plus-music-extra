@@ -265,6 +265,21 @@ def library_tests(ctx):
     expect(got == want, f'in progress: the part first, then the percent of the bytes ("Part 2 of 3 · 50%"), a single file just the percent, every part played "Finished", untouched "Not started" (with the parts): {got}')
     expect(all(pod_books.lib_sub(*a) == s for a, s in (((1, 500, 1, 3), 'Part 2 of 3 · 50%'), ((1, 420, 0, 1), '42%'), ((2, 1000, 12, 12), 'Finished'), ((0, 0, 0, 1), 'Not started'), ((0, 0, 0, 12), 'Not started · 12 parts'))),
            'the shared model says the same words')
+    off = lib_off(m)   # a started book's row: the header's thin bar under its grey line, from the text, filled to its percent; none on the other rows
+    _, _, _, fills = PCP.paint(m, off)
+    tops = {t: r[1] - O['LIST_SUB_Y'] for t, r in line(m, 'label_row_sub', off)}
+    ttl = {s: t for (t, _), (s, _) in zip(line(m, 'label_row_title', off), line(m, 'label_row_sub', off))}
+    bars = {}
+    for f in fills:
+        if f[0] in (BK['BK_PROG_TRACK'], 0xffffffff) and f[1] >= O['LIST_TEXT_X'] - 1:
+            for t, (sub, _) in zip(ttl.values(), line(m, 'label_row_sub', off)):
+                y0 = tops[sub] + BK['BK_ROW_PROG_Y']
+                if y0 <= f[2] < y0 + BK['BK_PROG_H']: bars.setdefault(t, []).append(f)
+    alpha, beta = bars.get('Alpha', []), bars.get('Beta', [])
+    fill_end = lambda fs: max((f[1] + f[3] for f in fs if f[0] == 0xffffffff), default=0)
+    expect(set(bars) == {'Alpha', 'Beta'} and max(f[1] + f[3] for f in alpha) <= O['LIST_TEXT_X'] + BK['BK_ROW_PROG_W'] and min(f[1] for f in alpha) >= O['LIST_TEXT_X'] - 1
+           and abs(fill_end(alpha) - (O['LIST_TEXT_X'] + BK['BK_ROW_PROG_W'] // 2)) <= 2 and abs(fill_end(beta) - (O['LIST_TEXT_X'] + BK['BK_ROW_PROG_W'] * 42 // 100)) <= 2,
+           f'the started books (Alpha 50 %, Beta 42 %) have the thin bar under their grey lines; finished and untouched books none ({sorted(bars)})')
     # a place that moves while the page is up: the playing book's line is made again
     p1 = hash_of('Gamma', 'Part 01.mp3')
     m.call(PSYMS['pc_mark'], a0=p1, a1=0, count=30000000)   # (an earlier part of Gamma forgotten)

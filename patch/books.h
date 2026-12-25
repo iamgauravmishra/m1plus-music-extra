@@ -54,6 +54,9 @@
     4 /* the book's progress bar over the capsule (a book with a place in it): BK_PLAY_W wide, round ends */
 #define BK_PROG_DY 9 /* its top above the capsule's */
 #define BK_PROG_TRACK 0x3cffffff /* white at alpha 60; the fill is white */
+#define BK_ROW_PROG_Y \
+    57 /* the Library row's bar (a started book): its top in the row, under the grey line, above the hairline */
+#define BK_ROW_PROG_W 100 /* its width, from the text's x */
 #define BK_LIST_GAP 16 /* buttons to the first part */
 #define BK_PART_X 16 /* a part row's text */
 #define BK_PART_W 288

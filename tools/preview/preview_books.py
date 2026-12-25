@@ -103,6 +103,10 @@ def book_row(s, im, y, b, sub):
         _paste(im, R.ring(O['PA_DL_PX'], b.ring, GREY), x, y + O['LIST_SUB_Y'] + O['LIST_SUB_H'] // 2 - O['PA_DL_PX'] // 2)
         x += O['PA_DL_PX'] + 6
     s.text(im, x, y + O['LIST_SUB_Y'] + O['LIST_SUB_H'] / 2, PS.fit(s, sub, 18, O['LIST_TEXT_X'] + O['LIST_TEXT_W_CHEV'] - x), 18, GREY)
+    if b.state == 1:   # a started book: the Book level's thin bar under the grey line (patch/bkpage.c bk_paint_lib, BK_ROW_PROG_Y / BK_ROW_PROG_W)
+        py, bw = y + BK['BK_ROW_PROG_Y'], BK['BK_ROW_PROG_W']
+        R.rrect(im, O['LIST_TEXT_X'], py, bw, BK['BK_PROG_H'], BK['BK_PROG_H'] // 2, (255, 255, 255, BK['BK_PROG_TRACK'] >> 24))
+        if b.permille: R.rrect(im, O['LIST_TEXT_X'], py, max(BK['BK_PROG_H'], bw * min(b.permille, 1000) // 1000), BK['BK_PROG_H'], BK['BK_PROG_H'] // 2, WHITE + (255,))
     _paste(im, M.pod_chevron(M.CARD_CHEVRON[3]), O['LIST_CHEV_X'], y + (ROW - 1 - M.POD_CHEV_H) // 2)
     R.hline(im, O['LIST_TEXT_X'], O['LIST_HAIR_END'], y + ROW - 1, FOLD)
 

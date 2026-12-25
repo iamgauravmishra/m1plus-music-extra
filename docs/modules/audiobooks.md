@@ -73,7 +73,9 @@ painted in `EVT_AFTER_PAINT`, the plain navbar, hidden label styles.
 Levels switch in place; Back goes up a level, and the Library returns at its offset.
 
 - **Library:** large title, **Continue Listening** shelf (the in-progress book touched most
-  recently; a tap resumes it), header **Books** and one row per book (cover, title, progress line),
+  recently; a tap resumes it), header **Books** and one row per book (cover, title, progress line; a started
+  book also the Book level's thin bar, `BK_ROW_PROG_W` wide under the line, from the progress
+  already read),
   then the header **Discover** and the **LibriVox** row. Past 20 books a **See All (N)** row opens
   the complete list. With no book the Discover header and LibriVox row stay (the only way to get
   one), unlike Podcasts, which hides its rows. The navbar's small title appears when the large one

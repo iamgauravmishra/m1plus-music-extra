@@ -863,6 +863,16 @@ static void bk_paint_lib(void *canvas) {
                 ls_marks_draw(canvas, bk.win, &lr, LIST_TEXT_X,
                               bk.l_list + r * PC_ROW_H - off + LIST_SUB_Y + LIST_SUB_H / 2, GRID_VIEW_H);
         }
+        for (
+            r = r0; r <= r1;
+            ++r) { /* a started book's progress: the header's thin bar, under its grey line (the progress already read: no card read) */
+            const bk_st_t *s = &bk.bst[r];
+            int y = bk.l_list + r * PC_ROW_H - off + BK_ROW_PROG_Y, fw;
+            if (!s->have || s->state != BK_IN_PROGRESS || y + BK_PROG_H <= 0 || y >= GRID_VIEW_H) continue;
+            fw = (int)((unsigned)BK_ROW_PROG_W * (s->permille > 1000 ? 1000 : s->permille) / 1000u);
+            bk_capsule(canvas, LIST_TEXT_X, y, BK_ROW_PROG_W, BK_PROG_H, BK_PROG_TRACK);
+            if (fw > 0) bk_capsule(canvas, LIST_TEXT_X, y, fw < BK_PROG_H ? BK_PROG_H : fw, BK_PROG_H, 0xffffffffu);
+        }
     }
     if (bk.l_all) { /* the See All row: the Show page's, with the count of every book */
         int y = bk.l_all - off, n;
