@@ -180,6 +180,26 @@ def toast_tests(ctx):
     r = m.tick(tick, toast)
     expect(r == 7 and m.quits == [(toast, 0)], f'ours: a dialog below the toast does not hold it ({r})')
 
+    # the compact toast (docs/modules/overlays.md "Compact message"): stock's one- and two-line kinds shrink round their lines; anything else keeps the 260 x 180 box
+    def toast_with(*ys):
+        m = ToastMachine(); t = m.win('msginfo_dialog', True); m.props[(t, 'w')], m.props[(t, 'h')] = 260, 180
+        kids = []
+        for y in ys:
+            k = m.alloc(0x40); m.props[(k, 'x')], m.props[(k, 'y')], m.props[(k, 'w')], m.props[(k, 'h')] = 0, y, 260, 20; kids.append(k)
+        m.children[t] = kids; m.children[m.wm] = [t]
+        m.call(hook, a0=t, a1=STOCK_CB, a2=2000)
+        return m, t, kids
+    def geo(m, w): return tuple(m.props.get((w, k)) for k in ('x', 'y', 'w', 'h'))
+    m, t, (a,) = toast_with(80)
+    expect(geo(m, t) == (30, 210, 260, 60) and geo(m, a)[1] == 20 and m.props.get((t, 'self_layout')) == 'default(x=c,y=m,w=260,h=60)'
+           and all(m.props.get((t, f'style:{s}:bg_image')) == 'pod_msg_card1' for s in ('normal', 'disable', 'focused')), f'one line: a 260 x 60 card centred, the line 20 px down ({geo(m, t)}, {geo(m, a)})')
+    expect(any(c[0] == 'widget_add_timer' for c in m.calls), 'and its close timer is still added')
+    m, t, (a, b) = toast_with(66, 96)
+    expect(geo(m, t) == (30, 195, 260, 90) and geo(m, a)[1] == 20 and geo(m, b)[1] == 50 and m.props.get((t, 'style:normal:bg_image')) == 'pod_msg_card2', f'two lines: 260 x 90, both lines kept ({geo(m, t)})')
+    for ys in ((52, 80, 108), (40,), (66, 100)):
+        m, t, kids = toast_with(*ys)
+        expect(geo(m, t)[2:] == (260, 180) and (t, 'self_layout') not in m.props and (t, 'style:normal:bg_image') not in m.props, f'labels at {ys}: stock\'s box as it is')
+
 
 def coex_tests(ctx):
     """Wi-Fi and Bluetooth together (tools/coex.py): the stock handlers run over the build. Wi-Fi on while Bluetooth is on shows the warning and, on OK, only calls wifi_switch(1): nothing of stock's

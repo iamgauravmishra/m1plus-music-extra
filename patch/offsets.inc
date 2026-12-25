@@ -307,6 +307,19 @@
 #define MSGINFO_KIND 1     /* dialog/msginfo_dialog context {kind, ms, text[0x200], text2[0x200]}: kind 1 one white line (@0x478d08) */
 #define MSGINFO_MS 2000    /* as the stock "file not found" toast @0x5275b4 */
 #define MSGINFO_TEXT 0x200
+/* The compact toast (patch/common.c m1_msginfo_compact, docs/modules/overlays.md "Compact message"): stock's init makes one 260 x 20 hscroll_label at y 80 for the one-line kinds
+ * (@0x478f78) and two at y 66 and 96 for kind 2 (@0x478ea8, white and grey); the card shrinks round them to MSG_H1 / MSG_H2, the lines MSG_PAD from its top, MSG_GAP apart. */
+#define MSG_W 260
+#define MSG_LINE_H 20
+#define MSG_Y1 80
+#define MSG_Y2A 66
+#define MSG_Y2B 96
+#define MSG_H1 60
+#define MSG_H2 90
+#define MSG_PAD 20
+#define MSG_GAP 10
+#define MSG_LAYOUT1 "default(x=c,y=m,w=260,h=60)"
+#define MSG_LAYOUT2 "default(x=c,y=m,w=260,h=90)"
 #define CONFIRM_KIND_WRAP 5 /* dialog/confirminfo_dialog context, same layout: kind 5 = a centred white 20 px word-wrapped label (260 x 80 at y 25, @0x47342c), text at +8 */
 #define CONFIRM_YES 0xa     /* navigator_to_with_context returns this for the Yes button (btn_enter); the call is modal (on_eqreset_onclick @0x49e7cc) */
 #define SHUFFLE_MAX 65536  /* Shuffle Albums/Folders sort an index of at most this many songs (q2-pod QUEUE_LIMIT) */

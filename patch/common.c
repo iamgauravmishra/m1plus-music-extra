@@ -1805,7 +1805,34 @@ __attribute__((noinline)) int m1_msginfo_tick(const void *timer) {
     return RET_REMOVE;
 }
 
+/* The compact toast (docs/modules/overlays.md "Compact message"): a toast of stock's one- or two-line kind (its labels where stock's init puts them, nothing else in it) is
+ * resized round its lines and centred, on a card of that height. Anything else (the A/B kind, a label elsewhere) keeps stock's 260 x 180 box. */
+static int m1_msg_line(void *w, int y) {
+    return w && widget_get_prop_int(w, "y", -1) == y && widget_get_prop_int(w, "h", 0) == MSG_LINE_H &&
+           widget_get_prop_int(w, "w", 0) == MSG_W;
+}
+
+__attribute__((noinline)) void m1_msginfo_compact(void *dialog) {
+    static const char *const prop[3] = {"style:normal:bg_image", "style:disable:bg_image", "style:focused:bg_image"};
+    unsigned n = widget_count_children(dialog), i;
+    void *a = n ? widget_get_child(dialog, 0) : (void *)0, *b = n == 2 ? widget_get_child(dialog, 1) : (void *)0;
+    int h;
+    if (n == 1 && m1_msg_line(a, MSG_Y1))
+        h = MSG_H1;
+    else if (n == 2 && m1_msg_line(a, MSG_Y2A) && m1_msg_line(b, MSG_Y2B))
+        h = MSG_H2;
+    else
+        return;
+    widget_move(a, 0, MSG_PAD);
+    if (b) widget_move(b, 0, MSG_PAD + MSG_LINE_H + MSG_GAP);
+    for (i = 0; i < 3; ++i) widget_set_prop_str(dialog, prop[i], h == MSG_H1 ? "pod_msg_card1" : "pod_msg_card2");
+    widget_set_prop_str(dialog, "self_layout", h == MSG_H1 ? MSG_LAYOUT1 : MSG_LAYOUT2);
+    widget_resize(dialog, MSG_W, h);
+    widget_move(dialog, (SCREEN_W - MSG_W) / 2, (SCREEN_H - h) / 2);
+}
+
 unsigned m1_msginfo_timer(void *dialog, int (*stock_cb)(const void *), unsigned ms) {
     (void)stock_cb; /* always 0x478a68, stock's close (MSGINFO_PINS) */
+    m1_msginfo_compact(dialog);
     return widget_add_timer(dialog, m1_msginfo_tick, ms);
 }

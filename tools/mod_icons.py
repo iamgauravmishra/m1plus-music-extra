@@ -453,6 +453,7 @@ NP = {'np_play': ('pil:play', 44, 0, 'fg', 'np_play_down'), 'np_pause': ('pil:pa
       'vs_glass7': ('pil:glass_viewsort', (72, 350), 0, 'fg', None), 'vs_glass6': ('pil:glass_viewsort6', (72, 300), 0, 'fg', None),
       'vs_glass5': ('pil:glass_viewsort5', (72, 250), 0, 'fg', None), 'vs_glass4': ('pil:glass_viewsort4', (72, 200), 0, 'fg', None), 'vs_glass1': ('pil:glass_viewsort1', (72, 50), 0, 'fg', None),
       'vs_glass3': ('pil:glass_viewsort3', (72, 150), 0, 'fg', None), 'vs_glass2': ('pil:glass_viewsort2', (72, 100), 0, 'fg', None),
+      'pod_msg_card1': ('pil:glass_msg1', (260, 60), 0, 'fg', None), 'pod_msg_card2': ('pil:glass_msg2', (260, 90), 0, 'fg', None),   # the compact message toasts (patch/common.c m1_msginfo_compact, docs/modules/overlays.md "Compact message"): one line, two lines
       'pq_glass': ('pil:glass_peqdialog', (72, 276), 0, 'fg', None),   # the band page's unsaved-changes dialog (patch/peqband.c): the Playlists menu's glass (patch3_x), 76 px of head and four 50 px buttons high
       'bk_glass': ('pil:glass_bandkeypad', (320, 320), 0, 'fg', None),   # the band page's number keypad sheet (patch/peqband.c): the sheet's glass, 320 px high, top corners only
       'np_grabber': ('pil:grabber', (120, 44), 0, 'ghost', 'np_grabber_down'),
@@ -1749,6 +1750,8 @@ GLASS_VIEWSORT2 = (72, 100, 14)   # the Songs page's lists with Search Songs and
 GLASS_VIEWSORT3 = (72, 150, 14)   # Recently Added's albums view: Search Songs, Grid, List (three rows)
 GLASS_ROWMENU = (320, 350, 18)   # the track rows' menu (patch/rowmenu.c, docs/modules/rowmenu.md): Now Playing's More sheet's pane, seven rows high (pc_sheet7; the payload picks pc_sheet5..7 by the rows a row has), top corners only
 GLASS_PEQDIALOG = (72, 276, 14)  # the band page's unsaved-changes dialog (docs/modules/peq.md "Preset editing"): the Playlists menu's pane, 76 px of head and four 50 px buttons high; drawn patch3_x
+GLASS_MSG1, GLASS_MSG2 = (260, 60, 16), (260, 90, 16)   # the compact message toasts: the message card's glass (tools/mod_overlays.py DIALOG_FILL, 0.94), radius 16
+GLASS_MSG_FILL = ((0x2A, 0x2A, 0x2C), (0x1E, 0x1E, 0x20), 0.94)
 GLASS_BANDKEYPAD = (320, 320, 18)   # the band page's number keypad sheet (docs/modules/peq.md "Preset editing"): the track rows' menu's pane, 320 px high
 GLASS_MENU = (72, 200, 14)    # the Playlists page's "..." menu card (patch/playlists.c, docs/modules/playlists.md): the sheet's glass, all four corners; drawn patch3_x
                               # (the middle 24 px stretched to the card's width), as tall as the card (tools/pod_ui.py PL_CARD_H)
@@ -1813,6 +1816,8 @@ def np_images():
             elif g == 'pil:glass_viewsort2': out[name] = glass_image(*GLASS_VIEWSORT2, fill=GLASS_SHEET_FILL)
             elif g == 'pil:glass_viewsort3': out[name] = glass_image(*GLASS_VIEWSORT3, fill=GLASS_SHEET_FILL)
             elif g == 'pil:glass_bandkeypad': out[name] = glass_image(*GLASS_BANDKEYPAD, fill=GLASS_SHEET_FILL, top_only=True)
+            elif g == 'pil:glass_msg1': out[name] = glass_image(*GLASS_MSG1, fill=GLASS_MSG_FILL)
+            elif g == 'pil:glass_msg2': out[name] = glass_image(*GLASS_MSG2, fill=GLASS_MSG_FILL)
             elif g == 'pil:glass_peqdialog': out[name] = glass_image(*GLASS_PEQDIALOG, fill=GLASS_SHEET_FILL)
             elif g.startswith('pil:'): out[name] = pil_glyph(g[4:], px, rgb, alpha)
             elif rest: out[name] = np_disc(px, rest[0], NP_DISC_ALPHA_DOWN if pressed else NP_DISC_ALPHA, g, ink, rgb)

@@ -61,6 +61,21 @@ only dialogs run their own loop. The timer belongs to the toast, so it ends when
 destroyed. `test/pod/overlays.py` runs stock's callback as the reproducer and ours over the same
 window stacks.
 
+## Compact message
+
+A toast of stock's one- or two-line kind is a small card instead of the 260 x 180 box
+(`m1_msginfo_compact`, called from hook 51's `m1_msginfo_timer` before the close timer is added).
+Stock's init makes one 260 x 20 `hscroll_label` at y 80 for the one-line kinds (long text still
+scrolls) and two at y 66 and 96 for kind 2 (`MSG_*` in `patch/offsets.inc`).
+
+- One line: 260 x 60 (`pod_msg_card1`), the line 20 px from the top. Two lines: 260 x 90
+  (`pod_msg_card2`), the lines at 20 and 50. Both centred on the screen; the dialog's `self_layout`
+  is rewritten too, so a later layout keeps the size.
+- The cards are the message card's glass (`GLASS_MSG_FILL`, alpha 0.94) with radius 16
+  (`tools/mod_icons.py`).
+- Any other content (the A/B kind's three labels, a label elsewhere) keeps stock's box. Dialogs with
+  buttons are other dialogs and are not touched.
+
 ## Confirm dialog
 
 Our yes/no questions (Rebuild Covers, Rebuild Artist Photos, Clear Cover Cache, Reset All Settings
