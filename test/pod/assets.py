@@ -13,6 +13,27 @@ def run(ctx):
     expect = ctx.expect
     ui_dir = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui')
 
+    # The receiver pages (tools/mod_ipodrows.py edit_airplay / edit_btrecv): black, our navbar's glass discs, the larger picture, the Now Playing text sizes; stock's names kept
+    import mod_ipodrows as RV
+    for asset_name, pic, box in (('airplay_page.bin', 'img_playcover', RV.RECV_AP_COVER), ('bluetoothrecv_page.bin', 'img_icon', RV.RECV_BT_PIC)):
+        tree = awtk_ui.parse(open(os.path.join(ui_dir, asset_name), 'rb').read())
+        by = {w.name: w for w in tree.walk() if w.name}
+        bx = lambda n: (by[n].x, by[n].y, by[n].w, by[n].h)
+        expect(tree.get('style:normal:bg_color') == '#000000' and bx('btn_return') == RV.NAV_BACK and by['btn_return'].get('style:normal:icon') == 'ah_nav_back'
+               and bx('btn_playerset') == RV.NAV_NP and by['btn_playerset'].get('style:normal:icon') == RV.USB_SET_ICON and by['btn_playerset'].get('style:normal:bg_image') is None,
+               f'{asset_name}: black, Back and settings are the glass discs on the navbar row')
+        expect(bx(pic) == box and by[pic].get('draw_type') == 'scale_auto' and by['scrlabel_title'].get('style:normal:font_size') == '22' and by['scrlabel_artist'].get('style:normal:font_size') == '18'
+               and by['scrlabel_artist'].get('style:normal:text_color') == '#AAAAAA' and by['scrlabel_title'].get('style:normal:text_align_h') == 'center'
+               and bx('scrlabel_title')[1] > box[1] + box[3] and bx('scrlabel_artist')[1] >= bx('scrlabel_title')[1] + bx('scrlabel_title')[3],
+               f'{asset_name}: the picture {box[2]} px, then the 22 px title and the 18 px grey artist under it, centred')
+    tree = awtk_ui.parse(open(os.path.join(ui_dir, 'airplay_page.bin'), 'rb').read())
+    expect([(w.x, w.y, w.w, w.h) for w in tree.walk() if w.name == 'img_icon'] == [(232, 13, 26, 24)], 'airplay_page: the AirPlay glyph stays where it was')
+    tree = awtk_ui.parse(open(os.path.join(ui_dir, 'bluetoothrecv_page.bin'), 'rb').read())
+    by = {w.name: w for w in tree.walk() if w.name}
+    expect([(by[n].x, by[n].w, by[n].h) for n in ('btn_prev', 'btn_play', 'btn_next')] == [(55, 65, 72), (120, 80, 72), (200, 65, 72)] and (by['view_buttons'].y, by['img_btcode'].y) == (RV.RECV_BT_BUTTONS, RV.RECV_BT_CODEC)
+           and by['btn_play'].get('style') == 'btn_imgplay_style' and by['img_btcode'].get('image') == 'btrecv_sbc',
+           'bluetoothrecv_page: the codec badge under the texts, Previous / Play / Next on one 72 px row; stock\'s play style and badge picture kept')
+
     # 25. Contrast in the built assets: every button we style inline has a dark background and
     #     light text in every widget state (theme-styled navbar buttons excepted).
     for asset_name in ('m1plus_menu.bin', 'm1plus_cover.bin', 'm1plus_artists.bin', 'm1plus_shuffle.bin', 'm1plus_settings.bin', 'm1plus_library.bin', 'm1plus_homeset.bin'):

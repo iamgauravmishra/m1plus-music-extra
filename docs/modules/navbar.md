@@ -63,7 +63,7 @@ boot or on Back.
 
 Not in scope and left alone: Now Playing's own full-screen header (`playing_page`), Now Playing's More sheet and the dialogs, the stock Home
 (`home_page`: no navbar), Tidal, HiFi (`hifi/*`), Airplay, DLNA/online search, CD ripper (`cdripper_page`, `searchcdripper_page`, `rippingset_page`,
-the stock builder), USB mode (its Back and DAC settings are the glass discs on the navbar's row: `mod_ipodrows.edit_usbmode`).
+the stock builder), USB mode (its Back and DAC settings are the glass discs on the navbar's row: `mod_ipodrows.edit_usbmode`), and the AirPlay and Bluetooth receiver pages the same way (`edit_airplay`, `edit_btrecv`, assets only: black, the picture 264 / 214 px, the 22 px title and 18 px grey artist centred under it; on Bluetooth the codec badge and one 72 px row of Previous / Play / Next; stock's names, styles and handlers kept).
 
 ## Left alone, and why
 

@@ -157,6 +157,69 @@ def edit_usbmode(root):
     dset.set('style:pressed:icon', USB_SET_ICON + '_down')
 
 
+# The two receiver pages (AirPlay and the Bluetooth receiver), asset only: the stock code keeps its widgets, names and handlers (it sets the
+# texts, the cover, the codec badge's picture and the play / pause style; nothing here is Bluetooth work). Black pages with our navbar's
+# glass discs (Back, settings on Now Playing's slot, as edit_usbmode), the picture larger and the texts in the Now Playing sizes.
+RECV_TITLE_PX, RECV_ARTIST_PX, RECV_TEXT_X, RECV_TEXT_W = 22, 18, 16, 288
+RECV_AP_COVER = (28, 58, 264, 264)   # window y (the page is under the status bar): screen y 88
+RECV_AP_TITLE, RECV_AP_ARTIST = 340, 368
+RECV_BT_PIC = (53, 54, 214, 214)
+RECV_BT_TITLE, RECV_BT_ARTIST, RECV_BT_CODEC, RECV_BT_BUTTONS = 272, 300, 325, 368
+RECV_BT_BTN_H, RECV_BT_BTN_X = 72, (55, 120, 200)   # prev (65), play / pause (80), next (65)
+
+
+def _recv_frame(root, back_box, set_box):
+    """Black page, Back the glass disc, the settings button the glass disc on Now Playing's slot (the dac_set picture goes)."""
+    for st in ('normal', 'disable', 'focused'): root.set(f'style:{st}:bg_color', '#000000')
+    back, pset = one(root, 'btn_return', 'button'), one(root, 'btn_playerset', 'button')
+    assert (back.x, back.y, back.w, back.h) == back_box and back.get('style') == 'navbar_btnreturn_style', 'unexpected receiver page Back'
+    assert (pset.x, pset.y, pset.w, pset.h) == set_box and pset.get('style:normal:bg_image') == 'dac_set', 'unexpected receiver page settings'
+    back.x, back.y, back.w, back.h = NAV_BACK
+    back.props = [(k, v) for k, v in back.props if not k.startswith('style:')]
+    back.set('style', 'img_btn_style')
+    for st in ('over', 'normal'): back.set(f'style:{st}:icon', 'ah_nav_back')
+    back.set('style:pressed:icon', 'ah_nav_back_down')
+    pset.x, pset.y, pset.w, pset.h = NAV_NP
+    pset.props = [(k, v) for k, v in pset.props if not k.startswith('style:')]
+    pset.set('style', 'img_btn_style')
+    for st in ('over', 'normal'): pset.set(f'style:{st}:icon', USB_SET_ICON)
+    pset.set('style:pressed:icon', USB_SET_ICON + '_down')
+
+
+def _recv_text(w, y, px, colour):
+    w.x, w.y, w.w, w.h = RECV_TEXT_X, y, RECV_TEXT_W, px + 4
+    for st in ('normal', 'focused', 'disable', 'over', 'pressed'):
+        w.set(f'style:{st}:font_size', str(px)); w.set(f'style:{st}:text_color', colour); w.set(f'style:{st}:text_align_h', 'center')
+
+
+def edit_airplay(root):
+    """AirPlay receiver: the cover 264 px (scale_auto scales it), title 22 px white and artist 18 px grey centred under it; the AirPlay glyph
+    stays (232, 13)."""
+    _recv_frame(root, (0, 0, 36, 36), (277, 7, 36, 36))
+    cover, icon = one(root, 'img_playcover', 'image'), one(root, 'img_icon', 'image')
+    assert (cover.x, cover.y, cover.w, cover.h) == (33, 50, 254, 254) and cover.get('draw_type') == 'scale_auto', 'unexpected airplay cover'
+    assert (icon.x, icon.y, icon.w, icon.h) == (232, 13, 26, 24), 'unexpected airplay glyph'
+    cover.x, cover.y, cover.w, cover.h = RECV_AP_COVER
+    _recv_text(one(root, 'scrlabel_title', 'hscroll_label'), RECV_AP_TITLE, RECV_TITLE_PX, '#FFFFFF')
+    _recv_text(one(root, 'scrlabel_artist', 'hscroll_label'), RECV_AP_ARTIST, RECV_ARTIST_PX, '#AAAAAA')
+
+
+def edit_btrecv(root):
+    """Bluetooth receiver: the picture 214 px (scaled), title 22 px and artist 18 px grey centred under it, the codec badge under them,
+    and Previous / Play-Pause / Next on one 72 px row (x 55, 120, 200)."""
+    _recv_frame(root, (0, 0, 80, 50), (277, 7, 36, 36))
+    pic, codec, view = one(root, 'img_icon', 'image'), one(root, 'img_btcode', 'image'), one(root, 'view_buttons', 'view')
+    assert (pic.x, pic.y, pic.w, pic.h) == (33, 50, 254, 254) and (codec.x, codec.y, codec.w, codec.h) == (120, 324, 80, 30) and (view.x, view.y, view.w, view.h) == (35, 370, 250, 70), 'unexpected bluetoothrecv_page'
+    pic.x, pic.y, pic.w, pic.h = RECV_BT_PIC
+    pic.set('draw_type', 'scale_auto')
+    codec.y = RECV_BT_CODEC
+    _recv_text(one(root, 'scrlabel_title', 'hscroll_label'), RECV_BT_TITLE, RECV_TITLE_PX, '#FFFFFF')
+    _recv_text(one(root, 'scrlabel_artist', 'hscroll_label'), RECV_BT_ARTIST, RECV_ARTIST_PX, '#AAAAAA')
+    view.x, view.y, view.w, view.h = 0, RECV_BT_BUTTONS, 320, RECV_BT_BTN_H
+    for name, x, w in (('btn_prev', RECV_BT_BTN_X[0], 65), ('btn_play', RECV_BT_BTN_X[1], 80), ('btn_next', RECV_BT_BTN_X[2], 65)):
+        b = one(root, name, 'button'); b.x, b.y, b.w, b.h = x, 0, w, RECV_BT_BTN_H
+
+
 def edit_volume(root):
     """The stock full-page volume screen: the root dialog is a 42 px strip (0, 0, 320, 42) that stock code never resizes, and AWTK does not
     clip children, so its all-sides 1 px black border (painted after the children) lands at y 41 across the page, through the glass Back
@@ -180,7 +243,7 @@ NAVBAR_UI_EDITS = {
 # x_offset); x_offset +4 (stock -6) puts the 42 px disc at x 8 .. 50, as the album page's theme does for the code-built Back. Now
 # Playing (260, 0, 60, 50, img_btn_style) shows the disc centred: glass 269 .. 311, glyph 290. The title (x 36, under the disc now)
 # starts at NAV_TITLE_X, its right end kept but before the bar's next widget (a switch, select-all). The Bluetooth receiver page
-# is left as it is (no Bluetooth work).
+# has no stock navbar: edit_btrecv gives it the discs.
 NAV_TITLE_X, BACK_X_OFFSET = 58, 4   # tools/pod_ui.py NAV_TITLE_X
 GLASS_NAV_SKIP = ('bluetoothrecv_page.bin',)
 STATES = ('normal', 'pressed', 'over', 'focused', 'disable')
@@ -240,6 +303,8 @@ UI_EDITS = {
     'album_page.bin': lambda r: item_height(r, 'album_listview'),
     'playlist_page.bin': lambda r: item_height(r, 'playlist_listview'),
     'usbmode_page.bin': edit_usbmode,
+    'airplay_page.bin': edit_airplay,
+    'bluetoothrecv_page.bin': edit_btrecv,
 }
 
 
