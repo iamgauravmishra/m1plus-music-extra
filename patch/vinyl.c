@@ -13,8 +13,11 @@
  *   record    the label turns at 33 1/3 rpm while playing, speeding up and slowing down over VN_SPINUP_MS / VN_SPINDOWN_MS; paused it stands still.
  *   arm       on the groove while playing (the outer groove at the start of the track to the inner one at its end: vn_groove), parked straight down beside the record
  *             otherwise; a change of more than a degree (play, pause, a new track) swings it there over a few ticks.
- *   touch     taps only: the chevron closes, the keys play / pause and skip (the stock functions the Now Playing buttons call), a tap on the record plays / pauses. The
- *             page registers pointer DOWN, UP and ABORT only: no MOVE, no grab, so the window manager's own touch hook (the pull-down from the top edge) sees every drag.
+ *   touch     the chevron closes, the keys play / pause and skip (the stock functions the Now Playing buttons call), a tap on the record plays / pauses. The arm's outer
+ *             half can be dragged over a local song (vn_arm_ok): the outer groove is the start, the label's edge the end, the times show where it would drop; on release
+ *             it seeks there once (seek_time, which also resumes a paused player), and lifted off the record it parks and pauses. The page registers pointer DOWN, MOVE,
+ *             UP and ABORT, returns RET_OK from each and grabs nothing, so the window manager's own touch hook (the pull-down from the top edge) still sees every drag;
+ *             a MOVE does something only for a touch that began on the arm.
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -26,8 +29,10 @@
 #include "entries.h"
 #include "scrobble.h"
 #include "lyrics.h"
+#include "podcasts.h"
+#include "radio.h"
 
-enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_RECORD };
+enum { K_NONE, K_CLOSE, K_PREV, K_PLAY, K_NEXT, K_RECORD, K_ARM };
 
 /* tools/vinyl_art.py groove_table16: the arm's turn on the groove at p = i / VN_GROOVE_N of the track (test/pod/vinyl.py compares) */
 static const short vn_groove[VN_GROOVE_N + 1] = {1671, 1680, 1688, 1697, 1706, 1715, 1724, 1733, 1741, 1750, 1759,
@@ -71,6 +76,10 @@ static struct {
     int dx0, dy0, dx1, dy1; /* the rectangle changed since the last invalidate (empty: dx1 <= dx0) */
     int touch, down, sx, sy; /* a touch is down; what it began on; where */
     int idle; /* opened by Now Playing's timer (vinyl_open_idle): a tap on the record closes the page; cleared with the rest at destroy */
+    int drag, drag_off,
+        drag_a; /* the arm is being dragged; the arm's turn less the finger's at the press; the turn it is drawn at */
+    int hold_a;
+    unsigned hold_ms; /* after a drop the arm stays at hold_a until then (the player's position catches up) */
 } vn __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -646,7 +655,9 @@ static void vn_update(int force) {
     } else if (vn.settle > 0 && (int)(now - vn.cover_t) >= 0 && vn_settle(t))
         label = 1;
     if (vn.retint) vn.retint = 0, tinted = vn_retint(); /* Cover: before the layers are locked */
-    if (pos != vn.pos || len != vn.len) {
+    if (vn.drag)
+        vn.len = len; /* (the times show where the arm would drop) */
+    else if (pos != vn.pos || len != vn.len) {
         vn.pos = pos, vn.len = len;
         snprintf(line, sizeof line, "%d:%02d  -%d:%02d", pos / 60, pos % 60, (len - pos) / 60, (len - pos) % 60);
         widget_set_text_utf8(vn.times, line);
@@ -670,6 +681,11 @@ static void vn_update(int force) {
     /* the arm: on the groove while playing; paused, it stays where it is until the record has stopped, then parks (its swing never shares a tick with the
      * label's, and comes well after stock's pause stall); nothing playing: parked. A jump of more than VN_ARM_SNAP swings there */
     to = !t ? VN_PARK : playing ? vn_groove_at(pos, len) : vn.spin && vn.armed ? vn.arm_at : VN_PARK;
+    if (vn.hold_ms && (int)(vn.hold_ms - now) > 0 && t)
+        to = vn.hold_a; /* just dropped: where the finger left it, while the player's position catches up */
+    else
+        vn.hold_ms = 0;
+    if (vn.drag) to = vn.drag_a;
     vn.arm_to = to;
     if (!vn_lock()) /* the layers, locked once for this look's composes */
         ;
@@ -680,7 +696,7 @@ static void vn_update(int force) {
         vn_compose(0, 0, VN_W, VN_BAND_Y0);
     } else {
         if (tinted) vn_compose(0, VN_REC_Y - VN_REC_R, VN_REC_X + VN_REC_R + 1, VN_REC_Y + VN_REC_R + 1);
-        d = vn_arm_next(to, (int)dt);
+        d = vn.drag ? vn.arm_at : vn_arm_next(to, (int)dt);
         if (d != vn.arm_at) vn_arm_draw(d);
         if (label) vn_label_draw();
     }
@@ -782,11 +798,73 @@ static void vn_local(void *e, int *x, int *y) {
     *x = pt[0], *y = pt[1];
 }
 
+/* The arm can be dragged: a local song with a length (not a podcast episode, not the radio, not a stream). */
+static int vn_arm_ok(void) {
+    void *t = cc_playing();
+    const char *path = t ? cc_str(t, REC_PATH) : "";
+    return t && vn.len > 0 && *path == '/' && !pc_is_path(path) && !rd_owns_bar();
+}
+
+/* The arm's turn (1/16 degree) that points from the pivot nearest to (x, y), within VN_PARK - VN_ARM_LIFT .. the label's edge: the largest dot product with the turn's direction. */
+__attribute__((noinline)) int vn_finger_turn(int x, int y) {
+    int dx = x - VN_PIV_X, dy = y - VN_PIV_Y, a, best = VN_PARK, bd = 0, first = 1;
+    for (a = VN_PARK - VN_ARM_LIFT; a <= vn_groove[VN_GROOVE_N] + VN_ARM_LIFT; a += 2) {
+        int d = dx * vn_cos(a) + dy * vn_sin(a);
+        if (first || d > bd) best = a, bd = d, first = 0;
+    }
+    return best;
+}
+
+/* The fraction 0 .. 65536 of the song at arm turn a on the groove (vn_groove_at's inverse). */
+__attribute__((noinline)) unsigned vn_groove_p(int a) {
+    unsigned i;
+    if (a <= vn_groove[0]) return 0;
+    for (i = 0; i < VN_GROOVE_N; ++i)
+        if (a < vn_groove[i + 1])
+            return (i << 11) + (unsigned)((a - vn_groove[i]) * 2048 / (vn_groove[i + 1] - vn_groove[i]));
+    return 65536u;
+}
+
+/* The arm's outer half under (x, y): VN_ARM_R0 .. VN_ARM_R1 from the pivot, within VN_ARM_GRAB of its turn. */
+static int vn_on_arm(int x, int y) {
+    int dx = x - VN_PIV_X, dy = y - VN_PIV_Y, r2 = dx * dx + dy * dy, d;
+    if (!vn.armed || r2 < VN_ARM_R0 * VN_ARM_R0 || r2 > VN_ARM_R1 * VN_ARM_R1) return 0;
+    d = vn_finger_turn(x, y) - vn.arm_at;
+    return d <= VN_ARM_GRAB && -d <= VN_ARM_GRAB;
+}
+
+/* The times while the arm is dragged: where it would drop, or Lift to pause off the record. */
+static void vn_drag_times(int a) {
+    char line[48];
+    if (a < vn_groove[0] - VN_ARM_LIFT) {
+        widget_set_text_utf8(vn.times, TR("Lift to pause"));
+    } else {
+        int pos = (int)((unsigned long long)vn_groove_p(a) * (unsigned)vn.len >> 16), left = vn.len - pos;
+        snprintf(line, sizeof line, "%d:%02d  -%d:%02d", pos / 60, pos % 60, left / 60, left % 60);
+        widget_set_text_utf8(vn.times, line);
+    }
+    vn.pos = -1; /* the next look writes the player's times again */
+}
+
+static void vn_drag_to(int x, int y) {
+    int a = vn_finger_turn(x, y) + vn.drag_off;
+    if (a < VN_PARK) a = VN_PARK;
+    if (a > vn_groove[VN_GROOVE_N]) a = vn_groove[VN_GROOVE_N];
+    vn.drag = 1, vn.drag_a = a, vn.sw_len = 0;
+    if (vn_lock()) {
+        vn_arm_draw(a);
+        vn_unlock();
+    }
+    vn_drag_times(a);
+    vn_flush();
+}
+
 __attribute__((noinline)) int vn_hit(int x, int y) {
     int dx = x - VN_REC_X, dy = y - VN_REC_Y;
     if (x >= 0 && x < VN_CLOSE_X1 && y >= 0 && y < VN_CLOSE_Y1) return K_CLOSE;
     if (y >= VN_BAND_Y0 && y < VN_H && x >= VN_PREV_X0 && x < VN_NEXT_X1)
         return x < VN_PLAY_X0 ? K_PREV : x < VN_NEXT_X0 ? K_PLAY : K_NEXT;
+    if (y < VN_BAND_Y0 && vn_arm_ok() && vn_on_arm(x, y)) return K_ARM;
     if (y < VN_BAND_Y0 && dx * dx + dy * dy < VN_REC_R * VN_REC_R) return K_RECORD;
     return K_NONE;
 }
@@ -801,11 +879,33 @@ static int vn_on_touch(void *ctx, void *e) {
         vn_release();
         vn_local(e, &x, &y);
         vn.touch = 1, vn.sx = x, vn.sy = y, vn.down = vn_hit(x, y);
+        if (vn.down == K_ARM) vn.drag_off = vn.arm_at - vn_finger_turn(x, y);
         if (vn.down >= K_PREV && vn.down <= K_NEXT) vn.pressed = vn.down, vn_key(vn.down), vn_flush();
+    } else if (type == EVT_POINTER_MOVE && vn.touch && vn.down == K_ARM) {
+        vn_local(e, &x, &y);
+        if (vn.drag || (x - vn.sx) * (x - vn.sx) + (y - vn.sy) * (y - vn.sy) >= VN_TAP_PX * VN_TAP_PX) vn_drag_to(x, y);
     } else if (type == EVT_POINTER_UP && vn.touch) {
         int dx, dy, down = vn.down, hit;
         vn_local(e, &x, &y);
         dx = x - vn.sx, dy = y - vn.sy, hit = vn_hit(x, y);
+        if (down == K_ARM && vn.drag) { /* the drop: once, on release */
+            int a = vn.drag_a;
+            vn_release();
+            vn.drag = 0;
+            if (a < vn_groove[0] - VN_ARM_LIFT) {
+                if (mclGetPlayStatus() == 2) playpause_quick_click(); /* lifted off the record: parked, paused */
+            } else if (vn_arm_ok()) {
+                seek_time((int)((unsigned long long)vn_groove_p(a) * (unsigned)vn.len >> 16));
+                vn.hold_a = a, vn.hold_ms = (time_now_ms() + VN_HOLD_MS) | 1;
+            }
+            vn_update(0);
+            vn_retime();
+            return RET_OK;
+        }
+        if (down == K_ARM) { /* a tap on the arm: the record's tap where the arm lies over the record, else nothing */
+            int ox = vn.sx - VN_REC_X, oy = vn.sy - VN_REC_Y, over = ox * ox + oy * oy < VN_REC_R * VN_REC_R;
+            down = over ? K_RECORD : K_NONE, hit = hit == K_ARM ? down : hit;
+        }
         vn_release();
         if (hit != down) return RET_OK; /* the finger left what it began on: nothing */
         if (down == K_CLOSE) {
@@ -830,7 +930,10 @@ static int vn_on_touch(void *ctx, void *e) {
             0); /* the page looks again at once: the key's glyph, the arm and the record follow without waiting a tick */
         vn_retime();
     } else if (type == EVT_POINTER_ABORT) {
+        int dragged = vn.drag;
         vn_release();
+        vn.drag = 0;
+        if (dragged) vn_update(0); /* an aborted drag drops nothing: the arm goes back where the song is */
     }
     return RET_OK;
 }
@@ -1076,6 +1179,7 @@ int vinyl_open(void) {
             widget_on(vn.win, EVT_WINDOW_TO_FG, vn_on_foreground, vn.win);
             widget_on(vn.view, EVT_POINTER_DOWN, vn_on_touch, (void *)0);
             widget_on(vn.view, EVT_POINTER_UP, vn_on_touch, (void *)0);
+            widget_on(vn.view, EVT_POINTER_MOVE, vn_on_touch, (void *)0);
             widget_on(vn.view, EVT_POINTER_ABORT, vn_on_touch, (void *)0);
             widget_on(vn.view, EVT_AFTER_PAINT, vn_on_paint, (void *)0);
             vn.timer = timer_add(vn_first, (void *)0, VN_FIRST_MS);

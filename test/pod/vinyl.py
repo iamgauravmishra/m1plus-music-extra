@@ -56,7 +56,7 @@ class VM(Machine):
         for off, v in ((0, 0), (4, 0), (8, 320), (0xc, 480), (0x44, 0)): self.setword(win + off, v)
         for off, v in ((0, 0), (4, 0), (8, 320), (0xc, 480), (0x44, win)): self.setword(self.view + off, v)
         self.images = {n: self.png(n) for n in A.NAMES}
-        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'get_playtimeandlength', 'widget_get_text', 'time_now_ms'):
+        for n in ('mclGetPlayStatus', 'playpause_quick_click', 'next_quick_click', 'prev_quick_click', 'get_playtimeandlength', 'widget_get_text', 'time_now_ms', 'seek_time'):
             self.handlers[pod.FUNCTIONS[n][2]] = n
         self.sbtrack, self.sbcover = {}, {}   # server track REC_ID -> track id (sba_rec_track); REC_ID -> (sba_rec_cover's answer, the file's path) (patch/sbapi.c, tested in sbapi.py)
         for n in ('sba_rec_track', 'sba_rec_cover'): self.handlers[PSYMS[n]] = n
@@ -79,6 +79,10 @@ class VM(Machine):
             if r == 1: self.u.mem_write(a1, path.encode() + b'\0')
             ret = r
         elif name == 'time_now_ms': ret = self.mock_ms
+        elif name == 'seek_time':   # stock's seek commit: the position, and a paused player resumes
+            self.calls.append(('seek_time', a0)); self.cmds.append(('seek', a0)); self.status = 2
+            if self.pt: self.pt = (a0, self.pt[1])
+            ret = 1
         elif name == 'playpause_quick_click':
             self.calls.append(('playpause_quick_click',)); self.cmds.append(('playpause',)); self.status = 2 if self.status != 2 else 3; ret = 1
         elif name in ('next_quick_click', 'prev_quick_click'):
@@ -134,6 +138,10 @@ class VM(Machine):
     def cover_words(self):
         data, w, h = [v for v in self.bitmaps.values() if v[1:] == (152, 152)][-1]   # the decoded cover (made after vinyl_label)
         return list(struct.unpack('<%dI' % (w * h), bytes(self.u.mem_read(data, w * h * 4))))
+
+    def text_of_now(self, name):
+        t = [c[2] for c in self.calls if c[0] == 'widget_set_text_utf8' and c[1] == self.widgets[name]]
+        return t[-1] if t else None
 
     def text_of(self, name):
         t = [c[2] for c in self.calls_all if c[0] == 'widget_set_text_utf8' and c[1] == self.widgets[name]]
@@ -951,8 +959,8 @@ def touch_tests(ctx):
     expect(not m.cmds, 'a tap beside the record does nothing')
     m.cmds = []; m.ptr('down', 246, 449, 9000); m.ptr('abort', 246, 449, 9010); m.ptr('up', 246, 449, 9020)
     expect(not m.cmds, 'an abort lets the key go; the up after it does nothing')
-    # never grabs, binds no move, passes every event on
-    expect((m.view, EVT_MOVE) not in m.bound and 'widget_grab' not in names(m.calls), 'no move handler, no grab')
+    # never grabs, passes every event on (the move handler acts only for a touch that began on the arm)
+    expect('widget_grab' not in names(m.calls), 'no grab')
     rets = [m.ptr(k, 150, y, 10000 + y) for k, y in (('down', 40), ('move', 80), ('move', 160), ('up', 160), ('abort', 160))]
     expect(set(rets) == {0}, f'a drag from the top edge (the pull-down) is passed on: every call returns RET_OK ({rets})')
     m2 = machine(); e = m2.alloc(0x30); m2.u.mem_write(e, bytes(0x30)); m2.setword(e, EVT_DOWN)
@@ -1020,7 +1028,7 @@ def life_tests(ctx):
     m = machine()
     expect(m.open() == 0, 'the page opens')
     on = {(a, e) for _, a, e, f, x in (c for c in m.calls if c[0] == 'widget_on')}
-    expect(on == {(m.view, EVT_DOWN), (m.view, EVT_UP), (m.view, EVT_ABORT), (m.view, EVT_PAINT), (WIN, EVT_DESTROY), (WIN, EVT_BG), (WIN, EVT_FG)}, 'the view takes down, up, abort and its paint; the window its three events')
+    expect(on == {(m.view, EVT_DOWN), (m.view, EVT_UP), (m.view, EVT_ABORT), (m.view, EVT_MOVE), (m.view, EVT_PAINT), (WIN, EVT_DESTROY), (WIN, EVT_BG), (WIN, EVT_FG)}, 'the view takes down, move (the arm), up, abort and its paint; the window its three events')
     expect(m.names().count('timer_add') == 1 and ('timer_add', PSYMS['vn_first'], O['VN_FIRST_MS']) in m.calls and len(m.bitmaps) == 9, 'one 50 ms one-shot; nine bitmaps (frame, six layers, the fallback label, the cover)')
     expect(not any(n in m.names() for n in ('widget_set_visible', 'widget_move', 'widget_resize', 'widget_destroy')), 'it moves, hides and destroys nothing in the asset')
     expect(m.open() == 0 and 'window_open' not in m.names(), 'opening again while it is up does nothing')
@@ -1103,4 +1111,54 @@ def server_cover_tests(ctx):
     expect('file://' + local in m.loads and ('sba_rec_cover', -5) not in m.calls, 'a local track: the album\'s cache file as before, the source never asked')
 
 
-SECTIONS = [number_tests, asset_tests, draw_tests, record_tests, cover_record_tests, cover_change_tests, setting_tests, theme_tests, theme_setting_tests, motion_tests, text_tests, touch_tests, idle_touch_tests, life_tests, server_cover_tests]
+def head(a, r=250):
+    """The point r px from the pivot along the arm at turn a (1/16 degree)."""
+    import math
+    t = math.radians(a / 16)
+    return round(O['VN_PIV_X'] + r * math.cos(t)), round(O['VN_PIV_Y'] + r * math.sin(t))
+
+
+def arm_tests(ctx):
+    expect = ctx.expect
+    table = payload_groove(); g0, gn, park = table[0], table[-1], O['VN_PARK']
+    def drag(m, a, b, t=20000):
+        m.cmds = []
+        m.ptr('down', *head(a), t)
+        for i in range(1, 5):
+            m.ptr('move', *head(a + (b - a) * i // 4), t + 30 * i)
+        shown = m.text_of_now('vn_times')
+        m.ptr('up', *head(b), t + 200)
+        return shown
+    m = opened(pos=200, length=243)
+    at = groove_at(200, 243, table)
+    shown = drag(m, at, g0)
+    expect(m.cmds == [('seek', 0)], f'the arm dragged to the outer groove: one seek on release, to the start ({m.cmds})')
+    expect(shown == '0:00  -4:03', f'while dragged the times say where it would drop ({shown!r})')
+    m = opened(pos=10, length=240)
+    drag(m, groove_at(10, 240, table), table[16])
+    expect(len(m.cmds) == 1 and m.cmds[0][0] == 'seek' and abs(m.cmds[0][1] - 120) <= 2, f'to the middle of the groove: the middle of the song ({m.cmds})')
+    m = opened(pos=10, length=240)
+    drag(m, groove_at(10, 240, table), gn)
+    expect(len(m.cmds) == 1 and m.cmds[0][0] == 'seek' and m.cmds[0][1] >= 238, f'to the label\'s edge: the end ({m.cmds})')
+    m = opened(pos=100, length=240)
+    shown = drag(m, groove_at(100, 240, table), park)
+    expect(m.cmds == [('playpause',)] and shown == 'Lift to pause', f'lifted off the record: no seek, the music pauses ({m.cmds}, {shown!r})')
+    m = opened(status=3, pos=100, length=240)
+    for _ in range(60): m.tick(50)
+    drag(m, park, table[8])
+    expect(len(m.cmds) == 1 and m.cmds[0][0] == 'seek' and m.status == 2, f'paused and parked: the arm put down on the record seeks there and plays ({m.cmds})')
+    m = opened(pos=100, length=240)
+    m.cmds = []; a = groove_at(100, 240, table)
+    m.ptr('down', *head(a), 30000); m.ptr('move', *head(a + 60), 30030); m.ptr('move', *head(a + 120), 30060); m.ptr('abort', *head(a + 120), 30090)
+    expect(not m.cmds, 'an aborted drag seeks nothing')
+    m = opened(pos=100, length=240, path='/mnt/mmc/Podcasts/Show/ep.mp3')
+    drag(m, groove_at(100, 240, table), table[20])
+    expect(not m.cmds, 'a podcast episode: the arm does not move')
+    m = opened(pos=100, length=240)
+    m.cmds = []; a = groove_at(100, 240, table); m.gesture(head(a, 200), (head(a, 200)[0] + 2, head(a, 200)[1] + 1))
+    expect(m.cmds == [('playpause',)], 'a tap on the arm over the record is the record\'s tap: play / pause')
+    m.cmds = []; m.gesture(head(a + 400), head(g0))
+    expect(not m.cmds, 'a drag that did not begin on the arm moves nothing')
+
+
+SECTIONS = [number_tests, asset_tests, draw_tests, record_tests, cover_record_tests, cover_change_tests, setting_tests, theme_tests, theme_setting_tests, motion_tests, text_tests, touch_tests, idle_touch_tests, arm_tests, life_tests, server_cover_tests]

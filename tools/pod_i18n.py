@@ -2385,8 +2385,9 @@ TEXT = dict([
     # the Album End page of the More sheet (patch/albumend.c, patch/playmore.c)
     _t('%s has ended', '%s 已播放完', '%s 已播放完', '%s の再生が終わりました', '%s 재생이 끝났습니다', '%s est terminé', '%s ist zu Ende',
        '%s ha terminado', '%s è finito', '%s เล่นจบแล้ว', '%s dobiegł końca', '%s закончился', '%s закінчився'),
-    _t('Play Again', '再次播放', '再次播放', 'もう一度再生', '다시 재생', 'Réécouter', 'Nochmal abspielen',
-       'Volver a reproducir', 'Riascolta', 'เล่นอีกครั้ง', 'Odtwórz ponownie', 'Слушать снова', 'Слухати знову'),
+    # Vinyl Mode: the arm dragged off the record (patch/vinyl.c vn_drag_times)
+    _t('Lift to pause', '抬起以暂停', '抬起以暫停', '持ち上げて一時停止', '들어 올려 일시정지', 'Levez pour pause', 'Anheben pausiert',
+       'Levanta para pausar', 'Solleva per pausa', 'ยกขึ้นเพื่อหยุด', 'Unieś, by wstrzymać', 'Поднять — пауза', 'Підняти — пауза'),
     _t('More by %s', '%s 的更多作品', '%s 的更多作品', '%s の他の作品', '%s의 다른 음악', 'Plus de %s', 'Mehr von %s',
        'Más de %s', 'Altro di %s', 'เพิ่มเติมจาก %s', 'Więcej: %s', 'Ещё от %s', 'Ще від %s'),
     _t('Previous Queue', '上一个队列', '上一個佇列', '前のキュー', '이전 대기열', 'File précédente', 'Vorherige Warteschlange', 'Cola anterior', 'Coda precedente', 'คิวก่อนหน้า', 'Poprzednia kolejka', 'Предыдущая очередь', 'Попередня черга'),

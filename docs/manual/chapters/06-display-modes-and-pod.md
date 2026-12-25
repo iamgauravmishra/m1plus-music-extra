@@ -31,6 +31,7 @@ Vinyl Mode turns your screen into a turntable using the album's artwork as the s
 <!-- shots: vinyl | Vinyl Mode: the album's cover as the record label. -->
 
 - Tap the spinning record or the large centre key to pause or resume; use the side keys to skip tracks.
+- Hold the outer half of the tonearm and drag it over the record to move through the song: the outer edge is the start and the label the end, and the time shows while you drag. Let go to jump there; lift the arm off the record to pause. Not for podcasts, radio or streams.
 - Tap the top-left chevron to close Vinyl Mode.
 - Customize the **Record** and **Base** appearance under **Settings → Now Playing → Display Mode → Vinyl Mode**.
 

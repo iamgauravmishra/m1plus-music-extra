@@ -26,7 +26,8 @@
 static struct {
     int seen; /* a row was seen playing: pos, and its seconds left at that look */
     int pos, left;
-    unsigned ms; /* time_now_ms of that look: a stop seen later than AEND_LOOK_MS after it is not this page's to show (it was not in front) */
+    unsigned
+        ms; /* time_now_ms of that look: a stop seen later than AEND_LOOK_MS after it is not this page's to show (it was not in front) */
     int want; /* the end page is asked for: the next playmore init takes it */
 } aend __attribute__((section(".scratch")));
 
@@ -55,8 +56,12 @@ int ae_watch(void) {
         return 0;
     }
     aend.seen = 0;
-    if (!seen || status != AE_STOPPED || aend.pos != pos || aend.left > AEND_SLACK || time_now_ms() - aend.ms > AEND_LOOK_MS) return 0;
-    if (access(KILL_SD, F_OK) == 0 || na_setting() != NA_OFF || pod_shuffle_on() || mclGetPlayMode() != 0 || st_end_recent()) return 0;
+    if (!seen || status != AE_STOPPED || aend.pos != pos || aend.left > AEND_SLACK ||
+        time_now_ms() - aend.ms > AEND_LOOK_MS)
+        return 0;
+    if (access(KILL_SD, F_OK) == 0 || na_setting() != NA_OFF || pod_shuffle_on() || mclGetPlayMode() != 0 ||
+        st_end_recent())
+        return 0;
     q = *(void **)PLAY_QUEUE;
     n = q ? deque_size(q) : 0;
     if (n < 2 || n > AEND_MAX || pos != (int)n - 1 || !ae_one_album(q, n)) return 0;

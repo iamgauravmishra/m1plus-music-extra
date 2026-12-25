@@ -112,9 +112,9 @@ designs are `vinyl_art.THEMES` (`use(theme)`).
 
 ## Touch
 
-Taps only. The view binds pointer DOWN, UP and ABORT: no MOVE handler, no `widget_grab`, every handler
-returns `RET_OK`, so the stock pull-down works (see [tape](tape.md) "Touch"). What a touch began on
-decides; it must end on the same thing.
+The view binds pointer DOWN, MOVE, UP and ABORT. Nothing is grabbed and every handler returns
+`RET_OK`, so the stock pull-down works (see [tape](tape.md) "Touch"); a MOVE acts only for a touch
+that began on the arm. What a touch began on decides; a tap must end on the same thing.
 
 | Began and ended on | Does |
 | --- | --- |
@@ -123,7 +123,19 @@ decides; it must end on the same thing.
 | the previous / next column (170..223 / 269..318) | `prev_quick_click(e, 0)` / `next_quick_click(e, 0)` with the UP event (stock ignores a click within 1 s of the last) |
 | the record (radius 162, above the band), moving under 14 px, opened from the More sheet | `playpause_quick_click()` |
 | the same tap, page opened by Now Playing's timer (`vinyl_open_idle`) | `navigator_back()`, like the chevron |
+| the arm's outer half (`VN_ARM_R0` 140 .. `VN_ARM_R1` 300 px from the pivot, within `VN_ARM_GRAB` 6 degrees of its turn), a local song with a length | a drag (below) |
+| the arm, a tap | the record's tap where the arm lies over the record, else nothing |
 | anything else, a drag, an abort | nothing |
+
+**Arm drag** (`vn_arm_ok`: a local file, not a podcast episode, not the radio, not a stream). After
+`VN_TAP_PX` of travel the arm follows the finger's turn about the pivot (`vn_finger_turn`, the turn
+of largest dot product, kept at its offset from the press), from `VN_PARK` to the label's edge. The
+outer groove is the start of the song, the label's edge its end (`vn_groove_p`, the inverse of
+`vn_groove_at`). While dragged the times label shows where it would drop, or `Lift to pause` more
+than `VN_ARM_LIFT` (1.5 degrees) outside the outer groove. On release it seeks once (`seek_time`,
+which also resumes a paused player) and the arm stays there `VN_HOLD_MS` (1.5 s) while the
+position catches up. Lifted off the record it parks, and a playing song pauses. An abort drops
+nothing.
 
 `vinyl_open_idle` (called only by `bc_timed_open`) is `vinyl_open` plus `vn.idle = 1`. The flag lives
 in the page state, so destroy clears it. A timed open on an existing page leaves its flag as it was.
@@ -158,5 +170,5 @@ can draw during it. `VN_DT_MAX` keeps the tick after it from leaping.
 
 ## Limits
 
-No arm-drag seek, scratch gesture, picture-disc record, 45 rpm choice, lock-screen skin or hardware
+No scratch gesture, picture-disc record, 45 rpm choice, lock-screen skin or hardware
 Back handling.

@@ -2098,6 +2098,11 @@
 #define VN_CELL_NEXT 237
 #define VN_CLOSE_X1 52            /* the close chevron's touch area (0, 0) .. (x1, y1) exclusive */
 #define VN_CLOSE_Y1 44
+#define VN_ARM_R0 140             /* the arm can be taken this far .. VN_ARM_R1 from the pivot (its outer half, the head included), within VN_ARM_GRAB (6 degrees) of its turn */
+#define VN_ARM_R1 300
+#define VN_ARM_GRAB 96
+#define VN_ARM_LIFT 24            /* a drop more than this (1.5 degrees) outside the outer groove lifts the arm off the record: parked, paused */
+#define VN_HOLD_MS 1500u          /* after a drop the arm stays there this long while the player's position catches up */
 #define VN_TAP_PX 14              /* a touch that travels less than this is a tap (the record) */
 #define VN_SPEED 3200             /* 33 1/3 rpm: 200 degrees a second */
 #define VN_SPINUP_MS 700          /* the label reaches its speed in this, and stops in VN_SPINDOWN_MS */
