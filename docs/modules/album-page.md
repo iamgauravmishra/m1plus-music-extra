@@ -104,7 +104,10 @@ job, polled at `AB_COVER_MS`, with a placeholder until ready.
 A cache miss averages the centered cover square and applies `m1_tone`.
 `ah_tint.png` overlays black alpha 64 at the top, rising to 200 at header row 345
 and held below it. No art, an empty cache marker or an All albums card leaves black.
-The gradient stays fixed while content scrolls.
+The gradient stays fixed while content scrolls. A tone that comes `M1_TINT_LATE_MS` (150) or
+more after the page opened fades in from black over `M1_TINT_FADE_MS` (200) on one widget timer
+of the window (`m1_win_color`, patch/common.c); the playlist Songs page, the Podcasts Show level
+and the Audiobooks Book level share it (from their level's open). Black is always at once.
 
 At rest, the tested header contrast is at least 8.59:1 for the title, 4.06:1 for the
 artist and 3.78:1 for metadata. Track numbers over the held tint keep 3.31:1 when pressed.

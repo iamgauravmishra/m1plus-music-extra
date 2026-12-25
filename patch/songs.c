@@ -246,12 +246,10 @@ static void sg_redraw(void) { grid_sv_redraw(sg.sv); }
 static unsigned sg_tone_raw
     __attribute__((section(".scratch"))); /* the tone as chosen (the page shows pal_tone of it), for sg_relight */
 
-static void sg_win_color(unsigned color) {
-    unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
-    memset(v, 0, sizeof v);
-    value_set_uint32(v, color);
-    widget_set_style(sg.win, "normal:bg_color", v);
-}
+static unsigned sg_t_open
+    __attribute__((section(".scratch"))); /* when the page opened: a colour that comes later fades in (m1_win_color) */
+
+static void sg_win_color(unsigned color) { m1_win_color(sg.win, color, sg_t_open); }
 
 static void sg_bar_apply(void) {
     if (sg.tint_on && sg.fg && m1_bar_tint(sg.win, m1_shade(sg.tint, 0, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS)))
@@ -2731,6 +2729,7 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
         while (i > 0 && ((unsigned char)name[i] & 0xc0) == 0x80) --i;
     sg.name[i] = 0;
     sg.win = window_open("m1plus_songs");
+    sg_t_open = time_now_ms() | 1;
     sg.slid = m1_slide_in(
         sg.win); /* slides in from the right (patch/common.c), but not when a playlist's cover grows into it */
     if (sg.win && cg_opening()) cg_opened(sg.win, (void (*)(void))0);

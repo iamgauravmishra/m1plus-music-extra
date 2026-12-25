@@ -2083,12 +2083,10 @@ static void pg_art(grid_t *g, grid_tile_t *t, const pc_show_t *s) {
  * the window's row 0 (m1_bar_tint, m1_bar_black: the one owner of the bar) while the page is in front and tinted; the tone cache (m1_tone_get / m1_tone_put, shared with the album page and Now
  * Playing) remembers it per show. A show without a cover picture stays black. The state is the page's: it is cleared when another level shows, when the page is behind another and when it is destroyed.
  */
-static void pg_win_color(unsigned color) {
-    unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
-    memset(v, 0, sizeof v);
-    value_set_uint32(v, color);
-    widget_set_style(pg.win, "normal:bg_color", v);
-}
+static unsigned pg_t_open __attribute__((
+    section(".scratch"))); /* when the tinted level opened: a colour that comes later fades in (m1_win_color) */
+
+static void pg_win_color(unsigned color) { m1_win_color(pg.win, color, pg_t_open); }
 
 static void pg_bar_apply(void) {
     if (pg.tint_on && pg.fg && pg.level == L_EPS && !pg.det && !pg.allv &&
@@ -3084,6 +3082,7 @@ static void pg_open_show_with(int si, int off, pc_ep_t *all, int m) {
     grid_placeholder(&pg.hg);
     pg_size();
     widget_set_prop_int(pg.sv, "yoffset", off > 0 ? off : 0);
+    pg_t_open = time_now_ms() | 1;
     pg_tint_open();
     pg_collapse();
     pg_fade();

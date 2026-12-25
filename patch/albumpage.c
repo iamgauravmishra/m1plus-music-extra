@@ -400,12 +400,10 @@ static int ab_on_paint(void *ctx, void *e) {
  * The tint: the window's colour is the cover's tone under the gradient image of the asset (docs/modules/album-page.md "Artwork and shared tint"); the status bar takes the window's row 0
  * (Now Playing's rule, m1_bar_tint / m1_bar_black: the bar has one owner, the window that tinted it last) while the page is in front and tinted.
  */
-static void ab_win_color(unsigned color) {
-    unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
-    memset(v, 0, sizeof v);
-    value_set_uint32(v, color);
-    widget_set_style(ab.win, "normal:bg_color", v);
-}
+static unsigned ab_t_open
+    __attribute__((section(".scratch"))); /* when the page opened: a colour that comes later fades in (m1_win_color) */
+
+static void ab_win_color(unsigned color) { m1_win_color(ab.win, color, ab_t_open); }
 
 static void ab_bar_apply(void) {
     if (ab.barok && ab.fg && ab.tinted &&
@@ -1216,6 +1214,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
         memcpy(ab.ci, (void *)CLASSINFO, CLASSINFO_SIZE);
     }
     ab.win = window_open(AB_ASSET);
+    ab_t_open = time_now_ms() | 1;
     m1_slide_in(ab.win); /* slides in from the right (patch/common.c), but not when a grid tile grows into it */
     if (ab.win && cg_opening()) cg_opened(ab.win, (void (*)(void))0);
     if (!ab.win) {

@@ -55,6 +55,9 @@ void m1_close_up(void *win);
 int m1_sliding(void); /* a window is sliding (the window manager's animator is set) */
 /* A card or sheet that was just shown fades in (about 120 ms) instead of appearing at once; its widget timer goes with it. */
 void m1_card_in(void *card);
+/* A page window's colour (normal:bg_color, a color_t word): at once while the page (or its level) opened less than M1_TINT_LATE_MS ago (t_open: time_now_ms() then; 0 at once),
+ * else it eases from the colour the page shows over M1_TINT_FADE_MS on one widget timer of the window. Black is always at once. */
+void m1_win_color(void *win, unsigned color, unsigned t_open);
 /* 0..256 eased out (cubic, 1 - (1 - t)^3) dt ms into a motion of len ms: the cards' curve, for a motion of a page's own. */
 unsigned m1_ease(unsigned dt, unsigned len);
 /* ... and one that goes fades out (about 100 ms, insensitive at once), then is hidden as m1_show(card, 0) hides it. */

@@ -646,12 +646,10 @@ void bk_text_utf8(void *canvas, void *style, const char *utf8, int x, int y, int
 static unsigned bk_tone_raw
     __attribute__((section(".scratch"))); /* the tone as chosen (the page shows pal_tone of it), for bk_relight */
 
-static void bk_win_color(unsigned color) {
-    unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
-    memset(v, 0, sizeof v);
-    value_set_uint32(v, color);
-    widget_set_style(bk.win, "normal:bg_color", v);
-}
+static unsigned bk_t_open __attribute__((
+    section(".scratch"))); /* when the tinted level opened: a colour that comes later fades in (m1_win_color) */
+
+static void bk_win_color(unsigned color) { m1_win_color(bk.win, color, bk_t_open); }
 
 static void bk_bar_apply(void) {
     if (bk.tint_on && bk.fg && m1_bar_tint(bk.win, m1_shade(bk.tint, 0, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS)))
@@ -1344,6 +1342,7 @@ static void bk_show_book(int b) {
     bk.sel = b, bk.sel_hash = bk.books[b].hash, bk.nparts = n;
     if (bk.level != BL_BOOK) grid_reveal(&bk.g);
     bk.level = BL_BOOK;
+    bk_t_open = time_now_ms() | 1;
     bk_sheet_close();
     bk.press = bk.pbtn = bk.down = 0;
     grid_drop(&bk.hg);

@@ -512,6 +512,50 @@ static int m1_fade_start(void *card, int dir) {
     return 1;
 }
 
+static struct {
+    void *win;
+    unsigned cur, from, to, t0, timer;
+} wc __attribute__((section(".scratch")));
+
+static void wc_put(void *win, unsigned color) {
+    unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
+    memset(v, 0, sizeof v);
+    value_set_uint32(v, color);
+    widget_set_style(win, "normal:bg_color", v);
+    widget_invalidate_force(win, (void *)0);
+}
+
+static int wc_tick(const void *timer) {
+    void *win = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned dt, e;
+    if (win != wc.win || !wc.timer) return RET_REMOVE;
+    dt = time_now_ms() - wc.t0;
+    e = (int)dt < 0 ? 256 : m1_ease(dt, M1_TINT_FADE_MS);
+    wc.cur = e >= 256 ? wc.to : m1_mix(wc.from, wc.to, e * 255 / 256);
+    wc_put(win, wc.cur);
+    if (e < 256) return RET_REPEAT;
+    wc.timer = 0;
+    return RET_REMOVE;
+}
+
+void m1_win_color(void *win, unsigned color, unsigned t_open) {
+    if (!win) return;
+    if (wc.win != win)
+        wc.win = win, wc.cur = 0xff000000u,
+        wc.timer = 0; /* (a page starts black; another page's ease ended with it or goes on alone) */
+    if (wc.timer && color == wc.to) return;
+    if (!t_open || time_now_ms() - t_open < M1_TINT_LATE_MS || color == wc.cur ||
+        color == 0xff000000u) { /* (black again: at once) */
+        if (wc.timer) widget_remove_timer(win, wc.timer);
+        wc.timer = 0, wc.cur = wc.to = color;
+        wc_put(win, color);
+        return;
+    }
+    wc.from = wc.cur, wc.to = color, wc.t0 = time_now_ms();
+    if (!wc.timer) wc.timer = widget_add_timer(win, wc_tick, M1_FADE_MS);
+    if (!wc.timer) wc.cur = color, wc_put(win, color);
+}
+
 void m1_card_in(void *card) {
     if (!card) return;
     widget_set_opacity(card, 0);

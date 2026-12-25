@@ -1722,4 +1722,28 @@ def bar_ease_tests(ctx):
     expect(len(m2.bar_styles()) == 1 and target in (None, m2.bar_styles()[0]), 'no timer: the new colour at once, as before')
 
 
-SECTIONS = [bar_ease_tests, scrim_fade_tests, asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, ripple_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task
+def tint_fade_tests(ctx):
+    """A page colour that comes late fades in (patch/common.c m1_win_color): at once within M1_TINT_LATE_MS of the open, else eased over M1_TINT_FADE_MS; black at once."""
+    expect = ctx.expect
+    m = AM(); m.tint_fade, m.clock = True, 100000
+    win = m.alloc(0x80); TICK = PSYMS['wc_tick']
+    cols = lambda: [c[2] for c in m.styled if c[0] == win and c[1] == 'normal:bg_color']
+    ticking = lambda: [v for v in m.wtimers.values() if v[1] == TICK]
+    m.styled = []
+    m.call(PSYMS['m1_win_color'], a0=win, a1=0xff305070, a2=m.clock - 20, count=400000)
+    expect(cols() == [0xff305070] and not ticking(), f'a colour right after the open: at once ({cols()})')
+    m.call(PSYMS['m1_win_color'], a0=win, a1=0xff000000, a2=0, count=400000)
+    m.styled = []
+    m.call(PSYMS['m1_win_color'], a0=win, a1=0xff305070, a2=m.clock - 900, count=400000)
+    expect(cols() == [] and ticking(), 'a colour that comes late: the fade starts')
+    m.run_wtimers(O['M1_TINT_FADE_MS'] + 2 * O['M1_FADE_MS'], TICK)
+    expect(len(cols()) >= 4 and cols()[-1] == 0xff305070 and not ticking() and len(set(cols())) == len(cols()), f'it fades from black to the colour ({len(cols())} frames)')
+    m.styled = []
+    m.call(PSYMS['m1_win_color'], a0=win, a1=0xff000000, a2=m.clock - 900, count=400000)
+    expect(cols() == [0xff000000] and not ticking(), 'black again: at once')
+    m2 = AM(); w2 = m2.alloc(0x80); m2.styled = []
+    m2.call(PSYMS['m1_win_color'], a0=w2, a1=0xff305070, a2=1, count=400000)
+    expect([c[2] for c in m2.styled if c[0] == w2] == [0xff305070], 'no timer: at once, as before')
+
+
+SECTIONS = [tint_fade_tests, bar_ease_tests, scrim_fade_tests, asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, ripple_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task
