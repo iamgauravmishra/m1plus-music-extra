@@ -110,8 +110,8 @@ __attribute__((noinline)) void ad_load(void) {
     memset(&adc, 0, sizeof adc);
     adc.read = 1;
     if (!buf) return;
-    if (n <= AD_FILE_MAX && ad_prefix(&p, AD_MAGIC) && ad_hex(&p, &adc.day, ' ') &&
-        ad_hex(&p, &adc.key, ' ') && ad_hex(&p, &adc.ckey, ' ') && ad_hex(&p, &adc.tone, ' ') && ad_hex(&p, &yr, '\n') &&
+    if (n <= AD_FILE_MAX && ad_prefix(&p, AD_MAGIC) && ad_hex(&p, &adc.day, ' ') && ad_hex(&p, &adc.key, ' ') &&
+        ad_hex(&p, &adc.ckey, ' ') && ad_hex(&p, &adc.tone, ' ') && ad_hex(&p, &yr, '\n') &&
         ad_field(&p, adc.album, sizeof adc.album, '\t') && ad_field(&p, adc.artist, sizeof adc.artist, '\t') &&
         ad_field(&p, adc.path, sizeof adc.path, '\n') && adc.album[0] && adc.key) {
         while (*p && adc.nh < AD_HIST && ad_hex(&p, &adc.hist[adc.nh], '\n')) adc.nh++;
@@ -132,9 +132,10 @@ static int ad_save(void) {
     unsigned n, i;
     int rc;
     if (!buf) return -1;
-    n = (unsigned)snprintf(buf, AD_FILE_MAX, AD_MAGIC "%x %x %x %x %x\n%s\t%s\t%s\n", adc.day, adc.key, adc.ckey, adc.tone,
-                           (unsigned)(adc.year > 0 ? adc.year : 0), adc.album, adc.artist, adc.path);
-    for (i = 0; i < adc.nh && n + 10 < AD_FILE_MAX; ++i) n += (unsigned)snprintf(buf + n, AD_FILE_MAX - n, "%x\n", adc.hist[i]);
+    n = (unsigned)snprintf(buf, AD_FILE_MAX, AD_MAGIC "%x %x %x %x %x\n%s\t%s\t%s\n", adc.day, adc.key, adc.ckey,
+                           adc.tone, (unsigned)(adc.year > 0 ? adc.year : 0), adc.album, adc.artist, adc.path);
+    for (i = 0; i < adc.nh && n + 10 < AD_FILE_MAX; ++i)
+        n += (unsigned)snprintf(buf + n, AD_FILE_MAX - n, "%x\n", adc.hist[i]);
     rc = n < AD_FILE_MAX && m1_card_mounted() ? m1_card_write(CARD_DIR, AD_FILE, buf, n, (void *)0, 0) : -1;
     free(buf);
     return rc < 0 ? -1 : 0;
@@ -232,7 +233,8 @@ static void ad_bake(void) {
             double a = 1, f;
             unsigned r, g, b;
             if ((x < BHC_R || x >= AD_W - BHC_R) && (y < BHC_R || y >= AD_H - BHC_R)) {
-                double dx = x + 0.5 - (x < BHC_R ? BHC_R : AD_W - BHC_R), dy = y + 0.5 - (y < BHC_R ? BHC_R : AD_H - BHC_R),
+                double dx = x + 0.5 - (x < BHC_R ? BHC_R : AD_W - BHC_R),
+                       dy = y + 0.5 - (y < BHC_R ? BHC_R : AD_H - BHC_R),
                        d = BHC_R - __builtin_sqrt(dx * dx + dy * dy) + 0.5;
                 a = d < 0 ? 0 : d > 1 ? 1 : d;
             }

@@ -1931,6 +1931,15 @@ def build_vinyl_page(page):
             styled(lab, (st,), 'text_align_h', 'left')
             styled(lab, (st,), 'text_align_v', 'middle')
         root.children.append(lab)
+    # the time pill near the arm's head while the arm is dragged (patch/vinyl.c vn_pill_at moves, sizes and shows it): dark, round, insensitive
+    pill = hidden(Widget('label', 0, 0, OFFSETS['VN_PILL_W'], OFFSETS['VN_PILL_H'], [('name', 'vn_pill'), ('text', ''), ('sensitive', 'false')]))
+    for st in ('normal', 'disable', 'focused'):
+        styled(pill, (st,), 'bg_color', '#0F0F11EB')
+        styled(pill, (st,), 'round_radius', str(OFFSETS['VN_PILL_H'] // 2))
+        styled(pill, (st,), 'text_color', INK_RGB)
+        styled(pill, (st,), 'font_size', '15')
+        styled(pill, (st,), 'text_align_h', 'center')
+    root.children.append(pill)
     title = hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))
     if th == 'white':   # never seen; the build's contrast scan still reads it against the light plinth
         for st in ('normal', 'disable', 'focused'): styled(title, (st,), 'text_color', SURFACE_RGB)

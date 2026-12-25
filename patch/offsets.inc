@@ -2102,6 +2102,15 @@
 #define VN_ARM_R1 300
 #define VN_ARM_GRAB 96
 #define VN_ARM_LIFT 24            /* a drop more than this (1.5 degrees) outside the outer groove lifts the arm off the record: parked, paused */
+#define VN_PILL_W 72              /* the time pill while the arm is dragged (the label vn_pill): VN_PILL_W x VN_PILL_H, VN_PILL_LIFT_W for Lift to pause; its centre VN_PILL_R along the arm's */
+#define VN_PILL_LIFT_W 200        /* turn plus VN_PILL_PHI from the pivot, moved by VN_PILL_DX, VN_PILL_DY (above the head, toward the record), kept VN_PILL_EDGE in from the sides and above VN_PILL_YMAX */
+#define VN_PILL_H 28
+#define VN_PILL_R 246
+#define VN_PILL_PHI 36
+#define VN_PILL_DX -50
+#define VN_PILL_DY -34
+#define VN_PILL_EDGE 6
+#define VN_PILL_YMAX 350
 #define VN_HOLD_MS 1500u          /* after a drop the arm stays there this long while the player's position catches up */
 #define VN_TAP_PX 14              /* a touch that travels less than this is a tap (the record) */
 #define VN_SPEED 3200             /* 33 1/3 rpm: 200 degrees a second */

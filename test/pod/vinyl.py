@@ -44,7 +44,7 @@ class VM(Machine):
         self.window = WIN
         self.load_image = 0
         self.canvas = self.alloc(0x80)
-        for w in ('vinyl_view', 'pgbar_battery', 'img_battery', 'label_volume') + LABELS: Machine.widget(self, w)
+        for w in ('vinyl_view', 'pgbar_battery', 'img_battery', 'label_volume', 'vn_pill') + LABELS: Machine.widget(self, w)
         self.setword(SYSBAR, self.alloc(0x80))
         self.props[(self.widgets['pgbar_battery'], 'value')] = 60
         self.battery_img, self.volume = 'bar_power', '42'
@@ -1127,13 +1127,21 @@ def arm_tests(ctx):
         for i in range(1, 5):
             m.ptr('move', *head(a + (b - a) * i // 4), t + 30 * i)
         shown = m.text_of_now('vn_times')
+        pw = m.widgets['vn_pill']
+        m.pill = (m.props.get((pw, 'visible')), m.text_of_now('vn_pill'), m.props.get((pw, 'x')), m.props.get((pw, 'y')), m.props.get((pw, 'w')), m.props.get((pw, 'h')))
         m.ptr('up', *head(b), t + 200)
+        m.pill_after = m.props.get((pw, 'visible'))
         return shown
     m = opened(pos=200, length=243)
     at = groove_at(200, 243, table)
     shown = drag(m, at, g0)
     expect(m.cmds == [('seek', 0)], f'the arm dragged to the outer groove: one seek on release, to the start ({m.cmds})')
     expect(shown == '0:00  -4:03', f'while dragged the times say where it would drop ({shown!r})')
+    vis, text, px, py, pw, ph = m.pill
+    hx, hy = head(g0 + O['VN_PILL_PHI'], O['VN_PILL_R'])
+    expect(vis == 1 and text == '0:00' and (pw, ph) == (O['VN_PILL_W'], O['VN_PILL_H']) and 0 <= px and px + pw <= 320 and 0 <= py and py + ph <= O['VN_PILL_YMAX'] + ph
+           and abs(px + pw // 2 - (hx - 50)) <= 3 and abs(py + ph // 2 - (hy - 34)) <= 3 and m.pill_after == 0,
+           f'while dragged a dark pill near the head says the time; gone on release ({m.pill}, head {hx, hy})')
     m = opened(pos=10, length=240)
     drag(m, groove_at(10, 240, table), table[16])
     expect(len(m.cmds) == 1 and m.cmds[0][0] == 'seek' and abs(m.cmds[0][1] - 120) <= 2, f'to the middle of the groove: the middle of the song ({m.cmds})')
@@ -1143,6 +1151,8 @@ def arm_tests(ctx):
     m = opened(pos=100, length=240)
     shown = drag(m, groove_at(100, 240, table), park)
     expect(m.cmds == [('playpause',)] and shown == 'Lift to pause', f'lifted off the record: no seek, the music pauses ({m.cmds}, {shown!r})')
+    expect(m.pill[0] == 1 and m.pill[1] == 'Lift to pause' and m.pill[4] == O['VN_PILL_LIFT_W'] and m.pill[2] >= O['VN_PILL_EDGE'] and m.pill[2] + m.pill[4] <= 320 - O['VN_PILL_EDGE'],
+           f'off the record the pill says Lift to pause, wider, kept on the screen ({m.pill})')
     m = opened(status=3, pos=100, length=240)
     for _ in range(60): m.tick(50)
     drag(m, park, table[8])

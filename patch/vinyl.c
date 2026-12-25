@@ -48,7 +48,8 @@ static const short vn_sin_t[91] = {
     16135, 16182, 16225, 16262, 16294, 16322, 16344, 16362, 16374, 16382, 16384};
 
 static struct {
-    void *win, *view, *title, *artist, *times, *status;
+    void *win, *view, *title, *artist, *times, *status,
+        *pill; /* pill: the time near the arm's head while it is dragged (none in an older asset) */
     void *frame, *base, *keys, *arm, *sh, *lid, *cap, *fall,
         *cover; /* RGBA8888 bitmaps: the frame, the layers, the fallback label, the decoded cover */
     unsigned timer, ival;
@@ -833,17 +834,42 @@ static int vn_on_arm(int x, int y) {
     return d <= VN_ARM_GRAB && -d <= VN_ARM_GRAB;
 }
 
+void vn_pill_at(int a, const char *text);
+
 /* The times while the arm is dragged: where it would drop, or Lift to pause off the record. */
 static void vn_drag_times(int a) {
     char line[48];
     if (a < vn_groove[0] - VN_ARM_LIFT) {
         widget_set_text_utf8(vn.times, TR("Lift to pause"));
+        vn_pill_at(a, TR("Lift to pause"));
     } else {
         int pos = (int)((unsigned long long)vn_groove_p(a) * (unsigned)vn.len >> 16), left = vn.len - pos;
         snprintf(line, sizeof line, "%d:%02d  -%d:%02d", pos / 60, pos % 60, left / 60, left % 60);
         widget_set_text_utf8(vn.times, line);
+        snprintf(line, sizeof line, "%d:%02d", pos / 60, pos % 60);
+        vn_pill_at(a, line);
     }
     vn.pos = -1; /* the next look writes the player's times again */
+}
+
+/* The pill near the arm's head at turn a with the text (shown, moved, sized to it), or hidden (text NULL). Insensitive always: a touch goes to the view under it. */
+__attribute__((noinline)) void vn_pill_at(int a, const char *text) {
+    int cx, cy, w;
+    if (!vn.pill) return;
+    if (!text) {
+        widget_set_visible(vn.pill, 0, 0);
+        return;
+    }
+    w = a < vn_groove[0] - VN_ARM_LIFT ? VN_PILL_LIFT_W : VN_PILL_W;
+    cx = VN_PIV_X + ((vn_cos(a + VN_PILL_PHI) * VN_PILL_R) >> 14) + VN_PILL_DX;
+    cy = VN_PIV_Y + ((vn_sin(a + VN_PILL_PHI) * VN_PILL_R) >> 14) + VN_PILL_DY;
+    if (cx < w / 2 + VN_PILL_EDGE) cx = w / 2 + VN_PILL_EDGE;
+    if (cx > VN_W - w / 2 - VN_PILL_EDGE) cx = VN_W - w / 2 - VN_PILL_EDGE;
+    if (cy > VN_PILL_YMAX) cy = VN_PILL_YMAX;
+    widget_set_text_utf8(vn.pill, text);
+    widget_resize(vn.pill, w, VN_PILL_H);
+    widget_move(vn.pill, cx - w / 2, cy - VN_PILL_H / 2);
+    widget_set_visible(vn.pill, 1, 0);
 }
 
 static void vn_drag_to(int x, int y) {
@@ -892,6 +918,7 @@ static int vn_on_touch(void *ctx, void *e) {
             int a = vn.drag_a;
             vn_release();
             vn.drag = 0;
+            vn_pill_at(0, (const char *)0);
             if (a < vn_groove[0] - VN_ARM_LIFT) {
                 if (mclGetPlayStatus() == 2) playpause_quick_click(); /* lifted off the record: parked, paused */
             } else if (vn_arm_ok()) {
@@ -933,6 +960,7 @@ static int vn_on_touch(void *ctx, void *e) {
         int dragged = vn.drag;
         vn_release();
         vn.drag = 0;
+        if (dragged) vn_pill_at(0, (const char *)0);
         if (dragged) vn_update(0); /* an aborted drag drops nothing: the arm goes back where the song is */
     }
     return RET_OK;
@@ -1144,6 +1172,7 @@ int vinyl_open(void) {
     vn.artist = widget_lookup(vn.win, "vn_artist", 1);
     vn.times = widget_lookup(vn.win, "vn_times", 1);
     vn.status = widget_lookup(vn.win, "vn_status", 1);
+    vn.pill = widget_lookup(vn.win, "vn_pill", 1);
     if (vn.view && vn.title && vn.artist && vn.times && vn.status) {
         unsigned *f;
         vn.base = m1_asset_rgba(vn.win, vn_names[vn.theme][0], VN_W, VN_H, 0);

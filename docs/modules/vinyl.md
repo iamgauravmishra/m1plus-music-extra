@@ -132,7 +132,11 @@ that began on the arm. What a touch began on decides; a tap must end on the same
 of largest dot product, kept at its offset from the press), from `VN_PARK` to the label's edge. The
 outer groove is the start of the song, the label's edge its end (`vn_groove_p`, the inverse of
 `vn_groove_at`). While dragged the times label shows where it would drop, or `Lift to pause` more
-than `VN_ARM_LIFT` (1.5 degrees) outside the outer groove. On release it seeks once (`seek_time`,
+than `VN_ARM_LIFT` (1.5 degrees) outside the outer groove, and so does a pill near the head
+(`vn_pill_at`: the label `vn_pill`, `VN_PILL_W` x `VN_PILL_H`, `VN_PILL_LIFT_W` for Lift to pause,
+dark and round, insensitive; its centre `VN_PILL_R` along the turn plus `VN_PILL_PHI` from the
+pivot, moved by `VN_PILL_DX`, `VN_PILL_DY` and kept on the page; an older asset without it has
+none). The pill is a widget over the view: moving it repaints the frame under it, nothing more. On release it seeks once (`seek_time`,
 which also resumes a paused player) and the arm stays there `VN_HOLD_MS` (1.5 s) while the
 position catches up. Lifted off the record it parks, and a playing song pauses. An abort drops
 nothing.
