@@ -3400,6 +3400,7 @@ def build_folders_page(page):
     root.children.append(lv)
     root.children.append(nav_fade(shown=False))   # patch/folders.c shows it while yoffset > 0 (at rest it would darken the large title)
     root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
+    root.children += empty_block(NAVBAR_H, 'pod_ic_es_folder')   # an empty folder (patch/folders.c): under the navbar, the content hidden
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB),))
     root.children.append(select_bar('sg_bar', [('sg_add', 'add'), ('sg_del', 'del')]))
     root.children.extend(view_sort_card(sort_keys=pod_pages.FOLDERS_SORT_KEYS, act_keys=(VS_SEARCH_KEY, 'Select', 'Pin Folder'), act_glyphs=('pod_ic_vssearch', 'pod_ic_vsselect', 'pod_ic_vspin')))   # the "..." card: Select, Pin Folder / Unpin Folder (slot 8), then Name, Date Modified, Type (patch/folders.c offers rows 0..2 and 7, 8 where the level's folder can be pinned; Search and the view rows stay hidden)

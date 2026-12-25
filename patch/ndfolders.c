@@ -78,6 +78,7 @@ static struct {
     int press, down;
     m1_tap_t tap;
     int title_on, noscroll;
+    ls_es_t es; /* the empty-state block (patch/libsrc.h ls_es_state): an empty level, no Wi-Fi, a failed request */
 } nf __attribute__((section(".scratch")));
 
 static void nf_redraw(void) { grid_sv_redraw(nf.sv); }
@@ -161,7 +162,7 @@ static void *nf_pre __attribute__((section(".scratch")));
 
 static void nf_load(int keep) {
     void *list;
-    int off = keep ? nf_off() : 0, st = LS_ST_READY, h;
+    int off = keep ? nf_off() : 0, st = LS_ST_READY, h, es;
     unsigned i;
     rowmenu_close(&nf.rm);
     if (!keep) grid_reveal(&nf.g); /* another level fades in */
@@ -202,7 +203,10 @@ static void nf_load(int keep) {
     widget_resize(nf.view, NF_W, h);
     widget_set_prop_int(nf.sv, "virtual_h", h);
     ls_room(nf.status, nf.spin, LS_ROOM_NAV + SG_TITLE_H);
-    m1_show(nf.status, nf.count == 0 && st != LS_ST_LOADING);
+    es = !nf.count && ls_es_state(&nf.es, LS_ROOM_NAV + SG_TITLE_H, st, "pod_ic_es_folder", "Empty Folder",
+                                  (const char *)0, (const char *)0);
+    if (nf.count) ls_es_show(&nf.es, 0, (const char *)0, (const char *)0, (const char *)0, (const char *)0);
+    m1_show(nf.status, nf.count == 0 && st != LS_ST_LOADING && !es);
     if (!nf.count) widget_set_tr_text(nf.status, ls_empty_key(st, "Empty folder"));
     ls_spin(nf.spin, st == LS_ST_LOADING && nf.count == 0);
     nf_pills();
@@ -672,6 +676,7 @@ int nd_folders_open(void) {
     nf.sv = widget_lookup(nf.win, "nf_scrollview", 1);
     nf.view = widget_lookup(nf.win, "view_grid", 1);
     nf.status = widget_lookup(nf.win, "label_status", 1);
+    ls_es_bind(&nf.es, nf.win, (int (*)(void *, void *))0); /* optional: without it the level keeps its line */
     nf.spin = widget_lookup(nf.win, "nf_spin", 1);
     nf.title = widget_lookup(nf.win, "label_title", 1);
     nf.big = widget_lookup(nf.win, "nf_title", 1);

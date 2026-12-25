@@ -415,6 +415,17 @@ def levels_tests(ctx):
     # an empty folder: the status line and the small title, no rows
     m = opened(); enter(m, 'SD'); enter(m, 'Podcasts')
     expect(vis(m, 'label_status')[0] == 1 and vis(m, 'view_grid')[0] == 0 and vis(m, 'label_title')[0] == 1 and m.wtext[m.widgets['label_status']] == 'Empty folder', 'an empty folder says so and keeps its small title')
+    # with the empty-state block in the asset: the folder glyph, "Empty Folder" and its line under the navbar, no pill, no hint line; a folder with rows hides it
+    m = folder_machine()
+    for w in ES_WIDGETS: Machine.widget(m, w)
+    open_page(m); enter(m, 'SD'); enter(m, 'Podcasts')
+    ty = next((ys[1] for ys in (pod_ui.es_layout(50, pill=False, lines=n) for n in (1, 2, 3)) if ('widget_move', m.widgets['es_title'], 16, ys[1]) in m.calls), None)   # (as high as the lines the text takes)
+    expect(ty is not None and vis(m, 'label_status')[0] == 0 and vis(m, 'view_grid')[0] == 0 and vis(m, 'label_title')[0] == 1 and all(vis(m, n)[0] == 1 for n in ('es_icon', 'es_title', 'es_text')) and vis(m, 'es_pill') == (0, 0)
+           and ('widget_set_tr_text', m.widgets['es_title'], 'Empty Folder') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], 'Music you copy here shows up after Update Library.') in m.calls
+           ,
+           'an empty folder: the empty-state block under the navbar (folder glyph, Empty Folder, its line; no pill), the small title kept, no hint line')
+    m.click('btn_return', count=40000000)
+    expect(all(vis(m, n) == (0, 0) for n in ES_WIDGETS), 'back to a folder with rows: the block is hidden and insensitive')
 
 
 def play_tests(ctx):

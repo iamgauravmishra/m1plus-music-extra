@@ -72,7 +72,7 @@ The menu rows' style (`POD_ICON_X` 16, `POD_ICON` 24, `POD_TEXT_X` 56, `ROW_H` 5
 - The large title and pills are the Songs page's; the first row is at `SG_TOP` under the pills or
   `FO_TOP_PLAIN` 60 under the title alone. Select moves glyph, text and hairline right by
   `SG_SEL_COL` 30.
-- Names starting with `.` are not shown. A folder with only such names shows "Empty folder".
+- Names starting with `.` are not shown. A folder with nothing to show has the empty-state block under the navbar (folder glyph, "Empty Folder", "Music you copy here shows up after Update Library.", no pill; [ui-rules](ui-rules.md) "Empty and loading states"); without it in the asset, the line "Empty folder".
 - Neutral white and grey; no accent.
 
 ### Covers

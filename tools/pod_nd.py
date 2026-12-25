@@ -114,7 +114,7 @@ def build_folders(page):
     """The Folders browser (patch/ndfolders.c, docs/modules/subsonic.md "Folders"): the local Folders page's look (tools/pod_ui.py build_folders_page) over the Artists page's index: the glass navbar with Back, the
     small title and Now Playing's disc (no "..."), a stock list holding one content view that paints the rows, the large title and the hidden Play / Shuffle pills in it, the A-Z letters and rail beside it, the
     state line and the loading spinner, the row "..." sheet last."""
-    from pod_ui import (Widget, styled, large_title, navbar, stock_list, nav_fade, hidden, sg_pill, row_menu, azlist_labels, azlist_rail, wf_image, label, style_labels, room_y,
+    from pod_ui import (Widget, styled, empty_block, NAVBAR_H, large_title, navbar, stock_list, nav_fade, hidden, sg_pill, row_menu, azlist_labels, azlist_rail, wf_image, label, style_labels, room_y,
                         SG_PILL_PRESS_RGB, OFFSETS, SCREEN_W, GRID_VIEW_H, HINT_RGB, WF_SPIN_PX, LIST_TITLE_PX, LIST_SUB_PX, INK_RGB, SUB_RGB, GRID_ALBUM_PX, GRID_ARTIST_PX)
     o = OFFSETS
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
@@ -134,6 +134,7 @@ def build_folders(page):
     root.children.append(lv)
     root.children.append(nav_fade(shown=False))   # patch/ndfolders.c shows it while yoffset > 0
     root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
+    root.children += empty_block(NAVBAR_H + o['SG_TITLE_H'], 'pod_ic_es_folder')   # an empty level, no Wi-Fi, a failed request (patch/ndfolders.c): under the kept large title
     root.children.append(hidden(wf_image('nf_spin', (SCREEN_W - WF_SPIN_PX) // 2, room_y(WF_SPIN_PX), WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')))   # ls_spin under the large title
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_num', LIST_SUB_PX, SUB_RGB, 'center'),   # the song row's track number (patch/ndfolders.c nf_number)
                                    ('label_grid_title', GRID_ALBUM_PX, INK_RGB), ('label_grid_sub', GRID_ARTIST_PX, SUB_RGB)))   # a grid level's names (patch/ndfolders.c nf_paint_grid: the Albums grid's)

@@ -1237,6 +1237,12 @@ TEXT = dict([
     _t('Browse Albums', '浏览专辑', '瀏覽專輯', 'アルバムを見る', '앨범 둘러보기', 'Parcourir les albums', 'Alben ansehen',
        'Explorar álbumes', 'Sfoglia album', 'เรียกดูอัลบั้ม', 'Przeglądaj albumy', 'Обзор альбомов', 'Огляд альбомів'),
     # the shared states of the block (patch/libsrc.c ls_es_state) and the library pages' empty blocks (Songs, Albums, Artists: the pill is the stock Update Library, sset_updatemusic)
+    _t('Empty Folder', '空文件夹', '空資料夾', '空のフォルダ', '빈 폴더', 'Dossier vide', 'Leerer Ordner',
+       'Carpeta vacía', 'Cartella vuota', 'โฟลเดอร์ว่าง', 'Pusty folder', 'Пустая папка', 'Порожня тека'),
+    _t('Music you copy here shows up after Update Library.', '复制到这里的音乐会在更新曲库后显示。', '複製到這裡的音樂會在更新曲庫後顯示。', 'ここにコピーした音楽は、ライブラリの更新後に表示されます。',
+       '여기에 복사한 음악은 라이브러리를 업데이트하면 표시됩니다.', 'La musique copiée ici apparaît après la mise à jour de la bibliothèque.', 'Hierher kopierte Musik erscheint nach dem Aktualisieren der Mediathek.',
+       'La música que copies aquí aparece al actualizar la biblioteca.', 'La musica copiata qui appare dopo l\'aggiornamento della libreria.', 'เพลงที่คัดลอกมาที่นี่จะแสดงหลังอัปเดตคลังเพลง',
+       'Muzyka skopiowana tutaj pojawi się po aktualizacji biblioteki.', 'Музыка, скопированная сюда, появится после обновления медиатеки.', 'Музика, скопійована сюди, зʼявиться після оновлення медіатеки.'),
     _t('No Songs', '没有歌曲', '沒有歌曲', '曲がありません', '노래 없음', 'Aucun titre', 'Keine Titel',
        'No hay canciones', 'Nessun brano', 'ไม่มีเพลง', 'Brak utworów', 'Нет треков', 'Немає треків'),
     _t('No Albums', '没有专辑', '沒有專輯', 'アルバムがありません', '앨범 없음', 'Aucun album', 'Keine Alben',

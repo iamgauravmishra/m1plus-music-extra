@@ -281,6 +281,15 @@ def states(ctx):
     th = opened(m)
     settle(m, th)
     expect(vis(m, 'label_status') == 1 and m.wtext[m.widgets['label_status']] == 'Empty folder' and vis(m, 'nf_spin') == 0 and title(m) == 'Folders', f'an empty level: "Empty folder" under the kept title ({m.wtext.get(m.widgets["label_status"])!r})')
+    # with the empty-state block in the asset: the block takes the line's place (the shared No Wi-Fi and Can't Connect states; "Empty Folder", no line and no pill)
+    for kw, want in (({'wifi': 0}, 'No Wi-Fi'), ({'s': site(getMusicFolders={'rc': 6}, getIndexes={'rc': 6})}, "Can't Connect"), ({'s': site(getIndexes={'body': SA.ok_json(indexes={'index': []})})}, 'Empty Folder')):
+        m = machine(kw['s']) if 's' in kw else machine()
+        for w in ES_WIDGETS: m.widget(w)
+        if 'wifi' in kw: m.wifi = 0
+        th = opened(m)
+        if th: settle(m, th)
+        expect(vis(m, 'label_status') == 0 and vis(m, 'es_title') == 1 and vis(m, 'es_pill') == 0 and ('widget_set_tr_text', m.widgets['es_title'], want) in m.calls and vis(m, 'es_text') == int(want != 'Empty Folder'),
+               f'{want}: the empty-state block, no pill, no hint line')
 
 
 def index(ctx):

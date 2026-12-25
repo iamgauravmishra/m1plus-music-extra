@@ -46,6 +46,7 @@
 #include "upnext.h"
 #include "folders.h"
 #include "pins.h"
+#include "libsrc.h"
 
 #define ROW POD_ROW_H /* the menu rows' pitch (52): one line a row */
 #define FO_ASSET "m1plus_folders"
@@ -136,6 +137,7 @@ static struct {
     unsigned more_timer; /* the cover loader's timer */
     int leave; /* Back left the page: the stock state is cleared when the window goes (fo_on_destroy), after its slide, so the slide shows the list */
     int pin_layer; /* the stock layer a Home pin opened the page at (fo_walk), 0 when the page opened from the menu or the walk did not reach: Back there leaves to Home */
+    ls_es_t es; /* the empty-state block (patch/libsrc.h): an empty folder */
 } fo __attribute__((section(".scratch")));
 
 static int fo_on_stale(const void *unused);
@@ -692,7 +694,9 @@ static void fo_load(int keep) {
     fo_order();
     if (!fo_root()) vs_offer(&fo.vs, fo_offers()); /* (the root has no card) */
     m1_show(fo.view, fo.nvis != 0);
-    m1_show(fo.status, fo.nvis == 0);
+    ls_es_show(&fo.es, LS_ROOM_NAV, "pod_ic_es_folder", !fo.nvis && !nomem ? "Empty Folder" : (const char *)0,
+               "Music you copy here shows up after Update Library.", (const char *)0);
+    m1_show(fo.status, fo.nvis == 0 && !(fo.es.title && !nomem));
     if (!fo.nvis) widget_set_tr_text(fo.status, nomem ? "Not enough memory" : "Empty folder");
     fo_pills();
     fo_size();
@@ -1293,6 +1297,7 @@ static int fo_open_page(void) {
     fo.view = widget_lookup(fo.win, "view_grid", 1);
     fo.sv = widget_lookup(fo.win, "folders_scrollview", 1);
     fo.status = widget_lookup(fo.win, "label_status", 1);
+    ls_es_bind(&fo.es, fo.win, (int (*)(void *, void *))0); /* optional: without it an empty folder keeps its line */
     fo.st_title = widget_lookup(fo.win, "label_row_title", 1);
     fo.bar = widget_lookup(fo.win, "sg_bar", 1);
     if (!fo.back || !fo.np || !fo.btn_more || !fo.btn_select || !fo.btn_selall || !fo.btn_play || !fo.btn_shuffle ||
