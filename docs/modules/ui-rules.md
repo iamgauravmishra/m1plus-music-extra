@@ -161,7 +161,14 @@ in `offsets.inc`). A source's no Wi-Fi and failed states are the shared **No Wi-
 Connect** blocks (`ls_es_state`, no pill). Loading keeps the spinner and its line.
 `tools/preview/preview_empty.py` draws them.
 
-Exceptions: keyboard pages (Search, AutoEq) centre the line between field and keyboard. A status
+A page that paints its own content draws the same block with `grid_es_paint` (`patch/grid.c`, no
+widgets): Audiobooks' Library, the Podcasts levels (`pg_es`), LibriVox's No Wi-Fi and No Results
+(`bf_es`) and AutoEq's failure and No Results with the keyboard down (`ae_es`, Try Again as the
+`#1C1C1E` pill). The glyph is decoded when its block first paints. Previews use
+`preview_podcasts_revamp.es_block`.
+
+Exceptions: keyboard pages (Search, AutoEq) centre the line between field and keyboard while the
+keyboard is up. The Queue keeps its grey line: it sits under the playing song's header. A status
 belonging to a row stays in the row (Navidrome status line and Sync Now, Wi-Fi rows, login page's
 Connecting line).
 
