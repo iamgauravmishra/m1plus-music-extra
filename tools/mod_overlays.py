@@ -25,7 +25,7 @@ IMG = 'rootfs/release/assets/default/raw/images/xx'
 UI = 'rootfs/release/assets/default/raw/ui'
 
 WHITE = (255, 255, 255)
-DIALOG_FILL = ((0x2A, 0x2A, 0x2C), (0x1E, 0x1E, 0x20), 0.94)   # the More sheet's glass (mod_icons.GLASS_SHEET_FILL), denser: the card has text on both halves
+DIALOG_FILL = ((0x2A, 0x2A, 0x2C), (0x1E, 0x1E, 0x20), 0.94)   # the More sheet's glass (mod_icons.GLASS_SHEET_FILL, 0.95), a little less dense: the card has text on both halves
 DIALOG_W, DIALOG_H, DIALOG_R = 260, 180, 12                    # the stock dialogs' size and corner radius
 DIVIDER_Y, DIVIDER_ALPHA = 130, 0x22 / 255                     # the confirm card's horizontal line (stock: y 130) and the 13 % white hairline of the playmore rows
 BTN_BORDER = '#FFFFFF22'                                       # the Cancel button's right border: the vertical divider

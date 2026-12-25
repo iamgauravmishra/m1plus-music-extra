@@ -92,8 +92,8 @@ The sheet uses the glass of the Home mini bar and the lock card ([minibar](minib
 - **The image:** one picture per page, each its own height (a cropped taller picture showed a wrong top
   edge): `pc_sheet5.png` (320 x 250), `pc_sheet6.png` (320 x 300), `pc_sheet2.png` (320 x 100). Each is
   `mod_icons.glass_image(320, h, 18, fill=GLASS_SHEET_FILL, top_only=True)`: the dark gradient
-  pane with a rim light, only the top corners rounded, fill alpha 0.88 (denser than the card's
-  0.76 so the labels sit straight on it). `pod_glass` is the dialog's first child, an insensitive
+  pane with a rim light, only the top corners rounded, fill alpha 0.95 (denser than the card's
+  0.76 so the labels sit straight on it and the rows behind do not show through). `pod_glass` is the dialog's first child, an insensitive
   image `pm_arrange` resizes and re-pictures per page. The dialog itself is transparent. A
   9-patch is not used: a stretched middle would smear the gradient and rim.
 - **Transparent rows, this dialog only:** inline styles per row, transparent except `pressed`
