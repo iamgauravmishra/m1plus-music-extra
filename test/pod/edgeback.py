@@ -13,10 +13,17 @@ class EM(Machine):
     """The window manager's emitter as the payload binds it; widget_dispatch and the target-chain dispatch are recorded with the event's type."""
     def _hook(self, u, address, size, _):
         name = self.handlers.get(address)
-        if name not in ('widget_dispatch', 'widget_dispatch_event_to_target_recursive'): return super()._hook(u, address, size, _)
-        a0, a1 = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1)
-        self.calls.append(('click' if name == 'widget_dispatch' else 'abort_chain', a0, self.word(a1), self.word(a1 + 0x10)))
-        u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+        a0, a1, ret = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1), 0
+        if name in ('widget_dispatch', 'widget_dispatch_event_to_target_recursive'):
+            self.calls.append(('click' if name == 'widget_dispatch' else 'abort_chain', a0, self.word(a1), self.word(a1 + 0x10)))
+            if name == 'widget_dispatch' and self.on_click: self.on_click()
+        elif name == 'widget_is_normal_window': ret = int(self.types.get(a0) == 'window')
+        elif name == 'window_manager_snap_prev_window':   # stock's picture of the page beneath: the whole screen (snap_ok), or nothing
+            b = u.reg_read(UC_MIPS_REG_A2); self.calls.append(('snap', a0, a1))
+            if self.snap_ok: self.setword(b, O['SCREEN_W']); self.setword(b + 4, O['SCREEN_H']); self.bitmaps[b] = (0, O['SCREEN_W'], O['SCREEN_H'])
+        else: return super()._hook(u, address, size, _)
+        u.reg_write(UC_MIPS_REG_V0, ret); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+    on_click, snap_ok = None, 1
 
 
 def setup(kill=False):
@@ -149,4 +156,74 @@ def kept_tests(ctx):
     expect(len(clicks) == 1, 'and the next press is looked at again')
 
 
-SECTIONS = [bind_tests, swipe_tests, page_tests, kept_tests]
+def follow_setup(kids=3, **kw):
+    """setup() with the page beneath (a hidden window between them is passed over) and kids children in the window (x 0, 10, 20 ...)."""
+    m = setup(**kw)
+    m.below, m.hid = m.alloc(0x80), m.alloc(0x80)
+    for w in (m.below, m.hid, m.win): m.types[w] = 'window'
+    m.props[(m.hid, 'visible')] = 0
+    m.children[m.wm] = [m.below, m.hid, m.win]
+    m.kids = [m.nav, m.child] + [m.alloc(0x80) for _ in range(kids - 2)]
+    m.children[m.win] = list(m.kids)
+    for i, k in enumerate(m.kids): m.props[(k, 'x')] = 10 * i
+    return m
+
+
+def follow_tests(ctx):
+    expect = ctx.expect
+    TICK, W = PSYMS['eb_tick'], O['SCREEN_W']
+    xs = lambda m: [m.props[(k, 'x')] for k in m.kids]
+    home = lambda m: xs(m) == [10 * i for i in range(len(m.kids))]
+    timers = lambda m: [v for v in m.wtimers.values() if v[1] == TICK]
+
+    def paint(m):
+        fn, c = m.bound[(m.win, O['EVT_AFTER_PAINT'])]
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e + O['EVENT_PAINT_CANVAS'], m.alloc(0x40))
+        m.calls = []; m.call(fn, a0=c, a1=e, count=400000)
+        return [c for c in m.calls if c[0] == 'canvas_draw_image']
+
+    m = follow_setup()
+    m.calls = []; touch(m, DOWN, 6, 200); touch(m, MOVE, 6 + CLAIM, 200)
+    snaps = [c for c in m.calls if c[0] == 'snap']
+    expect(snaps == [('snap', m.wm, m.below)] and home(m), f'the claim takes the picture of the nearest shown page beneath; the page is still in its place ({snaps}, {xs(m)})')
+    expect(touch(m, MOVE, 6 + CLAIM + 30, 202) == STOP and xs(m) == [30 + 10 * i for i in range(3)], f'the page follows the finger from the claim, no jump ({xs(m)})')
+    expect(len(paint(m)) == 1, 'the strip it leaves shows the page beneath')
+    expect(touch(m, MOVE, 6 + CLAIM - 20, 202) == STOP and home(m), f'never left of its place ({xs(m)})')
+    touch(m, MOVE, 6 + CLAIM + 20, 202)
+    m.calls = []
+    expect(touch(m, UP, 6 + CLAIM + 20, 202) == STOP and not [c for c in m.calls if c[0] == 'click'] and timers(m), 'a short release: no Back, the page eases back')
+    expect(touch(m, DOWN, 6, 200) == STOP, 'a press while it eases waits (as during a slide)')
+    m.run_wtimers(400, TICK)
+    expect(home(m) and not timers(m) and any(c[0] == 'bitmap_destroy' for c in m.calls), f'and is in its place again, the picture freed ({xs(m)})')
+    expect(paint(m) == [], 'nothing painted over it then')
+
+    # a Back: the page goes on to the edge, then the page's own Back; its slide out keeps the page there until the window goes
+    m = follow_setup()
+    m.on_click = lambda: m.setword(m.wm + O['WM_ANIMATOR'], 1)
+    moves, up, clicks, aborts = swipe(m, RIGHT)
+    expect(not clicks and timers(m) and xs(m)[0] == BACK + 4 - CLAIM, f'a Back release: no click yet, the page goes on from where it is ({xs(m)})')
+    m.calls = []; m.run_wtimers(400, TICK)
+    clicks = [c for c in m.calls if c[0] == 'click']
+    expect(xs(m)[0] == W and [(c[1], c[2]) for c in clicks] == [(m.btn, O['EVT_CLICK'])], f'at the edge the page\'s own Back runs ({xs(m)}, {clicks})')
+    expect(not timers(m) and len(paint(m)) == 1, 'it slides out: the page stays at the edge, the picture covering the window')
+    fn, c = m.bound[(m.win, O['EVT_DESTROY'])]
+    m.calls = []; m.call(fn, a0=c, a1=0, count=400000)
+    expect(any(c[0] == 'bitmap_destroy' for c in m.calls), 'the window goes: the picture with it')
+    m.setword(m.wm + O['WM_ANIMATOR'], 0)
+
+    # a Back that leaves the page open (select mode): it comes back
+    m = follow_setup()
+    n = []; m.on_click = lambda: n.append(1)
+    swipe(m, RIGHT); m.run_wtimers(400, TICK)
+    expect(n == [1] and home(m) and not timers(m), f'a Back that closes nothing: the page eases back to its place ({xs(m)})')
+
+    # no picture or too many children: no follow, the Back at the release as before
+    for what, m in (('no picture', follow_setup()), ('more children than EB_KIDS', follow_setup(kids=O['EB_KIDS'] + 1))):
+        if what == 'no picture': m.snap_ok = 0
+        moves, up, clicks, aborts = swipe(m, RIGHT)
+        expect(len(clicks) == 1 and home(m) and not timers(m), f'{what}: the page stays, Back at the release ({xs(m)})')
+    m = follow_setup(); m.children[m.wm] = [m.win]
+    expect(len(swipe(m, RIGHT)[2]) == 1, 'no page beneath: as before')
+
+
+SECTIONS = [bind_tests, swipe_tests, page_tests, kept_tests, follow_tests]

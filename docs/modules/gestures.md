@@ -36,7 +36,8 @@ Back (`patch/edgeback.c`).
 
 - **Bound once** on the window manager by `eb_boot` (from `home_boot`, as Hold to Seek's keys,
   [keyspower](keyspower.md)): `EVT_POINTER_MOVE_BEFORE`, `_UP_BEFORE`, then `_DOWN_BEFORE`, so a
-  refused bind leaves no half gesture. No hook, no timer, no paint.
+  refused bind leaves no half gesture. No hook. A window it follows gets an after-paint and a
+  destroy listener once; the ease is a widget timer on it.
 - **Which presses.** Below the status bar and above the Home zone (`EB_TOP_PX` 30 ..
   `EB_BOTTOM_PX` 460), on the top main window with nothing over it and no slide running. That
   window's `btn_return` must be enabled and shown and sensitive up to the window. The Home menu
@@ -48,10 +49,19 @@ Back (`patch/edgeback.c`).
   means no click, no scroll and nothing left grabbed, and the moves and the release are ours
   (`RET_STOP`). A move left, or one 14 px up or down before the claim, gives the press back to the
   page for good.
+- **The page follows the finger** from the claim (no jump): the window's children move right
+  (at most `EB_KIDS`) and the strip they leave shows the page beneath, the picture every slide
+  takes of it (`window_manager_snap_prev_window`, as Now Playing's close drag), painted after the
+  window's children. The picture is held only during the gesture (one screen, 600 KB). No picture
+  or too many children: the page stays put, as before.
 - **The release.** A claimed release `EB_BACK_PX` (56) or more to the right, and no further up or
   down than right, sends `btn_return` the click AWTK's button sends (`EVT_CLICK`, the button as
-  target). The page's own Back runs: its saves, its select mode, its slide. A shorter release does
-  nothing. So does a release after another page came to the front.
+  target). The page's own Back runs: its saves, its select mode, its slide. While it follows, the
+  page first eases on to the right edge (`EB_ON_MS`), where the picture covers the window, so the
+  page's slide out moves a picture of the page beneath over that page; a Back that leaves the page
+  open (select mode) eases it back. A shorter release eases it back (`EB_HOME_MS`) and does
+  nothing else; a press while it eases waits. A release after another page came to the front does
+  nothing either.
 - **What keeps a press for the page.** A control under the finger that drags sideways, found at the
   claim on the window manager's target chain (`W_GRAB` before `W_TARGET`, as AWTK follows it):
   - a horizontal `slider`;

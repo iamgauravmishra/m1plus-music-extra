@@ -2548,6 +2548,10 @@
 #define EB_CLAIM_PX 14 /* the press is claimed once the finger is this far right, at least twice as far as up or down */
 #define EB_BACK_PX 56 /* a claimed release this far right, no further up or down than right, is Back */
 #define EB_DEPTH 24 /* the target chain is followed this deep at most */
+#define EB_KIDS 32 /* the page follows the finger when its window has at most this many children (they move; the page beneath shows in the strip they leave) */
+#define EB_FRAME_MS 16
+#define EB_ON_MS 160 /* a Back: the page goes on right to the edge in at most this, eased; then the page's own Back runs */
+#define EB_HOME_MS 200 /* a short release: the page eases back to its place */
 
 /* The Home cascade (patch/cascade.c, docs/modules/menu.md "Home cascade"): ms and px. */
 #define HCA_MAX 32 /* items at most (rows, section cards, tiles) */
