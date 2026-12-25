@@ -677,7 +677,7 @@ LW_DIR = '/mnt/mmc/lockscreenimage/'
 DEFAULT = 'screensaver_default'
 CONF = ('/mnt/data/config.ini', 'SYSSET', 'SCREENSAVERPATH')
 PICT, LIST = pod.DATA['LOCK_PICTURE'][0], pod.DATA['LOCK_LIST'][0]
-GRID = ((12, 0), (115, 0), (218, 0), (12, 143), (115, 143), (218, 143))
+GRID = ((12, 10), (115, 10), (218, 10), (12, 153), (115, 153), (218, 153))   # stock's cells, 10 px lower (the first row at screen y 60)
 
 
 class WP(Machine):
@@ -752,9 +752,9 @@ def wallpaper_tests(ctx):
     cells = [covers.find(f'imgcover{i}') for i in range(6)]
     expect([c.name for c in covers.children] == [f'imgcover{i}' for i in range(6)] and [(c.x, c.y) for c in cells] == list(GRID) and all((c.w, c.h) == (90, 135) for c in cells)
            and all(c.get('draw_type') == 'scale_auto' and c.get('clickable') == 'true' and c.get('visible') == 'false' and c.get('sensitive') == 'false' for c in cells),
-           'six cells, three to a row (x 12, 115, 218; y 0, 143), 90 x 135, scale_auto, clickable, hidden and insensitive until the payload shows them')
+           'six cells, three to a row (x 12, 115, 218; y 10, 153: stock\'s 0 and 143, 10 px lower), 90 x 135, scale_auto, clickable, hidden and insensitive until the payload shows them')
     expect(imm(0x4ac934) == 90 and imm(0x4ac930) == 135 and imm(0x4ac96c) == 103 and imm(0x4ac998) == 12 == imm(0x4ac970) and imm(0x4ac95c) == 143 and imm(0x4ac634) == 4 and imm(0x4ac6a8) == 26
-           and [c.x for c in cells[:3]] == [12, 12 + imm(0x4ac96c), 12 + 2 * imm(0x4ac96c)] and cells[3].y == imm(0x4ac95c), 'the grid numbers are the ones the pinned stock code uses (90 x 135, + 103, y 143, draw type 4 = scale_auto, 26 px marks)')
+           and [c.x for c in cells[:3]] == [12, 12 + imm(0x4ac96c), 12 + 2 * imm(0x4ac96c)] and cells[3].y - cells[0].y == imm(0x4ac95c), 'the grid numbers are the ones the pinned stock code uses (90 x 135, + 103, y 143, draw type 4 = scale_auto, 26 px marks)')
     ok = True
     for i, c in enumerate(cells):
         mk = c.find(f'img_choice{i}')

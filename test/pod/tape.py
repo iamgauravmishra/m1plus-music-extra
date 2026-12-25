@@ -1190,8 +1190,8 @@ def symmetry_tests(ctx):
     expect(A.SCREW_AT[0] + (W - 1 - A.SCREW_AT[0]) == W - 1 and 24 + 456 == 2 * C, 'the corner screws are at x 24 and 456')
     # the layout on the label keeps its spacing to the label's edges on both sides: the title and the times start and end the same margin in, the marks the same distance from the right edge as before
     T = A.TEXT
-    expect(T['title']['x'] - A.LABEL[0] == 10 and A.LABEL[2] - (T['title']['x'] + T['title']['room']) == 8 and A.LABEL[2] - T['times']['x'] == 8 and A.LABEL[2] - A.PLAY_AT[0] == 20 == A.LABEL[2] - A.REPEAT_AT[0],
-           'text and marks keep their old spacing to the label edges (10 / 8 / 8 / 20 px)')
+    expect(T['title']['x'] - A.LABEL[0] == 13 and A.LABEL[2] - (T['title']['x'] + T['title']['room']) == 8 and A.LABEL[2] - T['times']['x'] == 8 and A.LABEL[2] - A.PLAY_AT[0] == 20 == A.LABEL[2] - A.REPEAT_AT[0],
+           'text starts 13 px in (6 px from the paper\'s edge), ends 8 px in; the times 8 px and the marks 20 px from the right edge')
     expect(T['big']['rect'][0] - A.LABEL[0] == 2 and T['status']['rect'][2] <= A.LABEL[2] and A.ARROW_AT[0] + 34 < T['status']['rect'][0] and T['model']['rect'][2] < A.ARROW_AT[0], 'the A, the fine print, the arrow and the status line are on the label in their order')
     # the shell picture (every theme): the label's paper, the band and the dark panel start and end symmetrically; the bottom section's holes are mirror images
     for t in THEMES:

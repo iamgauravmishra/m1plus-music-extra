@@ -1413,7 +1413,8 @@ static void pg_paint_eps(void *canvas) {
         played[i] = pg_ep_state(e, &pos, &len) == PC_DONE;
         pg_pill_of(e, &pill[i]);
         if (pg.press == r + 1 && !pg.select) az_fill(canvas, 0, y, y + pg_cell_h() - 1, PG_W, 0x30ffffffu);
-        az_fill(canvas, PS_CELL_X, y + pg_cell_h() - 1, y + pg_cell_h(), PG_W - PS_CELL_X, 0x22ffffffu);
+        az_fill(canvas, PS_CELL_X + sx, y + pg_cell_h() - 1, y + pg_cell_h(), PG_W - PS_CELL_X - sx,
+                0x22ffffffu); /* from the text (moved by the select column) */
         if (pg.select)
             m1_sel_paint(&pg.msel, canvas, r, y, pg_cell_h(), PG_W, PS_CELL_X + (SG_SEL_COL - 6 - SG_MARK) / 2,
                          GRID_VIEW_H);
@@ -1872,7 +1873,8 @@ static void pg_paint_dls(void *canvas) {
                             az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS));
         if (pg.select) m1_sel_paint(&pg.msel, canvas, r, y, PC_ROW_H, PG_W, SG_MARK_X, GRID_VIEW_H);
         grid_blit(canvas, &pg.g, t, LIST_ART_X + shift, y + LIST_ART_Y, GRID_VIEW_H);
-        az_fill(canvas, 0, y + PC_ROW_H - 1, y + PC_ROW_H, PG_W, LIST_HAIR);
+        az_fill(canvas, LIST_TEXT_X + shift, y + PC_ROW_H - 1, y + PC_ROW_H, LIST_HAIR_END - LIST_TEXT_X - shift,
+                LIST_HAIR); /* from the text, as the other lists' hairlines */
     }
     for (pass = 0; pass < 2; ++pass) { /* titles, then grey lines: one text style at a time */
         widget_prepare_text_style(pass ? pg.st_sub : pg.st_title, canvas);

@@ -65,12 +65,12 @@ struct field {
 
 /* tools/tape_art.py TEXT; the numbers are checked by test/pod/tape.py */
 static const struct field fields[F_N] = {
-    [F_TITLE] = {47, 49, 22, 'l', 0, 388, 43, 37, 439, 62, C_INK},
-    [F_ARTIST] = {47, 70, 16, 'l', 0, 262, 43, 62, 311, 83, C_INK},
-    [F_ALBUM] = {47, 89, 13, 'l', 0, 190, 43, 83, 243, 99, C_SUB},
+    [F_TITLE] = {50, 49, 22, 'l', 0, 385, 43, 37, 439, 62, C_INK},
+    [F_ARTIST] = {50, 70, 16, 'l', 0, 259, 43, 62, 311, 83, C_INK},
+    [F_ALBUM] = {50, 89, 13, 'l', 0, 187, 43, 83, 243, 99, C_SUB},
     [F_TIMES] = {435, 89, 12, 'r', 0, 100, 325, 83, 439, 99, C_SUB},
     [F_BIG] = {65, 146, 54, 'm', 1, 400, 39, 112, 97, 182, C_BAND},
-    [F_MODEL] = {47, 206, 12, 'l', 0, 130, 41, 195, 175, 218, C_PRINT}, /* the fine print: type and grade */
+    [F_MODEL] = {50, 206, 12, 'l', 0, 127, 41, 195, 175, 218, C_PRINT}, /* the fine print: type and grade */
     [F_STATUS] = {435, 206, 12, 'r', 0, 212, 219, 195, 441, 219, C_SUB},
     [F_SPEC] = {435, 70, 11, 'r', 0, 124, 311, 62, 439, 83,
                 C_PRINT}, /* the tape's bias and equalisation, at the right end of the artist's line */

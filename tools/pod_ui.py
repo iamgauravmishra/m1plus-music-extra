@@ -2204,7 +2204,7 @@ def build_relnotes_page(page):
 # cell 0 also the 24 px screensaver_defaulticon at 0,111), copied under our navbar. The widget names are stock's. Every cell starts hidden and insensitive; the payload shows the ones it has a picture for.
 # Selected look: stock's picture_selected_style is a 2 px #FE7E40 border (the theme styles/screensaver_page.bin; unselected: none), here a 2 px border that is transparent until the payload sets border_color to the accent.
 LW_COLS, LW_ROWS, LW_N = 3, 2, 6
-LW_X0, LW_PITCH_X, LW_Y = 12, 103, (0, 143)
+LW_X0, LW_PITCH_X, LW_Y = 12, 103, (10, 153)   # (stock's rows at y 0 and 143, here 10 px lower: the first row at screen y 60, where the other pages' cards start)
 LW_CELL_W, LW_CELL_H = 90, 135
 LW_MARK, LW_MARK_XY = 26, 4
 LW_DEFAULT_ICON, LW_DEFAULT_ICON_XY = 24, (0, 111)

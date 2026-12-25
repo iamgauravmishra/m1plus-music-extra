@@ -526,6 +526,9 @@ def nav_tests(ctx):
     # select mode: the title is "N Selected", visible at the top; leaving it hides the small title again
     PCP.click(m, 'btn_more'); PCP.click(m, 'pg_sh_select')
     expect(m.props.get((t, 'visible')) == 1 and flags(m, 'btn_more') == (0, 0), 'select mode shows its title and hides the "..."')
+    _, _, _, fills = frame(m, h['h'])
+    hair = [f for f in fills if f[0] == 0x22ffffff and f[4] == 1]
+    expect(hair and all(f[1] == 16 + O['SG_SEL_COL'] and f[1] + f[3] == 320 for f in hair), f'in select mode the cells\' hairlines start at the moved text (x {16 + O["SG_SEL_COL"]}): {hair[:2]}')
     PCP.click(m, 'btn_return')
     expect(m.props.get((t, 'visible')) == 0 and flags(m, 'btn_more') == (1, 1), 'leaving select mode: the "..." is back, the title hidden at the top')
     # the Shows level: the large title is the page's, the navbar's is hidden at rest and the "..." is there for Refresh All

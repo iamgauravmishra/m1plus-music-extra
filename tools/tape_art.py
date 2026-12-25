@@ -57,15 +57,16 @@ THEMES = {   # the user's choice (Settings > Now Playing > Theme, saved as the i
 
 # ---- the text, landscape (x, the line's vertical middle, px, colour key, anchor) and the rectangle each field may touch -------------------------
 # The rectangle is what the page restores from the shell before it draws the field again and clips the glyphs to (ruled lines inside it are restored with it); the
-# rectangles of the fields on the label do not overlap, so a field redrawn never wipes a neighbour's glyphs (a descender may reach the line below its own).
+# rectangles of the fields on the label do not overlap, so a field redrawn never wipes a neighbour's glyphs (a descender may reach the line below its own). The left-aligned texts start at x 50, their ink
+# 6 px inside the paper's shaded edge.
 TEXT = {
-    'title':  dict(x=47,  y=49,  px=22, colour='ink',        anchor='l', room=388, rect=(43, 37, 439, 62)),
-    'artist': dict(x=47,  y=70,  px=16, colour='ink',        anchor='l', room=262, rect=(43, 62, 311, 83)),
+    'title':  dict(x=50,  y=49,  px=22, colour='ink',        anchor='l', room=385, rect=(43, 37, 439, 62)),
+    'artist': dict(x=50,  y=70,  px=16, colour='ink',        anchor='l', room=259, rect=(43, 62, 311, 83)),
     'spec':   dict(x=435, y=70,  px=11, colour='print',      anchor='r', room=124, rect=(311, 62, 439, 83)),   # the tape's bias and equalisation, printed at the right end of the artist's line
-    'album':  dict(x=47,  y=89,  px=13, colour='sub',        anchor='l', room=190, rect=(43, 83, 243, 99)),
+    'album':  dict(x=50,  y=89,  px=13, colour='sub',        anchor='l', room=187, rect=(43, 83, 243, 99)),
     'times':  dict(x=435, y=89,  px=12, colour='sub',        anchor='r', room=100, rect=(325, 83, 439, 99)),
     'big':    dict(x=65,  y=146, px=54, colour='band_ink',   anchor='m', room=400, rect=(39, 112, 97, 182), bold=True),
-    'model':  dict(x=47,  y=206, px=12, colour='print',      anchor='l', room=130, rect=(41, 195, 175, 218)),   # the fine print: type and grade, small, in the print's mid tone
+    'model':  dict(x=50,  y=206, px=12, colour='print',      anchor='l', room=127, rect=(41, 195, 175, 218)),   # the fine print: type and grade, small, in the print's mid tone
     'status': dict(x=435, y=206, px=12, colour='sub',        anchor='r', room=212, rect=(219, 195, 441, 219)),
     'badge':  dict(x=58,  y=248, px=11, colour='badge_ink',  anchor='m', room=44,  rect=(33, 237, 85, 261), bold=True),   # the sticker on the shell (tape_badge under the text): HI-RES or DSD, nothing for other tracks
 }

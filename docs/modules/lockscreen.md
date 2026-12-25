@@ -290,7 +290,7 @@ What it relies on in stock (pins in `LOCKSCREEN_PINS`):
   live at the next lock; nothing is cached.
 
 Our page: `view_covers` (0,50,320,400) holds six cells `imgcover0..5` exactly as stock builds them
-(three columns at x 12 / 115 / 218, rows y 0 / 143, 90x135, `scale_auto`; a 26 px `img_choice<i>` mark
+(three columns at x 12 / 115 / 218, rows y 10 / 153 (stock's 0 / 143, moved 10 px down to clear the navbar), 90x135, `scale_auto`; a 26 px `img_choice<i>` mark
 at 4,4; cell 0 a 24 px default icon), hidden until the payload shows them. The navbar is ours. The
 selected border is 2 px in the accent colour (Neutral by default, dark in Light Mode when neutral;
 stock's is orange); the payload sets the colour rather than switching a style name because the page

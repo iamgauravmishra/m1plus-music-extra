@@ -513,7 +513,8 @@ def rows_tests(ctx):
     order = [s for _, s in texts if s in ('label_row_num', 'label_row_title')]
     expect(order == ['label_row_num'] * 2 + ['label_row_title'] * 2, 'the numbers, then the titles: one text style at a time')
     hair = [f_ for f_ in fills if f_[0] == 0x22ffffff]   # AB_HAIR: 13 % white
-    expect(hair == [(0x22ffffff, 0, row_y(i) + ROW - 1, 310, 1) for i in range(2) if row_y(i) + ROW - 1 < WIN_H], f'a 1 px hairline of 13 % white across each row\'s foot inside the window: {hair}')
+    tx = 12 + O['ROW_NUM_W'] + O['AB_NUM_GAP']
+    expect(hair == [(0x22ffffff, tx, row_y(i) + ROW - 1, 310 - tx, 1) for i in range(2) if row_y(i) + ROW - 1 < WIN_H], f'a 1 px hairline of 13 % white under each row inside the window, from the title (x {tx}) to 310 as the lists\' hairlines: {hair}')
     expect(len([1 for _, s in texts if s.startswith('label_row')]) == 4 and not [f_ for f_ in fills if f_[0] == 0x33ffffff], 'rows 0 and 1 are in view; nothing is pressed at rest')
     scroll_to(m, 300)
     blits, texts, fills = paint(m)

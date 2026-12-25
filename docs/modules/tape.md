@@ -75,12 +75,12 @@ hidden label (`label_tp_font`), so no new stock function is needed.
 
   | Field | Where (landscape) | Source |
   | --- | --- | --- |
-  | title | x 40, middle 49, 22 px | title, else file name; `Not Playing` |
-  | artist, album | 40 / 70 at 16 px; 40 / 89 at 13 px | the tags |
+  | title | x 50 (6 px inside the paper's shaded edge, as every left-aligned field), middle 49, 22 px | title, else file name; `Not Playing` |
+  | artist, album | 50 / 70 at 16 px; 50 / 89 at 13 px | the tags |
   | bias line | right end 435, 70, 11 px | fixed per theme (`NORMAL BIAS · 120µs EQ`, `HIGH BIAS · 70µs EQ`, `METAL BIAS · 70µs EQ`) |
   | sticker | lower left, 11 px bold | `HI-RES` or `DSD`, else none |
   | elapsed, -remaining | right end 428, 89, 12 px | `get_playtimeandlength` |
-  | A, fine print | 58 / 146 bold 54 px; 40 / 206 12 px | fixed per theme |
+  | A, fine print | 58 / 146 bold 54 px; 50 / 206 12 px | fixed per theme |
   | status line | right end 428, 206, 12 px (else 11), 212 px room | below |
 
   The status line is `VOL 42 | FLAC 16/44.1 | 21:07 | 60%`. Volume is the status bar's
