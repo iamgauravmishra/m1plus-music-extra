@@ -488,6 +488,15 @@ def layout_tests(ctx):
     expect(not [c for c in m.calls if c[0] in ('widget_load_image', 'bitmap_create_ex', 'timer_add')] and nbmp(m) == 1
            and len({b[0] for b in blits}) == 1,
            'paint never decodes, allocates a bitmap or arms a timer: every cover is the one placeholder until the loader has run')
+    # a cover still loading whose album has a remembered tone (the tone cache): that tone in the cover's square, not the grey placeholder (patch/grid.c grid_tone_wait)
+    tone = 0xff3060a0
+    m.call(PSYMS['m1_tone_put'], a0=key_of(1), a1=tone, count=100000)
+    blits2, _ = paint(m)
+    want = m.call(PSYMS['pal_tone'], a0=tone, count=100000) | 0xff000000
+    mine = [f for f in m.fills if f[0] == want]
+    expect(len(blits2) == len(blits) - 1 and mine and min(f[1] for f in mine) >= MARGIN + CPITCH and max(f[1] + f[3] for f in mine) <= MARGIN + CPITCH + COVER
+           and sum(f[4] for f in mine) == COVER, f'album 1 is loading: its tone fills its square (the corners left out), no placeholder ({len(mine)} rows)')
+    paint(m)   # (the checks below read the frame's calls)
     expect(any(c[0] == 'timer_add' and c[1] == PSYMS['al_on_load'] and c[2] == 16 for c in calls),
            'opening arms the page\'s loader on a 16 ms timer')
     prep = [c[1] for c in m.calls if c[0] == 'widget_prepare_text_style']

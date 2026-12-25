@@ -320,6 +320,9 @@ polling.
 The shared grid supplies tile records, rounded artwork, ellipsis fitting, painting and hit testing.
 Recently Played uses the same helpers. Covers come from `r<album-key>-168.jpg`, reduced by an area
 average of the centred square. An absent file or empty "no art" marker uses the placeholder. A
+cover still loading (`art` 0) whose key has a remembered tone (`m1_tone_get`, the album page's) shows
+that tone in its rounded square instead of the grey (`grid_tone_wait`: one fill for the middle, one
+row a corner line), and a cover fades in over it. A
 `.bad` marker (an album whose extraction hung, [coverflow](coverflow.md)) also keeps it out of the
 missing set.
 

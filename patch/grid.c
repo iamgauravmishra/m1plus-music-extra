@@ -916,19 +916,46 @@ unsigned grid_press_a(void *win, int press, int row) {
     return left * left * 255 / (GRID_PRESS_MS * GRID_PRESS_MS);
 }
 
+/* A cover still loading in its album's remembered tone (the tone cache, as the album page shows it) instead of the grey placeholder: the square's rows with the corners' insets left
+ * out (the radius g->round), cut at the view's edges. 0 when the key has no tone: the placeholder as before. */
+static int grid_tone_wait(void *canvas, const grid_t *g, const grid_tile_t *t, int x, int y, int view_h) {
+    unsigned tone;
+    int r = g->round, k, top, bot, lo = y, hi = y + g->side;
+    if (!t->ckey || !m1_tone_get(t->ckey, &tone)) return 0;
+    if (r > g->side / 2) r = g->side / 2;
+    if (lo < 0) lo = 0;
+    if (view_h > 0 && hi > view_h) hi = view_h;
+    if (hi <= lo) return 1;
+    canvas_set_fill_color(canvas, 0xff000000u | (pal_tone(tone) & 0xffffff));
+    top = y + r > lo ? y + r : lo, bot = y + g->side - r < hi ? y + g->side - r : hi;
+    if (bot > top) canvas_fill_rect(canvas, x, top, g->side, bot - top);
+    for (k = 0; k < r; ++k) { /* the corner rows: a row's inset is r - sqrt(r^2 - (r - k - 1/2)^2) */
+        int d = 2 * (r - k) - 1, in = r - (int)m1_isqrt((unsigned)(4 * r * r - d * d)) / 2, ya = y + k,
+            yb = y + g->side - 1 - k;
+        if (in < 0) in = 0;
+        if (ya >= lo && ya < hi) canvas_fill_rect(canvas, x + in, ya, g->side - 2 * in, 1);
+        if (yb >= lo && yb < hi && yb != ya) canvas_fill_rect(canvas, x + in, yb, g->side - 2 * in, 1);
+    }
+    return 1;
+}
+
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
     void *bmp = t->art == 1 ? t->bmp : g->placeholder;
     int src[4], dst[4];
     unsigned a = t->art == 1 && bmp ? grid_cover_alpha(t) : 255, was = 255;
-    if (a < 255) { /* fading in: the placeholder, then the cover over it at the canvas' alpha times a */
-        if (g->placeholder) grid_blit_from(canvas, g->placeholder, 0, 0, g->side, g->side, x, y, view_h);
+    int toned = t->art == 0 && grid_tone_wait(canvas, g, t, x, y, view_h);
+    if (toned) bmp = (void *)0; /* (loading: its tone, no grey) */
+    if (a <
+        255) { /* fading in: the placeholder (or the album's tone), then the cover over it at the canvas' alpha times a */
+        if (!grid_tone_wait(canvas, g, t, x, y, view_h) && g->placeholder)
+            grid_blit_from(canvas, g->placeholder, 0, 0, g->side, g->side, x, y, view_h);
         was = *((unsigned char *)canvas + CANVAS_ALPHA);
         canvas_set_global_alpha(canvas, (unsigned char)(was * a / 255));
         grid_dirty(g, canvas, x, y);
     }
     grid_blit_from(canvas, bmp, 0, 0, g->side, g->side, x, y, view_h);
     if (a < 255) canvas_set_global_alpha(canvas, (unsigned char)was);
-    if (bmp && t->load && t->art != 1 &&
+    if ((bmp || toned) && t->load && t->art != 1 &&
         g->spin
             [0]) { /* a source's cover on its way: the spinner on the disc, cut at the view's edges as the cover is */
         int px = g->spin_px, sy = y + (g->side - px) / 2;
