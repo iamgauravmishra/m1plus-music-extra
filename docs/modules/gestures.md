@@ -35,8 +35,8 @@ A press within 24 px of the screen's left edge (`EB_EDGE_PX`) that moves to the 
 Back (`patch/edgeback.c`).
 
 - **Bound once** on the window manager by `eb_boot` (from `home_boot`, as Hold to Seek's keys,
-  [keyspower](keyspower.md)): `EVT_POINTER_MOVE_BEFORE`, `_UP_BEFORE`, then `_DOWN_BEFORE`, so a
-  refused bind leaves no half gesture. No hook. A window it follows gets an after-paint and a
+  [keyspower](keyspower.md)): `EVT_POINTER_MOVE_BEFORE`, `_UP_BEFORE`, `EVT_POINTER_ABORT`, then
+  `_DOWN_BEFORE`, so a refused bind leaves no half gesture. No hook. A window it follows gets an after-paint and a
   destroy listener once; the ease is a widget timer on it.
 - **Which presses.** Below the status bar and above the Home zone (`EB_TOP_PX` 30 ..
   `EB_BOTTOM_PX` 460), on the top main window with nothing over it and no slide running. That
@@ -67,6 +67,10 @@ Back (`patch/edgeback.c`).
   own hint back (at most `EB_HINT` bytes) and eases back. A shorter release eases it back (`EB_HOME_MS`) and does
   nothing else; a press while it eases waits. A release after another page came to the front does
   nothing either.
+- **A drag cut off.** An abort that reaches the window manager (the screen going off,
+  [keyspower](keyspower.md) hook 44) puts a following page back in its place at once. A move while
+  another window is on top (a dialog, a page) ends the drag: the move is the window's, and the page
+  eases back.
 - **What keeps a press for the page.** A control under the finger that drags sideways, found at the
   claim on the window manager's target chain (`W_GRAB` before `W_TARGET`, as AWTK follows it):
   - a horizontal `slider`;
@@ -160,7 +164,9 @@ press position to where the claim happened: the list follows the finger with no 
   end with no overshoot.
 - **Quick swipes add up.** A press on a gliding list stops it and keeps its speed then. A swipe the
   same way released within `SC_GLIDE_STACK_MS` of that press adds it, up to `SC_GLIDE_STACK_PPS`;
-  a swipe the other way, a tap or a later swipe starts from the finger's speed alone.
+  a swipe the other way, a tap or a later swipe starts from the finger's speed alone. A jump
+  meanwhile (`m1_scroll_stop`, the A-Z rail's) drops it, and a list whose sliding is held (a lifted
+  row, `m1_lift_sv`) flings nothing.
 
 - It stops where it is when the offset is not the one it set (another writer: a jump, a reload),
   when a stock animation starts or the list is pressed, and after `SC_GLIDE_MAX_MS`. Its end runs

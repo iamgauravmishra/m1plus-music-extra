@@ -62,7 +62,9 @@ first). The stock rows are not in key order (choice 1 = Volume, 2 = Buttons, 3 =
     `kp_tp_power` / `kp_ts_dispatch` queues a one-shot `idle_queue` callback on the UI thread that dispatches
     `EVT_POINTER_ABORT` down `window_manager()`'s target/grab chain (`widget_dispatch_event_to_target_recursive`)
     so hold/repeat timers stop and widgets ungrab cleanly without firing clicks, and the dark release is ignored
-    without counting as a tap.
+    without counting as a tap. With Double Tap off the panel powers down at screen off, so the press's release
+    would never come: `disable_fb` (hook 44) queues the same cancel before `tp_power(0)` (not with the kill switch),
+    and a drag left half way (an edge Back, a close drag, a row swiped sideways) ends as an abort ends it.
 
 **Auto-Standby and Auto-Shutdown.**
 

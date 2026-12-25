@@ -139,8 +139,8 @@ int kp_tap_set(int v) {
 }
 
 /* Hook 44: disable_fb (0x4e7620, on=0) and enable_fb (0x4e7254, on=1) tp_power calls.
- * When Double Tap is active (stock DOUBLEWAKE off, TAPWAKE_FILE on, no kill switch), disable_fb keeps the touch panel powered in normal mode, sets kp_tp_kept, and cancels any press still held from while
- * the screen was lit; enable_fb skips the matching tp_power(1) (and after deep standby, goodix_ts_resume already powered and reset the panel). Any other state runs stock tp_power(on). */
+ * disable_fb cancels any press still held from while the screen was lit (EVT_POINTER_ABORT, as below; not with the kill switch). When Double Tap is active (stock DOUBLEWAKE off, TAPWAKE_FILE on, no kill switch), it keeps the touch
+ * panel powered in normal mode and sets kp_tp_kept; enable_fb skips the matching tp_power(1) (and after deep standby, goodix_ts_resume already powered and reset the panel). Any other state runs stock tp_power(on). */
 int kp_tp_power(int on) {
     if (!on) {
         if (!(tap_wake & 1) && kp_double_tap() && !home_off()) {
@@ -149,6 +149,8 @@ int kp_tp_power(int on) {
             return 1;
         }
         __atomic_store_n(&kp_tp_kept, 0, __ATOMIC_RELEASE);
+        if (!home_off())
+            kp_cancel_if_lit(); /* (the panel goes off: the press's UP would never come; a drag left half way ends) */
         return tp_power(0);
     }
     if (__atomic_exchange_n(&kp_tp_kept, 0, __ATOMIC_ACQ_REL)) return 1;

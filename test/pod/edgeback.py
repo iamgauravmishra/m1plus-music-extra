@@ -3,7 +3,7 @@ cancelled under the finger, the moves taken), the release that clicks the page's
 on top, a slide, a sideways control under the finger, eb_cancel, the kill switch)."""
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 
-DOWN, MOVE, UP = O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE']
+DOWN, MOVE, UP, ABORT = O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE'], O['EVT_POINTER_ABORT']
 EDGE, TOP, BOTTOM, CLAIM, BACK = (O[k] for k in ('EB_EDGE_PX', 'EB_TOP_PX', 'EB_BOTTOM_PX', 'EB_CLAIM_PX', 'EB_BACK_PX'))
 STOP = O['RET_STOP']
 KILL = '/mnt/mmc/m1plus-off'
@@ -69,7 +69,7 @@ def bind_tests(ctx):
     expect = ctx.expect
     m = setup()
     binds = [c[2] for c in m.calls if c[0] == 'widget_on' and c[1] == m.wm]
-    expect(binds == [MOVE, UP, DOWN], f'eb_boot binds MOVE, UP, then DOWN on the window manager ({binds})')
+    expect(binds == [MOVE, UP, ABORT, DOWN], f'eb_boot binds MOVE, UP, ABORT, then DOWN on the window manager ({binds})')
     m.calls = []; m.call(PSYMS['eb_boot'], count=400000)
     expect('widget_on' not in m.names(), 'once')
     m = setup(kill=True)
@@ -196,6 +196,21 @@ def follow_tests(ctx):
     m.run_wtimers(400, TICK)
     expect(home(m) and not timers(m) and any(c[0] == 'bitmap_destroy' for c in m.calls), f'and is in its place again, the picture freed ({xs(m)})')
     expect(paint(m) == [], 'nothing painted over it then')
+
+    # the drag cut off: the screen went off (patch/keyspower.c sends EVT_POINTER_ABORT down the window manager's chain), another window came over the page
+    m = follow_setup()
+    touch(m, DOWN, 6, 200); touch(m, MOVE, 6 + CLAIM, 200); touch(m, MOVE, 6 + CLAIM + 40, 202)
+    m.calls = []; touch(m, ABORT, 6 + CLAIM + 40, 202)
+    expect(home(m) and not timers(m) and any(c[0] == 'bitmap_destroy' for c in m.calls) and not [c for c in m.calls if c[0] == 'click'],
+           f'an abort mid-drag (the screen off): the page is in its place at once, the picture freed, no Back ({xs(m)})')
+    expect(touch(m, UP, 6 + CLAIM + 40, 202) == 0 and home(m), 'a release after it is not ours')
+    m = follow_setup()
+    touch(m, DOWN, 6, 200); touch(m, MOVE, 6 + CLAIM, 200); touch(m, MOVE, 6 + CLAIM + 40, 202)
+    m.top_window = m.alloc(0x80)
+    m.calls = []
+    expect(touch(m, MOVE, 6 + CLAIM + 60, 202) == 0 and timers(m) and xs(m)[0] == 40, f'a window came over the page mid-drag: the move is not ours, the page eases back from where it was ({xs(m)})')
+    m.run_wtimers(400, TICK)
+    expect(home(m) and not timers(m) and touch(m, UP, 6 + CLAIM + 60, 202) == 0 and not [c for c in m.calls if c[0] == 'click'], f'and is in its place, no Back at the release ({xs(m)})')
 
     # a Back: the page goes on to the edge, then the page's own Back; its slide out keeps the page there until the window goes
     m = follow_setup()

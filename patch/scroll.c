@@ -182,6 +182,7 @@ int m1_glide_fast(void *sv) {
 void m1_scroll_stop(void *sv) {
     void *wa;
     if (!sv) return;
+    if (sv == sg.sv) sg.carry = 0; /* (a jump, the A-Z rail's: nothing of the glide goes on) */
     if (sv == sg.gsv) sc_glide_end(1);
     wa = P(sv, SC_WA);
     if (wa && I(wa, SC_AN_STATE) == SC_AN_RUNNING && P(wa, SC_AN_WIDGET) == sv) {

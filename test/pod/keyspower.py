@@ -609,6 +609,12 @@ def double_tap_tests(ctx):
     expect(send(m, UP, 102, 100, 1100)[1] == [] and not any(c[0] == 'idle_queue' for c in m.calls), 'dark release swallowed without queueing a second cancel')
     expect(tap_once(m, 100, 100, 1200, hold=50) == [], 'first fresh tap after dark release does not wake')
     expect(len(tap_once(m, 100, 100, 1400, hold=50)) == 2, 'second fresh tap wakes')
+    for label, present in (('Double Tap off', ()), ('Double Tap off, kill switch', (KILL,))):   # the panel goes off: the press's release never comes
+        m = KM(tap=0); m.present.update(present); m.u.mem_write(BL, b'\1')
+        send(m, DN, 100, 100, 1000)
+        m.u.mem_write(BL, b'\0'); m.calls = []; m.call(tp_fn, a0=0, count=400000)
+        idles = [c for c in m.calls if c[0] == 'idle_queue']; offs = [c for c in m.calls if c[0] == 'tp_power']
+        expect(offs == [('tp_power', 0)] and len(idles) == (0 if present else 1), f'{label}: screen-off during a lit press powers the panel off and {"queues no cancel (stock)" if present else "queues one cancel idle (a drag left half way ends)"} ({idles})')
 
     # Reproducer: keyboard Delete held across screen-off must stop its repeat timer and not erase the remaining text
     raw_kb = os.path.join(WORK, 'rootfs/release/assets/default/raw/ui/m1plus_keyboard.bin')

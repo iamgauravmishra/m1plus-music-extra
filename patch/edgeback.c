@@ -254,6 +254,12 @@ static int eb_touch(void *ctx, void *e) {
     void *win = (void *)0, *btn;
     (void)ctx;
     if (!e) return RET_OK;
+    if (type ==
+        EVT_POINTER_ABORT) { /* the press is cancelled (the screen went off: patch/keyspower.c): a page that follows goes back to its place, at once */
+        eb.on = EB_IDLE;
+        if (on == EB_CLAIMED && eb.fwin && !eb.tm) eb_home();
+        return RET_OK;
+    }
     x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y);
     if (type == EVT_POINTER_DOWN_BEFORE) {
         eb.on = EB_IDLE;
@@ -269,6 +275,13 @@ static int eb_touch(void *ctx, void *e) {
     dx = x - eb.x0, dy = y - eb.y0;
     if (type == EVT_POINTER_MOVE_BEFORE) {
         if (on == EB_CLAIMED) {
+            void *wm = window_manager();
+            if (window_manager_get_top_window(wm) !=
+                eb.win) { /* another window came over the page: the drag ends, the page eases back */
+                eb.on = EB_IDLE;
+                if (eb.fwin) eb_ease(0, EB_HOME_MS);
+                return RET_OK;
+            }
             if (eb.fwin == eb.win) eb_put(x - eb.cx);
             return RET_STOP;
         }
@@ -300,12 +313,13 @@ static int eb_touch(void *ctx, void *e) {
     return RET_STOP;
 }
 
-/* home_boot: the four handlers on the window manager, once; DOWN last, so a refused bind leaves no half gesture. Nothing with the kill switch. */
+/* home_boot: the handlers on the window manager, once; DOWN last, so a refused bind leaves no half gesture. Nothing with the kill switch. */
 void eb_boot(void) {
     void *wm = window_manager();
     if (eb.bound || !wm || access(KILL_SD, F_OK) == 0) return;
     eb.bound = 1;
     if (widget_on(wm, EVT_POINTER_MOVE_BEFORE, eb_touch, (void *)0) &&
-        widget_on(wm, EVT_POINTER_UP_BEFORE, eb_touch, (void *)0))
+        widget_on(wm, EVT_POINTER_UP_BEFORE, eb_touch, (void *)0) &&
+        widget_on(wm, EVT_POINTER_ABORT, eb_touch, (void *)0))
         widget_on(wm, EVT_POINTER_DOWN_BEFORE, eb_touch, (void *)0);
 }

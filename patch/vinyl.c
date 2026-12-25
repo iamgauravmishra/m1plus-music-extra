@@ -763,12 +763,19 @@ static void vn_release(void) { /* the touch is over (or never was): a key held i
 
 int vinyl_front(void) { return vn.win && vn.fg; }
 
+void vn_pill_at(int a, const char *text);
+
 static int vn_on_background(void *ctx, void *e) {
     (void)e;
     if (!vn.win || ctx != vn.win) return RET_OK;
     vn.fg = 0;
     vn_unarm();
     vn_release();
+    if (vn.drag) { /* a tonearm drag the new window cut off drops nothing: the arm goes back where the song is */
+        vn.drag = 0;
+        vn_pill_at(0, (const char *)0);
+        vn_update(0);
+    }
     return RET_OK;
 }
 
@@ -833,8 +840,6 @@ static int vn_on_arm(int x, int y) {
     d = vn_finger_turn(x, y) - vn.arm_at;
     return d <= VN_ARM_GRAB && -d <= VN_ARM_GRAB;
 }
-
-void vn_pill_at(int a, const char *text);
 
 /* The times while the arm is dragged: where it would drop, or Lift to pause off the record. */
 static void vn_drag_times(int a) {

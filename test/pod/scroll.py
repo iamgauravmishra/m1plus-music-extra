@@ -273,6 +273,13 @@ def run(ctx):
     back = [('d', 100, 100, 100)] + [(k, x, 200 - y + 200, *t) for k, x, y, *t in swipe(2400, 120, 3, y0=300)[1:]]
     m.play(back); start = m.yoff(); m.glide(8000)
     expect(start - m.yoff() <= one * 5 // 4, f'a swipe the other way does not add the glide it stopped ({start - m.yoff()}, {one} alone)')
+    nxt = [(*e[:3], 100 if j == 0 else e[3]) for j, e in enumerate(swipe(2400, 120, 3))]
+    m = long_list(); m.play(swipe(2400, 120, 3)); m.glide(100)
+    m.play(nxt[:1]); m.call(PSYMS['m1_scroll_stop'], a0=m.sv); m.play(nxt[1:]); start = m.yoff(); m.glide(8000)
+    expect(0 < m.yoff() - start <= one * 5 // 4, f'a jump meanwhile (the A-Z rail: m1_scroll_stop): the swipe after it is a fresh one ({m.yoff() - start}, {one} alone)')
+    m = long_list(); m.play(swipe(2400, 120, 3)); m.glide(100)
+    m.setword(PSYMS['m1_lift_sv'], m.sv); m.play(nxt); start = m.yoff(); m.glide(8000); m.setword(PSYMS['m1_lift_sv'], 0)
+    expect(not m.gliding() and m.yoff() == start, f'a row lifted meanwhile (Edit mode: m1_lift_sv): its drop flings nothing, the stopped glide\'s speed included ({m.yoff() - start})')
 
     # -- 3. the other widgets in a row: the up-arrow button and the switch image of the Main Menu rows ---------------------
     for hooked in (False, True):
