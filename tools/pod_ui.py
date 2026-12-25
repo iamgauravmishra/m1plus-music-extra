@@ -1485,6 +1485,7 @@ def build_search_page(page):
         ('name', 'btn_return'), ('enable', 'true'), ('style', 'img_btn_style'),
         ('style:over:icon', 'se_close'), ('style:normal:icon', 'se_close'), ('style:pressed:icon', 'se_close_down')]))
     root.children.append(hidden(label('label_status', 10, 150, SCREEN_W - 20, 30, '', 20, HINT_RGB)))
+    root.children += empty_block(PS.SE_LIST_Y, 'pod_ic_es_search')   # No Results with the keyboard down (patch/search.c se_layout): under the field
     root.children.append(hidden(wf_image('se_spin', (SCREEN_W - WF_SPIN_PX) // 2, 120, WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')))   # a source's loading spinner (patch/search.c shows and turns it)
     root.children.append(hidden(label('label_title', 0, 0, 200, 22, '', 16, INK_RGB, 'left')))
     root.children[-1].set(*pod_i18n.text_prop(page.title))

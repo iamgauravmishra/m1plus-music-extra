@@ -36,7 +36,9 @@ Window 320 x 450 (numbers in `patch/search.h`).
   artists, albums and playlists (none on songs), hairline x 68..310. Grey line: `Artist`,
   `Album · <artist>`, `Song · <artist>`, `Playlist`.
 - **Empty state**: keyboard up, the recent searches or a blank list. `No results` for a query with
-  no match.
+  no match, centred between field and keyboard; with the keyboard down, the empty-state block under
+  the field instead (search glyph, "No Results", "Try other words or check the spelling.", no pill;
+  [ui-rules](ui-rules.md) "Empty and loading states"). A server's refusal keeps its line.
 
 **Thumbnails** use the cover cache, loaded lazily through the Albums grid's ring (`patch/grid.c`).
 

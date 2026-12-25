@@ -390,6 +390,15 @@ def page_tests(ctx):
     # no results
     typed(m, 'zzzz')
     expect(rows(m) == [] and shown('label_status')[0] == 1 and said(m, 'label_status') == 'No results' and shown('se_listview') == (0, 0), 'no result: "No results" shows, the list is hidden')
+    expect(all(shown(n) == (0, 0) for n in ES_WIDGETS), 'with the keyboard up: the line between field and keyboard, no empty-state block')
+    m.calls.clear()
+    m.call(PSYMS['se_kb_hide'], count=900000000)
+    expect(shown('label_status')[0] == 0 and all(shown(n)[0] == 1 for n in ('es_icon', 'es_title', 'es_text')) and shown('es_pill') == (0, 0)
+           and ('widget_set_tr_text', m.widgets['es_title'], 'No Results') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], 'Try other words or check the spelling.') in m.calls,
+           'the keyboard down: the empty-state block under the field (search glyph, No Results, its line, no pill) takes the line\'s place')
+    e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, 0x103)   # EVT_POINTER_UP on the field: the keyboard comes back
+    m.call(PSYMS['se_on_field'], a0=0, a1=e, count=900000000)
+    expect(shown('label_status')[0] == 1 and all(shown(n) == (0, 0) for n in ES_WIDGETS), 'the keyboard back up: the line again, the block hidden and insensitive')
     expect(paint(m)[0] == [], 'nothing to paint')
     tap(m, 40)
     expect(not [c for c in m.calls if c[0] in ('navigator_to_with_context', 'window_open', 'loadSongList')], 'a tap on the empty page does nothing')

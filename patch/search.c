@@ -117,6 +117,8 @@ static struct {
     rowmenu_t
         sheet; /* the long press sheet (docs/modules/search.md "Touch"): bound on the library's page only (a source's results have none) */
     int sk; /* the kind of the row the sheet is open for (the record is se.lists[sk] at the row it was given) */
+    ls_es_t
+        es; /* the empty-state block (patch/libsrc.h): No Results with the keyboard down (with it up, the line between field and keyboard) */
 } se __attribute__((section(".scratch")));
 
 static void se_redraw(void) { grid_sv_redraw(se.sv); }
@@ -829,7 +831,7 @@ static void se_spinner(void) { ls_spin(se.spin, se.spin && se.src && se.srch && 
 /* The content: the rows, then the air under them, or the keyboard's height while it is up (the list scrolls clear of it); the list or "No results" shows.
  * With no query and a history the content is the recent searches instead (se.rm). */
 static void se_layout(void) {
-    int pad = keyboard_shown() ? KB_H : SE_BOTTOM, h, off = grid_sv_off(se.sv);
+    int pad = keyboard_shown() ? KB_H : SE_BOTTOM, h, off = grid_sv_off(se.sv), es;
     se.rm = se.nterms == 0 && se.nrows == 0 && se.nrec != 0;
     se.content = se.rm ? SE_REC_HEAD_H + se.nrec * SE_REC_ROW_H + pad : se.nrows * SE_ROW_H + pad;
     h = se.content < SE_LIST_H ? SE_LIST_H : se.content;
@@ -837,7 +839,12 @@ static void se_layout(void) {
     widget_set_prop_int(se.sv, "virtual_h", h);
     if (off > h - SE_LIST_H) widget_set_prop_int(se.sv, "yoffset", h - SE_LIST_H);
     m1_show(se.list, se.nrows != 0 || se.rm);
-    m1_show(se.status, se.nrows == 0 && se.nterms != 0 && !se.srch);
+    es = se.nrows == 0 && se.nterms != 0 && !se.srch && !keyboard_shown() &&
+         !(se.src && se.rc != SBA_OK && se.rc != SBA_CANCELLED); /* (a server's refusal keeps its line) */
+    ls_es_show(&se.es, SE_LIST_Y, "pod_ic_es_search", es ? "No Results" : (const char *)0,
+               "Try other words or check the spelling.", (const char *)0);
+    es = es && se.es.title;
+    m1_show(se.status, se.nrows == 0 && se.nterms != 0 && !se.srch && !es);
     if (se.nrows == 0 && se.nterms != 0) {
         if (se.src && se.rc != SBA_OK && se.rc != SBA_CANCELLED)
             widget_set_text_utf8(
@@ -1558,6 +1565,7 @@ static int se_open(int scope, const lib_src_t *src) {
     se.sv = widget_lookup(se.win, "se_scrollview", 1);
     se.view = widget_lookup(se.win, "view_grid", 1);
     se.status = widget_lookup(se.win, "label_status", 1);
+    ls_es_bind(&se.es, se.win, (int (*)(void *, void *))0); /* optional: without it No Results keeps its line */
     se.chips = widget_lookup(se.win, "se_chips", 1);
     se.chl = widget_lookup(se.win, "se_chip_hl", 1);
     se.field = widget_lookup(se.win, "kb_field", 1);
