@@ -103,7 +103,6 @@ int lk_layout(void);
 #define LK_RADIO_GLYPH 96 /* mod_icons.py RADIO_ART_PX: pod_ic_rd_art */
 #define LK_CARD_LOGO 0xffffffffu
 #define LK_CARD_GLYPH 0xff2e2c2cu /* #2C2C2E, radionp.c RN_CARD_GLYPH */
-#define LK_COVER_R 10 /* the Large Cover layout's cover corners (a rounded copy of the track's picture, lks_round) */
 
 static struct {
     void *win, *card, *icon, *title, *artist, *play, *next;
@@ -135,9 +134,6 @@ static struct {
     int dirty;
     int ext, usb, flag, dac, pmu, cap;
     void *cover; /* the Large Cover layout's picture (view_img_icon): a new one fades in (m1_soft_renew) */
-    void *
-        round; /* its rounded copy (LK_COVER_SZ RGBA, the corners cut in the alpha), painted by the widget itself; NULL: stock's square picture */
-    int round_ok; /* the widget's EVT_AFTER_PAINT is ours (no handler: never a copy) */
 } lks __attribute__((section(".scratch")));
 
 static int lks_bat_changed(void) {
@@ -167,61 +163,6 @@ static void lks_bat_snap(void) {
     lks.cap = *(volatile int *)POWER_CAPACITY;
 }
 
-/* The Large Cover layout's cover with LK_COVER_R corners (docs/modules/lockscreen.md "Large Cover"): when stock sets the track's picture (a file:// image on the 264 px widget), it is decoded once
- * into an RGBA copy whose corners are cut in the alpha, the widget's own image is emptied (stock draws nothing) and the copy is drawn by the widget's EVT_AFTER_PAINT, so the widget's
- * opacity (the fade in) and place still apply. The copy (about 280 KB) is held while the page is open and freed with it or when the next picture comes; the cached cover file is never
- * touched. Stock's placeholders, a picture that is not 264 px square, the mini player, radio and any failure keep stock's square picture. Nothing is done per paint but the blit. */
-static void lks_round_free(void) {
-    if (lks.round) bitmap_destroy(lks.round);
-    lks.round = (void *)0;
-}
-
-static void lks_round(void) {
-    unsigned v[4], bm[32]; /* value_t (the string at 8); bitmap_t (w at 0, h at 4) */
-    unsigned char tab[LK_COVER_R * LK_COVER_R];
-    const char *url;
-    unsigned *px, k, x, y, s = LK_COVER_SZ;
-    void *b;
-    if (!lks.cover || !lks.round_ok || (lk.win == lks.win && (lk.mini || lk.radio))) return;
-    if (*(int *)((char *)lks.cover + W_W) != LK_COVER_SZ || *(int *)((char *)lks.cover + W_H) != LK_COVER_SZ) return;
-    memset(v, 0, sizeof v);
-    if (widget_get_prop(lks.cover, "image", v) != RET_OK) return;
-    url = *(const char **)((char *)v + 8);
-    if (url && !*url && lks.round) return; /* (ours already: the picture it was made from is still the one) */
-    lks_round_free();
-    if (!url || url[0] != 'f' || strstr(url, "file://") != url)
-        return; /* stock's placeholders stay as stock draws them */
-    memset(bm, 0, sizeof bm);
-    if (widget_load_image(lks.cover, url, bm) != RET_OK || bm[0] != s || bm[1] != s) return;
-    b = bitmap_create_ex(s, s, s * 4, BITMAP_RGBA8888);
-    px = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
-    if (!px || bitmap_get_line_length(b) != s * 4 || !cc_decode(lks.win, url, 1, s, 1, px)) {
-        if (px) bitmap_unlock_buffer(b);
-        if (b) bitmap_destroy(b);
-        return;
-    }
-    m1_corner_fill(tab, LK_COVER_R);
-    for (k = 0; k < 4; ++k)
-        for (y = 0; y < LK_COVER_R; ++y)
-            for (x = 0; x < LK_COVER_R; ++x) {
-                unsigned *p = px + (k & 2 ? s - 1 - y : y) * s + (k & 1 ? s - 1 - x : x);
-                *p = (*p & 0xffffffu) | (255u - tab[y * LK_COVER_R + x]) << 24;
-            }
-    bitmap_unlock_buffer(b);
-    lks.round = b;
-    image_base_set_image(lks.cover, ""); /* stock's square picture is not drawn under ours */
-    widget_invalidate_force(lks.cover, (void *)0);
-}
-
-static int lks_cover_paint(void *ctx, void *e) {
-    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
-    if (canvas && ctx == lks.win && lks.round) {
-        int src[4] = {0, 0, LK_COVER_SZ, LK_COVER_SZ}, dst[4] = {0, 0, LK_COVER_SZ, LK_COVER_SZ};
-        canvas_draw_image(canvas, lks.round, src, dst);
-    }
-    return RET_OK;
-}
-
 static void lks_refresh(int force) {
     int (*refresh)(void *, int) = (int (*)(void *, int))LOCK_REFRESH;
     int (*cover)(void *) = (int (*)(void *))LOCK_COVER;
@@ -240,7 +181,6 @@ static void lks_refresh(int force) {
     }
     if (*(volatile unsigned char *)LOCK_COVER_DIRTY) {
         cover(lks.win);
-        lks_round(); /* (the Large Cover's corners: a new picture, a new copy) */
         if (!(lk.win == lks.win && lk.mini)) m1_soft_renew(lks.cover); /* the Large Cover's new picture fades in */
     }
 }
@@ -266,7 +206,6 @@ static int lks_tick(const void *timer) {
 static int lks_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx != lks.win) return RET_OK;
-    lks_round_free();
     memset(&lks, 0, sizeof lks);
     return RET_OK;
 }
@@ -285,7 +224,6 @@ static void lks_take(void *win) {
     widget_set_prop(win, "timer_idex", v);
     lks.win = win;
     lks.cover = widget_lookup(win, "view_img_icon", 1);
-    lks.round_ok = lks.cover && widget_on(lks.cover, EVT_AFTER_PAINT, lks_cover_paint, win) != 0;
     lks.tid = nid;
     lks.interval = 20;
     lks_bat_snap();
@@ -600,10 +538,7 @@ static void lk_stop(void) {
 static int lk_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx == lk.win) lk_stop(); /* an earlier window's end leaves the new one alone */
-    if (ctx == lks.win) {
-        lks_round_free();
-        memset(&lks, 0, sizeof lks);
-    }
+    if (ctx == lks.win) memset(&lks, 0, sizeof lks);
     return RET_OK;
 }
 
@@ -784,8 +719,7 @@ int m1plus_lockscreen_init(void *win, void *ctx) {
             if (lk_mini(win, w)) lk_start(win, w, 1, radio);
         } else if (radio && lk_find(win, w)) {
             lk_start(win, w, 0, 1);
-        } else
-            lks_round(); /* the Large Cover's first picture, as stock's init set it */
+        }
     }
     return ret;
 }

@@ -180,9 +180,6 @@ class Painter:
         if t == 'image' and name != 'img_screensaver':
             if name == 'view_img_icon':
                 img = self.radio_art(r[2], logo=(self.radio == 'logo')) if self.radio else synthetic_cover(r[2], r[3])
-                if not self.radio and (r[2], r[3]) == (264, 264) and getattr(self, 'after', True):   # the track's picture with LK_COVER_R corners (patch/lockscreen.c lks_round; no edge)
-                    import preview_icons
-                    img = preview_icons.rounded(img.convert('RGBA'), 10, edge=False)
             else:
                 img = self.icon('screens_charge' if name == 'img_battery' and charging else wd.get('image'))
             if img:
