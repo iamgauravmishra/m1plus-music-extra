@@ -41,7 +41,7 @@
 #define GI_CARD_W 300
 #define GI_CARD_R 12
 #define GI_CARD_RGB 0xff1c1c1eu
-#define GI_HAIR_RGB 0xff333333u
+#define GI_HAIR_RGB CARD_HAIR
 #define GI_ROW_H \
     33 /* a details row: the 16 px label at x 24, the 16 px value ending at 296, a hairline from x 24 under it but the last */
 #define GI_IN_X 24
