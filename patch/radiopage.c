@@ -33,6 +33,7 @@
 #include "selmode.h"
 #include "lift.h"
 #include "viewsort.h"
+#include "libsrc.h"
 
 #define RP_ASSET "m1plus_radio"
 #define RP_W 320
@@ -123,11 +124,14 @@ static struct {
     int want_kind, retry, search, search_from, local;
     int again; /* the caption is a failure a tap tries again (no Wi-Fi, no date, the directory) */
     unsigned ltimer;
+    ls_es_t
+        es; /* the empty-state block (patch/libsrc.h): an empty level, no Wi-Fi, the directory unavailable; the other captions keep the line */
 } rp __attribute__((section(".scratch")));
 
 static void rp_show_level(int level, int keep);
 static void rp_placeholder(void);
 static void rp_note(const char *text);
+static void rp_es(const char *glyph, const char *title, const char *text, const char *pill);
 static int rp_on_tick(const void *unused);
 static void rp_search_layout(void);
 
@@ -539,6 +543,7 @@ static void rp_show_level(int level, int keep) {
     }
     m1_show(rp.view, 1);
     m1_show(rp.status, 0);
+    rp_es(0, (const char *)0, (const char *)0, (const char *)0);
     rp_size();
     rp_nav();
     az_fit(rp.big, rp_title());
@@ -551,6 +556,12 @@ static void rp_show_level(int level, int keep) {
     rp.title_on = -1;
     rp_title_update();
     grid_sv_redraw(rp.sv);
+}
+
+/* The empty-state block over no rows in place of the caption (title NULL: hidden); without it in the asset the caption stays. */
+static void rp_es(const char *glyph, const char *title, const char *text, const char *pill) {
+    ls_es_show(&rp.es, LS_ROOM_NAV, glyph, title, text, pill);
+    if (title && rp.es.title) m1_show(rp.status, 0);
 }
 
 /* A caption over no rows (loading, a failure, nothing found): the level's rows stay where they were for Back. */
@@ -566,6 +577,7 @@ static void rp_note(const char *text) {
     az_rail_fit(&rp.al, GRID_VIEW_H);
     widget_set_text_utf8(rp.status, text);
     m1_show(rp.status, 1);
+    rp_es(0, (const char *)0, (const char *)0, (const char *)0); /* (a caller with a block shows it after) */
     widget_set_prop_int(rp.sv, "yoffset", 0);
     widget_set_prop_int(rp.sv, "virtual_h", GRID_VIEW_H);
     rp_nav();
@@ -590,6 +602,12 @@ static const char *rp_err_text(int e) {
 static void rp_fail(int e) {
     rp_note(rp_err_text(e));
     rp.again = e != RD_E_EMPTY;
+    if (e == RD_E_WIFI)
+        rp_es("pod_ic_es_wifioff", "No Wi-Fi", "Turn on Wi-Fi to browse stations.", "Try Again");
+    else if (e == RD_E_EMPTY)
+        rp_es("pod_ic_es_radio", "No Stations", (const char *)0, (const char *)0);
+    else if (e != RD_E_CLOCK)
+        rp_es("pod_ic_es_server", "Can't Connect", "Radio Browser didn't answer.", "Try Again");
 }
 
 /* Fetch path as kind (1 stations, 2 countries, 3 genres) for level `want`, reached from `from`; the page says Loading until the worker is done (the worker tries again itself after a network
@@ -642,6 +660,15 @@ static int rp_on_tick(const void *unused) {
         rp_show_level(rp.want, 0);
     } else
         rp_fail(e);
+    return RET_OK;
+}
+
+/* The block's Try Again pill: the failed request again (a click, as the caption's tap). */
+static int rp_on_es_pill(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (rp.note && rp.again && !rp.loading && rp.want_path[0])
+        rp_fetch(rp.want_path, rp.want_kind, rp.want, rp.want_from, rp.want_genre, rp.want_caption);
     return RET_OK;
 }
 
@@ -729,7 +756,11 @@ static void rp_stations(int keep) {
     rd_favs_read(&rp.list);
     snprintf(rp.caption, sizeof rp.caption, "%s", TR("My Stations"));
     rp_show_level(L_LIST, keep);
-    if (!rp.list.n) rp_note(TR("Add stations from Radio Browser or import .m3u files from the card."));
+    if (!rp.list.n) {
+        rp_note(TR("Add stations from Radio Browser or import .m3u files from the card."));
+        rp_es("pod_ic_es_radio", "No Stations", "Add stations from Radio Browser or import .m3u files from the card.",
+              (const char *)0);
+    }
 }
 
 /* The Recently Played level (radio-recent) read again and shown; empty it keeps the level, with its caption and the "..." (Clear Recently Played). */
@@ -737,7 +768,10 @@ static void rp_recent(void) {
     rd_recent_read(&rp.list);
     snprintf(rp.caption, sizeof rp.caption, "%s", TR("Recently Played"));
     rp_show_level(L_LIST, 0);
-    if (!rp.list.n) rp_note(TR("No recently played stations"));
+    if (!rp.list.n) {
+        rp_note(TR("No recently played stations"));
+        rp_es("pod_ic_es_radio", "No Recently Played", "Stations you play show up here.", (const char *)0);
+    }
 }
 
 static void rp_root_action(int row) {
@@ -1147,6 +1181,7 @@ static void rp_entry(int step) {
     rp.entry = step;
     m1_show(rp.view, 0);
     m1_show(rp.status, 0);
+    rp_es(0, (const char *)0, (const char *)0, (const char *)0);
     m1_show(rp.credit, 0);
     m1_show(rp.capsule, 0);
     widget_set_prop_int(rp.sv, "yoffset", 0);
@@ -1599,6 +1634,7 @@ int radio_open(void) {
         if (!rp.add_v[i] || !rp.add_h[i] || !rp.add_hit[i]) sh_ok = 0;
     }
     rp.status = widget_lookup(rp.win, "label_status", 1);
+    ls_es_bind(&rp.es, rp.win, rp_on_es_pill); /* optional: without it the captions stay */
     rp.st_title = widget_lookup(rp.win, "label_row_title", 1);
     rp.st_sub = widget_lookup(rp.win, "label_row_sub", 1);
     rp.st_gtitle = widget_lookup(rp.win, "label_grid_title", 1);

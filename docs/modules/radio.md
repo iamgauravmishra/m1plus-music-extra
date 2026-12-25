@@ -34,7 +34,7 @@ One window with the Folders page's structure (glass navbar, large title, rows in
 | My Stations | the station list (below) |
 | Recently Played | the last 10 stations, newest first, in the station list |
 | Search | the page's own field and pad; the action key fetches `byname` (one request per OK, no live search) |
-| Caption | Loading…, No Wi-Fi, Set the date first, "Directory unavailable. Tap to try again.", No stations; over an empty Recently Played "No recently played stations"; over an empty My Stations "Add stations from Radio Browser or import .m3u files from the card." (the level's "..." stays, Back goes to the root) |
+| Caption | Loading…, Set the date first and Not enough memory are grey captions. The others are the empty-state block under the navbar ([ui-rules](ui-rules.md) "Empty and loading states"; `rp_es`): No Wi-Fi and Can't Connect (the directory unavailable) with a Try Again pill that fetches again; No Stations (an empty answer; an empty My Stations, with "Add stations from Radio Browser or import .m3u files from the card.", the level's "..." staying); No Recently Played. Without the block in the asset, the captions. |
 
 - **Now Playing row:** opens Radio Now Playing while a station is connecting, playing or paused.
   Otherwise it toasts "No radio is playing" and starts nothing, not even the last played station.

@@ -1378,6 +1378,14 @@ def levels_tests(ctx):
     expect(text_of(m, 'label_title') == 'My Stations' and vis(m, 'label_title')[0] == 1, 'the small title names the level')
     m.calls.clear(); click(m, 'btn_return')
     expect(vis(m, 'view_grid') == (1, 1) and vis(m, 'label_status') == (0, 0) and ('navigator_back',) not in m.calls and rows_text(m)[0] == 'My Stations', 'Back from the empty Stations: the root again, the page stays')
+    m = page_machine()
+    for w in ES_WIDGETS: Machine.widget(m, w)
+    open_radio(m)
+    tap_row(m, 0, root=True)
+    expect(vis(m, 'label_status')[0] == 0 and vis(m, 'es_title')[0] == 1 and vis(m, 'es_pill') == (0, 0) and ('widget_set_tr_text', m.widgets['es_title'], 'No Stations') in m.calls
+           and ('widget_set_tr_text', m.widgets['es_text'], 'Add stations from Radio Browser or import .m3u files from the card.') in m.calls, 'with the block in the asset: the empty Stations is the No Stations block, no pill')
+    click(m, 'btn_return')
+    expect(vis(m, 'view_grid') == (1, 1) and all(vis(m, n) == (0, 0) for n in ES_WIDGETS), 'Back: the root, the block hidden and insensitive')
     expect(vis(m, 'btn_more') == (0, 0) and vis(m, 'btn_search') == (0, 0), 'the root has neither "..." nor Search')
     m = page_machine(); m.put_text(FAVS, FAV_TEXT); open_radio(m)
     tap_row(m, 0, root=True)
@@ -1503,6 +1511,26 @@ def directory_tests(ctx):
     m = opened(); m.answer = b'changeuuid,name,url\n'; sites_of(m)
     tap_dir(m, 0); finish(m); tick(m)
     expect(text_of(m, 'label_status') == 'No stations', 'an answer with nothing in it: "No stations"')
+    # with the empty-state block in the asset: no Wi-Fi and a failure are blocks with a Try Again pill (it fetches again), an empty answer a block without; Loading keeps the line
+    def es_page(**kw):
+        m = page_machine(**kw)
+        for w in ES_WIDGETS: Machine.widget(m, w)
+        open_radio(m)
+        return m
+    es_on = lambda m, t, pill: (vis(m, 'label_status')[0] == 0 and vis(m, 'es_title')[0] == 1 and ('widget_set_tr_text', m.widgets['es_title'], t) in m.calls
+                                and vis(m, 'es_pill') == ((1, 1) if pill else (0, 0)))
+    m = es_page(); m.wifi = 0
+    tap_dir(m, 0)
+    expect(es_on(m, 'No Wi-Fi', True) and ('widget_set_tr_text', m.widgets['es_pill'], 'Try Again') in m.calls, 'no Wi-Fi: the No Wi-Fi block with Try Again, no caption')
+    m = es_page(); m.curl_site = lambda url, o: {'rc': 60}
+    tap_dir(m, 0); finish(m); tick(m)
+    expect(es_on(m, "Can't Connect", True), "a failed fetch: the Can't Connect block with Try Again")
+    m.curl_site = lambda url, o: {'body': m.answer}
+    m.click('es_pill', count=900000000)
+    expect(text_of(m, 'label_status') == 'Loading…' and vis(m, 'label_status')[0] == 1 and all(vis(m, n) == (0, 0) for n in ES_WIDGETS), 'Try Again: the same fetch, the Loading line, the block hidden and insensitive')
+    m = es_page(); m.answer = b'changeuuid,name,url\n'; sites_of(m)
+    tap_dir(m, 0); finish(m); tick(m)
+    expect(es_on(m, 'No Stations', False), 'an empty answer: the No Stations block, no pill')
     # one worker at a time
     m = opened(); m.answer = TOP_CSV.encode(); sites_of(m)
     m.call(PSYMS['rd_fetch'], a0=m.buf(PATH_TOP), a1=1, count=40000000)
