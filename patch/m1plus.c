@@ -901,6 +901,13 @@ static void value_fit(void *win, unsigned i, void *val, int right, int max, int 
     if (vw > max) vw = max;
     snprintf(name, sizeof name, "pod_label%u", i);
     lab = widget_lookup(win, name, 1);
+    if (lab &&
+        vw >
+            POD_VALUE_KEEP) { /* the label keeps its whole text: a long value (a preset's file name) takes the ellipsis, down to POD_VALUE_KEEP */
+        const unsigned *lt = widget_get_text(lab);
+        int room = right - POD_VALUE_GAP - label_x - (lt && *lt ? m1_text_w(lab, lt) + 2 : 0);
+        if (vw > room) vw = room < POD_VALUE_KEEP ? POD_VALUE_KEEP : room;
+    }
     widget_move(val, right - vw, widget_get_prop_int(val, "y", 0));
     widget_resize(val, vw, widget_get_prop_int(val, "h", 0));
     if (lab) widget_resize(lab, right - vw - POD_VALUE_GAP - label_x, widget_get_prop_int(lab, "h", 0));

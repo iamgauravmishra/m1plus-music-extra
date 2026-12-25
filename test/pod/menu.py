@@ -612,7 +612,7 @@ def settings_tests(ctx):
         return m
 
     # 15. Settings (cards): the stock Wi-Fi and Bluetooth pages, our pages, Playback (EQ, Continue Playing, the stock list), System (Display, Accent, Keyboards, About, the stock list), Developer
-    expect([r.label for r in S.rows] == ['Wi-Fi', 'Bluetooth', 'Network Services', 'Home Screen', 'Library', 'Now Playing', 'EQ', 'Playback Settings',
+    expect([r.label for r in S.rows] == ['Wi-Fi', 'Bluetooth', 'Network Services', 'Home Screen', 'Library', 'Now Playing', 'Equalizer', 'Playback Settings',
                                          'General', 'Display', 'Appearance', 'Buttons & Power', 'Battery', 'All System Settings', 'Developer'],
            'the Settings page lists Wi-Fi, Bluetooth, Network Services, Home Screen, Library, Now Playing, EQ, Playback Settings, General, Display, Appearance, Buttons & Power, Battery, All System Settings, Developer')
     pb = next(r for r in S.rows if r.label == 'Playback Settings'); ss = next(r for r in S.rows if r.label == 'All System Settings')

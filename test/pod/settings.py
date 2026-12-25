@@ -272,7 +272,7 @@ def about_tests(ctx):
     expect(rows_with_value_fit, 'the value takes the room its text needs and the row\'s label gets the rest (value_fit)')
 
 
-def settings_machine(language=None, **state):
+def settings_machine(language=None, widths=None, **state):
     """The Settings page opened from the menu's row; state: flag bytes / words written into demo's data before it opens."""
     state = {'WIFI_FLAG': 0, 'BT_FLAG': 0, 'EQ_FLAG': 0, **state}   # (demo's data starts with Wi-Fi on)
     P = pod_pages
@@ -288,6 +288,7 @@ def settings_machine(language=None, **state):
         else: m.u.mem_write(addr, bytes([v]))
     if 'mode' in state: m.mode = state['mode']
     if language: m.set_language(language)
+    if widths: m.has_text, m.text_w = True, {m.widgets[n]: w for n, w in widths.items()}   # (each named widget's text is that many px wide: patch/m1plus.c value_fit)
     m.call(PSYMS['on_row'], a0=PSYMS['pod_rows_0'] + 12 * next(i for i, r in enumerate(P.MENU.rows) if r.action == P.ACT_PAGE and r.arg == P.SETTINGS_PAGE_INDEX), count=3000000)
     return m
 
@@ -326,21 +327,28 @@ def stock_tests(ctx):
         expect(label not in gi and H.rows[hi].action == P.ACT_STOCK and name == m.read_cstr(at) and [c for c in m.calls if c[0] == 'navigator_to'] == [('navigator_to', name)] and 'navigator_to_with_context' not in m.names(),
                f'{H.title} > {label}: one plain navigator_to("{name}"), the string stock\'s own caller loads, no context; no row on General')
     m = settings_machine()
-    m.click(f'pod_row{rows["EQ"]}')
-    expect(('window_open', P.PEQ_PAGE.key) in m.calls and 'navigator_to' not in m.names(), 'EQ opens our Equalizer page (ACT_PEQ), not stock\'s')
+    m.click(f'pod_row{rows["Equalizer"]}')
+    expect(('window_open', P.PEQ_PAGE.key) in m.calls and 'navigator_to' not in m.names(), 'Equalizer opens our Equalizer page (ACT_PEQ), not stock\'s')
     # the values: the stock state, by the stock keys
     def value(m, label):
         keys = [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'pod_value{rows[label]}']]
         return keys[-1] if keys else None
     m = settings_machine()
-    expect([value(m, k) for k in ('Wi-Fi', 'Bluetooth', 'EQ')] == ['Off', 'Off', 'Off'], f'nothing on: Off, Off, EQ Off ({[value(m, k) for k in ("Wi-Fi", "Bluetooth", "EQ")]})')
+    expect([value(m, k) for k in ('Wi-Fi', 'Bluetooth', 'Equalizer')] == ['Off', 'Off', 'Off'], f'nothing on: Off, Off, EQ Off ({[value(m, k) for k in ("Wi-Fi", "Bluetooth", "Equalizer")]})')
     m = settings_machine(WIFI_FLAG=1, BT_FLAG=1, mode=3, EQ_FLAG=1, EQ_MODE=4)
-    expect([value(m, k) for k in ('Wi-Fi', 'Bluetooth', 'EQ')] == ['On', 'On', 'Flat'], 'Wi-Fi and Bluetooth on, the 10-Band EQ on (no record: its curve, Flat)')
+    expect([value(m, k) for k in ('Wi-Fi', 'Bluetooth', 'Equalizer')] == ['On', 'On', 'Flat'], 'Wi-Fi and Bluetooth on, the 10-Band EQ on (no record: its curve, Flat)')
     expect(not any(c[0] in ('write_int_config', 'mclSetPlayMode', 'write') or (c[0] == 'open' and c[2] != 0) for c in settings_machine().calls), 'opening the page reads state and writes nothing (the Light Mode value reads its file)')
     # the value takes the room its text needs: the box is moved and resized, and the label gets the rest (patch/m1plus.c value_fit)
     m = settings_machine()
-    vi = rows['EQ']
+    vi = rows['Equalizer']
     expect(any(c[0] == 'widget_resize' and c[1] == m.widgets[f'pod_label{vi}'] for c in m.calls) and any(c[0] == 'widget_move' and c[1] == m.widgets[f'pod_value{vi}'] for c in m.calls), 'value_fit moves the value box and resizes the row\'s label')
+    # a long value (a preset's file name) takes the ellipsis, not the label: the label keeps its whole text, the value keeps at least VALUE_KEEP
+    import pod_settings as ST
+    right = ST.value_box()[0] + ST.VALUE_W
+    for lw, vw, want in ((115, 200, right - ST.VALUE_LABEL_GAP - ST.TEXT_X - 117), (40, 200, ST.VALUE_MAX), (78, 30, 36), (230, 200, ST.VALUE_KEEP)):   # (Italian's Equalizzatore at 21 px; English's EQ-short label; a short value; a label too long to keep whole)
+        m = settings_machine(widths={f'pod_label{vi}': lw, f'pod_value{vi}': vw})
+        got = [c[2] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets[f'pod_value{vi}']]
+        expect(got == [want], f'a {lw} px label and a {vw} px value: the value box is {want} px ({got})')
 
     # coming back to the page (a stock page may have changed the state) shows it again
     m = settings_machine()

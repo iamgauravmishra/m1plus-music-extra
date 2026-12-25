@@ -549,7 +549,10 @@ def draw_row(s, im, d, row, y, values, switches, shown, ink=lambda c: c, img=Non
         px, mx = (int(style(val, 'font_size', ST.INFO_PX)), ST.INFO_MAX) if info else (ST.VALUE_PX, ST.VALUE_MAX)   # (an info row's own size: About's 16, the Cover Cache page's 18)
         vw = min(s.font.width(text, px) + 6, mx) if text else 8
         right = val.x + (ST.INFO_W if info else val.w)
-        s.text(im, right - 2, y + row.h / 2, text, px, ink(rgb(ST.GREY)), 'r')
+        lt = s.shown(label)
+        if lt and vw > ST.VALUE_KEEP:   # the label keeps its whole text; a long value takes the ellipsis, down to VALUE_KEEP
+            vw = min(vw, max(ST.VALUE_KEEP, right - ST.VALUE_LABEL_GAP - label.x - s.font.width(lt, int(style(label, 'font_size', 21))) - 2))
+        s.text(im, right - 2, y + row.h / 2, s.clip(text, px, vw - 4), px, ink(rgb(ST.GREY)), 'r')
         lab_w = right - vw - ST.VALUE_LABEL_GAP - label.x
     for c in row.children:
         if c.type == 'image':

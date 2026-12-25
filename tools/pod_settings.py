@@ -60,6 +60,7 @@ LIB_TITLE_Y, LIB_TITLE_H, LIB_SUB_Y, LIB_SUB_H = 8, 22, 32, 19   # a Presets pag
 BAND_GAIN_W, BAND_GAIN_GAP = 76, 4   # the gain's box (a value: VALUE_PX grey, right aligned at band_right(), centred on the row like every value row's and the chevron) and the gap before it
 GREY = SUB_RGB             # headers, notes and values
 VALUE_PX, VALUE_GAP, VALUE_W, VALUE_MAX, VALUE_LABEL_GAP = 18, 8, 100, 140, 6   # a value: its size, the gap to the chevron, its box at rest (right aligned), the most the payload gives it (it takes the room its text needs: patch/m1plus.c value_fit), the gap to the label
+VALUE_KEEP = 64   # the least a value keeps when the label's whole text needs the room (value_fit: a long value, such as a preset's file name, takes the ellipsis, not the label)
 INFO_PX, INFO_W, INFO_MAX = 16, 100, 190   # an About row's value: 16 px grey, its box at rest (right aligned, ink at RIGHT), the most the payload gives it (it takes the room its text needs; the label gets the rest)
 SWITCH_W, SWITCH_H = 57, 28  # the stock switch images sset_on / sset_off (their ink fills the image)
 CHEV_W, CHEV_H, CHEV_RGB = 10, 16, (0x8A,) * 3   # the chevron image pod_chev: the shared list chevron (patch/common.c m1_make_chevron, mod_icons.pod_chevron)

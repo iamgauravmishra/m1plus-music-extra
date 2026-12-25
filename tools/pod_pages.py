@@ -847,7 +847,7 @@ SETTINGS_PAGE = Page('m1plus_settings', 'm1plus_settings_page', 'Settings', layo
     Row('Library', ACT_PAGE, LIBRARY_PAGE_INDEX),
     Row('Now Playing', ACT_PAGE, NPSET_PAGE_INDEX),
     Hdr('Playback'),
-    Row('EQ', ACT_PEQ, PEQ_PAGE_INDEX),
+    Row('Equalizer', ACT_PEQ, PEQ_PAGE_INDEX),
     Row('Playback Settings', ACT_PAGE, PLAYSET_PAGE_INDEX),
     GAP,
     Row('General', ACT_PAGE, GENERAL_PAGE_INDEX),

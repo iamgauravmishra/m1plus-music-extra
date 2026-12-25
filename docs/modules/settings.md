@@ -19,7 +19,7 @@ stock pages we open (the settings-file table is in [persisted](persisted.md)); a
 | | Home Screen | Main Menu / Sections / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
 | | Library | [Update Library](libupdate.md), Split Artists, Split Genres, List Navigation, Folders, Cover Flow, Listening Stats, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
 | | Now Playing | Display Mode (Keep Screen On, Cassette Theme, Vinyl Record / Base), Idle Display, Lyrics Text Size, Cover Shrink, Center Info | [tape](tape.md), [bigcover](bigcover.md) |
-| **Playback** | EQ | our Equalizer page | [peq](peq.md) |
+| **Playback** | Equalizer | our Equalizer page | [peq](peq.md) |
 | | Playback Settings | our hub `m1plus_playset` (modes) with sub-pages `m1plus_psvolume` (Volume & Sound) and `m1plus_psoutput` (Output) | [playset](playset.md), [crossfade](crossfade.md), [nextalbum](nextalbum.md) |
 | (card) | General | About, Software Update; Date & Time, Keyboards, Language | [General](#general) |
 | | Display | our page | [display](display.md) |
@@ -60,7 +60,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   | Kind | Look |
   |---|---|
   | link | chevron `pod_chev` (10 x 16, `#8A8A8A`) at x 288, label ending at 278 |
-  | value | grey `#AAAAAA` 18 px text 8 px left of the chevron; the payload sizes it and gives the label the rest (`value_fit`) |
+  | value | grey `#AAAAAA` 18 px text 8 px left of the chevron; the payload sizes it (at most 140 px) and gives the label the rest; a label keeps its whole text and a long value takes the ellipsis, down to 64 px (`value_fit`) |
   | switch | stock `sset_on` / `sset_off` image, set by `m1_switch`; a tap glides it (below) |
   | picker row | no glyph; a check on the chosen row |
   | action | nothing (Update Library, Regenerate Daily Mix, Rebuild rows, Open Shanling Home, Screenshot) |
@@ -257,7 +257,7 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 | Language | our picker; stock's `language_page` shows the same word |
 | Firmware Update | not linked: stock's TF-card update page stays under All System Settings (our online update is General > Software Update) |
 | Power | not linked: the Sleep Timer page is ours ([sleeptimer](sleeptimer.md)); stock's shows the same state |
-| EQ | our [Equalizer](peq.md); stock's Playback Settings EQ row opens our 10-Band editor |
+| Equalizer | our [Equalizer](peq.md); stock's Playback Settings EQ row opens our 10-Band editor |
 
 ## General
 

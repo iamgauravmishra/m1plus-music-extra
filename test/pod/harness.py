@@ -1190,10 +1190,14 @@ class Machine:
         elif name == 'get_equalizer_preset_name':
             ret = 0 if a0 >= 12 else 1
             if ret: self.u.mem_write(a1, ('eq_' + str(a0)).encode() + b'\0')
-        elif name == 'widget_get_text':
-            ret = 0
-        elif name == 'widget_measure_text':   # 0 (cannot be measured) unless a test sets text_w
-            u.reg_write(UC_MIPS_REG_F0, struct.unpack('<I', struct.pack('<f', float(getattr(self, 'text_w', 0))))[0]); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        elif name == 'widget_get_text':   # 0 (no text) unless a test sets has_text: then a one-character wide text, so the width is asked
+            if getattr(self, 'has_text', False) and not getattr(self, '_wide_x', 0):
+                self._wide_x = self.alloc(8); self.u.mem_write(self._wide_x, struct.pack('<II', ord('x'), 0))
+            ret = self._wide_x if getattr(self, 'has_text', False) else 0
+        elif name == 'widget_measure_text':   # 0 (cannot be measured) unless a test sets text_w: a width, or {widget: width}
+            tw = getattr(self, 'text_w', 0)
+            tw = tw.get(a0, 0) if isinstance(tw, dict) else tw
+            u.reg_write(UC_MIPS_REG_F0, struct.unpack('<I', struct.pack('<f', float(tw)))[0]); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         elif name == 'mclGetPlayMode':
             ret = self.mode
         elif name == 'mclGetPlayPos':

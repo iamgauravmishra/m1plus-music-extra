@@ -1206,6 +1206,7 @@ def gen_stock_h(out, demo_path):
     h.append(f'#define POD_VALUE_RIGHT {ST.value_box()[0] + ST.VALUE_W}')
     h.append(f'#define POD_VALUE_MAX {ST.VALUE_MAX}')
     h.append(f'#define POD_VALUE_GAP {ST.VALUE_LABEL_GAP}')
+    h.append(f'#define POD_VALUE_KEEP {ST.VALUE_KEEP}')   # the least a value keeps when the label's whole text needs the room (patch/m1plus.c value_fit)
     h.append(f'#define POD_LABEL_X {ST.TEXT_X}')
     h.append(f'#define POD_INFO_RIGHT {ST.RIGHT}')   # the About rows' value: its right edge, the most it takes, and the label's left edge
     h.append(f'#define POD_INFO_MAX {ST.INFO_MAX}')
