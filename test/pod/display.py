@@ -284,8 +284,18 @@ def settings_tests(ctx):
     expect([dt.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(4)] == ['pod_ci_timer', 'pod_ci_lock', 'pod_ci_rotate_ccw_square', 'pod_ci_lightbulb'] and dt.find('label_title').get('tr_text') == 'Display'
            and st.find(f'pod_row{di}').find('pod_icon').get('image') == 'pod_ci_sun', 'the page asset: the four glyphs and the title')
     fr = et.find('pod_row7')
-    expect(fr is not None and fr.find('pod_icon') is None and fr.find('pod_switch7') is not None and fr.find('pod_label7').x == et.find('pod_label0').x,
-           'the LED Light asset: Follow Screen is a glyph-less switch row, its label where the Theme row\'s and the choices\' are')
+    expect(fr is not None and fr.find('pod_icon') is None and fr.find('pod_switch7') is not None and fr.find('pod_label7').x == 24 and et.find('pod_label0').x == 58,
+           'the LED Light asset: Follow Screen is a glyph-less switch row (its label at x 24); the choices\' labels start at x 58, after their swatches')
+    sw = [et.find(f'pod_row{i}').find('pod_swatch') for i in range(7)]
+    expect([s.get('image') if s else None for s in sw] == ['pod_led0', 'pod_led1', 'pod_led2', 'pod_led3', 'pod_ic_ledacc', 'pod_led5', 'pod_led6'] and all((s.x + s.w // 2, s.w) == (34, 24) for s in sw)
+           and [et.find(f'pod_row{i}').find('pod_hair').x for i in range(6)] == [58] * 6,
+           'the LED Light choices: a swatch centred on x 34 (Off a ring, the colours, the accent, a cover, a hue wheel), the hairlines from x 58')
+    import palette
+    expect(palette.accent_kind('pod_ic_ledacc') == 'glyph' and palette.accent_kind('pod_led1') is None, 'Follow Accent\'s swatch takes the accent; the others keep their colours')
+    tt = awtk_ui.parse(open(os.path.join(raw, 'm1plus_rgbtheme.bin'), 'rb').read())
+    strips = [(r.find('pod_strip'), r.find(f'pod_label{i}'), r.find(f'pod_sub{i}')) for i, r in enumerate(tt.find(f'pod_row{k}') for k in range(13))]
+    expect(len(strips) == 13 and all(s and (s.x, s.w, s.h, s.y + s.h // 2) == (188, 76, 8, lab.y + lab.h // 2) and lab.x + lab.w <= 180 and sub.w > lab.w for s, lab, sub in strips),
+           'the LED Themes rows: a 76 x 8 strip at x 188 centred on the title line, the title ending 8 px before it, the grey line keeping its width')
     sl, lab, ps = dt.find('slider_brightness'), dt.find('label_brightness'), pd.find('slider_backlight')
     look = lambda w: {k: v for k, v in w.props if (k.startswith('style:') and not k.endswith(':icon')) or k in ('slide_with_bar', 'dragger_size', 'dragger_adapt_to_icon')}
     expect(sl is not None and sl.type == 'slider' and sl.get('max') == '100' and sl.get('step') == '1' and (sl.w, sl.h) == (ps.w, ps.h) and look(sl) == look(ps),

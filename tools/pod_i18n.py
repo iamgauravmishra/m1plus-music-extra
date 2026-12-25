@@ -953,9 +953,13 @@ TEXT = dict([
     _t('The light is off while the screen is off', '屏幕熄灭时灯也熄灭', '螢幕熄滅時燈也熄滅', '画面が消えると消灯します', '화면이 꺼지면 조명도 꺼집니다',
        "La lumière s'éteint avec l'écran", 'Licht aus, solange der Bildschirm aus ist', 'La luz se apaga con la pantalla', 'La luce si spegne con lo schermo',
        'ไฟดับเมื่อหน้าจอดับ', 'Światło gaśnie razem z ekranem', 'Свет гаснет вместе с экраном', 'Світло гасне разом з екраном'),
-    _t('Red to blue to green as the sample rate rises', '随采样率升高：红到蓝再到绿', '隨取樣率升高：紅到藍再到綠', 'サンプルレートが上がると赤から青、緑へ', '샘플레이트가 높을수록 빨강, 파랑, 초록',
-       'Du rouge au bleu au vert selon la fréquence', 'Rot, Blau, Grün mit steigender Abtastrate', 'Rojo, azul, verde al subir la frecuencia', 'Rosso, blu, verde al salire della frequenza',
-       'สีแดง น้ำเงิน เขียว ตามอัตราสุ่มที่สูงขึ้น', 'Czerwony, niebieski, zielony wraz z próbkowaniem', 'Красный, синий, зелёный с ростом частоты', 'Червоний, синій, зелений зі зростанням частоти'),
+    _t('Red, blue, green as the rate rises', '随采样率升高：红、蓝、绿', '隨取樣率升高：紅、藍、綠', 'レートが上がると赤・青・緑', '레이트가 높을수록 빨강, 파랑, 초록', 'Rouge, bleu, vert selon le taux', 'Rot, Blau, Grün mit steigender Rate', 'Rojo, azul, verde al subir la tasa', 'Rosso, blu, verde al salire del tasso', 'แดง น้ำเงิน เขียว ตามอัตราที่สูงขึ้น', 'Czerwony, niebieski, zielony', 'Красный, синий, зелёный', 'Червоний, синій, зелений'),
+    _t('Rate colors, gently breathing', '采样率颜色，轻柔呼吸', '取樣率顏色，輕柔呼吸', 'レート色がゆっくり呼吸', '샘플레이트 색상, 부드러운 호흡', 'Couleurs du taux, souffle doux', 'Ratenfarben, sanft atmend', 'Colores de tasa, respiración suave', 'Colori del tasso, respiro lieve', 'สีตามอัตรา หายใจแผ่วเบา', 'Barwy próbkowania, łagodny oddech', 'Цвета частоты, мягкое дыхание', 'Кольори частоти, м’яке дихання'),
+    _t('Rate colors, warm double pulse', '采样率颜色，温暖双脉冲', '取樣率顏色，溫暖雙脈衝', 'レート色が温かく二度脈打つ', '샘플레이트 색상, 따뜻한 이중 맥박', 'Couleurs du taux, double pulsation', 'Ratenfarben, warmer Doppelpuls', 'Colores de tasa, doble pulso', 'Colori del tasso, doppio battito', 'สีตามอัตรา ชีพจรคู่อบอุ่น', 'Kolory częstotliwości, ciepły puls', 'Цвета частоты, двойной пульс', 'Кольори частоти, подвійний пульс'),
+    _t('Rate colors, slow beacon sweep', '采样率颜色，缓慢灯塔扫光', '取樣率顏色，緩慢燈塔掃光', 'レート色が灯台のように巡る', '샘플레이트 색상, 느린 등대 빛', 'Couleurs du taux, balayage lent', 'Ratenfarben, langsamer Lichtkegel', 'Colores de tasa, barrido lento', 'Colori del tasso, fascio lento', 'สีตามอัตรา ลำแสงกวาดช้า', 'Kolory częstotliwości, wolny snop', 'Цвета частоты, медленный луч', 'Кольори частоти, промінь маяка'),
+    _t('Warm candlelight for every file', '温暖烛光，所有文件相同', '溫暖燭光，所有檔案相同', 'どのファイルも温かな灯り', '모든 파일에 따뜻한 촛불', 'Bougie chaude pour chaque fichier', 'Warmes Kerzenlicht für jede Datei', 'Luz de vela para cada archivo', 'Luce di candela per ogni file', 'แสงเทียนอุ่นทุกไฟล์', 'Ciepła świeca dla każdego pliku', 'Тёплая свеча для любого файла', 'Тепла свічка для всіх файлів'),
+    _t('Green canopy, warm dappled light', '绿色林冠，温暖斑驳光影', '綠色林冠，溫暖斑駁光影', '緑の木々に温かな木漏れ日', '초록 숲, 따뜻한 햇살 무늬', 'Canopée verte, lumière tachetée', 'Grünes Laub, warme Lichtflecken', 'Bosque verde, luz moteada', 'Chioma verde, luce screziata', 'ร่มไม้เขียว แสงอุ่นลอดใบ', 'Zielone liście, ciepłe plamy światła', 'Зелёная листва, тёплые блики', 'Зелене листя, теплі відблиски'),
+    _t('Cool daylight drifting to amber', '冷色日光渐变琥珀色', '冷色日光漸變琥珀色', '涼しい昼光から琥珀色へ', '차가운 햇빛에서 호박색으로', 'Lumière du jour vers l’ambre', 'Kühles Tageslicht wird Bernstein', 'Luz de día que vira a ámbar', 'Luce diurna che vira all’ambra', 'แสงกลางวันเย็นค่อยเป็นสีอำพัน', 'Chłodne światło w bursztyn', 'Холодный свет, затем янтарь', 'Холодне світло стає бурштиновим'),
     _t('Heartbeat', '心跳', '心跳', '鼓動', '심장 박동', 'Battement', 'Herzschlag',
        'Latido', 'Battito', 'จังหวะหัวใจ', 'Bicie serca', 'Пульс', 'Пульс'),
     _t('Lighthouse', '灯塔', '燈塔', '灯台', '등대', 'Phare', 'Leuchtturm',
@@ -2819,11 +2823,7 @@ TEXT['Showing the first 20,000 songs'] = {loc: 'Showing the first 20,000 songs' 
 for _label in ('Peak Lamp', 'Vinyl Lounge', 'Afterglow', 'Spotlight', 'Firefly', 'Analog Redline', 'Glacier Trail', 'Soft Chase', 'Snap & Melt', 'Double Echo', 'Peak Hold', 'Shimmer', 'Slow Swell', 'Heartbeat Accent', 'Gate', "Can't open VU Meter", 'VU Light Style', 'Classic Zones', 'Ocean Pulse', 'Accent Pulse', 'Percussive', 'Peak Flash', 'Cyan', 'Mint', 'Coral', 'Violet', 'Sawtooth', 'Polyrhythm', 'Glitch', 'Pendulum', 'Violet ramp and sudden blackout', 'Neon glow with brief white flashes', 'Red to white in shortening bounces', 'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Tube Glow', 'Pink', 'Yellow', 'Follow Accent', 'Follow Cover',
                'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.',
                'Lights to the music while the VU page is open; reminders wait.',
-               'Rate colors with a gentle brightness pulse', 'Rate colors with a warm double pulse',
-               'Rate colors with a slow beacon sweep', 'Warm candlelight, the same for every file',
-               'A smooth full-spectrum color cycle', 'Slow green canopy with warm dappled light',
-               'Ultra-slow purple, blue and pink drift', 'Cool daylight slowly shifts to warm amber',
-               'White-hot to ember red, then violet'):
+               'A smooth full-spectrum color cycle', 'Ultra-slow purple, blue and pink drift', 'White-hot to ember red, then violet'):
     TEXT[_label] = {loc: _label for loc in LOCALES}
 
 LIBRARY_VIEW_KEYS = ('Saved Views', 'Edit Saved View', 'New Saved View', 'View Songs', 'Decade', 'Play History',

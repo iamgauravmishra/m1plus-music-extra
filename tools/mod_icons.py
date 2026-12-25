@@ -187,7 +187,14 @@ CARD_NARROW_SHORT_IMAGES = [f'pod_cds_{p}{d}' for p in CARD_NARROW_SHORT for d i
 SWATCH_PX = 20
 SWATCH_IDS = tuple(i for i in range(14) if i not in (10, 12, 13))   # the accents the picker offers (tools/pod_pages.py ACCENT_RETIRED are not)
 SWATCHES = [f'pod_sw{i}' for i in SWATCH_IDS]
-CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + CARD_NARROW_IMAGES + CARD_NARROW_SHORT_IMAGES + SWATCHES + ['pod_sl_thumb', 'pod_xf_dots']
+# The LED Light picker's swatches (docs/modules/display.md "LED Light"), by the row's choice (tools/pod_pages.py LED_VALUES), drawn like the Accent picker's: Off a grey ring, Red / Green / Blue their discs,
+# Follow Accent a #EEEEEC disc the accent tints (its pod_ic_ prefix: tools/palette.py ACCENT_GLYPH; white under Neutral), Follow Cover a small cover-like picture, Dynamic a hue wheel.
+LED_SWATCHES = ('pod_led0', 'pod_led1', 'pod_led2', 'pod_led3', 'pod_ic_ledacc', 'pod_led5', 'pod_led6')
+# The LED Themes page's strips: a static picture of each offered theme (tools/pod_pages.py RGB_THEMES less RGB_RETIRED), RGB_STRIP_W x RGB_STRIP_H with RGB_STRIP_R corners, on the title line.
+RGB_STRIP_W, RGB_STRIP_H, RGB_STRIP_R = 76, 8, 4
+RGB_STRIP_IDS = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14)
+RGB_STRIPS = [f'pod_rgbstrip{i}' for i in RGB_STRIP_IDS]
+CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + CARD_NARROW_IMAGES + CARD_NARROW_SHORT_IMAGES + SWATCHES + list(LED_SWATCHES) + RGB_STRIPS + ['pod_sl_thumb', 'pod_xf_dots']
 # Find Cover & Lyrics', Software Update's and the Navidrome page's states (docs/modules/onlineart.md): the empty-state block's glyph, ES_PX px, stroke 2, the Neutral fill's light grey an accent tints
 # (tools/palette.py ACCENT_GLYPH has pod_es_; tools/pod_ui.py oa_es_icon; patch/onlineart.c, update.c name them)
 ES_ICONS = {'pod_es_timer': 'timer', 'pod_es_music': 'music', 'pod_es_image': 'image', 'pod_es_wifi': 'wifi-off', 'pod_es_calendar': 'calendar', 'pod_es_lock': 'lock', 'pod_es_plug': 'plug',
@@ -696,6 +703,81 @@ def swatch(i):
     im = Image.new('RGBA', (POD_ICON,) * 2, tuple(rgb) + (0,)); im.putalpha(big.resize((POD_ICON,) * 2, Image.LANCZOS)); return im
 
 
+def _disc_mask(ring=0):
+    """A SWATCH_PX disc (or a ring ring px wide) in a POD_ICON canvas, antialiased: an L image."""
+    from PIL import Image, ImageDraw
+    ss = 8; big = Image.new('L', (POD_ICON * ss,) * 2, 0); d = ImageDraw.Draw(big)
+    o = (POD_ICON - SWATCH_PX) * ss // 2; e = o + SWATCH_PX * ss - 1
+    d.ellipse((o, o, e, e), fill=255)
+    if ring: d.ellipse((o + ring * ss, o + ring * ss, e - ring * ss, e - ring * ss), fill=0)
+    return big.resize((POD_ICON,) * 2, Image.LANCZOS)
+
+
+def led_swatch(i):
+    """The LED Light picker's swatch for choice i (LED_SWATCHES)."""
+    import colorsys, math
+    from PIL import Image
+    if i in (1, 2, 3, 4):
+        rgb = {1: (0xFF, 0x3B, 0x30), 2: (0x30, 0xD1, 0x58), 3: (0x0A, 0x84, 0xFF), 4: (0xEE, 0xEE, 0xEC)}[i]
+        im = Image.new('RGBA', (POD_ICON,) * 2, rgb + (0,)); im.putalpha(_disc_mask()); return im
+    if i == 0:
+        im = Image.new('RGBA', (POD_ICON,) * 2, (0x8E, 0x8E, 0x93, 0)); im.putalpha(_disc_mask(2)); return im
+    im = Image.new('RGBA', (POD_ICON,) * 2); px = im.load(); c = (POD_ICON - 1) / 2
+    for y in range(POD_ICON):
+        for x in range(POD_ICON):
+            if i == 6:   # a hue wheel, red at the top, clockwise
+                h = (math.atan2(x - c, c - y) / (2 * math.pi)) % 1.0
+                r, g, b = colorsys.hsv_to_rgb(h, 0.85, 1.0); rgb = (round(r * 255), round(g * 255), round(b * 255))
+            else:   # a cover: a warm sky over a cool hill, and a pale sun
+                t = (x + y) / (2 * POD_ICON - 2)
+                rgb = tuple(round(a + (b - a) * t) for a, b in zip((0xF2, 0x9A, 0x5C), (0x5A, 0x46, 0xB4)))
+                if y > 13 + (x - 6) ** 2 / 40: rgb = (0x2E, 0x8B, 0x7A)
+                if (x - 14.5) ** 2 + (y - 9.5) ** 2 <= 6.5: rgb = (0xFF, 0xE8, 0xB0)
+            px[x, y] = rgb + (0,)
+    im.putalpha(_disc_mask()); return im
+
+
+def rgb_strip(i):
+    """The LED Themes page's picture of theme i: a RGB_STRIP_W x RGB_STRIP_H rounded strip, its colour along x."""
+    import colorsys, math
+    from PIL import Image, ImageDraw
+    w, h, r = RGB_STRIP_W, RGB_STRIP_H, RGB_STRIP_R
+    RED, BLUE, GREEN = (0xFF, 0x3B, 0x30), (0x0A, 0x84, 0xFF), (0x30, 0xD1, 0x58)
+    stops = {0: (RED, BLUE, GREEN), 1: (RED, BLUE, GREEN), 2: (RED, BLUE, GREEN), 3: (RED, BLUE, GREEN),
+             4: ((0x8A, 0x32, 0x06), (0xFF, 0x8C, 0x1E), (0xFF, 0xBE, 0x5A), (0xC8, 0x5A, 0x0A)),
+             6: ((0x14, 0x5A, 0x1E), (0x3C, 0xA0, 0x3C), (0xE6, 0xAA, 0x3C), (0x28, 0x78, 0x28)),
+             7: ((0x78, 0x32, 0xC8), (0x28, 0x46, 0xDC), (0xE6, 0x50, 0xB4)),
+             8: ((0xC8, 0xE1, 0xFF), (0xF0, 0xDC, 0xB4), (0xFF, 0xAA, 0x3C)),
+             9: ((0xFF, 0xF5, 0xDC), (0xDC, 0x28, 0x0A), (0x78, 0x28, 0xC8)),
+             13: ((0xFF, 0x28, 0xC8), (0x00, 0xDC, 0xFF), (0xFF, 0x28, 0xC8))}
+
+    def along(st, t):
+        k = min(int(t * (len(st) - 1)), len(st) - 2); u = t * (len(st) - 1) - k
+        return tuple(a + (b - a) * u for a, b in zip(st[k], st[k + 1]))
+
+    def col(x):
+        t = x / (w - 1)
+        if i == 5:   # a full-spectrum cycle
+            rr, gg, bb = colorsys.hsv_to_rgb(t * 0.92, 0.85, 1.0); return (rr * 255, gg * 255, bb * 255)
+        if i == 11:   # violet ramps, each cut to black
+            u = (t * 3) % 1.0; return tuple(c * u for c in (0x9B, 0x3C, 0xFF)) if u < 0.85 else (0, 0, 0)
+        if i == 14:   # red and white in shortening bounces
+            u = math.sqrt(t) * 5; return (0xFF, 0xF0, 0xEC) if int(u) % 2 else (0xFF, 0x3B, 0x30)
+        c = along(stops[i], t)
+        if i == 1: c = tuple(v * (0.7 + 0.3 * math.cos(t * 6 * math.pi)) for v in c)   # a gentle pulse
+        if i == 2: c = tuple(v * (0.4 + 0.6 * max(math.exp(-((t * 3) % 1.0 - 0.2) ** 2 / 0.008), math.exp(-((t * 3) % 1.0 - 0.42) ** 2 / 0.008))) for v in c)   # double beats
+        if i == 3: c = tuple(v * (0.3 + 0.7 * math.exp(-(t - 0.62) ** 2 / 0.01)) for v in c)   # one beam
+        if i == 13 and int(t * 76) in (21, 22, 52): c = (0xFF, 0xFF, 0xFF)   # brief white flashes
+        return c
+    im = Image.new('RGBA', (w, h)); px = im.load()
+    for x in range(w):
+        c = tuple(max(0, min(255, round(v))) for v in col(x))
+        for y in range(h): px[x, y] = c + (0,)
+    ss = 8; big = Image.new('L', (w * ss, h * ss), 0)
+    ImageDraw.Draw(big).rounded_rectangle((0, 0, w * ss - 1, h * ss - 1), r * ss, fill=255)
+    im.putalpha(big.resize((w, h), Image.LANCZOS)); return im
+
+
 DROP_GRABBER = ('drop_grabber', 36, 5)   # name, w, h (= GRABBER's pill)
 DROP_CC = (('drop_cc_prev', 'prev', 'white'), ('drop_cc_prev_off', 'prev', 'off'), ('drop_cc_play', 'play', 'white'), ('drop_cc_play_off', 'play', 'off'), ('drop_cc_pause', 'pause', 'white'), ('drop_cc_stop', 'stop', 'white'),
            ('drop_cc_next', 'next', 'white'), ('drop_cc_next_off', 'next', 'off'))   # the Control Center Now Playing card's transport (patch/pulldown.c): the solid glyph at 24 px centred on a 44 px canvas (the touch target), white or the disabled grey
@@ -928,6 +1010,8 @@ def generate_all(sizes):
     f[name] = pod_chevron(rgb)
     f[CARD_CHECK[0]] = glyph_fit('check', CARD_CHECK[1], CARD_CHECK[1])
     for i, n in zip(SWATCH_IDS, SWATCHES): f[n] = swatch(i)
+    for i, n in enumerate(LED_SWATCHES): f[n] = led_swatch(i)
+    for i, n in zip(RGB_STRIP_IDS, RGB_STRIPS): f[n] = rgb_strip(i)
     f[SLIDER_THUMB[0]] = slider_thumb()
     f[XF_DOTS[0]] = xf_dots()
     f['pod_vol_track'], f['pod_vol_fill'], f['pod_vol_ink'] = vol_capsule(VOLBAR_TRACK), vol_capsule(WHITE), vol_ink()

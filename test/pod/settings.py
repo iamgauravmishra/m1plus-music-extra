@@ -3,7 +3,7 @@ the stock state, and the page's refresh. The Library, Now Playing, Home Screen, 
 recent.py, home.py and keyboard.py."""
 import os, struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
-import mod_icons, pod_settings as ST
+import mod_icons, pod_ui, pod_settings as ST
 
 pulldown = sibling('pulldown')
 UI = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'ui')
@@ -118,10 +118,11 @@ def layout_tests(ctx):
         for n, it in enumerate(prows):
             r, kind = rows[n], P.row_kind(it)
             last = kinds[n] in ('single', 'bot')
-            swatch = it.action == P.ACT_ACCENTSET   # the Accent picker's rows: a round swatch where a glyph goes (pod_swatch)
+            swatch = it.action in (P.ACT_ACCENTSET, P.ACT_LEDSET)   # the Accent and LED Light pickers' rows: a round swatch where a glyph goes (pod_swatch)
             has_icon = swatch or (kind not in ('check', 'info', 'preset', 'theme', 'delete', 'plain') and it.action not in (P.ACT_CCLIST, P.ACT_SFOLD, P.ACT_REGION, P.ACT_PCDIR, P.ACT_RGBROW, P.ACT_LEDFOLLOW, P.ACT_RGBVOLUME, P.ACT_RGBREMINDERS, P.ACT_RGBVU, *P.ASSEP_ACTIONS, *P.GSSEP_ACTIONS, *P.NOGLYPH_ACTIONS, P.ACT_PEQ_PRESETS, P.ACT_PEQ_TENBAND))
             lab = next(c for c in r.children if c.name == f'pod_label{n}')
             lx, lw = ST.label_box(kind, has_icon)
+            if kind == 'theme': lw = pod_ui.RGB_STRIP_X - pod_ui.RGB_STRIP_GAP - lx   # the LED Themes page: the title ends before the theme's strip
             if it.action == P.ACT_PEQ_PICK and it.label: lw = ST.curve_box()[0] - ST.VALUE_LABEL_GAP - lx   # the 10-Band EQ row's grey curve name
             normal, down = ST.piece_images(kinds[n], ST.row_h(it) != ST.ROW_H)
             expect((r.x, r.h) == (0, ST.row_h(it)) and r.get('style') == 'list_item_style' and (lab.x, lab.w) == (lx, lw) and lab.get('style') == 'srlabel_leftwhite21_style'
@@ -130,7 +131,7 @@ def layout_tests(ctx):
             ic = [c for c in r.children if c.name in ('pod_icon', 'pod_swatch')]
             expect(bool(ic) == has_icon and (not ic or ((ic[0].x, ic[0].y, ic[0].w, ic[0].h) == (ST.ICON_X, ST.ICON_Y, 24, 24) and ic[0].get('sensitive') == 'false'
                                                          and ic[0].name == ('pod_swatch' if swatch else 'pod_icon')
-                                                         and ic[0].get('image') == (f'pod_sw{it.arg}' if swatch else mod_icons.card_name(mod_icons.CARD_GLYPHS[it.label])))), f'{page.key}:{it.label}: the 20 px glyph (or the swatch) in its 24 px image, or none on a picker row')
+                                                         and ic[0].get('image') == ((mod_icons.LED_SWATCHES[it.arg] if it.action == P.ACT_LEDSET else f'pod_sw{it.arg}') if swatch else mod_icons.card_name(mod_icons.CARD_GLYPHS[it.label])))), f'{page.key}:{it.label}: the 20 px glyph (or the swatch) in its 24 px image, or none on a picker row')
             hair = [c for c in r.children if c.name == 'pod_hair']
             expect(bool(hair) == (not last) and (not hair or ((hair[0].x, hair[0].y, hair[0].w, hair[0].h) == (lx, ST.row_h(it) - 1, ST.CM + ST.CARD_W - lx, 1) and hair[0].get('sensitive') == 'false'
                                                               and hair[0].get('style:normal:bg_color') == ST.CARD_HAIR_RGB)), f'{page.key}:{it.label}: a hairline from the label to the card\'s edge, none on the last row')

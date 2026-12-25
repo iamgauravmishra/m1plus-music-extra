@@ -27,6 +27,9 @@ pull-down's.
 ## LED Light and Follow Screen
 
 **LED Light** offers Off, Red, Green, Blue, Follow Accent, Follow Cover and Dynamic (the picker `m1plus_ledlight`).
+Each choice has a 20 px swatch where a row's glyph goes (`mod_icons.LED_SWATCHES`, centred on x 34; the
+label and hairline start at x 58): Off a grey ring, the three colours, Follow Accent a disc the accent tints
+(`pod_ic_ledacc`, white under Neutral), Follow Cover a small cover picture, Dynamic a hue wheel.
 Off, Green and Blue are stock's lamp mode `[SYSSET] ATMOSPHERELEDMODE`: 0 off, 1 green, 2 blue. Stock
 labels mode 1 orange, but the lamp is green, so the picker says Green. Those rows call what stock's
 handlers call: store the mode, `write_int_config`, `reset_atmosphereled_rgb`. Blue from off is one
@@ -96,7 +99,9 @@ shows the playing track's sample rate as a colour. It began as a pull request by
   own. It opens no page. Choosing Off, Green or Blue saves `0`, lets the lamp go and then does what
   the stock choice does.
 - A tap on Dynamic (also when it is already chosen) opens the Theme picker `m1plus_rgbtheme`: check rows in two cards, Ambient above Sample Rate, each
-  with its one-line note (`pod_pages.RGB_NOTES`, the table below).
+  with its one-line note (`pod_pages.RGB_NOTES`, the table below; each fits 241 px at 16 px in every
+  language) and a static 76 x 8 picture of the theme on the title line at x 188 (`pod_rgbstrip<n>`,
+  `mod_icons.rgb_strip`).
 - Tube Glow and Polyrhythm are no longer offered (near twins): a saved one reads as Candle or
   Sawtooth (`tl_theme_twin`, `pod_pages.RGB_RETIRED`) and the picker refuses them; the saved numbers
   stay.
@@ -135,15 +140,15 @@ is not full, dark otherwise. While a track plays the theme wins over stock's red
 
 | Card | Theme | Note |
 |---|---|---|
-| Sample Rate | Reference | Red to blue to green as the sample rate rises |
-| | Gentle Breathe | Rate colors with a gentle brightness pulse |
-| | Heartbeat | Rate colors with a warm double pulse |
-| | Lighthouse | Rate colors with a slow beacon sweep |
-| Ambient | Candle | Warm candlelight, the same for every file |
+| Sample Rate | Reference | Red, blue, green as the rate rises |
+| | Gentle Breathe | Rate colors, gently breathing |
+| | Heartbeat | Rate colors, warm double pulse |
+| | Lighthouse | Rate colors, slow beacon sweep |
+| Ambient | Candle | Warm candlelight for every file |
 | | Ocean Wave | A smooth full-spectrum color cycle |
-| | Forest | Slow green canopy with warm dappled light |
+| | Forest | Green canopy, warm dappled light |
 | | Nebula | Ultra-slow purple, blue and pink drift |
-| | Focus | Cool daylight slowly shifts to warm amber |
+| | Focus | Cool daylight drifting to amber |
 | | Ember Fade | White-hot to ember red, then violet |
 | | Sawtooth | Violet ramp and sudden blackout |
 | | Glitch | Neon glow with brief white flashes |

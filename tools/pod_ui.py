@@ -2328,6 +2328,9 @@ def build_extrascfg_page(page):
     return root
 
 
+RGB_STRIP_X, RGB_STRIP_GAP = 188, 8   # the LED Themes page's strip (tools/mod_icons.py rgb_strip): its left edge, row relative, and the room the title leaves before it
+
+
 # The Settings pages (docs/modules/settings.md "Cards"): iOS-style grouped cards in the stock list (list_view > scroll_view 310 wide + scroll_bar_m, stock list_item rows). The stock list_view
 # layouter stacks every visible child of the scroll_view in child order and ignores its y, so the children ARE the column (tools/pod_settings.py layout): a spacer, then the rows, headers,
 # notes and gaps in display order, then a spacer. A card is drawn by its rows: each row's background is a picture piece (single / top / middle / bottom, pod_cd_*, the card's inset,
@@ -2336,9 +2339,9 @@ def build_extrascfg_page(page):
 # the chosen row). Headers and notes are insensitive views whose grey label starts where the row glyphs' ink does. The numbers are tools/pod_settings.py's.
 def cards_row(i, row, piece, last, icon=True):
     import pod_settings as ST
-    from mod_icons import CARD_GLYPHS, card_name, CARD_CHEVRON, CARD_CHECK
+    from mod_icons import CARD_GLYPHS, card_name, CARD_CHEVRON, CARD_CHECK, LED_SWATCHES, RGB_STRIP_W, RGB_STRIP_H
     kind = pod_pages.row_kind(row)
-    swatch = row.action == pod_pages.ACT_ACCENTSET   # the Accent picker's rows show the accent's round swatch where a glyph goes (never tinted: docs/modules/accent.md)
+    swatch = row.action in (pod_pages.ACT_ACCENTSET, pod_pages.ACT_LEDSET)   # the Accent and LED Light pickers' rows show a round swatch where a glyph goes (tools/mod_icons.py SWATCHES, LED_SWATCHES)
     has_icon = swatch or (icon and kind not in ('check', 'info', 'preset', 'band', 'lib', 'delete', 'plain', 'wvalue') and row.action not in (pod_pages.ACT_CCLIST, pod_pages.ACT_SFOLD, pod_pages.ACT_REGION, pod_pages.ACT_PCDIR, pod_pages.ACT_RGBROW, pod_pages.ACT_LEDFOLLOW, *pod_pages.ASSEP_ACTIONS, *pod_pages.GSSEP_ACTIONS, *pod_pages.NOGLYPH_ACTIONS, pod_pages.ACT_PEQ_PRESETS, pod_pages.ACT_PEQ_TENBAND))   # (the Cache counts, Unsupported Files, the Podcast Region row, LED Light's Theme and Follow Screen rows and the Presets count have no glyph, like the rows around them)
     if row.action in (pod_pages.ACT_RGBVOLUME, pod_pages.ACT_RGBREMINDERS, pod_pages.ACT_RGBVU, pod_pages.ACT_RGBTHEME): has_icon = False
     h = ST.row_h(row)
@@ -2355,9 +2358,13 @@ def cards_row(i, row, piece, last, icon=True):
     if curve: w = ST.curve_box()[0] - ST.VALUE_LABEL_GAP - x
     if has_icon:
         item.children.append(Widget('image', ST.ICON_X, ST.ICON_Y, ST.ICON_PX, ST.ICON_PX, [
-            ('name', 'pod_swatch' if swatch else 'pod_icon'), ('image', f'pod_sw{row.arg}' if swatch else card_name(CARD_GLYPHS[row.label])), ('draw_type', 'icon'), ('sensitive', 'false')]))
+            ('name', 'pod_swatch' if swatch else 'pod_icon'), ('image', (LED_SWATCHES[row.arg] if row.action == pod_pages.ACT_LEDSET else f'pod_sw{row.arg}') if swatch else card_name(CARD_GLYPHS[row.label])), ('draw_type', 'icon'), ('sensitive', 'false')]))
     two_lines = kind in ('band', 'lib', 'theme')
     ty, th, sy, sh = (ST.LIB_TITLE_Y, ST.LIB_TITLE_H, ST.LIB_SUB_Y, ST.LIB_SUB_H) if kind in ('lib', 'theme') else (ST.BAND_TITLE_Y, ST.BAND_TITLE_H, ST.BAND_SUB_Y, ST.BAND_SUB_H)
+    sub_w = w
+    if kind == 'theme':   # the LED Themes page: the theme's picture (pod_rgbstrip<arg>) on the title line at RGB_STRIP_X, the title ending RGB_STRIP_GAP before it; the grey line keeps its width
+        item.children.append(Widget('image', RGB_STRIP_X, ty + (th - RGB_STRIP_H) // 2, RGB_STRIP_W, RGB_STRIP_H, [('name', 'pod_strip'), ('image', f'pod_rgbstrip{row.arg}'), ('draw_type', 'default'), ('sensitive', 'false')]))
+        w = RGB_STRIP_X - RGB_STRIP_GAP - x
     item.children.append(Widget('hscroll_label', x, ty if two_lines else 0, w, th if two_lines else h, [
         ('name', f'pod_label{i}'), ('style', 'srlabel_leftwhite21_style'), pod_i18n.text_prop(row.label) if row.label else ('text', ''),('only_parent_focus', 'true'), ('ellipses', 'true'), ('yoyo', 'true'), ('loop', 'true')]))
     if two_lines:
@@ -2366,7 +2373,7 @@ def cards_row(i, row, piece, last, icon=True):
     if kind == 'delete' or row.action in (pod_pages.ACT_SFDELALL, pod_pages.ACT_RESETALL):   # the destructive row: its label in the red of the Songs trash (PA_RED)
         for st in ('normal', 'disable', 'focused'): styled(item.children[-1], (st,), 'text_color', PS_SHEET_RED)
     if kind in ('lib', 'theme'):
-        sub = Widget('hscroll_label', x, sy, w, sh, [('name', f'pod_sub{i}'), pod_i18n.text_prop(row.sub) if kind == 'theme' else ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+        sub = Widget('hscroll_label', x, sy, sub_w, sh, [('name', f'pod_sub{i}'), pod_i18n.text_prop(row.sub) if kind == 'theme' else ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
         for st in ('normal', 'disable', 'focused'):
             styled(sub, (st,), 'font_size', str(ST.BAND_SUB_PX))
             styled(sub, (st,), 'text_color', ST.GREY)

@@ -908,12 +908,12 @@ def main():
     for loc, tag in (('en_US', 'en'), ('zh_CN', 'zh_CN'), ('ge_DE', 'de')):
         t = PI.Side(sys.argv[1], True, loc); t.mark = lambda *a: None
         tr = lambda k: t.strings.get(k, k)
-        led = {'shown': {'pod_check3'}, 'values': {'pod_value5': tr('Reference')}, 'switches': {'pod_switch4': True}}
+        led = {'shown': {'pod_check6'}, 'values': {'pod_value5': tr('Reference')}, 'switches': {'pod_switch4': True}}
         theme = lambda note, at: {'shown': {f'pod_check{at}'}, 'texts': {'pod_note0_t': note}}
         sheet([('LED Light, Dynamic', draw_page(t, 'm1plus_ledlight', state=led)),
-               ('Theme: Reference', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Red to blue to green as the sample rate rises', 2))),
-               ('Theme: Heartbeat', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Rate colors with a warm double pulse', 4))),
-               ('Theme: Candle', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Warm candlelight, the same for every file', 0)))], os.path.join(os.path.dirname(out), 'rgb', f'rgb-{tag}.png'))
+               ('Theme: Reference', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Red, blue, green as the rate rises', 9))),
+               ('Theme: Heartbeat', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Rate colors, warm double pulse', 11))),
+               ('Theme: Candle', draw_page(t, 'm1plus_rgbtheme', full=True, state=theme('Warm candlelight for every file', 0)))], os.path.join(os.path.dirname(out), 'rgb', f'rgb-{tag}.png'))
     # The pages of the second stock-settings round (docs/modules/settings.md): System list, Sleep Timer (off, running), Language, Display, Buttons & Power, Date & Time and its pickers (out/preview/stock2/)
     dim = {'pod_label2.color': '#606060', 'pod_label3.color': '#606060'}   # Set Automatically on: Date and Time dimmed (approximate grey)
     on = {'values': {'pod_value1': 'Auckland', 'pod_value2': '2026-11-15', 'pod_value3': '14:05', **dim}, 'switches': {'pod_switch0': True, 'pod_switch4': True}}
