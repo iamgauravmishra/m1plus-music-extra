@@ -2237,6 +2237,23 @@ def np_tests(ctx):
     st = [x for x in m.styled if x[1] == 'normal:bg_color']
     tone = [v for w, n, v in st if w == m.window][-1]
     expect(tone not in (0xff202020, 0xffffffff) and (m.widgets['rn_art'], 'normal:bg_color', 0xffffffff) in st, f'the window takes the logo\'s tone ({tone:#x}) and the card is white')
+    # the status bar takes the page's first row (Now Playing's rule) while the page is in front, and the stock black on every way out (the bug: it stayed black)
+    bar = m.alloc(0x80); m.children[m.wm] = m.children.get(m.wm, []) + [bar]; m.types[bar] = 'system_bar'
+    barc = lambda: [v for w, n, v in m.styled if w == bar and n == 'normal:bg_color']
+    m.call(PSYMS['rn_tick'], a0=0, count=400000000)
+    shade = barc()[0] if barc() else 0
+    lum = lambda c: sum(c >> k & 255 for k in (0, 8, 16))
+    expect(len(barc()) == 1 and shade not in (O['NP_BAR_STOCK'], tone) and 0 < lum(shade) < lum(tone), f'a logo and the page in front: the bar takes the colour of the page\'s first row ({[hex(c) for c in barc()]}, {shade:#x})')
+    m.call(PSYMS['rn_tick'], a0=0, count=400000000)
+    expect(len(barc()) == 1, 'a tick with the bar already tinted sets nothing')
+    fn, c_ = m.bound[(m.window, O['EVT_WINDOW_TO_BG'])]; m.top_main = 0x26000000
+    m.call(fn, a0=c_, a1=0, count=4000000)
+    expect(barc()[-1] == O['NP_BAR_STOCK'], 'another window in front: the stock black')
+    m.call(PSYMS['rn_tick'], a0=0, count=400000000)
+    expect(barc()[-1] == O['NP_BAR_STOCK'] and len(barc()) == 2, 'and a tick under it keeps it black')
+    fn, c_ = m.bound[(m.window, O['EVT_WINDOW_TO_FG'])]; m.top_main = m.window
+    m.call(fn, a0=c_, a1=0, count=4000000)
+    expect(barc()[-1] == shade, 'back in front: the page\'s colour again')
     ev = m.paint_event()
     m.blits.clear()
     fn, ctx_ = m.bound[(m.widgets['rn_art'], O['EVT_AFTER_PAINT'])]
@@ -2249,7 +2266,15 @@ def np_tests(ctx):
     expect(vis(m, 'rn_art_ic')[0] == 1, 'the next station has no logo: the glyph is back')
     st = [x for x in m.styled if x[1] == 'normal:bg_color']
     expect([v for w, n, v in st if w == m.window][-1] == 0xff202020 and [v for w, n, v in st if w == m.widgets['rn_art']][-1] == 0xff2e2c2c, 'with the neutral grey window and the grey card')
+    expect(barc()[-1] == O['NP_BAR_STOCK'], 'no logo: the bar is black')
+    m.call(PSYMS['rn_tick'], a0=0, count=400000000)
+    expect(barc()[-1] == O['NP_BAR_STOCK'], 'and a tick does not tint it')
+    m.top_main = m.window
+    m.images['file://' + lp] = (192, 192, struct.pack('<I', 0xff2233ee) * (192 * 192))
+    click(m, 'btn_prev'); m.call(PSYMS['rn_tick'], a0=0, count=400000000)
+    expect(barc()[-1] == shade, f'back to the logo station: tinted again ({barc()[-1]:#x})')
     destroy_np(m)
+    expect(barc()[-1] == O['NP_BAR_STOCK'], 'closed: the stock black')
     expect(m.destroyed >= 1, 'destroy frees the logo bitmap')
     # opening twice, a window that will not open, an asset that is not ours
     m = np_machine(); l, r = play(m)

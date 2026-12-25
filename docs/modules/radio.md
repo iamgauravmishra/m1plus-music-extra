@@ -288,7 +288,9 @@ itself open its own screen (local music stops the radio first).
 `ui/m1plus_radionp.bin` is the Now Playing page's layout for radio:
 
 - grabber, a 264 px art card (the station's logo on white, else a grey card with the broadcast
-  glyph), the window tinted from the logo (neutral grey without one);
+  glyph), the window tinted from the logo (neutral grey without one). With a logo the status bar
+  takes the page's first row as Now Playing's does (`m1_bar_tint`); it is the stock black again with
+  another window in front, on close, and for a station without a logo;
 - two lines: the track title over its artist while split ICY metadata plays; else the station's
   name over one grey line: "Can't play: reason", Connecting…, Paused, Stopped, unsplit ICY text,
   or "Country · CODEC 128k";
@@ -299,7 +301,7 @@ itself open its own screen (local music stops the radio first).
   connecting or playing, a Play triangle when stopped or paused (a tap while Paused resumes).
 
 No volume slider, no elapsed time and no star. A 500 ms timer refreshes the labels only while the
-screen is lit and the page is on top. The page owns no playback: closing it leaves the station
+screen is lit and the page is on top, and catches what the window events missed for the bar. The page owns no playback: closing it leaves the station
 playing.
 
 ## Station Info

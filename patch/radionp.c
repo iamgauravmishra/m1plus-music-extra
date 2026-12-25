@@ -32,6 +32,8 @@ static struct {
     char favicon[RD_FAV_MAX + 1];
     unsigned timer;
     int running, init;
+    int barok, fg, bar; /* both window events are registered; the page is in front; the status bar is ours (tinted) */
+    unsigned wcolor; /* the window's colour from the logo (0x..BBGGRR | 1 << 24), 0 with no logo: the bar stays black */
     char c_title[200], c_artist[200];
 } rn __attribute__((section(".scratch")));
 
@@ -45,6 +47,31 @@ static void rn_color(void *w, unsigned color) {
     value_set_uint32(v, color);
     widget_set_style(w, "normal:bg_color", v);
     widget_invalidate_force(w, (void *)0);
+}
+
+/* The status bar in the page's colour on its first row (Now Playing's rule: the colour under the np_tint gradient, darkened for the bar's white glyphs; m1_bar_tint / m1_bar_black:
+ * the bar has one owner, the window that tinted it last), while the page is in front and has a logo; black on every way out and with no logo (docs/modules/radio.md "Now Playing"). */
+static void rn_bar_apply(void) {
+    if (rn.barok && rn.fg && rn.wcolor &&
+        m1_bar_tint(rn.win, m1_shade(rn.wcolor & 0xffffff, 0, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H)))
+        rn.bar = 1; /* a failed call keeps what the bar has (and owes) */
+}
+
+__attribute__((noinline)) static void rn_bar_black(void) {
+    if (!rn.bar) return;
+    rn.bar = 0;
+    m1_bar_black(rn.win);
+}
+
+/* The window's colour: tone (0 none: Now Playing's neutral grey, the bar black). */
+static void rn_win_tone(unsigned tone) {
+    unsigned color = pal_tone(tone ? tone : NP_NEUTRAL);
+    rn_color(rn.win, color);
+    rn.wcolor = tone ? (color & 0xffffff) | 1u << 24 : 0;
+    if (rn.wcolor)
+        rn_bar_apply();
+    else
+        rn_bar_black();
 }
 
 /* The window's tone from a decoded logo: the average of its pixels that are neither white ground nor black (transparency); none of them, or none at all: Now Playing's neutral grey. The same
@@ -76,7 +103,7 @@ static void rn_logo(void) {
         snprintf(rn.favicon, sizeof rn.favicon, "%s", fav);
         if (rn.logo) bitmap_destroy(rn.logo);
         rn.logo = (void *)0, rn.logo_bad = 0;
-        rn_color(rn.win, pal_tone(NP_NEUTRAL));
+        rn_win_tone(0);
         rn_color(rn.art, RN_CARD_GLYPH);
         widget_set_visible(rn.art_ic, 1, 0);
         widget_invalidate_force(rn.art, (void *)0);
@@ -91,7 +118,7 @@ static void rn_logo(void) {
         if (px && bitmap_get_line_length(b) == RN_LOGO * 4 && cc_decode(rn.win, url, 1, RN_LOGO, 1, px)) {
             bitmap_unlock_buffer(b);
             rn.logo = b;
-            rn_color(rn.win, pal_tone(rn_tone((const unsigned *)bitmap_lock_buffer_for_read(b), RN_LOGO * RN_LOGO)));
+            rn_win_tone(rn_tone((const unsigned *)bitmap_lock_buffer_for_read(b), RN_LOGO * RN_LOGO));
             bitmap_unlock_buffer(b);
             rn_color(rn.art, RN_CARD_LOGO);
             widget_set_visible(rn.art_ic, 0, 0);
@@ -180,7 +207,11 @@ static int rn_tick(const void *unused) {
         rn.timer = 0;
         return RET_OK;
     }
-    if (m1_screen_lit() && m1_is_top(rn.win)) rn_refresh();
+    if (m1_is_top(rn.win)) { /* the bar is ours only while the page is the top normal window (what the events missed) */
+        if (!rn.bar) rn_bar_apply();
+        if (m1_screen_lit()) rn_refresh();
+    } else
+        rn_bar_black();
     return RET_REPEAT;
 }
 
@@ -199,7 +230,24 @@ static int rn_on_back(void *ctx, void *e) {
         rn_sheet_close();
         return RET_OK;
     }
+    rn_bar_black(); /* the page drops away: the bar is the stock black under it */
     m1_back_down();
+    return RET_OK;
+}
+
+static int rn_on_fg(void *ctx, void *e) {
+    (void)e;
+    if (ctx != rn.win) return RET_OK;
+    rn.fg = 1;
+    rn_bar_apply();
+    return RET_OK;
+}
+
+static int rn_on_bg(void *ctx, void *e) {
+    (void)e;
+    if (ctx != rn.win) return RET_OK;
+    rn.fg = 0;
+    rn_bar_black();
     return RET_OK;
 }
 
@@ -298,6 +346,7 @@ static int rn_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx != rn.win) return RET_OK;
     m1_timer_stop(&rn.timer);
+    rn_bar_black();
     if (rn.logo) bitmap_destroy(rn.logo);
     memset(&rn, 0, sizeof rn);
     return RET_OK;
@@ -308,6 +357,7 @@ int rn_open(void) {
     void *back;
     if (rn.win && m1_is_top(rn.win) && widget_is_window_opened(rn.win)) return 0;
     if (rn.win) { /* closing (destroyed later) or under another window: let it go, its late EVT_DESTROY finds rn.win changed */
+        rn_bar_black();
         if (widget_is_window_opened(rn.win)) window_close(rn.win);
         m1_timer_stop(&rn.timer);
         if (rn.logo) bitmap_destroy(rn.logo);
@@ -317,6 +367,9 @@ int rn_open(void) {
     if (!rn.win) return -1;
     m1_rise_in(rn.win); /* rises like stock's Now Playing; Back drops it down again */
     widget_on(rn.win, EVT_DESTROY, rn_on_destroy, rn.win);
+    rn.barok =
+        widget_on(rn.win, EVT_WINDOW_TO_FG, rn_on_fg, rn.win) && widget_on(rn.win, EVT_WINDOW_TO_BG, rn_on_bg, rn.win);
+    rn.fg = 1;
     back = m1_bind(rn.win, "btn_return", rn_on_back, (void *)0);
     rn.play = m1_bind(rn.win, "btn_play", rn_on_play, (void *)0);
     rn.fav = widget_lookup(rn.win, "btn_fav", 1); /* (hidden: Add to / Remove from My Stations lives in the sheet) */
