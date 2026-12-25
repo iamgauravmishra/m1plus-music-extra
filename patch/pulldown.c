@@ -183,10 +183,12 @@ static void pd_switch_art(unsigned id, void *img) {
     widget_invalidate_force(img, (void *)0);
 }
 
+static void pd_switch_shown(unsigned id, void *img);
+
 /* patch/saver.c, when Battery Saver comes on or goes off by itself: the tile of an open pull-down follows (its bar copy's leaf does with the next face tick). */
 void pd_saver_refresh(void) {
     void *wm = window_manager(), *img = wm ? widget_lookup(wm, PD_IMG[PD_SAVER], 1) : (void *)0;
-    if (img) pd_switch_art(PD_SAVER, img);
+    if (img) pd_switch_shown(PD_SAVER, img);
 }
 
 static void pd_sleep_art(void *img) {
@@ -199,17 +201,23 @@ static void pd_eq_art(void *img) {
     image_base_set_image(img, *(volatile unsigned char *)EQ_FLAG ? "drop_equalizeropen" : "drop_equalizer");
 }
 
+/* A tile's picture after its tap: lit or dark comes up softly (from part-clear) instead of in one step. */
+static void pd_switch_shown(unsigned id, void *img) {
+    pd_switch_art(id, img);
+    m1_soft_from(img, M1_SOFT_CHANGE_A);
+}
+
 static void pd_switch(unsigned id, void *img) {
     if (id == PD_SAVER) {
         saver_toggle();
-        pd_switch_art(id, img);
+        pd_switch_shown(id, img);
         return;
     }
     if (id == PD_AIRPLAY)
         airplay_switch();
     else
         dlna_switch();
-    pd_switch_art(id, img);
+    pd_switch_shown(id, img);
     if (pd_switch_on(id) && networkGetConnectStatus() <= 0) pod_toast(TR("Connect to Wi-Fi first"));
 }
 

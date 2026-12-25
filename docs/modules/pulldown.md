@@ -231,6 +231,9 @@ Tiles `c` and `d` are **switches** for the two service settings the Network Serv
   playing both tiles refuse taps**, as stock's do. Otherwise it calls the switch function, sets the
   picture from the byte and invalidates the image. **Nothing is pending and the dialog is not
   quit**: a page-opening tile has to close it, a switch does not. Our code starts no service.
+  The new picture comes up from part-clear (`pd_switch_shown`, `m1_soft_from` at `M1_SOFT_CHANGE_A`,
+  `M1_SOFT_IN_MS`); Battery Saver's tile does the same when the saver turns itself on or off. Building
+  the dialog sets the pictures at once.
 - If the byte is now on and Wi-Fi is not connected, the toast "Connect to Wi-Fi first" says why
   nothing starts. The byte is still flipped: it is a stored preference. Turning off never toasts.
 - **Lit look:** when the dialog is built, a shown switch tile gets its picture from the byte. The on

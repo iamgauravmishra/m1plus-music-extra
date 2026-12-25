@@ -957,9 +957,13 @@ def own_tests(ctx):
     m = PT([H]); m.swipe(b'g\n')
     art = [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['pod_tile_saver']]
     expect(art == ['drop_saver'] and (m.widgets['pod_tile_saver'], O['EVT_CLICK']) in m.bound and not m.hidden('pod_tile_saver'), f'Battery Saver off: the tile is built unlit ({art})')
+    expect(not [c for c in m.calls if c[0] == 'widget_set_opacity' and c[1] == m.widgets['pod_tile_saver']], 'built: no fade')
     m.calls.clear(); calls = m.tap('pod_tile_saver')
     expect(m.fs.get(SV, b'').strip() == b'1' and [c[2] for c in calls if c[0] == 'image_base_set_image'] == ['drop_saveropen'] and not [c for c in calls if c[0] in ('dialog_quit', 'navigator_to', 'window_open')],
            f'a tap turns Battery Saver on (its file), lights the tile, and the dialog stays ({m.fs.get(SV)!r})')
+    img = m.widgets['pod_tile_saver']
+    expect(('widget_set_opacity', img, O['M1_SOFT_CHANGE_A']) in calls and any(c[0] == 'widget_add_timer' and c[1] == img and c[2] == PSYMS['m1_soft_tick'] for c in calls),
+           'the lit tile comes up softly (from part-clear, m1_soft_from), not in one step')
     m.calls.clear(); calls = m.tap('pod_tile_saver')
     expect(m.fs.get(SV, b'').strip() == b'0' and [c[2] for c in calls if c[0] == 'image_base_set_image'] == ['drop_saver'], 'a second tap turns it off and unlit')
     m.fs['/sys/class/power_supply/battery/capacity'] = b'15\n'; art = []   # (Auto Turn-On: patch/saver.c, test/pod/saver.py)

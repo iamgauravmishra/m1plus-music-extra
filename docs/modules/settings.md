@@ -60,7 +60,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   | Kind | Look |
   |---|---|
   | link | chevron `pod_chev` (10 x 16, `#8A8A8A`) at x 288, label ending at 278 |
-  | value | grey `#AAAAAA` 18 px text 8 px left of the chevron; the payload sizes it (at most 140 px) and gives the label the rest; a label keeps its whole text and a long value takes the ellipsis, down to 64 px (`value_fit`) |
+  | value | grey `#AAAAAA` 18 px text 8 px left of the chevron; the payload sizes it (at most 140 px) and gives the label the rest; a label keeps its whole text and a long value takes the ellipsis, down to 64 px (`value_fit`); a value that changed since the row last showed it (a hash of the key or text, prop `m1_vh`) comes up from part-clear (`value_shown`, `m1_soft_from`); the first fill is at once |
   | switch | stock `sset_on` / `sset_off` image, set by `m1_switch`; a tap glides it (below) |
   | picker row | no glyph; a check on the chosen row |
   | action | nothing (Update Library, Regenerate Daily Mix, Rebuild rows, Open Shanling Home, Screenshot) |

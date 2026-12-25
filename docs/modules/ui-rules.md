@@ -158,7 +158,8 @@ fill role; pressed `#BDBDBD`; dark 18 px label). One asset helper (`pod_ui.empty
 `es_icon`, `es_title`, `es_text`, `es_pill`) and one payload helper (`ls_es_bind`, `ls_es_show`,
 `ls_es_state` in `patch/libsrc.c`) stack the parts a state has and centre them as a whole (`ES_*`
 in `offsets.inc`). A source's no Wi-Fi and failed states are the shared **No Wi-Fi** and **Can't
-Connect** blocks (`ls_es_state`, no pill). Loading keeps the spinner and its line.
+Connect** blocks (`ls_es_state`, no pill). Loading keeps the spinner and its line. A part that
+appears fades in from clear (`ls_es_put`, `m1_soft_renew`); hiding is at once.
 `tools/preview/preview_empty.py` draws them.
 
 A page that paints its own content draws the same block with `grid_es_paint` (`patch/grid.c`, no

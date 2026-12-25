@@ -338,6 +338,16 @@ def stock_tests(ctx):
     m = settings_machine(WIFI_FLAG=1, BT_FLAG=1, mode=3, EQ_FLAG=1, EQ_MODE=4)
     expect([value(m, k) for k in ('Wi-Fi', 'Bluetooth', 'Equalizer')] == ['On', 'On', 'Flat'], 'Wi-Fi and Bluetooth on, the 10-Band EQ on (no record: its curve, Flat)')
     expect(not any(c[0] in ('write_int_config', 'mclSetPlayMode', 'write') or (c[0] == 'open' and c[2] != 0) for c in settings_machine().calls), 'opening the page reads state and writes nothing (the Light Mode value reads its file)')
+    # a value that changed since the page showed it comes up softly (patch/m1plus.c value_shown, m1_soft_from); the first fill and an unchanged refresh are at once
+    m = settings_machine()
+    wv, ev = m.widgets[f'pod_value{rows["Wi-Fi"]}'], m.widgets[f'pod_value{rows["Equalizer"]}']
+    fades = lambda: [c[1] for c in m.calls if c[0] == 'widget_set_opacity' and c[2] == O['M1_SOFT_CHANGE_A']]
+    expect(not fades(), 'the first fill: no fade')
+    m.call(PSYMS['pod_page_refresh'], a0=P.PAGES.index(P.SETTINGS_PAGE), count=4000000)
+    expect(not fades(), 'a refresh with nothing changed: no fade')
+    m.u.mem_write(pod.DATA['WIFI_FLAG'][0], b'\x01')
+    m.call(PSYMS['pod_page_refresh'], a0=P.PAGES.index(P.SETTINGS_PAGE), count=4000000)
+    expect(fades() == [wv] and value(m, 'Wi-Fi') == 'On' and ev not in fades(), f'Wi-Fi turned on: only its value fades up from part-clear ({fades()})')
     # the value takes the room its text needs: the box is moved and resized, and the label gets the rest (patch/m1plus.c value_fit)
     m = settings_machine()
     vi = rows['Equalizer']

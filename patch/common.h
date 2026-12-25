@@ -67,6 +67,8 @@ void m1_card_out(void *card);
 void m1_soft(void *w, int on);
 /* A shown widget whose picture just changed fades in again from clear (M1_SOFT_IN_MS), as m1_soft shows one; a hidden one is left. */
 void m1_soft_renew(void *w);
+/* The same from opacity `from` (of 255): a picture that changed in place (a tile lit, a value) comes up from part-clear instead of from nothing. */
+void m1_soft_from(void *w, unsigned from);
 void m1_glide_w(
     void *w, int to,
     int h); /* a progress fill to width to (height h): growing, it eases there over M1_GLIDE_MS; shrinking, at once */

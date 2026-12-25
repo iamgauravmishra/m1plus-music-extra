@@ -613,12 +613,14 @@ void m1_soft(void *w, int on) {
     }
 }
 
-void m1_soft_renew(void *w) {
+void m1_soft_renew(void *w) { m1_soft_from(w, 0); }
+
+void m1_soft_from(void *w, unsigned from) {
     int fading;
     if (!w || !widget_get_visible(w)) return;
     fading = widget_get_prop_int(w, "m1_sf_t", 0) != 0;
-    widget_set_opacity(w, 0);
-    widget_set_prop_int(w, "m1_sf_f", 0);
+    widget_set_opacity(w, from & 255);
+    widget_set_prop_int(w, "m1_sf_f", (int)(from & 255));
     widget_set_prop_int(w, "m1_sf_d", 1);
     widget_set_prop_int(w, "m1_sf_t", (int)(time_now_ms() | 1));
     if (!fading && !widget_add_timer(w, m1_soft_tick, M1_FADE_MS)) { /* no timer: as it is */

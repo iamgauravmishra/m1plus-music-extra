@@ -424,6 +424,9 @@ def levels_tests(ctx):
            and ('widget_set_tr_text', m.widgets['es_title'], 'Empty Folder') in m.calls and ('widget_set_tr_text', m.widgets['es_text'], 'Music you copy here shows up after Update Library.') in m.calls
            ,
            'an empty folder: the empty-state block under the navbar (folder glyph, Empty Folder, its line; no pill), the small title kept, no hint line')
+    soft = [c[1] for c in m.calls if c[0] == 'widget_add_timer' and c[2] == PSYMS['m1_soft_tick']]
+    expect(all(m.widgets[n] in soft for n in ('es_icon', 'es_title', 'es_text')) and m.widgets['es_pill'] not in soft,
+           'the block\'s parts fade in as they appear (patch/libsrc.c ls_es_put, m1_soft_renew); the hidden pill does not')
     m.click('btn_return', count=40000000)
     expect(all(vis(m, n) == (0, 0) for n in ES_WIDGETS), 'back to a folder with rows: the block is hidden and insensitive')
 

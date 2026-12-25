@@ -428,7 +428,8 @@ def clear_tests(ctx):
     # No (or a failed dialog): nothing at all.
     m, paths = machine(yes=False)
     m.call(PSYMS['clear_ask'], count=3000000)
-    expect(not unlinks(m) and not toasts(m) and REQ in m.fs and 'timer_add' not in m.names() and 'opendir' not in m.names(), 'No: nothing is touched, the request stays')
+    expect(not unlinks(m) and not toasts(m) and REQ in m.fs and not [c for c in m.calls if c[0] == 'timer_add' and c[1] != PSYMS['pod_confirm_fade']] and 'opendir' not in m.names(),
+           'No: nothing is touched, the request stays (the confirm\'s own fade timer apart)')
 
     # The cover worker busy: refused with a toast before the dialog; nothing is deleted.
     m, paths = machine(); m.call(PSYMS['cc_build_open'], a0=3, a1=0, count=2000000)

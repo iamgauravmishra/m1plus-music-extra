@@ -766,6 +766,22 @@ static const char *const accent_key[PAL_ACCENTS] = {
     "Neutral", "Red",  "Orange", "Green", "Teal", "Purple", "Champagne",
     "Blue",    "Pink", "Yellow", "Cyan",  "Mint", "Coral",  "Violet"}; /* tools/pod_pages.py ACCENT_VALUES */
 
+/* What value_text last set, as a hash of the string it gave (the key or the text): value_shown compares it with the row's last one. */
+static unsigned vt_hash __attribute__((section(".scratch")));
+static unsigned vt_fnv(const char *t) {
+    unsigned h = 2166136261u;
+    while (t && *t) h = (h ^ (unsigned char)*t++) * 16777619u;
+    return h | 1;
+}
+static void vt_utf8(void *label, const char *t) {
+    vt_hash = vt_fnv(t);
+    widget_set_text_utf8(label, t);
+}
+static void vt_tr(void *label, const char *key) {
+    vt_hash = vt_fnv(key);
+    widget_set_tr_text(label, key);
+}
+
 static void value_text(void *label, int kind) {
     char buf[64]; /* a preset name: PEQ_NAME */
     const char *key = "";
@@ -797,7 +813,7 @@ static void value_text(void *label, int kind) {
         key = accent_key[pal_accent_saved()];
     else if (kind == VK_REGION) { /* the storefront's name (English in every language), or Automatic */
         pcregion_value(buf, sizeof buf);
-        widget_set_text_utf8(label, buf);
+        vt_utf8(label, buf);
         return;
     } else if (kind == VK_PCDIR) { /* the two directories are names, the same in every language */
         key = pcdir_setting() == PCDIR_INDEX ? "Podcast Index" : "Apple Podcasts";
@@ -837,15 +853,15 @@ static void value_text(void *label, int kind) {
     } else if (kind == VK_LANG) { /* the language's own name: stock's key, the same text in every table */
         key = lang_key(lang_get());
     } else if (kind == VK_DTZONE) { /* our table's English label of stock's saved zone */
-        widget_set_text_utf8(label, tz_label_of((unsigned)dt_zone()));
+        vt_utf8(label, tz_label_of((unsigned)dt_zone()));
         return;
     } else if (kind == VK_DTDATE || kind == VK_DTTIME) {
         dt_text(kind == VK_DTTIME, buf, sizeof buf);
-        widget_set_text_utf8(label, buf);
+        vt_utf8(label, buf);
         return;
     } else if (kind >= VK_DTF0 && kind <= VK_DTF4) { /* the date being typed (patch/datetime.c) */
         dt_field_text(kind - VK_DTF0, buf, sizeof buf);
-        widget_set_text_utf8(label, buf);
+        vt_utf8(label, buf);
         return;
     } else if (kind == VK_BATTHIST) {
         key = bh_setting() ? "On" : "Off";
@@ -861,14 +877,14 @@ static void value_text(void *label, int kind) {
             lb_row_text(buf, sizeof buf);
         else
             lf_row_text(buf, sizeof buf);
-        widget_set_text_utf8(label, buf);
+        vt_utf8(label, buf);
         return;
     } else if (
         kind >= VK_PSMODE &&
         kind <=
             VK_PSBAL) { /* Playback Settings: stock's own state, as its picker names it (the loudness rows: a number) */
         if (ps_value_text(kind - VK_PSMODE, buf, sizeof buf)) {
-            widget_set_text_utf8(label, buf);
+            vt_utf8(label, buf);
             return;
         }
         key = ps_value_key(kind - VK_PSMODE);
@@ -889,7 +905,7 @@ static void value_text(void *label, int kind) {
     } else if (kind == VK_XFADE) { /* Playback Settings > Crossfade: Off, or N s (the same in every language) */
         if (xfade_on()) {
             snprintf(buf, sizeof buf, "%d s", xfade_sec());
-            widget_set_text_utf8(label, buf);
+            vt_utf8(label, buf);
             return;
         }
         key = "Off";
@@ -897,13 +913,23 @@ static void value_text(void *label, int kind) {
         key = "Off";
     else if (kind == VK_CHGLIM || kind == VK_SAVERAUTO) { /* "80%" .. "100%" (100: no limit); "10%" .. "30%" */
         snprintf(buf, sizeof buf, "%d%%", kind == VK_CHGLIM ? chg_limit() : saver_auto());
-        widget_set_text_utf8(label, buf);
+        vt_utf8(label, buf);
         return;
     }
-    widget_set_tr_text(label, key);
+    vt_tr(label, key);
 }
 
 /* The value takes the room its text needs (at most POD_VALUE_MAX), right aligned at the same edge, and the row's label gets the rest. */
+/* A row's value set again (the page filled or refreshed): a value that changed since the page showed it comes up softly (from part-clear, its taps unchanged); the first fill is at once. */
+static void value_shown(void *label, int kind) {
+    int seen = widget_get_prop_int(label, "m1_vh", 0);
+    vt_hash = 0;
+    value_text(label, kind);
+    if (!vt_hash) return;
+    widget_set_prop_int(label, "m1_vh", (int)vt_hash);
+    if (seen && seen != (int)vt_hash) m1_soft_from(label, M1_SOFT_CHANGE_A);
+}
+
 static void value_fit(void *win, unsigned i, void *val, int right, int max, int label_x) {
     char name[24];
     const unsigned *text = widget_get_text(val);
@@ -1127,7 +1153,7 @@ static void page_refresh(void *win, const struct pod_page *page) {
             snprintf(name, sizeof name, "pod_value%d", i);
             w = widget_lookup(win, name, 1);
             if (w)
-                value_text(w, kind),
+                value_shown(w, kind),
                     value_fit(
                         win, (unsigned)i, w, POD_VALUE_RIGHT, POD_VALUE_MAX,
                         (row->action == ACT_REGION || row->action == ACT_PCDIR || row->action == ACT_RGBROW)

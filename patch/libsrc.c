@@ -371,6 +371,13 @@ static int ls_es_lines(void *label, const char *key) {
     return i < 1 ? 1 : i;
 }
 
+/* A piece of the empty block shown or hidden (m1_show); one that was hidden fades in from clear (its taps from the first frame), a hidden one goes at once. */
+static void ls_es_put(void *w, int on) {
+    int was = w && widget_get_visible(w);
+    m1_show(w, on);
+    if (on && !was) m1_soft_renew(w);
+}
+
 void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, const char *text, const char *pill) {
     int on = es->title && title, y, lines = 0;
     if (on) {
@@ -398,10 +405,10 @@ void ls_es_show(ls_es_t *es, int top, const char *glyph, const char *title, cons
             widget_move(es->pill, (320 - ES_PILL_W) / 2, y + ES_PILL_GAP);
         }
     }
-    m1_show(es->icon, on && glyph);
-    m1_show(es->title, on);
-    m1_show(es->text, on && text);
-    m1_show(es->pill, on && pill);
+    ls_es_put(es->icon, on && glyph);
+    ls_es_put(es->title, on);
+    ls_es_put(es->text, on && text);
+    ls_es_put(es->pill, on && pill);
 }
 
 int ls_es_state(ls_es_t *es, int top, int st, const char *glyph, const char *title, const char *text,
