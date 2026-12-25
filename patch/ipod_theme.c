@@ -62,6 +62,9 @@ void ip_theme_apply(void *win, void *wheel_img) {
     colors[1] = colors[4] = colors[11] = 0xffffffu;
     colors[3] = p->sub;
     colors[6] = colors[9] = p->np_text, colors[7] = p->fg, colors[8] = colors[10] = 0xd2620cu;
+    if (dark)
+        colors[8] =
+            p->sub; /* a Settings row's value (Off, On, ...): the blue is too dark on the dark screen, the grey reads */
     for (i = 0; i < 12; ++i) color(widget_lookup(win, labels[i], 1), "normal:text_color", colors[i]);
     if (wheel_img) widget_set_prop_str(wheel_img, "image", dark ? "ipod_wheel_dark" : "ipod_wheel");
     widget_invalidate_force(win, (void *)0);

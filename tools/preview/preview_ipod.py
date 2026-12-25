@@ -222,7 +222,7 @@ def screen_settings(s, th, sh):
         if selected: selection(im, y, rh, th, 160)
         vw = min(72, s.font.width(value, 16))
         s.text(im, 8, y + rh / 2, s.clip(label, 18, 160 - 8 - 8 - vw - 12), 18, fg)
-        s.text(im, 152, y + rh / 2, value, 16, fg if selected else (0x0C, 0x62, 0xD2), 'r')
+        s.text(im, 152, y + rh / 2, value, 16, fg if selected else th.sub if th.dark else (0x0C, 0x62, 0xD2), 'r')   # (patch/ipod_theme.c: the dark look's values in its subtitle grey)
     return im
 
 def mode_mark(th, name):

@@ -1640,6 +1640,8 @@ def appearance_tests(ctx):
     expect(m.fs.get(path) == b'1\n' and m.call(PSYMS['ip_theme_dark']) == 1, 'Appearance saves Dark atomically')
     expect(m.props[(m.widgets['ipod_wheel_img'], 'image')] == 'ipod_wheel_dark', 'the existing insensitive wheel image switches to Dark')
     expect(m.styles[(m.widgets['label_ip_row'], 'normal:text_color')] == 0xfff4f4f4, 'dark changes the menu text to a high-contrast light colour')
+    expect(m.styles[(m.widgets['label_ip_val'], 'normal:text_color')] == 0xffaaaaaa and m.styles[(m.widgets['label_ip_shuf'], 'normal:text_color')] == 0xffd2620c,
+           'dark: a Settings row\'s value (Off, On) in the readable grey, not the light look\'s blue; the shuffle mark keeps its blue')
     expect(m.styles[(WIN, 'normal:bg_color')] == 0xff111111, 'the dark palette carries through the complete Pod page')
     _, fills, _ = m.paint()
     expect(fills[0][0] == 0xff181818 and any(f[0] == 0xff1f1f1f for f in fills), 'the dark screen and pane use the dark palette')
@@ -1649,6 +1651,8 @@ def appearance_tests(ctx):
     expect(m.call(PSYMS['ip_theme_toggle']) == 0xffffffff and m.call(PSYMS['ip_theme_dark']) == 1, 'a failed save preserves the live theme')
     m.fail.clear(); m.call(PSYMS['ip_theme_toggle'])
     expect(m.fs[path] == b'0\n', 'Light can be restored')
+    m.fire(EVT_DESTROY, WIN); m.open()
+    expect(m.styles[(m.widgets['label_ip_val'], 'normal:text_color')] == 0xffd2620c, 'light: the values are blue again')
 
 
 def transition_tests(ctx):

@@ -251,8 +251,9 @@ slider ([shuffle](shuffle.md)). Other settings are absent: their setters are not
 
 ## Appearance
 
-Light is the default. Dark turns only the case behind the wheel (`#111111`) and the wheel image
-(`ipod_wheel_dark`); the screen stays white. `/mnt/data/m1plus/pod-appearance` holds `0` or `1`
+Light is the default. Dark turns the case behind the wheel (`#111111`), the wheel image
+(`ipod_wheel_dark`) and the screen (`#181818`, light text); the rows' values (Off, On) are the
+subtitle grey (`#AAAAAA`) there, as the light look's blue is too dark on that screen. `/mnt/data/m1plus/pod-appearance` holds `0` or `1`
 (atomic write; missing or malformed is Light; a failed save leaves the live appearance). Changing
 appearance invalidates pre-rendered cover projections and Cover Flow frames.
 
