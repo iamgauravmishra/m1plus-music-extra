@@ -140,12 +140,13 @@ static int cpl_line(const char **p, cpl_ent_t *e) {
     memset(e, 0, sizeof *e);
     if ((s[0] != 'a' && s[0] != 'p') || s[1] != '\t') return 0;
     e->kind = s[0], s += 2;
-    if (!cpl_num(&s, &e->plid, '\t') || !cpl_hex(&s, &e->key, '\t') || !cpl_num(&s, &at, '\t') || !cpl_num(&s, &n, '\t') ||
-        !cpl_num(&s, &e->sec, '\t') || !cpl_num(&s, &e->len, '\t') || !cpl_num(&s, &e->cue, '\t') ||
-        !cpl_field(&s, e->name, sizeof e->name, '\t') || !cpl_field(&s, e->title, sizeof e->title, '\t') ||
-        !cpl_field(&s, e->path, sizeof e->path, '\n'))
+    if (!cpl_num(&s, &e->plid, '\t') || !cpl_hex(&s, &e->key, '\t') || !cpl_num(&s, &at, '\t') ||
+        !cpl_num(&s, &n, '\t') || !cpl_num(&s, &e->sec, '\t') || !cpl_num(&s, &e->len, '\t') ||
+        !cpl_num(&s, &e->cue, '\t') || !cpl_field(&s, e->name, sizeof e->name, '\t') ||
+        !cpl_field(&s, e->title, sizeof e->title, '\t') || !cpl_field(&s, e->path, sizeof e->path, '\n'))
         return 0;
-    if (at < 0 || n <= 0 || at >= n || e->sec < 0 || e->len < 0 || !e->key || !e->name[0] || e->path[0] != '/') return 0;
+    if (at < 0 || n <= 0 || at >= n || e->sec < 0 || e->len < 0 || !e->key || !e->name[0] || e->path[0] != '/')
+        return 0;
     e->at = (unsigned)at, e->n = (unsigned)n;
     *p = s;
     return 1;
@@ -174,8 +175,9 @@ static int cpl_save(void) {
     o += snprintf(o, 16, "%s", CP_MAGIC);
     for (i = 0; i < cps.n; ++i) {
         const cpl_ent_t *e = &cps.e[i];
-        o += snprintf(o, (unsigned)(buf + CP_FILE_MAX - o), "%s\t%d\t%x\t%u\t%u\t%d\t%d\t%d\t%s\t%s\t%s\n", e->kind == 'a' ? "a" : "p", e->plid, e->key, e->at,
-                      e->n, e->sec, e->len, e->cue, e->name, e->title, e->path);
+        o += snprintf(o, (unsigned)(buf + CP_FILE_MAX - o), "%s\t%d\t%x\t%u\t%u\t%d\t%d\t%d\t%s\t%s\t%s\n",
+                      e->kind == 'a' ? "a" : "p", e->plid, e->key, e->at, e->n, e->sec, e->len, e->cue, e->name,
+                      e->title, e->path);
         if (o >= buf + CP_FILE_MAX) {
             free(buf);
             return -1;
@@ -248,8 +250,10 @@ void cpl_capture(void *next) {
     e->kind = pl ? 'p' : 'a', e->plid = pl ? cps.pl_id : 0, e->key = key;
     e->at = (unsigned)at, e->n = n, e->sec = sec, e->len = tlen, e->cue = I(rec, REC_CUE_START);
     if (!cpl_copy(e->name, sizeof e->name, pl ? cps.pl_name : cc_str(rec, REC_ALBUM)) ||
-        !cpl_copy(e->title, sizeof e->title, cc_str(rec, REC_TITLE)[0] ? cc_str(rec, REC_TITLE) : cc_str(rec, REC_NAME)) ||
-        strlen(cc_str(rec, REC_PATH)) >= sizeof e->path || !cpl_copy(e->path, sizeof e->path, cc_str(rec, REC_PATH)) || !e->name[0])
+        !cpl_copy(e->title, sizeof e->title,
+                  cc_str(rec, REC_TITLE)[0] ? cc_str(rec, REC_TITLE) : cc_str(rec, REC_NAME)) ||
+        strlen(cc_str(rec, REC_PATH)) >= sizeof e->path || !cpl_copy(e->path, sizeof e->path, cc_str(rec, REC_PATH)) ||
+        !e->name[0])
         return;
     cps.due = 1;
 }
@@ -309,7 +313,9 @@ static int cpl_play_playlist(const cpl_ent_t *e) {
     list = *(void **)PDEQ_SHOWLIST;
     n = list ? deque_size(list) : 0;
     if (!n) return -1;
-    for (i = 0; i < n && (strcmp(cc_str(deque_at(list, i), REC_PATH), e->path) || I(deque_at(list, i), REC_CUE_START) != e->cue); ++i) {
+    for (i = 0; i < n &&
+                (strcmp(cc_str(deque_at(list, i), REC_PATH), e->path) || I(deque_at(list, i), REC_CUE_START) != e->cue);
+         ++i) {
     }
     if (i == n)
         i = 0; /* (that song gone: the playlist from its first) */
@@ -360,7 +366,8 @@ static void *cpl_bake(int down) {
             unsigned g = down ? 28 + CP_PRESS : 28, c;
             int sx, sy, in = 0;
             if ((x < BHC_R || x >= CP_W - BHC_R) && (y < BHC_R || y >= CP_H - BHC_R)) {
-                double cx = x + 0.5 - (x < BHC_R ? BHC_R : CP_W - BHC_R), cy = y + 0.5 - (y < BHC_R ? BHC_R : CP_H - BHC_R);
+                double cx = x + 0.5 - (x < BHC_R ? BHC_R : CP_W - BHC_R),
+                       cy = y + 0.5 - (y < BHC_R ? BHC_R : CP_H - BHC_R);
                 d = BHC_R - __builtin_sqrt(cx * cx + cy * cy) + 0.5;
                 a = d < 0 ? 0 : d > 1 ? 1 : d;
             }
@@ -652,7 +659,8 @@ void contplaces_start(void *win) {
         return;
     }
     cp.win = win, cp.fg = 1, cp.rev = cps.rev;
-    if (!widget_on(win, EVT_DESTROY, cpl_on_destroy, win) || !widget_on(win, EVT_WINDOW_TO_BG, cpl_on_background, win) ||
+    if (!widget_on(win, EVT_DESTROY, cpl_on_destroy, win) ||
+        !widget_on(win, EVT_WINDOW_TO_BG, cpl_on_background, win) ||
         !widget_on(win, EVT_WINDOW_TO_FG, cpl_on_foreground, win) ||
         !widget_on(cp.row, EVT_AFTER_PAINT, cpl_on_paint, (void *)0) ||
         !widget_on(cp.row, EVT_POINTER_DOWN, cpl_on_down, (void *)0) ||
