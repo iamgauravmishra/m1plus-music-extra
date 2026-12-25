@@ -1043,14 +1043,14 @@ def pass_tests(ctx):
     expect(all(v <= PK.STRIP_Y for v in ends.values()) and by['kb_strip'].y == PK.STRIP_Y, f'nothing but the pad reaches the candidate strip (y {PK.STRIP_Y}): {ends}')
     f = by['kb_field']
     expect(by['kb_text'].x == 0 and by['kb_caret'].x == 0 and by['kb_caret'].y == 15 and by['kb_text'].w == f.w == 120 and by['kb_caret'].h == 22 and f.x + f.w <= by['wk_eye'].x, 'the field\'s text starts at its left edge (the payload is told 0, 118 and 15); it ends before the eye')
-    expect(by['wk_eye'].get('style:normal:icon') == 'wf_eyeoff' and by['wk_eye'].get('enable') == 'true' and by['wk_err'].get('visible') == 'false' and by['wk_err'].get('sensitive') == 'false' and by['wk_err'].get('tr_text') == pod_i18n.key_for('Incorrect password'),
+    expect(by['wk_eye'].get('style:normal:icon') == 'wf_eyeoff' and by['wk_eye'].get('enable') == 'true' and by['wk_err'].get('visible') == 'false' and by['wk_err'].get('sensitive') == 'false' and by['wk_err'].get('tr_text') == pod_i18n.key_for('Incorrect password') and by['wk_err'].get('style:normal:text_color') == '#FF6B6B',
            'the eye starts as eye-off (the password is hidden); the error line starts hidden')
     expect(by['kb_go'].get('style:disable:text_color') == PK.KB_DIM and by['kb_go'].get('style:normal:text_color') == PK.KB_INK and by['kb_go'].get('tr_text') == pod_i18n.key_for('Search'), 'the action key has a dim style for the disable state')
     names = [c.name for c in tree.children]
     expect(names.index('kb_pad') > names.index('kb_field') and names[-5:] == ['kb_pad', 'kb_strip', 'kb_stem', 'kb_pop', 'kb_acc'], 'the pad, strip and pop-up end the page, as on the keyboard page')
     cols = [v for w in tree.walk() for k, v in w.props if isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6,8}', v) and 'color' in k]
     neutral = lambda c: (lambda r, g, b: max(r, g, b) - min(r, g, b) <= 12)(*(int(c.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)))
-    expect(all(neutral(c) for c in cols), 'no accent colour')
+    expect(all(neutral(c) or c.upper() == '#FF6B6B' for c in cols), 'no accent colour (the error line\'s red is the one colour)')
     from PIL import Image
     png = lambda n: Image.open(os.path.join(ROOT, 'assets', 'icons', 'png', n + '.png')).convert('RGBA')
     expect(png('wf_eye').size == png('wf_eyeoff').size == (22, 22) and 'wf_eye' in mod_icons.DAILY and 'wf_eyeoff' in mod_icons.DAILY and png('wf_eye').tobytes() != png('wf_eyeoff').tobytes(), 'the eye and eye-off glyphs (22 px, grey) are installed')
@@ -1218,7 +1218,7 @@ def other_tests(ctx):
            and all(by[n].get('enable') == 'true' for n in ('wo_hit_name', 'wo_hit_sec', 'wo_hit_pass', 'wo_eye')) and by['wo_eye'].get('style:normal:icon') == 'wf_eyeoff', 'the rows take the taps (the password row not under the eye); the eye starts as eye-off')
     expect(box('wo_name_v') == (100, 56, 156, 48) and box('wo_name_h') == (100, 56, 156, 48) and box('wo_pass_v') == (144, 164, 118, 48) and by['wo_name_h'].get('tr_text') == pod_i18n.key_for('Network Name')
            and by['wo_name_h'].get('style:normal:text_color') == PK.KB_GREY and by['wo_name_v'].get('style:normal:text_color') == PK.KB_INK
-           and all(by[n].get('visible') == 'false' and by[n].get('sensitive') == 'false' for n in ('wo_name_v', 'wo_name_h', 'wo_pass_v', 'wo_err')), 'the static labels sit where the field text does (the grey placeholder, the name, the dots) and start hidden and insensitive')
+           and all(by[n].get('visible') == 'false' and by[n].get('sensitive') == 'false' for n in ('wo_name_v', 'wo_name_h', 'wo_pass_v', 'wo_err')) and by['wo_err'].get('style:normal:text_color') == '#FF6B6B', 'the static labels sit where the field text does (the grey placeholder, the name, the dots) and start hidden and insensitive')
     ends = {n: by[n].y + by[n].h for n in ('wo_card0', 'wo_card1b', 'kb_field', 'wo_eye', 'wo_err', 'wo_hit_pass')}
     expect(all(v <= PK.STRIP_Y for v in ends.values()) and ends['wo_err'] == 232 and by['kb_strip'].y == PK.STRIP_Y, f'Name, Security, Password and the error line all end above the candidate strip (y {PK.STRIP_Y}): {ends}')
     sx, sw = ST.value_box()
@@ -1228,7 +1228,7 @@ def other_tests(ctx):
     expect(names.index('kb_field') > max(names.index(n) for n in ('wo_hit_name', 'wo_hit_sec', 'wo_hit_pass')) and names[-5:] == ['kb_pad', 'kb_strip', 'kb_stem', 'kb_pop', 'kb_acc'], 'the field is over the row buttons (its clear button takes its own taps); the pad ends the page')
     cols = [v for w in tree.walk() for k, v in w.props if isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6,8}', v) and 'color' in k]
     neutral = lambda c: (lambda r, g, b: max(r, g, b) - min(r, g, b) <= 12)(*(int(c.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)))
-    expect(all(neutral(c) for c in cols), 'no accent colour')
+    expect(all(neutral(c) or c.upper() == '#FF6B6B' for c in cols), 'no accent colour (the error line\'s red is the one colour)')
     st = awtk_ui.parse(open(os.path.join(WORK, UI_SEC), 'rb').read())
     sb = {w.name: w for w in st.walk() if w.name}
     pg = pod_pages.WIFISEC_PAGE

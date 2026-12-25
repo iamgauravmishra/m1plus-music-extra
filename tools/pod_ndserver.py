@@ -73,7 +73,7 @@ def end_h(y):
 # The Sign In page (patch/ndserver.c nl_open, docs/modules/subsonic.md): the Join Wi-Fi Network page's layout (tools/pod_ui.py build_wifiother_page) for the login. One Settings card of three 48 px rows (Server
 # URL, Username, Password) with our keyboard embedded: kb_field moves to the row being typed in, the other rows show their value in a static label (nl_v<i>) or, while empty, the grey placeholder (nl_h<i>), which is
 # also the row's name (no label column: a Username label is up to 171 px in 13 languages and a URL needs the room). Three buttons take the taps (nl_hit<i>), the eye is on the Password row, and under the card one
-# line holds the spinner and "Connecting..." (nl_spin, nl_busy) or the error (nl_err). Everything ends above the candidate strip (y 234): rows y 56..200, the line y 208..228. No colour of its own.
+# line holds the spinner and "Connecting..." (nl_spin, nl_busy) or the error (nl_err). Everything ends above the candidate strip (y 234): rows y 56..200, the line y 208..228. The error line is the error red (pod_roles RED_RGB); Connecting… is grey.
 NL_ROWS = ('URL', 'Username', 'Password')
 NL_ROW_H, NL_Y0, NL_X = 48, 56, 24
 NL_VAL_W, NL_FIELD_W, NL_TW = 272, 281, 232   # (NL_FIELD_W is pod_ui.trail_field_w(NL_X), asserted in build_login) the static labels' box (card ink edge to ink edge), the field's box (its clear button's disc is centred on the eye's glyph, x 287) and the text room of each field (the Password row's ends before the eye)
@@ -110,12 +110,12 @@ def build_login(page):
     root.children.append(kb_field_widget(NL_X, NL_Y0, NL_FIELD_W, NL_ROW_H, (NL_ROW_H - 22) // 2))
     root.children.append(eye_button('nl_eye', WK_EYE_X, NL_Y0 + (n - 1) * NL_ROW_H, WK_EYE_W, NL_ROW_H))
     root.children.append(hidden(wf_image('nl_spin', NL_X, NL_LINE_Y + (NL_LINE_H - NL_SPIN_PX) // 2, NL_SPIN_PX, NL_SPIN_PX, 'wf_spin0', 'default')))
-    def line(name, x, english):
-        lab = label(name, x, NL_LINE_Y, WK_CARD_W - 2 * (NL_X - WK_CARD_X) - (x - NL_X), NL_LINE_H, '', NL_LINE_PX, ST.GREY, 'left')
+    def line(name, x, english, rgb=ST.GREY):
+        lab = label(name, x, NL_LINE_Y, WK_CARD_W - 2 * (NL_X - WK_CARD_X) - (x - NL_X), NL_LINE_H, '', NL_LINE_PX, rgb, 'left')
         if english: lab.set(*pod_i18n.text_prop(english))
         styled(lab, ('normal',), 'text_align_v', 'middle')
         return hidden(lab)
     root.children.append(line('nl_busy', NL_BUSY_X, 'Connecting…'))
-    root.children.append(line('nl_err', NL_X, None))
+    root.children.append(line('nl_err', NL_X, None, RED_RGB))
     root.children += keyboard_pad_widgets()
     return root

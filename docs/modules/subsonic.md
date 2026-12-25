@@ -46,7 +46,7 @@ after a download.
     a second sign-in while the first is in flight cannot save the wrong fields.
   - A 20 px line shows the spinner and "Connecting…" (40 s at most). On success the login is saved
     (the cache is cleared only if the server or user differ), the page goes back and a sync starts.
-    On failure the line gives the reason (wrong user or password, "Can't connect to the server",
+    On failure the line gives the reason in the error red (#FF6B6B) (wrong user or password, "Can't connect to the server",
     certificate, clock never set, no Wi-Fi, a conf that cannot be written) and nothing changes.
 - **Library pages** on the source: Albums (grid or list), album page, Artists (A-Z) and an
   artist's albums, Playlists (a mosaic of track covers when the playlist has none), Songs,

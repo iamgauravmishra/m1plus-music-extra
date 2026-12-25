@@ -3949,7 +3949,7 @@ def build_wifipass_page(page):
     root.children.append(lab)
     root.children.append(kb_field_widget(WK_FIELD_X, WK_CARD_Y, WK_FIELD_W, WK_CARD_H, WK_CARET_Y))
     root.children.append(eye_button('wk_eye', WK_EYE_X, WK_CARD_Y, WK_EYE_W, WK_CARD_H))
-    err = hidden(label('wk_err', WK_LABEL_X, WK_ERR_Y, WK_CARD_W - 2 * (WK_LABEL_X - WK_CARD_X), WK_ERR_H, '', WK_ERR_PX, ST.GREY, 'left'))
+    err = hidden(label('wk_err', WK_LABEL_X, WK_ERR_Y, WK_CARD_W - 2 * (WK_LABEL_X - WK_CARD_X), WK_ERR_H, '', WK_ERR_PX, RED_RGB, 'left'))   # the error red (pod_roles): other hints stay grey
     err.set(*pod_i18n.text_prop('Incorrect password'))
     styled(err, ('normal',), 'text_align_v', 'middle')
     root.children.append(err)
@@ -4008,7 +4008,7 @@ def build_wifiother_page(page):
         root.children.append(Widget('button', WK_CARD_X, y, w, WO_ROW_H, [('name', name), ('enable', 'true'), ('style', 'img_btn_style')]))
     root.children.append(kb_field_widget(WO_NAME_X, WO_NAME_Y, WO_NAME_FIELD_W, WO_ROW_H, WO_CARET_Y))
     root.children.append(eye_button('wo_eye', WK_EYE_X, WO_PASS_Y, WK_EYE_W, WO_ROW_H))
-    err = hidden(label('wo_err', WK_LABEL_X, WO_ERR_Y, WK_CARD_W - 2 * (WK_LABEL_X - WK_CARD_X), WO_ERR_H, '', WO_ERR_PX, ST.GREY, 'left'))
+    err = hidden(label('wo_err', WK_LABEL_X, WO_ERR_Y, WK_CARD_W - 2 * (WK_LABEL_X - WK_CARD_X), WO_ERR_H, '', WO_ERR_PX, RED_RGB, 'left'))   # the error red, as wk_err
     err.set(*pod_i18n.text_prop('Incorrect password'))
     styled(err, ('normal',), 'text_align_v', 'middle')
     root.children.append(err)

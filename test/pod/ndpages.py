@@ -289,15 +289,15 @@ def server_login_asset(ctx):
     expect(all(box(f'nl_v{i}') == (24, 56 + 48 * i, 272, 48) == box(f'nl_h{i}') for i in range(3)) and [by[f'nl_h{i}'].get('tr_text') for i in range(3)] == [pod_i18n.key_for(k) for k in ('URL', 'Username', 'Password')]
            and all(by[f'nl_{k}{i}'].get('visible') == 'false' and by[f'nl_{k}{i}'].get('sensitive') == 'false' for i in range(3) for k in ('v', 'h')) and all(by[f'nl_h{i}'].get('style:normal:text_color') == PK.KB_GREY and by[f'nl_v{i}'].get('style:normal:text_color') == PK.KB_INK for i in range(3)),
            'the static labels sit where the field text does: the ink value and the grey placeholder (the row\'s name), hidden and insensitive')
-    expect(box('nl_spin') == (24, 211, 14, 14) and by['nl_busy'].get('tr_text') == pod_i18n.key_for('Connecting…') and box('nl_busy')[:2] == (46, 208) and box('nl_err')[:2] == (24, 208) and by['nl_err'].get('style:normal:text_color') == ST.GREY
-           and all(by[n].get('visible') == 'false' and by[n].get('sensitive') == 'false' for n in ('nl_spin', 'nl_busy', 'nl_err')), 'under the card one 20 px line: the spinner and "Connecting...", or the grey error text; all start hidden')
+    expect(box('nl_spin') == (24, 211, 14, 14) and by['nl_busy'].get('tr_text') == pod_i18n.key_for('Connecting…') and box('nl_busy')[:2] == (46, 208) and box('nl_err')[:2] == (24, 208) and by['nl_err'].get('style:normal:text_color') == '#FF6B6B' and by['nl_busy'].get('style:normal:text_color') == ST.GREY
+           and all(by[n].get('visible') == 'false' and by[n].get('sensitive') == 'false' for n in ('nl_spin', 'nl_busy', 'nl_err')), 'under the card one 20 px line: the spinner and "Connecting...", or the error text in the error red; all start hidden')
     ends = {n: by[n].y + by[n].h for n in ('nl_card', 'nl_eye', 'nl_hit2', 'nl_err', 'nl_busy', 'kb_field')}
     names = [c.name for c in tree.children]
     expect(all(v <= PK.STRIP_Y for v in ends.values()) and by['kb_strip'].y == PK.STRIP_Y and names.index('kb_field') > names.index('nl_hit2') and names[-5:] == ['kb_pad', 'kb_strip', 'kb_stem', 'kb_pop', 'kb_acc'],
            f'everything ends above the candidate strip (y {PK.STRIP_Y}): {ends}; the field is over the row buttons, the pad ends the page')
     cols = [v for w in tree.walk() for k, v in w.props if isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6,8}', v) and 'color' in k]
     neutral = lambda c: (lambda r, g, b: max(r, g, b) - min(r, g, b) <= 12)(*(int(c.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)))
-    expect(all(neutral(c) for c in cols), 'no accent colour')
+    expect(all(neutral(c) or c.upper() == '#FF6B6B' for c in cols), 'no accent colour (the error line\'s red is the one colour)')
     src = open(os.path.join(ROOT, 'patch', 'ndserver.c'), encoding='utf-8').read()   # noqa: F821
     expect('#define NL_Y0 56' in src and '#define NL_PITCH 48' in src and '#define NL_X 24' in src and '#define NL_TW 232' in src and '#define NL_CY 13' in src and pod_ndserver.NL_TW == 232 and pod_ndserver.NL_Y0 == 56 and pod_ndserver.NL_ROW_H == 48,
            'ndserver.c repeats the asset\'s numbers')

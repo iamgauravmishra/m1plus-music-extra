@@ -1023,7 +1023,7 @@ static int wk_on_destroy(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The page for the secured network w; bad = it was just refused (the field is empty, a grey "Incorrect password" under the card). 0 once it is up. */
+/* The page for the secured network w; bad = it was just refused (the field is empty, a red "Incorrect password" under the card). 0 once it is up. */
 static int wk_open(const wf_net *w, int bad) {
     char u[WF_SSID_MAX * 4 + 1], line[WF_SSID_MAX * 4 + 120];
     if (wk.win) return 0;

@@ -206,10 +206,11 @@ The info glyph opens `m1plus_wifiinfo` (`wi_open`; no action id, no hook). The t
 A secured network that is not saved opens `m1plus_wifipass` (`wk_open`) instead of stock's password dialog.
 
 - **Look.** Navbar "Enter Password" (Back cancels, nothing is sent); a grey line `Enter the password for
-  “<name>”`; one card with the **Password** label, the keyboard's own field and an eye button; a grey
-  "Incorrect password" line (hidden until a refusal, gone at the first key); then the keyboard pad. All
+  “<name>”`; one card with the **Password** label, the keyboard's own field and an eye button; a red
+  (#FF6B6B, the error red) "Incorrect password" line (hidden until a refusal, gone at the first key); then the keyboard pad. All
   above the pad ends by y 182 so the candidate strip is never covered. No Join button: the keyboard's action
-  key reads **Join** (Войти / Увійти in Russian and Ukrainian), dimmed until `wf_pass_ok`. Neutral colours.
+  key reads **Join** (Войти / Увійти in Russian and Ukrainian), dimmed until `wf_pass_ok`. Neutral colours
+  but the error line.
 - **Keyboard.** `keyboard_attach(..., KB_PASSWORD, ...)`: English only, lowercase start, masked dots with
   the eye ([keyboard](keyboard.md)). The typed text lives only in the keyboard's state, is wiped by
   `keyboard_detach` in the page's destroy handler, is copied to a stack buffer for `wp_join` and zeroed. It
