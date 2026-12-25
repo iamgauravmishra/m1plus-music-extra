@@ -399,6 +399,11 @@ def apply(root, ttf):
     return dict(clock_size=size, clock_format=fmt, clock_px=awtk_width(ttf, sample, size), date_format=DATE_FORMAT,
                 date_px=dw, card=(card_x, card_y, card_w, card_h), cover=cover_rect)
 
+def added_rels(stock_rootfs=None):
+    """Rootfs-relative paths of the images this step adds (fwtool --allow-added): the clock's shade."""
+    return [f'{IMAGES.removeprefix("rootfs/")}/{SHADE_IMAGE}.png']
+
+
 def main():
     if len(sys.argv) != 3: sys.exit(__doc__)
     src, out = sys.argv[1:]

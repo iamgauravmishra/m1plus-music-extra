@@ -213,6 +213,7 @@ def layout_tests(ctx):
     a = [p[3] for p in Image.open(os.path.join(os.path.dirname(UI), '..', 'images', 'xx', ML.SHADE_IMAGE + '.png')).convert('RGBA').getdata()][::320]
     expect(a[0] == 150 and a[-1] <= 2 and a == sorted(a, reverse=True) and a[75] == round(150 * 0.5 ** 1.2) and set(Image.open(os.path.join(os.path.dirname(UI), '..', 'images', 'xx', ML.SHADE_IMAGE + '.png')).convert('RGBA').getdata()) <= {(0, 0, 0, v) for v in range(151)},
            f'black, alpha 150 at the top falling to 0 as (1 - y / 150) ** 1.2 ({a[0]}, {a[75]}, {a[-1]})')
+    expect(f'release/assets/default/raw/images/xx/{ML.SHADE_IMAGE}.png' in ML.added_rels(), 'the shade is declared as an added file (tools/build.py pack_args: the release repack refuses an undeclared new file)')
 
     # -- 5. the Python model matches the asset's widgets (the mini tree passes the touch checks the large one does)
     tree = awtk_ui.parse(open(UI, 'rb').read())
