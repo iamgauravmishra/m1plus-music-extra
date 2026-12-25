@@ -22,6 +22,8 @@
 #define ST_ALBUM 8
 #define ST_END_SLACK \
     3 /* a track change with at most this many seconds left on the watched track is its natural end; more is a skip */
+#define ST_RECENT_MS \
+    10000u /* st_end_recent: the Album End card (patch/albumend.c) is not for music a Sleep Timer ended this long ago */
 #define ST_LEFT_FAR 0x7fffffff /* the watched track's seconds left before the first look */
 #define ST_ALBUM_MAX 128
 #define ST_PLAYING 2 /* mclGetPlayStatus() while playing */
@@ -36,6 +38,7 @@ static const int st_secs[ST_TIMES] = {0, 900, 1800, 2700, 3600, 5400, 7200}; /* 
  * last look; album: the album of the track it was armed on (End of Album: a natural end onto a track of the same album goes on). */
 static struct {
     int mode, pos, left;
+    unsigned done_ms; /* when End of Track / End of Album last ended the music (or saw the queue end), 0 never */
     char album[ST_ALBUM_MAX];
 } st_end __attribute__((section(".scratch")));
 
@@ -69,7 +72,7 @@ void st_end_watch(void) {
     if (pos == st_end.pos) {
         if (mclGetPlayTime(&cur, &total) && total > 0 && cur >= 0) st_end.left = total - cur;
         if (mclGetPlayStatus() == ST_STOPPED && st_end.left <= ST_END_SLACK)
-            st_end.mode = 0; /* the queue ended: nothing plays on */
+            st_end.mode = 0, st_end.done_ms = time_now_ms() | 1; /* the queue ended: nothing plays on */
         return;
     }
     if (st_end.left > ST_END_SLACK) { /* skipped: watch the track the user went to */
@@ -80,9 +83,12 @@ void st_end_watch(void) {
         st_end.pos = pos, st_end.left = ST_LEFT_FAR;
         return;
     }
-    st_end.mode = 0;
+    st_end.mode = 0, st_end.done_ms = time_now_ms() | 1;
     if (mclGetPlayStatus() == ST_PLAYING) playpause_quick_click();
 }
+
+/* End of Track / End of Album is armed (its watch may not have seen the end yet), or ended the music in the last ST_RECENT_MS. */
+int st_end_recent(void) { return st_end.mode || (st_end.done_ms && time_now_ms() - st_end.done_ms < ST_RECENT_MS); }
 
 /* A Sleep Timer is set: stock's counting down, or End of Track / End of Album armed (the status bar's moon, the Control Center's tile and card). */
 int st_running(void) { return st_end.mode || (sleep_flag != 0 && sleep_time > 0); }

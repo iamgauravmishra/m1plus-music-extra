@@ -37,6 +37,8 @@ from the countdown and keeps the old check. The page reads the state when it ope
 `EVT_WINDOW_TO_FG` (`page_refresh`).
 
 **End of Track / End of Album** are ours: no stock word, nothing saved (`st_end` in `.scratch`).
+`st_end_recent` (armed, or it ended the music in the last 10 s) keeps the Album End card away
+([albumend](albumend.md)).
 `st_set` turns stock's timer off as its switch does and arms the mode on the track playing now
 (its queue position and album tag). `st_end_watch` runs on every idle pass (hook 36,
 `rd_auto_change`, before stock's `mclAutoChange`; not while Radio owns the player) and does nothing

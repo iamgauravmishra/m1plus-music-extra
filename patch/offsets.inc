@@ -1223,6 +1223,9 @@
 #define PM_PAGE_BOOK_N 4          /* page 1 of an audiobook part (Display Mode, Speed, Sleep Timer, A-B repeat) */
 #define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, A-B repeat, Find Cover & Lyrics, Previous Queue, Delete) */
 #define PM_PAGE_MODE_N 6          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode, Signal Path) */
+#define PM_PAGE_END_N 4          /* the Album End page's rows (the caption, Play Again, More by, Shuffle Songs; patch/albumend.c) */
+#define PM_END_TEXT 288           /* its caption and More by texts: a 255 byte tag and the words round it */
+#define PM_SHUFFLE_SONGS 0        /* shuffle_play's kind for Shuffle Songs (tools/pod_pages.py SHUFFLE_SONGS) */
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480
 #define PM_DIALOG_W 320
@@ -2690,3 +2693,8 @@
 #define SK_FLOOR 15  /* a song's weight never goes under this many percent */
 #define SK_BACK 25   /* percent a song heard to its end gets back */
 #define SK_EARLY_S 30 /* Next within this many seconds of a song longer than this (plus SC_SLACK_S) is a skip */
+
+/* Album End card (patch/albumend.c, docs/modules/albumend.md) */
+#define AEND_SLACK 3 /* seconds left at the last look that still make a stop the album's own end */
+#define AEND_LOOK_MS 4000u /* the stop is seen at most this long after the last playing look (Now Playing in front all along) */
+#define AEND_MAX 200     /* an album of more rows is not looked at (the end test reads each row once) */

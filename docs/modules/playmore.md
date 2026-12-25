@@ -23,6 +23,7 @@ there is no slide.
 | 1 of an audiobook part (`pm.book`, `bk_is_path`) | Display Mode, Playback speed, **Sleep Timer**, A-B repeat | 200 px, `pc_sheet4` |
 | 2 (More; its back header returns to the page it came from) | back header **< More**, Playback speed, A-B repeat, **Cover & Lyrics**, **Previous Queue**, Delete song (red `#FF6B6B`) | 300 px, `pc_sheet6` |
 | Display Mode | back header **< Display Mode**, **Cassette Mode**, **Vinyl Mode**, **VU Meter Mode**, **Lyrics Mode**, **Signal Path** | 300 px, `pc_sheet6` |
+| Album End (opened by Now Playing when an album ends, [albumend](albumend.md)) | caption, **Play Again**, **More by** the artist, **Shuffle Songs** | 200 px, `pc_sheet4` |
 
 Online search is never shown. Hidden rows are `visible=false` and `sensitive=false`.
 

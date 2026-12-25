@@ -271,7 +271,7 @@ def edit_playmore(root, pal):
     has none, A-B repeat is no longer first, the back header has none); Playback speed's row with room for its label. Stock
     widgets keep their names, order and rectangles, but the speed row's (PM_SPEED)."""
     sv, add, first, ab = root.find('playmore_scrollview'), root.find('listitem2'), root.find('listitem4'), root.find('listitem0')
-    assert sv and add and first and ab and add in sv.children and root.find('pod_more') is None and root.find('pod_back') is None and root.find('pod_tape') is None and root.find('pod_vinyl') is None and root.find('pod_goep') is None and root.find('pod_art') is None and root.find('pod_sleep') is None and root.find('pod_mode') is None and root.find('pod_lyr') is None and root.find('pod_vu') is None and root.find('pod_prevq') is None, 'unexpected playmore_dialog'
+    assert sv and add and first and ab and add in sv.children and root.find('pod_more') is None and root.find('pod_back') is None and root.find('pod_tape') is None and root.find('pod_vinyl') is None and root.find('pod_goep') is None and root.find('pod_art') is None and root.find('pod_sleep') is None and root.find('pod_mode') is None and root.find('pod_lyr') is None and root.find('pod_vu') is None and root.find('pod_prevq') is None and root.find('pod_endhd') is None, 'unexpected playmore_dialog'
     assert root.type == 'dialog' and root.get('highlight') is None
     root.set('highlight', PM_HIGHLIGHT)
     for name, (stock, ours) in PM_SPEED.items():
@@ -325,10 +325,23 @@ def edit_playmore(root, pal):
     row('pod_prevq', [   # page 2, between Find Cover & Lyrics and Delete: Previous Queue (patch/prevq.c); a top hairline like the rows around it; the payload dims it and takes its touches away with no previous queue
         awtk_ui.Widget('image', 14, 13, 24, 24, [('name', 'pod_prevq_icon'), ('draw_type', 'default'), ('image', 'pod_ic_recent'), ('sensitive', 'false')]),
         awtk_ui.Widget('hscroll_label', 48, 15, 200, 20, [('name', 'pod_prevq_label'), ('style', 'srlabel_item_white_style')])])
+    # the Album End page (patch/albumend.c): the caption "<album> has ended" in grey (no glyph, no tap, no hairline), then Play Again, More by <artist>, Shuffle Songs
+    endhd = row('pod_endhd', [
+        awtk_ui.Widget('hscroll_label', 16, 15, 288, 20, [('name', 'pod_endhd_label'), ('style', 'srlabel_item_white_style'), ('style:normal:text_color', '#AAAAAA'), ('sensitive', 'false')])])
+    row('pod_again', [
+        awtk_ui.Widget('image', 14, 13, 24, 24, [('name', 'pod_again_icon'), ('draw_type', 'default'), ('image', 'pod_ic_play'), ('sensitive', 'false')]),
+        awtk_ui.Widget('hscroll_label', 48, 15, 200, 20, [('name', 'pod_again_label'), ('style', 'srlabel_item_white_style')])])
+    row('pod_moreby', [
+        awtk_ui.Widget('image', 14, 13, 24, 24, [('name', 'pod_moreby_icon'), ('draw_type', 'default'), ('image', 'pod_ic_artists'), ('sensitive', 'false')]),
+        awtk_ui.Widget('hscroll_label', 48, 15, 236, 20, [('name', 'pod_moreby_label'), ('style', 'srlabel_item_white_style')])])
+    row('pod_endshuf', [
+        awtk_ui.Widget('image', 14, 13, 24, 24, [('name', 'pod_endshuf_icon'), ('draw_type', 'default'), ('image', 'pod_ic_shuffle'), ('sensitive', 'false')]),
+        awtk_ui.Widget('hscroll_label', 48, 15, 200, 20, [('name', 'pod_endshuf_label'), ('style', 'srlabel_item_white_style')])])
     assert first.get('style:normal:border') == 'top' and ab.get('style:normal:border') == 'none'
     goep.set('style:normal:border', 'none')
     first.set('style:normal:border', 'none')
     back.set('style:normal:border', 'none')
+    endhd.set('style:normal:border', 'none')
     ab.set('style:normal:border', 'top')
     # the glass sheet (pc_sheet5, mod_icons.glass_image top corners only): the dialog's image is its whole look (no fill, no #666666 top line:
     # the rim is in the image), the list and its scroll view and every row are transparent over it. Inline styles of this dialog's widgets only.
@@ -398,7 +411,7 @@ def build_ui(work):
         old, new, _ = edit_ui(path, lambda root, rel=rel: ui_edit(rel, root, pal))
         shape = lambda d: [(w.type, w.name, w.x, w.y, w.w, w.h) for w in awtk_ui.parse(d).walk()]
         if rel in ADD_EDITS:
-            ours = lambda s: s[1] in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_prevq', PM_GLASS) or s[1].startswith(('pod_more_', 'pod_back_', 'pod_tape_', 'pod_vinyl_', 'pod_goep_', 'pod_art_', 'pod_sleep_', 'pod_mode_', 'pod_lyr_', 'pod_vu_', 'pod_signal_', 'pod_prevq_'))
+            ours = lambda s: s[1] in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_goep', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu', 'pod_signal', 'pod_prevq', 'pod_endhd', 'pod_again', 'pod_moreby', 'pod_endshuf', PM_GLASS) or s[1].startswith(('pod_more_', 'pod_back_', 'pod_tape_', 'pod_vinyl_', 'pod_goep_', 'pod_art_', 'pod_sleep_', 'pod_mode_', 'pod_lyr_', 'pod_vu_', 'pod_signal_', 'pod_prevq_', 'pod_endhd_', 'pod_again_', 'pod_moreby_', 'pod_endshuf_'))
             other = lambda s: s[:2] if s[1] in PM_SPEED else s   # the speed row's rectangles are ours (PM_SPEED)
             assert [other(s) for s in shape(new) if not ours(s)] == [other(s) for s in shape(old)], f'{rel}: a stock widget was removed, renamed or moved'
         elif rel in GEOMETRY_EDITS:

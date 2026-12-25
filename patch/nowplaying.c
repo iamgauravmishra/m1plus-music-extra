@@ -32,6 +32,7 @@
 #include "stock.h"
 #include "covercache.h"
 #include "home.h"
+#include "albumend.h"
 #include "i18n.h"
 #include "common.h"
 #include "lyrics.h"
@@ -2413,6 +2414,14 @@ static void np_work_lit(void) {
     np_fav_sync();
     np_mode_sync();
     np_skip_sync();
+    if (np.fg && m1_is_top(np.win) &&
+        ae_watch()) { /* an album ended here: the More sheet opens on its end page (patch/albumend.c) */
+        void *more = widget_lookup(np.win, "btn_more", 1);
+        if (more)
+            np_click(more);
+        else
+            ae_take();
+    }
 }
 
 static void np_work(void) {

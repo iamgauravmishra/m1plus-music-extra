@@ -427,6 +427,8 @@ int st_left_text(
         n); /* the Time Left value, H:MM rounded up (End of Track / Album: its name); 0 (buf empty) while no timer runs */
 void st_end_watch(void); /* the idle pass: End of Track / End of Album pause the music at the track's own end */
 int st_running(void); /* a Sleep Timer is set (stock's countdown, or End of Track / Album armed) */
+int st_end_recent(
+    void); /* End of Track / Album armed, or it ended the music a moment ago (the Album End card is not for it, patch/albumend.c) */
 const char *st_end_name(void); /* the armed End of Track / End of Album's name, NULL for none */
 void st_opened(void *win, int page); /* the page's window is up: a refresh timer while it is in front */
 void st_front(void); /* back in front: the timer again */

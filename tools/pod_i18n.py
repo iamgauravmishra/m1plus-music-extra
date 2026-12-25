@@ -2382,6 +2382,13 @@ TEXT = dict([
     _t('A preset keeps at least one band.', '预设至少保留一个频段。', '預設至少保留一個頻段。', 'プリセットには少なくとも1つのバンドが必要です。', '프리셋에는 밴드가 하나 이상 있어야 합니다.', 'Un préréglage garde au moins une bande.', 'Eine Voreinstellung behält mindestens ein Band.', 'Un preajuste conserva al menos una banda.', 'Un preset mantiene almeno una banda.', 'พรีเซ็ตต้องมีอย่างน้อยหนึ่งแบนด์', 'Preset ma co najmniej jedno pasmo.', 'В пресете остаётся хотя бы одна полоса.', 'У пресеті лишається щонайменше одна смуга.'),
     _t('Volume buttons: %s', '音量键：%s', '音量鍵：%s', '音量ボタン：%s', '볼륨 버튼: %s', 'Boutons de volume : %s', 'Lautstärketasten: %s', 'Botones de volumen: %s', 'Tasti volume: %s', 'ปุ่มระดับเสียง: %s', 'Przyciski głośności: %s', 'Кнопки громкости: %s', 'Кнопки гучності: %s'),
     _t('Boosts can distort · Tap for %s', '提升可能失真 · 点按设为 %s', '提升可能失真 · 點按設為 %s', 'ブーストで歪む可能性 · タップで %s', '부스트가 왜곡될 수 있음 · 탭하여 %s', 'Risque de distorsion · Touchez pour %s', 'Anhebungen können verzerren · Tippen für %s', 'Puede distorsionar · Toca para %s', 'Può distorcere · Tocca per %s', 'อาจเพี้ยน · แตะเพื่อตั้ง %s', 'Możliwe zniekształcenia · Dotknij, by ustawić %s', 'Возможны искажения · Нажмите для %s', 'Можливі спотворення · Торкніться для %s'),
+    # the Album End page of the More sheet (patch/albumend.c, patch/playmore.c)
+    _t('%s has ended', '%s 已播放完', '%s 已播放完', '%s の再生が終わりました', '%s 재생이 끝났습니다', '%s est terminé', '%s ist zu Ende',
+       '%s ha terminado', '%s è finito', '%s เล่นจบแล้ว', '%s dobiegł końca', '%s закончился', '%s закінчився'),
+    _t('Play Again', '再次播放', '再次播放', 'もう一度再生', '다시 재생', 'Réécouter', 'Nochmal abspielen',
+       'Volver a reproducir', 'Riascolta', 'เล่นอีกครั้ง', 'Odtwórz ponownie', 'Слушать снова', 'Слухати знову'),
+    _t('More by %s', '%s 的更多作品', '%s 的更多作品', '%s の他の作品', '%s의 다른 음악', 'Plus de %s', 'Mehr von %s',
+       'Más de %s', 'Altro di %s', 'เพิ่มเติมจาก %s', 'Więcej: %s', 'Ещё от %s', 'Ще від %s'),
     _t('Previous Queue', '上一个队列', '上一個佇列', '前のキュー', '이전 대기열', 'File précédente', 'Vorherige Warteschlange', 'Cola anterior', 'Coda precedente', 'คิวก่อนหน้า', 'Poprzednia kolejka', 'Предыдущая очередь', 'Попередня черга'),
     _t('No previous queue', '没有上一个队列', '沒有上一個佇列', '前のキューはありません', '이전 대기열이 없습니다', 'Aucune file précédente', 'Keine vorherige Warteschlange', 'No hay cola anterior', 'Nessuna coda precedente', 'ไม่มีคิวก่อนหน้า', 'Brak poprzedniej kolejki', 'Нет предыдущей очереди', 'Немає попередньої черги'),
     _t('Flat at the same level', '平直 · 相同音量', '平直 · 相同音量', 'フラット・同じ音量', '플랫 · 같은 음량', 'Neutre au même niveau', 'Linear bei gleichem Pegel', 'Plano al mismo nivel', 'Piatto allo stesso livello', 'แบนที่ระดับเสียงเดิม', 'Płasko przy tym samym poziomie', 'Ровно на том же уровне', 'Рівно на тому ж рівні'),

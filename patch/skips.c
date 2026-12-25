@@ -49,7 +49,8 @@ static void sk_load(void) {
     if (n >= 12 && b[0] == SK_MAGIC && c <= SK_MAX && n == 12 + 8 * c) {
         for (i = 0; i < c; ++i) {
             unsigned h = b[2 + 2 * i], w = b[3 + 2 * i];
-            if (w < SK_FLOOR || w >= 100 || (i && h <= sk.h[i - 1])) break; /* not sorted, or a weight out of range: damaged */
+            if (w < SK_FLOOR || w >= 100 || (i && h <= sk.h[i - 1]))
+                break; /* not sorted, or a weight out of range: damaged */
             sk.h[i] = h, sk.w[i] = w;
         }
         sk.n = i;
