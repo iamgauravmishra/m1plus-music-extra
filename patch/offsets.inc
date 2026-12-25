@@ -2261,7 +2261,9 @@
 #define TB_PILL_W 34
 #define TB_PILL_H 18
 #define TB_LABEL_W 36 /* a value or frequency label: wider than its column (a value like -11.5 at TB_LABEL_PX), centred on it; the labels never take a touch */
-#define TB_LABEL_PX 11 /* the values: at 13 px "−11.5" is 33 px, wider than the drag pill and than the 29 px column pitch, so they stay 11 */
+#define TB_LABEL_PX 13 /* the values; a wide one (two digits and a half step: "−11.5" is 33 px at 13, 32 at 12) is TB_VAL_WIDE_PX, the largest size that fits the drag pill, and TB_VAL_WIDE_DY px lower so all sit on one baseline */
+#define TB_VAL_WIDE_PX 11
+#define TB_VAL_WIDE_DY 1
 #define TB_FREQ_PX 14 /* the frequencies: the widest ("125", "250", "500") is 24 px, inside the 29 px column */
 /* The touch (patch/tenband.c): a drag moves its band TB_DRAG_PX px a 0.5 dB step from where it was, once past TB_SLOP px; a tap picks the band. The pick panel (tb_pick, tools/pod_ui.py tenband_pick) is TB_PICK_H high at the window's
  * bottom (y TB_PICK_Y: the 450 px client less the panel); picking scrolls the slider card to TB_PICK_GAP px above it. Its - / + repeat after TB_REP_FIRST ms, every TB_REP_MS; the pick goes after TB_PICK_MS without a touch or a key. */

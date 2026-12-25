@@ -1302,8 +1302,13 @@ def widths_tests(ctx):
         for n in range(13):
             txt = ('−' if n else '') + T('%d dB').replace('%d', str(n))
             if width(txt, row_px) > pa.find('pod_label1').w: over.append((loc, txt))
-        for txt in ('−11.5', '+11.5', '+12', '−12'):
-            if width(txt, TBM.LABEL_PX) > TBM.PILL_W - 4: over.append((loc, txt, 'pill'))
+        vals = [TBM.gain_text(s / 2) for s in range(-24, 25)]
+        for txt in vals:   # every value at its own size fits the drag pill; a wide one at 12 px would not (so 11 is the largest that does)
+            px = TBM.gain_px(float(txt.replace('−', '-')))[0]
+            if width(txt, px) > TBM.PILL_W - 4: over.append((loc, txt, px, 'pill'))
+            if px == TBM.VAL_WIDE_PX and width(txt, 12) <= TBM.PILL_W - 4 and width(txt, TBM.LABEL_PX) > TBM.PILL_W - 4: over.append((loc, txt, '12 px would fit'))
+        widest = lambda wide: max(width(t, TBM.gain_px(float(t.replace('−', '-')))[0]) for t in vals if (TBM.gain_px(float(t.replace('−', '-')))[0] == TBM.VAL_WIDE_PX) == wide)
+        if max(widest(True), widest(False)) > TBM.COL_W - 1: over.append((loc, 'neighbours overlap', widest(True), widest(False)))
         for txt in pod_pages.SLIDER_TEXTS:
             if width(txt, TBM.FREQ_PX) > TBM.COL_W - 4: over.append((loc, txt, 'frequency column'))
         for key in REGION_TEXTS:
@@ -2505,6 +2510,16 @@ def tenband_drag_tests(ctx):
     expect(all((m.widgets['pod_sliders'], O[k]) in m.bound for k in ('EVT_POINTER_DOWN', 'EVT_POINTER_MOVE', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT')) and not m.timers and not [x for x in m.bound if x[1] == O['EVT_SCROLL']],
            'the slider view takes DOWN, MOVE, UP and ABORT; no timer, no scroll handler')
 
+    # the values' sizes: 13 px, a wide one (two digits and a half step) 11 px and 1 px lower, set only when the size changes
+    gw = [-11.5, 10.5, 12, 4.5, 0, -10, 11.5, -9.5, 1, -12]
+    mw = tpage(tenband(gw))
+    fs = lambda c: [v for w, k, v in getattr(mw, 'styled', []) if w == mw.widgets[f'pod_sl_v{c}'] and k.endswith(':font_size')]
+    ys = lambda c: mw.props.get((mw.widgets[f'pod_sl_v{c}'], 'y'))
+    wide = [c for c in range(10) if TBM.gain_px(gw[c])[0] == TBM.VAL_WIDE_PX]
+    expect(wide == [0, 1, 6] and all(fs(c) == [TBM.VAL_WIDE_PX] * 3 and ys(c) == TBM.VAL_Y + TBM.VAL_WIDE_DY for c in wide) and all(fs(c) == [] and ys(c) is None for c in range(10) if c not in wide),
+           f'−11.5, +10.5 and +11.5 at 11 px one px lower in the three states; the others keep the asset\'s 13 px and place ({[(c, fs(c), ys(c)) for c in range(10)]})')
+    expect([TBM.gain_text(g) for g in gw] == [ptext(mw, f'pod_sl_v{c}')[-1] for c in range(10)], 'the texts are the model\'s')
+
     # a drag on a built-in curve: the 2 kHz column (Rock: 0 dB) up 80 px to +5 dB
     m.calls = []
     x6 = TBM.center_x(6)
@@ -3089,7 +3104,7 @@ def layout_tenband_tests(ctx):
     expect(TBM.thumb_y(12) >= TBM.VAL_Y + TBM.VAL_H and TBM.thumb_y(-12) + TBM.THUMB_H <= TBM.FREQ_Y and TBM.X0 * 2 + 10 * TBM.COL_W == 300 and all(v == O[k] for k, v in (
         ('TB_W', TBM.W), ('TB_H', TBM.H), ('TB_CARD_X', TBM.CARD_X), ('TB_R', TBM.R), ('TB_COLS', TBM.COLS), ('TB_COL_W', TBM.COL_W), ('TB_X0', TBM.X0), ('TB_Y0', TBM.Y0), ('TB_SPAN', TBM.SPAN), ('TB_PX_DB', TBM.PX_DB),
         ('TB_TRACK_W', TBM.TRACK_W), ('TB_THUMB_W', TBM.THUMB_W), ('TB_THUMB_H', TBM.THUMB_H), ('TB_VAL_Y', TBM.VAL_Y), ('TB_VAL_H', TBM.VAL_H), ('TB_FREQ_Y', TBM.FREQ_Y), ('TB_FREQ_H', TBM.FREQ_H),
-        ('TB_PILL_W', TBM.PILL_W), ('TB_PILL_H', TBM.PILL_H), ('TB_LABEL_W', TBM.LABEL_W), ('TB_LABEL_PX', TBM.LABEL_PX), ('TB_FREQ_PX', TBM.FREQ_PX))),
+        ('TB_PILL_W', TBM.PILL_W), ('TB_PILL_H', TBM.PILL_H), ('TB_LABEL_W', TBM.LABEL_W), ('TB_LABEL_PX', TBM.LABEL_PX), ('TB_FREQ_PX', TBM.FREQ_PX), ('TB_VAL_WIDE_PX', TBM.VAL_WIDE_PX), ('TB_VAL_WIDE_DY', TBM.VAL_WIDE_DY))),
            'the thumbs at the ends clear the values and the frequencies; the model\'s numbers are patch/offsets.inc\'s')
     rows = [c for c in sv.children if c.name.startswith('pod_row')]
     cur, pre, rst, sav = rows

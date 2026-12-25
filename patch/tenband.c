@@ -48,6 +48,7 @@
 static struct {
     void *win, *sv, *graph, *gtop, *gbot, *view, *curve_row, *curve_val, *pre_row, *pre_val, *reset_row, *save_row;
     void *vlab[TB_COLS], *flab[TB_COLS], *region;
+    signed char vwide[TB_COLS]; /* the value label is at the wide size (tb_value_label) */
     void *card, *thumb, *pill; /* bitmaps: the card with its tracks, one thumb, the value pill (none: no memory) */
     peq_state st;
     peq_graph g;
@@ -220,9 +221,23 @@ static int tb_on_paint(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* A wide value (two digits and a half step, "+10.5") is set at TB_VAL_WIDE_PX, the others at TB_LABEL_PX: the style and the place change only when the size does (tb.vwide). */
 static void tb_value_label(int c) {
+    static const char *const key[3] = {"normal:font_size", "disable:font_size", "focused:font_size"};
     char text[16];
-    tb_gain_text(text, sizeof text, tb.st.gain[c]);
+    float g = tb.st.gain[c];
+    int g10 = (int)(g * 10 + (g < 0 ? -0.5f : 0.5f)), a = g10 < 0 ? -g10 : g10, wide = a >= 100 && a % 10, k;
+    unsigned v[4];
+    tb_gain_text(text, sizeof text, g);
+    if (wide != tb.vwide[c]) {
+        for (k = 0; k < 3; ++k) {
+            memset(v, 0, sizeof v);
+            value_set_uint32(v, wide ? TB_VAL_WIDE_PX : TB_LABEL_PX);
+            widget_set_style(tb.vlab[c], key[k], v);
+        }
+        widget_move(tb.vlab[c], widget_get_prop_int(tb.vlab[c], "x", 0), TB_VAL_Y + (wide ? TB_VAL_WIDE_DY : 0));
+        tb.vwide[c] = (signed char)wide;
+    }
     widget_set_text_utf8(tb.vlab[c], text);
 }
 

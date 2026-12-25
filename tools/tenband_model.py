@@ -7,8 +7,9 @@ import math
 MINUS = '−'
 # patch/offsets.inc TB_* (tools/pod_ui.py asserts the same values; test/pod/peq.py compares them with the file)
 W, H, CARD_X, R, COLS, COL_W, X0, Y0, SPAN, PX_DB, TRACK_W = 300, 170, 10, 12, 10, 29, 5, 40, 96, 4, 4
-THUMB_W, THUMB_H, VAL_Y, VAL_H, FREQ_Y, FREQ_H, PILL_W, PILL_H, LABEL_W, LABEL_PX = 24, 13, 10, 18, 145, 18, 34, 18, 36, 11
-FREQ_PX = 14   # the frequency labels (the values stay LABEL_PX: a 13 px "−11.5" would not fit the pill)
+THUMB_W, THUMB_H, VAL_Y, VAL_H, FREQ_Y, FREQ_H, PILL_W, PILL_H, LABEL_W, LABEL_PX = 24, 13, 10, 18, 145, 18, 34, 18, 36, 13
+FREQ_PX = 14   # the frequency labels
+VAL_WIDE_PX, VAL_WIDE_DY = 11, 1   # a wide value (two digits and a half step) and its drop to the others' baseline
 STEP_MAX = 24
 DRAG_PX, SLOP = 8, 5   # patch/offsets.inc TB_DRAG_PX, TB_SLOP: a drag moves its band 8 px a 0.5 dB step, once past 5 px
 GREY_CARD, GREY_TRACK, GREY_THUMB, GREY_LINE = 28, 62, 242, 196
@@ -103,6 +104,12 @@ def gain_text(g):
     if not g10: return '0'
     sign = MINUS if g10 < 0 else '+'
     return f'{sign}{a // 10}.{a % 10}' if a % 10 else f'{sign}{a // 10}'
+
+
+def gain_px(g):
+    """The value's size and its label's y offset (tenband.c tb_value_label): wide ones (two digits and a half step) VAL_WIDE_PX, 1 px lower."""
+    a = abs(int(g * 10 + (-0.5 if g < 0 else 0.5)))
+    return (VAL_WIDE_PX, VAL_WIDE_DY) if a >= 100 and a % 10 else (LABEL_PX, 0)
 
 
 def cut_text(cut):
