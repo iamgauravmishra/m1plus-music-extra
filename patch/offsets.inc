@@ -2675,3 +2675,12 @@
 #define CN_DISC_Y 24 /* (CN_H - CN_DISC) / 2 */
 #define CN_DISC_GLYPH 16
 #define CN_MS 120 /* after Home opens (and after each return to the front) the item is looked up and the cover made on this timer, not before the first frame */
+
+/* Navidrome fetches ahead (patch/sbahead.c, docs/modules/subsonic.md "Fetch ahead") */
+#define FA_DIR "/mnt/mmc/.m1plus/subsonic/ahead" /* the copies: <id>.<suffix> (the sweep deletes what no queue row holds, after a Sign Out too) */
+#define FA_AHEAD 2 /* songs after the playing one fetched */
+#define FA_SETTLE_MS 20000 /* the playing song plays on this long first (its stream under way) */
+#define FA_FILES 6 /* copies at most */
+#define FA_MAX_KB (400u * 1024u) /* all the copies at most */
+#define FA_SWEEP_MS 60000 /* copies no queue row holds are deleted this often (and before each fetch) */
+#define FA_PLAYING 2 /* mclGetPlayStatus() while playing */

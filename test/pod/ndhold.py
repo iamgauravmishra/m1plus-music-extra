@@ -35,6 +35,7 @@ class Player(SB.SM, RA.RM):
         self.deleted = set()   # songs the server says it does not have
         self.server, self.refuses, self.repeat, self.silent = True, False, 0, False   # refuses: a wrong login; repeat: stock's mode (0 off, 1 one, 3 all); silent: hciplayer answers nothing while it waits for data
         self.worker, self.latency, self.asked, self.awake = None, 150, [], 0
+        self.workers, self.made = [], []   # threads made and not run yet (the fetch ahead's worker beside the requests'), each (due, thread); every pthread_create of a call
         self.since = dict(poll=0, home=0, tick=0)
         self.setword(STATUS, STOPPED); self.setword(RESUME, -1)
         self.ptype = 0xf003
@@ -129,7 +130,9 @@ class Player(SB.SM, RA.RM):
         r = self.call(PSYMS[name], count=1 << 40, **regs)
         self.log += [('toast', c[1].encode('latin-1').decode()) for c in self.calls if c[0] == 'toast']
         self.awake += sum(c[0] == 'reset_poweroptions_timer' for c in self.calls)
-        if self.thread: self.worker = (self.clock + self.latency, self.thread); self.thread = None
+        for th in self.made or ([self.thread] if self.thread else []): self.workers.append((self.clock + self.latency, th))
+        self.made, self.thread = [], None
+        self.worker = self.workers[0] if self.workers else None
         return r
 
     def due(self, what, ms):
@@ -143,8 +146,9 @@ class Player(SB.SM, RA.RM):
         if self.due('poll', 200):   # mclSyncPlayerStatus's thread @0x5d3044
             self.hs = int(self.poll()) if self.run else 0
             if self.hs: self.clock_is(self.song['at'] // 1000, self.length(self.song['id']))
-        if self.worker and self.clock >= self.worker[0]:
-            th, self.worker = self.worker[1], None
+        while self.workers and self.clock >= self.workers[0][0]:
+            th = self.workers.pop(0)[1]
+            self.worker = self.workers[0] if self.workers else None
             self.pay_worker(th)
         self.pay('rd_auto_change')
         if self.due('home', 500):
@@ -196,6 +200,9 @@ class Player(SB.SM, RA.RM):
         elif name == 'stock_start_player_trampoline': ret = self.start_player()
         elif name == 'mclNextSong': ret = 1; then = self.next_song(a0 != 0)
         elif name == 'mclAutoChange': ret = 1; then = self.auto_change()
+        elif name == 'pthread_create' and self.thread_ok:   # (the harness's own model, and each thread kept)
+            super()._hook(u, address, size, _); self.made.append(self.thread)
+            return
         elif name == 'play_pause_music':   # @0x4e47e4, for a stopped player: the output, mclStop, mclStartPlayer
             assert self.ps == STOPPED, 'play_pause_music for a player that is not stopped'
             self.stop(); then = True; ret = 1

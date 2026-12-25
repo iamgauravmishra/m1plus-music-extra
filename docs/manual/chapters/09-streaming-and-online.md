@@ -45,6 +45,7 @@ Open **Extras → Subsonic** to browse, stream and cache music from any Subsonic
 - Lyrics the server has for a song (OpenSubsonic servers such as Navidrome) show on Now Playing a few seconds after a stream starts, and are saved beside a downloaded song as an `.lrc` file.
 - Songs played for half their length or four minutes are reported back to the server (updating play counts and server-side scrobblers while Wi-Fi is connected).
 - **Download for offline listening:** Choose **… → Download Album** on an album, **… → Download All** on a server playlist or Favorites (it first asks with the number of songs and their size), or **… → Download** on a song. Files save to `Subsonic/<artist>/<album>/` and also appear in your local library. Open **Downloaded** to view finished tracks and the **Downloading** queue (resumes automatically across restarts).
+- **Fetch ahead:** while a server song plays, the next two songs are copied to the card in the background (after the playing one has played for about 20 seconds), so a Wi-Fi drop between songs doesn't stop the music. The copies are temporary (at most six, 400 MB in all) and go when no queue uses them. Battery Saver turns this off.
 - Open the main Subsonic page's **…** menu for **Sync Now** and **Server Settings** (edit account or **Sign Out**—signing out clears the cache while keeping finished downloads).
 
 > **Limits:** Subsonic lists hold up to 20,000 songs; playlists and favourites hold up to 5,000 songs; a single play queue holds up to 500 songs.

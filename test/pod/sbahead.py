@@ -1,0 +1,102 @@
+"""Navidrome fetches ahead (patch/sbahead.c, docs/modules/subsonic.md "Fetch ahead"): test/pod/ndhold.py's player and server, with the server's download.view answered. The next songs of a server
+queue are fetched to the card once the playing one has played on for a while, and their rows then play the copy, also without Wi-Fi. Sections: fetch, limits, sweep."""
+from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
+
+NH = sibling('ndhold')
+DL = sibling('sbdl')
+AHEAD = '/mnt/mmc/.m1plus/subsonic/ahead'   # FA_DIR
+SAVER = '/mnt/data/m1plus/battery-saver'
+
+
+def copy(i, suffix='flac'): return f'{AHEAD}/t{i}.{suffix}'
+
+
+class Live(dict):
+    """The machine's directory listings, with the copies' folder read from its files as they are now (opendir)."""
+    def __init__(self, m, base): super().__init__(base); self.m = m
+    def _names(self): return [(k[len(AHEAD) + 1:], 8) for k in sorted(self.m.fs) if k.startswith(AHEAD + '/')]
+    def __contains__(self, k): return (k == AHEAD and bool(self._names())) or dict.__contains__(self, k)
+    def __getitem__(self, k): return self._names() if k == AHEAD else dict.__getitem__(self, k)
+
+
+def player(n=4, at=0, saver=False, **kw):
+    """A server album of n songs played from song `at`; the server answers download.view with each song's bytes (its size in the rows)."""
+    m = NH.machine(n, kw.pop('seconds', 200))
+    if saver: m.fs[SAVER] = b'1'
+    m.fetched, m.dl_fail = [], False
+    plain = m.length
+    m.length = lambda ident: plain(ident.rsplit('/', 1)[1].split('.')[0] if ident.startswith(AHEAD + '/') else ident)   # a copy is its song
+    m.listing = Live(m, m.listing)
+    answer = m.answer
+
+    def site(url, o):
+        if '/rest/download.view' not in url: return answer(url, o)
+        ident = url.split('&id=')[1].split('&')[0]
+        m.fetched.append(ident)
+        if not (m.wifi > 0 and m.server) or m.dl_fail: return {'rc': 7}
+        size = next(t['size'] for t in m.tracks if t['id'] == ident)
+        return DL.server(m, data=b'\xff' * size)(url, o)
+    m.curl_site = NH.SB.quiet_site()
+    NH.SB.playit(m, NH.SB.play_setup(m, m.tracks), at)
+    m.recs, m.thread, m.curl_site = m.played[0], None, site
+    m.load(m.recs, at)
+    for k, v in kw.items(): setattr(m, k, v)
+    return m
+
+
+def paths(m): return [m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.queue()]
+def copies(m): return sorted(p for p in m.fs if p.startswith(AHEAD + '/'))
+
+
+def fetch_tests(ctx):
+    expect = ctx.expect
+    m = player(); m.go(12)
+    expect(m.fetched == [] and copies(m) == [], f'the playing song has played 12 s: nothing is fetched yet ({m.fetched})')
+    m.go(15)
+    expect(m.fetched[:1] == ['t2'] and copy(2) in m.fs and len(m.fs[copy(2)]) == m.tracks[1]['size'], f'after 20 s of play the next song is fetched to the card ({m.fetched}, {copies(m)})')
+    m.go(5)
+    expect(m.fetched == ['t2', 't3'] and copies(m) == [copy(2), copy(3)], f'then the one after it; two ahead, one at a time ({m.fetched})')
+    p = paths(m)
+    expect(p[1:3] == [copy(2), copy(3)] and p[0].startswith('http') and p[3].startswith('http'), f'their rows now play the copies; the playing one and the rest stream ({[x[:40] for x in p]})')
+    expect(not any(b'alice' in v or b'secret' in v for k, v in m.fs.items() if k.startswith(AHEAD)), 'a copy is the music alone')
+    m.go(200 - 32 - 3)   # the playing stream's last seconds are in the player's buffer
+    m.wifi = -1
+    log = m.go(200)
+    expect(NH.starts(log)[:1] == [(copy(2), 0)] and m.ps == NH.PLAYING and NH.words(log) == [], f'the Wi-Fi gone: the next song plays from the card, nothing is said ({NH.starts(log)}, {NH.words(log)})')
+    expect(m.call(PSYMS['sbs_playing_stream'], count=100000) == 1 and m.call(PSYMS['sbs_playing_server'], count=100000) == 1, 'a copy plays as the stream it stands for (no Delete, no stock play record)')
+    m.go(120)
+    expect(m.fetched == ['t2', 't3'], 'nothing more is asked without Wi-Fi')
+
+
+def limits_tests(ctx):
+    expect = ctx.expect
+    m = player(saver=True); m.go(60)
+    expect(m.fetched == [] and copies(m) == [], 'Battery Saver on: nothing is fetched')
+    m = player(); m.fs['/mnt/mmc/m1plus-off'] = b''; m.present.add('/mnt/mmc/m1plus-off'); m.go(60)
+    expect(m.fetched == [], 'the kill switch: nothing is fetched')
+    m = player(); m.wifi = -1; m.go(5); m.wifi = 4; m.go(10)
+    expect(m.fetched == [], f'a song that started again after a drop counts its 20 s from then ({m.fetched})')
+    # the song ends before it settled: the next one's own 20 s
+    m = player(seconds=15); m.go(14)
+    expect(m.fetched == [], 'a song shorter than 20 s fetches nothing for the next')
+    # a failed fetch is not tried again while the same song plays
+    m = player(); m.dl_fail = True; m.go(30); m.dl_fail = False; m.go(20)
+    expect(m.fetched.count('t2') == 1, f'a failed fetch is not asked again for the same playing song ({m.fetched})')
+    # full: as many copies as FA_FILES that a queue row holds
+    m = player(n=12); m.go(25 * 6)
+    expect(len(copies(m)) <= O['FA_FILES'], f'never more than {O["FA_FILES"]} copies ({copies(m)})')
+
+
+def sweep_tests(ctx):
+    expect = ctx.expect
+    m = player(); m.go(32)
+    expect(copies(m) == [copy(2), copy(3)], 'two copies')
+    m.fs[f'{AHEAD}/old.flac'] = b'x'; m.fs[f'{AHEAD}/t9.flac.part'] = b'x'
+    m.go(65)
+    expect(f'{AHEAD}/old.flac' not in m.fs and f'{AHEAD}/t9.flac.part' not in m.fs and copy(2) in m.fs and copy(3) in m.fs, f'a minute later the copies no row holds are deleted, the held ones kept ({copies(m)})')
+    m.fs[NH.card(1)] = b'x'
+    m.load([m.record(album='Local', path=NH.card(1), title='a', name='1.flac')], 0); m.go(65)
+    expect(copies(m) == [], f'another queue: the copies go ({copies(m)})')
+
+
+SECTIONS = [fetch_tests, limits_tests, sweep_tests]

@@ -41,6 +41,8 @@
 #include "nextalbum.h"
 #include "songops.h"
 #include "prevq.h"
+#include "covercache.h"
+#include "sbnet.h"
 
 #define P(r, off) (*(char **)((char *)(r) + (off)))
 #define I(r, off) (*(int *)((char *)(r) + (off)))
@@ -473,6 +475,61 @@ void pod_queue_keep_next(unsigned *was) {
     sh_enter();
     free(sh.keep_was);
     sh.keep_next = 1, sh.keep_was = was;
+    sh_leave();
+}
+
+/* Navidrome's fetch ahead (patch/sbahead.c): of the n songs after the playing one, the REC_IDs of those whose path is a stream address, in play order. The count. */
+unsigned pod_queue_streams_after(int *rid, unsigned n) {
+    void *q;
+    unsigned size, i, k = 0;
+    int pos;
+    sh_enter();
+    q = play_queue();
+    size = q ? deque_size(q) : 0;
+    pos = mclGetPlayPos();
+    for (i = pos < 0 ? size : (unsigned)pos + 1; i < size && i <= (unsigned)pos + n; ++i) {
+        void *r = deque_at(q, i);
+        if (sbn_http_url(cc_str(r, REC_PATH))) rid[k++] = I(r, REC_ID);
+    }
+    sh_leave();
+    return k;
+}
+
+/* The songs after the playing one with REC_ID rid whose path is a stream address get `path` (a fetched copy on the card) instead. The next song is left as it is while a gapless preload is open
+ * on it (its stream is already opened). The count changed. */
+unsigned pod_queue_local(int rid, const char *path) {
+    void *q;
+    unsigned size, i, k = 0;
+    int pos;
+    sh_enter();
+    q = play_queue();
+    size = q ? deque_size(q) : 0;
+    pos = mclGetPlayPos();
+    for (i = pos < 0 ? size : (unsigned)pos + 1; i < size; ++i) {
+        void *r = deque_at(q, i);
+        char *s;
+        if (I(r, REC_ID) != rid || !sbn_http_url(cc_str(r, REC_PATH))) continue;
+        if (i == (unsigned)pos + 1 && *(volatile int *)MCL_PRELOAD == 1) continue;
+        if (!(s = strdup(path))) break;
+        free(*(char **)((char *)r + REC_PATH)); /* (the deque's own copy of the string, made by the push) */
+        *(char **)((char *)r + REC_PATH) = s;
+        ++k;
+    }
+    sh_leave();
+    return k;
+}
+
+/* fn(path, ctx) for every song of the queue whose path starts with prefix (the fetched copies a queue plays: kept while it holds them). */
+void pod_queue_paths(const char *prefix, void (*fn)(const char *path, void *ctx), void *ctx) {
+    void *q;
+    unsigned size, i;
+    sh_enter();
+    q = play_queue();
+    size = q ? deque_size(q) : 0;
+    for (i = 0; i < size; ++i) {
+        const char *p = cc_str(deque_at(q, i), REC_PATH);
+        if (sbn_prefix(p, prefix)) fn(p, ctx);
+    }
     sh_leave();
 }
 

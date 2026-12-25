@@ -111,6 +111,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Radio](modules/radio.md) | Stations, directory, hciplayer playback |
 | [Subsonic](modules/subsonic.md) | Remote library, streaming, downloads |
 | [Navidrome queue](modules/ndkeep.md) | A stream that fails keeps its place, the queue over a power-off |
+| [Fetch ahead](modules/fetchahead.md) | The next songs of a Navidrome queue copied to the card while one plays |
 | [Navidrome folders](modules/subsonic-folders.md) | The server's folder browsing |
 | [Wi-Fi](modules/wifi.md) | hostap 2.12, own Wi-Fi page |
 | [Wi-Fi Transfer](modules/wifi-transfer.md) | Web server, api.cgi, thttpd limits |

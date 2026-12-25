@@ -1,0 +1,32 @@
+# Fetch ahead
+
+**Sources:** `patch/sbahead.c`, `patch/sbahead.h`; the queue helpers `pod_queue_streams_after`,
+`pod_queue_local` and `pod_queue_paths` in `patch/shuffle.c`; the calls in `sba_stream_watch` and
+`sba_xfer` (`patch/sbapi.c`) and in `patch/sbsrc.c`; constants `FA_*` in `offsets.inc`; tests in
+`test/pod/sbahead.py`.
+
+While a server queue plays, the next `FA_AHEAD` (2) songs that would stream are fetched to the
+card, one at a time, and their queue rows then play the copy, so a Wi-Fi drop between songs does
+not stop the music ([subsonic](subsonic.md)). No setting.
+
+- **When:** `fa_watch` runs in `sba_stream_watch` (UI thread, once a second). It starts once the
+  playing server song has played on for `FA_SETTLE_MS` (20 s; the player's own buffer gives no level
+  the payload can read safely, so steady play stands for "buffered"). A stop, a seek back or another
+  song counts from 0 again. Never in Battery Saver, with the kill switch, without Wi-Fi, a card or a
+  server, or while the radio plays; Battery Saver or a lost Wi-Fi also ends a running fetch
+  (`fa_xfer`, read by `sba_xfer`). A DSD song is not fetched. A failed fetch is not asked again
+  while the same song plays.
+- **The fetch:** one detached worker (`patch/m1job.h`), `download.view` through `sbn_download`
+  with no resume (a failed fetch leaves no `.part`). It runs beside the stream hold (the hold is for
+  the library fill and the downloads). The keep-awake tick keeps the player awake while one is out.
+- **The copy:** `FA_DIR/<id>.<suffix>` (ids and suffixes of plain letters, digits, `-` and `_`
+  only). On success the UI thread calls `pod_queue_local` ([shuffle](shuffle.md) lock): the rows
+  after the playing one with that REC_ID and a stream address get the copy's path, except the next
+  row while a gapless preload is open on it. The queue map, scrobbles, the power-off queue and
+  Previous Queue keep using the song's id, so a copy plays as the stream it stands for:
+  `sbs_playing_stream`, `sbs_playing_server`, `sbs_play_record` and the lyrics for streams treat
+  it as a stream.
+- **Bounds:** at most `FA_FILES` (6) copies and `FA_MAX_KB` (400 MB) in all, and the card keeps
+  `SBA_RESERVE_KB` free. `fa_sweep` deletes every file of `FA_DIR` no queue row holds (before each
+  fetch and every `FA_SWEEP_MS`, also after a Sign Out); a copy a row holds is kept, so Previous
+  plays it too. Copies are not downloads: not in `dl.idx`, Downloaded or the library.

@@ -367,6 +367,9 @@ extern unsigned pod_queue_was(unsigned slot);
 extern int pod_queue_load_kept(void *queue, int pos, int cls, unsigned *was);
 /* Previous Queue (patch/prevq.c): the next mclLoadPlayList keeps the queue's order (Shuffle does not shuffle it) and Shuffle off then puts back the order `was` (heap, taken over; NULL none). */
 extern void pod_queue_keep_next(unsigned *was);
+unsigned pod_queue_streams_after(int *rid, unsigned n);
+unsigned pod_queue_local(int rid, const char *path);
+void pod_queue_paths(const char *prefix, void (*fn)(const char *path, void *ctx), void *ctx);
 /* patch/shuffle.c: move the Up Next row at absolute queue index `from` to index `to` (the rows between shift by one), or remove the row at `i`; in place, under the payload lock, Shuffle's
  * saved order kept valid. Both indices must be after the play position and inside the queue; from == to changes nothing. POD_EDIT_OK, or nothing changed: _RANGE (an index not in Up Next, nothing
  * playing), _DLNA (the DLNA renderer service runs), _LIBCSTL (remove: libcstl is not the pinned one). The UI offers the actions while pod_clear_ready() (the same conditions). */

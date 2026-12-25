@@ -17,6 +17,7 @@
 #include "common.h"
 #include "covercache.h"
 #include "sbnet.h"
+#include "sbahead.h"
 #include "sbapi.h"
 #include "sbsrc.h" /* sbs_watch */
 #include "fnv.h"
@@ -806,7 +807,7 @@ static int sba_pick(void);
 static int sba_sync_read(unsigned v[4]);
 static void sba_bg_reset(void);
 static int sba_xfer(void *sink, long long total, long long now, long long up_total, long long up_now) {
-    if (sba_dl_xfer(sink, total, now, up_total, up_now)) return 1;
+    if (sba_dl_xfer(sink, total, now, up_total, up_now) || fa_xfer(sink)) return 1;
     /* a request of phase 2 is cut off when a page's request waits (phase 2 is the lowest priority) */
     return sink == sba.sink && (sba.cancel != sba.mine || (sba.bg_run && sba_pick() >= 0));
 }
@@ -2029,7 +2030,9 @@ static int sba_is_http(const char *p) { return p && p[0] == 'h' && p[1] == 't' &
 
 /* The server track a queue record streams (its path an http address, its REC_ID in the queue map), "" for anything else. */
 static const char *sba_lyr_track(void *rec) {
-    return rec && sba_is_http(cc_str(rec, REC_PATH)) ? sba_rec_track(*(int *)((char *)rec + REC_ID)) : "";
+    const char *p = rec ? cc_str(rec, REC_PATH) : "";
+    return sba_is_http(p) || fa_is_path(p) ? sba_rec_track(*(int *)((char *)rec + REC_ID))
+                                           : ""; /* (a fetched copy has no .lrc either) */
 }
 
 /* Lyrics for a stream, from sba_stream_watch (UI thread, once a second). A server stream that has played SBA_LYR_DELAY_MS is asked for once (its start has the Wi-Fi first); the
@@ -2086,6 +2089,7 @@ void sba_stream_watch(int radio) {
     sba.streaming = radio || sba_is_http(p);
     if (rec) sbs_watch(rec);
     sba_lyr_watch(rec, now);
+    fa_watch(now);
 }
 
 int sba_stream_hold(void) { return sba.streaming; }

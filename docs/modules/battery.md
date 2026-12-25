@@ -179,7 +179,7 @@ While on:
 - **Keep Screen On** ([bigcover](bigcover.md#keep-screen-on)) does nothing.
 - **Network:** the Navidrome Background fill stops at its next step (`saver_hold`, a flag the
   worker reads; [subsonic](subsonic.md)), and the toggle off kicks it again (`sba_bg_kick`).
-  Automatic scrobble uploads wait until the player charges (`battery_charging`;
+  Navidrome's fetch ahead does not start, and a running one ends ([fetchahead](fetchahead.md)). Automatic scrobble uploads wait until the player charges (`battery_charging`;
   [scrobble](scrobble.md)).
 - **Display pages:** Vinyl, Cassette and VU Meter draw no faster than `SV_FRAME_MS` (100 ms, 10 a
   second) while lit (`saver_frame_ms`); their idle and dark paces are unchanged.

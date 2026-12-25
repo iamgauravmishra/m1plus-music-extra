@@ -20,6 +20,7 @@
 #include "songops.h"
 #include "libsrc.h"
 #include "sbnet.h"
+#include "sbahead.h"
 #include "sbapi.h"
 #include "sbsrc.h"
 #include "shot.h"
@@ -598,14 +599,17 @@ int sbs_mosaic_keys(const lib_src_t *src, void *list, unsigned *key, int *miss) 
 
 int sbs_playing_server(void) {
     void *rec = cc_playing();
-    return rec && sba_rec_track(I(rec, REC_ID))[0] && sbn_http_url(P(rec, REC_PATH));
+    return rec && sba_rec_track(I(rec, REC_ID))[0] && (sbn_http_url(P(rec, REC_PATH)) || fa_is_path(P(rec, REC_PATH)));
 }
 
 /* The player is on a stream address in a library queue: a Subsonic stream, told without the queue map (sba_queue_note builds the queue even when the map cannot be allocated, and the map is memory
  * only). A library play type (& 0xf000) never holds an address of stock's: Tidal, DLNA and the stock stream lists play under their own types (2, 3, 0xf0, 0xf1), which keep stock's behaviour. */
 int sbs_playing_stream(void) {
     void *rec = cc_playing();
-    return rec && sbn_http_url(P(rec, REC_PATH)) && (sba_rec_track(I(rec, REC_ID))[0] || (mclGetPlayType() & 0xf000));
+    return rec &&
+           ((sbn_http_url(P(rec, REC_PATH)) && (sba_rec_track(I(rec, REC_ID))[0] || (mclGetPlayType() & 0xf000))) ||
+            (fa_is_path(P(rec, REC_PATH)) &&
+             sba_rec_track(I(rec, REC_ID))[0])); /* (a fetched copy is the stream it stands for) */
 }
 
 int sbs_playing_ours(void) {
@@ -618,7 +622,9 @@ int sbs_playing_ours(void) {
  * the path alone, so it holds without the queue map; a downloaded file is a file and is written as any other. With the kill switch it is stock's call. */
 int sbs_play_record(void) {
     void *rec;
-    if (access(KILL_SD, F_OK) != 0 && (rec = cc_playing()) && sbn_http_url(P(rec, REC_PATH))) return 0;
+    if (access(KILL_SD, F_OK) != 0 && (rec = cc_playing()) &&
+        (sbn_http_url(P(rec, REC_PATH)) || fa_is_path(P(rec, REC_PATH))))
+        return 0;
     return add_playrecord();
 }
 
@@ -736,7 +742,7 @@ static int nl_awake_tick(const void *timer) {
     int st = mclGetPlayStatus(), ours = rec && sba_rec_track(I(rec, REC_ID))[0], hold = nd_holding();
     (void)timer;
     nl_scrobble(rec, st, ours);
-    if ((st == 2 && ours && sbn_http_url(P(rec, REC_PATH))) || hold == 2 || sba_dl_busy()) {
+    if ((st == 2 && ours && sbn_http_url(P(rec, REC_PATH))) || hold == 2 || sba_dl_busy() || fa_busy()) {
         /* a stream plays, or waits for the Wi-Fi, or a download runs: stock standby would stop Wi-Fi and the CPU */
         reset_poweroptions_timer(1, 1, 0);
         return RET_REPEAT;
