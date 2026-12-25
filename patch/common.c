@@ -1891,5 +1891,6 @@ __attribute__((noinline)) void m1_msginfo_compact(void *dialog) {
 unsigned m1_msginfo_timer(void *dialog, int (*stock_cb)(const void *), unsigned ms) {
     (void)stock_cb; /* always 0x478a68, stock's close (MSGINFO_PINS) */
     m1_msginfo_compact(dialog);
+    m1_card_in(dialog); /* it fades in (before its first paint: the init runs before the toast's loop) */
     return widget_add_timer(dialog, m1_msginfo_tick, ms);
 }

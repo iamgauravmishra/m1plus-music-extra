@@ -158,7 +158,9 @@ def toast_tests(ctx):
     m.children[m.wm] = [home, toast]
     m.call(hook, a0=toast, a1=STOCK_CB, a2=2000)
     added = [c for c in m.calls if c[0] == 'widget_add_timer']
-    expect(added == [('widget_add_timer', toast, tick, 2000)], f'the hook adds our close on the toast with stock\'s 2 s, not stock\'s callback ({added})')
+    expect(added == [('widget_add_timer', toast, PSYMS['m1_card_tick'], O['M1_FADE_MS']), ('widget_add_timer', toast, tick, 2000)],
+           f'the hook fades the toast in (a card\'s fade) and adds our close with stock\'s 2 s, not stock\'s callback ({added})')
+    expect(('widget_set_opacity', toast, 0) in m.calls, 'the toast starts clear, before its first paint')
 
     m.children[m.wm] = [home, toast, cc]
     r = m.tick(STOCK_CB, toast)
@@ -199,6 +201,27 @@ def toast_tests(ctx):
     for ys in ((52, 80, 108), (40,), (66, 100)):
         m, t, kids = toast_with(*ys)
         expect(geo(m, t)[2:] == (260, 180) and (t, 'self_layout') not in m.props and (t, 'style:normal:bg_image') not in m.props, f'labels at {ys}: stock\'s box as it is')
+
+    # the confirm dialog fades in with its dim (patch/m1plus.c pod_confirm_dialog): the scrim from clear, and a 0 ms timer that fades the dialog found on top
+    m = ToastMachine()
+    page, dlg = m.win('m1plus_settings', False), m.win('confirminfo_dialog', True)
+    m.props[(page, 'w')], m.props[(page, 'h')] = 320, 450
+    m.top_main = page
+    info = m.alloc(0x410); m.u.mem_write(info, bytes(0x410))
+    m.call(PSYMS['pod_confirm_dialog'], a0=info, count=4000000)
+    views = [c for c in m.calls if c[0] == 'view_create']
+    fades = [t for t in m.timers if t[0] == PSYMS['pod_confirm_fade']]
+    expect(fades == [(PSYMS['pod_confirm_fade'], 0)] and ('navigator_to_with_context', 'dialog/confirminfo_dialog') in [c[:2] for c in m.calls],
+           f'a 0 ms timer is added before the dialog opens ({fades})')
+    opac = [c for c in m.calls if c[0] == 'widget_set_opacity']
+    expect(views and opac[:1] == [('widget_set_opacity', opac[0][1], 0)], f'the scrim starts clear and fades in ({opac[:2]})')
+    m.top_window = dlg; m.calls = []
+    t = m.alloc(0x60); m.u.mem_write(t, bytes(0x60))
+    expect(m.call(PSYMS['pod_confirm_fade'], a0=t, count=400000) == O['RET_REMOVE'] and ('widget_set_opacity', dlg, 0) in m.calls
+           and any(c[0] == 'widget_add_timer' and c[1] == dlg for c in m.calls), 'in the dialog\'s loop the timer fades the confirm on top in, as a card')
+    other = m.win('dropdown_dialog', True); m.top_window = other; m.calls = []
+    m.call(PSYMS['pod_confirm_fade'], a0=t, count=400000)
+    expect(not [c for c in m.calls if c[0] == 'widget_set_opacity'], 'another dialog on top (the confirm did not open): nothing fades')
 
 
 def coex_tests(ctx):

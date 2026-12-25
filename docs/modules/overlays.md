@@ -30,7 +30,11 @@ horizontal divider at y 130.
 - **Dimming.** Stock's confirm does not visibly dim the page below, although its highlighter is set
   to alpha 130 (`CONFIRM_DIM` = `PL_DIM`). `pod_confirm_dialog` puts a full-window `#00000082` view
   as the top main window's last child, insensitive, before opening the dialog, and destroys it when
-  the call returns. `m1_bar_scrim` dims the status bar with it. It uses only pinned stock functions. If the page closed meanwhile, or the view
+  the call returns. `m1_bar_scrim` dims the status bar with it. The view fades in from clear
+  (`m1_soft_renew`), and a 0 ms timer added before the dialog opens fires in the dialog's own loop
+  before its first paint: when the window on top is the `confirminfo_dialog` it fades in as a card
+  (`m1_card_in`: opacity and a small rise; its buttons take taps from the first frame). The status
+  bar's part of the dim is at once. It uses only pinned stock functions. If the page closed meanwhile, or the view
   fails, the dialog opens without a scrim. Stock's own confirms (Bluetooth / Wi-Fi, stock delete
   questions) do not go through the wrapper.
 - **Other message-like dialogs.** `cardupdate_dialog`, `formatcard_dialog` and `dialog_autoshutdown`
@@ -51,8 +55,9 @@ with a modal dialog opened over the toast before it ran out (the Control Center,
 one) it quits that dialog's loop instead, and the toast stayed on screen until a restart.
 
 Hook 51 (`MSGINFO_SITE`, `MSGINFO_PINS`) replaces the timer's `widget_add_timer` call in
-`dialog_msginfo_dialog_init` with `m1_msginfo_timer` (`patch/common.c`), which adds
-`m1_msginfo_tick` instead of stock's callback with the same interval. Each tick walks the window
+`dialog_msginfo_dialog_init` with `m1_msginfo_timer` (`patch/common.c`), which fades the toast
+in as a card (`m1_card_in`, before its first paint) and adds `m1_msginfo_tick` instead of stock's
+callback with the same interval. Each tick walks the window
 manager's windows from the top down to the toast (`m1_dialog_waits`, shared with the
 [scan dialog](libupdate.md#scan-dialog-close)). A dialog above it (`widget_is_dialog`), or a
 toast whose `stage` isn't 3 (opened), makes it wait for the next interval. Otherwise it calls

@@ -187,6 +187,15 @@ static int pod_window_open(void *wm, void *win) {
     return 0;
 }
 
+/* The confirm dialog fades in: a 0 ms timer added before it opens fires in the dialog's own loop before its first paint, finds it on top and fades it in as a card. */
+static int pod_confirm_fade(const void *timer) {
+    void *wm = window_manager(), *top = wm ? window_manager_get_top_window(wm) : (void *)0;
+    const char *name = top ? *(const char **)((char *)top + W_NAME) : (const char *)0;
+    (void)timer;
+    if (top && widget_is_dialog(top) && name && !strcmp(name, "confirminfo_dialog")) m1_card_in(top);
+    return RET_REMOVE;
+}
+
 /* The confirm dialog over the page. The stock dialog's highlighter does not dim the window below on the device, so while the modal
  * dialog is up a full-window scrim (#00000082, our popups' colour) is a view on the top main window: its last child, insensitive, and
  * removed when the call returns (or never touched when that window has closed meanwhile). Pinned stock functions only. The result is
@@ -203,8 +212,10 @@ int pod_confirm_dialog(void *info) {
             widget_set_style(scrim, "normal:bg_color", v);
             widget_set_sensitive(scrim, 0);
             m1_bar_scrim(win, scrim, 1); /* the status bar dimmed with it */
+            m1_soft_renew(scrim); /* the dim fades in with the dialog */
         }
     }
+    timer_add(pod_confirm_fade, (void *)0, 0);
     r = navigator_to_with_context("dialog/confirminfo_dialog", info);
     m1_bar_scrim((void *)0, scrim, 0); /* (pointers compared only: safe after the window closed) */
     if (scrim && pod_window_open(wm, win))
