@@ -14,14 +14,15 @@ import preview_nowplaying as NP
 
 W, H, BAR = 320, 450, 30
 X, TOP, COVER, TX, TW, WIDTH = 16, 16, 96, 124, 180, 288
-PITCH = {'head': 26, 'sub': 20, 'key': 18, 'val': 22}
-PX = {'head': 22, 'sub': 16, 'key': 14, 'val': 18}
-RGB = {'head': '#FFFFFF', 'sub': '#AAAAAA', 'key': '#AAAAAA', 'val': '#FFFFFF'}
-HEAD_GAP, PAIR_GAP, VIEW = 16, 10, 400
+PITCH = {'head': 26, 'sub': 20, 'key': 18, 'val': 22, 'rkey': 33, 'rval': 33, 'pkey': 20, 'path': 22}
+PX = {'head': 22, 'sub': 16, 'key': 14, 'val': 18, 'rkey': 16, 'rval': 16, 'pkey': 14, 'path': 16}
+RGB = {'head': '#FFFFFF', 'sub': '#AAAAAA', 'key': '#AAAAAA', 'val': '#FFFFFF', 'rkey': '#AAAAAA', 'rval': '#FFFFFF', 'pkey': '#AAAAAA', 'path': '#FFFFFF'}
+HEAD_GAP, PAIR_GAP, VIEW = 12, 10, 400
+CARD_X, CARD_W, CARD_R, ROW_H, IN_X, KEY_W, VAL_R, CARD_GAP, PATH_PAD, PATH_W = 10, 300, 12, 33, 24, 164, 296, 8, 10, 272   # patch/songinfo.c GI_*
 
 SAMPLES = [
     ('FLAC', dict(title='Blue in Green', artist='Miles Davis', album='Kind of Blue', pairs=[
-        ('Format', 'FLAC'), ('Sample Rate / Bit Depth', '44.1 kHz / 16-bit'), ('Bitrate', '863 kbps'), ('Duration', '5:37'), ('Size', '36.4 MB'),
+        ('Format', 'FLAC'), ('Sample Rate', '44.1 kHz'), ('Bit Depth', '16-bit'), ('Bitrate', '863 kbps'), ('Duration', '5:37'), ('Size', '36.4 MB'),
         ('Path', '/mnt/mmc/Music/Miles Davis/Kind of Blue/03 Blue in Green.flac')]), 0),
     ('MP3 (no bit depth)', dict(title='Wish You Were Here (2011 Remastered Version)', artist='Pink Floyd', album='Wish You Were Here', pairs=[
         ('Format', 'MP3'), ('Sample Rate', '44.1 kHz'), ('Bitrate', '256 kbps'), ('Duration', '5:34'), ('Size', '10.7 MB'),
@@ -29,7 +30,7 @@ SAMPLES = [
     ('header unreadable', dict(title='Untitled', artist='', album='', pairs=[
         ('Format', 'M4A'), ('Bitrate', '165 kbps'), ('Duration', '3:12'), ('Size', '3.9 MB'), ('Path', '/mnt/mmc/Music/untitled.m4a')]), 0),
     ('FLAC, scrolled', dict(title='Blue in Green', artist='Miles Davis', album='Kind of Blue', pairs=[
-        ('Format', 'FLAC'), ('Sample Rate / Bit Depth', '96 kHz / 24-bit'), ('Bitrate', '2910 kbps'), ('Duration', '1:02:05'), ('Size', '1.23 GB'),
+        ('Format', 'FLAC'), ('Sample Rate', '96 kHz'), ('Bit Depth', '24-bit'), ('Bitrate', '2910 kbps'), ('Duration', '1:02:05'), ('Size', '1.23 GB'),
         ('Path', '/mnt/mmc/Music/A Very Long Folder Name/Another Quite Long Folder Name/Yet Another Folder/01 A Track With A Long File Name.flac')]), 60),
 ]
 
@@ -78,14 +79,38 @@ class Page:
         for i, ln in enumerate(head): self.text(d, 'head', ln, TX, y0 + i * PITCH['head'])
         for i, ln in enumerate(sub): self.text(d, 'sub', ln, TX, y0 + len(head) * PITCH['head'] + i * PITCH['sub'])
         y = TOP + COVER + HEAD_GAP - off
-        for key, val in s['pairs']:
-            ks = self.tr(key) if key not in ('Sample Rate / Bit Depth',) else self.tr('Sample Rate') + ' / ' + self.tr('Bit Depth')
-            vals = self.lines('val', val, WIDTH, 40)
-            for kind, lines in (('key', self.lines('key', ks, WIDTH, 1)), ('val', vals)):
-                for ln in lines:
-                    if 0 <= y and y + PITCH[kind] <= VIEW: self.text(d, kind, ln, X, y)   # (a text is drawn only when wholly in the view)
-                    y += PITCH[kind]
-            y += PAIR_GAP
+        rows = [(k, v) for k, v in s['pairs'] if k != 'Path']
+        path = dict(s['pairs']).get('Path')
+        inview = lambda yy, kind: 0 <= yy and yy + PITCH[kind] <= VIEW   # (a text is drawn only when wholly in the view)
+        if rows:
+            d.rounded_rectangle([CARD_X, y, CARD_X + CARD_W - 1, y + ROW_H * len(rows) - 1], radius=CARD_R, fill='#1C1C1E')
+            for i, (key, val) in enumerate(rows):
+                if i: d.line([IN_X, y - 1, CARD_X + CARD_W - 1, y - 1], fill='#333333')
+                if inview(y, 'rkey'):
+                    self.text(d, 'rkey', self.lines('rkey', self.tr(key), KEY_W, 1)[0], IN_X, y)
+                    v = self.lines('rval', val, VAL_R - 192, 1)[0]
+                    self.text(d, 'rval', v, VAL_R - self.p.stb(16).layout(v)[1], y)
+                y += ROW_H
+            y += CARD_GAP
+        if path:
+            st = self.p.stb(16); adv = [st.layout(c)[1] for c in path]
+            lines, p0 = [], 0
+            while p0 < len(path):   # breaks after a slash where the line has one (patch/songinfo.c gi_slash_lines)
+                i, w, cut = p0, 0, -1
+                while i < len(path) and w + adv[i] <= PATH_W:
+                    w += adv[i]
+                    if path[i] == '/' and i > p0: cut = i + 1
+                    i += 1
+                if i < len(path) and cut > p0: i = cut
+                lines.append(path[p0:max(i, p0 + 1)]); p0 = max(i, p0 + 1)
+            h = 2 * PATH_PAD + PITCH['pkey'] + len(lines) * PITCH['path']
+            d.rounded_rectangle([CARD_X, y, CARD_X + CARD_W - 1, y + h - 1], radius=CARD_R, fill='#1C1C1E')
+            yy = y + PATH_PAD
+            if inview(yy, 'pkey'): self.text(d, 'pkey', self.tr('Path'), IN_X, yy)
+            yy += PITCH['pkey']
+            for ln in lines:
+                if inview(yy, 'path'): self.text(d, 'path', ln, IN_X, yy)
+                yy += PITCH['path']
         win.alpha_composite(view, (0, 50))
         full = Image.new('RGBA', (W, BAR + H), (0, 0, 0, 255)); full.alpha_composite(win, (0, BAR))
         ImageDraw.Draw(full).text((W // 2, 21), '9:41', font=self.p.font(16), fill='#FFFFFF', anchor='ms')

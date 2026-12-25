@@ -7,7 +7,7 @@ import awtk_ui
 
 UI_DIR = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui') if WORK else None
 WIN = 0x20004000
-WIDGETS = ('gi_view', 'img_nb_fade', 'label_head', 'label_sub', 'label_key', 'label_val', 'btn_return', 'btn_backtoplayer')
+WIDGETS = ('gi_view', 'img_nb_fade', 'label_head', 'label_sub', 'label_key', 'label_val', 'label_rkey', 'label_rval', 'label_pkey', 'label_path', 'btn_return', 'btn_backtoplayer')
 SC_YOFF = O['SC_YOFF']
 
 
@@ -82,9 +82,11 @@ def parse(m):
     for s, t, x, y, w in (seen[k] for k in sorted(seen)):
         if s == 'label_head': head['label_head'] += t
         elif s == 'label_sub': head['label_sub'].append(t)
-        elif s == 'label_key': key = t; pairs[key] = ''
-        elif s == 'label_val': pairs[key] += t
+        elif s in ('label_key', 'label_rkey', 'label_pkey'): key = t; pairs[key] = ''
+        elif s in ('label_val', 'label_rval', 'label_path'): pairs[key] += t
     pairs.pop('Daily Mix', None)  # actions after the metadata are tested separately
+    if 'Bit Depth' in pairs:   # (the card's two rows, read as the one pair the older tests name)
+        pairs = {(SR if k == 'Sample Rate' else k): (v + ' / ' + pairs['Bit Depth'] if k == 'Sample Rate' else v) for k, v in pairs.items() if k != 'Bit Depth'}
     return head, pairs
 
 
@@ -222,19 +224,41 @@ def field_tests(ctx):
 
 
 def geometry_tests(ctx):
-    """3. Where things are: the header texts beside the cover and centred on its height, the pairs under it from x 16, every text wholly in the view."""
+    """3. Where things are: the header texts beside the cover and centred on its height; one #1C1C1E card of 33 px rows (the grey label at x 24, the white value right-aligned to 296, hairlines from
+    x 24 between the rows), 8 px, the path card (its 14 px label, the path wrapped after its slashes); a FLAC's whole page fits the 400 px view at rest."""
     expect = ctx.expect
     path = '/mnt/mmc/Music/a.flac'
     m = machine(path, flac(), size=30_000_000, title='Title', artist='Artist', album='Album')
     open_page(m)
+    m.fills.clear()
     rows = paint(m)
     hdr = [r for r in rows if r[0] in ('label_head', 'label_sub')]
-    pr = [r for r in rows if r[0] in ('label_key', 'label_val')]
-    expect(all(r[2] == 124 and r[4] == 180 for r in hdr) and all(r[2] == 16 and r[4] == 288 for r in pr), 'the header texts start at x 124 (180 px wide), the pairs at x 16 (288 px)')
+    expect(all(r[2] == 124 and r[4] == 180 for r in hdr), 'the header texts start at x 124 (180 px wide)')
     top, bottom = hdr[0][3], hdr[-1][3] + 20
-    expect(abs((top + bottom) / 2 - (16 + 48)) <= 2 and min(r[3] for r in pr) >= 16 + 96, f'the three header lines are centred on the cover ({top}..{bottom}); the pairs are under it ({min(r[3] for r in pr)})')
-    keys = [r[1] for r in rows if r[0] == 'label_key' and r[3] + 18 <= 400]
-    expect(keys[-2:] == ['Size', 'Path'] and sum(r[0] == 'label_val' and r[3] + 22 <= 400 for r in rows) >= len(keys) - 1, f'at rest, Format to Size show above the fold and Path\'s label peeks under them ({keys})')
+    expect(abs((top + bottom) / 2 - (16 + 48)) <= 2, f'the three header lines are centred on the cover ({top}..{bottom})')
+    keys = [(r[1], r[2], r[3], r[4]) for r in rows if r[0] == 'label_rkey']
+    vals = [(r[1], r[2], r[3], r[4]) for r in rows if r[0] == 'label_rval']
+    expect([k[0] for k in keys] == ['Format', 'Sample Rate', 'Bit Depth', 'Bitrate', 'Duration', 'Size'] and [k[2] for k in keys] == [124 + 33 * i for i in range(6)] and all((k[1], k[3]) == (24, 164) for k in keys),
+           f'the details card: six 33 px rows from y 124, the labels at x 24 ({keys})')
+    expect([v[2] for v in vals] == [k[2] for k in keys] and all(v[1] + v[3] == 296 for v in vals) and [v[0] for v in vals][:3] == ['FLAC', '44.1 kHz', '16-bit'],
+           f'each value on its label\'s line, its box ending at x 296 (the style aligns it right) ({vals})')
+    pk = [r for r in rows if r[0] == 'label_pkey']; pl = [r for r in rows if r[0] == 'label_path']
+    expect([(r[1], r[2], r[3]) for r in pk] == [('Path', 24, 124 + 198 + 8 + 10)] and pl and pl[0][3] == 124 + 198 + 8 + 10 + 20 and pl[-1][3] + 22 + 10 <= 400,
+           f'8 px under it the path card: its label, then the path, the card ending inside the view ({pk}, {[(r[1], r[3]) for r in pl]})')
+    card = {f[2]: (f[1], f[3]) for f in m.fills if f[0] == 0xff1c1c1e and f[4] == 1}   # row y -> (x, w)
+    hair = sorted({f[2] for f in m.fills if f[0] == 0xff333333 and f[1] == 24})
+    expect(hair == [124 + 33 * i - 1 for i in range(1, 6)], f'five hairlines from x 24, one under each row but the last ({hair})')
+    expect(card.get(124 + 20) == (10, 300) and card.get(124, (10,))[0] > 10 and card.get(124 + 197, (10,))[0] > 10, f'the card is #1C1C1E, x 10 .. 310, its corners rounded (its first and last rows start further in) ({card.get(124)}, {card.get(144)})')
+    # a long path breaks after its slashes
+    long = '/mnt/mmc/Music/Some Rather Long Artist Name/A Long Album Title (2019)/01 The Song.flac'
+    m = machine(long, flac(), size=30_000_000)
+    open_page(m)
+    seen = {}
+    for off in range(0, 400, 40):
+        for r in paint(m, off):
+            if r[0] == 'label_path': seen[r[3]] = r[1]
+    pl = [seen[y] for y in sorted(seen)]
+    expect(len(pl) >= 2 and ''.join(pl) == long and all(t.endswith('/') for t in pl[:-1]), f'a long path: its lines end after a slash ({pl})')
     rows = paint(m, 60)
     expect(all(0 <= r[3] - 60 and r[3] - 60 + 24 <= 400 for r in rows), 'scrolled, every text drawn lies wholly inside the 400 px view')
     expect(m.props.get((m.widgets['img_nb_fade'], 'visible')) == 1, 'scrolled, the navbar fade shows')

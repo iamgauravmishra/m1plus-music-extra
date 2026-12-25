@@ -4,7 +4,8 @@
  *
  * Station Info's mechanism (patch/radioinfo.c): the stock navbar over a stock list (list_view > scroll_view) holding ONE content view that this file paints in its EVT_AFTER_PAINT (the scroll offset
  * taken off the canvas), every text wrapped once by the Podcasts episode page's wrapper (pd_lines). The header is the track's cover (the Cover Flow cache file of its album, else the placeholder
- * disc; one grid tile) with the title, the artist and the album beside it; below, label / value pairs, a pair with no value left out: Format, Sample Rate / Bit Depth, Bitrate, Duration, Size, Path.
+ * disc; one grid tile) with the title, the artist and the album beside it; below, one #1C1C1E card of label / value rows (a row with no value left out: Format, Sample Rate, Bit Depth, Bitrate,
+ * Duration, Size; the label grey at the left, the value white at the right, hairlines between), then a second card with the Path, wrapped at its slashes, so the whole fits one screen.
  * Everything is read once when the page opens: the file's first bytes (one read of 2 KB, a second after an ID3v2 tag: FLAC STREAMINFO, the WAV fmt chunk, the Ogg Vorbis identification header or the first
  * MPEG frame), the file's size, and the duration (the durations table, else FLAC's own total, else TagLib's length of this one file). Nothing is written, no timer runs, the memory is freed with the window.
  * Action rows (Go to Album, Go to Artist, Delete) can follow the last pair: the content ends at gi.h.
@@ -21,6 +22,7 @@
 #include "pcdetail.h"
 #include "songinfo.h"
 #include "sbsrc.h"
+#include "azlist.h"
 
 #define GI_X 16 /* the pairs' left edge and width */
 #define GI_W 288
@@ -33,8 +35,25 @@
 #define GI_SUB_PITCH 20 /* the artist and the album (16 px), one line each */
 #define GI_KEY_PITCH 18 /* a pair's label (14 px) */
 #define GI_VAL_PITCH 22 /* and its value (18 px) */
-#define GI_HEAD_GAP 16 /* under the cover */
-#define GI_PAIR_GAP 10 /* (Format to Size fit above the fold, Path's label peeks under them) */
+#define GI_HEAD_GAP 12 /* under the cover: the details card's top (window y 174) */
+#define GI_PAIR_GAP 10 /* between the action rows */
+#define GI_CARD_X 10 /* the two cards: #1C1C1E, 12 px corners */
+#define GI_CARD_W 300
+#define GI_CARD_R 12
+#define GI_CARD_RGB 0xff1c1c1eu
+#define GI_HAIR_RGB 0xff333333u
+#define GI_ROW_H \
+    33 /* a details row: the 16 px label at x 24, the 16 px value ending at 296, a hairline from x 24 under it but the last */
+#define GI_IN_X 24
+#define GI_KEY_W 164
+#define GI_VAL_X 192
+#define GI_VAL_W 104
+#define GI_CARD_GAP 8 /* between the cards, and under the path card before the action rows */
+#define GI_PATH_PAD 10 /* the path card's top and bottom padding */
+#define GI_PKEY_PITCH 20 /* the path card's label (14 px) */
+#define GI_PATH_PITCH 22 /* the path's lines (16 px) */
+#define GI_PATH_W 272
+#define GI_ROWS 6
 #define GI_BOTTOM 20
 #define GI_VIEW_H 400 /* the list under the navbar */
 #define GI_SRC 1100 /* wide chars of one text (a longer one ends there, with an ellipsis where the lines end) */
@@ -44,7 +63,11 @@
 #define GI_HEAD_BYTES 2048 /* the file's first bytes read, and the bytes after an ID3v2 tag */
 #define GI_ACTIONS (CREDIT_LINK_MAX + 2)
 
-enum { K_HEAD, K_SUB, K_KEY, K_VAL };
+enum { K_HEAD, K_SUB, K_KEY, K_VAL, K_RKEY, K_RVAL, K_PKEY, K_PATH, K_N };
+static const short gi_pitch[K_N] = {GI_HEAD_PITCH, GI_SUB_PITCH, GI_KEY_PITCH,  GI_VAL_PITCH,
+                                    GI_ROW_H,      GI_ROW_H,     GI_PKEY_PITCH, GI_PATH_PITCH};
+static const short gi_kx[K_N] = {GI_TX, GI_TX, GI_X, GI_X, GI_IN_X, GI_VAL_X, GI_IN_X, GI_IN_X};
+static const short gi_kw[K_N] = {GI_TW, GI_TW, GI_W, GI_W, GI_KEY_W, GI_VAL_W, GI_PATH_W, GI_PATH_W};
 enum { GI_CREDIT, GI_MIX };
 
 typedef struct {
@@ -65,7 +88,10 @@ typedef struct {
 } gi_action_t;
 
 static struct {
-    void *win, *sv, *view, *fade, *st[4]; /* st: the four text styles (title, artist and album, label, value) */
+    void *win, *sv, *view, *fade,
+        *st[K_N]; /* st: the text styles (title, artist and album, an action's label and text, a row's label and value, the path's label and lines) */
+    int card[2][2]; /* the two cards' top and height (content y; height 0: none) */
+    int hair[GI_ROWS], nhair; /* the hairlines' y (content) */
     unsigned *lw; /* the texts, wide, one NUL after each */
     gi_ln_t *ln;
     pd_t *d; /* only its advances' cache */
@@ -293,13 +319,33 @@ static void gi_format_text(char *out, const char *path) {
 }
 
 /* ---- the lines */
+/* The path's lines: greedy, breaking after a slash where the line has one, else before the char that does not fit (gi.d's advances, as pd_lines left them); the last line ends with an
+ * ellipsis when the rest does not fit in GI_WRAP lines. */
+static int gi_slash_lines(const unsigned *s, int n, pw_line_t *out) {
+    const unsigned short *adv = gi.d->adv;
+    int p = 0, l = 0;
+    while (p < n && l < GI_WRAP) {
+        int i = p, w = 0, cut = -1;
+        while (i < n && w + adv[i] <= GI_PATH_W) {
+            w += adv[i];
+            if (s[i] == '/' && i > p) cut = i + 1;
+            ++i;
+        }
+        if (i < n && cut > p) i = cut;
+        if (i == p) i = p + 1; /* (one char wider than the line) */
+        out[l].start = p, out[l].len = (short)(i - p);
+        ++l;
+        p = i;
+    }
+    return l;
+}
+
 /* One text as lines of the given kind from y; the y under it. Cut where the tables are full. */
 static int gi_put(const char *text, int kind, int y) {
-    static const short pitch[4] = {GI_HEAD_PITCH, GI_SUB_PITCH, GI_KEY_PITCH, GI_VAL_PITCH};
     pw_line_t pl[GI_WRAP];
     unsigned *w = gi.lw + gi.nw;
     unsigned len = 0;
-    int n, k, nl, maxl = kind == K_HEAD ? GI_HEAD_LINES : kind == K_VAL ? GI_WRAP : 1;
+    int n, k, nl, maxl = kind == K_HEAD ? GI_HEAD_LINES : kind == K_VAL || kind == K_PATH ? GI_WRAP : 1;
     if (!gi.lw || !gi.ln || !gi.d || gi.nw + GI_SRC + 2 >= GI_WIDE || gi.nln + GI_WRAP >= GI_LINES) return y;
     while (text[len] && len < 4u * GI_SRC) ++len;
     tk_utf8_to_utf16_ex(text, len, w, GI_SRC);
@@ -307,23 +353,27 @@ static int gi_put(const char *text, int kind, int y) {
     }
     w[n] = 0;
     if (!n) return y;
-    nl = pd_lines(gi.d, gi.st[kind], w, n, kind <= K_SUB ? GI_TW : GI_W, maxl, pl);
+    nl = pd_lines(gi.d, gi.st[kind], w, n, gi_kw[kind], maxl, pl);
+    if (kind == K_PATH)
+        nl = gi_slash_lines(w, n, pl); /* (pd_lines measured the advances: the path breaks after its slashes) */
     for (k = 0; k < nl; ++k) {
         gi.ln[gi.nln].off = gi.nw + pl[k].start, gi.ln[gi.nln].len = pl[k].len;
         gi.ln[gi.nln].y = (short)y, gi.ln[gi.nln].kind = (unsigned char)kind;
         ++gi.nln;
-        y += pitch[kind];
+        y += gi_pitch[kind];
     }
     gi.nw += n + 1;
     return y;
 }
 
-/* A label over its value; nothing for an empty value. */
-static int gi_pair(const char *key, const char *val, int y) {
+/* A details row: the label and its value on one line (nothing for an empty value); a hairline under the row before it. */
+static int gi_row(const char *key, const char *val, int y, int *rows) {
     if (!val[0]) return y;
-    y = gi_put(key, K_KEY, y);
-    y = gi_put(val, K_VAL, y);
-    return y + GI_PAIR_GAP;
+    if (*rows && gi.nhair < GI_ROWS) gi.hair[gi.nhair++] = y - 1;
+    gi_put(key, K_RKEY, y);
+    gi_put(val, K_RVAL, y);
+    ++*rows;
+    return y + GI_ROW_H;
 }
 
 static int gi_action(const char *key, const char *label, int kind, int id, int y) {
@@ -376,11 +426,11 @@ typedef struct {
 
 /* The title, artist and album beside the cover, centred on its height, then the pairs. */
 static void gi_build(const gi_rec_t *r) {
-    char fmt[16], rate[32], bits[16], key[96], val[64], br[24], dur[16], size[24];
+    char fmt[16], rate[32], bits[16], br[24], dur[16], size[24];
     gi_head_t h;
     unsigned sec = 0;
     long sz;
-    int y, i, whole = r->cue_start <= 0 && r->cue_end <= r->cue_start, cue_dur = r->cue_end > r->cue_start;
+    int rows, y, i, whole = r->cue_start <= 0 && r->cue_end <= r->cue_start, cue_dur = r->cue_end > r->cue_start;
     gi.nln = gi.nw = 0;
     y = gi_put(r->title, K_HEAD, 0);
     y = gi_put(r->artist, K_SUB, y);
@@ -427,14 +477,9 @@ static void gi_build(const gi_rec_t *r) {
         }
     }
     gi_rate_text(rate, h.rate);
-    if (h.rate && h.bits && h.bits <= 32) {
-        *gi_s(gi_u(bits, h.bits, 0), "-bit") = 0;
-        snprintf(key, sizeof key, "%s / %s", TR("Sample Rate"), TR("Bit Depth"));
-        snprintf(val, sizeof val, "%s / %s", rate, bits);
-    } else {
-        snprintf(key, sizeof key, "%s", TR("Sample Rate"));
-        snprintf(val, sizeof val, "%s", h.rate ? rate : "");
-    }
+    if (!h.rate) rate[0] = 0;
+    bits[0] = 0;
+    if (h.rate && h.bits && h.bits <= 32) *gi_s(gi_u(bits, h.bits, 0), "-bit") = 0;
     br[0] = 0;
     if (r->remote && r->t.bitrate)
         *gi_s(gi_u(br, r->t.bitrate, 0), " kbps") = 0; /* (the server's own figure) */
@@ -446,12 +491,25 @@ static void gi_build(const gi_rec_t *r) {
     if (sec) gi_time_text(dur, sec);
     if (sz) gi_size_text(size, (unsigned)sz);
 
-    y = gi_pair(TR("Format"), fmt, y);
-    y = gi_pair(key, val, y);
-    y = gi_pair(TR("Bitrate"), br, y);
-    y = gi_pair(TR("Duration"), dur, y);
-    y = gi_pair(TR("Size"), size, y);
-    y = gi_pair(TR("Path"), r->path, y);
+    gi.nhair = 0;
+    gi.card[0][0] = gi.card[1][0] = y, gi.card[0][1] = gi.card[1][1] = 0;
+    rows = 0;
+    y = gi_row(TR("Format"), fmt, y, &rows);
+    y = gi_row(TR("Sample Rate"), rate, y, &rows);
+    y = gi_row(TR("Bit Depth"), bits, y, &rows);
+    y = gi_row(TR("Bitrate"), br, y, &rows);
+    y = gi_row(TR("Duration"), dur, y, &rows);
+    y = gi_row(TR("Size"), size, y, &rows);
+    gi.card[0][1] = y - gi.card[0][0];
+    if (rows) y += GI_CARD_GAP;
+    if (r->path[0]) {
+        gi.card[1][0] = y;
+        y = gi_put(TR("Path"), K_PKEY, y + GI_PATH_PAD);
+        y = gi_put(r->path, K_PATH, y) + GI_PATH_PAD;
+        gi.card[1][1] = y - gi.card[1][0];
+        y += GI_CARD_GAP;
+    }
+    y += GI_PAIR_GAP; /* (the action rows' gap: they start 18 px under the cards) */
     gi.text_y = y;
     gi.text_lines = gi.nln;
     gi.text_width = gi.nw;
@@ -509,12 +567,32 @@ static int gi_on_up(void *ctx, void *e) {
 static void gi_text(void *canvas, const unsigned *s, int n, int kind, int y, int h) {
     int rect[4];
     if (n <= 0 || y < 0 || y + h > GI_VIEW_H) return;
-    rect[0] = kind <= K_SUB ? GI_TX : GI_X, rect[1] = y, rect[2] = kind <= K_SUB ? GI_TW : GI_W, rect[3] = h;
+    rect[0] = gi_kx[kind], rect[1] = y, rect[2] = gi_kw[kind], rect[3] = h;
     canvas_draw_text_in_rect(canvas, s, (unsigned)n, rect);
 }
 
+/* A card: GI_CARD_RGB with GI_CARD_R corners (the edge pixels by their coverage), the rows outside the view left out; y is the view's. */
+static void gi_card(void *canvas, int y, int h) {
+    int row;
+    for (row = 0; row < h; ++row) {
+        int yy = y + row, d, xi = 0, e16, cov16 = 0;
+        if (yy < 0 || yy >= GI_VIEW_H) continue;
+        d = row < GI_CARD_R ? 2 * (GI_CARD_R - row) - 1 : row >= h - GI_CARD_R ? 2 * (row - (h - GI_CARD_R)) + 1 : 0;
+        if (d) {
+            e16 = GI_CARD_R * 16 - (int)m1_isqrt((unsigned)(4 * GI_CARD_R * GI_CARD_R - d * d) * 64u);
+            xi = (e16 + 15) / 16;
+            cov16 = xi * 16 - e16;
+        }
+        az_fill(canvas, GI_CARD_X + xi, yy, yy + 1, GI_CARD_W - 2 * xi, GI_CARD_RGB);
+        if (cov16 > 0) {
+            unsigned edge = ((unsigned)(255 * cov16 / 16) << 24) | (GI_CARD_RGB & 0xffffffu);
+            az_fill(canvas, GI_CARD_X + xi - 1, yy, yy + 1, 1, edge);
+            az_fill(canvas, GI_CARD_X + GI_CARD_W - xi, yy, yy + 1, 1, edge);
+        }
+    }
+}
+
 static int gi_on_paint(void *ctx, void *e) {
-    static const short pitch[4] = {GI_HEAD_PITCH, GI_SUB_PITCH, GI_KEY_PITCH, GI_VAL_PITCH};
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int off, i, kind = -1;
     (void)ctx;
@@ -526,12 +604,18 @@ static int gi_on_paint(void *ctx, void *e) {
     }
     GI_I(canvas, CANVAS_OY) += off;
     if (gi.g.tiles) grid_blit(canvas, &gi.g, gi.g.tiles, GI_X, GI_TOP - off, GI_VIEW_H);
+    for (i = 0; i < 2; ++i)
+        if (gi.card[i][1] > 0) gi_card(canvas, gi.card[i][0] - off, gi.card[i][1]);
+    for (i = 0; i < gi.nhair; ++i) {
+        int y = gi.hair[i] - off;
+        if (y >= 0 && y < GI_VIEW_H) az_fill(canvas, GI_IN_X, y, y + 1, GI_CARD_X + GI_CARD_W - GI_IN_X, GI_HAIR_RGB);
+    }
     for (i = 0; gi.lw && gi.ln && i < gi.nln; ++i) {
         int y = gi.ln[i].y - off, k = gi.ln[i].kind;
-        if (y + pitch[k] <= 0) continue;
+        if (y + gi_pitch[k] <= 0) continue;
         if (y >= GI_VIEW_H) break;
         if (k != kind) widget_prepare_text_style(gi.st[kind = k], canvas);
-        gi_text(canvas, gi.lw + gi.ln[i].off, gi.ln[i].len, k, y, pitch[k]);
+        gi_text(canvas, gi.lw + gi.ln[i].off, gi.ln[i].len, k, y, gi_pitch[k]);
     }
     GI_I(canvas, CANVAS_OY) -= off;
     return RET_OK;
@@ -598,7 +682,12 @@ int songinfo_open(void *rec) {
     gi.st[K_SUB] = widget_lookup(gi.win, "label_sub", 1);
     gi.st[K_KEY] = widget_lookup(gi.win, "label_key", 1);
     gi.st[K_VAL] = widget_lookup(gi.win, "label_val", 1);
-    if (!gi.sv || !gi.view || !gi.st[K_HEAD] || !gi.st[K_SUB] || !gi.st[K_KEY] || !gi.st[K_VAL]) {
+    gi.st[K_RKEY] = widget_lookup(gi.win, "label_rkey", 1);
+    gi.st[K_RVAL] = widget_lookup(gi.win, "label_rval", 1);
+    gi.st[K_PKEY] = widget_lookup(gi.win, "label_pkey", 1);
+    gi.st[K_PATH] = widget_lookup(gi.win, "label_path", 1);
+    if (!gi.sv || !gi.view || !gi.st[K_HEAD] || !gi.st[K_SUB] || !gi.st[K_KEY] || !gi.st[K_VAL] || !gi.st[K_RKEY] ||
+        !gi.st[K_RVAL] || !gi.st[K_PKEY] || !gi.st[K_PATH]) {
         free(r);
         navigator_back(); /* an asset that is not ours: the destroy handler frees what exists */
         return -1;

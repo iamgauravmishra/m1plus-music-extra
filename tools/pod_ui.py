@@ -3644,8 +3644,9 @@ def build_radioinfo_page(page):
 
 
 # Get Info (patch/songinfo.c, docs/modules/songinfo.md): Station Info's structure (the stock navbar over a stock list holding one content view the payload paints on): the cover, the title, artist and
-# album beside it, then label / value pairs. Four hidden labels only carry the text styles: the title (22 px white), the artist and the album (16 px grey), a pair's label (14 px grey), its value (18 px white).
-GI_HEAD_PX, GI_SUB_PX, GI_KEY_PX, GI_VAL_PX = 22, 16, 14, 18
+# album beside it, then a #1C1C1E card of label / value rows and a card with the path, then the action rows. Hidden labels only carry the text styles: the title (22 px white), the artist and the album (16 px grey),
+# an action's label (14 px grey) and text (18 px white), a row's label (16 px grey) and value (16 px white, right-aligned), the path's label (14 px grey) and lines (16 px white).
+GI_HEAD_PX, GI_SUB_PX, GI_KEY_PX, GI_VAL_PX, GI_ROW_PX, GI_PATH_PX = 22, 16, 14, 18, 16, 16
 
 
 def build_songinfo_page(page):
@@ -3661,7 +3662,9 @@ def build_songinfo_page(page):
     sv.children.append(view)
     root.children.append(lv)
     root.children.append(nav_fade(shown=False))
-    root.children += style_labels((('label_head', GI_HEAD_PX, INK_RGB), ('label_sub', GI_SUB_PX, SUB_RGB), ('label_key', GI_KEY_PX, SUB_RGB), ('label_val', GI_VAL_PX, INK_RGB)))
+    root.children += style_labels((('label_head', GI_HEAD_PX, INK_RGB), ('label_sub', GI_SUB_PX, SUB_RGB), ('label_key', GI_KEY_PX, SUB_RGB), ('label_val', GI_VAL_PX, INK_RGB),
+                                   ('label_rkey', GI_ROW_PX, SUB_RGB), ('label_rval', GI_ROW_PX, INK_RGB, 'right'), ('label_pkey', GI_KEY_PX, SUB_RGB), ('label_path', GI_PATH_PX, INK_RGB)),
+                                  {'label_rkey': '#1C1C1E', 'label_rval': '#1C1C1E', 'label_pkey': '#1C1C1E', 'label_path': '#1C1C1E'})   # (on the cards: the contrast scan reads the card's fill)
     return root
 
 

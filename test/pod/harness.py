@@ -292,6 +292,7 @@ class Machine:
         self.durations = {}           # path -> seconds TagLib reads (patch/durations.c dur_probe); 0: the file opens but has no audio properties; a path not here: taglib_file_new fails
         self.tag_objs = {}          # taglib_file_new's handles -> path
         self.tag_len_fn = self.alloc(16)   # where the vtable's slot 3 (AudioProperties::length) points: trapped
+        self.u.mem_write(self.tag_len_fn, struct.pack('<II', 0x03e00008, 0))   # jr ra; nop: the translator's block ends here (it would otherwise read on into the objects allocated after it as code)
         self.load_image = 1         # widget_load_image: 0 = success
         self.images = {}            # url -> (w, h, RGBA bytes) widget_load_image decodes when it succeeds
         self.parent = {}            # widget handle -> parent handle

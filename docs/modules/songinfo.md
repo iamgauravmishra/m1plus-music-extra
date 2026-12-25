@@ -28,12 +28,15 @@ memory, and a second open while the page is on top opens nothing.
   nothing). The Library filter rewrites it like every album list, so the record is the one the full
   list has, whatever order SQLite scans in. No album list is loaded, `*pdeq_showlist` is untouched
   and no cache job is started.
-- **Pairs** (x 16, 288 px, a label over its value, a pair with no value left out), in order:
-  **Format** (the extension upper-cased), **Sample Rate / Bit Depth** (`44.1 kHz / 16-bit`, or just
-  **Sample Rate** when the depth is unknown), **Bitrate** (`N kbps`), **Duration** (`m:ss`,
-  `h:mm:ss`), **Size** (decimal units: `845 KB`, `36.4 MB`, `1.23 GB`), **Path** (wrapped in full).
-  Format to Size fit above the fold with Path's label peeking. The content ends at `gi.h`; nothing on the
-  page takes touches.
+- **Details card** (`#1C1C1E`, x 10 .. 310, 12 px corners, from content y 124): one 33 px row per
+  fact with a value, the 16 px grey label at x 24 and the 16 px white value right-aligned to x 296,
+  `#333333` hairlines from x 24 between rows: **Format** (the extension upper-cased), **Sample Rate**
+  (`44.1 kHz`), **Bit Depth** (`16-bit`, left out when unknown), **Bitrate** (`N kbps`),
+  **Duration** (`m:ss`, `h:mm:ss`), **Size** (decimal units: `845 KB`, `36.4 MB`, `1.23 GB`).
+- **Path card**, 8 px under it: the 14 px grey label, then the path in 16 px lines broken after its
+  slashes (`gi_slash_lines`; a part wider than the line breaks where it must). A track on the card
+  fits one screen at rest. The content ends at `gi.h`; only the action rows under the cards take
+  touches.
 
 ## Sources
 
