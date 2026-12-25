@@ -41,6 +41,8 @@ static struct {
     int pn, has_open, y_auth, y_tot;
     unsigned on_card,
         on_total; /* a book of the preview that is on the card with parts missing: the parts there and the manifest's (on_total 0: none) */
+    void *esg
+        [2]; /* the empty blocks' glyphs (bf_es: pod_ic_es_search, pod_ic_es_wifioff), each decoded when its block first paints */
 } bf __attribute__((section(".scratch")));
 
 void bf_reset(void) { memset(&bf, 0, sizeof bf); }
@@ -231,6 +233,18 @@ static const char *bf_status(int *busy) {
     if (c == PN_CANCELLED || bn_catalog_search() != bf.want) return *busy = 1, TR("Loading…");
     if (c) return bf_word(c);
     return bn_catalog_count() ? (const char *)0 : TR("No Results");
+}
+
+/* The empty block for the state bf_status says (patch/grid.c grid_es_paint): No Results (the search glyph, *glyph 0, and a hint) or No Wi-Fi (*glyph 1); NULL keeps the plain line. */
+static const char *bf_es(const char **text, int *glyph) {
+    int busy, c;
+    *text = (const char *)0, *glyph = 0;
+    if (!bf_status(&busy) || busy) return (const char *)0;
+    c = bf.code ? bf.code : bn_catalog_code();
+    if (c == PN_NOWIFI) return *glyph = 1, "No Wi-Fi";
+    if (c) return (const char *)0;
+    *text = "Try other words or check the spelling.";
+    return "No Results";
 }
 
 static int bf_spin_busy(void) {
@@ -604,6 +618,9 @@ void bf_bg(void) { m1_timer_stop(&bf.spin_t); }
 
 /* The page closes. */
 void bf_free(void) {
+    int i;
+    for (i = 0; i < 2; ++i)
+        if (bf.esg[i]) bitmap_destroy(bf.esg[i]);
     bf_leave_cancel();
     if (!pn_job_busy()) bn_catalog_clean();
     memset(&bf, 0, sizeof bf);
@@ -664,8 +681,18 @@ static void bf_download(void) {
  * Painting
  */
 static void bf_paint_hint(void *canvas, int off) {
-    int busy;
-    const char *key = bf_status(&busy);
+    static const char *const glyphs[2] = {"pod_ic_es_search", "pod_ic_es_wifioff"};
+    int busy, g;
+    const char *key = bf_status(&busy), *text, *title = bf_es(&text, &g);
+    if (title) { /* the empty block, in the room the plain line has */
+        grid_es_t es;
+        if (!bf.esg[g]) bf.esg[g] = pg_rgba_win(bk.win, glyphs[g], ES_ICON, ES_ICON);
+        memset(&es, 0, sizeof es);
+        es.glyph = bf.esg[g], es.ts = bk.st[BS_CTITLE], es.xs = bk.st[BS_META];
+        grid_es_paint(canvas, &es, title, text, (const char *)0, bk.level == BL_SRCH ? PQ_TOP : BK_LV_POP_Y,
+                      GRID_VIEW_H, off, GRID_VIEW_H);
+        return;
+    }
     grid_hint_paint(
         canvas, &bk.hg, bk.st[BS_HINT], key, busy, bk.level == BL_SRCH ? PQ_TOP : BK_LV_POP_Y, GRID_VIEW_H,
         off); /* (the Podcasts search level's status line: centred under the field; on the LibriVox level under its grey line) */

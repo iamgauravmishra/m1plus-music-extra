@@ -242,7 +242,10 @@ def librivox_page(s, rows=(), text='', status=None, busy=False, dim=(), scroll=0
         if i not in dim: _paste(im, M.pod_chevron(M.CARD_CHEVRON[3]), O['LIST_CHEV_X'], y + (ROW - 1 - M.POD_CHEV_H) // 2)
         R.hline(im, O['LIST_TEXT_X'], O['LIST_HAIR_END'], y + ROW - 1, FOLD)
         if i in dim: _paste(im, Image.new('RGBA', (W, ROW - 1), (0, 0, 0, O['PQ_DIM'] >> 24)), 0, y)
-    if status: hint(s, im, L['hint_y'], status, busy)
+    if status in ('No Results', 'No Wi-Fi'):   # (patch/bkfind.c bf_es: the empty block)
+        R.es_block(s, im, L['hint_y'], O['GRID_VIEW_H'], 'pod_ic_es_search' if status == 'No Results' else 'pod_ic_es_wifioff', status,
+                   'Try other words or check the spelling.' if status == 'No Results' else None)
+    elif status: hint(s, im, L['hint_y'], status, busy)
     return window_of(s, im, scroll, 'LibriVox' if search or scroll >= O['SG_COLLAPSE'] else None, find=not search)
 
 

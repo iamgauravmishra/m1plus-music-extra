@@ -165,7 +165,8 @@ ordinary book folder. The levels copy Podcasts' Discover and search levels.
   with thumbnail, title and author). The navbar magnifier opens the search level. The popular list
   is held for the session and a re-entry makes no request. Statuses are Podcasts' words (`Loading…`,
   `No Wi-Fi`, `Set the date first`, `Certificates missing`, `Can't connect`, `Server error`,
-  `No Results`).
+  `No Results`); No Wi-Fi and No Results paint the empty block (`bf_es`: the Wi-Fi or search
+  glyph, the title, and for No Results a hint), the others the plain line.
 - **Search level:** the Podcasts search level (field `Search LibriVox`, keyboard up at once). The
   typed text is not kept (Podcasts keeps it); each visit starts empty. The clear button empties the
   level and stops what runs. Back returns to the LibriVox level at its offset. A new question drops a pending preview, and a

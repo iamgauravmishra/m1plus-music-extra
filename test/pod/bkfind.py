@@ -87,6 +87,9 @@ def visible(m, n): return m.props.get((m.widgets[n], 'visible'), 1)
 def toasts(m): return BKP.toasts(m)
 def texts(m, off=0): return BKP.texts_of(m, off)
 def style(m, s, off=0): return [t for t, r, st in texts(m, off) if st == s]
+def state(m, off=0):
+    """The level's state as painted: the plain status line's lines, or the empty block's title (No Results, No Wi-Fi: patch/bkfind.c bf_es, a 28 px line in the 20 px white title style)."""
+    return style(m, 'label_bk_hint', off) or [t for t, r, st in texts(m, off) if st == 'label_ps_ctitle' and r[3] == O['ES_TITLE_H']]
 def active(m): return m.call(PSYMS['bd_active'], count=2000000)
 
 
@@ -336,8 +339,8 @@ def status_tests(ctx):
         enter(m)
         if m.thread: work(m)
         tick(m)
-        h = style(m, 'label_bk_hint')
-        expect(h == [word] and not rows(m) and style(m, 'label_bk_meta') == ['Public domain audiobooks'] and m.props.get((m.sv, 'virtual_h')) == pod_books.librivox(0)['h'], f'{label}: the status line says "{word}", no rows, no Popular ({h})')
+        h, blk = state(m), word in ('No Wi-Fi', 'No Results')
+        expect(h == [word] and bool(style(m, 'label_bk_hint')) != blk and not rows(m) and style(m, 'label_bk_meta')[:1] == ['Public domain audiobooks'] and m.props.get((m.sv, 'virtual_h')) == pod_books.librivox(0)['h'], f'{label}: {"the empty block" if blk else "the status line"} says "{word}", no rows, no Popular ({h})')
     # a failed query is not held: Back and in again asks again
     reqs = []
     m = opened(lambda u, o: reqs.append(u) or {'rc': 6})
@@ -348,11 +351,18 @@ def status_tests(ctx):
     # the status line wraps and fits in every language
     m = opened(archive([]), wifi=-1)
     enter(m); tick(m)
-    expect(style(m, 'label_bk_hint') == ['No Wi-Fi'] and not any(c[0] == 'timer_add' and c[1] == PSYMS['bf_spin_tick'] for c in m.calls), 'a failure has no spinner')
+    expect(state(m) == ['No Wi-Fi'] and not any(c[0] == 'timer_add' and c[1] == PSYMS['bf_spin_tick'] for c in m.calls), 'a failure has no spinner')
+    tt = [r for x, r, s in texts(m) if s == 'label_ps_ctitle' and r[3] == O['ES_TITLE_H']]
+    g = [tuple(b[2]) for b in BKP.PCP.paint(m)[0] if tuple(b[2][2:]) == (O['ES_ICON'], O['ES_ICON'])]
+    es = BKP.PCP.es_stack(POP_Y, O['GRID_VIEW_H'], True, 0)
+    expect(tt and tt[0][1] == es['title'] and g == [((320 - O['ES_ICON']) // 2, es['icon'], O['ES_ICON'], O['ES_ICON'])] and not style(m, 'label_bk_hint'),
+           f'no Wi-Fi: the empty block (the Wi-Fi glyph, the title) centred in the room under the grey lines ({tt}, {g}, {es})')
+    m = opened(archive([]), wall=1700000000)
+    enter(m); tick(m)
     # the Podcasts search level's status line: centred as a block in the room under the field, each line across the page
     r = [r for x, r, s in texts(m) if s == 'label_bk_hint']
     mid = (POP_Y + O['GRID_VIEW_H']) / 2
-    expect(len(r) == 1 and abs(r[0][1] + r[0][3] / 2 - mid) <= 1 and 100 <= r[0][0] <= 150 and r[0][1] >= POP_Y,   # (the words start left of the middle by half their width: not at x 12)
+    expect(len(r) == 1 and abs(r[0][1] + r[0][3] / 2 - mid) <= 1 and 60 <= r[0][0] <= 150 and r[0][1] >= POP_Y,   # (the words start left of the middle by half their width: not at x 12)
            f'the status line is centred in the room under the grey lines ({r}, middle {mid})')
     m = opened(archive([]))
     enter(m)
@@ -394,7 +404,7 @@ def search_tests(ctx):
     # a term with no answer: No Results; the field keeps its text
     m.curl_site = archive(reqs, search=[])
     m.call(PSYMS['bf_done'], a0=m.cstr('zzzz'), count=40000000); work(m); tick(m)
-    expect(style(m, 'label_bk_hint') == ['No Results'] and not rows(m) and field(m)[5] == 'zzzz', 'a search with no result: "No Results", the field keeps what was typed')
+    expect(state(m) == ['No Results'] and ' '.join(style(m, 'label_bk_meta')) == 'Try other words or check the spelling.' and not rows(m) and field(m)[5] == 'zzzz', 'a search with no result: "No Results", the field keeps what was typed')
     m.curl_site = archive(reqs, search=lambda u, o: {'rc': 6})
     m.call(PSYMS['bf_done'], a0=m.cstr('bad'), count=40000000); work(m); tick(m)
     expect(style(m, 'label_bk_hint') == ["Can't connect"], 'a failed search says why')

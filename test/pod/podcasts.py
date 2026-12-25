@@ -840,7 +840,7 @@ def page_machine(card=page_card, cls=None):
     m.images['pod_ic_subtile'] = atlas_image('pod_ic_subtile')
     m.images['pod_ic_savetile'] = atlas_image('pod_ic_savetile')
     m.images['pod_ic_discovertile'] = atlas_image('pod_ic_discovertile')
-    for g in ('podcast', 'bookmark', 'download', 'check', 'search'): m.images[f'pod_ic_es_{g}'] = es_glyph()   # (the painted empty blocks' glyphs)
+    for g in ('podcast', 'bookmark', 'download', 'check', 'search', 'wifioff', 'book'): m.images[f'pod_ic_es_{g}'] = es_glyph()   # (the painted empty blocks' glyphs)
     return m
 
 
