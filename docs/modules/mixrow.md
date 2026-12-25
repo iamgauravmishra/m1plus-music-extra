@@ -15,11 +15,31 @@ one-shot timer. Nothing in the audio path changes; a mix plays through the Daily
 
 ## The mixes
 
-`MX_FIRST_MS` (7 s) after Home opens, one read-only query a tick, `MX_STEP_MS` (400 ms) apart, none
-while a finger is down. Each goes through `toolsQueryDbTable` with the module's own row callback,
-which reads the column values only: no stock list is touched. Queries on `songtable` pass the
-Library filter ([podcasts](podcasts.md), `pq_filter`: no podcasts, no books); a podcast or book path
-from `oftenplay` or `recentplay` is dropped by the callback (`pc_spoken_path`).
+`MX_FIRST_MS` (7 s) after Home opens, in steps `MX_STEP_MS` (60 ms) apart: each reads the next
+`MX_CHUNK` (500) rows of a table by `id` (`where id>last ... order by id limit 500`, a seek on the
+primary key), so a step costs the same on any library. None runs while a finger is on the row or
+the list moves (`grid_moving`: dragged, a fling or a glide, a window sliding). Each goes through
+`toolsQueryDbTable` with the module's own row callback, which reads the column values only: no
+stock list is touched. Queries on `songtable` pass the Library filter ([podcasts](podcasts.md),
+`pq_filter`: no podcasts, no books); a podcast or book path from `oftenplay` is dropped by the
+callback (`pc_spoken_path`).
+
+Three passes, a chunk a step:
+
+1. `oftenplay`: the Forgotten Favorites.
+2. `songtable`: the songs of each decade (1900 to 2090) and each genre (`MX_GTAB`, 64, tags told
+   apart, ASCII case folded; a later new tag is not counted), then the top decade and the top
+   `MX_GENRES` genres (the first counted wins a tie).
+3. `songtable`: each row's path, decade, genre and whether it is in neither play list, offered to
+   Never Played, the decade's and the genres' mixes.
+
+A mix keeps `MIX_SONGS` (25) of the songs offered to it, each as likely (a reservoir: the k-th
+replaces a kept one at random with chance 25 / k, `xorshift32` seeded by the clock), then shuffled.
+A row with the same path as the row before (a CUE image's tracks) is offered once. The
+subqueries over the play lists skip a row with no path (`fileurl is not null`: `NOT IN` over a NULL
+matches nothing). The cards appear when the last pass ends: at 20,000 songs about 80 steps, 5 s;
+the heaviest step is about 50,000 SQLite steps (the Never Played test builds its index of
+`oftenplay` each chunk), where one query over the whole library was up to a million.
 
 | card | songs | line |
 |---|---|---|
@@ -28,9 +48,8 @@ from `oftenplay` or `recentplay` is dropped by the callback (`pc_spoken_path`).
 | the decade, e.g. "1990s" | the decade (1900 to 2099) with the most songs by `year` | Your decade mix |
 | a genre, by its tag | the `MX_GENRES` (2) `style` tags with the most songs, ASCII case folded | Your genre mix |
 
-Each mix is up to `MIX_SONGS` (25) songs at random (`order by random()`), one row a file, so a
-CUE image counts once. A mix of fewer than `MX_MIN` (10) songs has no card; a genre name of
-`MX_NAME` (64) bytes or more is left out. A failed query makes no card. The mixes are made once a
+A mix of fewer than `MX_MIN` (10) songs has no card; a genre name of `MX_NAME` (64) bytes or more
+is left out. A failed query ends its pass (the mixes of that pass are made from the rows read). The mixes are made once a
 Home window and again when Home comes back to the front on another day; they are kept in memory
 only, with no card file.
 
@@ -73,4 +92,7 @@ right after Daily Mix.
   card.
 - "Not heard lately" means not among the last 100 plays: the stock tables keep no play dates.
 - Genres are the raw `style` tags (the [Artists](artists.md) page's genre split does not apply).
-- The queries run on the UI thread, a `LIMIT` each; the genre and decade counts read the whole table.
+- The steps run on the UI thread (stock's query call shares its result list and closes the shared
+  database handle on an error, so it is not called from a worker); a chunk bounds each step.
+- A library changed while the mixes are made (Update Library) is read as the `id`s stand then.
+- When Home goes to the back mid-swipe or mid-settle, the row is put at its card at once.

@@ -44,10 +44,15 @@ static struct {
     unsigned timer, t0, day;
     int fg, on, shown, ph, made, press, down, drag, lock, slide, x0, y0, pos, pos0, from, to;
     int n; /* the cards */
-    mx_mix_t m[MX_MAX];
-    mx_mix_t *fill; /* the mix the row callback fills */
+    mx_mix_t m[MX_MAX]; /* the cards (while the mixes are made: the samples, one a slot MX_S_*) */
     char name[MX_GENRES][MX_NAME]; /* the top genres */
     int nname, decade;
+    int making, last, got; /* the pass's last row id, the rows of its chunk */
+    unsigned prev, rnd; /* the last row's path (its hash: a CUE image's tracks share it), the random state */
+    unsigned seen[MX_MAX]; /* the songs offered to each sample */
+    unsigned dec[20]; /* the songs of each decade, 1900 to 2090 */
+    struct mx_genre *gen; /* (heap, the counting pass) */
+    unsigned ngen;
     m1_tap_t tap;
 } mx __attribute__((section(".scratch")));
 
@@ -64,13 +69,6 @@ static void mx_put(char **o, const char *end, const char *s) {
     while (*s && *o < end) *(*o)++ = *s++;
 }
 
-static void mx_putq(char **o, const char *end, const char *s) { /* (quotes doubled: inside '...') */
-    for (; *s && *o + 1 < end; ++s) {
-        if (*s == '\'') *(*o)++ = '\'';
-        *(*o)++ = *s;
-    }
-}
-
 static void mx_putd(char **o, const char *end, int v) {
     char b[12];
     unsigned n = 0, u = v < 0 ? 0u : (unsigned)v;
@@ -79,31 +77,36 @@ static void mx_putd(char **o, const char *end, int v) {
     while (n && *o < end) *(*o)++ = b[--n];
 }
 
-/* A song's path into the mix being filled. 0: go on (sqlite3_exec stops at any other value). */
-static int mx_song(void *arg, int argc, char **argv, char **names) {
-    mx_mix_t *m = mx.fill;
-    const char *p = argc > 0 && argv ? argv[0] : (const char *)0;
-    (void)arg, (void)names;
-    if (!m || !p || *p != '/' || pc_spoken_path(p) || m->n >= MIX_SONGS) return 0;
-    if ((m->path[m->n] = strdup(p))) ++m->n;
-    return 0;
-}
+/* A genre being counted (the counting pass): its tag as the first row had it, and its songs. */
+/* The passes of the making (mx.ph) and the samples' slots in mx.m while it runs */
+#define MX_P_FORGOT 0 /* oftenplay: Forgotten Favorites */
+#define MX_P_COUNT 1 /* songtable: the songs of each decade and genre */
+#define MX_P_SAMPLE 2 /* songtable: Never Played, the top decade, the top genres */
+#define MX_S_FORGOT 0
+#define MX_S_NEVER 1
+#define MX_S_DECADE 2
+#define MX_S_GENRE 3 /* and MX_S_GENRE + 1 */
+#if MX_S_GENRE + MX_GENRES != MX_MAX
+#error a slot a card
+#endif
 
-/* A genre's name (column 0) of the top genres. */
-static int mx_genre(void *arg, int argc, char **argv, char **names) {
-    const char *p = argc > 0 && argv ? argv[0] : (const char *)0;
+typedef struct mx_genre {
+    char name[MX_NAME];
     unsigned n;
-    (void)arg, (void)names;
-    if (!p || !*p || mx.nname >= MX_GENRES || (n = strlen(p)) >= MX_NAME) return 0;
-    memcpy(mx.name[mx.nname++], p, n + 1);
-    return 0;
+} mx_genre_t;
+
+static unsigned mx_rand(void) { /* xorshift32 (seeded once a making) */
+    unsigned x = mx.rnd ? mx.rnd : 0x9e3779b9u;
+    x ^= x << 13, x ^= x >> 17, x ^= x << 5;
+    return mx.rnd = x;
 }
 
-/* The top decade (column 0). */
-static int mx_dec(void *arg, int argc, char **argv, char **names) {
-    (void)arg, (void)names;
-    if (argc > 0 && argv && argv[0] && !mx.decade) mx.decade = atoi(argv[0]);
-    return 0;
+static int mx_same(const char *a, const char *b) { /* ASCII case folded, as COLLATE NOCASE */
+    for (; *a && *b; ++a, ++b) {
+        char x = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a, y = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
+        if (x != y) return 0;
+    }
+    return *a == *b;
 }
 
 static void mx_free(mx_mix_t *m) {
@@ -117,92 +120,176 @@ static void mx_free(mx_mix_t *m) {
 static void mx_free_all(void) {
     int i;
     for (i = 0; i < MX_MAX; ++i) mx_free(&mx.m[i]);
+    free(mx.gen);
+    mx.gen = (mx_genre_t *)0, mx.ngen = 0;
     mx.n = 0;
 }
 
-/* The songs of sql into the next card, named title with its line; a mix of too few songs is dropped. */
-static void mx_mix(const char *sql, const char *title, const char *line) {
-    mx_mix_t *m;
-    if (mx.n >= MX_MAX) return;
-    m = &mx.m[mx.n];
-    mx_free(m);
-    mx.fill = m;
-    if (toolsQueryDbTable(STOCK_DB_PATH, sql, (void *)mx_song, 0) < 0 || m->n < MX_MIN) {
-        mx.fill = (mx_mix_t *)0;
-        mx_free(m);
+/* The song at p into slot s's sample: the k-th song that fits the mix replaces a kept one at random with chance MIX_SONGS / k (a reservoir), so every song is as likely. */
+static void mx_offer(int s, const char *p) {
+    mx_mix_t *m = &mx.m[s];
+    unsigned j;
+    ++mx.seen[s];
+    if (m->n < MIX_SONGS) {
+        if ((m->path[m->n] = strdup(p))) ++m->n;
         return;
     }
-    mx.fill = (mx_mix_t *)0;
-    snprintf(m->title, sizeof m->title, "%s", title);
-    snprintf(m->line, sizeof m->line, "%s", line);
-    m->tone[0] = mx_tones[mx.n][0], m->tone[1] = mx_tones[mx.n][1], m->tone[2] = mx_tones[mx.n][2];
-    ++mx.n;
+    if ((j = mx_rand() % mx.seen[s]) >= MIX_SONGS) return;
+    free(m->path[j]);
+    if (!(m->path[j] = strdup(p))) m->path[j] = m->path[--m->n];
 }
 
-#define MX_ONE " group by fileurl order by random() limit "
+/* A row's path, the id read and the row counted: 0 when it is not a song of a mix (none, a podcast or a book, the file of the row before: a CUE image once). */
+static const char *mx_row(int argc, char **argv) {
+    const char *p = argc > 1 && argv ? argv[1] : (const char *)0;
+    unsigned h;
+    if (argc > 0 && argv && argv[0]) mx.last = atoi(argv[0]);
+    ++mx.got;
+    if (!p || *p != '/' || pc_spoken_path(p)) return (const char *)0;
+    h = cc_fnv(FNV_SEED, p);
+    if (h == mx.prev) return (const char *)0;
+    mx.prev = h;
+    return p;
+}
 
-/* One query of the mixes: phase mx.ph, then the next. 0 once they are all made. */
+/* The Forgotten Favorites pass: id, fileurl. */
+static int mx_forgot_row(void *arg, int argc, char **argv, char **names) {
+    const char *p = mx_row(argc, argv);
+    (void)arg, (void)names;
+    if (p) mx_offer(MX_S_FORGOT, p);
+    return 0;
+}
+
+/* The counting pass: id, decade, style. */
+static int mx_count_row(void *arg, int argc, char **argv, char **names) {
+    const char *st = argc > 2 && argv ? argv[2] : (const char *)0;
+    int d = argc > 1 && argv && argv[1] ? atoi(argv[1]) : 0;
+    unsigned i, n;
+    (void)arg, (void)names;
+    if (argc > 0 && argv && argv[0]) mx.last = atoi(argv[0]);
+    ++mx.got;
+    if (d >= 1900 && d <= 2090) ++mx.dec[(d - 1900) / 10];
+    if (!st || !*st || (n = strlen(st)) >= MX_NAME || !mx.gen) return 0;
+    for (i = 0; i < mx.ngen; ++i)
+        if (mx_same(mx.gen[i].name, st)) {
+            ++mx.gen[i].n;
+            return 0;
+        }
+    if (mx.ngen < MX_GTAB) memcpy(mx.gen[mx.ngen].name, st, n + 1), mx.gen[mx.ngen++].n = 1;
+    return 0;
+}
+
+/* The sampling pass: id, fileurl, decade, style, in neither play list. */
+static int mx_sample_row(void *arg, int argc, char **argv, char **names) {
+    const char *p = mx_row(argc, argv), *st = argc > 3 && argv[3] ? argv[3] : "";
+    int k;
+    (void)arg, (void)names;
+    if (!p) return 0;
+    if (argc > 4 && argv[4] && atoi(argv[4])) mx_offer(MX_S_NEVER, p);
+    if (mx.decade && argc > 2 && argv[2] && atoi(argv[2]) == mx.decade) mx_offer(MX_S_DECADE, p);
+    for (k = 0; k < mx.nname; ++k)
+        if (mx_same(mx.name[k], st)) mx_offer(MX_S_GENRE + k, p);
+    return 0;
+}
+
+/* The counts' top decade and top MX_GENRES genres (the first counted wins a tie); the table is let go. */
+static void mx_tops(void) {
+    unsigned i, best = 0, k;
+    mx.decade = 0, mx.nname = 0;
+    for (i = 0; i < 20; ++i)
+        if (mx.dec[i] > best) best = mx.dec[i], mx.decade = 1900 + 10 * (int)i;
+    for (k = 0; k < MX_GENRES && mx.gen; ++k) {
+        int at = -1;
+        for (i = 0, best = 0; i < mx.ngen; ++i)
+            if (mx.gen[i].n > best) best = mx.gen[i].n, at = (int)i;
+        if (at < 0) break;
+        memcpy(mx.name[mx.nname++], mx.gen[at].name, MX_NAME);
+        mx.gen[at].n = 0;
+    }
+    free(mx.gen);
+    mx.gen = (mx_genre_t *)0, mx.ngen = 0;
+}
+
+/* The samples into the cards, in slot order: a mix of fewer than MX_MIN songs is dropped, the others shuffled, named and coloured by their place. */
+static void mx_cards(void) {
+    int s;
+    mx.n = 0;
+    for (s = 0; s < MX_MAX; ++s) {
+        mx_mix_t *m = &mx.m[s];
+        unsigned i;
+        if (m->n < MX_MIN) {
+            mx_free(m);
+            continue;
+        }
+        for (i = m->n - 1; i > 0; --i) {
+            unsigned j = mx_rand() % (i + 1);
+            char *t = m->path[i];
+            m->path[i] = m->path[j], m->path[j] = t;
+        }
+        if (s == MX_S_FORGOT)
+            snprintf(m->title, sizeof m->title, "%s", TR("Forgotten Favorites")),
+                snprintf(m->line, sizeof m->line, "%s", TR("Not heard lately"));
+        else if (s == MX_S_NEVER)
+            snprintf(m->title, sizeof m->title, "%s", TR("Never Played")),
+                snprintf(m->line, sizeof m->line, "%s", TR("Still unheard"));
+        else if (s == MX_S_DECADE)
+            snprintf(m->title, sizeof m->title, "%us", (unsigned)mx.decade),
+                snprintf(m->line, sizeof m->line, "%s", TR("Your decade mix"));
+        else
+            snprintf(m->title, sizeof m->title, "%s", mx.name[s - MX_S_GENRE]),
+                snprintf(m->line, sizeof m->line, "%s", TR("Your genre mix"));
+        m->tone[0] = mx_tones[mx.n][0], m->tone[1] = mx_tones[mx.n][1], m->tone[2] = mx_tones[mx.n][2];
+        if (s != mx.n) {
+            mx.m[mx.n] = *m;
+            memset(m, 0, sizeof *m);
+        }
+        ++mx.n;
+    }
+}
+
+/* One step of the making: the next MX_CHUNK rows (by id) of the pass mx.ph through toolsQueryDbTable; a chunk of fewer rows, or a failed query, ends the pass. 0 once the cards are made. */
 static int mx_step(void) {
-    char sql[MX_SQL], *o = sql, *end = sql + sizeof sql - 1, title[MX_NAME];
-    switch (mx.ph++) {
-    case 0:
-        mx_put(&o, end, "select fileurl from oftenplay where (ifnull(track,0)+0)>=");
+    char sql[MX_SQL], *o = sql, *end = sql + sizeof sql - 1;
+    int (*row)(void *, int, char **, char **);
+    if (mx.ph == MX_P_FORGOT) {
+        mx_put(&o, end, "select id,fileurl from oftenplay where id>");
+        mx_putd(&o, end, mx.last);
+        mx_put(&o, end, " and (ifnull(track,0)+0)>=");
         mx_putd(&o, end, MX_FORGOT_PLAYS - 1);
         mx_put(&o, end,
-               " and ifnull(fileurl,'') like '/%' and fileurl not in (select fileurl from recentplay order by id desc "
-               "limit ");
+               " and ifnull(fileurl,'') like '/%' and fileurl not in (select fileurl from recentplay where fileurl is "
+               "not null order by id desc limit ");
         mx_putd(&o, end, MX_RECENT);
-        mx_put(&o, end, ")" MX_ONE);
-        mx_putd(&o, end, MIX_SONGS);
-        *o = 0;
-        mx_mix(sql, TR("Forgotten Favorites"), TR("Not heard lately"));
-        return 1;
-    case 1:
+        mx_put(&o, end, ")");
+        row = mx_forgot_row;
+    } else if (mx.ph == MX_P_COUNT) {
+        if (!mx.gen && !(mx.gen = (mx_genre_t *)calloc(MX_GTAB, sizeof *mx.gen)))
+            return mx.ph = MX_P_SAMPLE, 1; /* (no memory: no decade or genre cards) */
+        mx_put(&o, end, "select id,(ifnull(year,0)+0)/10*10,style from songtable where id>");
+        mx_putd(&o, end, mx.last);
+        mx_put(&o, end, " and fileurl like '/%'");
+        row = mx_count_row;
+    } else if (mx.ph == MX_P_SAMPLE) {
         mx_put(&o, end,
-               "select fileurl from songtable where fileurl like '/%' and fileurl not in (select fileurl from "
-               "oftenplay) and fileurl not in (select fileurl from recentplay)" MX_ONE);
-        mx_putd(&o, end, MIX_SONGS);
-        *o = 0;
-        mx_mix(sql, TR("Never Played"), TR("Still unheard"));
-        return 1;
-    case 2:
-        mx.decade = 0;
-        toolsQueryDbTable(STOCK_DB_PATH,
-                          "select (ifnull(year,0)+0)/10*10,count(*) from songtable where fileurl like '/%' and "
-                          "(ifnull(year,0)+0) between 1900 and 2099 group by 1 order by 2 desc limit 1",
-                          (void *)mx_dec, 0);
-        return 1;
-    case 3:
-        if (mx.decade < 1900 || mx.decade > 2090) return 1;
-        mx_put(&o, end, "select fileurl from songtable where fileurl like '/%' and (ifnull(year,0)+0) between ");
-        mx_putd(&o, end, mx.decade);
-        mx_put(&o, end, " and ");
-        mx_putd(&o, end, mx.decade + 9);
-        mx_put(&o, end, MX_ONE);
-        mx_putd(&o, end, MIX_SONGS);
-        *o = 0;
-        snprintf(title, sizeof title, "%us", (unsigned)mx.decade);
-        mx_mix(sql, title, TR("Your decade mix"));
-        return 1;
-    case 4:
-        mx.nname = 0;
-        toolsQueryDbTable(STOCK_DB_PATH,
-                          "select style,count(*) from songtable where fileurl like '/%' and ifnull(style,'')<>'' group "
-                          "by style COLLATE NOCASE order by 2 desc limit 2",
-                          (void *)mx_genre, 0);
-        return 1;
-    default: { /* the genres in turn (phase 5 the first) */
-        int k = mx.ph - 6;
-        if (k >= mx.nname) return 0;
-        mx_put(&o, end, "select fileurl from songtable where fileurl like '/%' and style='");
-        mx_putq(&o, end, mx.name[k]);
-        mx_put(&o, end, "' COLLATE NOCASE" MX_ONE);
-        mx_putd(&o, end, MIX_SONGS);
-        *o = 0;
-        mx_mix(sql, mx.name[k], TR("Your genre mix"));
-        return k + 1 < mx.nname;
+               "select id,fileurl,(ifnull(year,0)+0)/10*10,style,fileurl not in (select fileurl from oftenplay where "
+               "fileurl is not null) and fileurl not in (select fileurl from recentplay where fileurl is not null) "
+               "from songtable where id>");
+        mx_putd(&o, end, mx.last);
+        mx_put(&o, end, " and fileurl like '/%'");
+        row = mx_sample_row;
+    } else {
+        mx_cards();
+        return 0;
     }
+    mx_put(&o, end, " order by id limit ");
+    mx_putd(&o, end, MX_CHUNK);
+    *o = 0;
+    mx.got = 0;
+    if (o >= end || toolsQueryDbTable(STOCK_DB_PATH, sql, (void *)row, 0) < 0 || mx.got < MX_CHUNK) {
+        if (mx.ph == MX_P_COUNT) mx_tops();
+        ++mx.ph, mx.last = 0, mx.prev = 0;
     }
+    return 1;
 }
 
 /* ---- the row */
@@ -337,10 +424,15 @@ __attribute__((noinline)) int mx_tick(const void *timer) {
             return RET_REMOVE;
         }
     }
-    if (!mx.made && !mx.down) {
-        if (mx.ph == 0) mx_free_all(), mx.pos = mx.from = mx.to = 0;
+    if (!mx.made && !mx.down && !grid_moving(mx.sv)) { /* (a step waits while the list moves) */
+        if (!mx.making) { /* a making starts: the cards go */
+            mx.making = 1, mx.ph = 0, mx.last = 0, mx.prev = 0;
+            mx_free_all(), mx.pos = mx.from = mx.to = 0;
+            memset(mx.seen, 0, sizeof mx.seen), memset(mx.dec, 0, sizeof mx.dec);
+            mx.rnd = (unsigned)time_now_ms() ^ (unsigned)time((long *)0) * 2654435761u;
+        }
         more = mx_step();
-        if (!more) mx.made = 1;
+        if (!more) mx.made = 1, mx.making = 0;
         mx_apply();
         if (more) mx_kick(MX_STEP_MS);
         return RET_REMOVE;
@@ -480,6 +572,10 @@ static int mx_on_background(void *ctx, void *e) {
     (void)e;
     if (!mx.win || ctx != mx.win) return RET_OK;
     mx.fg = 0;
+    if (mx.drag)
+        mx_go(
+            mx_nearest()); /* a swipe or a settle cut off: the row is at its card when Home is back (no tick runs in the back) */
+    if (mx.from != mx.to) mx.pos = mx.from = mx.to;
     mx.down = mx.drag = 0;
     mx_lock(0);
     mx_pressed(-1);

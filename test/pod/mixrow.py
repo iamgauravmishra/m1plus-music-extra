@@ -58,11 +58,28 @@ def tick(m, after=0):
     return m.call(PSYMS['mx_tick'], a0=0, count=400000000)
 
 
-def make(m):
-    """Home opens and the mixes are made: the first tick, then one a step."""
+def make(m, steps=8):
+    """Home opens and the mixes are made: the first tick, then one a step (a chunk of the library each)."""
     start(m); tick(m, O['MX_FIRST_MS'])
-    for _ in range(8): tick(m, O['MX_STEP_MS'])
+    for _ in range(steps): tick(m, O['MX_STEP_MS'])
     return m
+
+
+def cards(m):
+    """The cards as the row holds them: (title, [paths]) each (mx.m[i]: its title, then its line, tones, count and path pointers)."""
+    base, out = PSYMS['mx'], []
+    raw = bytes(m.u.mem_read(base, 0x800))
+    at = None
+    for i in range(0, 0x200, 4):   # the first card's title: the first of mx.m (after the window's widgets and the row's words)
+        n = m.word(base + i + 140) if i + 144 < 0x800 else 0
+        if raw[i] and 0 < n <= O['MIX_SONGS'] and raw[i:i + 64].split(b'\0')[0].decode('utf-8', 'replace').isprintable() and raw[i + 64]:
+            at = i; break
+    if at is None: return out
+    for k in range(m.word(base + at - 4)):   # (mx.n, the word before mx.m)
+        c = base + at + 252 * k
+        title = m.read_cstr(c)
+        out.append((title, [m.read_cstr(m.word(c + 144 + 4 * j)) for j in range(m.word(c + 140))]))
+    return out
 
 
 def up(m): return all(m.props.get((m.widgets['pod_mixes'], k), 1) == 1 for k in ('visible', 'sensitive'))
@@ -90,7 +107,8 @@ def mixes_tests(ctx):
     expect(hidden(m) and armed(m, O['MX_FIRST_MS']) and not m.__dict__.get('queries'), 'Home opens: hidden, the timer armed, no query before it fires')
     m = make(home())
     qs = m.__dict__.get('queries', [])
-    expect(len(qs) == 7, f'seven queries, one a tick: two mixes, the top decade and its songs, the top genres and their songs ({len(qs)})')
+    expect(len(qs) == 3 and all(q.endswith(f" order by id limit {O['MX_CHUNK']}") and ' where id>0 ' in q for q in qs),
+           f'a small library: three queries, one a tick, each a chunk of MX_CHUNK rows by id from the start: Forgotten Favorites, the counts, the samples ({qs})')
     t = paint(m)
     X, TX = O['MX_X'], O['MX_TEXT_X']
     expect([s for s, _ in t] == ['Forgotten', 'Favorites', 'Not heard', 'lately', 'Never Played', 'Still unheard'] and t[4][1] == X + O['MX_STEP'] + TX,
@@ -98,28 +116,55 @@ def mixes_tests(ctx):
     ys = [r[1] for _, r in m.texts]
     expect(ys[:5] == [O['MX_TITLE_Y'] - O['MX_TITLE_H'], O['MX_TITLE_Y'], O['MX_SUB_Y'], O['MX_SUB_Y'] + O['MX_SUB_H'], O['MX_TITLE_Y']],
            f'a name of two lines ends where a name of one is; a line of two goes on under it ({ys})')
-    got = {}
-    for q in qs:
-        if q.startswith('select fileurl'): got[q] = [r[0] for r in m.sql_db.execute(q)]
-    forgot = [r[0] for r in m.sql_db.execute(qs[0])]
-    expect(sorted(forgot) == sorted([path(i) for i in range(5, 20)] + [PODCAST]), f'Forgotten Favorites: played 3 times or more, not among the last played ({sorted(forgot)})')
-    never = [r[0] for r in m.sql_db.execute(qs[1])]
-    expect(sorted(never) == [path(i) for i in range(20, N)], f'Never Played: the songs in neither list (no podcast: the filter) ({never})')
-    expect("between 1990 and 1999" in qs[3] and "style='Jazz' COLLATE NOCASE" in qs[5] and "style='Rock'" in qs[6],
-           f'the top decade (the 1990s) and the two top genres (Jazz, Rock) ({qs[3][-80:]}, {qs[5][-80:]})')
-    # the cards past the view: a swipe brings them
-    for _ in range(2):
-        send(m, 'EVT_POINTER_DOWN', 250, 40); send(m, 'EVT_POINTER_MOVE', 150, 40); send(m, 'EVT_POINTER_MOVE', 100, 40); send(m, 'EVT_POINTER_UP', 100, 40)
-        for _ in range(40): tick(m, O['MX_TICK_MS'])
-    t = [s for s, _ in paint(m)]
-    expect('1990s' in t and 'Your decade mix' in t and 'Jazz' in t and 'Your genre mix' in t and 'Rock' not in t,
-           f'swiped: the decade and Jazz (Rock has 9 songs, under MX_MIN: no card) ({t})')
+    c = dict(cards(m))
+    expect(list(c) == ['Forgotten Favorites', 'Never Played', '1990s', 'Jazz'], f'the cards: Rock has 9 songs, under MX_MIN: no card ({list(c)})')
+    expect(sorted(c['Forgotten Favorites']) == [path(i) for i in range(5, 20)], f'Forgotten Favorites: played 3 times or more, not among the last played, no podcast ({sorted(c["Forgotten Favorites"])})')
+    expect(sorted(c['Never Played']) == [path(i) for i in range(20, N)], f'Never Played: the songs in neither list (no podcast: the filter) ({c["Never Played"]})')
+    expect(sorted(c['1990s']) == [path(i) for i in range(10, 26)] and sorted(c['Jazz']) == [path(i) for i in range(23)],
+           f'the top decade (the 1990s) and the top genre (Jazz): all their songs, fewer than MIX_SONGS ({c["1990s"]}, {c["Jazz"]})')
+    expect(c['Never Played'] != sorted(c['Never Played']), 'a mix is in a random order, not the library\'s')
+    # a play list row with no path (NULL) leaves Never Played and Forgotten Favorites as they are (NOT IN over a NULL is no row)
+    m = home(); m.sql_db.execute("insert into oftenplay(filename, fileurl, track) values ('x', NULL, '5')"); m.sql_db.execute("insert into recentplay(filename, fileurl) values ('x', NULL)"); make(m)
+    c = dict(cards(m))
+    expect(sorted(c.get('Never Played', [])) == [path(i) for i in range(20, N)] and len(c.get('Forgotten Favorites', [])) == 15,
+           f'a NULL path in Most Played and Recently Played: the same mixes ({[(k, len(v)) for k, v in c.items()]})')
     # fewer than MX_MIN, a podcast dropped
     m = make(home(forgot=9))
     t = [s for s, _ in paint(m)]
     expect(t[:2] == ['Never Played', 'Still unheard'], f'9 forgotten songs (the podcast episode dropped): no Forgotten Favorites card ({t})')
     m = home(); m.sql_db = sqlite3.connect(':memory:'); make(m)
-    expect(hidden(m), 'no tables (every query fails): no card, hidden')
+    expect(hidden(m) and not armed(m), 'no tables (every query fails): no card, hidden, the making over')
+    # a large library: a chunk a step, the work of a step bounded; a fair sample of the whole library
+    BIG = 5000
+    m = home(); d = m.sql_db
+    d.executemany('insert into songtable(filename, fileurl, style, year) values (?,?,?,?)',
+                  [(f'b{i}.flac', f'/mnt/mmc/B/{i:05d}.flac', 'Rock' if i % 3 else 'Soul', str(1970 + i % 40)) for i in range(BIG)])
+    d.executemany('insert into oftenplay(filename, fileurl, track) values (?,?,?)', [(f'b{i}.flac', f'/mnt/mmc/B/{i:05d}.flac', '4') for i in range(0, BIG, 7)])
+    ops = []
+    def counted(q):
+        k = [0]; d.set_progress_handler(lambda: k.__setitem__(0, k[0] + 1), 100); d.execute(q).fetchall(); d.set_progress_handler(None, 0); return k[0] * 100
+    start(m); tick(m, O['MX_FIRST_MS']); steps = 1
+    while armed(m) and steps < 400:
+        n0 = len(m.__dict__.get('queries', [])); tick(m, O['MX_STEP_MS']); steps += 1
+        new = m.__dict__.get('queries', [])[n0:]
+        expect(len(new) <= 1, f'one query a step at most ({len(new)})')
+    qs = m.__dict__.get('queries', [])
+    ops = [counted(q) for q in qs]
+    per = BIG // O['MX_CHUNK'] + 1
+    print(f'  {BIG} songs: {len(qs)} steps of the making, {O["MX_STEP_MS"]} ms apart; SQLite VM steps a query: max {max(ops):,}, all {sum(ops):,}')
+    expect(not armed(m) and len(qs) <= 2 * per + 2 * (BIG // 7 // O['MX_CHUNK'] + 1) and max(ops) < 150000, f'{BIG} songs: made in {len(qs)} chunks, each under 150k SQLite steps ({max(ops):,})')
+    c = dict(cards(m))
+    nv = c.get('Never Played', [])
+    idx = sorted(int(p[-10:-5]) for p in nv)
+    expect(len(nv) == O['MIX_SONGS'] == len(set(nv)) and all(i % 7 for i in idx) and idx[-1] - idx[0] > BIG // 2,
+           f'Never Played: MIX_SONGS songs, none played, from all over the library ({idx})')
+    expect('Rock' in c and 'Soul' in c and len(c['Rock']) == O['MIX_SONGS'] and all(int(p[-10:-5]) % 3 for p in c['Rock']),
+           f'the top genres by their songs, each a sample of its own ({[(k, len(v)) for k, v in c.items()]})')
+    # the list moving: a step waits
+    m = home(); start(m); tick(m, O['MX_FIRST_MS'])
+    sv = m.widgets['pod_scrollview']; m.u.mem_write(sv + O['SC_PRESSED'], b'\1'); m.u.mem_write(sv + O['SC_DRAGGED'], b'\1')
+    n0 = len(m.__dict__.get('queries', [])); tick(m, O['MX_STEP_MS'])
+    expect(len(m.__dict__.get('queries', [])) == n0 and armed(m, O['MX_STEP_MS']), 'a finger dragging the list: the step waits for it')
 
 
 def home_tests(ctx):

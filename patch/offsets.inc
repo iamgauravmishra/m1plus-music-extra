@@ -2796,7 +2796,9 @@
 #define MX_SUB_PX 13
 #define MX_PRESS 64          /* the pressed card: its colours this much (of 256) towards black */
 #define MX_FIRST_MS 7000
-#define MX_STEP_MS 400
+#define MX_STEP_MS 60          /* between two steps of the making (a chunk each) */
+#define MX_CHUNK 500           /* the rows a step reads */
+#define MX_GTAB 64             /* the genres the counting pass tells apart (more: the later ones are not counted) */
 #define MX_TICK_MS 16
 #define MX_SETTLE_MS 260
 #define MX_DRAG_PX 8
