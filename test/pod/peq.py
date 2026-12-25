@@ -1302,8 +1302,10 @@ def widths_tests(ctx):
         for n in range(13):
             txt = ('−' if n else '') + T('%d dB').replace('%d', str(n))
             if width(txt, row_px) > pa.find('pod_label1').w: over.append((loc, txt))
-        for txt in ('−11.5', '+11.5', '+12', '−12', '16k'):
+        for txt in ('−11.5', '+11.5', '+12', '−12'):
             if width(txt, TBM.LABEL_PX) > TBM.PILL_W - 4: over.append((loc, txt, 'pill'))
+        for txt in pod_pages.SLIDER_TEXTS:
+            if width(txt, TBM.FREQ_PX) > TBM.COL_W - 4: over.append((loc, txt, 'frequency column'))
         for key in REGION_TEXTS:
             if width(T(key), ST.HDR_PX) > 272: over.append((loc, key, width(T(key), ST.HDR_PX)))
         t = T(pod_pages.TENPREAMP_PAGE.layout[1].text)   # the Preamp page's note: at most two lines in its label (greedy, as the skipped-lines note)
@@ -3082,12 +3084,12 @@ def layout_tenband_tests(ctx):
         v, f = labs[f'pod_sl_v{c}'], labs[f'pod_sl_f{c}']
         mid = ST.CM + TBM.center_x(c)
         ok = ok and v.x + v.w // 2 == mid and f.x + f.w // 2 == mid and (v.y, v.h) == (TBM.VAL_Y, TBM.VAL_H) and (f.y, f.h) == (TBM.FREQ_Y, TBM.FREQ_H) and v.w == f.w == TBM.LABEL_W \
-            and v.get('text') == '' and f.get('text') == P.SLIDER_TEXTS[c] and v.get('style:normal:font_size') == str(TBM.LABEL_PX) and v.get('style:normal:text_color') == '#8A8A8A' and v.get('style:normal:text_align_h') == 'center'
+            and v.get('text') == '' and f.get('text') == P.SLIDER_TEXTS[c] and v.get('style:normal:font_size') == str(TBM.LABEL_PX) and f.get('style:normal:font_size') == str(TBM.FREQ_PX) and v.get('style:normal:text_color') == '#8A8A8A' and v.get('style:normal:text_align_h') == 'center'
     expect(ok, 'each value label sits over its column (empty in the asset), each frequency label under it (31 .. 16k), 11 px grey, centred')
     expect(TBM.thumb_y(12) >= TBM.VAL_Y + TBM.VAL_H and TBM.thumb_y(-12) + TBM.THUMB_H <= TBM.FREQ_Y and TBM.X0 * 2 + 10 * TBM.COL_W == 300 and all(v == O[k] for k, v in (
         ('TB_W', TBM.W), ('TB_H', TBM.H), ('TB_CARD_X', TBM.CARD_X), ('TB_R', TBM.R), ('TB_COLS', TBM.COLS), ('TB_COL_W', TBM.COL_W), ('TB_X0', TBM.X0), ('TB_Y0', TBM.Y0), ('TB_SPAN', TBM.SPAN), ('TB_PX_DB', TBM.PX_DB),
         ('TB_TRACK_W', TBM.TRACK_W), ('TB_THUMB_W', TBM.THUMB_W), ('TB_THUMB_H', TBM.THUMB_H), ('TB_VAL_Y', TBM.VAL_Y), ('TB_VAL_H', TBM.VAL_H), ('TB_FREQ_Y', TBM.FREQ_Y), ('TB_FREQ_H', TBM.FREQ_H),
-        ('TB_PILL_W', TBM.PILL_W), ('TB_PILL_H', TBM.PILL_H), ('TB_LABEL_W', TBM.LABEL_W), ('TB_LABEL_PX', TBM.LABEL_PX))),
+        ('TB_PILL_W', TBM.PILL_W), ('TB_PILL_H', TBM.PILL_H), ('TB_LABEL_W', TBM.LABEL_W), ('TB_LABEL_PX', TBM.LABEL_PX), ('TB_FREQ_PX', TBM.FREQ_PX))),
            'the thumbs at the ends clear the values and the frequencies; the model\'s numbers are patch/offsets.inc\'s')
     rows = [c for c in sv.children if c.name.startswith('pod_row')]
     cur, pre, rst, sav = rows

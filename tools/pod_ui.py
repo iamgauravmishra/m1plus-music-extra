@@ -2439,7 +2439,7 @@ def cards_graph():
     return v
 
 
-TB = {k: OFFSETS[k] for k in ('TB_W', 'TB_H', 'TB_COLS', 'TB_COL_W', 'TB_X0', 'TB_Y0', 'TB_SPAN', 'TB_VAL_Y', 'TB_VAL_H', 'TB_FREQ_Y', 'TB_FREQ_H', 'TB_LABEL_W', 'TB_LABEL_PX')}
+TB = {k: OFFSETS[k] for k in ('TB_W', 'TB_H', 'TB_COLS', 'TB_COL_W', 'TB_X0', 'TB_Y0', 'TB_SPAN', 'TB_VAL_Y', 'TB_VAL_H', 'TB_FREQ_Y', 'TB_FREQ_H', 'TB_LABEL_W', 'TB_LABEL_PX', 'TB_FREQ_PX')}
 assert TB['TB_H'] == _ST.SLIDERS_H and TB['TB_W'] == _ST.CARD_W and TB['TB_COLS'] == len(pod_pages.SLIDER_TEXTS) == 10 and TB['TB_X0'] * 2 + TB['TB_COLS'] * TB['TB_COL_W'] == TB['TB_W']
 assert TB['TB_FREQ_Y'] + TB['TB_FREQ_H'] <= TB['TB_H'] and TB['TB_VAL_Y'] + TB['TB_VAL_H'] < TB['TB_Y0']
 
@@ -2450,18 +2450,18 @@ def cards_sliders():
     import pod_settings as ST
     v = Widget('view', 0, 0, ST.LIST_W, ST.SLIDERS_H, [('name', 'pod_sliders')])
     for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
-    def lab(name, text, c, y, h):
+    def lab(name, text, c, y, h, px):
         cx = ST.CM + TB['TB_X0'] + c * TB['TB_COL_W'] + TB['TB_COL_W'] // 2
         l = Widget('label', cx - TB['TB_LABEL_W'] // 2, y, TB['TB_LABEL_W'], h, [('name', name), ('text', text), ('sensitive', 'false')])
         for st in ('normal', 'disable', 'focused'):
-            styled(l, (st,), 'font_size', str(TB['TB_LABEL_PX']))
+            styled(l, (st,), 'font_size', str(px))
             styled(l, (st,), 'text_color', GR_LABEL_RGB)
             styled(l, (st,), 'text_align_h', 'center')
             styled(l, (st,), 'text_align_v', 'middle')
         return l
     for c in range(TB['TB_COLS']):
-        v.children.append(lab(f'pod_sl_v{c}', '', c, TB['TB_VAL_Y'], TB['TB_VAL_H']))
-        v.children.append(lab(f'pod_sl_f{c}', pod_pages.SLIDER_TEXTS[c], c, TB['TB_FREQ_Y'], TB['TB_FREQ_H']))
+        v.children.append(lab(f'pod_sl_v{c}', '', c, TB['TB_VAL_Y'], TB['TB_VAL_H'], TB['TB_LABEL_PX']))
+        v.children.append(lab(f'pod_sl_f{c}', pod_pages.SLIDER_TEXTS[c], c, TB['TB_FREQ_Y'], TB['TB_FREQ_H'], TB['TB_FREQ_PX']))
     return v
 
 

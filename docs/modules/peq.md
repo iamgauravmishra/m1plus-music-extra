@@ -212,7 +212,7 @@ curves as presets. Stock's own `af_equalizer` is not used. The state is in the r
   (`Rock`, `Custom`); a tap only picks it. The bottom card holds **Edit 10-Band EQ** (opens the
   editor) and **All Presets**.
 - **Editor** (title "10-Band EQ"): a **Curve** row, the graph card (preamp left out), a region line,
-  a card of **ten vertical sliders** (+-12 dB, 0.5 dB steps, value above each, frequency under it),
+  a card of **ten vertical sliders** (+-12 dB, 0.5 dB steps, value above each at 11 px, frequency under it at 14 px; a 13 px value such as "−11.5" would not fit the drag pill or the 29 px column),
   then **Preamp** and **Reset**, and **Save as Preset** under them.
 - **Sliders:** a drag anywhere in a column moves that band from where it is: once the finger has
   moved 5 px (`TB_SLOP`), every 8 px (`TB_DRAG_PX`) is a 0.5 dB step, so the band never jumps to the

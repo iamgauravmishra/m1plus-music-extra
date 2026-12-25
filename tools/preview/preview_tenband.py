@@ -69,7 +69,7 @@ def content(s, root, values=None, shown=(), gains=None, drag=None, hdr_y=0):
                 v, f = (next(t for t in c.children if t.name == f'pod_sl_{k}{col}') for k in 'vf')
                 on = col == drag
                 s.text(im, v.x + v.w / 2, y + v.y + v.h / 2, TB.gain_text(gains[col]), TB.LABEL_PX, (0, 0, 0) if on else GREY, 'm')
-                s.text(im, f.x + f.w / 2, y + f.y + f.h / 2, s.shown(f), TB.LABEL_PX, (255, 255, 255) if on else GREY, 'm')
+                s.text(im, f.x + f.w / 2, y + f.y + f.h / 2, s.shown(f), TB.FREQ_PX, (255, 255, 255) if on else GREY, 'm')
         elif c.type == 'list_item':
             PS.draw_row(s, im, d, c, y, values or {}, {}, set(shown))
         else:
