@@ -132,7 +132,8 @@ def book_page(s, b, scroll=0, title=None, man=None, sheet=None, playing=None):
     'cap': the capsule's word}: a row for every part the manifest names, the ring (pod_books.ring: step, mark) before the grey line of the part being fetched."""
     rows = man['rows'] if man else [r + (None,) for r in part_lines(b)]
     H = pod_books.book(FONT, title or b.title, len(rows))
-    im = Image.new('RGBA', (W, H['h']), (0, 0, 0, 255))
+    tone = R.NP.tone(*R.average(b.cover.resize((O['PS_ART'], O['PS_ART']), Image.LANCZOS))) if b.cover is not None else None   # patch/bkpage.c bk_tint_tile: m1_tone of the header cover's average
+    im = Image.new('RGBA', (W, H['h']), (0, 0, 0, 0 if tone else 255))   # (a tinted page's list is transparent over its window)
     _paste(im, cover(b, O['PS_ART'], O['PS_ART_R']), O['PS_ART_X'], BK['BK_ART_Y'])
     for k, ln in enumerate(H['lines']):
         if H['y_name'] + k * BK['BK_NAME_PITCH'] >= scroll: s.text(im, W // 2, H['y_name'] + k * BK['BK_NAME_PITCH'] + BK['BK_NAME_PITCH'] / 2, ln, 22, WHITE, 'm')   # (a text is drawn only wholly in view)
@@ -142,7 +143,16 @@ def book_page(s, b, scroll=0, title=None, man=None, sheet=None, playing=None):
     if word:
         px, by = pod_books.btn_x(), H['y_btn']
         R.rrect(im, px, by, BK['BK_PLAY_W'], BK['BK_BTN_H'], BK['BK_BTN_H'] // 2, WHITE + (255,))
-        s.text(im, px + BK['BK_PLAY_W'] // 2, by + BK['BK_BTN_H'] / 2, word, 18, (0, 0, 0), 'm')
+        tw = s.font.width(word, 18)
+        if not man and BK['BK_GLYPH_DX'] + tw <= BK['BK_PLAY_W'] - 16:   # Play / Resume / Play Again: the album page's play glyph BK_GLYPH_DX before the word, the pair centred (patch/common.c m1_pill_pair)
+            gx = px + (BK['BK_PLAY_W'] - (BK['BK_GLYPH_DX'] + tw)) // 2
+            g = s.img('ah_play'); _paste(im, g, gx, by + (BK['BK_BTN_H'] - g.height) // 2)
+            s.text(im, gx + BK['BK_GLYPH_DX'], by + BK['BK_BTN_H'] / 2, word, 18, (0, 0, 0))
+        else: s.text(im, px + BK['BK_PLAY_W'] // 2, by + BK['BK_BTN_H'] / 2, word, 18, (0, 0, 0), 'm')
+        if not man and b.state == 1:   # a place in the book: the 4 px progress bar BK_PROG_DY over the capsule, its width (track white at alpha 60, the fill white)
+            py = by - BK['BK_PROG_DY']
+            R.rrect(im, px, py, BK['BK_PLAY_W'], BK['BK_PROG_H'], BK['BK_PROG_H'] // 2, (255, 255, 255, BK['BK_PROG_TRACK'] >> 24))
+            R.rrect(im, px, py, max(BK['BK_PROG_H'], BK['BK_PLAY_W'] * b.permille // 1000), BK['BK_PROG_H'], BK['BK_PROG_H'] // 2, WHITE + (255,))
     for i, (t, sub, played, cur, rg) in enumerate(rows):
         y = H['row'](i)
         x = BK['BK_PART_X']
@@ -155,16 +165,17 @@ def book_page(s, b, scroll=0, title=None, man=None, sheet=None, playing=None):
             x += O['PA_DL_PX'] + 6
         s.text(im, x, y + O['LIST_SUB_Y'] + O['LIST_SUB_H'] / 2, PS.fit(s, sub, 18, BK['BK_PART_X'] + BK['BK_PART_W'] - x), 18, GREY)
         R.hline(im, BK['BK_PART_X'], W, y + ROW - 1, FOLD)
-    win = Image.new('RGBA', (W, WIN), (0, 0, 0, 255))
+    win = Image.new('RGBA', (W, WIN), (0, 0, 0, 255)); dw = ImageDraw.Draw(win)
+    for y in range(WIN): dw.line((0, y, W, y), fill=R.bg_rgb(tone, y) + (255,))   # the window: the tone under the album page's gradient (black with no cover)
     win.alpha_composite(im.crop((0, scroll, W, scroll + WIN - NAV)), (0, NAV))
     collapsed = scroll >= H['collapse']
-    if scroll:
+    if scroll and not tone:   # (the bar's black fade stays away on a tinted page)
         for y in range(20): _paste(win, Image.new('RGBA', (W, 1), (0, 0, 0, M.nb_fade_alpha(y, 20))), 0, NAV + y)
-    ImageDraw.Draw(win).rectangle((0, 0, W - 1, NAV - 1), fill=(0, 0, 0, 255))
+    for y in range(NAV): dw.line((0, y, W, y), fill=R.bg_rgb(tone, y) + (255,))
     if collapsed: s.text(win, O['NAV_TITLE_X'], 25, PS.fit(s, b.title, title_px(s), O['NAV_VIEW_X'] - O['NAV_TITLE_X'] - 4), title_px(s))
     PS.glass(s, win, 'ah_nav_back', 7, 44)
     R.capsule(s, win, 'more')   # the Book level's "..." (the sheet: Playback Speed, and for a LibriVox book Pause or Resume Download and Delete Book)
-    fr = R.frame(s, win, None)
+    fr = R.frame(s, win, tone)   # (the status bar takes the window's first row)
     if sheet: R.bottom_sheet(s, fr, sheet)
     return fr, H
 

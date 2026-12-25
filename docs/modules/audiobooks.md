@@ -85,6 +85,19 @@ Levels switch in place; Back goes up a level, and the Library returns at its off
   then a row per part (the capsule is **Play** when not started, **Resume** with a place in the
   book, **Play Again** when every part is played). A played part is grey, the playing part has the album page's wave, and the
   line reads `Played`, `12m left`, or for a LibriVox part not yet landed its manifest time and size.
+  - The capsule's Play / Resume / Play Again has the album page's play glyph `ah_play` before the word
+    (`BK_GLYPH_DX` 22 px from the glyph's left edge to the word's, the pair centred, `m1_pill_pair`; a word too
+    wide, or the download's Pause / Resume / Retry, is the word alone). A book with a place in it has a thin
+    progress bar `BK_PROG_DY` 9 px over the capsule: `BK_PROG_H` 4 px, round ends, the capsule's width, a white
+    track at alpha 60 and a white fill to the book's percent (`bk_capsule`).
+  - **The cover's colours** (`bk_tint_tile`): once the header's cover is in, the window takes `m1_tone` of its
+    average under the album page's gradient `img_ah_tint` and the status bar the window's first row while the
+    page is in front (black behind another window and on close), as the album page does
+    ([album-page](album-page.md) "Status bar"). The cover's corners are cut in the alpha (`grid_shape` blend),
+    the list views are transparent, the bar's black fade stays hidden while tinted, and the tone cache keeps
+    the tone under the book's cover key, so a book opened again is tinted at once. Every other level and a book
+    with no cover are black (`bk_fade` drops it on a level change). Light Mode follows the album page
+    (`bk_relight`, `bk_has_tone`; `m1plus_books_page` is in `tools/palette.py` `COVER_PAGES`). Nothing is done per paint.
 - **Long press** (the shared 500 ms rule of [rowmenu](rowmenu.md): 10 px of drift, a release, an abort, a
   list read again, the page going behind another or its destroy cancels it; the press fill is cleared and
   the release afterwards does nothing; none while a sheet is open or a delete waits). It uses the sheet widgets

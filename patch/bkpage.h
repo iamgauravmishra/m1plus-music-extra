@@ -122,6 +122,9 @@ typedef struct {
         down_hash; /* the Library's book that press began on (a long press opens its sheet only if it is still there) */
     unsigned del_hash; /* Delete Book waits for this book's download thread to let go (0: none) */
     char del_dir[BK_FILE]; /* ... and its folder */
+    void *tint_img; /* the album page's gradient (img_ah_tint), shown while the Book level is tinted */
+    int tint_on, bar_ours; /* the Book level shows its cover's tone; the status bar is ours (tinted) */
+    unsigned tint, tint_key; /* the window's colour (0x00RRGGBB as shown); the tone cache key it came from */
 } bk_t;
 extern bk_t bk;
 #define BK_FIND (bk.level >= BL_LV) /* a level of patch/bkfind.c: LibriVox, Preview, the search level */

@@ -637,6 +637,102 @@ void bk_text_utf8(void *canvas, void *style, const char *utf8, int x, int y, int
     bk_text(canvas, t, n, x, y, w, h);
 }
 
+/* ---------------------------------------------------------------------------
+ * The Book level's colours (docs/modules/audiobooks.md "The page"): the album page's tint (patch/albumpage.c): once the header's cover is in, the window takes m1_tone of its average under the
+ * gradient img_ah_tint and the status bar the window's first row while the page is in front; the tone cache keeps it under the book's cover key, so a book opened again is tinted at once. Every
+ * other level, and a book with no cover (the placeholder), is black. The average is worked out once, when the cover lands; nothing is done per paint.
+ */
+static unsigned bk_tone_raw
+    __attribute__((section(".scratch"))); /* the tone as chosen (the page shows pal_tone of it), for bk_relight */
+
+static void bk_win_color(unsigned color) {
+    unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
+    memset(v, 0, sizeof v);
+    value_set_uint32(v, color);
+    widget_set_style(bk.win, "normal:bg_color", v);
+}
+
+static void bk_bar_apply(void) {
+    if (bk.tint_on && bk.fg && m1_bar_tint(bk.win, m1_shade(bk.tint, 0, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS)))
+        bk.bar_ours = 1;
+}
+
+__attribute__((noinline)) static void bk_bar_black(void) {
+    if (!bk.bar_ours) return;
+    bk.bar_ours = 0;
+    m1_bar_black(bk.win);
+}
+
+static void bk_tint_set(unsigned tone) {
+    unsigned color = pal_tone(tone);
+    bk_tone_raw = tone;
+    bk.tint = color & 0xffffff;
+    bk.tint_on = 1;
+    bk_win_color(color);
+    if (bk.tint_img) widget_set_visible(bk.tint_img, 1, 0); /* (decorative: it stays insensitive) */
+    if (bk.fade) widget_set_visible(bk.fade, 0, 0); /* the bar's black fade would band the tint */
+    widget_invalidate_force(bk.win, (void *)0);
+    bk_bar_apply();
+}
+
+static void bk_tint_drop(void) {
+    bk_bar_black();
+    bk.tint_key = 0;
+    if (!bk.tint_on) return;
+    bk.tint_on = 0;
+    bk_win_color(0xff000000u);
+    if (bk.tint_img) widget_set_visible(bk.tint_img, 0, 0);
+    widget_invalidate_force(bk.win, (void *)0);
+}
+
+int bk_has_tone(void) { return bk.win && bk.tint_on; }
+
+void bk_relight(void) {
+    if (bk.win && bk.tint_on) bk_tint_set(bk_tone_raw); /* (patch/palette.c pal_apply) */
+}
+
+static unsigned bk_art_key(const bk_book_t *b);
+
+/* The cover's average colour, its cut corners left out (alpha under half): 0x01BBGGRR, 0 when no pixel counts. */
+static unsigned bk_tile_avg(void *bmp, int side) {
+    const unsigned *px = (const unsigned *)bitmap_lock_buffer_for_read(bmp);
+    unsigned long r = 0, g = 0, b = 0, n = 0;
+    int i;
+    if (!px) return 0;
+    for (i = 0; i < side * side; i += 3) { /* every third pixel: plenty for an average */
+        unsigned c = px[i];
+        if ((c >> 24) < 128) continue;
+        r += c & 255, g += c >> 8 & 255, b += c >> 16 & 255, ++n;
+    }
+    bitmap_unlock_buffer(bmp);
+    if (!n) return 0;
+    return (unsigned)(r / n) | (unsigned)(g / n) << 8 | (unsigned)(b / n) << 16 | 1u << 24;
+}
+
+/* The Book level's tint: from the tone cache at once when the book's cover was seen before, else once the cover is in; the placeholder is black, and so is every other level. */
+static void bk_tint_tile(void) {
+    grid_tile_t *t = bk.level == BL_BOOK && bk.hg.tiles ? &bk.hg.tiles[0] : (grid_tile_t *)0;
+    unsigned key, tone, avg;
+    if (!t || t->art == 2) {
+        bk_tint_drop();
+        return;
+    }
+    key = bk_art_key(&bk.books[bk.sel]) ^ 0x626b7400u; /* "bkt": apart from the album keys */
+    key |= !key;
+    if (bk.tint_on && key == bk.tint_key) return;
+    if (m1_tone_get(key, &tone)) {
+        bk.tint_key = key;
+        bk_tint_set(tone);
+        return;
+    }
+    if (bk.tint_on) bk_tint_drop(); /* (another book's tone) */
+    if (t->art != 1 || !t->bmp || !(avg = bk_tile_avg(t->bmp, PS_ART))) return;
+    tone = m1_tone(avg & 255, avg >> 8 & 255, avg >> 16 & 255);
+    m1_tone_put(key, tone);
+    bk.tint_key = key;
+    bk_tint_set(tone);
+}
+
 /* A stadium of w x h at (x, y) in colour argb: each row's ends are inset by the circle's chord, the end pixel blended by its coverage. */
 void bk_capsule(void *canvas, int x, int y, int w, int h, unsigned argb) {
     int r = h / 2, row;
@@ -795,6 +891,13 @@ static void bk_paint_book(void *canvas) {
         grid_blit(canvas, &bk.hg, &bk.hg.tiles[0], PS_ART_X, BK_ART_Y - off, GRID_VIEW_H);
         if (btn) /* (a book with nothing on the card yet has the download's button) */
             bk_capsule(canvas, px, by, BK_PLAY_W, BK_BTN_H, bk.pbtn == BP_PLAY ? 0xffc8c8c8u : 0xffffffffu);
+        if (btn == HB_PLAY &&
+            bk.state == BK_IN_PROGRESS) { /* the book's progress: a thin bar over the capsule, its width */
+            int fw = (int)((unsigned)BK_PLAY_W * (bk.permille > 1000 ? 1000 : bk.permille) / 1000u);
+            bk_capsule(canvas, px, by - BK_PROG_DY, BK_PLAY_W, BK_PROG_H, BK_PROG_TRACK);
+            if (fw > 0)
+                bk_capsule(canvas, px, by - BK_PROG_DY, fw < BK_PROG_H ? BK_PROG_H : fw, BK_PROG_H, 0xffffffffu);
+        }
         widget_prepare_text_style(bk.st[BS_TITLE], canvas);
         for (k = 0; k < bk.nn; ++k)
             bk_text(canvas, bk.name + bk.nl[k].start, bk.nl[k].len, BK_NAME_X, bk.y_name + k * BK_NAME_PITCH - off,
@@ -802,10 +905,25 @@ static void bk_paint_book(void *canvas) {
         bk_book_sub(line, sizeof line);
         bk_text_utf8(canvas, bk.st[BS_SUB], line, BK_NAME_X, bk.y_sub - off, BK_NAME_W, BK_SUB_H);
         if (btn) {
+            unsigned gl[32]; /* bitmap_t */
+            int tw, tx, twide, gx;
             bk_play_text(label, sizeof label);
             n = bk_wide(w, 48, label);
             widget_prepare_text_style(bk.st[BS_BTN], canvas);
-            bk_text(canvas, w, n, px + 8, by, BK_PLAY_W - 16, BK_BTN_H);
+            tw = btn == HB_PLAY ? bk_width(bk.st[BS_BTN], w) : 0;
+            memset(gl, 0, sizeof gl);
+            if (tw > 0 && BK_GLYPH_DX + tw <= BK_PLAY_W - 16 && by >= 0 &&
+                widget_load_image(bk.view, "ah_play", gl) ==
+                    RET_OK) { /* Play / Resume / Play Again: the album page's play glyph, the pair centred */
+                int src[4], dst[4];
+                gx = m1_pill_pair(px, BK_PLAY_W, AH_PILL_GLYPH, BK_GLYPH_DX - AH_PILL_GLYPH, tw, &tx, &twide);
+                src[0] = src[1] = 0, src[2] = (int)gl[0], src[3] = (int)gl[1];
+                dst[0] = gx, dst[1] = by + (BK_BTN_H - (int)gl[1]) / 2, dst[2] = (int)gl[0], dst[3] = (int)gl[1];
+                canvas_draw_image(canvas, gl, src, dst);
+                bk_text(canvas, w, n, tx - AB_TEXT_SLACK / 2, by, twide,
+                        BK_BTN_H); /* (centred in its own width: it starts at tx) */
+            } else
+                bk_text(canvas, w, n, px + 8, by, BK_PLAY_W - 16, BK_BTN_H);
         }
     }
     bk_span(&r0, &r1);
@@ -1050,6 +1168,7 @@ static int bk_on_load(const void *unused) {
         bf_load();
     } else if (bk.hg.tiles && !bk.hg.tiles[0].art) {
         bk_art(&bk.hg, &bk.hg.tiles[0], &bk.books[bk.sel]);
+        bk_tint_tile(); /* (the cover is in, or the placeholder) */
         bk_redraw();
     }
     if (bk_load_pending())
@@ -1070,8 +1189,9 @@ static void bk_empty(const char *key) {
 }
 
 void bk_fade(void) {
+    if (bk.level != BL_BOOK && (bk.tint_on || bk.bar_ours)) bk_tint_drop(); /* (only the Book level is tinted) */
     if (!bk.fade) return;
-    widget_set_visible(bk.fade, bk_off() > 0, 0);
+    widget_set_visible(bk.fade, bk_off() > 0 && !bk.tint_on, 0);
     widget_set_sensitive(bk.fade, 0);
 }
 
@@ -1221,6 +1341,7 @@ static void bk_show_book(int b) {
     bk_man_read();
     bk_dl_mark();
     bk_header(bk.books[b].title, 0);
+    bk_tint_tile(); /* a book seen before: its tone at once */
     bk.rev = pc_rev();
     bk_set_title(bk.books[b].title);
     bk.collapsed = 0;
@@ -1996,6 +2117,7 @@ static int bk_on_fg(void *ctx, void *e) {
         bk_reload_book();
     else
         bf_fg();
+    bk_bar_apply(); /* (the Book level tinted: the bar again) */
     bk_kick();
     return RET_OK;
 }
@@ -2004,6 +2126,7 @@ static int bk_on_bg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     bk.fg = 0;
+    bk_bar_black();
     rowmenu_hold_stop();
     bk_sheet_close();
     bk_art_end(); /* (the worker is the other pages' too) */
@@ -2021,6 +2144,7 @@ static int bk_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     rowmenu_hold_stop();
+    bk_bar_black();
     if (bk.timer) timer_remove(bk.timer);
     if (bk.load_timer) timer_remove(bk.load_timer);
     if (bk.awake) timer_remove(bk.awake);
@@ -2083,6 +2207,7 @@ int books_open(void) {
     bk.status = widget_lookup(bk.win, "label_status", 1);
     bk.title = widget_lookup(bk.win, "label_title", 1);
     bk.fade = widget_lookup(bk.win, "img_nb_fade", 1);
+    bk.tint_img = widget_lookup(bk.win, "img_ah_tint", 1); /* (none: the Book level stays black over the tone) */
     bk.st_title = widget_lookup(bk.win, "label_row_title", 1);
     bk.st_sub = widget_lookup(bk.win, "label_row_sub", 1);
     bk.big = widget_lookup(bk.win, "bk_big", 1);
@@ -2105,6 +2230,8 @@ int books_open(void) {
         bk_empty("Not enough memory");
         return 0;
     }
+    grid_shape(&bk.hg, PS_ART, PS_ART_R,
+               1); /* the header cover's corners cut in the alpha: the tint shows around them */
     bk.g.st_title = bk.st_title, bk.g.st_sub = bk.st_sub;
     bk.pt.st_title = bk.st_title, bk.pt.st_sub = bk.st_sub;
     bk.ltile = pg_rgba_win(bk.win, "pod_ic_discovertile", PA_TILE_PX, PA_TILE_PX);

@@ -240,6 +240,7 @@ static void pal_apply(void) {
     np_relight();
     pg_relight();
     sg_relight();
+    bk_relight();
     wm = window_manager();
     if (wm) widget_invalidate_force(wm, (void *)0);
 }
@@ -338,7 +339,8 @@ enum {
     PAL_COVER_DM,
     PAL_COVER_RN,
     PAL_COVER_IL,
-    PAL_COVER_SG
+    PAL_COVER_SG,
+    PAL_COVER_BK
 }; /* tools/palette.py COVER_PAGES, in order */
 
 static void pal_look(void) {
@@ -385,6 +387,8 @@ static int pal_cover_page(void) {
         return pg_has_tone();
     case PAL_COVER_SG:
         return sg_has_tone(); /* a playlist's page while tinted (patch/songs.c) */
+    case PAL_COVER_BK:
+        return bk_has_tone(); /* an audiobook's page while tinted (patch/bkpage.c) */
     }
     return 0;
 }

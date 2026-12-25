@@ -47,6 +47,8 @@ int ab_has_tone(
     void); /* the page shows a cover's tone now (the album page when tinted; the Show page, not the shows list or an episode) */
 void sg_relight(void); /* patch/songs.c: a playlist's page tinted from its cover, as ab_relight */
 int sg_has_tone(void); /* a playlist's page shows its cover's tone now */
+void bk_relight(void); /* patch/bkpage.c: an audiobook's page tinted from its cover, as ab_relight */
+int bk_has_tone(void); /* the Book level shows its cover's tone now */
 
 /* patch/nowplaying.c */
 /* "file://" and any path np_cover_file answers (a book's cover: the Audiobooks root, a folder and a file name of BK_FILE each) */

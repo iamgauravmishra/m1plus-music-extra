@@ -17,7 +17,7 @@ SPEEDS = ('1×', '1.25×', '1.5×', '2×')        # the sheet's Playback Speed v
 def _numbers():
     out = {}
     text = open(os.path.join(ROOT, 'patch', 'books.h')).read().replace('\\\n', ' ')
-    for k, v in re.findall(r'#define (BK_\w+) ([0-9()* x]+?)\s*(?:/\*.*)?$', text, re.M):
+    for k, v in re.findall(r'#define (BK_\w+) ([0-9()* xa-f]+?)\s*(?:/\*.*)?$', text, re.M):
         try: out[k] = eval(v, {}, {})   # noqa: S307 (this repo's own header: plain numbers and a product)
         except Exception: pass   # noqa: S110
     return out

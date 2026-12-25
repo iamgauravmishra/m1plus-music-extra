@@ -304,8 +304,10 @@ def book_tests(ctx):
     byst = lambda s: [(x, r) for x, r, st in t if st == s]
     expect(byst('label_bk_title') == [('Alpha', (BK['BK_NAME_X'], H['y_name'], BK['BK_NAME_W'], BK['BK_NAME_PITCH']))], f'the title in the header\'s place: {byst("label_bk_title")}')
     expect(byst('label_bk_sub') == [('Part 2 of 3 · 50%', (BK['BK_NAME_X'], H['y_sub'], BK['BK_NAME_W'], BK['BK_SUB_H']))], f'the grey line "Part 2 of 3 · 50%": {byst("label_bk_sub")}')
-    expect(byst('label_bk_btn') == [('Resume', (pod_books.btn_x() + 8, H['y_btn'], BK['BK_PLAY_W'] - 16, BK['BK_BTN_H']))] and not byst('label_bk_pill'),
-           f'the capsule says Resume (a place in the book) and stands alone, centred: {byst("label_bk_btn")}')
+    rw = m.measure('Resume')   # the album page's play glyph BK_GLYPH_DX before the word, the pair centred in the capsule (patch/common.c m1_pill_pair)
+    gx = pod_books.btn_x() + (BK['BK_PLAY_W'] - (BK['BK_GLYPH_DX'] + rw)) // 2
+    expect(byst('label_bk_btn') == [('Resume', (gx + BK['BK_GLYPH_DX'] - O['AB_TEXT_SLACK'] // 2, H['y_btn'], rw + O['AB_TEXT_SLACK'], BK['BK_BTN_H']))] and not byst('label_bk_pill'),
+           f'the capsule says Resume (a place in the book), {BK["BK_GLYPH_DX"]} px after the play glyph, the pair centred: {byst("label_bk_btn")}')
     bl, _, _, fills = PCP.paint(m)
     inrow = lambda f: H['y_btn'] <= f[2] < H['y_btn'] + BK['BK_BTN_H']
     white = [f for f in fills if f[0] == 0xffffffff and inrow(f)]
@@ -313,6 +315,15 @@ def book_tests(ctx):
            and white[0][3] < white[BK['BK_BTN_H'] // 2][3] > white[-1][3] and white[0][1] > white[BK['BK_BTN_H'] // 2][1] and not [f for f in fills if f[0] in (0xff2b2b2b, 0xff4a4a4a) and inrow(f)],
            'the capsule is a white stadium (a row of its height, the middle rows nearly the whole width, the ends round); there is no grey pill beside it')
     expect(any(b[2][:2] == (O['PS_ART_X'], BK['BK_ART_Y']) and b[2][2:] == (O['PS_ART'], O['PS_ART']) for b in bl), 'the cover at the Show page\'s place and size')
+    gl = [b for b in bl if b[2][0] == gx and H['y_btn'] < b[2][1] and b[2][1] + b[2][3] < H['y_btn'] + BK['BK_BTN_H']]
+    expect(len(gl) == 1 and gl[0][2][1] == H['y_btn'] + (BK['BK_BTN_H'] - gl[0][2][3]) // 2, f'the glyph ah_play at x {gx}, centred on the capsule ({gl})')
+    py = H['y_btn'] - BK['BK_PROG_DY']
+    bar = lambda c: [f for f in fills if f[0] == c and py <= f[2] < py + BK['BK_PROG_H']]
+    tr, fl = bar(BK['BK_PROG_TRACK']), bar(0xffffffff)
+    expect(BK['BK_PROG_TRACK'] == 0x3cffffff and len(tr) == BK['BK_PROG_H'] and max(f[1] + f[3] for f in tr) <= pod_books.btn_x() + BK['BK_PLAY_W'] and min(f[1] for f in tr) >= pod_books.btn_x()
+           and max(f[3] for f in tr) >= BK['BK_PLAY_W'] - 4, f'a book with a place in it: a 4 px track (white at alpha 60) the capsule\'s width, {BK["BK_PROG_DY"]} px over it ({tr})')
+    expect(fl and max(f[1] + f[3] for f in fl) <= pod_books.btn_x() + BK['BK_PLAY_W'] // 2 + 1 and max(f[1] + f[3] for f in fl) >= pod_books.btn_x() + BK['BK_PLAY_W'] // 2 - 2,
+           f'and its white fill to 50 % ({fl})')
     off = H['y_list']   # the rows, scrolled up under the navbar (a text is drawn only wholly in view)
     bl, _, _, fills = PCP.paint(m, off)
     t = texts_of(m, off)
@@ -1065,7 +1076,55 @@ def width_tests(ctx):
     expect(not over, f'every text fits its place in the 13 languages: {over}')
 
 
-SECTIONS = [open_tests, library_tests, shelf_tests, seeall_tests, book_tests, play_tests, guard_tests, speed_tests, hold_tests, key_tests, lifecycle_tests, shortcut_tests, art_tests, asset_tests, width_tests]
+def tint_tests(ctx):
+    """The Book level takes its cover's colours (the album page's tint: the window, the gradient, the status bar while in front, the tone cache); every other level and a book without a cover stay black."""
+    expect = ctx.expect
+    import mod_nowplaying as mn, mod_icons
+    RED = (200, 40, 40)   # Alpha's cover (card)
+    tone = mn.tone(*RED)
+    word = 0xff000000 | tone[0] | tone[1] << 8 | tone[2] << 16
+    keep = 255 - mod_icons.ah_tint_alpha(0)
+    r, g, b = (v * keep // 255 for v in tone)
+    while 2126 * r * r + 7152 * g * g + 722 * b * b > O['NP_BAR_LUM_MAX']: r, g, b = r * 15 >> 4, g * 15 >> 4, b * 15 >> 4
+    barw, black = 0xff000000 | r | g << 8 | b << 16, O['NP_BAR_STOCK']
+
+    def with_bar(m):
+        nav, m.bar = m.alloc(0x80), m.alloc(0x80)
+        m.children[m.wm] = [nav, m.bar]; m.types[nav] = 'system_bar_bottom'; m.types[m.bar] = 'system_bar'
+        m.widget('img_ah_tint')
+        return m
+    wins = lambda m: [v for w, k, v in m.styled if w == m.window and k == 'normal:bg_color']
+    bars = lambda m: [v for w, k, v in m.styled if w == getattr(m, 'bar', -1)]
+    m = opened(ring_alpha()); with_bar(m)
+    expect(not wins(m) and not bars(m), 'the Library is black (no tint, the bar left alone)')
+    open_book(m, 'Alpha'); load(m)
+    img = m.widgets['img_ah_tint']
+    expect(wins(m)[-1:] == [word] and m.props.get((img, 'visible')) == 1 and m.props.get((img, 'sensitive'), 0) == 0,
+           f'the Book level: the window is the tone of the cover\'s average, the gradient shows, insensitive ({[hex(v) for v in wins(m)]} want {word:#x})')
+    expect(bars(m) == [barw], f'the status bar takes the page\'s first row ({[hex(v) for v in bars(m)]})')
+    expect(m.call(PSYMS['bk_has_tone'], count=20000) == 1, 'bk_has_tone: the page shows a cover\'s tone (Light Mode and the Tinted wash treat it as the album page)')
+    fire = lambda ev: m.call(m.bound[(m.window, ev)][0], a0=m.bound[(m.window, ev)][1], a1=0, count=400000000)
+    fire(O['EVT_WINDOW_TO_BG'])
+    expect(bars(m)[-1] == black, 'behind another window: the bar is black')
+    fire(O['EVT_WINDOW_TO_FG'])
+    expect(bars(m)[-1] == barw, 'in front again: tinted again')
+    click(m, 'btn_return')
+    expect(wins(m)[-1] == 0xff000000 and m.props.get((img, 'visible')) == 0 and bars(m)[-1] == black and m.call(PSYMS['bk_has_tone'], count=20000) == 0,
+           'Back to the Library: the window, the gradient and the bar are black')
+    m.styled.clear()
+    open_book(m, 'Alpha')
+    expect(wins(m)[-1:] == [word] and bars(m) == [barw], 'the book again: the tone cache tints it at once, before the cover is decoded')
+    click(m, 'btn_return')
+    m.styled.clear()
+    open_book(m, 'Beta'); load(m)
+    expect(not [v for v in wins(m) if v != 0xff000000] and not [v for v in bars(m) if v != black], 'a book without a cover (the placeholder) stays black')
+    m.call(m.bound[(m.window, O['EVT_DESTROY'])][0], a0=m.bound[(m.window, O['EVT_DESTROY'])][1], a1=0, count=40000000)
+    m = opened(ring_alpha()); with_bar(m); open_book(m, 'Alpha'); load(m)
+    m.call(m.bound[(m.window, O['EVT_DESTROY'])][0], a0=m.bound[(m.window, O['EVT_DESTROY'])][1], a1=0, count=40000000)
+    expect(bars(m)[-1] == black, 'the window closes: the bar is black')
+
+
+SECTIONS = [open_tests, tint_tests, library_tests, shelf_tests, seeall_tests, book_tests, play_tests, guard_tests, speed_tests, hold_tests, key_tests, lifecycle_tests, shortcut_tests, art_tests, asset_tests, width_tests]
 
 
 def run(ctx):

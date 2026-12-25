@@ -49,6 +49,11 @@
 #define BK_BTN_GAP 14 /* grey line to the buttons */
 #define BK_BTN_H 40
 #define BK_PLAY_W 156 /* the white capsule */
+#define BK_GLYPH_DX 22 /* the capsule's play glyph (ah_play, AH_PILL_GLYPH px) to its word, left edge to left edge */
+#define BK_PROG_H \
+    4 /* the book's progress bar over the capsule (a book with a place in it): BK_PLAY_W wide, round ends */
+#define BK_PROG_DY 9 /* its top above the capsule's */
+#define BK_PROG_TRACK 0x3cffffff /* white at alpha 60; the fill is white */
 #define BK_LIST_GAP 16 /* buttons to the first part */
 #define BK_PART_X 16 /* a part row's text */
 #define BK_PART_W 288

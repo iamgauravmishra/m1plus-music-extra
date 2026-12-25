@@ -590,6 +590,7 @@ def build_books_page(page):
     (Back, title, Now Playing). The payload paints the four levels in view_grid; bk_big is the large heading of the Library and LibriVox levels, ps_field the LibriVox level's search field; label_status is the empty-state hint; the hidden labels are the text styles."""
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
+    root.children.append(hidden(Widget('image', 0, 0, SCREEN_W, CLIENT_H, [('name', PS_TINT_NAME), ('image', 'ah_tint'), ('draw_type', 'default'), ('clickable', 'false')])))   # first: a book's tint (patch/bkpage.c bk_tint_set shows it)
     nb = navbar(page.title, show_more=True)   # btn_more: the Book level's "..." while the book has a LibriVox manifest (the payload shows it and makes Now Playing the capsule's right cap)
     nb.children.append(discover_find())   # btn_search: the LibriVox level's magnifier, the Podcasts Discover level's (bk_nav shows it there only)
     root.children.append(nb)
@@ -597,6 +598,8 @@ def build_books_page(page):
     lv.set('name', 'books_listview')
     sv = lv.children[0]
     sv.set('name', 'books_scrollview')
+    for w in (lv, sv):
+        for st in ('normal', 'disable', 'focused'): w.set(f'style:{st}:bg_color', '#00000000')   # a book's tint shows through; over the black window every other level looks as before
     grid = Widget('view', 0, 0, SCREEN_W, GRID_VIEW_H, [('name', 'view_grid')])   # the content: the payload sizes it to the level's rows
     big = Widget('label', OFFSETS['SG_TITLE_X'], 0, OFFSETS['SG_TITLE_W'], OFFSETS['PP_TITLE_H'], [('name', 'bk_big'), pod_i18n.text_prop(page.title), ('sensitive', 'false')])   # the Library's large heading (the Podcasts pages'): a child of the content, so it scrolls and is clipped with it
     styled(big, ('normal',), 'text_color', '#FFFFFF')
@@ -604,7 +607,7 @@ def build_books_page(page):
     styled(big, ('normal',), 'text_align_h', 'left')
     styled(big, ('normal',), 'text_align_v', 'middle')
     grid.children = [big, search_field()]   # the LibriVox level's search field (the Podcasts search level's widgets; the payload moves and shows it there only)
-    styled(grid, ('normal',), 'bg_color', '#000000')
+    styled(grid, ('normal',), 'bg_color', '#00000000')
     styled(grid, ('normal',), 'text_color', '#FFFFFF')
     styled(grid, ('normal',), 'font_size', str(GRID_TITLE_PX))
     styled(grid, ('normal',), 'text_align_h', 'left')
