@@ -536,7 +536,7 @@ static int pg_on_paint(void *ctx, void *e) {
 }
 
 /* Out of the front: a compare held ends (patch/peqcmp.c). */
-static int pg_on_bg(void *ctx, void *e) {
+static int pg_peq_bg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (pg.win) peq_cmp_left(pg.win);
@@ -1033,7 +1033,7 @@ void peqpage_opened(void *win) {
     widget_on(pg.dscrim, EVT_CLICK, pg_on_item, (void *)3L);
     widget_on(win, EVT_WINDOW_TO_FG, pg_on_fg, (void *)0);
     widget_on(win, EVT_DESTROY, pg_on_destroy, (void *)0);
-    widget_on(win, EVT_WINDOW_TO_BG, pg_on_bg, (void *)0);
+    widget_on(win, EVT_WINDOW_TO_BG, pg_peq_bg, (void *)0);
     peq_cmp_bind(win, pg.graph, (void *)0, pg_cmp_shown,
                  pg.file); /* (hold the graph while this preset plays: heard flat at its level) */
     return;
