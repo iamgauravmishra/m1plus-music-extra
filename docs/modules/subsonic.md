@@ -34,9 +34,9 @@ after a download.
 - **Server page**: URL (no "Server" prefix in any language), Username and Password (shown as dots), each opening the Sign In page on
   that row; **Sync Now** (shows Syncing… then "Synced just now"); **Sign Out** (red, asks first,
   returns to the root). Sync Now and Sign Out are hidden while no server is saved.
-- **Sign In page** (the Join Wi-Fi Network design, [wifi](wifi.md)): one card of URL, Username
-  and Password with our keyboard embedded; empty rows show a grey placeholder naming the row.
-  The URL starts as `http://` (its clear button leaves that scheme); the password has an eye
+- **Sign In page** ([wifi](wifi.md)'s Join design): one card of URL, Username
+  and Password with our keyboard embedded; a row's name is a grey placeholder when empty, a
+  13 px caption over a value. The URL starts as `http://` (its clear button leaves that scheme); the password has an eye
   while one is being typed; an empty password keeps the saved one ("Leave empty to keep"), but
   one typed and emptied does not. Address and password are English-layout fields of up to 127
   bytes. The action key reads Next until the

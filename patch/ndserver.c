@@ -202,7 +202,8 @@ static void ns_out(void) {
 #define NL_WAIT 160 /* ticks (40 s) the page waits for the ping before it gives up */
 
 static struct {
-    void *win, *field, *eye, *err, *busy, *spin, *v[3], *h[3];
+    void *win, *field, *eye, *err, *busy, *spin, *v[3], *h[3],
+        *c[3]; /* per row: the value, the placeholder, the caption over a value */
     char text[3][NL_MAX + 1]; /* the three fields: wiped when the page ends */
     int focus; /* the row the keyboard types in */
     int shown; /* the password is shown (the eye is open) */
@@ -280,6 +281,7 @@ static void nl_layout(void) {
         int kept = i == 2 && !t[0] && nl.saved_pw && !nl.touched;
         int on = i != nl.focus;
         nl_vis(nl.v[i], on && (!blank || kept));
+        nl_vis(nl.c[i], on && (!blank || kept)); /* a filled row keeps its name, small, over the value */
         nl_vis(nl.h[i], on && blank && !kept);
         if (on && !blank) {
             if (i == 2 && !nl.shown) nl_dots(dots, t);
@@ -522,11 +524,13 @@ static int nl_open(int focus) {
         nl.v[i] = widget_lookup(nl.win, name, 1);
         snprintf(name, sizeof name, "nl_h%d", i);
         nl.h[i] = widget_lookup(nl.win, name, 1);
+        snprintf(name, sizeof name, "nl_c%d", i);
+        nl.c[i] = widget_lookup(nl.win, name, 1);
         snprintf(name, sizeof name, "nl_hit%d", i);
         if (!m1_bind(nl.win, name, nl_on_hit, (void *)(long)i)) nl.field = (void *)0;
     }
     if (!nl.field || !nl.err || !nl.busy || !nl.spin || !nl.eye || !nl.v[0] || !nl.v[1] || !nl.v[2] || !nl.h[0] ||
-        !nl.h[1] || !nl.h[2] ||
+        !nl.h[1] || !nl.h[2] || !nl.c[0] || !nl.c[1] || !nl.c[2] ||
         keyboard_attach(nl.win, (const char *)0, 0, NL_TW, NL_CY, KB_PASSWORD, nl_change, nl_go) != 0) {
         navigator_back(); /* an asset that is not ours: the destroy handler frees what exists */
         return -1;

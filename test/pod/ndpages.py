@@ -194,7 +194,7 @@ def rec(m, fn, **kw):
     m.hist += m.calls
 
 
-NL_TIMER = 6 * 4 + 6 * 4 + 3 * (KB_PASS_MAX_ + 1) + 8 * 4   # patch/ndserver.c nl: six widgets, v[3] and h[3], three field texts, eight ints, then the timer
+NL_TIMER = 6 * 4 + 9 * 4 + 3 * (KB_PASS_MAX_ + 1) + 8 * 4   # patch/ndserver.c nl: six widgets, v[3], h[3] and c[3], three field texts, eight ints, then the timer
 
 
 def live(m):
@@ -277,7 +277,7 @@ def server_login_asset(ctx):
     by = {w.name: w for w in tree.walk() if w.name}
     expect(tree.name == pg.name and by['label_title'].get('tr_text') == pod_i18n.key_for('Sign In'), 'the stock navbar reads Sign In')
     need = ('btn_return', 'btn_backtoplayer', 'nl_card', 'nl_hair0', 'nl_hair1', 'kb_field', 'kb_hint', 'kb_text', 'kb_caret', 'kb_clear', 'nl_eye', 'nl_spin', 'nl_busy', 'nl_err', 'kb_pad', 'kb_strip', 'kb_stem', 'kb_pop', 'kb_go') + \
-        tuple(f'nl_{k}{i}' for i in range(3) for k in ('v', 'h', 'hit'))
+        tuple(f'nl_{k}{i}' for i in range(3) for k in ('v', 'h', 'c', 'hit'))
     expect(all(n in by for n in need) and all(f'kb_k{i}' in by for i in range(26)), f'the page\'s and the keyboard\'s widgets are there: {[n for n in need if n not in by]}')
     box = lambda n: (by[n].x, by[n].y, by[n].w, by[n].h)
     expect(box('nl_card') == (10, 56, 300, 144) and by['nl_card'].get('style:normal:bg_color') == ST.CARD_RGB and by['nl_card'].get('sensitive') == 'false' and box('nl_hair0')[1] == 103 and box('nl_hair1')[1] == 151
@@ -286,8 +286,9 @@ def server_login_asset(ctx):
     expect((f.x, f.y, f.w, f.h) == (24, 56, 281, 48) and by['kb_text'].w == f.w and f.x + by['kb_clear'].x + by['kb_clear'].w // 2 == by['nl_eye'].x + by['nl_eye'].w // 2 == 287 and by['kb_caret'].y == 13 and f.get('style:normal:bg_color') == '#00000000', 'the keyboard\'s field starts on the first row; its clear button is centred on the eye')
     expect([box(f'nl_hit{i}') for i in range(3)] == [(10, 56, 300, 48), (10, 104, 300, 48), (10, 152, 254, 48)] and box('nl_eye') == (264, 152, 46, 48) and by['nl_eye'].get('style:normal:icon') == 'wf_eyeoff'
            and all(by[f'nl_hit{i}'].get('enable') == 'true' for i in range(3)), 'three buttons take the row taps (the Password row ends at the eye); the eye starts as eye-off')
-    expect(all(box(f'nl_v{i}') == (24, 56 + 48 * i, 272, 48) == box(f'nl_h{i}') for i in range(3)) and [by[f'nl_h{i}'].get('tr_text') for i in range(3)] == [pod_i18n.key_for(k) for k in ('URL', 'Username', 'Password')]
-           and all(by[f'nl_{k}{i}'].get('visible') == 'false' and by[f'nl_{k}{i}'].get('sensitive') == 'false' for i in range(3) for k in ('v', 'h')) and all(by[f'nl_h{i}'].get('style:normal:text_color') == PK.KB_GREY and by[f'nl_v{i}'].get('style:normal:text_color') == PK.KB_INK for i in range(3)),
+    expect(all(box(f'nl_h{i}') == (24, 56 + 48 * i, 272, 48) and box(f'nl_v{i}') == (24, 56 + 48 * i + 19, 272, 26) and box(f'nl_c{i}') == (24, 56 + 48 * i + 5, 272, 16) for i in range(3))
+           and [by[f'nl_c{i}'].get('tr_text') for i in range(3)] == [pod_i18n.key_for(k) for k in ('URL', 'Username', 'Password')] and all(by[f'nl_c{i}'].get('style:normal:font_size') == '13' for i in range(3)) and [by[f'nl_h{i}'].get('tr_text') for i in range(3)] == [pod_i18n.key_for(k) for k in ('URL', 'Username', 'Password')]
+           and all(by[f'nl_{k}{i}'].get('visible') == 'false' and by[f'nl_{k}{i}'].get('sensitive') == 'false' for i in range(3) for k in ('v', 'h', 'c')) and all(by[f'nl_h{i}'].get('style:normal:text_color') == PK.KB_GREY and by[f'nl_v{i}'].get('style:normal:text_color') == PK.KB_INK for i in range(3)),
            'the static labels sit where the field text does: the ink value and the grey placeholder (the row\'s name), hidden and insensitive')
     expect(box('nl_spin') == (24, 211, 14, 14) and by['nl_busy'].get('tr_text') == pod_i18n.key_for('Connecting…') and box('nl_busy')[:2] == (46, 208) and box('nl_err')[:2] == (24, 208) and by['nl_err'].get('style:normal:text_color') == '#FF6B6B' and by['nl_busy'].get('style:normal:text_color') == ST.GREY
            and all(by[n].get('visible') == 'false' and by[n].get('sensitive') == 'false' for n in ('nl_spin', 'nl_busy', 'nl_err')), 'under the card one 20 px line: the spinner and "Connecting...", or the error text in the error red; all start hidden')
@@ -325,6 +326,7 @@ def server_login_open(ctx):
     expect(text(m, 'kb_text') == SB.URL, 'the address row shows the saved address')
     expect(shown(m, 'nl_v1') == 1 and said(m, 'nl_v1') == 'alice' and shown(m, 'nl_h1') == 0 and shown(m, 'nl_v2') == 1 and said(m, 'nl_v2') == DOTS and SB.PASSWORD not in ''.join(m.wtext.values()),
            'the other rows show the user and four dots; the password text is on no widget')
+    expect([shown(m, f'nl_c{i}') for i in range(3)] == [0, 1, 1], 'the filled rows not typed in keep their names as small captions over the values; the typed row has none')
     expect(key(m) == 'Sign In' and go_on(m), 'a saved login is valid: the action key reads Sign In and works')
     expect(shown(m, 'nl_eye') == 0, 'no eye beside the saved password\'s dots: there is no text behind them to show')
     m = login(row=1)
@@ -338,7 +340,8 @@ def server_login_open(ctx):
     expect(text(m, 'kb_hint') == 'Password', 'with no password saved the placeholder is Password')
     # nothing saved: http:// , grey placeholders, Next dimmed
     m = login(conf=False, row=0)
-    expect(text(m, 'kb_text') == 'http://' and key(m) == 'Next' and not go_on(m) and shown(m, 'nl_h1') == 1 and shown(m, 'nl_h2') == 1 and shown(m, 'nl_v1') == 0 and shown(m, 'nl_v0') == 0,
+    expect(text(m, 'kb_text') == 'http://' and key(m) == 'Next' and not go_on(m) and shown(m, 'nl_h1') == 1 and shown(m, 'nl_h2') == 1 and shown(m, 'nl_v1') == 0 and shown(m, 'nl_v0') == 0
+           and shown(m, 'nl_c1') == 0 and shown(m, 'nl_c2') == 0,
            'a first setup: the address starts as http://, Next is dimmed, the other rows show their grey placeholders')
     # the mode of each field
     m = login(row=0)

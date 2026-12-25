@@ -78,6 +78,7 @@ NL_ROWS = ('URL', 'Username', 'Password')
 NL_ROW_H, NL_Y0, NL_X = 48, 56, 24
 NL_VAL_W, NL_FIELD_W, NL_TW = 272, 281, 232   # (NL_FIELD_W is pod_ui.trail_field_w(NL_X), asserted in build_login) the static labels' box (card ink edge to ink edge), the field's box (its clear button's disc is centred on the eye's glyph, x 287) and the text room of each field (the Password row's ends before the eye)
 NL_LINE_Y, NL_LINE_H, NL_LINE_PX = 208, 20, 16
+NL_CAP_Y, NL_CAP_H, NL_CAP_PX, NL_VAL_Y, NL_VAL_H = 5, 16, 13, 19, 26   # a filled row that is not typed in: its name as a small grey caption on top (nl_c<i>), the value under it
 NL_SPIN_PX, NL_BUSY_X = 14, 46          # the spinner (the Wi-Fi page's frames) at x 24, the "Connecting..." text after it
 
 
@@ -94,15 +95,16 @@ def build_login(page):
         hair = Widget('view', NL_X, NL_Y0 + i * NL_ROW_H - 1, ST.CM + ST.CARD_W - NL_X, 1, [('name', f'nl_hair{i - 1}'), ('sensitive', 'false')])
         for st in ('normal', 'disable', 'focused'): styled(hair, (st,), 'bg_color', ST.CARD_HAIR_RGB)
         root.children.append(hair)
-    def value(name, i, colour, english=None):
-        lab = label(name, NL_X, NL_Y0 + i * NL_ROW_H, NL_VAL_W, NL_ROW_H, '', WK_FIELD_PX, colour, 'left')
+    def value(name, i, colour, english=None, y=0, h=NL_ROW_H, px=WK_FIELD_PX):
+        lab = label(name, NL_X, NL_Y0 + i * NL_ROW_H + y, NL_VAL_W, h, '', px, colour, 'left')
         if english: lab.set(*pod_i18n.text_prop(english))
         lab.set('sensitive', 'false')
         styled(lab, ('normal',), 'text_align_v', 'middle')
         return hidden(lab)
     for i, english in enumerate(NL_ROWS):
-        root.children.append(value(f'nl_v{i}', i, PK.KB_INK))
+        root.children.append(value(f'nl_v{i}', i, PK.KB_INK, y=NL_VAL_Y, h=NL_VAL_H))
         root.children.append(value(f'nl_h{i}', i, PK.KB_GREY, english))
+        root.children.append(value(f'nl_c{i}', i, PK.KB_GREY, english, y=NL_CAP_Y, h=NL_CAP_H, px=NL_CAP_PX))
     for i in range(n):
         w = (WK_EYE_X - WK_CARD_X) if i == n - 1 else WK_CARD_W
         root.children.append(Widget('button', WK_CARD_X, NL_Y0 + i * NL_ROW_H, w, NL_ROW_H, [('name', f'nl_hit{i}'), ('enable', 'true'), ('style', 'img_btn_style')]))

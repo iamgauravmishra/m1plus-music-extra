@@ -69,7 +69,9 @@ def signin_page(s, pg, texts, focus, shown=False, saved_pw=False, touched=False,
                 im.alpha_composite(c, (24 + cl.x + (cl.w - c.width) // 2, int(y - c.height / 2)))
         elif texts[i] or (i == 2 and saved_pw and not touched):
             t, _ = fitted(shown_text(i) if texts[i] else '••••', 272 if i != 2 else 232)
-            s.text(im, 24, y, t, 18, WHITE)
+            cap, val = by[f'nl_c{i}'], by[f'nl_v{i}']   # a filled row: its name as a small grey caption on top, the value under it
+            s.text(im, 24, BAR + cap.y + cap.h // 2, PLACEHOLDER[i], int(cap.get('style:normal:font_size')), PKV.rgb(cap.get('style:normal:text_color')))
+            s.text(im, 24, BAR + val.y + val.h // 2, t, 18, WHITE)
         else:
             s.text(im, 24, y, PLACEHOLDER[i], 18, PKV.rgb(by[f'nl_h{i}'].get('style:normal:text_color')))
     if texts[2]:   # (no eye while there is nothing to show: an empty field, or the saved password's four dots)

@@ -1163,7 +1163,7 @@ def asset_tests(ctx):
     card, hair = f('rd_add_card'), f('rd_add_hair')
     expect((card.x, card.y, card.w, card.h, card.get('style:normal:bg_color'), card.get('style:normal:round_radius')) == (nl.find('nl_card').x, nl.find('nl_card').y, nl.find('nl_card').w, 96, nl.find('nl_card').get('style:normal:bg_color'), nl.find('nl_card').get('style:normal:round_radius'))
            and (hair.x, hair.y, hair.w) == (nl.find('nl_hair0').x, nl.find('nl_hair0').y, nl.find('nl_hair0').w)
-           and all((f(f'rd_add_{k}{i}').x, f(f'rd_add_{k}{i}').y, f(f'rd_add_{k}{i}').h) == (nl.find(f'nl_{k}{i}').x, nl.find(f'nl_{k}{i}').y, 48) for k in 'vh' for i in (0, 1))
+           and all((f(f'rd_add_{k}{i}').x, f(f'rd_add_{k}{i}').y, f(f'rd_add_{k}{i}').h) == (nl.find(f'nl_h{i}').x, nl.find(f'nl_h{i}').y, 48) for k in 'vh' for i in (0, 1))
            and [pod_i18n.shown_english(f(f'rd_add_h{i}')) for i in (0, 1)] == ['Stream URL', 'Station Name']
            and all(f(n).get('visible') == 'false' and f(n).get('sensitive') == 'false' for n in ('rd_capsule', 'rd_add_card', 'rd_add_hair', 'rd_add_v0', 'rd_add_h1', 'rd_add_hit0', 'rd_add_hit1')),
            "Add by URL's card is the Sign In page's (card, hairline, rows' value and grey name at its places), two rows named Stream URL and Station Name; all hidden and insensitive at rest")
