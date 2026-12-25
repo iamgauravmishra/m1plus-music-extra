@@ -196,11 +196,11 @@ def asset_tests(ctx):
            'decorations and the confirmation\'s texts are insensitive')
     # the state block: the glyph, the title (oa_status), the explanation and the Try Again pill, stacked and centred on the list's middle
     ic, ti, tx, rt = box('oa_es_icon'), box('oa_status'), box('oa_es_text'), box('oa_es_retry')
-    expect(ic[2:] == (40, 40) and by['oa_es_icon'].type == 'image' and by['oa_es_icon'].get('image') == 'pod_es_info' and ti[2:] == (288, 26) and tx[2:] == (260, 40) and rt[2:] == (168, 36), f'the block\'s parts: a 40 px glyph image, the title 288 x 26, the text 260 x 40, the pill 168 x 36 ({ic}, {ti}, {tx}, {rt})')
-    expect(by['oa_status'].get('style:normal:font_size') == '18' and by['oa_status'].get('style:normal:text_align_h') == 'center' and by['oa_status'].get('style:normal:text_color') == '#FFFFFF'
-           and by['oa_es_text'].get('style:normal:font_size') == '14' and by['oa_es_text'].get('style:normal:text_align_h') == 'center' and by['oa_es_text'].get('style:normal:text_color') == '#AAAAAA',
-           'the title is white, 18 px, centred; the explanation grey, 14 px, centred')
-    full = 40 + 14 + 26 + 4 + 40 + 18 + 36
+    expect(ic[2:] == (48, 48) and by['oa_es_icon'].type == 'image' and by['oa_es_icon'].get('image') == 'pod_es_info' and ti[2:] == (288, 28) and tx[2:] == (264, 40) and rt[2:] == (220, 40), f'the empty-state block\'s parts: a 48 px glyph image, the title 288 x 28, the text 264 x 40, the pill 220 x 40 ({ic}, {ti}, {tx}, {rt})')
+    expect(by['oa_status'].get('style:normal:font_size') == '20' and by['oa_status'].get('style:normal:text_align_h') == 'center' and by['oa_status'].get('style:normal:text_color') == '#FFFFFF'
+           and by['oa_es_text'].get('style:normal:font_size') == '15' and by['oa_es_text'].get('style:normal:text_align_h') == 'center' and by['oa_es_text'].get('style:normal:text_color') == '#AAAAAA',
+           'the title is white, 20 px, centred; the explanation grey, 15 px, centred')
+    full = 48 + 14 + 28 + 4 + 40 + 20 + 40
     expect(260 - full // 2 >= LIST_Y and 260 + (full + 1) // 2 <= LIST_Y + LIST_H, f'the tallest block (glyph, title, two lines, pill: {full} px) centred on y 260 lies inside the list')
     expect(by['oa_es_retry'].type == 'button' and by['oa_es_retry'].get('enable') == 'true', 'the Try Again pill is a button')
     # the lyrics detail: the header in the chip row's place, the pill under the text region
@@ -229,7 +229,8 @@ def asset_tests(ctx):
     for pill in ('oa_save', 'oa_lsave', 'oa_es_retry'):
         for st in ('normal', 'pressed'):
             expect(rat(by[pill].get(f'style:{st}:text_color'), by[pill].get(f'style:{st}:bg_color')) >= 7, f'{pill}: the text keeps 7:1 on its fill ({st})')
-        expect(rat(by[pill].get('style:normal:bg_color'), '#000000') < 1.5 and 'accent' not in str(by[pill].props), f'{pill} is a neutral grey (no accent colour)')
+        if pill != 'oa_es_retry': expect(rat(by[pill].get('style:normal:bg_color'), '#000000') < 1.5 and 'accent' not in str(by[pill].props), f'{pill} is a neutral grey (no accent colour)')
+    expect(by['oa_es_retry'].get('style:normal:bg_color') == pod_ui.ES_PILL_RGB, 'oa_es_retry is the empty-state block\'s accent pill (the fill role)')
     # every text fits in every language
     built = {f[:-4]: dict(__import__('awtk_strings').load(os.path.join(WORK, RAW, 'strings', f))) for f in sorted(os.listdir(os.path.join(WORK, RAW, 'strings')))}
     font = Ttf(os.path.join(WORK, RAW, 'fonts', 'default.ttf'))
@@ -809,10 +810,10 @@ def state_tests(ctx):
     # the layout: stacked and centred as a whole on y 260
     m = AM(OA.Site(**{OA.LRCLIB: BUSY})); m.open(); m.work(); m.tick(); m.chip(1)
     at = lambda n: (m.props.get((m.widgets[n], 'x')), m.props.get((m.widgets[n], 'y')))
-    expect([at('oa_es_icon'), at('oa_status'), at('oa_es_text'), at('oa_es_retry')] == [(140, 171), (16, 225), (30, 255), (76, 313)],
-           f'glyph, title, text and pill stacked (40 + 14 + 26 + 4 + 40 + 18 + 36 = 178 px) and centred on y 260 ({[at("oa_es_icon"), at("oa_status"), at("oa_es_text"), at("oa_es_retry")]})')
+    expect([at('oa_es_icon'), at('oa_status'), at('oa_es_text'), at('oa_es_retry')] == [(136, 163), (16, 225), (28, 257), (50, 317)],
+           f'glyph, title, text and pill stacked (48 + 14 + 28 + 4 + 40 + 20 + 40 = 194 px) and centred on y 260 ({[at("oa_es_icon"), at("oa_status"), at("oa_es_text"), at("oa_es_retry")]})')
     m = AM(OA.Site(**{OA.LRCLIB + 'get?': {'rc': 22, 'code': 404}, OA.LRCLIB + 'search?': {'body': b'[]'}})); m.open(); m.work(); m.tick(); m.chip(1)
-    expect([at('oa_es_icon'), at('oa_status'), at('oa_es_text')] == [(140, 198), (16, 252), (30, 282)], f'without a pill the block is 124 px: it moves down to stay centred ({[at("oa_es_icon"), at("oa_status"), at("oa_es_text")]})')
+    expect([at('oa_es_icon'), at('oa_status'), at('oa_es_text')] == [(136, 193), (16, 255), (28, 287)], f'without a pill the block is 134 px: it moves down to stay centred ({[at("oa_es_icon"), at("oa_status"), at("oa_es_text")]})')
     m = AM(OA.Site()); m.open()
     expect(any(c == ('label_set_line_wrap', m.widgets['oa_es_text'], 1) for c in m.calls), 'the explanation label wraps its text (line wrap on)')
     m = AM(OA.Site(**{OA.LRCLIB: BUSY})); m.open(); m.work(); m.tick(); m.chip(1)

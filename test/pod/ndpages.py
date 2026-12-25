@@ -919,7 +919,7 @@ def root_asset(ctx):
         expect(f(n).get('visible') == 'false' and f(n).get('sensitive') == 'false', f'{n} starts hidden')
     expect(f('nd_es_icon').get('image') == 'pod_es_plug' and f('nd_es_title').get('tr_text') == 'Not Connected' and f('nd_es_text').get('tr_text') == 'Navidrome, Gonic, Airsonic and other Subsonic servers' and f('nd_es_pill').get('tr_text') == 'Add Server',
            'the empty state: the plug, Not Connected, the sentence, the Add Server pill')
-    expect(f('nd_es_dl').get('tr_text') == 'Downloaded' and f('nd_es_dl').y == f('nd_es_pill').y + 36 + 12, 'the Downloaded pill sits under the Add Server pill')
+    expect(f('nd_es_dl').get('tr_text') == 'Downloaded' and f('nd_es_dl').y == f('nd_es_pill').y + 40 + 12 and f('nd_es_dl').get('style:normal:bg_color') == '#1C1C1E' and f('nd_es_pill').get('style:normal:bg_color') == '#EBEBEC', 'the Downloaded pill (#1C1C1E) sits 12 px under the accent Add Server pill the Add Server pill')
     iy, ty, xy, py = __import__('pod_ui').oa_es_layout('pod_es_plug', 'text', True)
     expect((f('nd_es_icon').y, f('nd_es_title').y, f('nd_es_text').y, f('nd_es_pill').y) == (iy, ty, xy, py), 'the block stacks as the shared one (Find Cover & Lyrics) does')
     bad = [w.name for w in tree.walk() if w.get('tr_text') is None and w.get('text') not in (None, '')]

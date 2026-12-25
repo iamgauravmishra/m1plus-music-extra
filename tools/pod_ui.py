@@ -49,6 +49,7 @@ OFFSETS = cdefs.defines(os.path.join(os.path.dirname(os.path.dirname(os.path.abs
 ES = {k: OFFSETS['ES_' + k] for k in ('ICON', 'ICON_GAP', 'TITLE_W', 'TITLE_H', 'TITLE_PX', 'TITLE_GAP', 'TEXT_W', 'TEXT_H', 'TEXT_PX', 'LINE_H', 'PILL_GAP', 'PILL_W', 'PILL_H', 'PILL_PX')}
 # The empty-state pill: palette.ROLE_FILL (#EBEBEB one blue level up: the accent maps it, Neutral keeps the light grey), pressed a mid grey; the dark label of every accent fill.
 ES_PILL_RGB, ES_PILL_DOWN_RGB, ES_PILL_INK = '#EBEBEC', '#BDBDBD', '#141414'
+ES_PILL2_RGB, ES_PILL2_DOWN_RGB = '#1C1C1E', '#3A3A3C'   # a second pill under the first (Software Update's Release Notes, the Navidrome page's Downloaded)
 
 
 def es_layout(top, glyph=True, text=True, pill=True, lines=3):
@@ -72,9 +73,14 @@ def empty_block(top, glyph):
     icon = hidden(Widget('image', (SCREEN_W - ES['ICON']) // 2, iy, ES['ICON'], ES['ICON'], [('name', 'es_icon'), ('image', glyph), ('draw_type', 'center'), ('sensitive', 'false')]))
     title = hidden(_oa_label('es_title', (SCREEN_W - ES['TITLE_W']) // 2, ty, ES['TITLE_W'], ES['TITLE_H'], ES['TITLE_PX'], INK_RGB))
     text = hidden(_oa_label('es_text', (SCREEN_W - ES['TEXT_W']) // 2, xy, ES['TEXT_W'], ES['TEXT_H'], ES['TEXT_PX'], SUB_RGB, valign='top'))
-    pill = hidden(Widget('button', (SCREEN_W - ES['PILL_W']) // 2, py, ES['PILL_W'], ES['PILL_H'], [('name', 'es_pill'), ('enable', 'true'), ('text', '')]))
-    flat_pill(pill, ES_PILL_RGB, ES_PILL_DOWN_RGB, ES['PILL_H'] // 2, None, ES_PILL_INK, ES['PILL_PX'])
-    return [icon, title, text, pill]
+    return [icon, title, text, es_pill('es_pill', (SCREEN_W - ES['PILL_W']) // 2, py)]
+
+
+def es_pill(name, x, y, second=False):
+    """The empty-state block's 220 x 40 pill, hidden: the accent with dark 18 px text (the fill role #EBEBEC); second: the #1C1C1E pill with white text under it (Software Update, the Navidrome page)."""
+    pill = hidden(Widget('button', x, y, ES['PILL_W'], ES['PILL_H'], [('name', name), ('enable', 'true'), ('text', '')]))
+    if second: return flat_pill(pill, ES_PILL2_RGB, ES_PILL2_DOWN_RGB, ES['PILL_H'] // 2, None, INK_RGB, ES['PILL_PX'])
+    return flat_pill(pill, ES_PILL_RGB, ES_PILL_DOWN_RGB, ES['PILL_H'] // 2, None, ES_PILL_INK, ES['PILL_PX'])
 
 
 
@@ -2022,11 +2028,12 @@ def build_vu_page(page):
 # ONE content view, oa_view, that the payload paints: the cover thumbnails of the Covers tab, the candidate rows of the Lyrics tab, a lyrics text's lines in a detail). Two details are the same window with other
 # widgets shown (hidden = visible=false and sensitive=false): the cover's confirmation (oa_dc: the larger cover painted on oa_dc_art, its texts and the pill oa_save) and the lyrics' (the header oa_dh_*, the
 # list showing the text, the pill oa_lsave). Every y of the labels is a window y (the navbar is 50 px).
-# The empty / failed state's block over the list (patch/onlineart.c OA_ES_*, the same numbers; the payload stacks and centres what a state has on window y OA_ES_CENTRE): a 40 px glyph (the image of the state, pod_es_*),
-# the title (oa_status: white, 18 px), the explanation (oa_es_text, two lines, grey, 14 px, wrapped by the label) and the Try Again pill (oa_es_retry).
-OA_ES_CENTRE, OA_ES_ICON, OA_ES_TITLE_H, OA_ES_TEXT_H, OA_ES_TEXT_W, OA_ES_PILL_W, OA_ES_PILL_H = 260, 40, 26, 40, 260, 168, 36
-OA_ES_ICON_GAP, OA_ES_TITLE_GAP, OA_ES_PILL_GAP = 14, 4, 18
-OA_ES_TEXT_PX = 14
+# The empty / failed state's block over the list, in the empty-state block's look (docs/modules/ui-rules.md "Empty and loading states"; patch/onlineart.c OA_ES_*, the same numbers; the payload stacks and centres what a
+# state has on window y OA_ES_CENTRE): a 48 px glyph (the image of the state, pod_es_*),
+# the title (oa_status: white, 20 px), the explanation (oa_es_text, two lines of 20 px, grey, 15 px, wrapped by the label) and the Try Again pill in the accent (oa_es_retry, 220 x 40).
+OA_ES_CENTRE, OA_ES_ICON, OA_ES_TITLE_H, OA_ES_TEXT_H, OA_ES_TEXT_W, OA_ES_PILL_W, OA_ES_PILL_H = 260, ES['ICON'], ES['TITLE_H'], 2 * ES['LINE_H'], ES['TEXT_W'], ES['PILL_W'], ES['PILL_H']
+OA_ES_ICON_GAP, OA_ES_TITLE_GAP, OA_ES_PILL_GAP = ES['ICON_GAP'], ES['TITLE_GAP'], ES['PILL_GAP']
+OA_ES_TEXT_PX = ES['TEXT_PX']
 # The states (patch/onlineart.c oa_es_fail / oa_es_state; test/pod/onlineartpage.py proves the payload shows exactly these; tools/preview/preview_onlineart.py draws them): name -> (glyph image, title, explanation, Try Again pill).
 # "Searching…" has only the title. The failure titles are the Podcasts' words.
 OA_ES_STATES = {
@@ -2059,7 +2066,7 @@ def oa_es_layout(glyph, text, pill):
     return tuple(ys)
 
 
-OA_STATUS =(16, 214, 288, OA_ES_TITLE_H, 18, INK_RGB)    # x, y, w, h, px, colour: the title of the state block
+OA_STATUS =(16, 214, 288, OA_ES_TITLE_H, ES['TITLE_PX'], INK_RGB)    # x, y, w, h, px, colour: the title of the state block
 OA_DY = NAVBAR_H - PS.SE_FIELD_Y - PS.SE_FIELD_H   # the Search page's chip row, line and list are this much lower on this page: under the navbar, not under the field (patch/onlineart.c OA_DY)
 OA_HEAD_TITLE = (16, PS.SE_SEP_Y + OA_DY - 36, 288, 20, 17, INK_RGB)   # the lyrics detail's header, in the chip row's place: its two lines end 1 px over the line
 OA_HEAD_SUB = (16, PS.SE_SEP_Y + OA_DY - 16, 288, 15, 13, SUB_RGB)
@@ -2117,7 +2124,7 @@ def build_onlineart_page(page):
     root.children.append(hidden(_oa_label('oa_status', x, y, w, h, px, colour)))
     root.children.append(hidden(Widget('image', (SCREEN_W - OA_ES_ICON) // 2, OA_ES_CENTRE - 100, OA_ES_ICON, OA_ES_ICON, [('name', 'oa_es_icon'), ('image', 'pod_es_info'), ('draw_type', 'center'), ('sensitive', 'false')])))
     root.children.append(hidden(_oa_label('oa_es_text', (SCREEN_W - OA_ES_TEXT_W) // 2, OA_ES_CENTRE - 20, OA_ES_TEXT_W, OA_ES_TEXT_H, OA_ES_TEXT_PX, SUB_RGB, valign='top')))
-    root.children.append(_oa_pill('oa_es_retry', (SCREEN_W - OA_ES_PILL_W) // 2, OA_ES_CENTRE + 30, OA_ES_PILL_W, OA_ES_PILL_H))
+    root.children.append(es_pill('oa_es_retry', (SCREEN_W - OA_ES_PILL_W) // 2, OA_ES_CENTRE + 30))
     x, y, w, h, px, colour = OA_HEAD_TITLE
     root.children.append(hidden(_oa_label('oa_dh_title', x, y, w, h, px, colour)))
     x, y, w, h, px, colour = OA_HEAD_SUB
@@ -2148,7 +2155,6 @@ def build_onlineart_page(page):
 UP_ICON, UP_ICON_GAP, UP_TITLE_H, UP_TITLE_GAP, UP_TITLE_W = ES['ICON'], ES['ICON_GAP'], ES['TITLE_H'], ES['TITLE_GAP'], ES['TITLE_W']
 UP_TEXT_H, UP_TEXT_W, UP_TEXT_PX, UP_TITLE_PX, UP_PILL_PX = 2 * ES['LINE_H'], ES['TEXT_W'], ES['TEXT_PX'], ES['TITLE_PX'], ES['PILL_PX']
 UP_PILL_GAP, UP_PILL_W, UP_PILL_H, UP_PILL2_GAP = ES['PILL_GAP'], ES['PILL_W'], ES['PILL_H'], 12
-UP_PILL2_RGB, UP_PILL2_DOWN_RGB = '#1C1C1E', '#3A3A3C'
 UP_BLOCK_H = UP_ICON + UP_ICON_GAP + UP_TITLE_H + UP_TITLE_GAP + UP_TEXT_H + UP_PILL_GAP + UP_PILL_H + UP_PILL2_GAP + UP_PILL_H
 UP_TOP = NAVBAR_H + (CLIENT_H - NAVBAR_H - UP_BLOCK_H) // 2
 UP_YS = (UP_TOP, UP_TOP + UP_ICON + UP_ICON_GAP, UP_TOP + UP_ICON + UP_ICON_GAP + UP_TITLE_H + UP_TITLE_GAP)   # icon, title, detail
@@ -2162,10 +2168,8 @@ def build_update_page(page):
     root.children.append(hidden(Widget('image', (SCREEN_W - UP_ICON) // 2, UP_YS[0], UP_ICON, UP_ICON, [('name', 'up_icon'), ('image', 'pod_es_download'), ('draw_type', 'center'), ('sensitive', 'false')])))
     root.children.append(_oa_label('up_title', (SCREEN_W - UP_TITLE_W) // 2, UP_YS[1], UP_TITLE_W, UP_TITLE_H, UP_TITLE_PX, INK_RGB))
     root.children.append(hidden(_oa_label('up_text', (SCREEN_W - UP_TEXT_W) // 2, UP_YS[2], UP_TEXT_W, UP_TEXT_H, UP_TEXT_PX, SUB_RGB, valign='top')))
-    root.children.append(flat_pill(hidden(Widget('button', (SCREEN_W - UP_PILL_W) // 2, UP_YS[3], UP_PILL_W, UP_PILL_H, [('name', 'up_pill'), ('enable', 'true'), ('text', '')])),
-                                   ES_PILL_RGB, ES_PILL_DOWN_RGB, UP_PILL_H // 2, None, ES_PILL_INK, UP_PILL_PX))   # the accent pill (the fill role, as the empty-state block's)
-    root.children.append(flat_pill(hidden(Widget('button', (SCREEN_W - UP_PILL_W) // 2, UP_YS[4], UP_PILL_W, UP_PILL_H, [('name', 'up_pill2'), ('enable', 'true'), ('text', '')])),
-                                   UP_PILL2_RGB, UP_PILL2_DOWN_RGB, UP_PILL_H // 2, None, INK_RGB, UP_PILL_PX))
+    root.children.append(es_pill('up_pill', (SCREEN_W - UP_PILL_W) // 2, UP_YS[3]))   # the accent pill (as the empty-state block's)
+    root.children.append(es_pill('up_pill2', (SCREEN_W - UP_PILL_W) // 2, UP_YS[4], second=True))
     root.children.extend(podcasts_dialog('up_pd', 'Downloading %s', big=True))   # last: above everything
     return root
 

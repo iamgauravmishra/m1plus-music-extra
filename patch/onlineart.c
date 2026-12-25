@@ -56,15 +56,15 @@
 #define OA_DC_R 8
 /* The empty / failed state's block (tools/pod_ui.py OA_ES_*: the same numbers), window y: the glyph, the title (oa_status), the explanation (two lines) and the Try Again pill, centred on OA_ES_CENTRE as a whole */
 #define OA_ES_CENTRE 260
-#define OA_ES_ICON 40
+#define OA_ES_ICON 48
 #define OA_ES_ICON_GAP 14
-#define OA_ES_TITLE_H 26
+#define OA_ES_TITLE_H 28
 #define OA_ES_TITLE_GAP 4
 #define OA_ES_TEXT_H 40
-#define OA_ES_PILL_GAP 18
-#define OA_ES_PILL_H 36
-#define OA_ES_PILL_W 168
-#define OA_ES_TEXT_W 260
+#define OA_ES_PILL_GAP 20
+#define OA_ES_PILL_H 40
+#define OA_ES_PILL_W 220
+#define OA_ES_TEXT_W 264
 #define OA_DY \
     (NAV_H - SE_FIELD_Y - \
      SE_FIELD_H) /* the Search page's chip row, line and list are this much lower here: under the navbar, not under the field */

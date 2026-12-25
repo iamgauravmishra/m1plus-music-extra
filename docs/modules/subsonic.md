@@ -30,7 +30,8 @@ after a download.
   out, the card holds Server Settings alone.
 - **No server saved**: the list is hidden and an empty state shows "Not Connected", a grey line
   naming the supported servers, an **Add Server** pill (opens the Sign In page, then syncs) and a
-  **Downloaded** pill, because downloads and their manifest stay on the card after Sign Out.
+  **Downloaded** pill (`#1C1C1E`, 12 px under the accent one), because downloads and their manifest
+  stay on the card after Sign Out. The block has the empty-state block's look ([ui-rules](ui-rules.md)).
 - **Server page**: URL (no "Server" prefix in any language), Username and Password (shown as dots), each opening the Sign In page on
   that row; **Sync Now** (shows Syncing… then "Synced just now"); **Sign Out** (red, asks first,
   returns to the root). Sync Now and Sign Out are hidden while no server is saved.

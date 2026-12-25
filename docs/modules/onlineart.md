@@ -45,7 +45,9 @@ the Podcasts worker's libcurl client ([network](network.md)).
   saved row then wears a **Saved** badge. A failed write says "Storage unavailable" and leaves
   the pill.
 - **Empty and failed states** are an Apple-style "content unavailable" block (glyph, title,
-  explanation, optional **Try Again** pill). The states, texts and glyphs are
+  explanation, optional **Try Again** pill) in the empty-state block's look and sizes
+  ([ui-rules](ui-rules.md) "Empty and loading states": 48 px accent glyph, 20 px title, 15 px
+  text, the accent pill). The states, texts and glyphs are
   `pod_ui.OA_ES_STATES` (13 languages): searching, lyrics / covers busy, no lyrics, no covers,
   no connection, certificate problem, certificates missing, server error, no Wi-Fi, no date, no
   card, no memory. Failures use the Podcasts page's words. Try Again shows for busy, no

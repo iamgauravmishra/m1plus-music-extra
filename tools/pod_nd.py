@@ -54,7 +54,7 @@ def _row(i, label, icon, h):
 
 
 def build(page):
-    from pod_ui import (Widget, styled, scroll_text, large_title, navbar, stock_list, nav_fade, cards_spacer, hidden, view_sort_card, wf_image, label as plain_label, SG_FOOT_RGB, VS_SORT_KEYS, _oa_label, _oa_pill, oa_es_layout, OFFSETS, STATES,
+    from pod_ui import (Widget, styled, scroll_text, large_title, navbar, stock_list, nav_fade, cards_spacer, hidden, view_sort_card, wf_image, label as plain_label, SG_FOOT_RGB, VS_SORT_KEYS, _oa_label, oa_es_layout, es_pill, ES, OFFSETS, STATES,
                         OA_ES_ICON, OA_ES_TITLE_H, OA_ES_TEXT_H, OA_ES_TEXT_W, OA_ES_PILL_W, OA_ES_PILL_H, OA_ES_TEXT_PX, SCREEN_W, NAVBAR_H)
     import pod_i18n
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
@@ -97,12 +97,12 @@ def build(page):
     root.children[-1].y = NAVBAR_H
     iy, ty, xy, py = oa_es_layout('pod_es_plug', 'text', True)
     root.children.append(hidden(Widget('image', (SCREEN_W - OA_ES_ICON) // 2, iy, OA_ES_ICON, OA_ES_ICON, [('name', 'nd_es_icon'), ('image', 'pod_es_plug'), ('draw_type', 'center'), ('sensitive', 'false')])))
-    root.children.append(hidden(_oa_label('nd_es_title', 16, ty, 288, OA_ES_TITLE_H, 18, '#FFFFFF', text='Not Connected')))
+    root.children.append(hidden(_oa_label('nd_es_title', 16, ty, 288, OA_ES_TITLE_H, ES['TITLE_PX'], '#FFFFFF', text='Not Connected')))
     root.children.append(hidden(_oa_label('nd_es_text', (SCREEN_W - OA_ES_TEXT_W) // 2, xy, OA_ES_TEXT_W, OA_ES_TEXT_H, OA_ES_TEXT_PX, GREY, text='Navidrome, Gonic, Airsonic and other Subsonic servers', valign='top')))
-    pill = _oa_pill('nd_es_pill', (SCREEN_W - OA_ES_PILL_W) // 2, py, OA_ES_PILL_W, OA_ES_PILL_H)
+    pill = es_pill('nd_es_pill', (SCREEN_W - OA_ES_PILL_W) // 2, py)
     pill.set(*pod_i18n.text_prop('Add Server'))
     root.children.append(pill)
-    dl = _oa_pill('nd_es_dl', (SCREEN_W - OA_ES_PILL_W) // 2, py + OA_ES_PILL_H + ES_DL_GAP, OA_ES_PILL_W, OA_ES_PILL_H)   # downloads stay on the card after Sign Out: reachable without a server
+    dl = es_pill('nd_es_dl', (SCREEN_W - OA_ES_PILL_W) // 2, py + OA_ES_PILL_H + ES_DL_GAP, second=True)   # downloads stay on the card after Sign Out: reachable without a server
     dl.set(*pod_i18n.text_prop('Downloaded'))
     root.children.append(dl)
     scrim, card = view_sort_card(sort_keys=('Name',) * len(VS_SORT_KEYS), act_keys=('Sync Now', 'Server Settings'), act_glyphs=('pod_ic_vsrefresh', 'pod_ic_vsserver'))

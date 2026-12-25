@@ -188,10 +188,11 @@ SWATCH_PX = 20
 SWATCH_IDS = tuple(i for i in range(14) if i not in (10, 12, 13))   # the accents the picker offers (tools/pod_pages.py ACCENT_RETIRED are not)
 SWATCHES = [f'pod_sw{i}' for i in SWATCH_IDS]
 CARD_IMAGES = sorted({card_name(g) for g in CARD_GLYPHS.values()}) + [CARD_CHEVRON[0], CARD_CHECK[0]] + CARD_PIECE_IMAGES + CARD_TALL_IMAGES + CARD_NARROW_IMAGES + CARD_NARROW_SHORT_IMAGES + SWATCHES + ['pod_sl_thumb', 'pod_xf_dots']
-# Find Cover & Lyrics' empty and failed states (docs/modules/onlineart.md): a muted grey glyph, ES_PX px, stroke 2, over the state's title (tools/pod_ui.py oa_es_icon; patch/onlineart.c names them)
+# Find Cover & Lyrics', Software Update's and the Navidrome page's states (docs/modules/onlineart.md): the empty-state block's glyph, ES_PX px, stroke 2, the Neutral fill's light grey an accent tints
+# (tools/palette.py ACCENT_GLYPH has pod_es_; tools/pod_ui.py oa_es_icon; patch/onlineart.c, update.c name them)
 ES_ICONS = {'pod_es_timer': 'timer', 'pod_es_music': 'music', 'pod_es_image': 'image', 'pod_es_wifi': 'wifi-off', 'pod_es_calendar': 'calendar', 'pod_es_lock': 'lock', 'pod_es_plug': 'plug',
             'pod_es_info': 'info', 'pod_es_card': 'memory-stick', 'pod_es_drive': 'hard-drive', 'pod_es_download': 'download', 'pod_es_check': 'badge-check'}
-ES_PX, ES_RGB = 40, (0x8E, 0x8E, 0x93)
+ES_PX, ES_RGB = 48, (0xEE, 0xEE, 0xEC)
 # The list pages' empty-state blocks (tools/pod_ui.py empty_block; Downloaded, Playlists, Podcasts): EMPTY_PX px, stroke 2, in the Neutral fill's light grey; pod_ic_ names, so an accent tints them (ACCENT_GLYPH)
 EMPTY_ICONS = {'pod_ic_es_download': 'download', 'pod_ic_es_playlist': 'list-music', 'pod_ic_es_podcast': 'podcast',
                # the shared states and the other list pages (patch/libsrc.c ls_es_state; docs/modules/ui-rules.md "Empty and loading states")
