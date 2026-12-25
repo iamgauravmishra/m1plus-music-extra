@@ -163,7 +163,7 @@ CARD_GLYPHS['Auto Turn-On'] = 'battery-low'   # Settings > Battery > Auto Turn-O
 CARD_GLYPHS.update({'USB Mode': 'usb', 'SyncLink': 'link', 'Software Update': 'download'})   # the direct rows for stock's pages, and Settings > General's Software Update
 CARD_GLYPHS.update({'Back Up Settings': 'download', 'Restore Settings': 'history'})
 CARD_GLYPHS.update({'Date & Time': 'calendar-clock', 'Set Automatically': 'refresh-cw', 'Time Zone': 'globe', 'Date': 'calendar', 'Time': 'clock', '24-Hour Time': 'sun-moon',   # Settings > General > Date & Time (docs/modules/datetime.md)
-                    'Year': 'calendar', 'Month': 'calendar', 'Day': 'calendar', 'Hour': 'clock', 'Minute': 'timer', 'Set Date': '+check', 'Set Time': '+check'})
+                    'Year': 'calendar', 'Month': 'calendar-range', 'Day': 'calendar-days', 'Hour': 'clock', 'Minute': 'clock-fading', 'Set Date': '+check', 'Set Time': '+check'})
 
 
 def card_name(g):

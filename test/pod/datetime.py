@@ -292,6 +292,10 @@ def settings_tests(ctx):
     se = awtk_ui.parse(open(os.path.join(raw, 'm1plus_general.bin'), 'rb').read())
     expect([dtree.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(5)] == ['pod_ci_refresh_cw', 'pod_ci_globe', 'pod_ci_calendar', 'pod_ci_clock', 'pod_ci_sun_moon'] and dtree.find('label_title').get('tr_text') == 'Date & Time'
            and se.find(f'pod_row{di}').find('pod_icon').get('image') == 'pod_ci_calendar_clock', 'the page asset: the glyphs and the title; the General row\'s glyph')
+    dd, dt = (awtk_ui.parse(open(os.path.join(raw, f'm1plus_{k}.bin'), 'rb').read()) for k in ('dtdate', 'dttime'))
+    icons = [dd.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(3)] + [dt.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(2)]
+    expect(icons == ['pod_ci_calendar', 'pod_ci_calendar_range', 'pod_ci_calendar_days', 'pod_ci_clock', 'pod_ci_clock_fading'] and all(os.path.exists(os.path.join(WORK, 'rootfs/release/assets/default/raw/images/xx', n + '.png')) for n in icons),
+           f'each Date and Time row has its own glyph: Year a calendar, Month calendar-range, Day calendar-days, Hour a clock, Minute clock-fading ({icons})')
     zt = awtk_ui.parse(open(os.path.join(raw, 'm1plus_timezone.bin'), 'rb').read())
     expect([zt.find(f'pod_label{i}').get('text') for i in range(43)] == [tzmod.TIMEZONES[i][0] for i in tzmod.ORDER] and all(zt.find(f'pod_check{i}').get('visible') == 'false' for i in range(43)), 'the zone picker asset: our labels as plain texts, a hidden check each')
 

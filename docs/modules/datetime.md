@@ -20,6 +20,7 @@ or paint. The zone table and the RTC edits come from q2-pod.
 | 24-Hour Time | switch (`ACT_DT24`) | `time24hflag`, `[SYSSET] TIME24H` | |
 
 The Date page holds Year, Month, Day and a Set Date row; the Time page Hour, Minute and Set Time.
+Each field has its own glyph: `calendar`, `calendar-range`, `calendar-days`, `clock`, `clock-fading`.
 Each field opens a check-row picker (years 2022 to 2050). The pickers only change the date being
 edited in memory; Set Date / Set Time write the clock and go back. A month or year that leaves the
 day past the month's end moves the day to the month's last. A clock outside 2022..2050 starts at
