@@ -1788,18 +1788,19 @@ POWEROFF_PINS = (   # (address, stock word, what it proves)
     (0x5d7994, 0x8c53f334, 'mclStartPlayer: lw s3, 0xa0f334: the second to start at'), (0x5d7998, 0x0660006a, 'mclStartPlayer: bltz: none, the record\'s CUE start'), (0x5d79a0, 0xac43f334, 'mclStartPlayer: sw -1: taken once'),
     (0x5d7b08, 0xac400008, 'mclStartPlayer: sw zero, 8(v0): the clock\'s length'), (0x5d7b10, 0xac40000c, 'mclStartPlayer: sw zero, 0xc(v0): the clock\'s position'),
 )
-# Now Playing's close drag (patch/nowplaying.c np_drop_from, docs/modules/nowplaying.md "Close drag"): the window animator layout and the bottom_to_top close the drop is continued in
-# (patch/offsets.inc WA_*). Read and written by the payload, no stock word changes.
-DROP_PINS = (   # (address, stock word, what it proves)
-    (0x691af0, 0x8c820008, 'window_animator_update: lw start time (low) @8'), (0x691b04, 0xac860008, 'window_animator_update: start time = now (low) while it is 0'),
-    (0x691b08, 0xac87000c, 'window_animator_update: start time = now (high) @0xc'), (0x691b50, 0x8e020000, 'window_animator_update: lw duration @0'),
-    (0x691b60, 0x8e0200c4, 'window_animator_update: lw vtable @0xc4'),
-    (0x909bb4, 0x00692730, 'vtranslate vtable: update_percent'), (0x909bbc, 0x006927a0, 'vtranslate vtable: draw_curr'),
-    (0x692764, 0xc442f068, 'vtranslate update_percent: lwc1 0.8'), (0x69276c, 0xc44155c4, 'vtranslate update_percent: lwc1 0.2'),
-    (0x75f068, 0x3f4ccccd, 'vtranslate update_percent: 0.8f'), (0x7555c4, 0x3e4ccccd, 'vtranslate update_percent: 0.2f'),
-    (0x692770, 0x920200ac, 'vtranslate update_percent: lbu open @0xac'), (0x692778, 0x4c220020, 'vtranslate update_percent: madd.s 0.2 + 0.8 * eased'),
-    (0x692784, 0x46000801, 'vtranslate update_percent: a close is 1 - it'),
-    (0x6927e0, 0xc620000c, 'vtranslate draw_curr: the window h'), (0x6927ec, 0x46010002, 'vtranslate draw_curr: h * percent of it shown'),
+# Now Playing's close drag (patch/nowplaying.c np_under_take, docs/modules/nowplaying.md "Close drag"): the picture of the page beneath is the one stock's slides take. Called, not patched. Pinned:
+# the way from window_manager_snap_prev_window into the window manager's own, which windows that one paints (from the page given up to the one below the topmost), into what (a canvas of the
+# whole screen, clipped to the page), and what it leaves in the bitmap_t.
+NPDRAG_PINS = (   # (address, stock word, what it proves)
+    (0x67c8d8, 0x8c820088, 'window_manager_snap_prev_window: lw v0, 0x88(wm): the vtable'), (0x67c8f4, 0x8c590050, 'window_manager_snap_prev_window: lw t9, 0x50(v0)'),
+    (0x67c900, 0x03200008, 'window_manager_snap_prev_window: jr t9'), (0x981d70, 0x694e4c, 'window manager vtable + 0x50: window_manager_default_snap_prev_window'),
+    (0x694e4c, 0x3c1c0037, 'snap_prev prologue (1/3)'), (0x694e50, 0x279c3704, 'snap_prev prologue (2/3)'), (0x694e54, 0x0399e021, 'snap_prev prologue (3/3)'),
+    (0x694f10, 0x8e3602bc, 'snap_prev: lw s6, 0x2bc(wm): the dialog highlighter'), (0x694f50, 0x16020075, 'snap_prev: bne: down the children to the page given'),
+    (0x694f58, 0x2694fffe, 'snap_prev: addiu s4, count, -2: the last child painted is the one below the topmost'), (0x694fb0, 0x8f99d710, 'snap_prev: lw t9, GOT lcd_get_width'),
+    (0x694fc4, 0x8f99d714, 'snap_prev: lw t9, GOT lcd_get_height'), (0x694ff0, 0x8f99e1b4, 'snap_prev: lw t9, GOT canvas_offline_create(width, height, format)'),
+    (0x69507c, 0x0292102a, 'snap_prev: slt v0, s4, s2: the loop over those children'), (0x6951a0, 0x8f99c84c, 'snap_prev: lw t9, GOT widget_paint'),
+    (0x6950b8, 0x8f99e1b8, 'snap_prev: lw t9, GOT canvas_offline_bitmap_move_to_new_bitmap'), (0x6950e4, 0x34420001, 'snap_prev: ori flags, 1: opaque'),
+    (0x64e6f4, 0x24060048, 'canvas_offline_bitmap_move_to_new_bitmap: a2 = 0x48: a bitmap_t'),
 )
 # Tidal Genres guard (patch/tidalgen.c tidal_genres_parse, payload hook 50, docs/modules/tidalkb.md "Genres guard"): the Genres page's timer (0x4b9224) parses the downloaded answer at 0x4b92e8;
 # that jalr becomes jal tidal_genres_parse. Pinned: the call and what a -1 does (s5 = 0, blez to the "Load Failure" path that goes back), the parser's records ({ name, path, image } on

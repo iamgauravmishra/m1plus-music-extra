@@ -221,6 +221,8 @@ FUNCTIONS = {
     # Home (patch/home.c): the window stack, to open the menu only when the stock Home is the topmost
     # normal window and fully opened
     'window_manager':          ('void *', 'void', 0x67b6b4),
+    'widget_is_normal_window': ('int', 'void *', 0x670b40),   # (patch/nowplaying.c np_under_take: the page beneath, as a slide picks it)
+    'window_manager_snap_prev_window': ('int', 'void *, void *, void *', 0x67c8d0),   # the picture a slide takes of the page beneath: (wm, that page, a zeroed bitmap_t) (patch/nowplaying.c np_under_take; NPDRAG_PINS)
     'window_manager_check_and_layout': ('int', 'void *', 0x67bc80),   # (patch/battery.c bp_light_on: the main loop's layout pass before its paint, 0x697bf4)
     'window_manager_paint':    ('int', 'void *', 0x67bd44),   # (patch/battery.c bp_light_on: paints the window manager's dirty region now, what the main loop does at 0x697c04)
     'toolSetBackLight':        ('int', 'int', 0x5e8a1c),   # (screen_action's backlight call: the level 1..; patch/battery.c bp_light_on / bp_light_off)
@@ -1513,7 +1515,7 @@ def patch_demo(raw, payload, ps, demo_path):
     check_pins(patched, RADIO_PINS)
     check_pins(patched, LANGUAGE_PINS)
     patch_radio(patched, ps, len(payload))
-    check_pins(patched, LOCKROW_PINS + KEYSPOWER_PINS + PLAYSET_PINS + PLAYLIST_PINS + SONGS_PINS + IPOD_PINS + PODCAST_PINS + SETTINGS_PINS + TIDALKB_PINS + PINYIN_PINS + JPEG_PINS + COVER_PINS + TAPE_PINS + LYRICS_PINS + SCAN_PINS + QUERY_PINS + FONT_PINS + TEXTGAMMA_PINS + BATTERY_PINS + BACKLIGHT_PINS + PLAYREC_PINS + LINEOUT_PINS + SYNCLINK_PINS + SHUFFLE_PINS + NEXTALBUM_PINS + FILETIME_PINS + LCL_PINS + PICKER_PINS + FOLDER_PINS + UPDATE_PINS + TFUPDATE_PINS + LIGHT_PINS + EQ_PINS + DATETIME_PINS + SLEEPTIMER_PINS + NETSERVICE_PINS + LIBUPDATE_PINS + STOCKROWS_PINS + BLUETOOTH_PINS + VOLUME_PINS + VOLKEY_PINS + LRCOPEN_PINS + LRCACCESS_PINS + MEMTYPE_PINS + KEYS_PINS + XFADE_PINS + TAPWAKE_PINS + HOLDSEEK_PINS + BTSYNC_PINS + LOLEVEL_PINS + SHUTDOWN_PINS + POWEROFF_PINS + DROP_PINS + GENRES_PINS + MSGINFO_PINS + SCANCLOSE_PINS)   # stock code the Playlists and Songs pages call: checked, not written
+    check_pins(patched, LOCKROW_PINS + KEYSPOWER_PINS + PLAYSET_PINS + PLAYLIST_PINS + SONGS_PINS + IPOD_PINS + PODCAST_PINS + SETTINGS_PINS + TIDALKB_PINS + PINYIN_PINS + JPEG_PINS + COVER_PINS + TAPE_PINS + LYRICS_PINS + SCAN_PINS + QUERY_PINS + FONT_PINS + TEXTGAMMA_PINS + BATTERY_PINS + BACKLIGHT_PINS + PLAYREC_PINS + LINEOUT_PINS + SYNCLINK_PINS + SHUFFLE_PINS + NEXTALBUM_PINS + FILETIME_PINS + LCL_PINS + PICKER_PINS + FOLDER_PINS + UPDATE_PINS + TFUPDATE_PINS + LIGHT_PINS + EQ_PINS + DATETIME_PINS + SLEEPTIMER_PINS + NETSERVICE_PINS + LIBUPDATE_PINS + STOCKROWS_PINS + BLUETOOTH_PINS + VOLUME_PINS + VOLKEY_PINS + LRCOPEN_PINS + LRCACCESS_PINS + MEMTYPE_PINS + KEYS_PINS + XFADE_PINS + TAPWAKE_PINS + HOLDSEEK_PINS + BTSYNC_PINS + LOLEVEL_PINS + SHUTDOWN_PINS + POWEROFF_PINS + NPDRAG_PINS + GENRES_PINS + MSGINFO_PINS + SCANCLOSE_PINS)   # stock code the Playlists and Songs pages call: checked, not written
     for at, text in ((0x7500c8, ALBUM_SQL.replace('songtable', '%s')), (0x75003c, 'songtable')):   # the strings getAllAlbum fills: the payload's STOCK_ALBUM_SQL is their sprintf
         want = text.encode() + b'\0'
         check(bytes(patched[fileoff(patched, at):fileoff(patched, at) + len(want)]) == want, f'{at:#x}: not the string "{text}" the album cover map reproduces')

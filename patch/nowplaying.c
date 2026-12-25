@@ -208,14 +208,19 @@ static struct {
     int ddop, diop; /* opacities last applied to dots and label_index (-1 unset) */
     int svd, svx, svy; /* slide_view pointer tracking: horizontal drag brings the dots in early */
     void *ret; /* btn_return, the grabber: a close drag ends in its click */
-    int cd; /* the close drag (np_cd_*): 0 none, 1 a press that may become one, 2 claimed: the content follows the finger */
+    int cd; /* the close drag (np_cd_*): 0 none, 1 a press that may become one, 2 claimed: the page follows the finger */
     void *cdsrc; /* where the press began: np.sv (the cover page) or np.ret */
-    int cdx, cdy, coff, cgrab; /* the press point (screen), the content's offset now, 1 while np.sv holds our grab */
+    int cdx, cdy, coff,
+        cgrab; /* the press point (screen), how far down the page is now, 1 while np.sv holds our grab */
     int cly, cvy; /* the last sample's y and the flick's reference y */
     unsigned clt, cvt; /* their times (the events' ms) */
-    int cfrom, cab; /* where the spring back started; 1 while our own ABORT is dispatched */
-    unsigned ct0, ctimer,
-        cshut; /* the spring's start, its frame timer (0 none), time_now_ms | 1 of the close's click (0 none) */
+    int cfrom, cto,
+        cab; /* the page's own way after the release: from, to (0 its place, NP_WIN_H out of view); 1 while our own ABORT is dispatched */
+    unsigned ct0, ctimer, cms,
+        cshut; /* that way's start, its frame timer (0 none), its length, time_now_ms | 1 of the close's click (0 none) */
+    int uok, under,
+        uy; /* 1: np_on_win_paint is bound; 1 while ubmp holds the page beneath (np_under_*); this window's y on the screen */
+    unsigned ubmp[BITMAP_T_SIZE / 4]; /* that picture, a bitmap_t of ours */
     int tdn, tdx, tdy; /* 1 while the press may be a tap on the cover, and its point */
     int tap1, tx1, ty1; /* a first tap waiting for its second: 1 + its half (1 left, 2 right), 0 none; its point */
     unsigned tt1; /* its release time */
@@ -538,9 +543,9 @@ __attribute__((noinline)) unsigned np_bar_color(unsigned color) {
     return m1_bar_color(m1_shade(color, 0, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H));
 }
 
-/* The bar in the page's colour, while the page is in front and its events are registered. */
+/* The bar in the page's colour, while the page is in front, in its place (np_under_take) and its events are registered. */
 static void np_bar_apply(void) {
-    if (np.barok && np.fg && m1_bar_tint(np.win, np_bar_color(np.color)))
+    if (np.barok && np.fg && !np.under && m1_bar_tint(np.win, np_bar_color(np.color)))
         np.bar = 1; /* a failed call keeps what the bar has (and owes) */
 }
 
@@ -1779,12 +1784,89 @@ static void np_abort(void *w, void *e) {
     np.cab = 0;
 }
 
-/* The content (view_local) off px below its place: the page follows the finger down, never up. */
+/* The page beneath this one, for the rows a close drag uncovers: the picture every window slide takes of it (window_manager_snap_prev_window: the whole screen, with that page painted at
+ * its place into a canvas of its own). Taken as the drag first moves the page and freed when the page is back in its place or gone, so the memory is held only meanwhile. Not taken
+ * while anything is over this window, and not kept when stock could not make it: the window's own colour then shows above the content, and the close is a tap's. */
+static void np_under_free(void) {
+    if (!np.under) return;
+    np.under = 0;
+    bitmap_destroy(np.ubmp);
+    memset(np.ubmp, 0, sizeof np.ubmp);
+}
+
+/* The colour of the picture's row y if the whole row has one, else black: the status bar over the page beneath (an album page's tint goes on into the bar). */
+static unsigned np_under_row(int y) {
+    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    unsigned format = (unsigned)(*(unsigned short *)((char *)np.ubmp + BITMAP_FORMAT)) - 1u, x, v, c = 0;
+    const unsigned char *p = format < 4 ? bitmap_lock_buffer_for_read(np.ubmp) : (const unsigned char *)0;
+    if (!p) return 0;
+    p += (unsigned)y * bitmap_get_line_length(np.ubmp);
+    for (x = 0; x < SCREEN_W; ++x, p += 4) {
+        v = p[at[format][0]] | (unsigned)p[at[format][1]] << 8 | (unsigned)p[at[format][2]] << 16;
+        if (x && v != c) {
+            c = 0;
+            break;
+        }
+        c = v;
+    }
+    bitmap_unlock_buffer(np.ubmp);
+    return c;
+}
+
+static void np_under_take(void) {
+    void *wm = window_manager(), *w = (void *)0;
+    unsigned n = wm ? widget_count_children(wm) : 0;
+    if (np.under || !np.uok || m1_sliding() || !n || widget_get_child(wm, --n) != np.win ||
+        *(void **)((char *)wm + WM_HIGHLIGHTER))
+        return;
+    for (; n && !w; --n) { /* the nearest page under this one that shows, as a slide picks it */
+        w = widget_get_child(wm, n - 1);
+        if (!widget_is_normal_window(w) || !widget_get_visible(w)) w = (void *)0;
+    }
+    if (!w) return;
+    np.uy = widget_get_prop_int(np.win, "y", 0);
+    memset(np.ubmp, 0, sizeof np.ubmp);
+    window_manager_snap_prev_window(wm, w, np.ubmp);
+    np.under = 1;
+    if (np.ubmp[0] != SCREEN_W || np.ubmp[1] != SCREEN_H || np.uy < 0 || np.uy + NP_WIN_H > SCREEN_H)
+        np_under_free();
+    else if (np.bar)
+        m1_bar_tint(np.win, np_under_row(np.uy));
+}
+
+/* ctx: the window. The rows above a page that is on its way show the page beneath: painted after the window's children, whose content starts np.coff px lower. */
+static int np_on_win_paint(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    int src[4], dst[4];
+    if (!np.under || !np.coff || ctx != np.win || !canvas) return RET_OK;
+    src[0] = dst[0] = dst[1] = 0, src[1] = np.uy;
+    src[2] = dst[2] = SCREEN_W, src[3] = dst[3] = np.coff;
+    canvas_draw_image(canvas, np.ubmp, src, dst);
+    return RET_OK;
+}
+
+/* The page off px below its place (0 .. NP_WIN_H, never above it): the content (view_local) moves; the rows above it are the page beneath (np_on_win_paint). */
 static void np_close_put(int off) {
     if (off < 0) off = 0;
+    if (off > NP_WIN_H) off = NP_WIN_H;
     if (off == np.coff || !np.tiplocal) return;
+    if (!np.coff) np_under_take();
     np.coff = off;
     widget_move(np.tiplocal, 0, off);
+}
+
+/* The page is in its place: the picture goes, and the status bar is the page's again. */
+static void np_close_home(void) {
+    np_close_put(0);
+    if (!np.under) return;
+    np_under_free();
+    np_bar_apply();
+}
+
+/* The grabber's click: stock's handler goes back. A page still in its place drops away as for a tap, one that is out of view already just closes (np_on_return). */
+static void np_close_shut(void) {
+    np.cshut = time_now_ms() | 1;
+    np_click(np.ret);
 }
 
 static int np_close_frame(const void *timer) {
@@ -1792,22 +1874,34 @@ static int np_close_frame(const void *timer) {
     (void)timer;
     if (!np.win || !np.ctimer) return RET_OK;
     el = time_now_ms() - np.ct0;
-    np_close_put(np.cfrom - np.cfrom * (int)m1_ease(el, NP_CLOSE_BACK_MS) / 256);
-    if (el < NP_CLOSE_BACK_MS) return RET_REPEAT;
+    np_close_put(np.cfrom + (np.cto - np.cfrom) * (int)m1_ease(el, np.cms) / 256);
+    if (np.coff != np.cto) return RET_REPEAT; /* (the ease gets there by np.cms at the latest) */
     np.ctimer = 0; /* RET_OK ends this timer */
+    if (np.cto)
+        np_close_shut();
+    else
+        np_close_home();
     return RET_OK;
 }
 
-/* The content goes back to its place: eased over NP_CLOSE_BACK_MS (animate), or at once (no frame timer: at once too). */
+/* The page goes back to its place: eased over NP_CLOSE_BACK_MS (animate), or at once (no frame timer: at once too). */
 static void np_close_back(int animate) {
     m1_timer_stop(&np.ctimer);
     np.cshut = 0;
-    if (!np.coff) return;
-    if (animate) {
-        np.cfrom = np.coff, np.ct0 = time_now_ms();
+    if (animate && np.coff) {
+        np.cfrom = np.coff, np.cto = 0, np.cms = NP_CLOSE_BACK_MS, np.ct0 = time_now_ms();
         if ((np.ctimer = timer_add(np_close_frame, (void *)0, NP_FRAME_MS)) != 0) return;
     }
-    np_close_put(0);
+    np_close_home();
+}
+
+/* The page goes on down from where the finger left it: the drop a tap gives (M1_DROP: the page's height in NP_DROP_MS, cubic out), joined where that drop is np.coff down. The page
+ * paints it itself, so nothing waits at the release for new pictures; the click that closes the page comes at the end (no frame timer: at once). */
+static void np_close_on(void) {
+    unsigned el = 0;
+    while (el < NP_DROP_MS && NP_WIN_H * (int)m1_ease(el, NP_DROP_MS) / 256 < np.coff) ++el;
+    np.cfrom = 0, np.cto = NP_WIN_H, np.cms = NP_DROP_MS, np.ct0 = time_now_ms() - el;
+    if (!(np.ctimer = timer_add(np_close_frame, (void *)0, NP_FRAME_MS))) np_close_shut();
 }
 
 /* The flick's samples: the reference is the sample before the newest once the newest is NP_FLICK_MS past it. */
@@ -1830,54 +1924,26 @@ static void np_cd_drop(void) {
     np.cgrab = 0, np.cd = 0;
 }
 
-/* The drop that the grabber's click started goes on from off px down, where the finger left the content: the window animator's start is moved back by the time its eased drop takes
- * to get there (bottom_to_top for a close: the page h * (0.2 + 0.8 * eased) below its place, offsets.inc WA_*). Under 0.2 h it starts as a tap's does. Another animator: as it is. */
-static void np_drop_from(int off) {
-    void *wm = window_manager();
-    char *wa = wm ? *(char **)((char *)wm + WM_ANIMATOR) : (char *)0;
-    unsigned d, lo, hi, mid, want;
-    unsigned long long now;
-    int h = np.win ? widget_get_prop_int(np.win, "h", 0) : 0;
-    if (!wa || *(unsigned *)(wa + WA_VT) != WA_VTRANSLATE || *(unsigned char *)(wa + WA_OPEN) || h <= 0 || off * 5 <= h)
-        return;
-    d = *(unsigned *)(wa + WA_DURATION);
-    want = off >= h ? 256 : (unsigned)(off * 5 - h) * 256 / (unsigned)(4 * h); /* the eased share of the drop, 0..256 */
-    for (lo = 0, hi = d; lo < hi;) {
-        mid = (lo + hi) / 2;
-        if (m1_ease(mid, d) < want)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    now = ((unsigned long long (*)(void))(void *)(time_now_ms))(); /* (stock's returns the uint64) */
-    *(unsigned long long *)(wa + WA_START) = now - lo;
-}
-
-/* The release of a claimed close drag at y, time t: far or fast enough clicks the grabber (the page drops away as its tap does), else the content eases back up. The close takes its
- * picture of the page in the click, so the content is put back in its place first (no band of the window's colour above it) and the drop starts where the content was. */
+/* The release of a claimed close drag at y, time t: far or fast enough, the page goes on down and closes, else it eases back up. */
 static void np_cd_end(int y, unsigned t) {
     int dy = y - np.cdy, dt, v;
     np_cd_sample(y, t);
     dt = (int)(t - np.cvt);
     v = dt > 0 ? (y - np.cvy) * 1000 / dt : 0;
     np_cd_drop();
-    if (dy >= NP_CLOSE_PX || (dy >= NP_FLICK_PX && v >= NP_FLICK_V)) {
-        int off = np.coff;
-        np.cshut = time_now_ms() | 1;
+    if (dy < NP_CLOSE_PX && (dy < NP_FLICK_PX || v < NP_FLICK_V)) {
+        np_close_back(1);
+    } else if (np.under) {
+        np_close_on();
+    } else { /* no picture of the page beneath: a tap's drop, which takes its own of the page in its place */
         np_close_put(0);
-        np_click(np.ret);
-        if (m1_sliding())
-            np_drop_from(off);
-        else
-            np_close_put(off); /* no drop: the content stays where the finger left it (np_tick eases it back) */
-        return;
+        np_close_shut();
     }
-    np_close_back(1);
 }
 
 /* The grabber's own pointer events (btn_return holds the grab from its press, so every move and the release come here). A tap stays the button's. A drag is ours from its first move:
  * every move answers RET_STOP, so neither the button nor the window manager's on_wm_tsmove_fun (whose pull-down gate the press's y would pass) sees it, and PRESSDOWN_Y goes out of
- * the gate's reach as well. Once NPI_TAP_PX down (more down than sideways) the content follows the finger; the release then cancels the button's press and closes or springs back. */
+ * the gate's reach as well. Once NPI_TAP_PX down (more down than sideways) the page follows the finger; the release then cancels the button's press and closes or springs back. */
 static int np_on_grab(void *ctx, void *e) {
     int type, x, y;
     unsigned t;
@@ -1944,7 +2010,7 @@ static void np_tap_up(int x, int y, unsigned t) {
 /* The slide view's pointer events (the _BEFORE copies, before its children and itself):
  * - a horizontal drag brings the dots in as soon as a page swipe begins, rather than waiting for the slide to land;
  * - on the cover page (NP_ART_PAGE) a press below NP_PD_Y that goes NPI_TAP_PX down, more down than sideways, is a close drag: the press is cancelled under the finger (np_abort below
- *   the slide view, which keeps its own undragged press), the slide view takes the grab, every move answers RET_STOP (no page swipe, no pull-down) and the content follows the finger;
+ *   the slide view, which keeps its own undragged press), the slide view takes the grab, every move answers RET_STOP (no page swipe, no pull-down) and the page follows the finger;
  *   the release closes or springs back (np_cd_end) and goes on to the slide view, which lets go. Sideways first, or up, leaves the press to the page. The lyrics and info pages never arm it;
  * - taps on the cover make the double tap (np_tap_*). */
 static int np_on_sv_touch(void *ctx, void *e) {
@@ -2389,6 +2455,7 @@ static void np_dark_set(int dark, int force_lit) {
 
 void np_on_dark(void) {
     if (!np.win) return;
+    if (np.cd == 2) np_cd_drop(), np_close_back(0); /* a close drag's release may never come now */
     if (np.timer && np.interval != POD_DARK_MS && timer_modify(np.timer, POD_DARK_MS) == RET_OK)
         np.interval = POD_DARK_MS;
     np_dark_set(1, 0);
@@ -2406,7 +2473,7 @@ static int np_tick(const void *timer) {
     (void)timer;
     if (!np.win) return RET_OK; /* not ours any more: a timer that returns RET_OK ends */
     if (np.cshut && time_now_ms() - np.cshut >= NP_CLOSE_WAIT_MS && !m1_sliding())
-        np_close_back(1); /* a close drag's click that left the page in front: the content goes back up */
+        np_close_back(1); /* a close drag's click that left the page in front: it goes back up */
     lit = m1_screen_lit();
     np_dark_set(!lit, 0);
     want = lit ? NP_TICK_MS : POD_DARK_MS;
@@ -2422,6 +2489,7 @@ static int np_tick(const void *timer) {
 /* The page is over (or replaced): the timer goes, the status bar is black again, the state is cleared. */
 static void np_stop(void) {
     np_bar_black();
+    np_under_free();
     ly_stop();
     free(np.ntext);
     free(np.npd);
@@ -2512,10 +2580,9 @@ static int np_on_background(void *ctx, void *e) {
     (void)e;
     if (!np.win || ctx != np.win) return RET_OK;
     np_scrub_look(0, 0); /* a touch the new window took: the progress bar is thin again, at once */
-    if (np.cd)
-        np_cd_drop(); /* and a close drag ends: the content is back in place at once (not under a close's drop) */
-    if (!np.cshut) np_close_back(0);
     if (np.barok) np.fg = 0;
+    if (np.cd) np_cd_drop(); /* and a close drag ends: the page is back in its place at once (not once it is closing) */
+    if (!np.cshut) np_close_back(0);
     np.tipw = 0; /* not shown on this open: the page was left first */
     np_bar_black();
     return RET_OK;
@@ -2550,10 +2617,10 @@ static void np_scroll_listen(void *sc) {
     widget_on(sc, EVT_AFTER_PAINT, np_on_info_fade, sc);
 }
 
-/* The grabber: the page drops down out of view as stock's handler goes back (docs/modules/nowplaying.md "Close slide"). */
+/* The grabber: the page drops down out of view as stock's handler goes back (docs/modules/nowplaying.md "Close slide"). One a close drag has moved out of view closes with no slide. */
 static int np_on_return(void *ctx, void *e) {
     (void)ctx, (void)e;
-    m1_drop_hint(np.win);
+    if (!np.coff) m1_drop_hint(np.win);
     return RET_OK;
 }
 
@@ -2689,6 +2756,7 @@ static void np_start(void *win) {
     np.fg = 1;
     np.barok = widget_on(win, EVT_WINDOW_TO_BG, np_on_background, win) &&
                widget_on(win, EVT_WINDOW_TO_FG, np_on_foreground, win);
+    np.uok = widget_on(win, EVT_AFTER_PAINT, np_on_win_paint, win) != 0;
     np_bar_apply(); /* the asset's tone until the cover's is known */
     np_work();
 }

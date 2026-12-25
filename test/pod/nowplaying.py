@@ -247,8 +247,8 @@ def run(ctx):
     expect(len(destroy) == 1 and destroy[0][1] == WIN and destroy[0][3] == PSYMS['np_on_destroy'] and destroy[0][4] == WIN,
            'EVT_DESTROY is registered once on the window with the window as its context')
     expect(m.timers == [(PSYMS['np_tick'], O['NP_TICK_MS'])] and O['NP_TICK_MS'] == 500, 'one page timer, 500 ms, created once')
-    paint = [c for c in m.calls if c[0] == 'widget_on' and c[2] == EVT_AFTER_PAINT]
-    expect(len(paint) == 1 and paint[0][1] == m.widgets['img_playcover'] and paint[0][3] == PSYMS['np_on_art_paint'], 'the cover widget paints its corners')
+    paint = [(c[1], c[3]) for c in m.calls if c[0] == 'widget_on' and c[2] == EVT_AFTER_PAINT]
+    expect(paint == [(m.widgets['img_playcover'], PSYMS['np_on_art_paint']), (WIN, PSYMS['np_on_win_paint'])], 'the cover widget paints its corners, the window the page beneath a close drag')
     qc = [c for c in m.calls if c[0] == 'widget_on' and c[1] == queue_btn and c[2] == O['EVT_CLICK']]
     expect(len(qc) == 1 and qc[0][3] == PSYMS['np_on_queue'], 'the queue button gets one click handler after the stock init (our Queue page, docs/modules/queue.md; it answers RET_OK where the stock drawer should open)')
     # the timer's first run is part of the init: no cover (type 0) -> the neutral tone, once
@@ -308,7 +308,7 @@ def run(ctx):
     expect(m.timers and m.styles and not m.set_texts(), 'without the labels: the tint still runs, the time does not')
     m = NowMachine(); m.page(art=False); m.src(0)
     m.init()
-    expect(m.timers and not any(c[0] == 'widget_on' and c[2] == EVT_AFTER_PAINT for c in m.calls), 'without the cover widget: no corner painter')
+    expect(m.timers and not any(c[0] == 'widget_on' and c[2] == EVT_AFTER_PAINT and c[1] != WIN for c in m.calls), 'without the cover widget: no corner painter')
     m = NowMachine(); m.page(); m.src(0); m.style_ret = 0x10
     m.init()
     expect(not any(c[0] == 'widget_invalidate_force' for c in m.calls), 'a style call that fails invalidates nothing')
@@ -2569,15 +2569,33 @@ def gesture_tests(ctx):
         """widget_dispatch (a click) and the target-chain dispatch (an abort) recorded with the event's type."""
         def _hook(self, u, address, size, _):
             name = self.handlers.get(address)
-            if name not in ('widget_dispatch', 'widget_dispatch_event_to_target_recursive'): return super()._hook(u, address, size, _)
-            a0, a1 = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1)
-            self.calls.append(('click' if name == 'widget_dispatch' else 'abort_chain', a0, self.word(a1)))
-            if name == 'widget_dispatch' and getattr(self, 'drop', 0):   # stock's back starts the close: its picture of the page now, then the animator
-                self.drop_off = self.props.get((self.widgets['view_local'], 'y'), 0); self.setword(self.wm + O['WM_ANIMATOR'], self.drop)
-            u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            a0, a1, ret = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1), 0
+            if name in ('widget_dispatch', 'widget_dispatch_event_to_target_recursive'):
+                self.calls.append(('click' if name == 'widget_dispatch' else 'abort_chain', a0, self.word(a1)))
+                if name == 'widget_dispatch': self.click_off = off(self)
+            elif name == 'widget_is_normal_window': ret = int(self.types.get(a0) == 'window')
+            elif name == 'drop_hint': self.calls.append((name, a0))
+            elif name == 'window_manager_snap_prev_window':   # stock's picture of the page beneath: the whole screen, every row of one colour (row(y))
+                b = u.reg_read(UC_MIPS_REG_A2)
+                self.calls.append(('snap', a0, a1, bytes(self.u.mem_read(b, O['BITMAP_T_SIZE'])) == bytes(O['BITMAP_T_SIZE']))); self.pic = b
+                if self.snap_ok:
+                    w, h = O['SCREEN_W'], O['SCREEN_H']; data = self.malloc(w * h * 4)
+                    self.u.mem_write(data, b''.join(struct.pack('<I', 0xff000000 | y) * w for y in range(h)))
+                    if self.mixed: self.u.mem_write(data + (TOP * w + 100) * 4, bytes((9, 9, 9, 255)))
+                    self.setword(b, w); self.setword(b + 4, h); self.setword(b + 0x14, data); self.u.mem_write(b + O['BITMAP_FORMAT'], struct.pack('<H', O['BITMAP_RGBA8888']))
+                    self.bitmaps[b] = (data, w, h)
+            else: return super()._hook(u, address, size, _)
+            u.reg_write(UC_MIPS_REG_V0, ret); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
 
-    def setup(page=0):
-        m = GM(); m.page()
+    def setup(page=0, under=False):
+        """The page in front; under: with two windows beneath it, the nearer one hidden (the page beneath is the other), under a status bar."""
+        m = GM(); m.page(); m.snap_ok, m.mixed, m.pic, m.click_off, m.canvas = 1, 0, 0, None, m.alloc(0x80)
+        m.handlers[PSYMS['m1_drop_hint']] = 'drop_hint'
+        if under:
+            m.with_bar(); m.below, m.hid = m.alloc(0x80), m.alloc(0x80)
+            m.children[m.wm] += [m.below, m.hid, WIN]
+            for w in (m.below, m.hid, WIN): m.types[w] = 'window'
+            m.props[(m.hid, 'visible')] = 0
         for n in ('btn_return', 'view_local', 'slide_view', 'slide_view_view', 'btn_prev', 'btn_next'): m.widget(n)
         m.setword(m.widgets['slide_view'] + O['W_PARENT'], m.widgets['slide_view_view'])
         m.props[(WIN, 'y')] = TOP; m.props[(m.widgets['slide_view'], 'value')] = page
@@ -2632,38 +2650,75 @@ def gesture_tests(ctx):
     expect(r[1:] == [STOP] * (len(pts) - 1) and off(m) == 112 and not clicks(m), f'every claimed move is stopped and followed, nothing clicked yet ({off(m)})')
     m.log = []; up = ev(m, 'slide_view', U, X + 2, Y + 112, 1000 + 32 + 600 + 400)
     expect(up == 0 and clicks(m) == [(ret, CLICK)], f'a slow release 112 px down clicks the grabber: the page drops away as its tap does ({m.log})')
-    expect(('widget_ungrab', m.widgets['slide_view_view'], sv) in m.log and off(m) == 112, 'the grab is given back; the content stays where the drop starts')
-    m.calls = []; m.tick()
-    expect(off(m) == 112 and not any(c[0] == 'timer_add' and c[1] == PSYMS['np_close_frame'] for c in m.calls), 'a tick soon after the close leaves it alone')
-    m.clock += O['NP_CLOSE_WAIT_MS']; m.calls = []; m.tick()
-    expect(any(c[0] == 'timer_add' and c[1] == PSYMS['np_close_frame'] for c in m.calls), 'a close that left the page in front a second later: the content eases back')
-    s = spring(m)
-    expect(off(m) == 0 and s == sorted(s, reverse=True) and len(s) > 3, f'eased back to its place ({s})')
+    expect(('widget_ungrab', m.widgets['slide_view_view'], sv) in m.log and m.click_off == 0, 'the grab is given back; with no page beneath the content is in its place before the drop takes its picture')
 
-    # the drop goes on from where the finger left the content: the close's picture has the content in its place (no band of the window's colour above it), and the
-    # bottom_to_top close (the page h * (0.2 + 0.8 * eased) below its place) is started as far back as that drop takes; under 0.2 h, or another animator, it starts as a tap's
-    H = 450
-    def animator(m, vt=O['WA_VTRANSLATE'], open_=0):
-        a = m.alloc(0xd0); m.u.mem_write(a, bytes(0xd0)); m.setword(a + O['WA_DURATION'], 250); m.setword(a + O['WA_VT'], vt); m.u.mem_write(a + O['WA_OPEN'], bytes([open_]))
-        return a
-    def start(m, a): return m.word(a + O['WA_START']) | m.word(a + O['WA_START'] + 4) << 32
-    def ease(t, d): return 256 if t >= d else 256 - ((d - t) * 256 // d) ** 2 // 256 * ((d - t) * 256 // d) // 256
-    def back_ms(off):
-        want = 256 if off >= H else (off * 5 - H) * 256 // (4 * H)
-        return next(t for t in range(251) if ease(t, 250) >= want)
-    for dist, pts in ((112, [(0, 12, 16)] + [(0, 12 + 10 * i, 16 + 60 * i) for i in range(1, 11)]), (200, [(0, 12, 16)] + [(0, 12 + 47 * i, 16 + 60 * i) for i in range(1, 5)])):
-        m = setup(); m.props[(WIN, 'h')] = H; m.drop = animator(m); m.clock_hi = 0x18d; m.clock = 0x7fff0000
-        moves, up = drag(m, 'slide_view', X, Y, pts)
-        t = back_ms(dist)
-        expect(clicks(m) == [(ret, CLICK)] and m.drop_off == 0, f'released {dist} px down: the content is back in its place when the close takes its picture ({m.drop_off})')
-        expect(start(m, m.drop) == (0x18d << 32 | 0x7fff0000) - t and t > 0 and off(m) == 0, f'and the drop starts {dist} px down: the animator\'s start {t} ms back ({start(m, m.drop):#x})')
-    m = setup(); m.props[(WIN, 'h')] = H; m.drop = animator(m)
-    moves, up = drag(m, 'slide_view', X, Y, [(0, 12, 16), (0, 30, 32), (0, 50, 48)])
-    expect(clicks(m) == [(ret, CLICK)] and m.drop_off == 0 and start(m, m.drop) == 0, 'a flick of 50 px (under 0.2 h): the drop starts as a tap\'s')
-    for what, a in (('another animator', dict(vt=0x1234)), ('an open', dict(open_=1))):
-        m = setup(); m.props[(WIN, 'h')] = H; m.drop = animator(m, **a)
-        drag(m, 'slide_view', X, Y, [(0, 12, 16)] + [(0, 12 + 47 * i, 16 + 60 * i) for i in range(1, 5)])
-        expect(start(m, m.drop) == 0 and off(m) == 0, f'{what}: left as it is')
+    # ---- the page beneath: its picture fills the rows above the dragged page, and the page goes on from the finger (the reproducer: it slid down again from the top)
+    FR = PSYMS['np_close_frame']
+    def paint(m):
+        m.blits = []; fn, c = m.bound[(WIN, O['EVT_AFTER_PAINT'])]; m.call(fn, a0=c, a1=m.paint_event(), count=200000); return m.blits
+    def held(m): return m.pic in m.bitmaps
+    def claim(m, dist=112):
+        m.log = []; ev(m, 'slide_view', D, X, Y, 1000)
+        for i, d in enumerate((12, dist // 2, dist)): ev(m, 'slide_view', MV, X, Y + d, 1100 + 300 * i)
+    def release(m, dist=112): m.log = []; ev(m, 'slide_view', U, X, Y + dist, 2100)
+    def slide(m):
+        seen = []
+        for _ in range(40):
+            m.clock += O['NP_FRAME_MS']; m.calls = []; m.call(FR, count=400000); m.log += m.calls; seen.append(off(m))
+            if clicks(m): break
+        return seen
+    H = O['NP_WIN_H']
+    m = setup(under=True); tint = m.bar_color()
+    expect(paint(m) == [], 'nothing is dragged: the window paints nothing of ours')
+    claim(m)
+    expect([c for c in m.log if c[0] == 'snap'] == [('snap', m.wm, m.below, True)], f'one picture a drag, of the nearest page beneath that shows, into a zeroed bitmap ({[c for c in m.log if c[0] == "snap"]})')
+    expect(paint(m) == [(m.pic, (0, TOP, 320, 112), (0, 0, 320, 112))], f'the rows the page left show the page beneath, at its place ({m.blits})')
+    expect(tint != m.bar_color() and m.bar_color() & 0xffffff == TOP, f'the status bar takes the colour of that page\'s first row ({m.bar_color():#x})')
+    m.calls = []; m.tick()
+    expect(m.bar_calls() == [], 'a tick mid-drag leaves the bar alone')
+    release(m)
+    expect(not clicks(m) and off(m) == 112 and held(m), 'the release clicks nothing yet: the page stays where the finger left it')
+    s = slide(m)
+    expect(s[0] > 112 and s == sorted(s) and s[-1] == H and len(s) * O['NP_FRAME_MS'] <= O['NP_DROP_MS'] and clicks(m) == [(m.widgets['btn_return'], CLICK)] and m.click_off == H, f'and goes on down from there, never back up, then closes once ({s})')
+    m.calls = []; m.call(PSYMS['np_on_return'], count=200000)
+    expect(('drop_hint', WIN) not in m.calls, 'a page already out of view closes with no slide of its own')
+    m.calls = []; m.tick()
+    expect(off(m) == H and not any(c[0] == 'timer_add' for c in m.calls), 'a tick soon after the close leaves it alone')
+    m.clock += O['NP_CLOSE_WAIT_MS']; m.calls = []; m.tick()
+    expect(('timer_add', FR, O['NP_FRAME_MS']) in m.calls, 'a close that left the page in front a second later: the page eases back')
+    s = spring(m)
+    expect(off(m) == 0 and s == sorted(s, reverse=True) and len(s) > 3 and not held(m) and m.bar_color() == tint, f'to its place, the picture freed and the bar the page\'s again ({s})')
+    m.calls = []; m.call(PSYMS['np_on_return'], count=200000)
+    expect(('drop_hint', WIN) in m.calls, 'a tap on the grabber still drops the page')
+    for dist in (30, 200, 440):
+        m = setup(under=True); claim(m, dist); m.log = []; ev(m, 'slide_view', MV, X, Y + dist, 2090) if dist > 30 else None
+        if dist == 30: ev(m, 'slide_view', D, X, Y, 3000); ev(m, 'slide_view', MV, X, Y + 12, 3016); ev(m, 'slide_view', MV, X, Y + 40, 3032); ev(m, 'slide_view', U, X, Y + 50, 3048)
+        else: release(m, dist)
+        at = off(m); s = slide(m)
+        expect(s[0] >= at > 0 and s == sorted(s) and s[-1] == H and len(clicks(m)) == 1, f'released {at} px down: on from there ({s})')
+    m = setup(under=True); claim(m, 60); release(m, 60); s = spring(m)
+    expect(not clicks(m) and s == sorted(s, reverse=True) and off(m) == 0 and not held(m) and m.bar_color() == tint and paint(m) == [], f'a short drag: back up, the picture freed, the bar the page\'s ({s})')
+    m = setup(under=True); m.mixed = 1; claim(m)
+    expect(m.bar_color() & 0xffffff == 0, 'a first row of more than one colour: a black bar')
+    # no picture: the close is a tap's, with the page in its place
+    def top(m): m.children[m.wm].append(m.alloc(0x80))
+    def light(m): m.setword(m.wm + O['WM_HIGHLIGHTER'], 1)
+    def nopic(m): m.snap_ok = 0
+    def alone(m): m.props[(m.below, 'visible')] = 0
+    for what, fn in (('a window above it', top), ('a dialog highlighter', light), ('no memory for the picture', nopic), ('no page beneath that shows', alone)):
+        m = setup(under=True); fn(m); claim(m); b = paint(m); release(m)
+        expect(b == [] and m.bar_color() == tint and clicks(m) == [(m.widgets['btn_return'], CLICK)] and m.click_off == 0 and not held(m), f'{what}: a tap\'s drop, of the page in its place')
+        m.setword(m.wm + O['WM_HIGHLIGHTER'], 0)
+    # what ends a drag or the slide frees the picture
+    for what, sym in (('another window over the page', 'np_on_background'), ('the screen going dark', 'np_on_dark')):
+        m = setup(under=True); claim(m); m.calls = []; m.call(PSYMS[sym], a0=WIN, count=2000000)
+        expect(off(m) == 0 and not held(m) and ('widget_ungrab', m.widgets['slide_view_view'], m.widgets['slide_view']) in m.calls, f'{what} mid-drag: the page is back at once, the picture and the grab gone')
+    m = setup(under=True); claim(m); release(m); m.calls = []; m.call(PSYMS['np_on_background'], a0=WIN, count=2000000)
+    expect(off(m) == 0 and not held(m) and any(c[0] == 'timer_remove' for c in m.calls) and not clicks(m), 'another window over the page while it slides: back at once, not closed')
+    m = setup(under=True); claim(m); m.call(PSYMS['np_on_destroy'], a0=WIN, count=2000000)
+    expect(not held(m), 'the page destroyed mid-drag: the picture is freed')
+    m = setup(under=True); claim(m); m.timer_fail = True; release(m)
+    expect(clicks(m) == [(m.widgets['btn_return'], CLICK)], 'no frame timer: the release closes at once')
 
     # a short slow swipe springs back; a fast flick closes
     m = setup()

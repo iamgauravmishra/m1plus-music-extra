@@ -780,9 +780,11 @@
 #define NPN_PAGE 1 /* the notes page: the slide view's second page, the lyrics slot while spoken audio plays (np_notes_layout: the hairline at NPI_ROW_Y plus the title shift, the notes NPN_GAP under it and NPN_GAP of air under the last line; its header, scrim, scroll and fades are the info page's) */
 #define NPN_GAP 12
 /* The close drag (np_cd_*; docs/modules/nowplaying.md "Close drag"): a press on the cover page (from screen y NP_PD_Y: above it stock's pull-down takes a drag down, on_wm_tsmove_fun's
- * pinned slti 0x51) or on the grabber that goes NPI_TAP_PX down, more down than sideways, is claimed and the content (view_local) follows the finger. A release NP_CLOSE_PX or more down, or
- * NP_FLICK_PX or more down at NP_FLICK_V px/s or faster (measured over about the last NP_FLICK_MS), clicks the grabber; any other eases back up over NP_CLOSE_BACK_MS. A close that left
- * the page in front NP_CLOSE_WAIT_MS later eases back too. The grabber's moves set PRESSDOWN_Y to NP_PD_OFF, out of the pull-down's reach.
+ * pinned slti 0x51) or on the grabber that goes NPI_TAP_PX down, more down than sideways, is claimed and the page follows the finger. A release NP_CLOSE_PX or more down, or
+ * NP_FLICK_PX or more down at NP_FLICK_V px/s or faster (measured over about the last NP_FLICK_MS), sends it on out of view as M1_DROP does (NP_DROP_MS, cubic out: the same values) and
+ * then clicks the grabber; any other eases it back up over NP_CLOSE_BACK_MS. A close that left the page in front NP_CLOSE_WAIT_MS later eases back too. The grabber's moves set
+ * PRESSDOWN_Y to NP_PD_OFF, out of the pull-down's reach. The picture of the page beneath is a bitmap_t of ours (BITMAP_T_SIZE bytes: canvas_offline_bitmap_move_to_new_bitmap copies
+ * that many into it, @0x64e6f4); window_manager_default_snap_prev_window gives it to WM_HIGHLIGHTER as well when a dialog has one (lw s6, 0x2bc(wm) @0x694f10). NPDRAG_PINS.
  * The double tap (np_tap_*): two taps (each moving under NPI_TAP_PX) on the cover, the second pressed within NP_DTAP_MS of the first's release and NP_DTAP_PX of its point, on the
  * same half: Previous (left) or Next (right). */
 #define NP_PD_Y 81
@@ -793,15 +795,9 @@
 #define NP_FLICK_MS 100
 #define NP_CLOSE_BACK_MS 220
 #define NP_CLOSE_WAIT_MS 1000
-/* A close drag's drop goes on from where the finger left the content (np_drop_from): the window animator (window_animator_t) window_animator_update 0x691ac0 reads, the duration in ms (@0,
- * 0x691b50), the start time (a uint64 @8 it stamps at the first frame while it is 0, 0x691af0..0x691b08) and the vtable (@0xc4, 0x691b60); bottom_to_top's (vtranslate, vtable
- * WA_VTRANSLATE) percent for a close is 0.8 * (1 - eased) (0x692730: 0.2 + 0.8 * eased, then 1 - it while open @0xac is 0), and the window is drawn h * (1 - percent) below its place
- * (0x6927a0). tools/pod_pins.py DROP_PINS. */
-#define WA_DURATION 0
-#define WA_START 8
-#define WA_OPEN 0xac
-#define WA_VT 0xc4
-#define WA_VTRANSLATE 0x909ba0
+#define NP_DROP_MS 250
+#define BITMAP_T_SIZE 0x48
+#define WM_HIGHLIGHTER 0x2bc
 #define NP_DTAP_MS 300
 #define NP_DTAP_PX 20
 #define NP_SCRIM_Y 8

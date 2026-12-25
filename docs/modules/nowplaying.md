@@ -265,8 +265,9 @@ of view: `np_on_return`, bound after stock's handler and so run before it, calls
 
 ## Close drag
 
-A drag down closes the page as the grabber's tap does: its release sends `btn_return` the click AWTK's
-button sends (`np_click`), so `np_on_return` and stock's `on_back_onclick` run as for a tap. The constants
+A drag down moves the page with the finger, the page beneath showing above it, and a release far or fast
+enough sends it on out of view. The page then closes as by the grabber's tap: `btn_return` gets the click
+AWTK's button sends (`np_click`), so stock's `on_back_onclick` runs. The constants
 (`NP_*` in `patch/offsets.inc`) are with the code.
 
 - **Where.** On the cover page (`slide_view` value `NP_ART_PAGE`), from `np_on_sv_touch` (the slide view's
@@ -279,21 +280,23 @@ button sends (`np_click`), so `np_on_return` and stock's `on_back_onclick` run a
   star or More pressed under the finger does not click), the slide view takes the grab (given back at the
   release or an abort), and every later move answers `RET_STOP`: no page swipe, and the window manager's own
   move handler (the pull-down) never sees it.
-- **Following.** While claimed, `view_local` (the whole page under the status bar) is moved down with the
-  finger (`widget_move`, never above its place); the window's own colour shows above it. Moving the window
-  itself was not used: its paint and the close animation's snapshot depend on its place.
+- **Following.** While claimed, `view_local` (all of the page's content) is moved down with the finger
+  (`widget_move`, never above its place), and the window's own `EVT_AFTER_PAINT` (`np_on_win_paint`) draws
+  the page beneath in the rows above it. The window itself stays: a window that is moved leaves its rows
+  unpainted.
+- **The page beneath** is one picture, taken as the drag first moves the page (`np_under_take`) with the
+  call every window slide uses, `window_manager_snap_prev_window` (`NPDRAG_PINS`): the whole screen, about
+  600 KB in 32 bit, freed when the page is back in its place or destroyed. The status bar takes the colour of
+  that page's first row (black if the row has several), so an album page keeps its tinted bar.
+  With another window on top, a dialog highlighter, no page beneath or no memory there is no picture: the
+  window's colour shows above the content, and the close is a tap's drop with the content back in its place.
 - **The release.** `NP_CLOSE_PX` (100) or more down, or `NP_FLICK_PX` (30) or more down at `NP_FLICK_V`
-  (600) px/s or faster over about the last `NP_FLICK_MS`, clicks the grabber. Anything shorter eases back up over
-  `NP_CLOSE_BACK_MS`.
-- **The drop goes on from the finger.** The close takes its picture of the page inside that click, so the
-  content is put back in its place just before it: the picture has no band of the window's colour above the
-  content, and the page underneath shows there instead. `np_drop_from` then moves the window animator's start
-  time back by as long as its eased drop takes to reach the release point. A `bottom_to_top` close draws the
-  page `h * (0.2 + 0.8 * eased)` below its place, so a release under `0.2 h` starts where a tap's drop does.
-  The animator layout is in `patch/offsets.inc` (`WA_*`) and pinned in `DROP_PINS`; another animator, or
-  none (the content then stays where the finger left it), is left alone. A click that left the page in front
-  `NP_CLOSE_WAIT_MS` later (nothing sliding) eases it back too. Another window coming over puts it back at
-  once.
+  (600) px/s or faster over about the last `NP_FLICK_MS`, closes: `np_close_on` runs the rest of a tap's
+  drop (`NP_DROP_MS`, cubic out) from where the finger left the page, painted by the page itself, and the
+  click comes once it is out of view; `np_on_return` then sets no drop hint, so the window closes with no
+  second slide. Anything shorter eases back up over `NP_CLOSE_BACK_MS`. A click that left the page in front
+  `NP_CLOSE_WAIT_MS` later (nothing sliding) eases it back too. Another window coming over, or the screen
+  going dark mid-drag, puts it back at once.
 - **The grabber and the pull-down.** Stock's `on_wm_tsmove_fun` opens the pull-down for a press under
   screen y 81 that moves 11 px down, and the grabber (screen y 30..74) is in that zone, so in stock a drag
   down from it opened the pull-down. Every move of a grabber press now answers `RET_STOP` and sets
