@@ -1694,4 +1694,32 @@ def scrim_fade_tests(ctx):
     expect(vis(m, 'rp_scrim')[0] == 0 and op() == 255 and bar_alpha() == [], f'faded out: hidden, whole again for the next time, the bar lit ({vis(m, "rp_scrim")}, {bar_alpha()})')
 
 
-SECTIONS = [scrim_fade_tests, asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, ripple_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task
+def bar_ease_tests(ctx):
+    """The status bar's colour eases to a page's (patch/common.c bar_set, M1_BAR_EASE_MS): the first colour at once, a new one through the colours between, black back the same way."""
+    expect = ctx.expect
+    m = AM().with_bar(); m.bar_ease, m.clock = True, 100000
+    win, other = m.alloc(0x80), m.alloc(0x80)
+    TICK = PSYMS['bar_ease_tick']
+    m.call(PSYMS['m1_bar_tint'], a0=win, a1=0xff204080, count=400000)
+    first = m.bar_styles()
+    expect(len(first) == 1 and not [v for v in m.wtimers.values() if v[1] == TICK], f'the first colour is set at once ({[hex(c) for c in first]})')
+    m.styled = []
+    m.call(PSYMS['m1_bar_tint'], a0=other, a1=0xff806040, count=400000)
+    expect(m.bar_styles() == [] and [v for v in m.wtimers.values() if v[1] == TICK], 'a new page\'s colour: no step, the ease starts')
+    m.run_wtimers(O['M1_BAR_EASE_MS'] + 2 * O['M1_FADE_MS'], TICK)
+    seen = m.bar_styles()
+    target = seen[-1] if seen else None
+    expect(len(seen) >= 4 and len(set(seen)) == len(seen) and not [v for v in m.wtimers.values() if v[1] == TICK], f'it goes through the colours between and ends ({len(seen)} frames)')
+    m.styled = []
+    m.call(PSYMS['m1_bar_tint'], a0=other, a1=0xff806040, count=400000)
+    expect(len(m.bar_styles()) <= 1 and not [v for v in m.wtimers.values() if v[1] == TICK], 'the same colour again: no ease')
+    m.styled = []
+    m.call(PSYMS['m1_bar_black'], a0=other, count=400000)
+    m.run_wtimers(O['M1_BAR_EASE_MS'] + 2 * O['M1_FADE_MS'], TICK)
+    expect(m.bar_styles() and m.bar_styles()[-1] == 0xff000000 and len(m.bar_styles()) >= 4, f'black back: eased too ({len(m.bar_styles())} frames)')
+    m2 = AM().with_bar(); m2.call(PSYMS['m1_bar_tint'], a0=win, a1=0xff204080, count=400000); m2.styled = []
+    m2.call(PSYMS['m1_bar_tint'], a0=other, a1=0xff806040, count=400000)
+    expect(len(m2.bar_styles()) == 1 and target in (None, m2.bar_styles()[0]), 'no timer: the new colour at once, as before')
+
+
+SECTIONS = [bar_ease_tests, scrim_fade_tests, asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, ripple_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task

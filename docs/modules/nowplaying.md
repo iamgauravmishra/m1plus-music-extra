@@ -321,7 +321,9 @@ starts a new pair; a third tap starts a new pair too. Only on the cover page.
 `m1_bar_tint` and `m1_bar_black` in `patch/common.c` share one owner between Now Playing and the
 album page. Only the owning window can restore black. The bar uses the page's top-row tone,
 darkened until white text keeps at least 4.5:1 contrast. It is found by the `system_bar` type; no
-widget pointer is cached.
+widget pointer is cached. A new colour eases in over `M1_BAR_EASE_MS` (200) from the one shown,
+on one widget timer of the bar (`bar_ease_tick`), so the bar follows a page's slide instead of
+changing in one step; the first colour, the same colour again, or no timer is at once.
 
 Background and foreground listeners restore black or apply the tint. A top-window check in the
 timer covers missed events. Foreground work refreshes page data before retinting. Missing bars,

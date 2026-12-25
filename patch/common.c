@@ -1025,14 +1025,50 @@ static void *bar_find(void) {
 
 void *m1_status_bar(void) { return bar_find(); }
 
-static int bar_set(unsigned color) {
-    void *bar = bar_find();
+static int bar_put(void *bar, unsigned color) {
     unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
-    if (!bar) return 0;
     memset(v, 0, sizeof v);
     value_set_uint32(v, color);
     if (widget_set_style(bar, "normal:bg_color", v) != RET_OK) return 0;
     widget_invalidate_force(bar, (void *)0);
+    return 1;
+}
+
+/* The bar's colour eases to a new one over M1_BAR_EASE_MS (one widget timer on the bar) instead of changing in one step: the colour it shows, the ease's ends and start. The first
+ * colour, another bar, or no timer: at once. */
+static struct {
+    void *bar;
+    unsigned cur, from, to, t0, timer;
+} be __attribute__((section(".scratch")));
+
+static int bar_ease_tick(const void *timer) {
+    void *bar = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned dt, e;
+    if (bar != be.bar || !be.timer) return RET_REMOVE;
+    dt = time_now_ms() - be.t0;
+    e = (int)dt < 0 ? 256 : m1_ease(dt, M1_BAR_EASE_MS);
+    be.cur = e >= 256 ? be.to : m1_mix(be.from, be.to, e * 255 / 256);
+    bar_put(bar, be.cur);
+    if (e < 256) return RET_REPEAT;
+    be.timer = 0;
+    return RET_REMOVE;
+}
+
+static int bar_set(unsigned color) {
+    void *bar = bar_find();
+    if (!bar) return 0;
+    if (be.bar == bar && be.timer && color == be.to) return 1; /* (on its way there) */
+    if (be.bar != bar || color == be.cur) {
+        if (!bar_put(bar, color)) return 0;
+        if (be.timer && be.bar == bar) widget_remove_timer(bar, be.timer);
+        be.bar = bar, be.cur = be.to = color, be.timer = 0;
+        return 1;
+    }
+    be.from = be.cur, be.to = color, be.t0 = time_now_ms();
+    if (!be.timer) be.timer = widget_add_timer(bar, bar_ease_tick, M1_FADE_MS);
+    if (be.timer) return 1;
+    if (!bar_put(bar, color)) return 0;
+    be.cur = color;
     return 1;
 }
 
