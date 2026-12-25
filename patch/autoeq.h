@@ -4,7 +4,7 @@
  */
 #pragma once
 
-/* The Equalizer page's "Download from AutoEq": its own search window (Radio's search top: the glass Back, the field, our keyboard embedded) over the AutoEq index on the card, and a download of a result's ParametricEQ.txt into
+/* The Equalizer page's "Get from AutoEq": its own search window (Radio's search top: the glass Back, the field, our keyboard embedded) over the AutoEq index on the card, and a download of a result's ParametricEQ.txt into
  * the card's EQ folder. 0 once the page is up; -1 when a Search page or another keyboard exists or the window will not open (nothing happens then). */
 int autoeq_open(void);
 

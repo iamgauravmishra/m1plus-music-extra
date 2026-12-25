@@ -676,7 +676,7 @@ def page_tests(ctx):
     expect(switch(m) == ['sset_on'] and m.props.get((m.widgets['pod_switch0'], 'm1_sw_t')) == 0, 'a preset\'s tap that turns the switch on sets it at once (only a tap on the switch glides)')
     tap(m, 0)
 
-    # the All Presets row opens its page (patch/peqlib.c) and changes nothing else; the Download from AutoEq row is on that page (presets_page_tests)
+    # the All Presets row opens its page (patch/peqlib.c) and changes nothing else; the Get from AutoEq row is on that page (presets_page_tests)
     m.calls = []
     fn, c = m.bound[(m.widgets[f'pod_row{ROWS + 1}'], O['EVT_CLICK'])]
     m.call(fn, a0=c, count=1 << 30)
@@ -1194,7 +1194,7 @@ def layout_peqlib_tests(ctx):
     sv = t.find('pod_scrollview')
     kids = [c.name for c in sv.children]
     want = ['pod_top', 'pod_row0', 'pod_gap0', 'pod_row1', 'pod_row2'] + [n for s in range(PQ) for n in (f'pod_sec{s}', f'pod_row{LB_FIRST + s}')] + ['pod_note0', 'pod_note1', 'pod_end']
-    expect(kids == want, 'the asset\'s column: the field, a gap, Download from AutoEq and New Preset, 64 slots of a letter header and a row, the two notes')
+    expect(kids == want, 'the asset\'s column: the field, a gap, Get from AutoEq and New Preset, 64 slots of a letter header and a row, the two notes')
     expect(all(sv.find(n).get('visible') == 'false' and sv.find(n).get('sensitive') == 'false' for n in ('pod_note0', 'pod_note1')), 'both notes start hidden and insensitive')
     field, dl, nw = (next(c for c in sv.children if c.name == f'pod_row{i}') for i in range(3))
     fk = {c.name: c for c in field.children}
@@ -1202,7 +1202,7 @@ def layout_peqlib_tests(ctx):
            and fk['pod_clear'].get('visible') == 'false' and fk['pod_clear'].x >= O['LB_CLEAR_X'] and fk['pod_label0'].x + fk['pod_label0'].w <= fk['pod_clear'].x,
            'the field: a single narrow card with the magnifier, the grey placeholder, the clear mark (hidden) in its zone at the right, the query\'s label left of it')
     expect(all(c.get('sensitive') == 'false' for c in field.children), 'nothing inside the field takes a touch (the row does)')
-    for r, label, glyph, pc in ((dl, 'Download from AutoEq', 'pod_ci_download', 'pod_cds_top'), (nw, 'New Preset', 'pod_ci_plus', 'pod_cds_bot')):
+    for r, label, glyph, pc in ((dl, 'Get from AutoEq', 'pod_ci_download', 'pod_cds_top'), (nw, 'New Preset', 'pod_ci_plus', 'pod_cds_bot')):
         expect(r.h == ST.ROW_H and r.get('visible') != 'false' and r.get('sensitive') != 'false' and pod_i18n.shown_english(next(c for c in r.children if c.name.startswith('pod_label'))) == label
                and r.get('style:normal:bg_image') == pc and next(c for c in r.children if c.name == 'pod_icon').get('image') == glyph and [c for c in r.children if c.name == 'pod_chevron'],
                f'{label}: a row of the narrow top card with its glyph and a chevron')
@@ -1252,6 +1252,7 @@ def widths_tests(ctx):
     del_lab = tree.find(f'pod_label{BANDS + 1}')
     lib = awtk_ui.parse(open(os.path.join(raw, 'ui', pod_pages.PEQLIB_PAGE.key + '.bin'), 'rb').read())
     lib_sub, lib_dl, lib_new, lib_ph = lib.find('pod_sub3'), lib.find('pod_label1'), lib.find('pod_label2'), lib.find('pod_ph0')
+    lib_rows = {'Get from AutoEq': lib.find('pod_row1'), 'New Preset': lib.find('pod_row2')}
     over = []
     for loc in pod_i18n.LOCALES:
         T = lambda k: pod_i18n.TEXT[k][loc]
@@ -1260,8 +1261,11 @@ def widths_tests(ctx):
         for key in ('For Headphones', 'For Line Out', 'For USB DAC'):   # the Equalizer page's output line: one line in the note's label
             if width(T(key), ST.NOTE_PX) > ST.HDR_W: over.append((loc, key, width(T(key), ST.NOTE_PX)))
         if width(T('Delete Preset'), row_px) > del_lab.w: over.append((loc, 'Delete Preset', width(T('Delete Preset'), row_px), del_lab.w))
-        for key, box in (('Download from AutoEq', lib_dl.w), ('New Preset', lib_new.w), ('Search Presets', lib_ph.w)):
+        for key, box in (('Get from AutoEq', lib_dl.w), ('New Preset', lib_new.w), ('Search Presets', lib_ph.w)):
             if width(T(key), row_px) > box: over.append((loc, key, width(T(key), row_px), box))
+        for key, lab in (('Get from AutoEq', lib_dl), ('New Preset', lib_new)):   # the two actions' words end at least 12 px before their chevron
+            chev = next(c for c in lib_rows[key].children if c.name == 'pod_chevron')
+            if lab.x + width(T(key), row_px) > chev.x - 12: over.append((loc, key, 'gap', chev.x - lab.x - width(T(key), row_px)))
         if width(T('No presets match.'), ST.NOTE_PX) > ST.HDR_W: over.append((loc, 'No presets match.'))
         for kind in ('Over-ear', 'In-ear', 'Earbud'):   # a long source name in front of the kind's word, and the On card line
             line = 'oratory1990 · ' + T(kind)
@@ -1523,7 +1527,7 @@ def carry_tests(ctx):
 
 
 # ---- the All Presets page (patch/peqlib.c), New Preset, and Delete Preset (patch/peqpage.c, patch/peq_ui.c peq_delete)
-LB_FIRST = 3   # patch/peqlib.c: slot s is row LB_FIRST + s (row 0 the field, 1 Download from AutoEq, 2 New Preset)
+LB_FIRST = 3   # patch/peqlib.c: slot s is row LB_FIRST + s (row 0 the field, 1 Get from AutoEq, 2 New Preset)
 LIB_SLOTS = O['PQ_ROWS']
 
 
@@ -1601,7 +1605,7 @@ def presets_page_tests(ctx):
     expect(lib_vh_now(m) == lib_vh(letters), f'virtual_h is the model\'s column ({lib_vh_now(m)} vs {lib_vh(letters)})')
     expect(lib_vh(letters) == lib_vh() + 6 * ST.HDR_H + 7 * ST.LIB_ROW_H, 'the model: the top (field, Download / New Preset card) + a header a letter + 60 px a row')
     expect(vis_prop(m, 'pod_row1') == 1 and vis_prop(m, 'pod_row2') == 1 and vis_prop(m, 'pod_gap0') == 1 and vis_prop(m, 'pod_ph0') == 1 and vis_prop(m, 'pod_clear') == 0 and vis_prop(m, 'pod_note0') == 0,
-           'no query: Download from AutoEq and New Preset shown, the placeholder, no clear mark, no note')
+           'no query: Get from AutoEq and New Preset shown, the placeholder, no clear mark, no note')
     expect(not [s for s in range(7) if vis_prop(m, f'pod_check{LB_FIRST + s}')], 'no record: no check')
     # an edited AutoEq file keeps its grey line; one file is a single piece
     m = libpage([('ed.txt', b'# AutoEq edited: oratory1990/over-ear/Ed\n' + AUTOEQ)])
@@ -1664,7 +1668,7 @@ def presets_page_tests(ctx):
     m = libpage(files, state=pack_state(1, pack_preset(AUTOEQ_BANDS), b'Cee.txt'))
     expect([s for s in range(7) if vis_prop(m, f'pod_check{LB_FIRST + s}')] == [4], 'the preset that plays has the check as the page opens')
     m.calls = []; tap_row(m, 1)
-    expect(('window_open', 'm1plus_autoeq') in m.calls, 'Download from AutoEq opens its window')
+    expect(('window_open', 'm1plus_autoeq') in m.calls, 'Get from AutoEq opens its window')
     m.calls = []; tap_row(m, 2)
     expect(('window_open', 'm1plus_peqnew') in m.calls, 'New Preset opens its page')
 

@@ -1,9 +1,9 @@
-/* M1+ Music All Presets page: a search field, Download from AutoEq and New Preset, then every preset file in one A-Z list (docs/modules/peq.md "All Presets page").
+/* M1+ Music All Presets page: a search field, Get from AutoEq and New Preset, then every preset file in one A-Z list (docs/modules/peq.md "All Presets page").
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
  * Opened by the Equalizer page's All Presets row (patch/peq_ui.c, through peqlib_open and patch/m1plus.c open_page, which calls peqlib_opened). A cards page: the field (row 0), the card of
- * Download from AutoEq and New Preset (rows 1, 2), then PQ_ROWS slots, each a letter header (pod_sec<s>) and a 60 px row (row 3 + s): the name without .txt, a grey line ("Source · Kind" for a
+ * Get from AutoEq and New Preset (rows 1, 2), then PQ_ROWS slots, each a letter header (pod_sec<s>) and a 60 px row (row 3 + s): the name without .txt, a grey line ("Source · Kind" for a
  * file with an AutoEq stamp, patch/autoeq.c, "On card" for the rest), a check while it is the preset that plays, a divider and the chevron. The files are in name order with the names that start
  * with no letter A-Z first ("#"); a header shows where a letter starts, and the rows of a letter are one card (narrow pieces: the A-Z rail of patch/azlist.c has the column right of them).
  * A tap on a row's name plays the preset (peq_select: the same as a tap on the Equalizer page); a tap in its chevron zone (the card's last LB_OPEN_W px) opens its Preset page (patch/peqpage.c).
@@ -152,7 +152,7 @@ static void lb_layout(void) {
         if (lb.hair[row]) widget_set_visible(lb.hair[row], !last, 0);
         widget_set_visible(lb.check[row], playing[0] && !strcmp(playing, lb.file[s]), 0);
     }
-    for (i = 1; i < LB_FIRST; ++i) m1_show(lb.row[i], !lb.q[0]); /* Download from AutoEq, New Preset */
+    for (i = 1; i < LB_FIRST; ++i) m1_show(lb.row[i], !lb.q[0]); /* Get from AutoEq, New Preset */
     if (lb.gap) m1_show(lb.gap, !lb.q[0]);
     widget_set_text_utf8(lb.query, lb.q);
     widget_set_visible(lb.ph, !lb.q[0], 0);

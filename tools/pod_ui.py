@@ -961,7 +961,7 @@ def peqlib_slot(row):
 
 def build_peqlib_page(page):
     """The All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): a cards page (build_cards_page, page.layout) with the A-Z furniture of patch/azlist.c (the hidden styles, the rail, the bubble).
-    pod_row0 is the search field: the glyph, the query (pod_label0, empty in the asset), the grey placeholder pod_ph0 and the clear mark pod_clear (hidden). pod_row1 Download from AutoEq and pod_row2 New Preset
+    pod_row0 is the search field: the glyph, the query (pod_label0, empty in the asset), the grey placeholder pod_ph0 and the clear mark pod_clear (hidden). pod_row1 Get from AutoEq and pod_row2 New Preset
     are one card. The slots (pod_sec<s>, the letter header, and pod_row<3 + s>: pod_label the name, pod_sub the grey line, pod_check, the divider, the chevron; narrow pieces) and the note pod_note0
     (No presets match.) start hidden and insensitive; the payload shows what the card has, with the letters, pieces and hairlines."""
     import pod_settings as ST
@@ -992,7 +992,7 @@ def build_peqlib_page(page):
         for c in row.children:
             if c.name in ('pod_chevron', 'pod_clear'): c.x -= LB_NARROW
             elif c.name == 'pod_hair': c.w = right - c.x
-            elif c.name.startswith('pod_label'): c.w -= LB_NARROW - (4 if i else 0)   # (the query's label ends 8 px before the clear mark, the two actions' 4 px before the chevron so Download from AutoEq fits)
+            elif c.name.startswith('pod_label'): c.w -= LB_NARROW   # (the query's label ends 8 px before the clear mark; the two actions' words leave 12 px before the chevron: test/pod/peq.py)
     ph.w = lab.w
     root.children.extend(azlist_labels())
     root.children.extend(azlist_rail())

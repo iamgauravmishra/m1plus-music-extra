@@ -1,4 +1,4 @@
-/* M1+ Music AutoEq download: the Presets page's "Download from AutoEq" (docs/modules/peq.md "AutoEq download").
+/* M1+ Music AutoEq download: the Presets page's "Get from AutoEq" (docs/modules/peq.md "AutoEq download").
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  * The data is Jaakko Pasanen's AutoEq project (github.com/jaakkopasanen/AutoEq, MIT licence): its results/INDEX.md and each headphone's ParametricEQ.txt.

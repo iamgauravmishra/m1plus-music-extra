@@ -1,4 +1,4 @@
-/* M1+ Music All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): the search field, Download from AutoEq and New Preset, then the card's preset files
+/* M1+ Music All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): the search field, Get from AutoEq and New Preset, then the card's preset files
  * in one A-Z list.
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).

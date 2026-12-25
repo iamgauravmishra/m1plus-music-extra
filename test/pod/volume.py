@@ -613,7 +613,7 @@ def route_tests(ctx):
     expect(m.names_() == ['home_page', NAME, 'm1plus_playset_page', 'm1plus_psvolume_page'], f'the Playback tile, then Volume & Sound, over Volume ({m.names_()})')
     m.tap()
     expect(not m.closed and m.names_() == ['home_page', 'm1plus_playset_page', 'm1plus_psvolume_page', NAME], f'Volume > Playback tile > Volume & Sound > status bar tap: both Settings pages stay ({m.closed}, {m.names_()})')
-    # Equalizer > Presets > Download from AutoEq (its own window_open), then the Equalizer tile: AutoEq goes with Presets
+    # Equalizer > Presets > Get from AutoEq (its own window_open), then the Equalizer tile: AutoEq goes with Presets
     m = VM(('home_page',)); m.tile_eq(); m.push('m1plus_peqlib_page', PEQ)
     m.call(PSYMS['autoeq_open'], count=400000000)
     expect(m.names_() == ['home_page', PEQ, 'm1plus_peqlib_page', 'm1plus_autoeq_page'], f'AutoEq opens over Presets ({m.names_()})')

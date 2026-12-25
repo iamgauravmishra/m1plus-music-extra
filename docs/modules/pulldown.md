@@ -142,7 +142,7 @@ set. Both tiles then stayed disabled everywhere until Home cleared the flags.
   tile, then the status bar keeps Settings); so does the Playback tile (`pd_open_settings`).
   `pd_window_open` is `window_open` plus the opener record: `open_page`, the AutoEq page and the
   keyboard open through it, so a window above a reopened page is closed with it (Equalizer >
-  Presets > Download from AutoEq, then the Equalizer tile).
+  Presets > Get from AutoEq, then the Equalizer tile).
 - No flag is touched on a Now Playing tap, in the main loop or on paint.
 
 ## Tiles of ours

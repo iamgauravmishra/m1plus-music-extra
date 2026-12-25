@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """out/preview/peq.png: Settings (its EQ row showing the preset that plays) and the Equalizer page (patch/peq_ui.c, docs/modules/peq.md): the switch on with presets on the card and
-one playing and the bottom card under it (the 10-Band EQ link with its curve name, the All Presets link with its count), the empty state (the switch off, 10-Band EQ checked, the hint), and the All Presets page (the search field, Download from AutoEq and New Preset, the files A-Z under letter headers, the rail). Drawn from a finished tree's own ui files, strings and font. Approximate (PIL, not AWTK).
+one playing and the bottom card under it (the 10-Band EQ link with its curve name, the All Presets link with its count), the empty state (the switch off, 10-Band EQ checked, the hint), and the All Presets page (the search field, Get from AutoEq and New Preset, the files A-Z under letter headers, the rail). Drawn from a finished tree's own ui files, strings and font. Approximate (PIL, not AWTK).
 
 Usage: uv run python -I tools/preview/preview_peq.py WORKDIR [OUT.png]     (en_US; default out/preview/peq.png)
 """
@@ -16,7 +16,7 @@ PRESETS = ['AKG K371.txt', 'Sennheiser HD 600.txt', 'Sony WH-1000XM4 (ANC on).tx
 LIB = [('Moondrop Blessing 2', 'Rtings · In-ear', True), ('Sennheiser HD 600', 'oratory1990 · Over-ear', True), ('Sony WH-1000XM4 (ANC on)', 'oratory1990 · Over-ear', True),
        ('AKG K371', 'On card', False), ('Audeze LCD-X', 'oratory1990 · Over-ear', True), ('My Own Curve', 'On card', False), ('64 Audio U12t', 'crinacle · In-ear', True),
        ('Sennheiser IE 600', 'crinacle · In-ear', True)]
-LB_FIRST = 3   # patch/peqlib.c: slot s is row LB_FIRST + s (0 the search field, 1 Download from AutoEq, 2 New Preset)
+LB_FIRST = 3   # patch/peqlib.c: slot s is row LB_FIRST + s (0 the search field, 1 Get from AutoEq, 2 New Preset)
 
 
 def peq_page(s, presets, playing, on, total=None, curve='Rock'):
@@ -39,7 +39,7 @@ def peq_page(s, presets, playing, on, total=None, curve='Rock'):
 
 
 def peqlib_page(s, files, full=True):
-    """The All Presets page as patch/peqlib.c leaves it: the search field, the Download from AutoEq / New Preset card, then every file in name order, a letter header where a letter
+    """The All Presets page as patch/peqlib.c leaves it: the search field, the Get from AutoEq / New Preset card, then every file in name order, a letter header where a letter
     starts ("#" first), each letter's rows one card of narrow pieces (single / top / mid / bot) with a hairline under every row but the last, its grey line, and the A-Z rail at the right
     (drawn on the screen-sized panel; full: the whole column, no rail)."""
     import preview_songs as SG
@@ -70,7 +70,7 @@ def main():
     s = PI.Side(work, True, 'en_US'); s.mark = lambda *a: None
     eq = next(i for i, r in enumerate(P.SETTINGS_PAGE.rows) if r.action == P.ACT_PEQ)
     st = {'values': dict(PS.STATE['m1plus_settings']['values'], **{f'pod_value{eq}': PRESETS[1][:-4]})}
-    panels = [('Settings: EQ shows the preset that plays', PS.draw_page(s, 'm1plus_settings', full=True, state=st).convert('RGB')),
+    panels = [('Settings: Equalizer shows the preset that plays', PS.draw_page(s, 'm1plus_settings', full=True, state=st).convert('RGB')),
               ('Equalizer: a preset playing', peq_page(s, PRESETS, 3, True)),
               ('Equalizer: no presets on the card', peq_page(s, [], 1, False)),
               ('All Presets: A-Z with the rail', peqlib_page(s, LIB, full=False)),

@@ -89,7 +89,7 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 - The **Equalizer** page lists the 10-Band EQ and your four most recent presets, one tap each.
 - **All Presets:** every preset on the card in one A–Z list, with search, an A–Z rail,
-  **Download from AutoEq** and **New Preset** (empty, or a copy of the 10-Band EQ).
+  **Get from AutoEq** and **New Preset** (empty, or a copy of the 10-Band EQ).
 - **Preset pages:** Use This Preset, an editable Preamp, Add Band and Delete Band.
 - **10-Band EQ:** drags move a band from where it is; tap a band for − / + buttons, and the volume
   keys move the picked band.

@@ -89,7 +89,7 @@ ACT_BGSET = 47    # picker row (Background): choose the background (arg 0 Black,
 ACT_ACCENT = 48    # value row (Settings > Appearance > Accent): the accent's name; opens its picker page (arg = the page index); the payload shows the saved accent (patch/palette.c pal_accent_saved)
 ACT_PEQ_SWITCH = 58  # the Equalizer page's rows (PEQ_PAGE.layout, not exported to the payload: patch/peq_ui.c binds them itself): stock's Equalizer switch ...
 ACT_PEQ_PICK = 59    # ... and a picker row (10-Band EQ, a preset), a check on the one that plays
-ACT_PEQ_AUTOEQ = 60  # ... and the Presets page's Download from AutoEq row (patch/autoeq.c autoeq_open)
+ACT_PEQ_AUTOEQ = 60  # ... and the Presets page's Get from AutoEq row (patch/autoeq.c autoeq_open)
 ACT_PEQ_PRESET = 61  # a preset's picker row on the Equalizer page: the check (no chevron); a tap selects it
 ACT_PEQ_PREAMP = 62  # the preset page's preamp row (PEQP_PAGE: a grey value, no chevron, no touch) ...
 ACT_PEQ_BAND = 63    # ... and its band rows (two lines: the frequency and gain, the type and Q; no touch)
@@ -105,7 +105,7 @@ ACT_PEQ_PVAL = 73     # ... and its 0 dB .. -12 dB rows (the payload writes thei
 ACT_PEQ_DELETE = 66   # the Preset page's Delete Preset row: red, no glyph, no chevron (confirms, then unlinks the file: patch/peqpage.c, patch/peq_ui.c peq_delete)
 ACT_PEQ_RENAME = 75   # the Preset page's Rename Preset row (white, plain: no glyph, no chevron), above Delete Preset in one card
 ACT_PEQ_SEARCH = 271  # the All Presets page's search field (a single card: the glyph, the query or the grey placeholder, a clear mark; opens the keyboard: patch/peqlib.c)
-ACT_PEQ_NEW = 272     # the All Presets page's New Preset row, under Download from AutoEq (the name sheet, then Empty or Copy 10-Band: patch/peqlib.c)
+ACT_PEQ_NEW = 272     # the All Presets page's New Preset row, under Get from AutoEq (the name sheet, then Empty or Copy 10-Band: patch/peqlib.c)
 ACT_PEQ_USE = 273     # the preset page's Use This Preset row (a blue plain label; "Playing" and a check while it plays: patch/peqpage.c)
 ACT_PEQ_ADDBAND = 274  # the preset page's Add Band row under the band rows (a blue plus and label; dimmed at 64 bands)
 ACT_PEQ_DELBAND = 275  # the band page's Delete Band row (red, plain; dimmed with one band left)
@@ -1577,13 +1577,13 @@ def peq_items(n, files=None):
 PEQ_PAGE = Page('m1plus_peq', 'm1plus_peq_page', 'Equalizer', kind='peq')
 PEQ_PAGE.layout = [PEQ_SWITCH, PEQ_OUTPUT, PEQ_TENBAND_PICK] + [PEQ_PRESET] * PEQ_RECENT + [PEQ_HINT, GAP, PEQ_TENBAND, PEQ_PRESETS, DSD_NOTE]   # the asset: every row, the hint, then the bottom card (the payload hides the hint or the gap before it, whichever the card does not need)
 
-# The All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): the search field (a card of its own), Download from AutoEq and New Preset (one card), then every preset file in one
+# The All Presets page (patch/peqlib.c, docs/modules/peq.md "All Presets page"): the search field (a card of its own), Get from AutoEq and New Preset (one card), then every preset file in one
 # A-Z list: a letter header where a letter starts ("#" first: names that start with no letter), each file a 60 px row (the name, a grey line, the check while it plays, a divider and the chevron
 # zone) on narrow card pieces that leave the A-Z rail's column clear. The asset has PEQ_ROWS slots, each a header and a row (the payload names and shows as many as there are, sets the pieces and
 # the letters). Rows are numbered in order: 0 the field, 1 Download, 2 New Preset, 3 + s slot s; header s is pod_sec<s>.
 PEQLIB_SEARCH = Row('Search Presets', ACT_PEQ_SEARCH)   # row 0: the field (the label is the query; the grey placeholder pod_ph0 while it is empty)
-PEQLIB_DOWNLOAD = Row('Download from AutoEq', ACT_PEQ_AUTOEQ)   # row 1
-PEQLIB_NEW = Row('New Preset', ACT_PEQ_NEW)   # row 2, in the card of Download from AutoEq
+PEQLIB_DOWNLOAD = Row('Get from AutoEq', ACT_PEQ_AUTOEQ)   # row 1
+PEQLIB_NEW = Row('New Preset', ACT_PEQ_NEW)   # row 2, in the card of Get from AutoEq
 PEQLIB_LETTER = Hdr('#')   # a slot's letter header (the payload sets the letter; shown where a letter starts)
 PEQLIB_ROW = Row('', ACT_PEQ_LIB)
 PEQLIB_NONE = Note('No presets match.')   # under the field while a search finds nothing

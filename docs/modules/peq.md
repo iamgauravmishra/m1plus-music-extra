@@ -91,7 +91,7 @@ Opened from the Equalizer page's **All Presets** row. A cards page with:
 - **Search field** (a card of its own): a tap opens the keyboard; a query keeps the files whose name
   holds it (any case), hides the card below and the rail, and shows "No presets match." when none
   does. The clear mark empties it.
-- **Download from AutoEq** and **New Preset** (one card).
+- **Get from AutoEq** and **New Preset** (one card).
 - Every `.txt` in `/mnt/mmc/EQ` in one A-Z list: names that start with no letter first under "#",
   then a letter header where a letter starts, each letter's rows one card. A row is the name, a grey
   line (`Source · Kind` for a file with an AutoEq stamp, the source percent-decoded; "On card" for
