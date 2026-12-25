@@ -849,9 +849,18 @@ def page_tests(ctx):
     expect(not [v for v in m.wtimers.values() if v[1] == PSYMS['pn_edge_tick']], 'leaving the edge before PIN_EDGE_MS stops the timer')
     m.gesture([('u', 150, y, 50)])
 
-    # the files: a seventh pin goes to the second; the second damaged: the first page shows, nothing is written; a pin in both (a cut save) is shown once
+    # the files: a seventh pin goes to the second; the second damaged: the first page is the list, the next change sets it aside and writes a fresh one; a pin in both (a cut save) is shown once
     m = machine(); put_pins(m, FULL[:6]); m.fs[PINS2] = b'junk'; m.calls = []
-    expect(pin_album(m, album('New')) == -2 and toasts(m) == ["Can't update pins"] and m.fs[PINS2] == b'junk' and m.fs[PINS] == H.dump(FULL[:6]), 'a damaged second file: pins are refused, neither file is written')
+    got = pin_album(m, album('New'))
+    new = H.parse(m.fs.get(PINS2, b''), True)
+    expect(got >= 0 and not toasts(m) and m.fs.get(PINS2 + '.bad') == b'junk' and m.fs[PINS] == H.dump(FULL[:6]) and len(new) == 1 and new[0][3] == 'New',
+           f'a damaged second file: a new pin is taken, the damaged file is kept as home-pins-2.bad and a fresh second file holds the new pin ({got}, {toasts(m)}, {new})')
+    m = machine(); put_pins(m, FULL[:6]); m.fs[PINS2] = b'junk'; m.fs[PINS2 + '.bad'] = b'older'
+    pin_album(m, album('New'))
+    expect(m.fs.get(PINS2 + '.bad') == b'junk', 'an older set-aside file is replaced by the newer damaged one')
+    m = machine(); put_pins(m, FULL[:6]); m.fs[PINS2] = b'junk'; m.fail.add(('rename', PINS2 + '.bad')); m.calls = []
+    expect(pin_album(m, album('New')) == -2 and toasts(m) == ["Can't update pins"] and m.fs[PINS2] == b'junk' and m.fs[PINS] == H.dump(FULL[:6]),
+           'a damaged second file that cannot be set aside: the pin is refused and neither file is written')
     m = PH(entries=FULL[:6]); m.fs[PINS2] = b'junk'; m.begin()
     expect(m.is_shown(m.pins) and m.s32(m.pins + 0xc) == 256, 'a damaged second file: the first page still shows')
     m = machine(); m.fs[PINS] = H.dump(FULL[:6]); m.fs[PINS2] = H.dump([FULL[5]] + FULL[6:9])

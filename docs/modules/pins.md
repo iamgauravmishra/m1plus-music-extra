@@ -124,8 +124,11 @@ format, up to `PIN_FILE2_MAX` (6144) bytes). Both are in Settings Backup ([setti
 - **Two files** (`pn_load`, `pn_save`): the first is read, then the second; a pin of the second that the
   first already holds (a save cut between the two) is skipped. A save writes the first, then the second
   (when there are more than six pins, or it was there: then it may hold none); when the second fails
-  the first is put back as it was read before the save. A damaged second file leaves the first page
-  shown and nothing written (`pn.good` 0).
+  the first is put back as it was read before the save. A second file that reads but does not parse
+  is ignored (`pn.bad2`): the list is the first page, and the next change renames the damaged file to
+  `home-pins-2.bad` (`PINS2_BAD`, replacing an older one) before it writes a fresh second file. When
+  it cannot be renamed, the change is refused and nothing is written. A read error in the second file
+  still blocks changes (`pn.good` 0).
 
 - **Kind** `a` album, `p` playlist, `s` song, `r` artist, `f` folder or `c` podcast show. The kind field is the type: a later kind adds a
   letter and the rules for its fields; every other reader still rejects the file.
@@ -144,7 +147,7 @@ format, up to `PIN_FILE2_MAX` (6144) bytes). Both are in Settings Backup ([setti
   `PIN_FILE_MAX` (3072). Anything else in the first file shows no pins.
 - **Read errors never overwrite** (`pn_load` returns 0 or -1; `pn.good`): an absent file (`ENOENT` / `ENOTDIR`) or one
   with no bytes is an empty list. A failed open (any other errno), a read error, or a file that does not parse
-  (junk, a short or cut file, a later version's kind, a seventh pin, too big) is **unreadable**: the display keeps
+  (junk, a short or cut file, a later version's kind, a seventh pin, too big; for the second file only a read error) is **unreadable**: the display keeps
   its list (a read error) or shows none (a malformed file), and `pn_save` refuses while the last load did not
   succeed, so a pin, unpin, reorder or library check leaves the file as it is. Pin and Unpin show "Can't update
   pins" (`PINS_FAIL`). A malformed file is not

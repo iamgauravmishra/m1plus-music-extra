@@ -77,6 +77,7 @@ static struct {
     unsigned n; /* pins held, in the user's order */
     int good; /* the last pn_load read the files (or found none): pn_save writes nothing else, so an unreadable file is never overwritten */
     int two; /* PINS2_FILE was there at the last pn_load (or has been written since): a save writes it even when it is to hold none */
+    int bad2; /* PINS2_FILE is not a list we understand: the first page is the list, and the next save sets the file aside (PINS2_BAD) before it writes a fresh one */
     void *win, *sec, *sv, *st_title; /* sv: the list's scroll_view (its yslidable is off while a tile is lifted) */
     char xname[PIN_STR],
         xpath
@@ -262,9 +263,10 @@ static int pn_parse(const char *buf, int n, pin_t *ent, unsigned *count, unsigne
     return 1;
 }
 
-/* PINS_FILE, then PINS2_FILE (the pins after the first page), into pn.ent. 0: the list is in pn (a file absent, or empty, holds none). -1: a file is there but could not be read (open, read) or is not a
- * list we understand (magic, a field, a seventh pin in the first, too big, an unknown kind from a later version): the first file's pins stay (a display shows them; none when the first is the bad one;
- * an unreadable first keeps the list it had) and pn.good is 0, so nothing is written over either file. */
+/* PINS_FILE, then PINS2_FILE (the pins after the first page), into pn.ent. 0: the list is in pn (a file absent, or empty, holds none). -1: a file is there but could not be read (open, read), or the
+ * first is not a list we understand (magic, a field, a seventh pin, too big, an unknown kind from a later version): the first file's pins stay (a display shows them; none when the first is the bad one;
+ * an unreadable first keeps the list it had) and pn.good is 0, so nothing is written over either file. A second file that reads but is not a list we understand is ignored: the first page is the list
+ * (0, pn.bad2), and the next change sets the damaged file aside before it writes a fresh one (pn_save). */
 static int pn_load(void) {
     char buf[PIN_FILE2_MAX + 1];
     int n, r;
@@ -284,10 +286,11 @@ static int pn_load(void) {
     first = pn.n;
     r = pn_slurp(PINS2_FILE, buf, PIN_FILE2_MAX, &n);
     pn.two = r > 0;
+    pn.bad2 = 0;
     if (r == -1) return -1; /* (the first page shows) */
     if (r < 0 || !pn_parse(buf, n, pn.ent, &pn.n, PIN_MAX - PIN_PAGE, first)) {
         pn.n = first; /* the first page as the first file has it */
-        return -1;
+        pn.two = pn.bad2 = 1;
     }
     pn.good = 1;
     return 0;
@@ -369,6 +372,10 @@ static int pn_save(void) {
     unsigned first = pn.n < PIN_PAGE ? pn.n : PIN_PAGE, len;
     int wn = 0, had;
     if (!pn.good) return -1;
+    if (pn.bad2) { /* the damaged second file is kept as PINS2_BAD (an older one there is replaced); it cannot be: nothing is written */
+        if (rename(PINS2_FILE, PINS2_BAD) != 0 && !pn_absent()) return -1;
+        pn.bad2 = 0;
+    }
     had = pn.n > PIN_PAGE || pn.two ? pn_slurp(PINS_FILE, was, PIN_FILE_MAX, &wn) : 0;
     len = pn_format(buf, PIN_FILE_MAX, 0, first);
     if (m1_card_write(CARD_DIR, PINS_FILE, buf, len, (const void *)0, 0) != 0)

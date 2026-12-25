@@ -103,6 +103,7 @@
 #define PINS2_FILE \
     CARD_DIR \
     "/home-pins-2" /* the Home pins after the first PIN_PAGE, in the same format (patch/pins.c); missing = none */
+#define PINS2_BAD PINS2_FILE ".bad" /* a damaged PINS2_FILE, set aside by the next change (patch/pins.c pn_save) */
 #define SEARCH_RECENT_FILE \
     "/mnt/data/m1plus/search-history" /* the last searches, newest first, one UTF-8 line each (patch/search.c); missing or malformed = none */
 #define SHELF_FILE \
