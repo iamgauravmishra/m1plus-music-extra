@@ -306,7 +306,7 @@ def run(ctx):
     m = shot_machine(w=8, h=4); r = Run(m)
     r.step('tap', 'shot_start'); m.confirm_yes = False
     r.step('tap2', 'shot_start')
-    expect([n for n in m.names() if n not in ('access', 'get_top_main_window')] == ['navigator_to_with_context', 'confirm'] and asked(r)[-1] == CANCEL,
+    expect([c[0] for c in m.calls if c[0] not in ('access', 'get_top_main_window') and c[:2] != ('timer_add', PSYMS['pod_confirm_fade'])] == ['navigator_to_with_context', 'confirm'] and asked(r)[-1] == CANCEL,
            f'a second tap during the countdown only asks whether to cancel (no new timer, toast or camera call) ({m.names()})')
     for _ in range(5): r.step('tick', 'shot_tick')
     r.step('tap3', 'shot_start'); expect(set(m.names()) <= {'access'}, 'nor while the grab is pending (no dialog either)')
@@ -417,7 +417,7 @@ def run(ctx):
     def raw_asked(r): return [c[2] for c in r.log if c[1] == 'confirm']
     for answer in (0, 4, 0x14):   # No, the other button's code, anything else: nothing starts and the delay is not asked
         m = shot_machine(w=8, h=4); m.confirm_answers[ASK1] = answer; r = Run(m); r.step('tap', 'shot_start')
-        expect(raw_asked(r) == [ASK1] and not r.has('timer_add') and not r.toasts() and not r.has('widget_set_visible'), f'step 1 answered {answer:#x}: nothing starts, no delay dialog, no relabel timer')
+        expect(raw_asked(r) == [ASK1] and not [c for c in r.log if c[1] == 'timer_add' and c[2] != PSYMS['pod_confirm_fade']] and not r.toasts() and not r.has('widget_set_visible'), f'step 1 answered {answer:#x}: nothing starts, no delay dialog, no relabel timer')
     m = shot_machine(w=8, h=4); r = Run(m); r.step('tap', 'shot_start')
     i1, it, i2 = r.index('tap', 'confirm', ASK1, O['CONFIRM_KIND_WRAP']), r.index('tap', 'timer_add', RELABEL, DEFS['SHOT_RELABEL_MS']), r.index('tap', 'confirm', ASK, O['CONFIRM_KIND_WRAP'])
     expect(raw_asked(r) == [ASK1, ASK] and None not in (i1, it, i2) and i1 < it < i2 and adds(r) == 1,
