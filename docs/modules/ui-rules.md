@@ -242,14 +242,3 @@ Navbar title facts: [navbar](navbar.md). Consistency-audit decisions (do not re-
 - **Rejected:** unifying the font size ladder (22/20 titles, 21 rows, 18 second lines, 16 captions,
   15/16 meta), row heights (52, 60/64, 56, 50, 44) and margins 12 vs 16 (code-built geometry or
   stock dialogs; changing one moves hit targets).
-
-## Possible improvements
-
-- A page tint that arrives after the page opened (album, playlist and book pages) eases in from
-  black instead of appearing at once.
-- A cover still loading shows its album's cached tone (`m1_tone_get`) instead of the grey
-  placeholder, so its fade starts from a near colour.
-- Lists filled after the page opened (search results, late loads) fade their rows in as the grid's
-  late rows do.
-- Empty blocks (`grid_es_paint`) fade in on first show.
-- Status-bar marks (Battery Saver leaf, Wi-Fi, Bluetooth, battery) cross-fade when they change.

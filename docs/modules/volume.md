@@ -202,8 +202,3 @@ output (`mclGetOutputWay() == 2` USB DAC; way 0 with `LINEOUT_FLAG` `0xa0a1c7` L
 Headphones); Bluetooth is `headset_output == 2`. Gain: `ps_value_key(PS_CTL_GAIN)` and
 `ps_gain_locked()`; Equalizer: `value_text(label, VK_EQ)`; pages `m1plus_psgain`, `m1plus_peq`,
 `m1plus_psvolume`.
-
-## Possible improvements
-
-- The bar's fill eases to its new value on each wheel step (drawing only; the volume itself is set
-  at once, as now).

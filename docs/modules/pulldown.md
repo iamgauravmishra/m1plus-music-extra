@@ -329,8 +329,3 @@ to stock. With the cable in, a response timer held by the scan dialog still dela
 the swipe waits for it or the unplug. While the byte at `0xa0a1c6` is set (car mode) stock's poll returns at once, so a
 state 2 reset to 1 there waits for car mode to end before stock's unplug runs. A USB page that opened and then went without its close event
 leaves the card as `usbmode_exit` would have found it.
-
-## Possible improvements
-
-- A tile turned on or off cross-fades its fill, and the tiles fade in one after another as the
-  pull-down opens.
