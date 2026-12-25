@@ -35,8 +35,8 @@ static struct {
     void *kid[EB_KIDS];
     int kx[EB_KIDS], nk, off, cx, under, uy;
     unsigned bmp[BITMAP_T_SIZE / 4];
-    void *fwin;   /* the window that follows (its children moved), 0 when none */
-    unsigned tm;  /* the ease's timer (on fwin), 0 when none */
+    void *fwin; /* the window that follows (its children moved), 0 when none */
+    unsigned tm; /* the ease's timer (on fwin), 0 when none */
     int from, to; /* the ease, offsets */
     unsigned t0, ms;
 } eb __attribute__((section(".scratch")));
@@ -163,7 +163,8 @@ static int eb_gone(void *ctx, void *e) {
 static int eb_follow(int x) {
     void *wm = window_manager(), *win = eb.win, *w = (void *)0;
     unsigned n = wm ? widget_count_children(wm) : 0, k = widget_count_children(win), i;
-    if (eb.fwin || !n || k > EB_KIDS || widget_get_child(wm, n - 1) != win || *(void **)((char *)wm + WM_HIGHLIGHTER)) return 0;
+    if (eb.fwin || !n || k > EB_KIDS || widget_get_child(wm, n - 1) != win || *(void **)((char *)wm + WM_HIGHLIGHTER))
+        return 0;
     for (--n; n && !w; --n) {
         w = widget_get_child(wm, n - 1);
         if (!widget_is_normal_window(w) || !widget_get_visible(w)) w = (void *)0;
@@ -231,7 +232,8 @@ static int eb_touch(void *ctx, void *e) {
     x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y);
     if (type == EVT_POINTER_DOWN_BEFORE) {
         eb.on = EB_IDLE;
-        if (eb.tm) return RET_STOP; /* the page is easing: the press waits for it, as the window manager drops input during a slide */
+        if (eb.tm)
+            return RET_STOP; /* the page is easing: the press waits for it, as the window manager drops input during a slide */
         if (eb.fwin) eb_home();
         if (x < 0 || x >= EB_EDGE_PX || y < EB_TOP_PX || y >= EB_BOTTOM_PX) return RET_OK;
         btn = eb_back(&win);

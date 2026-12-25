@@ -846,6 +846,15 @@ def stock_tests(ctx):
     calls = tap(m, MARGIN + 40, R0 + 40)
     expect(('window_open', 'm1plus_songs') in calls and not [c for c in calls if c[0] == 'navigator_to_with_context' and c[1] == 'allmusic_page'],
            'a tap opens the playlist in our Songs page, not the stock one')
+    # with the grow (patch/cardgrow.c): the cover grows on the Playlists window first, the Songs page opens at its end (as the Albums grid's tiles)
+    m = PM(lists, missing=(7,)); open_page(m); settle(m); m.grow, m.clock = True, 100000
+    calls = tap(m, MARGIN + 40, R0 + 40)
+    grows = [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    expect(len(grows) == 1 and ('window_open', 'm1plus_songs') not in calls, f'with the grow: the cover grows first, the page not open yet ({grows})')
+    seen = []
+    for _ in range(O['CG_OPEN_MS'] // O['M1_FADE_MS'] + 3):
+        m.run_wtimers(O['M1_FADE_MS'], PSYMS['cg_on_tick']); seen += m.calls
+    expect(('window_open', 'm1plus_songs') in seen and not [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']], 'at its end the playlist opens in our Songs page')
     m = PM(lists, missing=(7,)); m.windows['m1plus_songs'] = 0; open_page(m); settle(m)
     for i in (0, 3, 5):
         x, y = MARGIN + (i % COLS) * CPITCH + 40, R0 + (i // COLS) * PITCH + 40

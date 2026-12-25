@@ -289,6 +289,13 @@ static void sg_tint_drop(void) {
 
 int sg_has_tone(void) { return sg.win && sg.tint_on; }
 
+/* The colour a playlist's Songs page opens in when its cover tile is t (the Playlists grid's): its tint when the tone cache has what the tile shows, else black. */
+static unsigned sg_tint_key(const grid_tile_t *t);
+unsigned songs_grow_rgb(const void *tile) {
+    const grid_tile_t *t = (const grid_tile_t *)tile;
+    return cg_key_rgb(t && t->art != 2 ? sg_tint_key(t) : 0);
+}
+
 void sg_relight(void) {
     if (sg.win && sg.tint_on) sg_tint_set(sg_tone_raw); /* (patch/palette.c pal_apply) */
 }
@@ -1604,9 +1611,7 @@ static int rv_load(void) {
 }
 
 /* A coasting list stops (patch/scroll.c sc_down), as the Albums page's mode switch does. */
-static void sg_stop_scroll(void) {
-    m1_scroll_stop(sg.sv);
-}
+static void sg_stop_scroll(void) { m1_scroll_stop(sg.sv); }
 
 static int rv_enter(void) {
     if (!sg_recent() || sg.rv || sg.select || !sg.st_gtitle || !sg.st_gsub) return 0;
@@ -1897,8 +1902,8 @@ static int sg_on_back(void *ctx, void *e) {
         return RET_OK;
     }
     cfw = sg_artist() ? coverflow_artist_page() : (void *)0;
-    if (!cfw) { /* the one page: it slides out */
-        m1_back();
+    if (!cfw) { /* the one page: back into the playlist's cover it grew from (patch/cardgrow.c), else it slides out */
+        if (!cg_back(sg.win)) m1_back();
         return RET_OK;
     }
     window_close(
@@ -2726,7 +2731,9 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
         while (i > 0 && ((unsigned char)name[i] & 0xc0) == 0x80) --i;
     sg.name[i] = 0;
     sg.win = window_open("m1plus_songs");
-    sg.slid = m1_slide_in(sg.win); /* slides in from the right (patch/common.c) */
+    sg.slid = m1_slide_in(
+        sg.win); /* slides in from the right (patch/common.c), but not when a playlist's cover grows into it */
+    if (sg.win && cg_opening()) cg_opened(sg.win, (void (*)(void))0);
     if (!sg.win) {
         if (sg.scope_d) deque_destroy(sg.scope_d), sg.scope_d = (void *)0;
         free(sg.pk_h);

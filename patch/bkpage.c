@@ -28,6 +28,7 @@
 #include "pcjson.h"
 #include "pcnet.h"
 #include "rowmenu.h"
+#include "entries.h"
 
 extern void pod_toast(const char *text); /* patch/shuffle.c: the stock message box */
 extern void pod_set_in_order(void); /* patch/shuffle.c: Shuffle and Repeat one become List play */
@@ -1378,6 +1379,26 @@ static void bk_open_book(int b) {
     bk_show_book(b);
 }
 
+/* A book row's tap: its cover grows into the Book level's colour (patch/cardgrow.c), the level then switching in place under it; else the level at once. */
+static int bk_grow_b __attribute__((section(".scratch")));
+
+static int bk_grow_open(void) {
+    if (!bk.win || bk.level != BL_LIB || bk_grow_b < 0 || bk_grow_b >= bk.nbooks) return -1;
+    bk_open_book(bk_grow_b);
+    return 0;
+}
+
+static void bk_book_tap(int b) {
+    int r[4];
+    unsigned key;
+    if (cg_busy()) return; /* (growing already) */
+    if (b < 0 || b >= bk.nbooks) return;
+    key = bk_art_key(&bk.books[b]) ^ 0x626b7400u; /* (bk_tint_tile's key) */
+    r[0] = LIST_ART_X, r[1] = bk.l_list + b * PC_ROW_H + LIST_ART_Y, r[2] = r[3] = LIST_ART;
+    bk_grow_b = b;
+    if (!cg_grow(bk.view, r, cg_key_rgb(key | !key), bk_grow_open)) bk_open_book(b);
+}
+
 /* The books read again and the Book level of the folder dir (a book just made by the LibriVox download); the Library level when the folder is not a book. */
 void bk_open_dir(const char *dir) {
     int b;
@@ -2024,7 +2045,7 @@ static int bk_on_up(void *ctx, void *e) {
     else if (bk.level == BL_LIB && part == BP_CONT)
         bk_cont_play();
     else if (bk.level == BL_LIB)
-        bk_open_book(same);
+        bk_book_tap(same);
     else if (part == BP_PLAY)
         bk_play_button();
     else if (bk_row_part(same) >= 0)

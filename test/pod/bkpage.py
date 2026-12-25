@@ -313,6 +313,13 @@ def library_tests(ctx):
     m.touch('abort', 100, SCREEN_Y0 + r0 + 20, 1010, fn='bk_on_abort')
     _, _, _, fills = PCP.paint(m)
     expect(not [f for f in fills if f[0] == O['LIST_PRESS']], 'the light goes with an abort')
+    # with the grow (patch/cardgrow.c): the book's cover grows on the page first, the Book level comes at its end, in place
+    m = opened(ring_alpha()); m.grow, m.clock = True, 100000
+    tap(m, 150, lib(m)['row'](0) + 20)
+    grows = [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    expect(len(grows) == 1 and not opens(m), f'with the grow: the cover grows on the page, the book not open yet ({grows})')
+    m.run_wtimers(O['CG_OPEN_MS'] + 3 * O['M1_FADE_MS'], PSYMS['cg_on_tick'])
+    expect(opens(m) and not [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']], 'at its end the book opens')
 
 
 def book_tests(ctx):

@@ -317,7 +317,10 @@ description's capitals 16.
 
 ### Opening from the card
 
-`patch/cardgrow.c`, shared with the [Albums](albums.md#input) grid and [Cover Flow](coverflow.md#album-open)'s centre cover. Everything is painted live on the window that holds the card (the
+`patch/cardgrow.c`, shared with the [Albums](albums.md#input) grid, [Cover Flow](coverflow.md#album-open)'s centre cover, Home's Recently Played
+shelf (the album page), the Playlists grid (the playlist's Songs page, coloured by `songs_grow_rgb` from what the tile shows), and the Podcasts
+show grid and Audiobooks book rows. Those two switch level in place: `open()` changes the level under the full rectangle, no page window opens,
+and Back goes up a level as before (no shrink). `cg_key_rgb(key)` is the page colour from a tone cache key. Everything is painted live on the window that holds the card (the
 source: Home here); no picture of the screen is taken. The card's tap (`dm_open`) runs `cg_grow(card, NULL, rgb, dp_open)`: the card's place in its
 window (the parent chain's x and y less each scroll view's offset), the source window's after-paint and one `M1_FADE_MS` widget timer on it. For
 `CG_OPEN_MS` (340) the paint darkens the window to 40 % (`CG_DIM`) around a rectangle that dips to 97 % of the card (the press, the first

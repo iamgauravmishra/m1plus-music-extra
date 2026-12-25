@@ -100,6 +100,7 @@ static struct {
     unsigned *tmp; /* one quadrant (side / 2 squared words) for grid_mosaic */
     int seen, dir, noscroll;
     int down;
+    int grow; /* the playlist whose cover grows into its Songs page (pl_grow_open) */
     m1_tap_t tap;
     rowmenu_t
         rm; /* the long press sheet (Play, Shuffle | Pin / Unpin Playlist, Add to Playlist | Play Next, Play After; the library's page only: rm.on) */
@@ -1203,6 +1204,27 @@ static void pl_open(int i) {
     navigator_to_with_context("allmusic_page", (const void *)CLASS_PLAYLIST_SONGS);
 }
 
+static int pl_grow_open(void) {
+    if (!pl.win || pl.grow < 0 || pl.grow >= (int)pl.count) return -1;
+    pl_open(pl.grow);
+    return 0;
+}
+
+/* A tap on playlist i: in the grid its cover grows into the Songs page's colour and the page opens over it (patch/cardgrow.c), else as before. */
+static void pl_tap(int i) {
+    int r[4];
+    grid_tile_t *t;
+    if (cg_busy()) return; /* a cover is growing into its page already */
+    if (pl.list || pl_v() || i < 0 || i >= (int)pl.count) {
+        pl_open(i);
+        return;
+    }
+    t = pl_find(i);
+    r[0] = grid_cell_x(i), r[1] = PL_TOP + grid_cell_y(i, GRID_ROW_GAP), r[2] = r[3] = GRID_COVER;
+    pl.grow = i;
+    if (!cg_grow(pl.view, r, songs_grow_rgb(t), pl_grow_open)) pl_open(i);
+}
+
 /* ---------------------------------------------------------------------------
  * Select mode (the menu's Delete Playlists), in the Songs page's manner (patch/songs.c, docs/modules/songs.md "Select"): the navbar's Back becomes the x, the title
  * "N Selected", Select All at the right, a mark on every cell or row, a bar below with the Delete pill. Delete runs the stock handler's sequence (@0x53f7cc) on the
@@ -1335,7 +1357,7 @@ static int pl_on_up(void *ctx, void *e) {
         if (pl.select)
             pl_toggle(a);
         else
-            pl_open(a);
+            pl_tap(a);
     }
     return RET_OK;
 }

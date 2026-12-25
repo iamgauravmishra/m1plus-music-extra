@@ -1,4 +1,5 @@
-/* The card that grows into its page: a page opens from a card (the Daily Mix card on Home, an album's tile in the Albums grid, Cover Flow's centre cover) and goes back into it
+/* The card that grows into its page: a page opens from a card (the Daily Mix card on Home, an album's tile in the Albums grid or Home's Recently Played shelf, Cover Flow's centre
+ * cover, a playlist's tile; a show's or a book's cover, whose level then switches in place in the same window) and goes back into it
  * (docs/modules/dailymix.md "Opening from the card").
  *
  * Everything is painted live on the window that holds the card (the source): no picture of the screen is taken. cg_grow(card, rect, rgb, open) binds the source window's
@@ -16,6 +17,7 @@
 #include "stock.h"
 #include "common.h"
 #include "entries.h"
+#include "palette.h"
 
 static struct {
     void *src, *page,
@@ -229,6 +231,14 @@ int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void)) {
 }
 
 int cg_opening(void) { return cg.opening; }
+
+/* A page's colour from the tone cache's key, shaded as the page's tint is halfway down its header (the album page's gradient); black without one. */
+unsigned cg_key_rgb(unsigned key) {
+    unsigned tone;
+    if (!key || !m1_tone_get(key, &tone)) return pal_map(0xff000000u);
+    return 0xff000000u |
+           m1_shade(pal_tone(tone) & 0xffffff, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
+}
 
 int cg_busy(void) { return cg.on && !cg.back; }
 

@@ -858,6 +858,17 @@ def grid_and_tap_tests(ctx):
     base = [(a, r, f'/mnt/mmc/{r}/{a}/1.flac') for r, a in ALBUMS[:3]]
     m = lib_with([base[1], base[0], base[2]]); m.tap(cx(0), sy(SH_TOP + 48))
     expect(m.opened() == [(O['CLASS_ALBUMS'], 1)], f'by the album key ({m.opened()})')
+    # with the grow (patch/cardgrow.c): the tap grows the cover on the Home window, the album opens at its end; a second tap meanwhile opens nothing more
+    m = lib_with([base[1], base[0], base[2]]); m.grow, m.clock = True, 100000
+    m.tap(cx(0), sy(SH_TOP + 48))
+    grows = [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    expect(len(grows) == 1 and m.opened() == [], f'with the grow: the cover grows first, nothing open yet ({grows}, {m.opened()})')
+    m.tap(cx(1), sy(SH_TOP + 48))
+    expect(m.opened() == [], 'a tap on another cover while it grows: nothing')
+    m.calls_all = []
+    m.run_wtimers(O['CG_OPEN_MS'] + 2 * O['M1_FADE_MS'], PSYMS['cg_on_tick'])
+    m.calls_all = list(m.calls)
+    expect(m.opened() == [(O['CLASS_ALBUMS'], 1)] and not [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']], f'at its end the album opens ({m.opened()})')
     m = lib_with([('Other', 'Other artist', '/x/1.flac'), ('Kind of Blue', 'Various Artists', '/y/1.flac'), base[1]]); m.tap(cx(0), sy(SH_TOP + 48))
     expect(m.opened() == [(O['CLASS_ALBUMS'], 1)], f'else by the album title, whatever the artist (a compilation lists one artist) ({m.opened()})')
     m = lib_with([('Other', 'Other artist', '/x/1.flac'), ('KIND of blue', 'Various Artists', '/y/1.flac')]); m.tap(cx(0), sy(SH_TOP + 48))

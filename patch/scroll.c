@@ -54,15 +54,15 @@ static int sc_off(void) {
  */
 #define SC_GLIDE_SAMPLES 4
 static struct {
-    void *sv;           /* the list the finger is on (set at DOWN) */
+    void *sv; /* the list the finger is on (set at DOWN) */
     int y[SC_GLIDE_SAMPLES];
     unsigned t[SC_GLIDE_SAMPLES];
-    int n;              /* samples taken (the ring holds the last SC_GLIDE_SAMPLES) */
+    int n; /* samples taken (the ring holds the last SC_GLIDE_SAMPLES) */
     int claim_y, rebased;
-    void *gsv;          /* the gliding list, 0 none */
+    void *gsv; /* the gliding list, 0 none */
     unsigned timer, t0;
-    float from, to;     /* the offsets at the start and at the end */
-    int last;           /* the offset the glide set last: another writer stops it */
+    float from, to; /* the offsets at the start and at the end */
+    int last; /* the offset the glide set last: another writer stops it */
 } sg __attribute__((section(".scratch")));
 
 static void sc_sample(int y, unsigned t) {
@@ -126,7 +126,8 @@ static int sc_glide_tick(const void *timer) {
     int dt, y, done;
     float f;
     if (sv != sg.gsv) return RET_REMOVE;
-    if (I(sv, SC_YOFF) != sg.last || P(sv, SC_WA) || B(sv, SC_PRESSED)) { /* another writer, a stock animation or a press: it stops where it is */
+    if (I(sv, SC_YOFF) != sg.last || P(sv, SC_WA) ||
+        B(sv, SC_PRESSED)) { /* another writer, a stock animation or a press: it stops where it is */
         sg.timer = 0;
         sc_glide_end(0);
         return RET_REMOVE;
@@ -182,7 +183,8 @@ int sc_fling(void *sv, int xt, int yt, int ms) {
     v = sc_speed();
     from = I(sv, SC_YOFF);
     if (yt == from || (v < SC_GLIDE_MIN_PPS && v > -SC_GLIDE_MIN_PPS))
-        return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from, ms); /* no fling in stock's test, or no speed: it stays */
+        return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from,
+                                     ms); /* no fling in stock's test, or no speed: it stays */
     max = sc_max(sv);
     to = from - v * SC_GLIDE_TAU_MS / 1000; /* the finger down: the offset falls */
     if (to < 0) to = 0;

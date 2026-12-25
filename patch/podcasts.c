@@ -45,6 +45,7 @@
 #include "selmode.h"
 #include "rowmenu.h"
 #include "pins.h"
+#include "entries.h"
 
 #define P(w, off) (*(void **)((char *)(w) + (off)))
 
@@ -5591,6 +5592,24 @@ static void pg_cell_tap(int a, int part) {
         pg_dl_tap(a);
 }
 
+/* A show's cover grows into its Show page's colour (patch/cardgrow.c), the Show level then switching in place under it; else the level at once. */
+static int pg_grow_si __attribute__((section(".scratch")));
+
+static int pg_grow_open(void) {
+    if (!pg.win || pg.level != L_SHOWS || pg_grow_si < 0 || pg_grow_si >= pg.nshows) return -1;
+    pg_open_show(pg_grow_si, 0);
+    return 0;
+}
+
+static void pg_show_tap(int a) {
+    int r[4];
+    if (cg_busy()) return; /* (growing already) */
+    if (a < 0 || a >= pg.nshows) return;
+    r[0] = grid_cell_x(a), r[1] = grid_cell_y(a, pg.y_grid), r[2] = r[3] = GRID_COVER;
+    pg_grow_si = a;
+    if (!cg_grow(pg.view, r, cg_key_rgb(cc_key_of("Podcasts", pg.shows[a].dir)), pg_grow_open)) pg_open_show(a, 0);
+}
+
 /* A tap on a part of the Shows level: the Downloaded row and the Subscriptions row open their pages, a Continue Listening item resumes its episode, a show opens its page. */
 static void pg_home_tap(int part, int a) {
     if (part == PH_DLROW)
@@ -5607,7 +5626,7 @@ static void pg_home_tap(int part, int a) {
     } else if (part == PH_SHELF)
         pg_cont_play(a);
     else if (part == PH_CELL)
-        pg_open_show(a, 0);
+        pg_show_tap(a);
 }
 
 /* A press held RM_LONG_MS on row a (the one pg_on_down saw: the same level and item still): its sheet opens while the finger is down; the press is forgotten, so the release does nothing. */

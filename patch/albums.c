@@ -1115,9 +1115,7 @@ static void al_size(void) {
 }
 
 /* A coasting list stops (patch/scroll.c sc_down). */
-static void al_stop_scroll(void) {
-    m1_scroll_stop(al.sv);
-}
+static void al_stop_scroll(void) { m1_scroll_stop(al.sv); }
 
 /* The circle in place: circ 1 draws it with the name and the pills below (AL_NAME_Y, AL_HEAD_PILL_Y); 0 takes its room (PH_SHIFT) out: the same name and pills, the rows with them. The scroll offset is kept inside the new content. */
 static void al_layout(int circ) {

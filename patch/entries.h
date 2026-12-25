@@ -28,6 +28,7 @@ int songs_open_genre_split(
 void songs_genre_record(
     const char *name,
     int unknown); /* the browsing record a stock genre row tap leaves (class 0xff09, the name, the Unknown byte) */
+unsigned songs_grow_rgb(const void *tile); /* (a grid_tile_t) a playlist's page colour, for the grow from its tile */
 int songs_open_playlist(int id, const char *name); /* our Songs page on a playlist; -1 when it did not open */
 
 /* patch/folders.c */
@@ -355,7 +356,8 @@ void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek h
 void eb_boot(void); /* home_boot: binds Left-edge Back's touch handlers on window_manager once (patch/edgeback.c) */
 
 /* patch/scroll.c: the glide (docs/modules/gestures.md "The glide") */
-int sc_fling(void *sv, int xt, int yt, int ms); /* payload hook 55: scroll_view_on_event's UP fling call (scroll_view_scroll_to) */
+int sc_fling(void *sv, int xt, int yt,
+             int ms); /* payload hook 55: scroll_view_on_event's UP fling call (scroll_view_scroll_to) */
 void m1_scroll_stop(void *sv); /* a coasting list stops: stock's fling animator or the glide */
 int m1_glide_fast(void *sv); /* sv glides faster than SC_GLIDE_DECODE_PPS (patch/grid.c grid_moving) */
 
@@ -383,6 +385,7 @@ void hca_start(
  * cannot run: open or go back as before); cg_alpha(k, &dy) item k's opacity and rise in the page's paint (k < 0: at once). tick: called every frame of the cascade. */
 int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void));
 int cg_opening(void);
+unsigned cg_key_rgb(unsigned key); /* the page's colour for a grow from a tone cache key (black without one) */
 int cg_busy(void); /* a grow is running: its page is on the way (a tap meanwhile opens nothing more) */
 void cg_opened(void *page, void (*tick)(void));
 int cg_back(void *page);

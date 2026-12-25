@@ -48,6 +48,8 @@
 #include "scrobble.h"
 #include "rowmenu.h"
 #include "pins.h"
+#include "albums.h"
+#include "entries.h"
 
 #if SH_TILES != GRID_COLS * SH_ROWS || SH_TILES != RC_MAX
 #error the shelf shows every album the file keeps: SH_TILES = GRID_COLS * SH_ROWS = RC_MAX
@@ -81,6 +83,7 @@ static struct {
         tried_n; /* identities the album list had no row for (not asked again while the page lives) */
     int down; /* the tile a press began on, + 1; 0 none */
     int down_x, down_y; /* where it began (screen coordinates) */
+    int grow; /* the tile that grows into its album page (rc_grow_open) */
     m1_tap_t tap; /* and the same for the long press (drift cancels it) */
     grid_t g; /* the tiles (SH_TILES, cell i shows entry i), the placeholder, the rounded corners: patch/grid.c */
     unsigned id[SH_TILES]; /* the identity of the album each tile was made for */
@@ -502,17 +505,31 @@ static int rc_find(void *albums, const ent_t *e, int by_key) {
     return -1;
 }
 
-/* Opens tile i's album the way the Albums grid does. Only here is the stock album list loaded. */
-static void rc_open(int i) {
+/* Opens tile i's album the way the Albums grid does. Only here is the stock album list loaded. 0 once the page is up. */
+static int rc_open(int i) {
     const ent_t *e = rc_ent(rc.id[i]);
     void *albums;
     int row;
-    if (!e) return;
+    if (!e) return -1;
     albums = cc_albums();
-    if (!albums) return;
+    if (!albums) return -1;
     row = rc_find(albums, e, 1);
     deque_destroy(albums);
-    if (row >= 0) cc_open_album((void *)0, 0, row);
+    return row >= 0 ? cc_open_album((void *)0, 0, row) : -1;
+}
+
+static int rc_grow_open(void) {
+    return album_page_up() ? -1 : rc_open(rc.grow);
+} /* (an album page already up: none on top of it) */
+
+/* Tile i's tap: its cover grows into the album page's colour and the page opens over it (patch/cardgrow.c), else the page at once. */
+static void rc_tap(int i) {
+    const ent_t *e = rc_ent(rc.id[i]);
+    int r[4];
+    if (cg_busy()) return; /* a cover is growing into its page already */
+    r[0] = grid_cell_x(i), r[1] = grid_cell_y(i, SH_TOP), r[2] = r[3] = GRID_COVER;
+    rc.grow = i;
+    if (!e || !cg_grow(rc.shelf, r, albums_grow_rgb(rc.win, e->ckey), rc_grow_open)) rc_open(i);
 }
 
 /* The cover key from the stock album row: the Cover Flow cache files are named by the album ROW's key (the artist of the album's first
@@ -614,7 +631,7 @@ static int rc_on_up(void *ctx, void *e) {
     dy = rc_pe(e, PE_Y) - rc.down_y;
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
-    if (dx < RC_TAP_PX && dy < RC_TAP_PX && rc_local(e) == a) rc_open(a);
+    if (dx < RC_TAP_PX && dy < RC_TAP_PX && rc_local(e) == a) rc_tap(a);
     return RET_OK;
 }
 

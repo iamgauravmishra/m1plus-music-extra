@@ -1187,6 +1187,13 @@ def touch_tests(ctx):
     _, _, _, fills = paint(m)
     expect(not [f for f in fills if f[0] == O['LIST_PRESS']], 'a show has no pressed fill (only the Downloads row presses)')
     m.touch('abort', gx + 10, SCREEN_Y0 + gy + 10, 1010, fn='pg_on_abort')
+    # with the grow (patch/cardgrow.c): the show's cover grows on the page first, the Show level comes at its end, in place
+    mm = opened(); mm.grow, mm.clock = True, 100000
+    tap(mm, gx + 10, gy + 10)
+    grows = [v for v in mm.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    expect(len(grows) == 1 and not opens(mm), f'with the grow: the cover grows first, the show not open yet ({grows})')
+    mm.run_wtimers(O['CG_OPEN_MS'] + 3 * O['M1_FADE_MS'], PSYMS['cg_on_tick'])
+    expect(opens(mm) and not [v for v in mm.wtimers.values() if v[1] == PSYMS['cg_on_tick']], 'at its end the show opens')
     # play
     tap_show(m, 'bravo')
     m.calls = []
