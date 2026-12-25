@@ -33,7 +33,11 @@ one-shot timer. Nothing in the audio path changes.
   played drops its own.
 - **File:** `.m1plus/continue-places` on the card (`CPL_FILE`): the header `M1CP1`, then a line a
   place, the newest first: `kind`, playlist id, cover key (hex), row, rows, second, length, CUE
-  start, album or playlist, song, path, tab-separated. Written with `m1_card_write` (atomic); a file
+  start, album or playlist, song, path, tab-separated. Written with `m1_card_write` (atomic: a
+  temporary file, then a rename), one thread at a time: any thread may load a queue (the boot
+  resume, DLNA), so the places have a writer's flag (`cpl_take`), never waited for. A load while
+  another thread holds it keeps no place; a Home tick that finds it held reads the file on a later
+  tick. A file
   over `CP_FILE_MAX` (4096) bytes, with another header, more than `CP_MAX` lines or any line of
   another shape is no places.
 

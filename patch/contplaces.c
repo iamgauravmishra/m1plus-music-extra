@@ -50,6 +50,9 @@ typedef struct {
 
 /* The places, across Home windows (read once a boot), and the one cpl_capture made for cpl_flush. */
 static struct {
+    /* first (the tests' word): 1 while one thread changes the places or writes the file (cpl_take); any thread may load a queue (the boot resume, DLNA), and two
+     * writers would share the file's temporary name */
+    volatile int wr;
     int read, n;
     unsigned rev; /* moves with every change */
     cpl_ent_t e[CP_MAX];
@@ -60,6 +63,10 @@ static struct {
     unsigned pl_serial;
     char pl_name[CP_NAME];
 } cps __attribute__((section(".scratch")));
+
+/* The writer's flag, never waited for: 1 taken; 0 another thread holds it (its change and write go ahead, this one's is skipped). */
+static int cpl_take(void) { return !__sync_lock_test_and_set(&cps.wr, 1); }
+static void cpl_give(void) { __sync_lock_release(&cps.wr); }
 
 static struct {
     void *win, *sec, *row, *sv, *st_title, *st_sub, *bmp[2];
@@ -226,7 +233,7 @@ static unsigned cpl_album_of(void *q) {
     return key;
 }
 
-void cpl_capture(void *next) {
+static void cpl_capture_in(void *next) {
     void *cur = *(void **)PLAY_QUEUE, *rec;
     unsigned n = cur ? deque_size(cur) : 0, key;
     int at = mclGetPlayPos(), sec = 0, tlen = 0, pl;
@@ -258,7 +265,13 @@ void cpl_capture(void *next) {
     cps.due = 1;
 }
 
-void cpl_flush(void) {
+int cpl_capture(void *next) {
+    if (!cpl_take()) return 0; /* (another thread's load is being kept: this one keeps nothing) */
+    cpl_capture_in(next);
+    return 1;
+}
+
+static void cpl_flush_in(void) {
     int changed;
     if (!cps.due && !cps.drop) return;
     cpl_load();
@@ -279,18 +292,25 @@ void cpl_flush(void) {
     }
 }
 
+void cpl_flush(int held) {
+    if (!held) return;
+    cpl_flush_in();
+    cpl_give();
+}
+
 void cpl_playlist_played(int id, const char *name) {
     if (!name || !cpl_copy(cps.pl_name, sizeof cps.pl_name, name) || !cps.pl_name[0]) {
         cps.pl_have = 0;
         return;
     }
     cps.pl_id = id, cps.pl_have = 1, cps.pl_serial = pod_play_serial();
-    if (home_off()) return;
+    if (home_off() || !cpl_take()) return;
     cpl_load();
     if (cpl_drop('p', 0, id, cps.pl_name)) {
         ++cps.rev;
         cpl_save();
     }
+    cpl_give();
 }
 
 /* ---- playing a place */
@@ -331,7 +351,11 @@ static int cpl_play_playlist(const cpl_ent_t *e) {
 __attribute__((noinline)) int cpl_resume(int i) {
     cpl_ent_t e;
     int r;
-    if (!cps.read) cpl_load();
+    if (!cps.read) {
+        if (!cpl_take()) return -1;
+        cpl_load();
+        cpl_give();
+    }
     if (i < 0 || i >= cps.n) return -1;
     e = cps.e[i];
     r = e.kind == 'a' ? ae_album_play(e.name, e.key, e.path, e.cue, e.sec) : cpl_play_playlist(&e);
@@ -339,10 +363,12 @@ __attribute__((noinline)) int cpl_resume(int i) {
         pod_toast(TR("Not found"));
         return -1;
     }
+    if (!cpl_take()) return 0; /* (another thread writes the places: this one stays) */
     if (cpl_drop(e.kind, e.key, e.plid, e.name)) {
         ++cps.rev;
         cpl_save();
     }
+    cpl_give();
     return 0;
 }
 
@@ -478,7 +504,14 @@ __attribute__((noinline)) int cpl_tick(const void *timer) {
     (void)timer;
     cp.timer = 0;
     if (!cp.win || !cp.fg) return RET_REMOVE;
-    if (!cps.read) cpl_load();
+    if (!cps.read) {
+        if (!cpl_take()) { /* another thread writes them: they are read on a later tick */
+            cpl_kick(CP_OPEN_MS);
+            return RET_REMOVE;
+        }
+        cpl_load();
+        cpl_give();
+    }
     cpl_apply();
     if (!cp.shown) return RET_REMOVE;
     if (cp.from != cp.to && !cp.drag) {

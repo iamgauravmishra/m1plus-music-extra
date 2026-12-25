@@ -266,14 +266,14 @@ extern void contplaces_start(void *win);
 extern int contplaces_setting(void);
 extern int contplaces_toggle(void);
 /* mclLoadPlayList's hook (patch/shuffle.c), under the payload lock: the album or playlist being left kept for cpl_flush (next: the queue about to load); cpl_flush once the lock is let go
- * writes it. patch/plmeta.c plm_played: a playlist just started (its place goes; a queue left before the next load is that playlist). */
+ * writes it (one thread at a time: a capture while another thread's is not yet written keeps nothing). patch/plmeta.c plm_played: a playlist just started (its place goes; a queue left before the next load is that playlist). */
 extern void menu_mixes(void *win, int on); /* patch/menu.c: the same for Your Mixes (patch/mixrow.c) */
 /* patch/mixrow.c: Your Mixes on the Home instance of the menu (called by home_menu_opened), and its setting (MIXES_FILE, the Your Mixes row of Sections) */
 extern void mixrow_start(void *win);
 extern int mixrow_setting(void);
 extern int mixrow_toggle(void);
-extern void cpl_capture(void *next);
-extern void cpl_flush(void);
+extern int cpl_capture(void *next); /* 1: the places' writer flag is this thread's until its cpl_flush */
+extern void cpl_flush(int held);
 extern void cpl_playlist_played(int id, const char *name);
 extern int contcard_toggle(void);
 extern int pod_open_listens(

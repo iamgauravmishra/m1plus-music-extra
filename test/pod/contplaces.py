@@ -76,6 +76,10 @@ def keep_tests(ctx):
     expect(not places(m), 'one song: nothing kept')
     m = machine(); m.fs['/mnt/mmc/m1plus-off'] = b''; m.present.add('/mnt/mmc/m1plus-off'); leave(m)
     expect(not places(m), 'the kill switch: nothing kept')
+    m = machine(); m.setword(PSYMS['cps'], 1); leave(m)   # (cps.wr, the places' writer flag: another thread's load is being written)
+    expect(not places(m) and ('rename', FILE + '.tmp', FILE) not in m.calls and m.word(PSYMS['cps']) == 1, 'another thread writing the places: this load keeps nothing, writes nothing and leaves the flag to it')
+    m.setword(PSYMS['cps'], 0); m.play(album(m, 'Blue Train'), 1); m.play_time = (95, 240); leave(m)
+    expect(names(m) == [('a', 'Blue Train')] and m.word(PSYMS['cps']) == 0, 'the flag given back: the next load is kept, and the flag is let go after its write')
     # the newest first; the same album again moves up; one played again is not left; at most CP_MAX
     m = machine(); leave(m)
     m.play_pos = 1; m.play_time = (50, 200)
@@ -160,8 +164,10 @@ def home_tests(ctx):
     expect = ctx.expect
     m = start(home())
     expect(hidden(m) and armed(m, O['CP_OPEN_MS']) and FILE not in [c[1] for c in m.calls if c[0] == 'open'], 'Home opens: hidden, the timer armed, nothing read before the first frame')
-    tick(m, O['CP_OPEN_MS'])
-    expect(up(m), 'the first tick: the file read, the row shown')
+    m.setword(PSYMS['cps'], 1); tick(m, O['CP_OPEN_MS'])
+    expect(hidden(m) and armed(m, O['CP_OPEN_MS']) and FILE not in [c[1] for c in m.calls if c[0] == 'open'], 'another thread writing the places (cps.wr): the tick reads nothing and looks again later')
+    m.setword(PSYMS['cps'], 0); tick(m, O['CP_OPEN_MS'])
+    expect(up(m) and m.word(PSYMS['cps']) == 0, 'the first tick: the file read, the row shown')
     for _ in range(4): tick(m, O['CP_TICK_MS'])
     t = paint(m)
     X, TX = O['CP_X'], O['CP_TEXT_X']

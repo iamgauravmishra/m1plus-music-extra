@@ -458,7 +458,7 @@ int sh_set_mode(int mode) {
  * The payload lock is held across stock's load: it clears and refills the very deque another thread (DLNA) may be reordering under the lock, and stock's clear
  * frees the deque's blocks. Stock's function cannot re-enter a payload hook (docs/modules/shuffle.md, Locking), so the lock needs no recursion. */
 int sh_load_playlist(void *queue, int pos, int cls) {
-    int r;
+    int r, cp_held;
     void *q;
     unsigned n;
     unsigned *was, keep;
@@ -469,7 +469,7 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     pq_capture(queue, sh.orig && q && deque_size(q) == sh.n
                           ? sh.orig
                           : (unsigned *)0); /* the queue being replaced, for Previous Queue (patch/prevq.c) */
-    cpl_capture(queue); /* and the album or playlist left, for Continue (patch/contplaces.c) */
+    cp_held = cpl_capture(queue); /* and the album or playlist left, for Continue (patch/contplaces.c) */
     keep = sh.keep_next, was = sh.keep_was;
     sh.keep_next = 0, sh.keep_was = (unsigned *)0;
     r = stock_loadplaylist_trampoline(queue, pos, cls);
@@ -491,7 +491,7 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     }
     sh_leave();
     pq_flush();
-    cpl_flush();
+    cpl_flush(cp_held);
     return r;
 }
 
