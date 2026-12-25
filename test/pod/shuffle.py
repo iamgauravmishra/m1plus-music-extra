@@ -343,6 +343,12 @@ def shuffle_tests(ctx):
     expect('stock_resume' in m.names() and 'loadLocalClassList' not in m.names() and 'window_open' not in m.names(),
            'kill switch: the entry icon is stock again, no menu, no shuffle')
 
+def left_allocated(m):
+    """What a call left allocated: the callocs not freed again."""
+    freed = {c[1] for c in m.calls if c[0] == 'free'}
+    return [c for c in m.calls if c[0] == 'calloc' and c[2] and c[2] not in freed]
+
+
 def apple_machine(n=12, pos=3, mode=0, flag=False, boot=True):
     """A HookedMachine with the player on n songs at pos (07 = Album 1 track 3 ...). boot: stock's own first mclSetPlayMode (config_init) has run: the hook's
     session-first call keeps the flag as the file has it, so the tests that are about later requests pass it by."""
@@ -430,7 +436,7 @@ def apple_tests(ctx):
     recs = songs(m); h = m.new_deque(recs); load(m, h, 5)
     expect(order(m) == [field(m, r, O['REC_PATH']) for r in recs] and m.play_pos == 5 and not [c for c in m.calls if c[0] == 'mclSetPlayPos'], 'with Shuffle off the loaded queue is left alone')
     m = apple_machine(n=2, pos=0, flag=True); h = m.new_deque(songs(m)[:1]); load(m, h, 0)
-    expect(m.play_pos == 0 and len(order(m)) == 1 and not [c for c in m.calls if c[0] == 'calloc'], 'a one-song queue needs no shuffle (and allocates nothing)')
+    expect(m.play_pos == 0 and len(order(m)) == 1 and not left_allocated(m), 'a one-song queue needs no shuffle (and keeps nothing allocated: Previous Queue\'s copy of the old queue is freed once written)')
     m = apple_machine(n=2, pos=0, flag=True); h = m.new_deque(songs(m)); load(m, h, 99)
     expect(order(m)[0] == '/mnt/mmc/q/00.flac' and sorted(order(m)) == sorted(f'/mnt/mmc/q/{i:02d}.flac' for i in range(12)), 'an index outside the queue starts from the first song')
     m = apple_machine(n=2, pos=0, flag=True); m.present.add('/mnt/mmc/m1plus-off'); h = m.new_deque(songs(m)); load(m, h, 5)
@@ -440,7 +446,7 @@ def apple_tests(ctx):
     big = O['SHUFFLE_MAX']
     m = apple_machine(n=2, pos=0, flag=True); one = song(m, '/mnt/mmc/big/1.flac', 'Big', 1)
     h = m.new_deque([one] * (big + 1)); before = list(m.deques[h]); load(m, h, 7)
-    expect(not flag_on(m) and queue_of(m) == before and m.play_pos == 7 and not [c for c in m.calls if c[0] == 'calloc'], f'{big + 1} songs: the queue is as loaded, the flag is off, nothing allocated')
+    expect(not flag_on(m) and queue_of(m) == before and m.play_pos == 7 and not left_allocated(m), f'{big + 1} songs: the queue is as loaded, the flag is off, nothing kept allocated')
     m = apple_machine(n=2, pos=0); m.deques[m.word(pod.DATA['PLAY_QUEUE'][0])] = [one] * (big + 1)
     hook(m, SH)
     expect(not flag_on(m) and m.mode == OR and not [c for c in m.calls if c[0] == 'calloc'], f'{big + 1} songs: a request for Shuffle leaves the flag off (stock List play)')

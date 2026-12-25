@@ -2675,6 +2675,13 @@ int sba_queue_load(sba_tracks_t *out) {
     return sba_tracks_at(SBA_QUEUE_IDX, SBA_QUEUE_MAX + 1, out);
 }
 void sba_queue_forget(void) { unlink(SBA_QUEUE_IDX); }
+int sba_prevq_save(const sba_track_t *rows, unsigned n) {
+    return sba_wlist(SBA_PREVQ_IDX, SBK_TRACK, sizeof *rows, 0, rows, n);
+}
+int sba_prevq_load(sba_tracks_t *out) {
+    out->n = 0, out->v = (sba_track_t *)0;
+    return sba_tracks_at(SBA_PREVQ_IDX, SBA_QUEUE_MAX + 1, out);
+}
 
 int sba_album_tracks(const char *id, sba_tracks_t *out) {
     char path[SBA_PATH];

@@ -29,6 +29,7 @@
 #include "pccover.h"
 #include "covercache.h"
 #include "radio.h"
+#include "prevq.h"
 #include "xfade.h"
 #include "icy.h"
 #include "fnv.h"
@@ -1195,6 +1196,7 @@ int rd_start_player(void) {
     rd.owns = 0; /* local music takes the mini bar back */
     so_started(); /* a new song: a run of missing files that was over lets the idle pass go again (patch/songops.c) */
     nr_start(); /* the song a restart brought back begins at its second (patch/ndresume.c) */
+    pq_start(); /* so does the song Previous Queue brought back (patch/prevq.c) */
     nd_started(); /* a server stream that failed goes on at its second (patch/ndhold.c) */
     r = stock_start_player_trampoline();
     nd_shown();

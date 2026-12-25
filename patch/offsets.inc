@@ -436,6 +436,10 @@
 #define M1_TINT_LATE_MS 150 /* a page colour that comes this long after the page (or its level) opened fades in ... */
 #define M1_TINT_FADE_MS 200 /* ... over this (patch/common.c m1_win_color) */
 #define PEQ_CMP_MS 200 /* EQ compare (patch/peqcmp.c): a press on an EQ graph held this long plays it flat; then a dark screen is looked for this often */
+#define PRQ_MAX 100 /* Previous Queue (patch/prevq.c): the songs kept, from PRQ_BEFORE before the playing one */
+#define PRQ_BEFORE 20
+#define PRQ_PATH 512 /* a path it keeps (longer: left out) */
+#define PRQ_FILE_MAX 65536 /* its card file, read and written at most this big */
 #define PEQ_WARN_DB 0.5 /* the distortion warning (patch/peqcmp.c peq_safe_cut): a hand-set preamp this much short of Auto's cut warns */
 #define PEQ_CMP_CUT_MAX 12 /* the largest cut the warning's tap sets: the Preamp pages' last row */
 #define M1_SOFT_CHANGE_A 96 /* a picture or value that changed in place comes up from this opacity (patch/common.c m1_soft_from) */
@@ -1217,7 +1221,7 @@
 #define PM_PAGE_N 6               /* page 1's rows (Look up album, Look up artist, Add to playlist, Sleep Timer, Display Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
 #define PM_PAGE_EP_N 4            /* page 1 of a podcast episode (Go to Podcasts, Speed, Sleep Timer, A-B repeat) */
 #define PM_PAGE_BOOK_N 4          /* page 1 of an audiobook part (Display Mode, Speed, Sleep Timer, A-B repeat) */
-#define PM_PAGE2_N 5              /* page 2's rows (the back header, Speed, A-B repeat, Find Cover & Lyrics, Delete) */
+#define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, A-B repeat, Find Cover & Lyrics, Previous Queue, Delete) */
 #define PM_PAGE_MODE_N 6          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode, Signal Path) */
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480

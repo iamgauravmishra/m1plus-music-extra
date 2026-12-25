@@ -21,7 +21,7 @@ there is no slide.
 | 1 (opens here) | Look up album, Look up artist, Add to playlist, **Sleep Timer** (chevron), **Display Mode** (chevron), **More** (chevron) | 300 px, `pc_sheet6` |
 | 1 of a podcast episode (`pm.ep`) | **Go to Podcasts**, Playback speed, **Sleep Timer**, A-B repeat | 200 px, `pc_sheet4` |
 | 1 of an audiobook part (`pm.book`, `bk_is_path`) | Display Mode, Playback speed, **Sleep Timer**, A-B repeat | 200 px, `pc_sheet4` |
-| 2 (More; its back header returns to the page it came from) | back header **< More**, Playback speed, A-B repeat, **Cover & Lyrics**, Delete song (red `#FF6B6B`) | 250 px, `pc_sheet5` |
+| 2 (More; its back header returns to the page it came from) | back header **< More**, Playback speed, A-B repeat, **Cover & Lyrics**, **Previous Queue**, Delete song (red `#FF6B6B`) | 300 px, `pc_sheet6` |
 | Display Mode | back header **< Display Mode**, **Cassette Mode**, **Vinyl Mode**, **VU Meter Mode**, **Lyrics Mode**, **Signal Path** | 300 px, `pc_sheet6` |
 
 Online search is never shown. Hidden rows are `visible=false` and `sensitive=false`.
@@ -77,6 +77,9 @@ Online search is never shown. Hidden rows are `visible=false` and `sensitive=fal
   needs Wi-Fi (`get_wifisignal() > 0`, looked at each time page 2 shows and at the tap); without it
   the row is dimmed and insensitive. It is off for Subsonic tracks (`pm.srv`), and not shown for an
   episode or audiobook part (no album or song to look up; `pm_on_art` refuses them too).
+- **Previous Queue** (`pod_prevq`, page 2 above Delete) closes the sheet, then `pq_restore`
+  ([prevq](prevq.md)). With no previous queue (`pq_have`, looked at each time page 2 shows and at
+  the tap) the row is dimmed and insensitive.
 - **Playback speed** row: the label reads **Speed** (box 96 px) and the four badges move right
   (36 px each, 40 px apart); the note reads **Files below 48 kHz only** in a 262 px box. Both fit
   in all 13 languages (`tools/pod_i18n.py`). The row's glyph is the Lucide `circle-gauge`.

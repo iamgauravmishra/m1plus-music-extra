@@ -377,6 +377,10 @@ int sba_queue_add(
 int sba_queue_save(const sba_track_t *rows, unsigned n);
 int sba_queue_load(sba_tracks_t *out);
 void sba_queue_forget(void);
+/* Previous Queue's server rows (patch/prevq.c): the same rows as the power-off queue, in a file of their own; it goes with the cache too. */
+#define SBA_PREVQ_IDX SBA_DIR "/prevq.idx"
+int sba_prevq_save(const sba_track_t *rows, unsigned n);
+int sba_prevq_load(sba_tracks_t *out);
 
 /* ---- downloads (patch/sbdl.c: the PR's resume, stall and free-space rules; one file at a time; the waiting queue dlq.idx, the files and the manifest dl.idx are on the card) ---- */
 

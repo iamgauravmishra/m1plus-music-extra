@@ -364,6 +364,8 @@ extern int pod_queue_insert(void *rows, int after);
  * in the order it had: with Shuffle on it is not shuffled again, and Shuffle off then puts back the order `was` (as pod_queue_was gave it; heap, taken over; NULL for none). */
 extern unsigned pod_queue_was(unsigned slot);
 extern int pod_queue_load_kept(void *queue, int pos, int cls, unsigned *was);
+/* Previous Queue (patch/prevq.c): the next mclLoadPlayList keeps the queue's order (Shuffle does not shuffle it) and Shuffle off then puts back the order `was` (heap, taken over; NULL none). */
+extern void pod_queue_keep_next(unsigned *was);
 /* patch/shuffle.c: move the Up Next row at absolute queue index `from` to index `to` (the rows between shift by one), or remove the row at `i`; in place, under the payload lock, Shuffle's
  * saved order kept valid. Both indices must be after the play position and inside the queue; from == to changes nothing. POD_EDIT_OK, or nothing changed: _RANGE (an index not in Up Next, nothing
  * playing), _DLNA (the DLNA renderer service runs), _LIBCSTL (remove: libcstl is not the pinned one). The UI offers the actions while pod_clear_ready() (the same conditions). */
@@ -389,6 +391,11 @@ int pod_queue_undo(pod_queue_edit_t *edit);
 void pod_queue_forget(pod_queue_edit_t *edit);
 extern void menu_arrange(void *win,
                          int extras); /* patch/menu.c: the rows as the saved list says (the scroll offset is clamped) */
+/* Previous Queue's card file (patch/prevq.c). */
+#define PRQ_FILE CARD_DIR "/prev-queue"
+/* patch/dailymix.c: the library's records of these paths (stock's tools deque, until dailymix_lib_done), NULL when none or no memory. */
+extern void *dailymix_lib_rows(const char *const *paths, unsigned np);
+extern void dailymix_lib_done(void);
 extern int
 dailymix_play_paths(const char *const *paths, unsigned np, const char *want,
                     int want_cue); /* patch/dailymix.c: the paths as the queue from `want`; -1 nothing started */

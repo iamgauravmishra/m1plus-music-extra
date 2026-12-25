@@ -366,6 +366,7 @@ void nr_power_off(void); /* payload hook 54: into_poweroff's save_memoryplay_inf
 void nr_boot(void); /* home_boot: the kept queue is the player's again and Now Playing shows it, stopped */
 void nr_start(void); /* mclStartPlayer's hook: the song that came back starts at its second */
 void nr_drop(void); /* mclLoadPlayList's hook: another queue is loaded */
+int nr_ours(void *rec); /* a record of the server signed in to now (patch/ndresume.c) */
 /* The player's clock, which every page reads: a stopped song shows where it will start (mclStartPlayer and mclStop clear it). */
 void nr_clock(int sec, int len);
 

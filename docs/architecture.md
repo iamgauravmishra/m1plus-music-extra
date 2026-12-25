@@ -96,6 +96,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Scrobbling](modules/scrobble.md) | Card log, ListenBrainz and Last.fm upload |
 | [Listening Stats](modules/listens.md) | Local songs' listens and seconds heard, monthly files on the card; the week / month page |
 | [Queue History](modules/qhist.md) | Play log of local songs on the card, loader and Clear for the Queue page |
+| [Previous Queue](modules/prevq.md) | The queue a new one replaced, back at its song and second (Now Playing's More sheet) |
 | [Card script runner](modules/cardrun.md) | Card script runner, Card Script page |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |
 | [iPod Cover Flow](modules/ipod-coverflow.md) | Embedded carousel |

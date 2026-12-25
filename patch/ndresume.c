@@ -49,8 +49,8 @@ void nr_clock(int sec, int len) {
  * Power-off
  */
 
-/* A track of the server signed in to now: its download, or a stream of that address. */
-static int nr_ours(void *rec) {
+/* A track of the server signed in to now: its download, or a stream of that address (also Previous Queue's test, patch/prevq.c). */
+int nr_ours(void *rec) {
     const char *path = cc_str(rec, REC_PATH), *url = sba_url();
     return sba_rec_track(I(rec, REC_ID))[0] &&
            (!sbn_http_url(path) || (sbn_prefix(path, url) && path[strlen(url)] == '/'));

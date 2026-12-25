@@ -1764,6 +1764,9 @@ static void *dm_rows(const char *const *paths, unsigned np) {
 
 static void dm_rows_done(void) { deque_clear(*(void **)PDEQ_TOOLS_TMP); }
 
+void *dailymix_lib_rows(const char *const *paths, unsigned np) { return np ? dm_rows(paths, np) : (void *)0; }
+void dailymix_lib_done(void) { dm_rows_done(); }
+
 static int dp_open(void); /* the page (below): 0 once it is up or already open */
 static unsigned dp_grow_rgb(void);
 

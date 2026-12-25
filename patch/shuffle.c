@@ -40,6 +40,7 @@
 #include "xfade.h"
 #include "nextalbum.h"
 #include "songops.h"
+#include "prevq.h"
 
 #define P(r, off) (*(char **)((char *)(r) + (off)))
 #define I(r, off) (*(int *)((char *)(r) + (off)))
@@ -96,6 +97,9 @@ static struct {
     unsigned
         *orig; /* orig[slot] = the position the song at that slot had before the shuffle; NULL when there is none */
     unsigned n; /* the queue's size when orig was made: a different size means the queue changed and orig is stale */
+    unsigned char
+        keep_next; /* pod_queue_keep_next: the next load keeps its order (keep_was: the order before, heap, or NULL) */
+    unsigned *keep_was;
 } sh __attribute__((section(".scratch")));
 
 enum {
@@ -433,14 +437,27 @@ int sh_load_playlist(void *queue, int pos, int cls) {
     int r;
     void *q;
     unsigned n;
+    unsigned *was, keep;
     nr_drop(); /* the song nr_boot brought back is not the one to start (patch/ndresume.c) */
     na_on_load(); /* Continue with Next Album: the armed load of an album page keeps its order, every other load drops it */
     sh_enter();
+    q = play_queue();
+    pq_capture(queue, sh.orig && q && deque_size(q) == sh.n
+                          ? sh.orig
+                          : (unsigned *)0); /* the queue being replaced, for Previous Queue (patch/prevq.c) */
+    keep = sh.keep_next, was = sh.keep_was;
+    sh.keep_next = 0, sh.keep_was = (unsigned *)0;
     r = stock_loadplaylist_trampoline(queue, pos, cls);
     ++queue_generation;
     ++play_serial;
     drop_order();
-    if (!home_off() && flag()) {
+    if (keep) { /* Previous Queue: back in the order it had, the order before a Shuffle kept for Shuffle off */
+        q = play_queue();
+        if (was && flag() && q)
+            sh.orig = was, sh.n = deque_size(q);
+        else
+            free(was);
+    } else if (!home_off() && flag()) {
         q = play_queue();
         n = q ? deque_size(q) : 0;
         if (n > 1 &&
@@ -448,7 +465,15 @@ int sh_load_playlist(void *queue, int pos, int cls) {
             flag_save(0);
     }
     sh_leave();
+    pq_flush();
     return r;
+}
+
+void pod_queue_keep_next(unsigned *was) {
+    sh_enter();
+    free(sh.keep_was);
+    sh.keep_next = 1, sh.keep_was = was;
+    sh_leave();
 }
 
 unsigned pod_queue_was(unsigned slot) {

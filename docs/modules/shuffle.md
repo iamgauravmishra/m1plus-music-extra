@@ -56,7 +56,8 @@ for any list. Shuffle and Repeat are independent: Shuffle plus Repeat all is all
   in album order, then the other albums). Every loader goes through it, including
   `refresh_playqueue`. After a reboot the order is not saved: the resumed song plays first and the
   rest is reshuffled (a server queue comes back in its order: `pod_queue_load_kept`,
-  [ndkeep](ndkeep.md)). Explicit Play buttons and album page and folder track taps call `pod_set_in_order` first, which turns the flag off.
+  [ndkeep](ndkeep.md); Previous Queue's too: `pod_queue_keep_next`, [prevq](prevq.md), whose
+  `pq_capture` also runs here, before stock's load, to keep the queue being replaced). Explicit Play buttons and album page and folder track taps call `pod_set_in_order` first, which turns the flag off.
 - **Shuffle Songs** draws a random first song (started on the drawn row itself when the queue has the
   same file, since `loadSongList` matches by file name and CUE start). **Shuffle Albums/Folders**
   build one queue already in play order, play it with the flag off and keep Repeat all (Repeat one

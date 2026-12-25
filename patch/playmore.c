@@ -3,14 +3,14 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * The sheet is as high as its page's rows (page 1: PM_PAGE_N = 6 x 50 = 300 px, page 2: PM_PAGE2_N = 5 x 50 = 250 px, the Display Mode page: PM_PAGE_MODE_N = 6 x 50 = 300 px) and sits on the bottom of the screen; the page
+ * The sheet is as high as its page's rows (page 1: PM_PAGE_N = 6 x 50 = 300 px, page 2: PM_PAGE2_N = 6 x 50 = 300 px, the Display Mode page: PM_PAGE_MODE_N = 6 x 50 = 300 px) and sits on the bottom of the screen; the page
  * above it is dimmed by the asset's own dialog highlight (highlight="default(alpha=..)", the AWTK dialog highlighter the window
  * manager sets up when the dialog opens). The glass is the dialog's first child, an insensitive image (pod_glass) that gets the page's own picture and height
  * (pc_sheet3 to pc_sheet6): never a crop of a taller one. Page 1 (when it opens): Look up album (listitem4), Look up artist (5), Add to playlist
  * (2), Sleep Timer (pod_sleep: our Sleep Timer page), Display Mode (pod_mode: a chevron at its right) and "More" (pod_more, a row the asset adds, hidden until now; a chevron
  * at its right). A tap on Display Mode switches to the Display Mode page: the header row "< Display Mode" (pod_back; a tap returns to page 1), Cassette Mode (pod_tape: it opens the landscape cassette page, patch/tape.c), Vinyl Mode
  * (pod_vinyl: the turntable page, patch/vinyl.c), VU Meter Mode (pod_vu: the needle meters, patch/vupage.c) and Lyrics Mode (pod_lyr: the full-screen lyrics page, patch/idlelyrics.c; dimmed for a track without lyrics).
- * A tap on More switches to page 2: the same header row reading "< More" (a tap returns to page 1), Playback speed (1), A-B repeat (0), Find Cover & Lyrics (pod_art) and
+ * A tap on More switches to page 2: the same header row reading "< More" (a tap returns to page 1), Playback speed (1), A-B repeat (0), Find Cover & Lyrics (pod_art), Previous Queue (pod_prevq: patch/prevq.c; dimmed with none) and
  * Delete (6, its label red in the asset). For a podcast episode or an audiobook part, Speed and Sleep Timer move to page 1 and page 2 is the
  * back header, A-B repeat and Delete (no Find Cover & Lyrics). Online search (3) is never shown. A switch only hides one row set and shows the other and sets the sheet to the page's height;
  * there is no slide. A tap above the sheet closes it: that is the stock handler's (pointer y < dialog y), which works unchanged with the new y.
@@ -48,9 +48,10 @@
 #include "artists.h"
 #include "lyrics.h"
 #include "picker.h"
+#include "prevq.h"
 
 #define PM_ROWS \
-    18 /* listitem0..6, then pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu, pod_signal */
+    19 /* listitem0..6, then pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu, pod_signal, pod_prevq */
 #define PM_MORE 7
 #define PM_BACK 8
 #define PM_TAPE 9
@@ -62,6 +63,7 @@
 #define PM_LYR 15 /* Lyrics Mode: the full-screen lyrics page, the Display Mode page */
 #define PM_VU 16 /* VU Meter Mode: the VU Meter page, the Display Mode page (between Vinyl Mode and Lyrics Mode) */
 #define PM_SIGNAL 17 /* Signal Path: the Signal Path page, the Display Mode page's last row */
+#define PM_PREVQ 18 /* Previous Queue: page 2, above Delete */
 #define PM_ART_DIM \
     100 /* the Find Cover & Lyrics row's opacity (of 255) while the Wi-Fi is off: dimmed, and it takes no tap */
 #define GO_ALBUM 4 /* listitem4, Look up album */
@@ -76,7 +78,8 @@
 static const unsigned char pm_page[5][PM_PAGE_MAX] = {
     {4, 5, 2, PM_SLEEP, PM_MODE,
      PM_MORE}, /* Look up album, Look up artist, Add to playlist, Sleep Timer, Display Mode, More */
-    {PM_BACK, 1, 0, PM_ART, 6}, /* the back header, Playback speed, A-B repeat, Find Cover & Lyrics, Delete */
+    {PM_BACK, 1, 0, PM_ART, PM_PREVQ,
+     6}, /* the back header, Playback speed, A-B repeat, Find Cover & Lyrics, Previous Queue, Delete */
     {PM_GOEP, 1, PM_SLEEP,
      0}, /* page 1 of a podcast episode: Go to Podcasts, Playback speed, Sleep Timer, A-B repeat (the rows that mean nothing for an episode are hidden; no More page, so no Delete) */
     {PM_BACK, PM_TAPE, PM_VINYL, PM_VU, PM_LYR,
@@ -86,7 +89,7 @@ static const unsigned char pm_page[5][PM_PAGE_MAX] = {
 };
 static const unsigned char pm_rows[5] = {PM_PAGE_N, PM_PAGE2_N, PM_PAGE_EP_N, PM_PAGE_MODE_N, PM_PAGE_BOOK_N};
 static const char *const pm_glass[5] = {
-    "pc_sheet6", "pc_sheet5", "pc_sheet4", "pc_sheet6",
+    "pc_sheet6", "pc_sheet6", "pc_sheet4", "pc_sheet6",
     "pc_sheet4"}; /* each set's own picture, as high as its rows (the bottom sheets' one family of panes, tools/mod_icons.py PC_SHEETS) */
 
 static struct {
@@ -154,6 +157,10 @@ static void pm_arrange(void) {
         int online = get_wifisignal() > 0 && !pm.srv;
         widget_set_opacity(pm.row[PM_ART], online ? 255 : PM_ART_DIM);
         widget_set_sensitive(pm.row[PM_ART], online);
+        widget_set_opacity(pm.row[PM_PREVQ],
+                           pq_have() ? 255
+                                     : PM_ART_DIM); /* (a previous queue on the card: looked at once, then kept) */
+        widget_set_sensitive(pm.row[PM_PREVQ], pq_have());
     } else
         widget_set_opacity(pm.row[PM_ART], 255);
     if (pm.page ==
@@ -293,6 +300,15 @@ static int pm_on_goep(void *ctx, void *e) {
 
 /* Find Cover & Lyrics (the row is pod_art, page 2): our page (patch/onlineart.c) over Now Playing, opened the same way: the page first, the sheet closed once it is up. Not with the Wi-Fi off (the row is dimmed
  * and insensitive then; this is the second look), nor for an episode or audiobook part (the row is not shown). */
+
+/* Previous Queue (pod_prevq, page 2): the sheet closes, then the queue a new one replaced plays from its song and second (patch/prevq.c; a toast says why not). */
+static int pm_on_prevq(void *ctx, void *e) {
+    (void)e;
+    if (!pm.dlg || ctx != pm.dlg || !pq_have()) return RET_OK;
+    window_close(ctx); /* (pm is gone from here on) */
+    pq_restore();
+    return RET_STOP;
+}
 
 static int pm_on_art(void *ctx, void *e) {
     (void)e;
@@ -696,12 +712,12 @@ static int pm_on_addpl(void *ctx, void *e) {
 }
 
 static void pm_start(void *dlg) {
-    static const char *const names[PM_ROWS] = {"listitem0", "listitem1", "listitem2", "listitem3", "listitem4",
-                                               "listitem5", "listitem6", "pod_more",  "pod_back",  "pod_tape",
-                                               "pod_vinyl", "pod_goep",  "pod_art",   "pod_sleep", "pod_mode",
-                                               "pod_lyr",   "pod_vu",    "pod_signal"};
+    static const char *const names[PM_ROWS] = {"listitem0", "listitem1", "listitem2",  "listitem3", "listitem4",
+                                               "listitem5", "listitem6", "pod_more",   "pod_back",  "pod_tape",
+                                               "pod_vinyl", "pod_goep",  "pod_art",    "pod_sleep", "pod_mode",
+                                               "pod_lyr",   "pod_vu",    "pod_signal", "pod_prevq"};
     void *more_label, *back_label, *speed_label, *note_label, *tape_label, *vinyl_label, *goep_label, *art_label,
-        *sleep_label, *mode_label, *lyr_label, *vu_label, *signal_label, *track;
+        *sleep_label, *mode_label, *lyr_label, *vu_label, *signal_label, *prevq_label, *track;
     unsigned i;
     if (pm.dlg) memset(&pm, 0, sizeof pm); /* an earlier dialog that never said it was gone */
     pm.dlg = dlg;
@@ -722,9 +738,10 @@ static void pm_start(void *dlg) {
     lyr_label = widget_lookup(dlg, "pod_lyr_label", 1);
     vu_label = widget_lookup(dlg, "pod_vu_label", 1);
     signal_label = widget_lookup(dlg, "pod_signal_label", 1);
+    prevq_label = widget_lookup(dlg, "pod_prevq_label", 1);
     if (!pm.lv || !pm.sv || !pm.bar || !pm.glass || !more_label || !back_label || !speed_label || !note_label ||
         !tape_label || !vinyl_label || !goep_label || !art_label || !sleep_label || !mode_label || !lyr_label ||
-        !vu_label || !signal_label)
+        !vu_label || !signal_label || !prevq_label)
         goto fail;
     for (i = 0; i < PM_ROWS; i++) { /* exactly the asset: seventeen rows in the scroll_view */
         pm.row[i] = widget_lookup(dlg, names[i], 1);
@@ -744,6 +761,7 @@ static void pm_start(void *dlg) {
     if (widget_set_tr_text(vinyl_label, "Vinyl Mode") != RET_OK) goto fail;
     if (widget_set_tr_text(vu_label, "VU Meter Mode") != RET_OK) goto fail;
     if (widget_set_tr_text(signal_label, "Signal Path") != RET_OK) goto fail;
+    if (widget_set_tr_text(prevq_label, "Previous Queue") != RET_OK) goto fail;
     if (widget_set_tr_text(goep_label, "Go to Podcasts") != RET_OK) goto fail;
     if (widget_set_tr_text(art_label, "Cover & Lyrics") != RET_OK) goto fail;
     if (widget_set_tr_text(sleep_label, "powerm_sleep") != RET_OK)
@@ -762,6 +780,7 @@ static void pm_start(void *dlg) {
     if (!widget_on(pm.row[PM_LYR], EVT_CLICK, pm_on_lyr, dlg)) goto fail;
     if (!widget_on(pm.row[PM_VU], EVT_CLICK, pm_on_vu, dlg)) goto fail;
     if (!widget_on(pm.row[PM_SIGNAL], EVT_CLICK, pm_on_signal, dlg)) goto fail;
+    if (!widget_on(pm.row[PM_PREVQ], EVT_CLICK, pm_on_prevq, dlg)) goto fail;
     pm.back_label = back_label;
     if (!widget_on(pm.row[GO_ALBUM], EVT_CLICK, pm_on_lookup_album, dlg)) goto fail;
     if (!widget_on(pm.row[GO_ARTIST], EVT_CLICK, pm_on_lookup_artist, dlg)) goto fail;
