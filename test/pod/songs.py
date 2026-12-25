@@ -16,7 +16,7 @@ UI = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_songs.bi
 ALL = O['CLASS_ALL_SONGS']
 TEXT_X, TEXT_END, SEL = O['LIST_TEXT_X'], O['LIST_HAIR_END'] - O['SG_RAIL_INSET'], O['SG_SEL_COL']   # (the rail is on in these tests: the rows give up SG_RAIL_INSET)
 RAIL_X, RAIL_W = O['SG_RAIL_X'], O['SG_RAIL_W']
-WIDGETS = ('btn_coverflow', 'btn_search', 'view_grid', 'sg_rail', 'sg_foot', 'sg_spin', 'sg_hname', 'sg_hname2', 'btn_return', 'btn_backtoplayer', 'btn_more', 'btn_select', 'btn_selall', 'btn_play', 'btn_shuffle', 'hd_play', 'hd_shuffle', 'sg_glyph', 'sg_play_text', 'sg_add', 'sg_del', 'sg_edel', 'sg_eplus', 'sg_hpencil',
+WIDGETS = ('img_ah_tint', 'btn_coverflow', 'btn_search', 'view_grid', 'sg_rail', 'sg_foot', 'sg_spin', 'sg_hname', 'sg_hname2', 'btn_return', 'btn_backtoplayer', 'btn_more', 'btn_select', 'btn_selall', 'btn_play', 'btn_shuffle', 'hd_play', 'hd_shuffle', 'sg_glyph', 'sg_play_text', 'sg_add', 'sg_del', 'sg_edel', 'sg_eplus', 'sg_hpencil',
            'label_title', 'sg_title', 'label_status', 'label_row_title', 'label_row_sub', 'label_row_dim', 'label_row_subdim', 'label_hdr', 'label_rail', 'label_rail_on', 'sg_bubble', 'sg_bubble_letter', 'sg_bar',
            *VS_WIDGETS, *ES_WIDGETS, 'vs_item8', 'vs_label8', 'vs_glyph8', 'vs_item9', 'vs_label9', 'vs_glyph9')   # (slots 8 and 9: a playlist's Clean Up Playlist and Pin / Unpin Playlist rows, only in this asset and the Playlists page's)
 
@@ -1588,6 +1588,11 @@ def lists_tests(ctx):
     hb = head_blits(blits)
     expect(len(hb) == 1 and tuple(hb[0][2][:2]) == (O['PH_COVER_X'], O['PH_COVER_Y']) and m.most_per_tick == 1, f'the mosaic is drawn centred at (80, 8), 160 px, one cover decoded a tick ({[b[2] for b in hb]})')
     expect(all(near(a, colour(k)) for k, a in enumerate(quad(m, hb[0][0]))) and pixel(m, hb[0][0], 0, 0) & 0xffffff == 0, 'the four distinct albums fill the quadrants A B / C D, the corner rounded into black')
+    # the page takes the mosaic's colours (the album page's tint: m1_tone of the tile's average under img_ah_tint), once, when the tile is made; the status bar takes row 0 while in front
+    wbg = lambda mm: [v for w, k, v in getattr(mm, 'styled', []) if w == mm.window and k == 'normal:bg_color']
+    tint = wbg(m)
+    expect(len(tint) == 1 and tint[0] not in (0xff000000, 0) and m.props.get((m.widgets['img_ah_tint'], 'visible')) == 1 and m.props.get((m.widgets['img_ah_tint'], 'sensitive')) != 1,
+           f'a playlist with covers: the window takes their tone, the gradient shows (insensitive) ({[hex(v) for v in tint]})')
     pt = [(t, r) for (t, r), s in zip(texts, styles) if s == 'sg_play_text']
     gm = [c for c in calls if c[0] == 'widget_move' and c[1] == m.widgets['sg_glyph']][-1]
     expect(len(pt) == 1 and pt[0][0] == 'Play' and pt[0][1][:2] == (gm[2] + 24, O['PH_BTN_Y'] + 11), f'a playlist paints the Play pill\'s text 8 px after the glyph in a 22 px line in the middle of the pill ({pt})')
@@ -1636,16 +1641,41 @@ def lists_tests(ctx):
            and vis(m, 'btn_play') == (0, 0) and vis(m, 'btn_shuffle') == (0, 0), 'a stock playlist\'s select mode is Edit: the header pills are hidden and dead, the flat pills stay hidden and insensitive')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     expect(sum(1 for c in m.calls if c[0] == 'bitmap_destroy') >= 3, 'closing frees the header\'s bitmaps with the others')
+    # the tint (patch/songs.c sg_tint_tile): the status bar while in front, black behind another window and on close; at once from the tone cache when opened again; black with no cover; the other lists never
+    m = list_machine(titles); m.playlist_songs = {7: list(m.songs[:5])}
+    bar = m.alloc(0x80); m.children[m.wm] = m.children.get(m.wm, []) + [bar]; m.types[bar] = 'system_bar'
+    Machine.widget(m, 'img_nb_fade')
+    barc = lambda: [v for w, k, v in getattr(m, 'styled', []) if w == bar and k == 'normal:bg_color']
+    m.call(PSYMS['songs_open_playlist'], a0=7, a1=m.cstr('Road Trip'), count=900000000)
+    expect(not wbg(m) and not barc(), 'nothing before the mosaic is made (no tone yet: black)')
+    settle(m)
+    t1 = wbg(m)
+    expect(len(t1) == 1 and len(barc()) == 1 and barc()[0] not in (0xff000000, t1[0]), f'made: the window tinted, the bar takes the page\'s first row ({[hex(v) for v in t1]}, {[hex(v) for v in barc()]})')
+    expect(m.props.get((m.widgets['img_nb_fade'], 'visible')) == 0, 'the bar\'s black fade stays away on a tinted page')
+    m.call(PSYMS['sg_on_bg'], a0=0, a1=0, count=4000000)
+    expect(barc()[-1] == 0xff000000, 'behind another window: the bar is the stock black')
+    m.call(PSYMS['sg_on_fg'], a0=0, a1=0, count=900000000)
+    expect(barc()[-1] == barc()[0], 'in front again: tinted again')
+    m.call(PSYMS['sg_on_destroy'], count=4000000)
+    expect(barc()[-1] == 0xff000000, 'closed: black')
+    m.styled = []
+    m.call(PSYMS['songs_open_playlist'], a0=7, a1=m.cstr('Road Trip'), count=900000000)
+    expect(wbg(m) == t1, f'opened again: the tone cache tints it before any cover is decoded ({[hex(v) for v in wbg(m)]})')
+    m.call(PSYMS['sg_on_destroy'], count=4000000)
+    ml = list_machine(titles); ml.call(PSYMS['songs_open'], count=900000000); settle(ml)
+    expect(not wbg(ml) and ml.props.get((ml.widgets['img_ah_tint'], 'visible')) is None, 'the library\'s Songs list is never tinted (the gradient never shown)')
     # one album: its cover full size; none with a cache file: the placeholder; no memory for a quadrant: the first cover
     m = list_machine(titles); m.playlist_songs = {7: [m.songs[0], m.songs[5]]}
     m.call(PSYMS['songs_open_playlist'], a0=7, a1=m.cstr('One'), count=900000000)
     hb = head_blits(settle(m)[0])
     expect(all(near(a, colour(0)) for a in quad(m, hb[0][0])), 'two songs of one album: that cover full size')
+    expect(len(wbg(m)) == 1 and wbg(m)[0] != 0xff000000, 'one cover tints the page too')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     m = list_machine(titles, cached=False); m.playlist_songs = {7: list(m.songs[:5])}
     m.call(PSYMS['songs_open_playlist'], a0=7, a1=m.cstr('Bare'), count=900000000)
     hb = head_blits(settle(m)[0])
     expect(len(hb) == 1 and all(near(a, 0xff404040) for a in quad(m, hb[0][0])), 'no album with a cache file: the placeholder')
+    expect(not wbg(m) and m.props.get((m.widgets['img_ah_tint'], 'visible')) is None, 'and the page stays black (no cover, no tint)')
     m.call(PSYMS['sg_on_destroy'], count=4000000)
     m = list_machine(titles); m.playlist_songs = {7: list(m.songs[:5])}; m.calloc_fail_size = (PHC // 2) * (PHC // 2) * 4
     m.call(PSYMS['songs_open_playlist'], a0=7, a1=m.cstr('Tight'), count=900000000)

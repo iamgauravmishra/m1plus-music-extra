@@ -45,6 +45,8 @@ void ab_relight(
     void); /* the open cover-tinted pages tint again (patch/albumpage.c, nowplaying.c, podcasts.c; the Daily Mix page, whose art is made once, keeps what it was opened with) */
 int ab_has_tone(
     void); /* the page shows a cover's tone now (the album page when tinted; the Show page, not the shows list or an episode) */
+void sg_relight(void); /* patch/songs.c: a playlist's page tinted from its cover, as ab_relight */
+int sg_has_tone(void); /* a playlist's page shows its cover's tone now */
 
 /* patch/nowplaying.c */
 /* "file://" and any path np_cover_file answers (a book's cover: the Audiobooks root, a folder and a file name of BK_FILE each) */

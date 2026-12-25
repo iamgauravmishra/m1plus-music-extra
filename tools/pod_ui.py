@@ -1546,6 +1546,7 @@ def build_songs_page(page):
     o = OFFSETS
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
+    root.children.append(hidden(Widget('image', 0, 0, SCREEN_W, CLIENT_H, [('name', PS_TINT_NAME), ('image', 'ah_tint'), ('draw_type', 'default'), ('clickable', 'false')])))   # first: a playlist's tint (patch/songs.c sg_tint_set shows it)
     nb = navbar(page.title, songs=True)
     nb.children[0].set('visible', 'false')   # the small title: the payload shows it once the large title has scrolled away
     nb.children.append(selall_button())
@@ -1554,8 +1555,10 @@ def build_songs_page(page):
     lv.set('name', 'songs_listview')
     sv = lv.children[0]
     sv.set('name', 'songs_scrollview')
+    for w in (lv, sv):
+        for st in ('normal', 'disable', 'focused'): w.set(f'style:{st}:bg_color', '#00000000')   # a playlist's tint shows through; over the black window every other list looks as before
     grid = Widget('view', 0, 0, SCREEN_W, GRID_VIEW_H, [('name', 'view_grid')])
-    styled(grid, ('normal',), 'bg_color', '#000000')
+    styled(grid, ('normal',), 'bg_color', '#00000000')
     title = large_title('sg_title', page.title)
     foot = label('sg_foot', o['SG_HDR_X'], 0, SCREEN_W - 2 * o['SG_HDR_X'], o['SG_FOOT_TEXT_H'], '', o['SG_FOOT_PX'], SG_FOOT_RGB, 'left')   # the song count: the payload sets the text and puts it under the last row
     foot.set('sensitive', 'false')

@@ -224,6 +224,9 @@ static struct {
     void *
         spin; /* a source's page: the loading spinner (sg_spin, optional: the status label says Loading... without it) under the title */
     int wait; /* the source's rows are not cached yet (lib_src_t.state): the page and the spinner show, not the empty text */
+    void *tint_img; /* img_ah_tint: the album page's gradient, shown while a playlist's page is tinted (optional) */
+    int tint_on, fg, bar_ours; /* the page shows its cover's tone; it is in front; the status bar is ours (tinted) */
+    unsigned tint, tint_key; /* the window's colour (0x..BBGGRR) and the header tile's tone key (sg_tint_key) */
     grid_t g; /* the tile ring (LAST: test/pod/songs.py reads the fields above by index) */
 } sg __attribute__((section(".scratch")));
 
@@ -233,6 +236,111 @@ static void *sg_under __attribute__((section(
 
 static int sg_off(void) { return grid_sv_off(sg.sv); }
 static void sg_redraw(void) { grid_sv_redraw(sg.sv); }
+
+/* ---------------------------------------------------------------------------
+ * A playlist's tint: the album page's (docs/modules/album-page.md "Artwork and shared tint", "Status bar"; patch/albumpage.c) from the header's cover, the mosaic or the chosen cover once made: the window's
+ * bg_color is the tone (m1_tone) of the tile's average colour under the black gradient img_ah_tint (the window's first child, shown only now), the list over it transparent; the status bar takes the window's row 0
+ * (m1_bar_tint, m1_bar_black) while the page is in front and tinted; the tone cache (m1_tone_get / m1_tone_put) remembers it under a key of what the tile shows, so a page opened again is tinted at once.
+ * A header that shows the placeholder (no cover) is black, and so are the other lists of the page and Add Songs. The average is worked out once, when the tile is made; nothing is done per paint.
+ */
+static unsigned sg_tone_raw
+    __attribute__((section(".scratch"))); /* the tone as chosen (the page shows pal_tone of it), for sg_relight */
+
+static void sg_win_color(unsigned color) {
+    unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
+    memset(v, 0, sizeof v);
+    value_set_uint32(v, color);
+    widget_set_style(sg.win, "normal:bg_color", v);
+}
+
+static void sg_bar_apply(void) {
+    if (sg.tint_on && sg.fg && m1_bar_tint(sg.win, m1_shade(sg.tint, 0, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS)))
+        sg.bar_ours = 1; /* a failed call keeps what the bar has (and owes) */
+}
+
+__attribute__((noinline)) static void sg_bar_black(void) {
+    if (!sg.bar_ours) return;
+    sg.bar_ours = 0;
+    m1_bar_black(sg.win);
+}
+
+static void sg_tint_set(unsigned tone) {
+    unsigned color = pal_tone(tone);
+    sg_tone_raw = tone;
+    sg.tint = color & 0xffffff;
+    sg.tint_on = 1;
+    sg_win_color(color);
+    if (sg.tint_img) widget_set_visible(sg.tint_img, 1, 0); /* (decorative: it stays insensitive) */
+    if (sg.fade)
+        widget_set_visible(sg.fade, 0, 0); /* the bar's black fade would band the tint: the album page has none */
+    widget_invalidate_force(sg.win, (void *)0);
+    sg_bar_apply();
+}
+
+static void sg_tint_drop(void) {
+    sg_bar_black();
+    sg.tint_key = 0;
+    if (!sg.tint_on) return;
+    sg.tint_on = 0;
+    sg_win_color(0xff000000u);
+    if (sg.tint_img) widget_set_visible(sg.tint_img, 0, 0);
+    widget_invalidate_force(sg.win, (void *)0);
+}
+
+int sg_has_tone(void) { return sg.win && sg.tint_on; }
+
+void sg_relight(void) {
+    if (sg.win && sg.tint_on) sg_tint_set(sg_tone_raw); /* (patch/palette.c pal_apply) */
+}
+
+/* What the header tile shows, as a tone cache key: the chosen cover's signature and the mosaic's cover keys (never 0). */
+static unsigned sg_tint_key(const grid_tile_t *t) {
+    unsigned h = FNV_SEED ^ 0x706c7400u /* "plt": apart from the album keys */, i;
+    h = (h ^ t->cov) * FNV_PRIME;
+    h = (h ^ (unsigned)t->nq) * FNV_PRIME;
+    for (i = 0; i < 4; ++i) h = (h ^ t->qkey[i]) * FNV_PRIME;
+    return h | !h;
+}
+
+/* The tile's average colour, its cut corners left out (alpha under half): 0x01BBGGRR, 0 when no pixel counts. */
+static unsigned sg_tile_avg(void *bmp, int side) {
+    const unsigned *px = (const unsigned *)bitmap_lock_buffer_for_read(bmp);
+    unsigned long r = 0, g = 0, b = 0, n = 0;
+    int i;
+    if (!px) return 0;
+    for (i = 0; i < side * side; i += 3) { /* every third pixel: plenty for an average */
+        unsigned c = px[i];
+        if ((c >> 24) < 128) continue;
+        r += c & 255, g += c >> 8 & 255, b += c >> 16 & 255, ++n;
+    }
+    bitmap_unlock_buffer(bmp);
+    if (!n) return 0;
+    return (unsigned)(r / n) | (unsigned)(g / n) << 8 | (unsigned)(b / n) << 16 | 1u << 24;
+}
+
+/* The tint from the header tile: at once from the tone cache when what it will show was seen before, else once the tile is made; the placeholder (no cover) is black. A tile being made again
+ * (Edit's changes, a new chosen cover) keeps the tint it had until it is done. */
+static void sg_tint_tile(void) {
+    grid_tile_t *t = sg.head && !sg.pick && sg.hg.tiles ? grid_find(&sg.hg, 0) : (grid_tile_t *)0;
+    unsigned key, tone, avg;
+    if (!t) return;
+    if (t->art == 2) {
+        sg_tint_drop();
+        return;
+    }
+    key = sg_tint_key(t);
+    if (sg.tint_on && key == sg.tint_key) return;
+    if (m1_tone_get(key, &tone)) {
+        sg.tint_key = key;
+        sg_tint_set(tone);
+        return;
+    }
+    if (t->art != 1 || !t->bmp || !(avg = sg_tile_avg(t->bmp, PH_COVER))) return;
+    tone = m1_tone(avg & 255, avg >> 8 & 255, avg >> 16 & 255);
+    m1_tone_put(key, tone);
+    sg.tint_key = key;
+    sg_tint_set(tone);
+}
 
 /* A lifted row (Edit mode's reorder, docs/modules/songs.md "Reorder") is let go: the auto-scroll timer is removed, the touch released and the list slides again. Safe to call at any time. */
 static void sg_lift_end(int repaint) { m1_lift_end(&sg.lift, repaint); }
@@ -885,6 +993,7 @@ static int sg_on_load(const void *unused) {
             grid_plc(&sg.hg, h, &c), h->cov = c.sig; /* the playlist's chosen cover, whole */
         else
             grid_mosaic(&sg.hg, h, sg.htmp);
+        sg_tint_tile();
         sg_redraw();
         sg_kick();
         return RET_OK;
@@ -909,7 +1018,7 @@ static void sg_title_update(void) {
     m1_title_set(sg.title, &sg.title_on, on);
     /* The navbar's fade (an insensitive image, built hidden) is for rows passing under the bar: shown while the list is scrolled, hidden at rest, where
      * it would darken the large title (as the Albums and Playlists pages). Never a touch target. No fade widget = nothing happens. */
-    if (sg.fade) {
+    if (sg.fade && !sg.tint_on) {
         grid_fade(sg.fade, sg_off() > 0);
     }
 }
@@ -1097,6 +1206,7 @@ static void sg_head_prep(void) {
         memcpy(t->qkey, key, sizeof key);
         if (!nk && !cov) t->art = 2; /* no album with a cover: the placeholder */
     }
+    sg_tint_tile();
 }
 
 /* Where the rows start: under the pills (PH_TOP), PH_EDIT_UP higher where the pills are gone (Edit mode, the Add Songs row of an empty playlist). */
@@ -2413,6 +2523,8 @@ static int sg_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     sg.fg_due = 0;
+    sg.fg = 1;
+    sg_bar_apply();
     fs_dirty(); /* (stock's Now Playing star, or another page, may have changed the favourites while this page was away) */
     if (!sg.view || !sg.g.tiles) return RET_OK;
     if (sg.reread) { /* back from the Add Songs page: the playlist read again (the songs added), Edit mode (if on) and the place kept */
@@ -2458,6 +2570,8 @@ static int sg_on_put_back(const void *unused) {
 }
 
 static int sg_on_bg(void *ctx, void *e) {
+    sg.fg = 0;
+    sg_bar_black();
     az_rail_end(&sg.al);
     rowmenu_close(&sg.rm);
     return sg_on_abort(ctx, e);
@@ -2467,6 +2581,7 @@ static int sg_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     sg_lift_end(0);
+    sg_bar_black();
     grid_close_stop(&sg.gc);
     if (sg.handle) bitmap_destroy(sg.handle);
     if (sg.pk_add) bitmap_destroy(sg.pk_add);
@@ -2632,6 +2747,8 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
     sg.hpencil = widget_lookup(sg.win, "sg_hpencil", 1);
     sg.title = widget_lookup(sg.win, "label_title", 1);
     sg.fade = widget_lookup(sg.win, "img_nb_fade", 1); /* optional */
+    sg.tint_img = widget_lookup(sg.win, "img_ah_tint", 1); /* optional: a playlist's tint shows without the gradient */
+    sg.fg = 1;
     sg.view = widget_lookup(sg.win, "view_grid", 1);
     sg.sv = widget_lookup(sg.win, "songs_scrollview", 1);
     sg.status = widget_lookup(sg.win, "label_status", 1);
@@ -2703,6 +2820,8 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
     if (sg_playlist() && sg.hname && sg.hname2) {
         sg.htmp = calloc((PH_COVER / 2) * (PH_COVER / 2), 4);
         if (grid_init(&sg.hg, sg.win, 1, PH_COVER, PH_COVER_R)) {
+            grid_shape(&sg.hg, PH_COVER, PH_COVER_R,
+                       1); /* the corners cut in the alpha: the window behind may be tinted */
             if (sg.src) sg.hg.url = sbs_cover_url;
             grid_placeholder(&sg.hg);
             sg.hg.st_title = sg.st_gtitle; /* the name on a chosen cover (optional label) */

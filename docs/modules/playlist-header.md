@@ -27,6 +27,21 @@ again), and leaving Edit (`sg_select`, Done) checks the keys once. No tile ring 
 nothing, and neither does the pinned band over scrolled rows (`az_pin_hit`). An empty playlist
 without the Add Songs row says "No songs" and shows no header.
 
+**The page takes the cover's colours** (`sg_tint_tile`), as the album page does ([album-page](album-page.md)
+"Artwork and shared tint", "Status bar"): once the header tile is made (the mosaic or the chosen
+cover), the window's colour is `m1_tone` of the tile's average (every third pixel, the cut corners
+left out) under the album page's gradient `img_ah_tint` (the window's first child, hidden until
+then; the list, its scroll view and `view_grid` are transparent, so other lists look as before over
+the black window). The tile's corners are cut in the alpha (`grid_shape` blend) so the tint shows
+around them. The tone cache (`m1_tone_get` / `m1_tone_put`) keeps it under a key of what the tile
+shows (the chosen cover's signature and the four album keys), so the page opens tinted the next
+time; a tile being remade keeps the tint until it is done. The status bar takes the window's
+row 0 while the page is in front (`m1_bar_tint`; black again behind another window and on close),
+the bar's black fade stays hidden while tinted, and Light Mode's neutral tone and the Tinted wash
+follow the album page (`sg_relight`, `sg_has_tone`; `m1plus_songs_page` is in
+`tools/palette.py` `COVER_PAGES`). The placeholder (no cover), the other lists and Add Songs stay
+black. Nothing is done per paint.
+
 **An empty stock playlist's Add Songs row (`sg.addrow`, `sg_paint_add`).** A stock playlist
 (`sg_cleans`) with no songs keeps its header (the placeholder mosaic, the name) and, in place of the
 pills, the footer and "No songs", paints one row at `PH_TOP - PH_EDIT_UP` (`sg_top`): a `LIST_ART` px

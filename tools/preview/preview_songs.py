@@ -147,7 +147,7 @@ def content(s, covers_on=True, select=None, title=None, head=False, edit=False, 
     title: a list's title (no sections), else the library's "Songs"."""
     tsh = head_shift(s, title) if head else 0
     items, heads, end = build_items(title is None, O['PH_TOP'] + tsh - (O['PH_EDIT_UP'] if edit else 0) if head else 0 if pick is not None else TOP)   # (Add Songs: the rows start under the navbar)
-    im = Image.new('RGBA', (W, end + O['SG_FOOT_H'] + 20), (0, 0, 0, 255)); d = ImageDraw.Draw(im)
+    im = Image.new('RGBA', (W, end + O['SG_FOOT_H'] + 20), (0, 0, 0, 0 if head else 255)); d = ImageDraw.Draw(im)   # (a playlist's list is transparent over its tinted window)
     if head:   # a playlist's header: the mosaic (the Playlists page's tile, PH_COVER px, 10 px corners), the name 22 px centred under it (patch/songs.c; the count is the footer only)
         im.alpha_composite(PI.mosaic([PI.ALBUMS[i][2] for i in (0, 1, 2, 3)], O['PH_COVER'], O['PH_COVER_R']), (O['PH_COVER_X'], O['PH_COVER_Y']))
         lines = wrap2(s, title, 22, O['PH_NAME_W'])
@@ -322,11 +322,21 @@ def row_menu(s, im, keys=('Pin Song', 'Add to Playlist', 'Favorite', 'Get Info',
     return 0, y, W, h
 
 
+def head_tint(s):
+    """A playlist's window under its list (patch/songs.c sg_tint_tile): m1_tone of the mosaic's average (every third pixel, the cut corners left out) under the album page's gradient ah_tint."""
+    import mod_nowplaying
+    px = [p for p in list(PI.mosaic([PI.ALBUMS[i][2] for i in (0, 1, 2, 3)], O['PH_COVER'], O['PH_COVER_R']).getdata())[::3] if p[3] >= 128]
+    avg = [sum(p[k] for p in px) // len(px) for k in range(3)]
+    win = Image.new('RGBA', (W, WIN), mod_nowplaying.tone(*avg) + (255,))
+    win.alpha_composite(s.img('ah_tint'), (0, 0))   # the window-sized gradient over the tone
+    return win
+
+
 def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=None, letters=None, title=None, head=False, row_menu_at=False, artist=False, search=True, direct=False, edit=False, pick=None):
     tsh = head_shift(s, title) if head else 0
     items, heads, end = build_items(title is None, O['PH_TOP'] + tsh - (O['PH_EDIT_UP'] if edit else 0) if head else 0 if pick is not None else TOP)
     tall, _ = content(s, covers, select, title, head, edit, pick[0] if pick else None)
-    im = Image.new('RGBA', (W, WIN), (0, 0, 0, 255))
+    im = head_tint(s) if head else Image.new('RGBA', (W, WIN), (0, 0, 0, 255))
     pad = BAR_H if select is not None else 0
     scroll = max(0, min(scroll, end + O['SG_FOOT_H'] + pad - (WIN - NAV)))       # the list ends with the song count at the window's foot (the bar's room added in select mode)
     im.alpha_composite(tall.crop((0, scroll, W, min(tall.height, scroll + WIN - NAV))), (0, NAV))
