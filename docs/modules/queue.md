@@ -36,6 +36,14 @@ y   0   (back)                                  glass Back, over the rows
   226   [cover 52] Title 21 / Artist 18   ...   Up Next rows 64 px, hairline x 74..298
 ```
 
+**Tint** (`qp_tint_*`): a soft wash of the header cover's tone behind the header, in
+`QP_TINT_STEP` px bands: clear at the content's top (the black status bar above has no seam), at
+its strongest (`QP_TINT_A` of 255) level with the cover's middle, clear again at the first row. The
+tone is the average of the header tile's pixels (`m1_tone`; `pal_tone` makes it neutral in Light
+Mode, so the texts keep their contrast); none for the placeholder. Another song's tone eases in over
+`M1_TINT_FADE_MS` on a widget timer of the view; in the page's first `M1_TINT_LATE_MS` and in the
+dark it is there at once.
+
 When the block above the header is there (folder playback: "Earlier tracks"; a local music queue
 with History: "History") every y here is the block's height further down, and the page opens
 scrolled to the header.

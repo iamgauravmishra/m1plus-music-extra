@@ -62,6 +62,21 @@ def block(s, name, earlier, clear=False):
     return im
 
 
+def tint(im, cover):
+    """patch/queuepage.c qp_tint_paint: the cover's average tone (m1_tone: mod_nowplaying.tone) washed behind the header in QP_TINT_STEP bands, clear at the top, QP_TINT_A at the cover's
+    middle, clear again at the first row (QP_TOP)."""
+    import mod_nowplaying as NPM
+    px = [p for p in cover.getdata() if p[3] >= 128]
+    rgb = NPM.tone(*(sum(p[i] for p in px) // len(px) for i in range(3)))
+    mid, end, step = O['QP_COVER_Y'] + O['QP_COVER'] // 2, O['QP_TOP'], O['QP_TINT_STEP']
+    over = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(over)
+    for y in range(0, end, step):
+        cy = y + step // 2
+        a = cy * 256 // mid if cy < mid else (end - cy) * 256 // (end - mid)
+        if a > 0: d.rectangle((0, y, W - 1, y + step - 1), fill=rgb + (O['QP_TINT_A'] * a // 256,))
+    im.alpha_composite(over)
+
+
 def content(s, playing=1, shuffle=False, repeat=None, edit=True, folder=None, history=None):
     """folder: (name, titles): folder playback of those files, `playing` the playing one; the block of earlier tracks is on top, there is no Clear and no "..."; the position is in Clear's slot.
     history: [(title, artist, cover)], oldest first: a list queue with History in the block on top (Up Next and its Clear and "..." as without it)."""
@@ -70,6 +85,7 @@ def content(s, playing=1, shuffle=False, repeat=None, edit=True, folder=None, hi
     im = Image.new('RGBA', (W, max(WIN, TOP + n * ROW + O['QP_BOTTOM'])), (0, 0, 0, 255)); d = ImageDraw.Draw(im)
     title, artist, ci = queue[playing]
     cx, cy, c, r = O['QP_COVER_X'], O['QP_COVER_Y'], O['QP_COVER'], O['QP_COVER_R']
+    tint(im, PI.rounded(PI.sample_cover(PI.ALBUMS[ci][2], c), r))
     im.alpha_composite(PI.rounded(PI.sample_cover(PI.ALBUMS[ci][2], c), r), (cx, cy))
     room = O['QP_TEXT_W']
     s.text(im, O['QP_TEXT_X'], O['QP_TITLE_Y'] + O['QP_TITLE_H'] / 2, s.clip(title, 20, room), 20)

@@ -360,6 +360,7 @@ def rows_tests(ctx):
     expect(fills_of(fills, O['LIST_HAIR']) == [(O['LIST_HAIR'], 74, row_y(i) + 63, room, 1) for i in range(3)], 'a 1 px hairline under the text of the rows wholly in view')
     rowcov = [b for b in blits if tuple(b[2][2:]) == (52, 52)]
     expect([tuple(b[2][:2]) for b in rowcov] == [(10, row_y(i) + O['LIST_ART_Y']) for i in range(3)], f'a 52 px cover at x 10, LIST_ART_Y down each row that is wholly in view: {[tuple(b[2]) for b in rowcov]}')
+    fills = [f_ for f_ in fills if (f_[3], f_[4]) != (320, O['QP_TINT_STEP'])]   # (the header's tint: tint_tests)
     expect(len(fills) == 3 and not [f_ for f_ in fills if f_[0] == O['LIST_PRESS']], 'no wave, no dim, no mark: only the hairlines; nothing is pressed at rest')
     scroll_to(m, 200)
     blits, texts, fills = paint(m)
@@ -2083,4 +2084,28 @@ def audition_tests(ctx):
     destroy(m)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, motion_tests, folder_tests, history_tests, fav_star_tests, undo_tests, audition_tests]   # tools/check.py runs each as its own task
+def tint_tests(ctx):
+    """The header's tint: a soft wash of the playing cover's tone behind it, eased to another song's tone (patch/queuepage.c qp_tint_*)."""
+    expect = ctx.expect
+    bands = lambda fills: [f_ for f_ in fills if (f_[3], f_[4]) == (320, O['QP_TINT_STEP'])]
+    m = opened(n=6, pos=1); m.screen(True)
+    b = bands(paint(m)[2])
+    cols = {f_[0] for f_ in b}
+    expect(b and len(cols) == 1 and 0xff000000 not in cols and min(f_[2] for f_ in b) >= 0 and max(f_[2] + f_[4] for f_ in b) <= O['QP_TOP'],
+           f'opened: the wash in one tone, behind the header only (rising from the top, ending at the first row) ({sorted(cols)}, {min(f_[2] for f_ in b) if b else None}..{max(f_[2] + f_[4] for f_ in b) if b else None})')
+    first = next(iter(cols)) if cols else 0
+    expect(not [v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']], 'at open the tone is there at once: no timer')
+    m.clock += 1000; m.play_pos = 3; tick(m)   # another album's cover
+    expect([v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']], 'another song on the lit screen: the tone eases (one timer on the view)')
+    m.run_wtimers(O['M1_TINT_FADE_MS'] + 64, PSYMS['qp_tint_tick'])
+    c2 = {f_[0] for f_ in bands(paint(m)[2])}
+    expect(len(c2) == 1 and first not in c2 and not [v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']], f'and lands on the new tone, the timer gone ({sorted(c2)}, was {first:#x})')
+    m.screen(False); m.play_pos = 1; tick(m)
+    expect(not [v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']], 'in the dark another song starts no timer (its tone is there at once)')
+    destroy(m)
+    m = opened(cover=False); m.screen(True)
+    expect(not bands(paint(m)[2]), 'no cover (the placeholder): no wash')
+    destroy(m)
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, tint_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, motion_tests, folder_tests, history_tests, fav_star_tests, undo_tests, audition_tests]   # tools/check.py runs each as its own task

@@ -132,6 +132,10 @@ static struct {
     int qa_kind, qa_a, qa_b; /* the rows' motion after an edit (QA_*): the row removed (a) or moved (a to b), as rows */
     unsigned qa_t0, qa_timer; /* its start (time_now_ms) and its frame timer on the view (0 none) */
     grid_close_t gc; /* a Remove: the row fades and the rows after it close up (patch/grid.c grid_close_*) */
+    unsigned tkey; /* the tint (qp_tint_*): the header key + 1 whose tone it shows, 0 none looked at */
+    unsigned tc, ts, tc_from, ts_from, tc_to, ts_to, tt0,
+        ttimer; /* its colour and strength (0..256) now, from and to, the ease's start and timer */
+    unsigned t_open; /* when the page opened: a tone in its first M1_TINT_LATE_MS is there at once */
 } qp __attribute__((section(".scratch")));
 
 enum { QA_NONE, QA_MOVE };
@@ -423,10 +427,82 @@ static void qp_anim_start(int kind, int a, int b) {
     if (!qp.qa_timer) qp.qa_kind = 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * The tint (docs/modules/queue.md "Tint"): a soft wash of the playing cover's tone behind the header, clear at the content's top (the status bar above stays black, no seam), at its
+ * strongest (QP_TINT_A) level with the cover's middle and clear again at the first row. The tone is the average of the header cover's pixels (m1_tone; pal_tone: neutral in Light Mode,
+ * so the texts keep their contrast); another song's tone eases in over M1_TINT_FADE_MS on a widget timer of the view, at once in the page's first moments and in the dark.
+ */
+static unsigned qp_tone_of(const grid_tile_t *t) {
+    const unsigned *px;
+    unsigned x, y, ll, r = 0, g = 0, b = 0, k = 0;
+    if (!t || t->art != 1 || !t->bmp) return 0;
+    ll = bitmap_get_line_length(t->bmp) / 4;
+    px = (const unsigned *)bitmap_lock_buffer_for_read(t->bmp);
+    if (!px) return 0;
+    for (y = 2; y < QP_COVER; y += 4)
+        for (x = 2; x < QP_COVER; x += 4) {
+            unsigned c = px[y * ll + x];
+            if ((c >> 24) < 128) continue; /* (the cut corners) */
+            r += c & 255, g += c >> 8 & 255, b += c >> 16 & 255, ++k;
+        }
+    bitmap_unlock_buffer(t->bmp);
+    return k ? m1_tone(r / k, g / k, b / k) : 0;
+}
+
+static int qp_tint_tick(const void *timer) {
+    unsigned dt, e;
+    (void)timer;
+    if (!qp.view || !qp.ttimer) return RET_REMOVE;
+    dt = time_now_ms() - qp.tt0;
+    e = (int)dt < 0 ? 256 : m1_ease(dt, M1_TINT_FADE_MS);
+    qp.tc = e >= 256 ? qp.tc_to : m1_mix(qp.tc_from, qp.tc_to, e * 255 / 256);
+    qp.ts = qp.ts_from + ((int)qp.ts_to - (int)qp.ts_from) * (int)e / 256;
+    grid_sv_redraw(qp.sv);
+    if (e < 256) return RET_REPEAT;
+    qp.ttimer = 0;
+    return RET_REMOVE;
+}
+
+/* The header's cover changed (or came): its tone, or none, is the wash's from now on. */
+static void qp_tint_check(void) {
+    grid_tile_t *t = qp.hg.tiles ? grid_find(&qp.hg, 0) : (grid_tile_t *)0;
+    unsigned tone, c, s;
+    if (!t || qp.hpend || qp.tkey == qp.hkey + 1) return;
+    qp.tkey = qp.hkey + 1;
+    tone = qp_tone_of(t);
+    c = tone ? pal_tone(tone) : qp.tc, s = tone ? 256 : 0;
+    if (!qp.ts) qp.tc = c; /* (from nothing: the new tone fades in by its strength alone) */
+    if (!m1_screen_lit() || time_now_ms() - qp.t_open < M1_TINT_LATE_MS) {
+        if (qp.ttimer) widget_remove_timer(qp.view, qp.ttimer);
+        qp.ttimer = 0, qp.tc = c, qp.ts = s;
+        grid_sv_redraw(qp.sv);
+        return;
+    }
+    qp.tc_from = qp.tc, qp.ts_from = qp.ts, qp.tc_to = c, qp.ts_to = s, qp.tt0 = time_now_ms();
+    if (!qp.ttimer) qp.ttimer = widget_add_timer(qp.view, qp_tint_tick, M1_FADE_MS);
+    if (!qp.ttimer) qp.tc = c, qp.ts = s, grid_sv_redraw(qp.sv);
+}
+
+/* The wash in content rows (canvas OY already the scroll's): QP_TINT_STEP px bands, their alpha rising to the cover's middle and falling to the first row. */
+static void qp_tint_paint(void *canvas, int off) {
+    int y, mid = qp.h + QP_COVER_Y + QP_COVER / 2, end = qp.h + QP_TOP, top = qp.h;
+    if (!qp.ts) return;
+    for (y = top; y < end; y += QP_TINT_STEP) {
+        int c = y + QP_TINT_STEP / 2, a = c < mid ? (c - top) * 256 / (mid - top) : (end - c) * 256 / (end - mid);
+        unsigned as;
+        if (y + QP_TINT_STEP - off <= 0 || y - off >= QP_WIN_H || a <= 0) continue;
+        as = grid_alpha_push(canvas, (unsigned)(QP_TINT_A * a / 256 * (int)qp.ts / 256));
+        ui_fill_color(canvas, qp.tc);
+        canvas_fill_rect(canvas, 0, y - off, SCREEN_W, QP_TINT_STEP);
+        grid_alpha_pop(canvas, as);
+    }
+}
+
 static void qp_paint(void *canvas) {
     int r0, r1, r, pass, off = qp_off(), room = qp_room(), hair = QP_TEXT_END - LIST_TEXT_X;
     unsigned k = qp_k(), as;
     grid_tile_t *h = qp.hg.tiles ? grid_find(&qp.hg, 0) : (grid_tile_t *)0;
+    qp_tint_paint(canvas, off);
     if (h) grid_blit(canvas, &qp.hg, h, QP_COVER_X, qp.h + QP_COVER_Y - off, QP_WIN_H);
     qp_span(&r0, &r1);
     if (grid_close_on(&qp.gc) && r1 < (int)qp.n - 1) ++r1; /* (the rows coming up: one more under the last in view) */
@@ -590,6 +666,7 @@ static void qp_header(void) {
     widget_set_text_utf8(qp.htitle, t ? qp_text(t) : "");
     widget_set_text_utf8(qp.hartist, t ? cc_str(t, REC_ARTIST) : "");
     qp_cover(t);
+    qp_tint_check();
 }
 
 /* ---------------------------------------------------------------------------
@@ -1442,6 +1519,7 @@ int queue_open(void) {
     int fresh;
     if (qp.win || !list || !deque_size(list) || !cc_playing() || qp_stream()) return -1;
     memset(&qp, 0, sizeof qp);
+    qp.t_open = time_now_ms() | 1;
     qp.win = window_open(QP_ASSET);
     m1_slide_in(qp.win); /* slides in from the right (patch/common.c) */
     if (!qp.win) {

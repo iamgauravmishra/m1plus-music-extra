@@ -609,6 +609,8 @@
 #define QP_EMPTY_Y 8
 #define QP_EMPTY_H 28
 #define QP_TOP 226
+#define QP_TINT_A 120 /* the Queue's tint at its strongest (of 255), level with the header cover's middle (patch/queuepage.c qp_tint_paint) */
+#define QP_TINT_STEP 4 /* its bands */
 #define QP_BOTTOM 24
 #define QP_HIST_TOP 56 /* folder playback (docs/modules/queue.md "Earlier tracks"): the block above the header starts with this much air (room for the glass Back); the folder's name is the first line, at this y */
 #define QP_HIST_HEAD 34 /* from the name's top to the first earlier row (QP_TOP - QP_HEAD_Y: the "Queue" line's height); the block is QP_HIST_TOP + QP_HIST_HEAD + LIST_ROW_H a track before the playing one */
