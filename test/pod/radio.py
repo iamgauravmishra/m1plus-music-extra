@@ -3438,4 +3438,35 @@ def np_soft_tests(ctx):
     expect(not softs(), f'a change in the dark starts no fade ({softs()})')
 
 
-SECTIONS = [bars_tests, np_soft_tests, parsers_tests, table_tests, play_tests, poll_tests, stop_tests, reroute_tests, fetch_tests, card_tests, asset_tests, open_tests, levels_tests, directory_tests, search_tests, logo_tests, favs_tests, np_tests, info_tests, entry_tests, view_tests, edit_tests, nowifi_tests, retry_tests, icy_tests]
+def swipe_tests(ctx):
+    """Radio Now Playing: a swipe down closes it as the grabber does (patch/radionp.c rn_on_swipe)."""
+    expect = ctx.expect
+    def ev(m, kind, x, y, t):
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30))
+        m.setword(e, {'down': O['EVT_POINTER_DOWN_BEFORE'], 'move': O['EVT_POINTER_MOVE_BEFORE'], 'up': O['EVT_POINTER_UP_BEFORE']}[kind])
+        m.setword(e + 8, t); m.setword(e + 0x18, x); m.setword(e + 0x1c, y)
+        return m.call(PSYMS['rn_on_swipe'], a0=0, a1=e, count=4000000)
+    def swipe(path, dt=16):
+        m = np_machine(); m.screen(True); play(m); m.call(PSYMS['rn_open'], count=900000000); m.top_main = m.window
+        m.calls.clear(); rets = [ev(m, 'down', path[0][0], path[0][1], 1000)]
+        for i, (x, y) in enumerate(path[1:-1], 1): rets.append(ev(m, 'move', x, y, 1000 + i * dt))
+        rets.append(ev(m, 'up', path[-1][0], path[-1][1], 1000 + (len(path) - 1) * dt))
+        calls = [c[0] for c in m.calls]
+        return m, rets, calls
+    closed = lambda calls: 'window_close' in calls or 'navigator_back' in calls or 'window_manager_back' in calls
+    m, rets, calls = swipe([(160, 200 + 20 * i) for i in range(8)], 16)
+    expect(closed(calls) and rets[-1] == O['RET_STOP'] and rets[3] == O['RET_STOP'], f'a quick swipe down from the cover: the page closes as by the grabber, the moves and the release stopped there ({calls[-6:]}, {rets})')
+    expect('widget_dispatch_event_to_target_recursive' in calls, 'and the press under the finger is cancelled (no click on release)')
+    m, rets, calls = swipe([(160, 200 + 20 * i) for i in range(8)], 200)
+    expect(closed(calls), 'a slow drag of 140 px (past NP_CLOSE_PX): closes too')
+    m, rets, calls = swipe([(160, 200 + 10 * i) for i in range(6)], 200)
+    expect(not closed(calls) and rets[-1] == O['RET_STOP'], f'a slow short drag (50 px): the page stays, the press is still cancelled ({calls[-4:]})')
+    m, rets, calls = swipe([(160 + 20 * i, 200 + 5 * i) for i in range(8)], 16)
+    expect(not closed(calls) and O['RET_STOP'] not in rets, 'sideways first: left to the page (the station change swipe, the buttons)')
+    m, rets, calls = swipe([(160, 60 + 20 * i) for i in range(8)], 16)
+    expect(not closed(calls) and O['RET_STOP'] not in rets, 'a press above NP_PD_Y: the pull-down\'s, not ours')
+    m, rets, calls = swipe([(160, 300), (160, 304), (160, 300)], 16)
+    expect(not closed(calls) and O['RET_STOP'] not in rets, 'a tap: the button\'s click')
+
+
+SECTIONS = [bars_tests, swipe_tests, np_soft_tests, parsers_tests, table_tests, play_tests, poll_tests, stop_tests, reroute_tests, fetch_tests, card_tests, asset_tests, open_tests, levels_tests, directory_tests, search_tests, logo_tests, favs_tests, np_tests, info_tests, entry_tests, view_tests, edit_tests, nowifi_tests, retry_tests, icy_tests]

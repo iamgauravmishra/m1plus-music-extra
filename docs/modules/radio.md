@@ -309,6 +309,11 @@ itself open its own screen (local music stops the radio first).
   On the page shown and lit, the other glyph fades in and LIVE fades in or out (`m1_soft_renew`,
   `m1_soft`, as the lock screen's play / pause), and a new title or line fades in; the page's first
   look and changes in the dark are there at once.
+- a swipe down closes the page as the grabber's tap does (`rn_on_swipe`): a press from screen y
+  `NP_PD_Y` down that goes `NPI_TAP_PX` down, more down than sideways, is claimed (its moves stop
+  there, the press under the finger is cancelled at the release); `NP_CLOSE_PX` down, or
+  `NP_FLICK_PX` at `NP_FLICK_V` px/s, drops the page, Now Playing's close drag thresholds. The page
+  does not follow the finger.
 
 No volume slider, no elapsed time and no star. A 500 ms timer refreshes the labels only while the
 screen is lit and the page is on top, and catches what the window events missed for the bar. The page owns no playback: closing it leaves the station

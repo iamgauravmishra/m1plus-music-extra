@@ -35,6 +35,10 @@ static struct {
     int barok, fg, bar; /* both window events are registered; the page is in front; the status bar is ours (tinted) */
     unsigned wcolor; /* the window's colour from the logo (0x..BBGGRR | 1 << 24), 0 with no logo: the bar stays black */
     char c_title[200], c_artist[200];
+    int sw, swx, swy,
+        swn; /* the swipe down (rn_on_swipe): 0 none, 1 a press that may become one, 2 claimed; its press; samples kept */
+    int swsy[4];
+    unsigned swst[4];
     unsigned
         t_open; /* when the page opened or its station changed: a logo later than M1_TINT_LATE_MS eases its colour in (m1_win_color) */
 } rn __attribute__((section(".scratch")));
@@ -247,6 +251,61 @@ static int rn_on_back(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* A swipe down closes the page as the grabber's tap does (Now Playing's close drag without the following: docs/modules/radio.md "Radio Now Playing"). A press from screen y NP_PD_Y down (above it
+ * stock's pull-down takes a drag down) that goes NPI_TAP_PX down, more down than sideways, is claimed: its moves stop there, and the release cancels the press under the finger (no click)
+ * and, NP_CLOSE_PX or more down, or NP_FLICK_PX or more at NP_FLICK_V px/s or faster over about the last NP_FLICK_MS, drops the page. Sideways or up first leaves the press to the page. */
+static void rn_sw_sample(int y, unsigned t) {
+    int i;
+    if (rn.swn == 4)
+        for (i = 0; i < 3; ++i) rn.swsy[i] = rn.swsy[i + 1], rn.swst[i] = rn.swst[i + 1];
+    else
+        ++rn.swn;
+    rn.swsy[rn.swn - 1] = y, rn.swst[rn.swn - 1] = t;
+}
+
+static int rn_on_swipe(void *ctx, void *e) {
+    int type, x, y, i, v = 0, dx, dy;
+    unsigned t;
+    (void)ctx;
+    if (!e || !rn.win) return RET_OK;
+    type = *(int *)e, x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y),
+    t = *(unsigned *)((char *)e + EV_TIME);
+    if (type == EVT_POINTER_DOWN_BEFORE) {
+        rn.sw = !rn.sheet && y >= NP_PD_Y && m1_is_top(rn.win), rn.swx = x, rn.swy = y, rn.swn = 0;
+        if (rn.sw) rn_sw_sample(y, t);
+        return RET_OK;
+    }
+    if (!rn.sw) return RET_OK;
+    dx = m1_abs(x - rn.swx), dy = y - rn.swy;
+    if (type == EVT_POINTER_MOVE_BEFORE) {
+        rn_sw_sample(y, t);
+        if (rn.sw == 1 && (dy <= -NPI_TAP_PX || dx >= NPI_TAP_PX) && dx >= dy) {
+            rn.sw = 0; /* sideways or up first: the page's */
+            return RET_OK;
+        }
+        if (rn.sw == 1 && dy >= NPI_TAP_PX && dy > dx) rn.sw = 2;
+        if (rn.sw != 2) return RET_OK;
+        *(volatile int *)PRESSDOWN_Y = NP_PD_OFF; /* (out of the pull-down's reach) */
+        return RET_STOP;
+    }
+    if (type == EVT_POINTER_UP_BEFORE && rn.sw == 2) {
+        unsigned ev[12];
+        rn.sw = 0;
+        rn_sw_sample(y, t);
+        for (i = 0; i < rn.swn - 1 && rn.swst[rn.swn - 1] - rn.swst[i] > NP_FLICK_MS; ++i) {
+        }
+        if (i < rn.swn - 1 && rn.swst[rn.swn - 1] != rn.swst[i])
+            v = (rn.swsy[rn.swn - 1] - rn.swsy[i]) * 1000 / (int)(rn.swst[rn.swn - 1] - rn.swst[i]);
+        memcpy(ev, e, sizeof ev); /* the press under the finger goes, so its release is no click */
+        ev[0] = EVT_POINTER_ABORT;
+        widget_dispatch_event_to_target_recursive(rn.win, ev);
+        if (dy >= NP_CLOSE_PX || (dy >= NP_FLICK_PX && v >= NP_FLICK_V)) rn_on_back((void *)0, (void *)0);
+        return RET_STOP;
+    }
+    if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) rn.sw = 0;
+    return RET_OK;
+}
+
 static int rn_on_fg(void *ctx, void *e) {
     (void)e;
     if (ctx != rn.win) return RET_OK;
@@ -411,6 +470,10 @@ int rn_open(void) {
         return -1;
     }
     widget_on(rn.art, EVT_AFTER_PAINT, rn_on_art_paint, (void *)0);
+    widget_on(rn.win, EVT_POINTER_DOWN_BEFORE, rn_on_swipe, (void *)0);
+    widget_on(rn.win, EVT_POINTER_MOVE_BEFORE, rn_on_swipe, (void *)0);
+    widget_on(rn.win, EVT_POINTER_UP_BEFORE, rn_on_swipe, (void *)0);
+    widget_on(rn.win, EVT_POINTER_ABORT, rn_on_swipe, (void *)0);
     rn_refresh();
     rn.timer = timer_add(rn_tick, (void *)0, 500);
     return 0;

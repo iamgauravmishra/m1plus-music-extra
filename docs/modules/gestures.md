@@ -6,7 +6,8 @@ edits), `SCROLL_PINS` and `HOMESWIPE_EDITS` / `HOMESWIPE_PINS` in `tools/pod_pin
 Three gestures reach every page: the swipe up to Home (stock's, retuned), the left-edge Back (ours)
 and the list drags (stock's lists, two holes closed).
 Now Playing adds its own: a drag down on the cover page or the grabber closes it, and a double tap on
-the cover is Previous or Next ([nowplaying](nowplaying.md) "Close drag", "Double tap").
+the cover is Previous or Next ([nowplaying](nowplaying.md) "Close drag", "Double tap"). Radio's Now
+Playing closes on a swipe down, without the following ([radio](radio.md) "Radio Now Playing").
 
 ## Swipe up to Home
 

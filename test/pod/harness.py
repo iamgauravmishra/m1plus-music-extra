@@ -642,6 +642,8 @@ class Machine:
             self.calls.append(('widget_set_state', a0, self.read_cstr(a1)))
         elif name == 'widget_grab':
             self.calls.append(('widget_grab', a0, a1))
+        elif name == 'widget_dispatch_event_to_target_recursive':   # (recorded with the event's type: a press cancelled under the finger)
+            self.calls.append((name, a0, self.word(a1)))
         elif name == 'widget_ungrab':
             self.calls.append(('widget_ungrab', a0, a1))
         elif name == 'widget_set_prop_int':
