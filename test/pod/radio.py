@@ -1868,6 +1868,18 @@ def logo_tests(ctx):
     bm2 = m2.bitmaps.get(b2[0]) if b2 else None
     t2 = struct.unpack('<I', bytes(m2.u.mem_read(bm2[0] + 4 * (72 * bm2[1] + 72), 4)))[0] if bm2 else 0
     expect(bm2 is not None and t2 != gpx(72, 72), f'another name, another tone ({t2:#x})')
+    # the list mode: the same tone on the row's small tile, the name's initial on it
+    m3 = opened_view(None); m3.answer = csv.encode(); sites_of(m3)
+    tap_dir(m3, 0); finish(m3); tick(m3); m3.screen(True); m3.top_main = m3.window
+    for _ in range(6): m3.call(PSYMS['rp_on_ltick'], a0=0, count=400000000); finish(m3)
+    blits3, texts3, _ = paint(m3)
+    small = [b_ for b_ in blits3 if b_[2][2] == O['LIST_ART']]
+    bm3 = m3.bitmaps.get(small[2][0]) if len(small) > 2 else None
+    t3 = struct.unpack('<I', bytes(m3.u.mem_read(bm3[0] + 4 * (26 * bm3[1] + 26), 4)))[0] if bm3 else 0
+    ini = [(t, r) for (t, r), st in texts3 if t == 'G']
+    expect(bm3 is not None and t3 not in (0xff2b2b2b, 0xff938e8e) and t3 >> 24 == 0xff, f'the list: Gamma\'s small tile is the Solid cover of its tone, not the glyph card ({t3:#x})')
+    expect(len(ini) == 1 and ini[0][1][1] == small[2][2][1] and ini[0][1][3] == O['LIST_ART'] and abs(ini[0][1][0] + ini[0][1][2] / 2 - (small[2][2][0] + O['LIST_ART'] / 2)) <= 1,
+           f'and its initial "G" centred on it ({ini}, {small[2][2] if len(small) > 2 else None})')
     # the timer rests while the screen is dark or the page is covered or the list moves
     m2 = opened(); m2.answer = csv.encode(); sites_of(m2)
     tap_dir(m2, 0); finish(m2); tick(m2)

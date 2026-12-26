@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of Radio's stations page (patch/radiopage.c, docs/modules/radio.md) on the Songs / Folders preview model (tools/preview/preview_songs.py, preview_folders.py: the project's
 own text model, the built font and glyphs): the root with its Now Playing group, the countries as the Genres page's A-Z list (section letters, the rail), the stations as the Albums
-list (the default: 64 px rows, a 52 px logo or grey radio-glyph tile, name, "Country · CODEC 128k") and as the Albums grid, the search results and the genres' rows; the navbar toggle
+list (the default: 64 px rows, a 52 px logo or, without one, a tone tile with the initials, name, "Country · CODEC 128k") and as the Albums grid, the search results and the genres' rows; the navbar toggle
 sits on the 214 slot of the station lists, Search on 168; the directory's credit shows under the root and the search results only.
 Not pixel-exact AWTK.
 
@@ -63,12 +63,17 @@ def cover(s, im, x, y, logo):
 NAME_TONES = [0xff7a4f2c, 0xff4f2c7a, 0xff4a6b2e, 0xff2c5a7a, 0xff7a2c5a, 0xff7a6e2c, 0xff2c3a7a, 0xff6a5a4a]   # patch/radiopage.c RP_NAME_TONES (0xffBBGGRR)
 
 
-def name_tile(s, im, x, y, name):
-    """patch/radiopage.c rp_noart: a station without a logo in the grid: the Solid cover of a tone picked by its name (FNV-1a), the name in white at its top left (grid_plc_name)."""
+def name_solid(name, side):
+    """patch/radiopage.c rp_noart: the Solid cover of a tone picked by the station's name (FNV-1a), side px."""
     h = 2166136261
     for b in name.encode(): h = ((h ^ b) * 16777619) & 0xffffffff
     w = NAME_TONES[h % len(NAME_TONES)]
-    tile = PLC.to_image(PLC.art(PLC.SOLID, [(w & 255, w >> 8 & 255, w >> 16 & 255)], 0, COVER)).convert('RGBA')
+    return PLC.to_image(PLC.art(PLC.SOLID, [(w & 255, w >> 8 & 255, w >> 16 & 255)], 0, side)).convert('RGBA')
+
+
+def name_tile(s, im, x, y, name):
+    """A station without a logo in the grid: its Solid cover, the name in white at its top left (grid_plc_name)."""
+    tile = name_solid(name, COVER)
     k = 4; mask = Image.new('L', (COVER * k, COVER * k), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, COVER * k - 1, COVER * k - 1), radius=GR * k, fill=255)
     im.paste(tile, (x, y), mask.resize((COVER, COVER), Image.LANCZOS))
@@ -167,12 +172,12 @@ def list_page(s, title, top=TOP, search=False, edit=None):
     for i, (name, sub, logo) in enumerate(stations):
         y = NAV + top + i * R
         if y >= WIN: break
-        tile = synthetic_logo(i, ART) if logo else Image.new('RGBA', (ART, ART), CARD + (255,))
-        if not logo:
-            g = s.img('pod_ic_rd_art').resize((ART * 2 // 3, ART * 2 // 3), Image.LANCZOS); tile.alpha_composite(g, ((ART - g.width) // 2, (ART - g.height) // 2))
+        tile = synthetic_logo(i, ART) if logo else name_solid(name, ART)   # no logo: its Solid cover with its initials (grid_initials_at)
         k = 4; mask = Image.new('L', (ART * k, ART * k), 0)
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, ART * k - 1, ART * k - 1), radius=LR * k, fill=255)
         im.paste(tile, (O['LIST_ART_X'] + shift, y + O['LIST_ART_Y']), mask.resize((ART, ART), Image.LANCZOS))
+        if not logo:
+            s.text(im, O['LIST_ART_X'] + shift + ART / 2, y + O['LIST_ART_Y'] + ART / 2, ''.join(w_[0].upper() for w_ in name.split()[:2]), 20, anchor='m')
         room = O['SG_HANDLE_X'] - O['LIST_TEXT_X'] - shift if edit is not None else O['LIST_TEXT_W']
         s.text(im, O['LIST_TEXT_X'] + shift, y + O['LIST_TITLE_Y'] + O['LIST_TITLE_H'] / 2, s.clip(name, 20, room), 20)
         s.text(im, O['LIST_TEXT_X'] + shift, y + O['LIST_SUB_Y'] + O['LIST_SUB_H'] / 2, s.clip(sub, 18, room), 18, (0xAA,) * 3)

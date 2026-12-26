@@ -371,6 +371,13 @@ static void rp_paint_list(void *canvas) {
     }
     if (s > r0) rp_run(canvas, r0, s - 1, co, press, shift);
     if (s < r1) rp_run(canvas, s + 1, r1, co, press, shift);
+    for (p = r0; p <= r1; ++p) { /* a station with no logo: its initials on its coloured tile */
+        int r = m1_lift_row_at(&rp.lift, p);
+        grid_tile_t *t = r >= 0 && p != s ? rp_tile(r) : (grid_tile_t *)0;
+        if (t && t->nm && t->art == 1)
+            grid_initials_at(canvas, rp.st_title, rd_name(&rp.list, r), LIST_ART_X + shift,
+                             p * LIST_ROW_H - co + rp_dy(p) + LIST_ART_Y, LIST_ART, GRID_VIEW_H);
+    }
     for (p = r0; rp_handles() && p <= r1; ++p)
         if (p != s) rp_handle_paint(canvas, p * LIST_ROW_H - co + rp_dy(p));
     {
@@ -762,15 +769,15 @@ static int rp_on_retry(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* A station with no logo to be had, in the grid mode: a coloured tile with its name on it (the Playlists page's chosen cover: grid_plc, a Solid tone picked by the name, the name drawn by
- * grid_plc_name in rp_paint_grid); the list mode's small tile keeps the radio glyph (art 2: the placeholder). */
+/* A station with no logo to be had: a coloured tile (the Playlists page's chosen cover: grid_plc, a Solid tone picked by the name) with its name on it in the grid mode (grid_plc_name in
+ * rp_paint_grid), its initials in the list mode's small tile (grid_initials_at in rp_paint_list). */
 static const unsigned RP_NAME_TONES[] = {0xff7a4f2cu, 0xff4f2c7au, 0xff4a6b2eu, 0xff2c5a7au,
                                          0xff7a2c5au, 0xff7a6e2cu, 0xff2c3a7au, 0xff6a5a4au};
 static void rp_noart(grid_tile_t *t, int r) {
     plc_t c;
     const unsigned char *n = (const unsigned char *)rd_name(&rp.list, r);
     unsigned h = 2166136261u;
-    if (!rp_grid() || !n[0]) {
+    if (!n[0]) {
         t->art = 2;
         return;
     }

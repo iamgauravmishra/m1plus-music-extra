@@ -345,6 +345,28 @@ void grid_plc_name(void *canvas, grid_t *g, const grid_tile_t *t, const char *na
     grid_name_at(canvas, g, s, n, x, y, view_h);
 }
 
+int grid_initials(const char *name, unsigned *u) {
+    unsigned s[32];
+    int i, n = 0;
+    if (!name) return u[0] = 0, 0;
+    tk_utf8_to_utf16_ex(name, strlen(name), s, 32);
+    s[31] = 0;
+    for (i = 0; s[i] && n < 2; ++i) /* the first letter of the first two words */
+        if (s[i] != ' ' && (!i || s[i - 1] == ' ')) u[n++] = s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i];
+    u[n] = 0;
+    return n;
+}
+
+void grid_initials_at(void *canvas, void *style, const char *name, int x, int y, int side, int view_h) {
+    unsigned u[3];
+    int n, w, r[4];
+    if (!style || y < 0 || y + side > view_h || !(n = grid_initials(name, u))) return;
+    widget_prepare_text_style(style, canvas);
+    w = m1_text_w(style, u);
+    r[0] = x + (side - w) / 2, r[1] = y, r[2] = w, r[3] = side;
+    canvas_draw_text_in_rect(canvas, u, (unsigned)n, r);
+}
+
 void grid_wall_name(void *canvas, grid_t *g, const grid_tile_t *t, int x, int y) {
     unsigned s[GRID_TEXT];
     int n;

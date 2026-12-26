@@ -417,21 +417,9 @@ static void al_paint_head(void *canvas) {
     src[0] = 0, src[1] = top, src[2] = AL_PHOTO_D, src[3] = bottom - top;
     dst[0] = AL_PHOTO_X, dst[1] = y + top, dst[2] = AL_PHOTO_D, dst[3] = bottom - top;
     canvas_draw_image(canvas, al.hdr, src, dst);
-    if (al.ini && y >= 0 && y + AL_PHOTO_D <= GRID_VIEW_H) {
-        unsigned s[32], u[3];
-        int n = 0, i, w, r[4];
-        const char *name = cc_str(deque_at(al.artist_row, 0), REC_TITLE);
-        tk_utf8_to_utf16_ex(name, strlen(name), s, 32);
-        s[31] = 0;
-        for (i = 0; s[i] && n < 2; ++i) /* the first letter of the first two words */
-            if (s[i] != ' ' && (!i || s[i - 1] == ' ')) u[n++] = s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i];
-        u[n] = 0;
-        if (!n) return;
-        widget_prepare_text_style(al.st_ini, canvas);
-        w = m1_text_w(al.st_ini, u);
-        r[0] = AL_PHOTO_X + (AL_PHOTO_D - w) / 2, r[1] = y, r[2] = w, r[3] = AL_PHOTO_D;
-        canvas_draw_text_in_rect(canvas, u, (unsigned)n, r);
-    }
+    if (al.ini)
+        grid_initials_at(canvas, al.st_ini, cc_str(deque_at(al.artist_row, 0), REC_TITLE), AL_PHOTO_X, y, AL_PHOTO_D,
+                         GRID_VIEW_H);
 }
 
 /* The header's wash of the photo's tone (grid_wash): clear at the content's top, AL_WASH_A level with the circle's middle, clear at the pills' bottom. */

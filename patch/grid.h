@@ -154,6 +154,10 @@ void grid_plc(grid_t *g, grid_tile_t *t, const plc_t *c);
 /* The name (UTF-8, the owner's current one) in white on the tile's cover at (x, y), top left, up to two lines (g->st_title, wrapped by pw_wrap, a last line cut with an ellipsis), when the tile has
  * t->nm, a cover (art 1), g->side >= GRID_NAME_MIN and the style; lines not wholly inside 0..view_h (view_h > 0) are not drawn. Sets the canvas' text style. */
 void grid_plc_name(void *canvas, grid_t *g, const grid_tile_t *t, const char *name, int x, int y, int view_h);
+/* A name's initials into u (3 code points with the end): the first letter of its first two words, ASCII upper-cased; their count (0 for a blank name). */
+int grid_initials(const char *name, unsigned *u);
+/* The initials of name centred on a side x side square at (x, y) in style (widget_prepare_text_style); nothing unless the square is wholly inside 0..view_h. */
+void grid_initials_at(void *canvas, void *style, const char *name, int x, int y, int side, int view_h);
 
 /* Cell i (row-major, GRID_COLS a row): its top left in the view when the first row's top is at origin_y. */
 int grid_cell_x(int i);
