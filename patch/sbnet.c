@@ -804,7 +804,8 @@ int sbn_download(const char *url, const char *part, const char *final, const cha
     } else if (sink->curl_result != 0 &&
                (sink->http_status == 0 || sink->http_status >= 500 || sink->http_status == 408 ||
                 sink->http_status == 429 || sink->curl_result == CURLE_PARTIAL_FILE ||
-                sink->curl_result == CURLE_OPERATION_TIMEDOUT || sink->curl_result == CURLE_WRITE_ERROR))
+                sink->curl_result == CURLE_OPERATION_TIMEDOUT || sink->curl_result == CURLE_WRITE_ERROR ||
+                (sink->keep_abort && sink->curl_result == CURLE_ABORTED_BY_CALLBACK)))
         resumable = 1;
     /* A resume that wrote no byte this transfer and got no usable answer (none, 5xx, 408, 429 or a timeout) leaves the partial file and its record as they were. Any response that started appending bytes keeps the strict rule: its appended bytes are only resumable when the headers were checked before the first body write and the record was saved with it. */
     if (offset > 0 && !sink->body_started &&

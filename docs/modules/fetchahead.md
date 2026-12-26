@@ -17,7 +17,9 @@ not stop the music ([subsonic](subsonic.md)). No setting.
   (`fa_xfer`, read by `sba_xfer`). A DSD song is not fetched. A failed fetch is not asked again
   while the same song plays.
 - **The fetch:** one detached worker (`patch/m1job.h`), `download.view` through `sbn_download`
-  with no resume (a failed fetch leaves no `.part`). It runs beside the stream hold (the hold is for
+  with a resume: the identity (server, user, id) and the server's ETag let a fetch cut off part
+  way (network trouble, or stopped by `fa_xfer`: `keep_abort` on the sink) keep its `.part`, and
+  the next try asks for the rest with a Range request. It runs beside the stream hold (the hold is for
   the library fill and the downloads). The keep-awake tick keeps the player awake while one is out.
 - **The copy:** `FA_DIR/<id>.<suffix>` (ids and suffixes of plain letters, digits, `-` and `_`
   only). On success the UI thread calls `pod_queue_local` ([shuffle](shuffle.md) lock): the rows
@@ -33,6 +35,7 @@ not stop the music ([subsonic](subsonic.md)). No setting.
   `sbs_playing_stream`, `sbs_playing_server`, `sbs_play_record` and the lyrics for streams treat
   it as a stream.
 - **Bounds:** at most `FA_FILES` (6) copies and `FA_MAX_KB` (400 MB) in all, and the card keeps
-  `SBA_RESERVE_KB` free. `fa_sweep` deletes every file of `FA_DIR` no queue row holds (before each
-  fetch and every `FA_SWEEP_MS`, also after a Sign Out); a copy a row holds is kept, so Previous
-  plays it too. Copies are not downloads: not in `dl.idx`, Downloaded or the library.
+  `SBA_RESERVE_KB` free. `fa_sweep` deletes every file of `FA_DIR` that no queue row holds and
+  that is not one of the next `FA_AHEAD` streams' copy or its `.part` (before each fetch and every
+  `FA_SWEEP_MS`, also after a Sign Out). A copy a row holds is kept, so Previous plays it too; the
+  copy of a song still to come is kept, so the same album loaded again plays it without a new fetch. Copies are not downloads: not in `dl.idx`, Downloaded or the library.

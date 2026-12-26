@@ -79,7 +79,8 @@ int fa_xfer(void *sink) { return sink && sink == (void *)fa.sink && (fa.stop || 
 /* ---- the worker ---- */
 static int fa_fetch(const fa_msg_t *m) {
     sbn_server_t srv;
-    char base[SBA_URL], user[SBA_TEXT], auth[SBA_TEXT], url[SBA_URL + 128], final[FA_NAME + 40], part[FA_NAME + 48];
+    char base[SBA_URL], user[SBA_TEXT], auth[SBA_TEXT], url[SBA_URL + 128], final[FA_NAME + 40], part[FA_NAME + 48],
+        identity[SBN_IDENTITY];
     unsigned kb = 0;
     int g = sba_guard(), resumable = -1, rc;
     sbn_sink_t *sink;
@@ -96,10 +97,12 @@ static int fa_fetch(const fa_msg_t *m) {
     if (sbn_url(url, sizeof url, srv, "download", m->id, (const char *)0)) return SBA_STORAGE;
     if (!(sink = (sbn_sink_t *)calloc(1, sizeof *sink))) return SBA_MEM;
     sbn_sink_reset(sink);
+    sink->keep_abort = 1; /* (a fetch stopped for the Wi-Fi, Gapless or Battery Saver goes on from its byte later) */
+    if (snprintf(identity, sizeof identity, "%s\n%s\n%s", base, user, m->id) >= (int)sizeof identity) identity[0] = 0;
     fa.sink = sink;
-    rc = sbn_download(url, part, final, FA_DIR, (const char *)0, sink, &resumable) == 1
+    rc = sbn_download(url, part, final, FA_DIR, identity[0] ? identity : (const char *)0, sink, &resumable) == 1
              ? SBA_OK
-             : SBA_NET; /* (no resume: a failed fetch leaves no .part) */
+             : SBA_NET; /* (a partial file with the server's ETag is kept: the next try asks for the rest) */
     fa.sink = (sbn_sink_t *)0;
     if (rc != SBA_OK && (fa.stop || sink->curl_result == CURLE_ABORTED_BY_CALLBACK)) rc = SBA_CANCELLED;
     sbn_sink_free(sink);
@@ -140,7 +143,28 @@ static void fa_hold(const char *path, void *ctx) {
     if (h->n < FA_KEEP) memcpy(h->name[h->n++], name, strlen(name) + 1);
 }
 
-/* The copies no queue row holds are deleted (the one being fetched is left to the worker). *files and *kb: what stays. 0 when the folder could not be read (none: 1, nothing). */
+/* The next FA_AHEAD streams' copy names, held too: a copy or a partial one of a song still to come stays (a queue loaded again, Shuffle, an edit) and is used or continued, not fetched again. */
+static void fa_hold_next(fa_held_t *h) {
+    int rid[FA_AHEAD];
+    unsigned n = pod_queue_streams_after(rid, FA_AHEAD), i;
+    sba_track_t *t = n ? (sba_track_t *)calloc(1, sizeof *t) : (sba_track_t *)0;
+    char path[FA_NAME + 40];
+    for (i = 0; t && i < n; ++i)
+        if (sba_rec_row(rid[i], t) && fa_path(path, sizeof path, t->id, t->suffix)) fa_hold(path, h);
+    free(t);
+}
+
+/* A held name, or its partial file and that file's resume record (<name>.part, <name>.part.etag). */
+static int fa_held_name(const fa_held_t *h, const char *name) {
+    unsigned i, k;
+    for (i = 0; i < h->n; ++i) {
+        k = strlen(h->name[i]);
+        if (sbn_prefix(name, h->name[i]) && (!name[k] || sbn_prefix(name + k, ".part"))) return 1;
+    }
+    return 0;
+}
+
+/* The copies no queue row holds and no song to come is fetched as are deleted (the one being fetched is left to the worker). *files and *kb: what stays. 0 when the folder could not be read (none: 1, nothing). */
 static int fa_sweep(unsigned *files, unsigned *kb) {
     fa_held_t *h;
     void *d;
@@ -152,14 +176,15 @@ static int fa_sweep(unsigned *files, unsigned *kb) {
         return 0;
     }
     pod_queue_paths(FA_DIR "/", fa_hold, h);
+    fa_hold_next(h);
     while ((ent = readdir(d)) != (char *)0) {
         const char *name = ent + 11; /* struct dirent: d_type at 10 (a file, or unknown), d_name at 11 */
-        unsigned i, held = 0;
+        int held;
         int fd;
         long len;
         if ((ent[10] != 8 && ent[10] != 0) || snprintf(path, sizeof path, FA_DIR "/%s", name) >= (int)sizeof path)
             continue;
-        for (i = 0; i < h->n && !held; ++i) held = !strcmp(h->name[i], name);
+        held = fa_held_name(h, name);
         if (!held) {
             if (!(fa.posted && sbn_prefix(name, fa.fetch))) unlink(path);
             continue;

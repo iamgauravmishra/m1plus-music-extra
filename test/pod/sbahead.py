@@ -1,5 +1,5 @@
 """Navidrome fetches ahead (patch/sbahead.c, docs/modules/subsonic.md "Fetch ahead"): test/pod/ndhold.py's player and server, with the server's download.view answered. The next songs of a server
-queue are fetched to the card once the playing one has played on for a while, and their rows then play the copy, also without Wi-Fi. Sections: fetch, limits, sweep."""
+queue are fetched to the card once the playing one has played on for a while, and their rows then play the copy, also without Wi-Fi. Sections: fetch, limits, resume, sweep."""
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 
 NH = sibling('ndhold')
@@ -98,6 +98,29 @@ def limits_tests(ctx):
     expect(len(copies(m)) <= O['FA_FILES'], f'never more than {O["FA_FILES"]} copies ({copies(m)})')
 
 
+def resume_tests(ctx):
+    """A fetch cut off part way (the Wi-Fi went, the server stopped) keeps its part file and the server's ETag; the next try asks for the rest only."""
+    expect = ctx.expect
+    m = player(); site, asks = m.curl_site, []
+
+    def cut(url, o):
+        r = site(url, o)
+        if '/rest/download.view' in url:
+            rng = o.get(10007); ident = url.split('&id=')[1].split('&')[0]; asks.append((ident, int(rng.rstrip('-')) if rng else 0))
+            if ident == 't3' and len(asks) == 2: r = dict(r, body=r['body'][:len(r['body']) // 2], rc=18, partial=True)   # CURLE_PARTIAL_FILE half way
+        return r
+    m.curl_site = cut
+    m.go(30)
+    size = m.tracks[2]['size']
+    expect(asks == [('t2', 0), ('t3', 0)] and copy(3) not in m.fs and len(m.fs.get(copy(3) + '.part', b'')) == size // 2 and copy(3) + '.part.etag' in m.fs,
+           f'the second song ahead cut off half way: the half and its resume record are kept ({asks}, {sorted(k for k in m.fs if k.startswith(AHEAD))})')
+    m.go(70)
+    expect(copy(3) + '.part' in m.fs and asks.count(('t3', 0)) == 1, f'the minute\'s sweep leaves the part file of a song still to come; not tried again while the same song plays ({asks})')
+    m.go(200)
+    expect(('t3', size // 2) in asks and asks.count(('t3', 0)) == 1 and copy(3) in m.fs and len(m.fs[copy(3)]) == size and copy(3) + '.part' not in m.fs,
+           f'the next song: the try asks from the byte it had, and the copy is whole ({asks})')
+
+
 def sweep_tests(ctx):
     expect = ctx.expect
     m = player(); m.go(32)
@@ -105,9 +128,15 @@ def sweep_tests(ctx):
     m.fs[f'{AHEAD}/old.flac'] = b'x'; m.fs[f'{AHEAD}/t9.flac.part'] = b'x'
     m.go(65)
     expect(f'{AHEAD}/old.flac' not in m.fs and f'{AHEAD}/t9.flac.part' not in m.fs and copy(2) in m.fs and copy(3) in m.fs, f'a minute later the copies no row holds are deleted, the held ones kept ({copies(m)})')
+    # the same album loaded again: its rows stream again, but the songs still to come have their copies, which they play (nothing fetched again)
+    site = m.curl_site; m.curl_site = NH.SB.quiet_site()
+    NH.SB.playit(m, NH.SB.play_setup(m, m.tracks), 0); again = m.played[0]; m.curl_site = site
+    m.load(again, 0); m.go(95)
+    expect(copy(2) in m.fs and copy(3) in m.fs and paths(m)[1:3] == [copy(2), copy(3)] and m.fetched.count('t2') == 1 and m.fetched.count('t3') == 1,
+           f'the album again: the copies of the songs to come stay and are played, none is fetched again ({m.fetched}, {copies(m)})')
     m.fs[NH.card(1)] = b'x'
     m.load([m.record(album='Local', path=NH.card(1), title='a', name='1.flac')], 0); m.go(65)
     expect(copies(m) == [], f'another queue: the copies go ({copies(m)})')
 
 
-SECTIONS = [fetch_tests, limits_tests, sweep_tests]
+SECTIONS = [fetch_tests, limits_tests, resume_tests, sweep_tests]

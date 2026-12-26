@@ -58,6 +58,7 @@ typedef struct {
     int curl_result; /* the CURLcode of the transfer */
     long http_status;
     long long content_length;
+    int keep_abort; /* the caller's own abort (its progress hook) keeps the partial file for a resume, as network trouble does (fetch ahead; a Download's Cancel removes it) */
     long long resume_offset; /* where a resumed download continues: sbn_download sets it, the progress hook reads it */
     /* An unpaged list (getPlaylist, getStarred2; sbn_get sets clip): a body over SBN_RESPONSE_MAX keeps its first rows instead of failing. The transfer stops there and the body is cut
      * back to its last complete row and closed (clipped set), so it parses as a shorter answer. */
