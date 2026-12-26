@@ -158,7 +158,8 @@ press position to where the claim happened: the list follows the finger with no 
   With no other sample in the window, the last step counts when it moved `SC_DRAG_PX` (moves a full
   queue dropped).
 - **The lift point.** Stock's UP keeps the offset of the last MOVE; the hook first moves the list
-  by the release's own step, so it ends where the finger lifted, glide or not.
+  by the release's own step, so it ends where the finger lifted, glide or not. A list pulled past
+  an end keeps its pull, which stock springs back.
 - **Stock's test.** Under `SC_GLIDE_MIN_PPS`, or a release `SC_FLING_MS` or more after the last
   move (stock's no-fling case, pinned), it calls stock with the offset at the lift point. Stock's own target
   is not used: its velocity reads 0 for a flick whose only move claimed the drag, or whose samples

@@ -213,7 +213,9 @@ int sc_fling(void *sv, int xt, int yt, int ms) {
     v = sc_speed();
     max = sc_max(sv);
     from = I(sv, SC_YOFF);
-    if (sg.n >= 2) { /* stock's UP leaves the offset of the last MOVE: the list goes to where the finger lifted first */
+    if (sg.n >= 2 && from >= 0 &&
+        from <= max) { /* stock's UP leaves the offset of the last MOVE: the list goes to where the finger lifted first
+                                                   * (inside the list only: a list pulled past an end keeps the pull stock springs back) */
         from -= SY(sg.n - 1) - SY(sg.n - 2);
         if (from < 0) from = 0;
         if (from > max) from = max;
