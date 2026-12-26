@@ -22,7 +22,7 @@ Open **Extras → Settings**, then follow the path below. Paths start at Setting
 | Accent colour or background | **Appearance** |
 | Battery percentage, charge limit or history | **Battery** |
 | Software updates, keyboard, date or language | **General** |
-| Startup, screenshots or reset | **Developer** |
+| Startup, list scrolling, screenshots or reset | **Developer** |
 
 <!-- Screenshot: Settings overview showing categories and current values. -->
 

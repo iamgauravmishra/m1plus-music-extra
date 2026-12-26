@@ -30,7 +30,10 @@ To manage **My Stations**, use its **…** menu:
 - **Grid** and **List** switch the station view. **Recently Played** has the same two rows and
   **Clear History**.
 
-You can also hold a station and choose **Remove from My Stations**.
+Hold any station for **Station Info**; in My Stations the same menu has **Remove from My Stations**.
+A station with no logo shows a tile in a colour picked by its name, with its initials.
+
+Swipe down on Radio Now Playing, or drag its grabber, to close it.
 
 Saved stations live in `Radio/favourites.m3u` on the card. To import your own lists, copy `.m3u`,
 `.m3u8` or `.pls` files into `Radio/`, then choose **My Stations → … → Import from Card**.

@@ -32,7 +32,7 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 | [Sound and meters](#sound-and-meters) | Signal Path with a Bit-Perfect verdict, four VU Meter faces, peak hold, DR from tags |
 | [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, a level-matched compare, a clipping warning |
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
-| [Motion and gestures](#motion-and-gestures) | Lists that glide from your swipe, a Back that follows your finger, key ripples, a tonearm you drag to seek |
+| [Motion and gestures](#motion-and-gestures) | Levels that slide in, a Back that follows your finger, a phone-like list glide to turn on, key ripples, a tonearm you drag to seek |
 | [Playback and library](#playback-and-library) | Previous Queue, Line Out Level, an album-end card, learning from skips, Sleep Timer End of Track / Album |
 | [Navidrome](#navidrome) | The next songs fetched ahead, Instant Mix and Shuffle All, Download All, lyrics for streams, smooth streams |
 | [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
@@ -133,7 +133,13 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   Both volume rings start from one point by the wheel: volume up angles upward, volume down downward.
 - **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
   Back button. The page follows your finger.
-- **Lists glide** to a stop from your swipe's speed, and quick swipes add up.
+- **Lists scroll as on the stock player** by default. For a phone-like glide, turn off **Settings →
+  Developer → Original Scrolling**: a slight scroll stops where you leave it, and a swipe glides on,
+  farther and longer the faster it was.
+- **Levels slide:** Radio, Podcasts, Audiobooks and Folders bring the next level in from the right,
+  and Back slides it out. Radio Now Playing closes with a swipe down that follows your finger.
+- **Covers grow open** from Album of the Day, Home pins (albums, playlists, artists and shows), the
+  Continue card and Search's albums.
 - **Vinyl tonearm:** drag the arm across the record to seek, with a time pill by its head.
 - **Fades:** messages and confirms fade in with their dim, the status bar's colour eases between
   pages, and a late cover colour fades in.
@@ -149,6 +155,9 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ![Sleep Timer End of Track and End of Album, Saved Views and Pocket Favorite](docs/screenshots/everyday.jpg)
 
+- **Playing bars** over the playing song's cover in Songs, playlists, Search, Daily Mix, Radio and
+  Podcasts. The Queue and an artist's page take a soft wash of the cover's or photo's colour; an
+  artist with no photo shows their initials.
 - **Previous Queue:** started something by mistake? Now Playing's More sheet brings back the queue
   you replaced, at the same song and second.
 - **Line Out Level:** Full, −3, −6 or −10 dB for Line Out, rising gently; hold the Output tile in

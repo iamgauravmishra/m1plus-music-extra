@@ -198,6 +198,8 @@ Open **Extras → Settings** to change the player. A few places to start:
   pixels a side and 8 megapixels. It is stretched to fill the screen, so use a 2:3 portrait picture
   such as 320 × 480. The first power-on imports it, and it shows from the second power-on, at start-up and on the power-off screen. Delete the file to get the built-in Shanling logo back.
 
+Lists scroll as they do on the stock player. For a phone-like glide, turn off **Settings → Developer → Lists → Original Scrolling**; it changes at once.
+
 To return to Shanling Home, open **Settings → Developer → Startup → Open Shanling Home**. Tap the
 M1+ Music icon on Shanling Home to return.
 
