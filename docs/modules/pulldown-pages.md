@@ -41,6 +41,8 @@ after power-on), set before the first paint.
     `prev_quick_click` with the click's own event (a synthesized one stamped `time_now_ms` when
     there is none); a tap elsewhere on the card quits the dialog with 0xd like a tile, and
     `pd_run` opens Now Playing (`m1_open_now_playing`: Radio's page while a station plays).
+    When play / pause (or stop) changes on the card shown and lit, the other glyph fades in
+    (`m1_soft_renew`, the lock screen's rule).
   - **Nothing queued:** "Not Playing", no artist, a grey (`#3A3A3C`) cover, the three transport
     buttons and the star greyed (`drop_cc_*_off`) and insensitive, an empty bar, no times.
   - **Radio** (`mb_radio_active`): the station and its two lines as Radio Now Playing shows them

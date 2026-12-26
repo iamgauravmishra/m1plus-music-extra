@@ -2135,6 +2135,13 @@ def card_tests(ctx):
     expect(m.ctext('pod_cc2_elapsed') == ['1:48'] and m.ctext('pod_cc2_remain') == ['-1:25'] and not m.ctext('pod_cc2_title'), 'a second later only the times change')
     m.pt = (0, 0, 0); m.play_status = 3; m.calls = []; m.call(PSYMS['cc2_tick'], a0=0x777, count=40000000)
     expect(m.ctext('pod_cc2_elapsed') == [''] and m.cimg('pod_cc2_play') == 'drop_cc_play', 'paused with no time: the play glyph, no times')
+    for lit in (True, False):   # play / pause changed on the card shown: the other glyph fades in, as on the lock screen (patch/pulldown.c cc2_look: m1_soft_renew); not in the dark
+        mm = CC(); mm.open(); tt = rec(mm, title='A', artist='B'); mm.play([tt], 0); mm.play_status = 2; mm.pt = (5, 100, 1); mm.swipe_to(1); mm.screen(lit)
+        fades = lambda: [c for c in mm.calls if c[0] == 'widget_add_timer' and c[1] == mm.widgets['pod_cc2_play'] and c[2] == PSYMS['m1_soft_tick']]
+        mm.calls = []; mm.call(PSYMS['cc2_tick'], a0=0x777, count=40000000)
+        first = fades()
+        mm.play_status = 3; mm.calls = []; mm.call(PSYMS['cc2_tick'], a0=0x777, count=40000000)
+        expect(not first and mm.cimg('pod_cc2_play') == 'drop_cc_play' and bool(fades()) == lit, f'{"lit" if lit else "dark"}: paused, the play glyph {"fades in" if lit else "is there at once"} ({fades()})')
     m.setword(pod.DATA['PLAY_QUEUE'][0], 0); m.calls = []; m.call(PSYMS['cc2_tick'], a0=0x777, count=40000000)
     expect(m.ctext('pod_cc2_title') == ['Not Playing'] and m.cimg('pod_cc2_prev') == 'drop_cc_prev_off', 'the queue emptied: back to Not Playing, greyed')
 

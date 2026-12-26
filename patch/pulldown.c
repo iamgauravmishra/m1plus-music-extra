@@ -907,7 +907,8 @@ static void cc2_img(void *w, const char *image, int on) {
 
 /* The transport and the star for what plays. */
 static void cc2_look(int playing, int server) {
-    int sig = cc2.mode | playing << 2 | cc2.favd << 3 | server << 4 | cc2.kind << 5, skip = cc2.mode == 1;
+    int sig = cc2.mode | playing << 2 | cc2.favd << 3 | server << 4 | cc2.kind << 5, skip = cc2.mode == 1,
+        was = cc2.sig;
     if (sig == cc2.sig) return;
     cc2.sig = sig;
     m1_show(cc2.prev, cc2.mode != 2); /* a station has no skip: the play button alone, centred */
@@ -918,6 +919,9 @@ static void cc2_look(int playing, int server) {
         cc2_img(cc2.play, "drop_cc_play_off", 0);
     else
         cc2_img(cc2.play, playing ? (cc2.mode == 2 ? "drop_cc_stop" : "drop_cc_pause") : "drop_cc_play", 1);
+    if (was >= 0 && (was & 3) == cc2.mode && cc2.mode && (was >> 2 & 1) != playing && m1_screen_lit())
+        m1_soft_renew(
+            cc2.play); /* play / pause (or stop) changed on the card shown: the other glyph fades in, as on the lock screen */
     m1_show(
         cc2.fav,
         cc2.mode != 2 &&
