@@ -304,6 +304,9 @@ itself open its own screen (local music stops the radio first).
   Toasts: "Added to My Stations", "Removed from My Stations", "Can't save My Stations";
 - a LIVE divider while connecting or playing, and one 64 px button: a white Stop square while
   connecting or playing, a Play triangle when stopped or paused (a tap while Paused resumes).
+  On the page shown and lit, the other glyph fades in and LIVE fades in or out (`m1_soft_renew`,
+  `m1_soft`, as the lock screen's play / pause), and a new title or line fades in; the page's first
+  look and changes in the dark are there at once.
 
 No volume slider, no elapsed time and no star. A 500 ms timer refreshes the labels only while the
 screen is lit and the page is on top, and catches what the window events missed for the bar. The page owns no playback: closing it leaves the station

@@ -3388,4 +3388,34 @@ def bars_tests(ctx):
         expect(not scrims(paint(m)[2], side), '... and none once it stops')
 
 
-SECTIONS = [bars_tests, parsers_tests, table_tests, play_tests, poll_tests, stop_tests, reroute_tests, fetch_tests, card_tests, asset_tests, open_tests, levels_tests, directory_tests, search_tests, logo_tests, favs_tests, np_tests, info_tests, entry_tests, view_tests, edit_tests, nowifi_tests, retry_tests, icy_tests]
+def np_soft_tests(ctx):
+    """Radio Now Playing's changes on the page shown: the other play / stop glyph fades in, LIVE fades in and out, a new title or line fades in (patch/radionp.c rn_refresh, rn_set: m1_soft_renew, m1_soft)."""
+    expect = ctx.expect
+    m = np_machine(); m.screen(True)
+    play(m)
+    m.call(PSYMS['rn_open'], count=900000000)
+    softs = lambda: {w for (w, cb, _) in m.wtimers.values() if cb == PSYMS['m1_soft_tick']}
+    W = lambda n: m.widgets[n]
+    expect(not softs() and vis(m, 'rn_live')[0] == 1, f'the page opens as it is: nothing fades ({softs()})')
+    m.clock += 2000; m.hs = 1
+    poll(m); m.call(PSYMS['rn_tick'], a0=0, count=40000000)
+    expect(softs() == {W('rn_artist')}, f'playing: the new line under the name fades in, the button stays ({softs()})')
+    m.run_wtimers(600, PSYMS['m1_soft_tick'])
+    m.ps = 3; m.hs = 0; m.clock += 500
+    poll(m); m.call(PSYMS['rn_tick'], a0=0, count=40000000)
+    expect({W('btn_play'), W('rn_live'), W('rn_artist')} <= softs() and m.props.get((W('rn_live'), 'm1_sf_d')) == 0xffffffff, f'paused: the play glyph fades in, LIVE fades out, "Paused" fades in ({softs()})')
+    m.run_wtimers(600, PSYMS['m1_soft_tick'])
+    m.ps = 2; m.hs = 1; m.clock += 500
+    poll(m); m.call(PSYMS['rn_tick'], a0=0, count=40000000)
+    expect({W('btn_play'), W('rn_live')} <= softs() and m.props.get((W('rn_live'), 'm1_sf_d')) == 1, f'playing again: the stop glyph and LIVE fade in ({softs()})')
+    m.run_wtimers(600, PSYMS['m1_soft_tick'])
+    m.screen(False); m.ps = 3; m.hs = 0; m.clock += 500
+    poll(m); m.call(PSYMS['rn_tick'], a0=0, count=40000000)
+    m.screen(True); m.calls.clear(); click(m, 'btn_play')
+    expect(softs() <= {W('btn_play'), W('rn_live'), W('rn_artist')}, 'a tap is on a lit screen: the fades are the tap\'s own')
+    m.run_wtimers(600, PSYMS['m1_soft_tick']); m.screen(False)
+    m.call(PSYMS['rn_on_play'], count=40000000)
+    expect(not softs(), f'a change in the dark starts no fade ({softs()})')
+
+
+SECTIONS = [bars_tests, np_soft_tests, parsers_tests, table_tests, play_tests, poll_tests, stop_tests, reroute_tests, fetch_tests, card_tests, asset_tests, open_tests, levels_tests, directory_tests, search_tests, logo_tests, favs_tests, np_tests, info_tests, entry_tests, view_tests, edit_tests, nowifi_tests, retry_tests, icy_tests]

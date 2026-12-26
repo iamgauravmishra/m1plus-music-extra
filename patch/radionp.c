@@ -145,11 +145,12 @@ static int rn_on_art_paint(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* A label's text, written only when it changed, so a scrolling one keeps its place. */
+/* A label's text, written only when it changed, so a scrolling one keeps its place; a new text on the page shown fades in (m1_soft_renew), the first one is there at once. */
 static void rn_set(void *w, char *cache, unsigned size, const char *s) {
     if (!w || (rn.init && !strcmp(cache, s))) return;
     snprintf(cache, size, "%s", s);
     widget_set_text_utf8(w, s);
+    if (rn.init && m1_screen_lit()) m1_soft_renew(w);
 }
 
 static void rn_sheet_close(void);
@@ -192,10 +193,17 @@ static void rn_refresh(void) {
     rn_line(line, sizeof line, l, at);
     rn_set(rn.title, rn.c_title, sizeof rn.c_title, rd_meta_head(station[0] ? station : TR("Radio")));
     rn_set(rn.artist, rn.c_artist, sizeof rn.c_artist, line);
-    if (!rn.init || running != rn.running) {
+    if (!rn.init ||
+        running !=
+            rn.running) { /* on the page shown: the other glyph fades in, LIVE fades in or out (the lock screen's play / pause) */
+        int soft = rn.init && m1_screen_lit();
         rn.running = running;
         rn_button(rn.play, running ? "rn_stop" : "rn_play", running ? "rn_stop_down" : "rn_play_down");
-        widget_set_visible(rn.live, running, 0);
+        if (soft) {
+            m1_soft_renew(rn.play);
+            m1_soft(rn.live, running);
+        } else
+            widget_set_visible(rn.live, running, 0);
     }
     rn.init = 1;
     rn_logo();
