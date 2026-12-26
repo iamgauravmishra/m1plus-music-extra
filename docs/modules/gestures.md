@@ -140,7 +140,12 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
 Settings > Developer > Lists > **Original Scrolling** (`list-scroll-original`, `scroll_orig_setting` /
 `scroll_orig_toggle`) chooses it. On (no file, the default): every list keeps stock's fling and none
 of what follows runs (no samples, the press time and position left to stock, no timer); the fix
-above (a touch stops a coasting list, a swipe clicks nothing) stays. Off: the glide. The file is
+above (a touch stops a coasting list, a swipe clicks nothing) stays. The list also gets 1.27.0's
+touch times: `sc_stamp` sets each DOWN, MOVE and UP's time to `time_now_ms` before the rows and
+stock's handler see it, as stock's `emitter_dispatch` stamped it when the main loop got to the
+event (the touch thread's stamp, below, is for the glide, Cover Flow and the close drags). Samples
+a busy frame held back share one time again, so stock's velocity, press time and 200 ms test read
+what they read in 1.27.0. Off: the glide. The file is
 read at the first touch and the switch sets the state at once (turning it on stops a running glide
 where it is), with no restart.
 

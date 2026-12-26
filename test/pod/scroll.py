@@ -53,6 +53,11 @@ class SM(StockEventMachine):
             out += self.clicks()
         return out
 
+    def pointer(self, kind, x, y, dt=16, abort=False, root=None, t=None):
+        """As the harness's, the main loop getting to each touch as it comes (time_now_ms is the touch's time) unless t gives the touch thread's own."""
+        if t is None: self.clock = self.t + dt
+        return super().pointer(kind, x, y, dt, abort, root, t)
+
     def clicks(self): return [e[1] for e in self.log if e[0] == 'emit' and e[2] == CLICK]
     def gliding(self): return any(v[1] == PSYMS['sc_glide_tick'] and v[0] == self.sv for v in self.wtimers.values())
     def glide(self, ms=6000):
@@ -375,7 +380,7 @@ def run(ctx):
     for kind in ('m', 'd', 'u'):
         c.setword(e, POINTER_EVT[kind]); c.call(PSYMS['m1plus_scroll_event'], a0=c.sv, a1=e, count=1000); cost[kind] = c.icount
         expect(c.calls == [], f'an idle {kind} event: the hook calls nothing')
-    expect(cost['m'] <= 32 and cost['d'] <= 90 and cost['u'] <= 40, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
+    expect(cost['m'] <= 42 and cost['d'] <= 110 and cost['u'] <= 50, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
     print(f'  hook cost per event (instructions, incl. call/return): MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
 
     # -- 5. Settings > Developer > Original Scrolling: on by default (no file) every list keeps stock's fling, exactly as 1.27.0, and nothing of the glide runs; off, the glide.
@@ -409,3 +414,40 @@ def run(ctx):
     expect(o.call(PSYMS['scroll_orig_toggle']) & 0xffffffff == 0xffffffff and ORIG not in o.fs, 'a file that cannot be written: -1, the setting stays')
     o.fail.discard(('rename', ORIG)); o.play(FLICK)
     expect(not o.gliding() and o.wa() != 0, 'and the lists keep stock\'s fling')
+
+    # -- 6. Original Scrolling on is 1.27.0's list, touch times included. The touch thread (hook 45) now stamps each sample when the panel gives it; 1.27.0's
+    # stock emitter_dispatch stamped it when the main loop got to it, so the samples a busy frame held back shared one time. Each track: (kind, y, the touch
+    # thread's time, the main loop's time). The reference is 1.27.0: the event carries the main loop's time. The new list with the switch on gets the touch
+    # thread's time and must end the same; stock reading the touch thread's time (1.29.0's original state) must not, for the held-back frames
+    def replay(track, ref=False, hooked=True, glide=False):
+        m = SM(hooked, glide=glide); m.build(virt=5000 * ROW_H)
+        for kind, y, t_in, t_ml in track:
+            m.clock = t_ml; m.pointer(kind, 100, y, t=t_ml if ref else t_in)
+        an = [a for a in m.anims if m.word(a + 0x28) == 1]
+        return m.yoff(), (m.anims[an[-1]]['y1'], m.anims[an[-1]]['dur']) if an else None, m.clicks()
+    def held(n, y0, step, dt, frame):   # n moves dt apart on the panel, the main loop getting to them frame ms after the first, all at once
+        t0 = 1000
+        return [('d', y0, t0, t0)] + [('m', y0 - step * i, t0 + dt * i, t0 + frame) for i in range(1, n + 1)] + [('u', y0 - step * n, t0 + dt * n + 4, t0 + frame)]
+    def smooth(n, y0, step, dt):
+        t0 = 1000
+        return [('d', y0, t0, t0)] + [('m', y0 - step * i, t0 + dt * i, t0 + dt * i) for i in range(1, n + 1)] + [('u', y0 - step * n, t0 + dt * n + 4, t0 + dt * n + 4)]
+    def late(n, y0, step, dt, lag):   # every sample reaches the main loop lag ms late (a steady busy loop)
+        t0 = 1000
+        return [('d', y0, t0, t0 + lag)] + [('m', y0 - step * i, t0 + dt * i, t0 + dt * i + lag) for i in range(1, n + 1)] + [('u', y0 - step * n, t0 + dt * n + 4, t0 + dt * n + 4 + lag)]
+    tracks = {'a smooth flick': smooth(4, 400, 30, 16), 'a slow drag': smooth(20, 400, 6, 16), 'a flick held back 60 ms': held(4, 400, 30, 8, 60),
+              'a flick held back 120 ms': held(5, 400, 30, 8, 120), 'a drag held back 40 ms': held(3, 400, 12, 16, 40), 'a steady 30 ms late flick': late(4, 400, 30, 16, 30),
+              'a hold then a flick': [('d', 400, 1000, 1000), ('m', 399, 1500, 1500)] + held(3, 399, 30, 8, 50)[1:]}
+    differs = []
+    for name, tr in tracks.items():
+        ref, new, old = replay(tr, ref=True), replay(tr), replay(tr, hooked=False)
+        expect(new == ref, f'original, {name}: the list ends as in 1.27.0 (offset, fling target and time {new[:2]} / 1.27.0 {ref[:2]})')
+        if old[:2] != ref[:2]: differs.append(name)
+        print(f'  original, {name}: offset {new[0]}, fling {new[1]}; stock on the touch thread\'s times (1.29.0): offset {old[0]}, fling {old[1]}')
+    expect(any('held back' in n for n in differs), f'and stock reading the touch thread\'s times (1.29.0) does not, for a frame held back ({differs})')
+    g = SM(True); g.build(virt=5000 * ROW_H)
+    for kind, y, t_in, t_ml in held(4, 400, 30, 8, 60): g.clock = t_ml; g.pointer(kind, 100, y, t=t_in)
+    expect(g.gliding(), 'off, the glide still reads the touch thread\'s times (a held-back flick glides)')
+    o = SM(True, glide=False).count(); o.build(); o.play([('d', 100, 200, 0), ('u', 100, 200, 60)])
+    e = o.alloc(0x30); o.u.mem_write(e, bytes(0x30)); o.setword(e, POINTER_EVT['m']); o.clock = 4321
+    o.call(PSYMS['m1plus_scroll_event'], a0=o.sv, a1=e, count=1000)
+    expect(o.word(e + 8) == 4321 and o.word(e + 12) == 0 and o.icount <= 70, f'original: a MOVE gets the main loop\'s time, in {o.icount} instructions')

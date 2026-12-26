@@ -326,13 +326,22 @@ __attribute__((noinline)) static void sc_move(void *w, void *e) {
     }
 }
 
+/* Original Scrolling: the event's time is the main loop's now, as stock's emitter_dispatch stamped it in 1.27.0 and before (it stamps an event
+ * whose time is 0 when the main loop gets to it, in the same frame as this hook). Hook 45 (patch/keyspower.c kp_ts_dispatch) now stamps each
+ * touch on the input thread for the glide, Cover Flow's shelf and the close drags; a list in the original state does not see that stamp, so its
+ * velocity (@0x667f28), the press time and the 200 ms test (@0x614c3c) read what they read in 1.27.0: samples a busy frame held back share one
+ * time again. Before the rows and stock's own handler; nothing on the path to this hook reads a list's time. */
+__attribute__((noinline)) static void sc_stamp(void *e) {
+    unsigned long long now = (unsigned long long)time_now_ms();
+    memcpy((char *)e + PE_TIME, &now, sizeof now);
+}
+
 __attribute__((noinline)) static int sc_down(void *w,
                                              void *e) { /* noinline: a MOVE (the common event) stays frameless */
     void *wa = P(w, SC_WA);
     if (sc_off()) return RET_OK;
-    sg.sv = sc_orig_state == 2 || (!sc_orig_state && sc_glide_on())
-                ? w
-                : (void *)0; /* (original: no gesture kept for a glide) */
+    if (!sc_glide_on()) sc_stamp(e);
+    sg.sv = sc_orig_state == 2 ? w : (void *)0; /* (original: no gesture kept for a glide) */
     sg.n = 0, sg.rebased = 0, sg.claim_y = sg.y0 = I(e, PE_Y); /* a new gesture: the press is its first sample */
     sc_sample(I(e, PE_Y), *(unsigned *)((char *)e + PE_TIME));
     sg.carry = 0;
@@ -378,11 +387,15 @@ int m1plus_scroll_event(void *w, void *e) {
         B(w, SC_YSLIDE) =
             0; /* a Home pin or a playlist row is lifted (patch/pins.c, patch/songs.c): the list does not slide with its drag or fling at its drop, whatever a layout set since the hold; no late-drag abort either */
     if (type == EVT_POINTER_MOVE) {
-        if (w == sg.sv && B(w, SC_PRESSED)) sc_move(w, e);
+        if (sc_orig_state == 1)
+            sc_stamp(e); /* (read at the DOWN: 0 under the kill switch) */
+        else if (w == sg.sv && B(w, SC_PRESSED))
+            sc_move(w, e);
         return RET_OK;
     }
     if (type == EVT_POINTER_DOWN) return sc_down(w, e);
     if (type == EVT_POINTER_UP) {
+        if (sc_orig_state == 1) sc_stamp(e);
         if (w == sg.sv && B(w, SC_PRESSED)) sc_sample(I(e, PE_Y), *(unsigned *)((char *)e + PE_TIME));
         return sc_up(w, e);
     }

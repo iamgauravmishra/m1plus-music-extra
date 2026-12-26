@@ -1992,11 +1992,12 @@ class StockEventMachine(Machine):
         self.owner, self.states, self.log, self.anims, self.end, self.t = {}, {}, [], {}, {}, 0
         self.queue, self.fired, self.calls_all = [], [], []
 
-    def pointer(self, kind, x, y, dt=16, abort=False, root=None):
+    def pointer(self, kind, x, y, dt=16, abort=False, root=None, t=None):
         """One pointer event at root (the window): widget_on_pointer_down / _move / _up, or (abort) the EVT_POINTER_ABORT that
         window_base_on_event sends on EVT_WINDOW_TO_BACKGROUND while the window is pressed (pointer_event_init(.., 0x107, ..)
-        then widget_on_pointer_up, @0x67b038). calls_all collects the calls of the event and of the handlers it reached."""
-        self.t += dt
+        then widget_on_pointer_up, @0x67b038). calls_all collects the calls of the event and of the handlers it reached. t: the event's time
+        itself (the touch thread's stamp), else the last one + dt."""
+        self.t = t if t is not None else self.t + dt
         e = self.alloc(0x30); self.u.mem_write(e, bytes(0x30))
         self.setword(e, O['EVT_POINTER_ABORT'] if abort else POINTER_EVT[kind]); self.setword(e + 4, 0x30); self.setword(e + 8, self.t)
         self.setword(e + 0x18, x); self.setword(e + 0x1c, y + self.WIN_Y)
