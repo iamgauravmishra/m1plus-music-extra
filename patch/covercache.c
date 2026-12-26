@@ -1151,6 +1151,12 @@ void *cc_row(void *albums, const unsigned *order, unsigned i) { return deque_at(
 
 /* The track the player is on: the stock readers (get_playtimeandlength, the lock screen) take the position
  * mclGetPlayPos and the row of the play queue (a deque_t * at PLAY_QUEUE) at it; "queued" is 0 <= position < size. */
+int cc_same_track(const void *now, const void *rec) {
+    if (!now || !rec) return 0;
+    return *(const int *)((const char *)now + REC_CUE_START) == *(const int *)((const char *)rec + REC_CUE_START) &&
+           !strcmp(cc_str((void *)now, REC_PATH), cc_str((void *)rec, REC_PATH));
+}
+
 void *cc_playing(void) {
     int pos = mclGetPlayPos();
     void *queue = *(void **)PLAY_QUEUE;

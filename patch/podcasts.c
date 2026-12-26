@@ -1429,8 +1429,16 @@ static void pg_paint_fade(void *canvas) {
 
 #define PG_SEEN 6 /* cells the view can touch at once (400 / PS_CELL_H rounded up, plus a margin) */
 
+/* The ring key of the file the player is on (pc_hash of its path, as an episode's hash), 0 when nothing plays: read once a paint. */
+static unsigned pg_now_hash(void) {
+    void *t = cc_playing();
+    const char *p = t ? *(const char **)((char *)t + REC_PATH) : (const char *)0;
+    return p && *p ? pc_hash(p) : 0;
+}
+
 static void pg_paint_eps(void *canvas) {
     int r0, r1, r, k, off = pg_off(), sx = pg.select ? SG_SEL_COL : 0, hy = pg_top(), played[PG_SEEN], datex[PG_SEEN];
+    unsigned nowh = pg_now_hash();
     pg_hdr_t *h = pg.hdr;
     pg_pill_t pill[PG_SEEN], lp;
     if (!h || !pg.hg.tiles || !pg_atlas()) return;
@@ -1456,7 +1464,12 @@ static void pg_paint_eps(void *canvas) {
         if (pg.select)
             m1_sel_paint(&pg.msel, canvas, r, y, pg_cell_h(), PG_W, PS_CELL_X + (SG_SEL_COL - 6 - SG_MARK) / 2,
                          GRID_VIEW_H);
-        if (played[i]) { /* the date line's badges: a check when played, the disc when the file is on the card */
+        if (nowh && e->state == PC_LOCAL && e->hash == nowh) { /* the date line's badges: the bars when it plays, */
+            int by = y + PS_DATE_Y + (PS_DATE_H - PS_BADGE_BARS) / 2;
+            if (by >= 0 && by + PS_BADGE_BARS <= GRID_VIEW_H) grid_bars_mark(canvas, pg.win, x, by, PS_BADGE_BARS);
+            x += PS_BADGE_BARS_W;
+        }
+        if (played[i]) { /* a check when played, the disc when the file is on the card */
             pg_glyph(canvas, PA_CHECK, x - 1, y + PS_DATE_Y + PS_DATE_H / 2 - PA_G_PX / 2);
             x += PS_BADGE_CHECK_W;
         }
@@ -1875,6 +1888,7 @@ static int pg_played_row(int a) {
  * In select mode a mark column opens left of the covers. */
 static void pg_paint_dls(void *canvas) {
     int r0, r1, r, pass, off = pg_off(), shift = pg.select ? SG_SEL_COL : 0;
+    unsigned nowh = pg.saved ? 0 : pg_now_hash(); /* (the Saved page's rows are not files) */
     pg_atlas(); /* (the played check) */
     if (!pg.subs && !pg.saved) {
         char line[120];
@@ -1911,6 +1925,9 @@ static void pg_paint_dls(void *canvas) {
                             az_fill(canvas, 0, y, y + PC_ROW_H - 1, PG_W, LIST_PRESS));
         if (pg.select) m1_sel_paint(&pg.msel, canvas, r, y, PC_ROW_H, PG_W, SG_MARK_X, GRID_VIEW_H);
         grid_blit(canvas, &pg.g, t, LIST_ART_X + shift, y + LIST_ART_Y, GRID_VIEW_H);
+        if (nowh && pg_is_dld(r) && pg_row(r) &&
+            pg_row(r)->hash == nowh) /* the episode that plays: the bars over its cover */
+            grid_bars_cover(canvas, pg.win, LIST_ART_X + shift, y + LIST_ART_Y, LIST_ART, GRID_VIEW_H);
         az_fill(canvas, LIST_TEXT_X + shift, y + PC_ROW_H - 1, y + PC_ROW_H, LIST_HAIR_END - LIST_TEXT_X - shift,
                 LIST_HAIR); /* from the text, as the other lists' hairlines */
     }

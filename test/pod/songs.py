@@ -3582,4 +3582,41 @@ def fav_star_tests(ctx):
     m.call(PSYMS['sg_on_destroy'], count=4000000)
 
 
-SECTIONS = [asset_tests, open_and_paint_tests, touch_tests, rail_tests, switch_tests, order_search_and_stale_tests, collapse_and_select_tests, loader_tests, big_library_tests, lists_tests, clean_tests, edit_tests, add_songs_tests, src_tests, src_marks_tests, src_ring_accent_tests, src_dsd_tests, src_dlqueue_tests, fav_star_tests]   # tools/check.py runs each as its own task
+def bars_tests(ctx):
+    """The song that plays has the playing bars over its cover (patch/grid.c grid_bars_cover): its record (the same file and CUE start as the track now), the cover darkened with
+    its corners left out, the bars in its middle, moving on the shared bars timer while it plays and the screen is lit; still (no timer) in the dark or under Battery Saver; no
+    other row, and none while nothing is queued."""
+    expect = ctx.expect
+    art, side = O['LIST_ART'], min(O['LIST_ART'] * 2 // 5, O['GB_COVER_MAX'])
+
+    def scrims(fills): return [f for f in fills if (f[0] & 0xffffff) == 0 and f[3] == art - 2 * O['GB_COVER_R'] and f[4] == art]
+    def bars(fills, sc): return [f for f in fills if sc and (f[0] & 0xffffff) != 0 and f[1] >= sc[0][1] - O['GB_COVER_R'] and f[1] + f[3] <= sc[0][1] - O['GB_COVER_R'] + art and f[3] == side // 5]
+    def gb(m): return [v for v in m.wtimers.values() if v[1] == PSYMS['gb_tick']]
+
+    def page(at=1, saver=False, lit=True, status=2):
+        m = songs_machine(TITLES)
+        if saver: m.fs['/mnt/data/m1plus/battery-saver'] = b'1'
+        open_page(m); settle(m)
+        if at is not None: m.play([m.songs[at]], 0)
+        m.screen(lit); m.play_status = status
+        return m
+    m = page()
+    _, _, _, fills = paint(m)
+    sc = scrims(fills)
+    expect(len(sc) == 1 and sc[0][1] == O['LIST_ART_X'] + O['GB_COVER_R'], f'the playing song\'s cover alone is darkened, its corners left out ({sc})')
+    b = bars(fills, sc)
+    expect(len(b) == 3 and len(gb(m)) == 1, f'three bars in its middle, {side} px, on the bars timer ({b}, {gb(m)})')
+    m = page(at=None); _, _, _, fills = paint(m)
+    expect(not scrims(fills) and not gb(m), 'nothing queued: no bars')
+    m = page(); other = m.record(title='Other', artist='Artist 0', album='Album 0', path='/mnt/mmc/m/elsewhere.flac', rid=99)
+    m.play([other], 0); _, _, _, fills = paint(m)
+    expect(not scrims(fills), 'another file plays: no row has the bars (by the record, not the title)')
+    for name, kw in (('the screen dark', dict(lit=False)), ('Battery Saver', dict(saver=True))):
+        m = page(**kw); _, _, _, fills = paint(m)
+        sc = scrims(fills)
+        expect(len(sc) == 1 and len(bars(fills, sc)) == 3 and not gb(m), f'{name}: the bars stand still over the cover, no timer')
+    m = page(status=3); _, _, _, fills = paint(m)
+    expect(len(scrims(fills)) == 1 and len(gb(m)) == 1, 'paused: still bars, the timer only polls (the rows module\'s rule)')
+
+
+SECTIONS = [bars_tests, asset_tests, open_and_paint_tests, touch_tests, rail_tests, switch_tests, order_search_and_stale_tests, collapse_and_select_tests, loader_tests, big_library_tests, lists_tests, clean_tests, edit_tests, add_songs_tests, src_tests, src_marks_tests, src_ring_accent_tests, src_dsd_tests, src_dlqueue_tests, fav_star_tests]   # tools/check.py runs each as its own task

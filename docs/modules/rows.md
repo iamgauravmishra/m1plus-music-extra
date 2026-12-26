@@ -93,6 +93,16 @@ over its own period (`GB_P0..2`: 700, 900, 1100 ms; a smoothed triangle). Paused
   or playlist's page, an audiobook's parts). On a row the marker widget's `EVT_BEFORE_PAINT` hides the
   image (canvas alpha 0), and its `EVT_AFTER_PAINT` draws the bars in the wave's `ROW_BARS` square.
   Folders draws its own menu glyph and keeps it.
+- **Over a cover** (`grid_bars_cover`): the painted lists with covers darken the playing row's cover
+  (`GB_SCRIM_A` of black, the `GB_COVER_R` corners left out) and draw the bars in its middle (2/5 of
+  the side, at most `GB_COVER_MAX`): Songs and its lists (a playlist, Recently Added, Favorites),
+  Search's songs, Daily Mix, Radio's stations (grid and list) and the Podcasts Downloaded rows. A
+  podcast episode's cell has them first on its date line (`grid_bars_mark`, `PS_BADGE_BARS`). The
+  row is matched by its record, read once a paint: a source answers for its own rows (Navidrome by
+  the song's id, downloaded or streamed), the others are the same file and CUE start as the track now
+  (`cc_same_track`); a station by its address (`rp_now`); an episode by its file's ring key. Where
+  the bars cannot move (the screen dark, Battery Saver, stopped) they stand still over the cover,
+  with no timer.
 - **The wave instead:** the screen dark, Battery Saver on (`saver_on`), the kill switch, the player
   stopped, a refused timer.
 - **One timer:** a paint that draws the bars puts the timer on its window. `gb` holds that window,

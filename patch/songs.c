@@ -741,11 +741,20 @@ static void sg_cbadge_paint(void *canvas, int off) {
                    PH_COVER_Y + PH_COVER - SG_CBADGE - SG_CBADGE_IN - off, GRID_VIEW_H);
 }
 
+/* Row r is the track the player is on: the source's answer (Navidrome: by the song's id, downloaded or streamed), else the same file and CUE start as the track now. */
+static int sg_now(const lib_src_t *src, void *now, int r) {
+    void *rec = deque_at(sg.list, (unsigned)r);
+    if (src && src->playing) return src->playing(src, rec);
+    return cc_same_track(now, rec);
+}
+
 static void sg_paint_rows(void *canvas) {
     int r0, r1, r, off = sg_off(), tx = sg_tx(), hair = az_end(&sg.al) - tx, room = sg_text_end() - tx, pass;
     const lib_src_t *src = sg.src; /* read once: a paint never changes the source */
     ls_row_t xr[32] = {{0}}; /* a source's row extras, read once per paint (src only; at most 32 rows are in view) */
     unsigned dim = 0; /* bit r - r0: a source's row that cannot play now: dim title and grey line */
+    void *now = src && src->playing ? (void *)0
+                                    : cc_playing(); /* the track now, read once (a source answers for its own rows) */
     if (sg.head &&
         !sg.wait) { /* a playlist's mosaic (the cover, or the placeholder until it is made; not while its tracks are on their way) */
         grid_tile_t *h = grid_find(&sg.hg, 0);
@@ -787,6 +796,7 @@ static void sg_paint_rows(void *canvas) {
             GRID_PRESS_FILL(canvas, sg.win, sg.press, r + 1, az_fill(canvas, 0, y, y + ROW - 1, SG_W, LIST_PRESS));
         m1_sel_paint(&sg.sel, canvas, r, y, ROW, SG_W, SG_MARK_X, GRID_VIEW_H);
         grid_blit(canvas, &sg.g, t, sg_art_x(), y + LIST_ART_Y, GRID_VIEW_H);
+        if (sg_now(src, now, r)) grid_bars_cover(canvas, sg.win, sg_art_x(), y + LIST_ART_Y, LIST_ART, GRID_VIEW_H);
         az_fill(canvas, tx, y + ROW - 1, y + ROW, hair, LIST_HAIR);
         if (sg_more())
             rowmenu_paint(canvas, &sg.rm, sg_more_right(), az_inset(&sg.al) > 0, y, ROW, GRID_VIEW_H);

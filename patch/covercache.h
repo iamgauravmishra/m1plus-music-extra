@@ -158,6 +158,8 @@ unsigned *cc_album_years(
         songs); /* one artist's albums' years: per row of `albums` the earliest year tag (1000..2999) among the songs of `songs` that name that album (the Year order's rule), 0 = none; heap, NULL without memory */
 void *cc_row(void *albums, const unsigned *order, unsigned i); /* display row i of the list */
 void *cc_playing(void); /* the stSongInfo of the track the player is on, NULL if nothing is queued */
+/* Record rec is the track now (cc_playing, read once a paint): the same file and the same CUE start (a CUE image's tracks share the file). 0 for a NULL either. */
+int cc_same_track(const void *now, const void *rec);
 
 /* The cache builder, shared by Cover Flow (its Preparing screen, and Settings > Library > Rebuild Covers) and the
  * Albums page (in the background). ONE worker thread app-wide: a job set is held from cc_build_open until

@@ -957,12 +957,20 @@ static int se_star_w(int r) {
 
 static void se_paint_rows(void *canvas) {
     int r0, r1, r, off = grid_sv_off(se.sv), pass;
+    void *now = se.src && se.src->playing ? (void *)0 : cc_playing(); /* the track now, read once */
     se_span(&r0, &r1);
     for (r = r0; r <= r1; ++r) {
         int y = r * SE_ROW_H - off, kind = se.rows[r].kind;
         grid_tile_t *t = se_tile(r);
         GRID_PRESS_FILL(canvas, se.win, se.press, r + 1, az_fill(canvas, 0, y, y + SE_ROW_H - 1, 320, LIST_PRESS));
         grid_blit(canvas, kind == SE_ARTIST ? &se.ga : &se.gb, t, SE_ART_X, y + SE_ART_Y, SE_LIST_H);
+        if (kind == SE_SONG &&
+            se.lists
+                [SE_SONG]) { /* the song that plays: the bars over its cover (by its record: a source by the song's id) */
+            void *rec = deque_at(se.lists[SE_SONG], se.rows[r].idx);
+            if (se.src && se.src->playing ? se.src->playing(se.src, rec) : cc_same_track(now, rec))
+                grid_bars_cover(canvas, se.win, SE_ART_X, y + SE_ART_Y, SE_ART, SE_LIST_H);
+        }
         az_fill(canvas, SE_TEXT_LEFT, y + SE_ROW_H - 1, y + SE_ROW_H, SE_SEP_END - SE_TEXT_LEFT, LIST_HAIR);
         if (kind != SE_SONG && se.chev) {
             int src[4], dst[4], top = y + (SE_ROW_H - POD_CHEV_H) / 2;

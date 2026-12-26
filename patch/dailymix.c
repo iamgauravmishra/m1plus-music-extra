@@ -2451,6 +2451,7 @@ static int dp_row_item(int r) { return DP_ROWS_Y + r * LIST_ROW_H < DP_VIEW_H &&
 
 static void dp_paint_rows(void *canvas, int s) {
     int r0, r1, r, pass, dy;
+    void *now = cc_playing(); /* the track now, read once */
     dp_row_window(&r0, &r1);
     for (r = r0; r <= r1; ++r) {
         int y;
@@ -2459,6 +2460,8 @@ static void dp_paint_rows(void *canvas, int s) {
         y = DP_ROWS_Y + r * LIST_ROW_H - s + dy;
         if (dp.press == r + 1) dp_fill(canvas, 0, y, DP_W, y + LIST_ROW_H - 1, DP_PRESS);
         grid_blit(canvas, &dp.g, t, LIST_ART_X, y + LIST_ART_Y, DP_VIEW_H);
+        if (cc_same_track(now, dp.rows[r].raw))
+            grid_bars_cover(canvas, dp.win, LIST_ART_X, y + LIST_ART_Y, LIST_ART, DP_VIEW_H);
         dp_fill(canvas, LIST_TEXT_X, y + LIST_ROW_H - 1, DP_W - LIST_TEXT_X, y + LIST_ROW_H, DP_HAIR);
     }
     for (pass = 0; pass < 2; ++pass) { /* titles, then artists: one text style at a time */

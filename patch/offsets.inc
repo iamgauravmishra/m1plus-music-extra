@@ -365,6 +365,9 @@
 #define GB_REST0 55
 #define GB_REST1 90
 #define GB_REST2 70
+#define GB_SCRIM_A 110 /* a playing cover's darkening under the bars (grid_bars_cover), of 255 */
+#define GB_COVER_MAX 28 /* the bars' square on a cover, at most */
+#define GB_COVER_R 4 /* the darkening leaves out the cover's corners, this square */
 #define ROW_NUM_W 20           /* the album page's number column (patch/albumpage.c): measured with StbFont.width on default.ttf at AB_NUM_PX (17): "99" = 18, +2 */
 #define ROW_NUM_W3 28          /* the column of a 3-digit number (a 100+ track album): "999" = 27, +1 */
 #define ROW_MAX_CHILDREN 16   /* the row fit leaves anything with more children to the stock layout */
@@ -1855,6 +1858,8 @@
 #define PS_DOTS_HIT 44
 #define PS_BADGE_CHECK_W 20
 #define PS_BADGE_DISC_W 18
+#define PS_BADGE_BARS 12 /* the playing episode's bars (grid_bars_mark) first on its date line, this square, PS_BADGE_BARS_W of room */
+#define PS_BADGE_BARS_W 18
 #define PS_SHEET_ICON_X 14
 #define PS_SHEET_TEXT_X 48
 #define PS_SHEET_VALUE_R 304

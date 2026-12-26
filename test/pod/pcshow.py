@@ -349,6 +349,10 @@ def cell_tests(ctx):
         badge = (A['PA_BADGE_X'], A['PA_DOTS_Y'], 12, 12)
         got_check = [s for s in sprites if s[:4] == (A['PA_CHECK'] * 16, A['PA_G_Y'], 16, 16)]
         got_disc = [s for s in sprites if s[:4] == badge]
+        now = i == 2   # the machine's player is on cell 2's file: the bars first on its date line (grid_bars_mark, PS_BADGE_BARS square)
+        bars = [f for f in fills if f[1] >= 16 and f[1] + f[3] <= 16 + A['PS_BADGE_BARS'] and 9 <= f[2] and f[2] + f[4] <= 9 + 22 and f[3] <= 3]
+        expect(bool(bars) == now, f'cell {i}: the playing bars{" are first on the date line" if now else " are not there"} ({bars})')
+        if now: x += A['PS_BADGE_BARS_W']
         if check: x += 20
         expect(bool(got_check) == check and (not check or got_check[0][4:] == (15, 12)), f'cell {i}: the check{" is there at x 15" if check else " is not"} (played: {played})')
         expect(bool(got_disc) == disc and (not disc or got_disc[0][4:] == (x, 14)), f'cell {i}: the on-the-card disc{" is there, 12 px, in the date line" if disc else " is not"}')

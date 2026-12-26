@@ -661,14 +661,15 @@ static int gb_level(unsigned now, unsigned period) {
     return (int)(t * t * (768 - 2 * t) >> 16);
 }
 
-void grid_bars_paint(void *canvas, int x, int y, int side) {
+/* The bars in their square; live: moving while the player plays and the square joins the timer's repaint, else at rest and nothing kept. */
+static void gb_bars(void *canvas, int x, int y, int side, int live) {
     static const unsigned short period[3] = {GB_P0, GB_P1, GB_P2};
     static const unsigned char rest[3] = {GB_REST0, GB_REST1, GB_REST2};
     int bw = side / 5, gap = (side - 3 * bw) / 2, x0 = x + (side - 3 * bw - 2 * gap) / 2, i;
-    int moving = gb_playing();
+    int moving = live && gb_playing();
     unsigned now = time_now_ms();
     if (!canvas || bw < 1) return;
-    if (m1_screen_lit() && gb.win) {
+    if (live && m1_screen_lit() && gb.win) {
         int r[4];
         r[0] = *(const int *)((const char *)canvas + CANVAS_OX) + x - widget_get_prop_int(gb.win, "x", 0);
         r[1] = *(const int *)((const char *)canvas + CANVAS_OY) + y - widget_get_prop_int(gb.win, "y", 0);
@@ -691,6 +692,26 @@ void grid_bars_paint(void *canvas, int x, int y, int side) {
         if (h < 1) h = 1;
         canvas_fill_rect(canvas, x0 + i * (bw + gap), y + side - h, bw, h);
     }
+}
+
+void grid_bars_paint(void *canvas, int x, int y, int side) { gb_bars(canvas, x, y, side, 1); }
+
+void grid_bars_cover(void *canvas, void *win, int x, int y, int side, int view_h) {
+    int bs = side * 2 / 5, r = GB_COVER_R;
+    unsigned a;
+    if (!canvas || y < 0 || y + side > view_h || side <= 2 * r) return;
+    if (bs > GB_COVER_MAX) bs = GB_COVER_MAX;
+    a = grid_alpha_push(canvas, GB_SCRIM_A);
+    canvas_set_fill_color(canvas, 0xff000000u);
+    canvas_fill_rect(canvas, x + r, y, side - 2 * r, side); /* (the corners left out: the cover's are round) */
+    canvas_fill_rect(canvas, x, y + r, r, side - 2 * r);
+    canvas_fill_rect(canvas, x + side - r, y + r, r, side - 2 * r);
+    grid_alpha_pop(canvas, a);
+    gb_bars(canvas, x + (side - bs) / 2, y + (side - bs) / 2, bs, grid_bars_start(win));
+}
+
+void grid_bars_mark(void *canvas, void *win, int x, int y, int side) {
+    gb_bars(canvas, x, y, side, grid_bars_start(win));
 }
 
 int grid_bars_draw(void *canvas, void *win, int x, int y, int side) {

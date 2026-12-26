@@ -201,6 +201,11 @@ void grid_wave_draw(void *canvas, void *win, void *wave, int x, int top, int vie
 int grid_bars_start(void *win);
 void grid_bars_paint(void *canvas, int x, int y, int side);
 int grid_bars_draw(void *canvas, void *win, int x, int y, int side);
+/* A playing row's or station's cover (x, y, side x side, the corners round): darkened (GB_SCRIM_A of black) with the bars in the middle (2/5 of the side, at most GB_COVER_MAX); still bars
+ * where they cannot move (grid_bars_start 0: the screen dark, Battery Saver, stopped). Only when wholly inside 0..view_h, as the wave. */
+void grid_bars_cover(void *canvas, void *win, int x, int y, int side, int view_h);
+/* The bars alone at (x, y), side x side: moving where they can, else still (as on a cover). The caller keeps the square inside its view. */
+void grid_bars_mark(void *canvas, void *win, int x, int y, int side);
 /* A w x h piece of bmp from (sx, sy) at (x, y) of the window, the rows outside 0..view_h cut by hand (view_h 0: no bottom cut); NULL bmp draws nothing. */
 void grid_blit_from(void *canvas, void *bmp, int sx, int sy, int w, int h, int x, int y, int view_h);
 /* The SG_MARK x SG_MARK select mark bmp at (x, top), only when wholly inside 0..view_h. */

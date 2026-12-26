@@ -3328,4 +3328,18 @@ def edit_tests(ctx):
     expect(r == 0 and m.fs[FAVS] == FAV_TEXT.encode(), 'from == to: nothing')
 
 
-SECTIONS = [parsers_tests, table_tests, play_tests, poll_tests, stop_tests, reroute_tests, fetch_tests, card_tests, asset_tests, open_tests, levels_tests, directory_tests, search_tests, logo_tests, favs_tests, np_tests, info_tests, entry_tests, view_tests, edit_tests, nowifi_tests, retry_tests, icy_tests]
+def bars_tests(ctx):
+    """The station that plays has the playing bars over its logo, in the grid and in the list (patch/radiopage.c rp_now: by its address; patch/grid.c grid_bars_cover)."""
+    expect = ctx.expect
+    def scrims(fills, side): return [f for f in fills if (f[0] & 0xffffff) == 0 and f[3] == side - 2 * O['GB_COVER_R'] and f[4] == side]
+    for view, side, x in ((b'1\n', 144, 164), (b'0\n', O['LIST_ART'], O['LIST_ART_X'])):
+        m = page_machine(view=view); m.put_text(FAVS, FAV_TEXT)
+        up(m, FAV_TEXT, 1); m.play_status = 2
+        open_radio(m); tap_row(m, 1, root=True, gap=24)   # (row 0 is Now Playing while a station plays)
+        sc = scrims(paint(m)[2], side)
+        expect(len(sc) == 1 and sc[0][1] == x + O['GB_COVER_R'], f'{"grid" if view == b"1\n" else "list"}: the second station plays: its logo alone has the bars ({sc})')
+        m.call(PSYMS['rd_stop'], count=4000000)
+        expect(not scrims(paint(m)[2], side), '... and none once it stops')
+
+
+SECTIONS = [bars_tests, parsers_tests, table_tests, play_tests, poll_tests, stop_tests, reroute_tests, fetch_tests, card_tests, asset_tests, open_tests, levels_tests, directory_tests, search_tests, logo_tests, favs_tests, np_tests, info_tests, entry_tests, view_tests, edit_tests, nowifi_tests, retry_tests, icy_tests]

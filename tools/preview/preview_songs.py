@@ -142,7 +142,24 @@ def head_shift(s, title):
     return O['AH_TITLE_LH'] if len(wrap2(s, title, 22, O['PH_NAME_W'])) > 1 else 0
 
 
-def content(s, covers_on=True, select=None, title=None, head=False, edit=False, pick=None):
+def playing_cover(im, x, y, side, phase=(0.62, 0.95, 0.48)):
+    """patch/grid.c grid_bars_cover: the playing row's cover darkened (GB_SCRIM_A of black, the GB_COVER_R corners left out) and the three bars in its middle (2/5 of the side, at
+    most GB_COVER_MAX; bar width side / 5), in the accent's fill (Neutral #EEEEEC); phase: each bar's height of the side, a moment of their motion."""
+    r, a = O['GB_COVER_R'], O['GB_SCRIM_A']
+    over = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(over)
+    for box in ((x + r, y, x + side - r - 1, y + side - 1), (x, y + r, x + r - 1, y + side - r - 1), (x + side - r, y + r, x + side - 1, y + side - r - 1)):
+        d.rectangle(box, fill=(0, 0, 0, a))
+    im.alpha_composite(over)
+    bs = min(side * 2 // 5, O['GB_COVER_MAX']); bw = bs // 5; gap = (bs - 3 * bw) // 2
+    bx, by = x + (side - bs) // 2 + (bs - 3 * bw - 2 * gap) // 2, y + (side - bs) // 2
+    ink = ACC or (0xEE, 0xEE, 0xEC)
+    d = ImageDraw.Draw(im)
+    for i, ph in enumerate(phase):
+        h = max(1, round(bs * ph))
+        d.rectangle((bx + i * (bw + gap), by + bs - h, bx + i * (bw + gap) + bw - 1, by + bs - 1), fill=ink)
+
+
+def content(s, covers_on=True, select=None, title=None, head=False, edit=False, pick=None, playing=None):
     """The whole list as one tall image (window x, content y): title, pills, headers, rows. select: the set of marked titles in select mode (a mark column; the pills dim).
     title: a list's title (no sections), else the library's "Songs"."""
     tsh = head_shift(s, title) if head else 0
@@ -191,6 +208,7 @@ def content(s, covers_on=True, select=None, title=None, head=False, edit=False, 
             im.alpha_composite(mk, (O['SG_MARK_X'], y + (ROW_H - mk.height) // 2))
         rgb = PI.ALBUMS[ci][2] if ci is not None else None
         im.alpha_composite(PI.rounded(PI.sample_cover(rgb, ART), O['LIST_R']), (ART_X + shift, y + ART_Y))
+        if title == playing: playing_cover(im, ART_X + shift, y + ART_Y, ART)
         shown = s.clip(title, 20, room - O['FS_STAR_ROOM'] if fav else room)
         s.text(im, tx, y + O['LIST_TITLE_Y'] + O['LIST_TITLE_H'] / 2, shown, 20)
         if fav: PI.fav_star(s, im, tx, shown, 20, y + O['LIST_TITLE_Y'], O['LIST_TITLE_H'])
@@ -332,10 +350,10 @@ def head_tint(s):
     return win
 
 
-def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=None, letters=None, title=None, head=False, row_menu_at=False, artist=False, search=True, direct=False, edit=False, pick=None):
+def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=None, letters=None, title=None, head=False, row_menu_at=False, artist=False, search=True, direct=False, edit=False, pick=None, playing=None):
     tsh = head_shift(s, title) if head else 0
     items, heads, end = build_items(title is None, O['PH_TOP'] + tsh - (O['PH_EDIT_UP'] if edit else 0) if head else 0 if pick is not None else TOP)
-    tall, _ = content(s, covers, select, title, head, edit, pick[0] if pick else None)
+    tall, _ = content(s, covers, select, title, head, edit, pick[0] if pick else None, playing)
     im = head_tint(s) if head else Image.new('RGBA', (W, WIN), (0, 0, 0, 255))
     pad = BAR_H if select is not None else 0
     scroll = max(0, min(scroll, end + O['SG_FOOT_H'] + pad - (WIN - NAV)))       # the list ends with the song count at the window's foot (the bar's room added in select mode)
@@ -396,7 +414,8 @@ def main():
     asset = awtk_ui.parse(open(os.path.join(a.workdir, RAW, 'ui', 'm1plus_songs.bin'), 'rb').read())
     assert asset.find('sg_rail') is not None and (asset.find('sg_rail').x, asset.find('sg_rail').w) == (RAIL_X, RAIL_W), 'not the Songs asset'
     _, heads, _ = build_items()
-    panels = [('Top (a library with all 27 letters: the collapsed index)', page(s, letters=ALL_LETTERS)),
+    panels = [('The song that plays: the bars over its cover', page(s, scroll=heads['C'] - 8, playing='Creep')),
+              ('Top (a library with all 27 letters: the collapsed index)', page(s, letters=ALL_LETTERS)),
               ('Finger on M (no drawn letter): bubble', page(s, scroll=heads['M'], touched='M', letters=ALL_LETTERS)),
               ('"...": the card (Select, the order: Title, A–Z); Search | ... | Now Playing', page(s, menu=True)),
               ('Sort card: Recently Added, Oldest First', page(s, menu=True, order=(3, True))),

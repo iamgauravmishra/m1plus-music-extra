@@ -332,6 +332,16 @@ static void rp_run(void *canvas, int p0, int p1, int co, int press, int shift) {
                         rp_tile_at, (void *)0);
 }
 
+/* The station that plays (connecting, playing or paused) by its address, NULL when none: a station of the level is that one when its address is the same (rp_now). */
+static const char *rp_playing_url(void) {
+    const rd_list_t *l = rd_list();
+    int at = rd_at();
+    return rd_running() && l && at >= 0 && at < l->n ? rd_url(l, at) : (const char *)0;
+}
+static int rp_now(const char *url, int r) {
+    return url && r >= 0 && r < rp.list.n && !strcmp(rd_url(&rp.list, r), url);
+}
+
 /* The stations in the list mode: the Albums list's rows (grid_list_paint), the first one rp_top() down the content. In Edit a mark and a handle on every row; a lifted (or landing) row's
  * slot stays empty (the rows either side of it are painted as two runs, row by row while they slide) and the row floats over them. */
 static void rp_paint_list(void *canvas) {
@@ -349,6 +359,13 @@ static void rp_paint_list(void *canvas) {
     if (s < r1) rp_run(canvas, s + 1, r1, co, press, shift);
     for (p = r0; rp_handles() && p <= r1; ++p)
         if (p != s) rp_handle_paint(canvas, p * LIST_ROW_H - co + rp_dy(p));
+    {
+        const char *url = rp_playing_url();
+        for (p = r0; url && p <= r1; ++p) /* the station that plays: the bars over its logo */
+            if (p != s && rp_now(url, m1_lift_row_at(&rp.lift, p)))
+                grid_bars_cover(canvas, rp.win, LIST_ART_X + shift, p * LIST_ROW_H - co + rp_dy(p) + LIST_ART_Y,
+                                LIST_ART, GRID_VIEW_H);
+    }
     if (m1_lift_fl(&rp.lift)) rp_paint_float(canvas);
 }
 
@@ -358,6 +375,13 @@ static void rp_paint_grid(void *canvas) {
     rp_gspan(&c0, &c1);
     if (c1 < c0) return;
     grid_paint(canvas, &rp.g, c0, c1 + 1, y0, GRID_VIEW_H, rp_tile_of, (void *)0);
+    {
+        const char *url = rp_playing_url();
+        int a;
+        for (a = c0; url && a <= c1; ++a) /* the station that plays: the bars over its logo */
+            if (rp_now(url, a))
+                grid_bars_cover(canvas, rp.win, grid_cell_x(a), grid_cell_y(a, y0), rp.g.side, GRID_VIEW_H);
+    }
 }
 
 static void rp_paint_rows(void *canvas) {
