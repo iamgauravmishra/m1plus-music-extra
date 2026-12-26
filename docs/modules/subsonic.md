@@ -175,8 +175,7 @@ duration table when `src` is set.
 
 - `ls_cover_poll` / `ls_cover_tick` / `ls_cover_end`: one 250 ms timer polls the pending covers
   of every source page (top window, screen lit); gives up after `LS_COVER_POLLS` 1200 asks.
-- `ls_spin`: the Wi-Fi spinner (one 50 ms timer, 40 frames a 2 s turn), clear for its first 250 ms (`LS_SPIN_SHOW` frames). With the screen off
-  the timer goes to `POD_DARK_MS` and turns no frame; lit again, the frames come back at `M1_SPIN_MS`.
+- `ls_spin`: the Wi-Fi spinner (one 50 ms timer, 40 frames a 2 s turn; `POD_DARK_MS`, no frame, while dark), clear for its first 250 ms (`LS_SPIN_SHOW` frames).
 - `m1_spin_frame` (patch/common.c): the frame of every other spinner, from the clock (`M1_SPIN_MS`,
   `M1_SPIN_FRAMES`), so a page's own pace never changes the turn's speed. The cover poll turns its pages'
   spinners on a 50 ms timer of its own (`ls_cover_spin_tick`) between its 250 ms asks.
