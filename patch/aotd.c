@@ -16,6 +16,7 @@
 #include "grid.h"
 #include "covercache.h"
 #include "peqpage.h"
+#include "albums.h"
 
 #define AD_MAGIC "M1PLUS-AOTD 1\n"
 
@@ -23,6 +24,7 @@ static struct {
     void *win, *sec, *card, *st_title, *st_artist, *bmp;
     unsigned timer, t0; /* t0: when Home opened (time_now_ms) */
     int fg, on, shown, down, art, gok;
+    int grow; /* the album's row the cover grows into (ad_grow_open) */
     m1_tap_t tap;
     grid_t g;
 } ad __attribute__((section(".scratch")));
@@ -358,14 +360,23 @@ static int ad_on_down(void *ctx, void *e) {
     return RET_OK;
 }
 
+static int ad_grow_open(void) {
+    return album_page_up() ? -1 : cc_open_album((void *)0, 0, ad.grow);
+} /* (an album page already up: none on top of it) */
+
+/* The tap: the cover grows into the album page's colour and the page opens over Home (patch/cardgrow.c); a cover scrolled mostly out of the window opens the page at once (the slide). */
 static int ad_on_up(void *ctx, void *e) {
-    int was = ad.down, row;
+    int was = ad.down, row, r[4];
     (void)ctx;
     if (!ad.win) return RET_OK;
     ad_press(0);
-    if (was && e && ad.shown && m1_tap_near(&ad.tap, e)) {
+    if (was && e && ad.shown && m1_tap_near(&ad.tap, e) && !cg_busy()) {
         row = cc_find_album(adc.album);
-        if (row < 0 || cc_open_album((void *)0, 0, row) < 0) pod_toast(TR("Not found"));
+        r[0] = r[1] = AD_PAD, r[2] = r[3] = AD_ART;
+        ad.grow = row;
+        if (row < 0 || (!cg_grow(ad.card, r, albums_grow_rgb(ad.win, adc.ckey), ad_grow_open) &&
+                        cc_open_album((void *)0, 0, row) < 0))
+            pod_toast(TR("Not found"));
     }
     return RET_OK;
 }

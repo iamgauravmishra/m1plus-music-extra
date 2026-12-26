@@ -235,7 +235,11 @@ int cg_opening(void) { return cg.opening; }
 /* A page's colour from the tone cache's key, shaded as the page's tint is halfway down its header (the album page's gradient); black without one. */
 unsigned cg_key_rgb(unsigned key) {
     unsigned tone;
-    if (!key || !m1_tone_get(key, &tone)) return pal_map(0xff000000u);
+    return cg_tone_rgb(key && m1_tone_get(key, &tone) ? tone : 0);
+}
+
+unsigned cg_tone_rgb(unsigned tone) {
+    if (!tone) return pal_map(0xff000000u);
     return 0xff000000u |
            m1_shade(pal_tone(tone) & 0xffffff, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
 }

@@ -50,7 +50,10 @@ timer drive it. Nothing in the audio path changes.
 
 A press bakes the pressed wash; a release near the press (`m1_tap_near`) opens the album
 (`cc_find_album` by name, then `cc_open_album`, the Albums row); "Not found" when the library has
-no album of that name any more. A drag is the list's.
+no album of that name any more. The cover's square grows into the album page's colour first
+(`cg_grow`, `albums_grow_rgb`; [dailymix](dailymix.md#opening-from-the-card)) and the page opens at
+its end (`ad_grow_open`); a cover showing less than `CG_MIN_H` of itself opens the page at once
+with the slide. A drag is the list's.
 
 ## Setting
 

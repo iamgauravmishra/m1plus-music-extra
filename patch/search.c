@@ -1221,6 +1221,11 @@ static __attribute__((noinline)) void se_rec_tap(int i, int on_x) {
     se_apply();
 }
 
+static int se_grow __attribute__((section(".scratch"))); /* the album row a result's cover grows into */
+static int se_grow_open(void) {
+    return album_page_up() ? -1 : cc_open_album((void *)0, 0, se_grow);
+} /* (an album page already up: none on top of it) */
+
 static __attribute__((noinline)) void se_open_row(int i) {
     void *rec;
     if (i < 0 || i >= se.nrows) return;
@@ -1238,9 +1243,16 @@ static __attribute__((noinline)) void se_open_row(int i) {
         if (albums_reopen_artist(se.lists[SE_ARTIST], se.rows[i].idx, CLASS_ARTISTS) == -1)
             coverflow_artist(se.lists[SE_ARTIST], se.rows[i].idx, CLASS_ARTISTS);
         break;
-    case SE_ALBUM:
-        cc_open_album((void *)0, 0, (int)se.rows[i].idx); /* the Albums list's rows are the stock rows */
+    case SE_ALBUM: { /* the cover grows into the album page's colour (patch/cardgrow.c), else the page at once; the Albums list's rows are the stock rows */
+        int r[4];
+        if (cg_busy()) break;
+        r[0] = SE_ART_X, r[1] = i * SE_ROW_H + SE_ART_Y, r[2] = r[3] = SE_ART;
+        se_grow = (int)se.rows[i].idx;
+        if (!cg_grow(se.view, r, albums_grow_rgb(se.win, cc_album_key(deque_at(se.lists[SE_ALBUM], se.rows[i].idx))),
+                     se_grow_open))
+            cc_open_album((void *)0, 0, se_grow);
         break;
+    }
     case SE_PLAYLIST: /* as the Playlists page's tap: our Songs page, else the stock one */
         rec = deque_at(se.lists[SE_PLAYLIST], se.rows[i].idx);
         if (songs_open_playlist(I(rec, REC_DISC), cc_str(rec, REC_TITLE)) == -1) {

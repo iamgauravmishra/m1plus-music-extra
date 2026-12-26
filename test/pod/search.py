@@ -685,6 +685,28 @@ def tap_tests(ctx):
     names = [c[0] for c in m.calls]
     expect(names.count('albumcoverinfo_init') == 1 and names.count('batchadd_albumcover_task') == 1 and names.index('albumcoverinfo_init') < names.index('batchadd_albumcover_task') < names.index('navigator_to_with_context'),
            'the album page gets its cover task list once, from the album list (init, then the thread released), and only from the tap: the page\'s queries (the library read) never touch it')
+    # with the grow (patch/cardgrow.c): the album's cover grows on the page first, the album opens at its end; a cover mostly out of the window opens at once
+    m = fresh()
+    view = m.widgets['view_grid']   # the results' content view (se.view)
+    win, wm = m.alloc(0x80), m.alloc(0x80)
+    m.u.mem_write(win, bytes(0x80)); m.u.mem_write(wm, bytes(0x80))
+    for off, v in ((8, 320), (0xc, 480), (0x44, wm)): m.setword(win + off, v)
+    for off, v in ((0, 0), (4, LIST_Y0), (8, 320), (0xc, 2000), (0x44, win)): m.setword(view + off, v)
+    m.grow, m.clock = True, 100000
+    grows = lambda: [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    tap(m, y_of(1))
+    expect(len(grows()) == 1 and not [c for c in m.calls if c[0] == 'navigator_to_with_context'], f'with the grow: the album\'s cover grows first, nothing open yet ({grows()})')
+    m.calls = []
+    m.run_wtimers(O['CG_OPEN_MS'] + 3 * O['M1_FADE_MS'], PSYMS['cg_on_tick'])
+    expect(('navigator_to_with_context', 'albuminfo_page', ALBUMS, 0) in m.calls and not grows(), 'at its end the album opens')
+    m = fresh()
+    view, win, wm = m.widgets['view_grid'], m.alloc(0x80), m.alloc(0x80)
+    m.u.mem_write(win, bytes(0x80)); m.u.mem_write(wm, bytes(0x80))
+    for off, v in ((8, 320), (0xc, LIST_Y0 + ROW_H + D['SE_ART_Y'] + 4), (0x44, wm)): m.setword(win + off, v)   # (a window that shows 4 px of the album row's cover)
+    for off, v in ((0, 0), (4, LIST_Y0), (8, 320), (0xc, 2000), (0x44, win)): m.setword(view + off, v)
+    m.grow, m.clock = True, 100000
+    tap(m, y_of(1))
+    expect(not grows() and ('navigator_to_with_context', 'albuminfo_page', ALBUMS, 0) in m.calls, 'the cover mostly out of the window: the album at once')
     m = fresh()
     tap(m, y_of(0))        # the artist
     expect(('window_open', 'm1plus_albums') in m.calls and ('window_open', 'm1plus_cover') not in m.calls

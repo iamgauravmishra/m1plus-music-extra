@@ -1707,4 +1707,30 @@ def show_tests(ctx):
     expect(H.parse(m.fs[PINS]) == [s2, ENTRIES[0]], 'Unpin Show removes the line')
 
 
-SECTIONS = [constants_and_asset_tests, file_and_api_tests, section_tests, sheet_tests, reorder_tests, page_tests, glide_tests, recent_sheet_tests, artist_tests, read_error_tests, artist_scope_tests, cue_and_album_tests, pin_write_tests, folder_tests, show_tests]   # tools/check.py runs each as its own task
+def grow_tests(ctx):
+    """An album pin's tap with the grow (patch/cardgrow.c): the cover's square grows on the Home window, the album opens at its end; a second tap meanwhile opens nothing; an album the library
+    does not list says Not found and grows nothing."""
+    expect = ctx.expect
+    RM = sibling('rowmenu')
+    m = PH(entries=ENTRIES[:2])
+    for nm in SHEET_WIDGETS: Machine.widget(m, nm)
+    m.images['rm_dots'] = (RM.DOTS, RM.DOTS, RM.dots_pixels())
+    m.showlist = [m.record(album=a, artist=r, rid=i + 1) for i, (a, r) in enumerate((('Other', 'X'), ('Kind of Blue', 'Miles Davis')))]
+    m.begin()
+    m.grow, m.clock = True, 100000
+    grows = lambda: [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    tap_tile(m, 0)
+    expect(len(grows()) == 1 and m.opened() == [], f'a tap on the album pin: its cover grows first, nothing open yet ({grows()}, {m.opened()})')
+    tap_tile(m, 0)
+    expect(len(grows()) == 1 and m.opened() == [], 'a second tap while it grows: nothing')
+    m.calls_all = []
+    m.run_wtimers(O['CG_OPEN_MS'] + 3 * O['M1_FADE_MS'], PSYMS['cg_on_tick'])
+    m.calls_all = list(m.calls)
+    expect(m.opened() == [(O['CLASS_ALBUMS'], 1)] and not grows(), f'at its end the album opens ({m.opened()})')
+    m.showlist = [m.record(album='Other', artist='X', rid=1)]
+    m.wtimers.clear()
+    tap_tile(m, 0)
+    expect(not grows() and m.opened() == [] and [c[1] for c in m.calls_all if c[0] == 'toast'] == ['Not found'], 'an album the library does not list: Not found, no grow')
+
+
+SECTIONS = [constants_and_asset_tests, file_and_api_tests, section_tests, sheet_tests, reorder_tests, page_tests, glide_tests, recent_sheet_tests, artist_tests, read_error_tests, artist_scope_tests, cue_and_album_tests, pin_write_tests, folder_tests, show_tests, grow_tests]   # tools/check.py runs each as its own task

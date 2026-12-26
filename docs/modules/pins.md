@@ -73,7 +73,8 @@ A tile is its cover and its name; margins, gaps and empty places are dead. The s
 event and the scroll view takes every drag but a sideways swipe of the pages (see Pages).
 
 - **Tap** (released within `SC_DRAG_PX` of the press, same tile): an album opens our album page
-  (`cc_open_album`, as Recently Played); a playlist opens our Songs page (`songs_open_playlist`, the
+  (`cc_open_album`, as Recently Played), its cover growing into the page's colour first
+  (`pn_grow_album`, `cg_grow`; at once when the cover shows less than `CG_MIN_H`); a playlist opens our Songs page (`songs_open_playlist`, the
   Playlists page's tap, the stock page if ours will not open). An item the library does not list now (or an empty or failed list)
   says "Not found"; the pin stays.
 - **Long press** (`RM_LONG_MS`, `rowmenu_hold_start`) lifts the tile (see Reorder) and opens at once the bottom sheet (a drag of `SC_DRAG_PX` closes it again; a release where it was leaves it open) bound with `rowmenu_bind_album` (`rm_scrim` and `rm_card` are the window's last two children, over the bar, `row_menu(album=True)`). The rows follow the tile (`pn_open_sheet`, tables through `rowmenu_open_rows`, [rowmenu](rowmenu.md) "Sheets from a table"; acts `RMA_*`, Unpin is `RMA_PIN` for every kind): an album has the album sheet,

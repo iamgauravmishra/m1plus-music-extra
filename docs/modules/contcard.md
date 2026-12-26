@@ -54,7 +54,10 @@ builders.
 ## Touch
 
 - **Card:** a press bakes the pressed grey; a release near the press (`m1_tap_near`) opens the
-  book (`books_goto`) or the show with the episode's place (`podcasts_goto`); a drag is the
+  book (`books_goto`) or the show with the episode's place (`podcasts_goto`), after the drawn
+  cover's square has grown in its tone (`cg_grow`, `cg_tone_rgb(cn_tone())`,
+  [dailymix](dailymix.md#opening-from-the-card)); a cover showing less than `CG_MIN_H` opens at
+  once. Back slides (the Audiobooks and Podcasts pages do not shrink into a card). A drag is the
   list's.
 - **Play disc:** `books_play_path` builds the book from the path alone (`bk_book_at`, no library
   scan), loads its parts and plays from that part to the end (`bk_play_in`, the Audiobooks page's

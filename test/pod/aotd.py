@@ -187,4 +187,36 @@ def touch_tests(ctx):
     expect(not [c for c in m.calls if c[0] == 'cc_open_album'] and 'Not found' in toasts(m), f'the album gone since: "Not found" ({toasts(m)})')
 
 
-SECTIONS = [pick_tests, clock_and_file_tests, touch_tests]
+def grow_tests(ctx):
+    """The tap with the grow (patch/cardgrow.c): the drawn cover's square grows into the album page's colour, the page opens at its end; a cover mostly out of the window opens at once."""
+    expect = ctx.expect
+    m = machine(); start(m); tick(m, 150); tick(m, O['AD_PICK_MS'])
+    want = model_pick(m, DAY0, [])
+    m.showlist = m.lib
+    card = m.widgets['pod_ad_card']
+    for off, v in ((0, 0), (4, 300), (8, 320), (0xc, 200)): m.setword(card + off, v)
+    win, wm = m.alloc(0x80), m.alloc(0x80)   # a Home window under the window manager: the grow's source
+    m.u.mem_write(win, bytes(0x80)); m.u.mem_write(wm, bytes(0x80))
+    for off, v in ((8, 320), (0xc, 480), (0x44, wm)): m.setword(win + off, v)
+    m.setword(card + 0x44, win)
+    def send(evt, x, y):
+        e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e + O['PE_X'], x); m.setword(e + O['PE_Y'], y)
+        fn, cx = m.bound[(card, O[evt])]
+        m.call(fn, a0=cx, a1=e, count=200000000)
+    grows = lambda: [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    m.grow, m.clock = True, 100000
+    m.calls = []; send('EVT_POINTER_DOWN', 100, 60); send('EVT_POINTER_UP', 101, 61)
+    expect(len(grows()) == 1 and not [c for c in m.calls if c[0] == 'cc_open_album'], f'a tap: the cover grows first, the page not open yet ({grows()})')
+    m.calls = []; send('EVT_POINTER_DOWN', 100, 60); send('EVT_POINTER_UP', 101, 61)
+    expect(len(grows()) == 1 and not [c for c in m.calls if c[0] == 'cc_open_album'], 'a second tap while it grows opens nothing')
+    m.calls = []
+    m.run_wtimers(O['CG_OPEN_MS'] + 3 * O['M1_FADE_MS'], PSYMS['cg_on_tick'])
+    opens = [c for c in m.calls if c[0] == 'cc_open_album']
+    expect(len(opens) == 1 and opens[0][2] == want and not grows(), f'at its end the album\'s page opens ({opens})')
+    m.setword(card + 4, 480 - 10)   # the card scrolled almost out of the window: the slide
+    m.calls = []; send('EVT_POINTER_DOWN', 100, 60); send('EVT_POINTER_UP', 101, 61)
+    opens = [c for c in m.calls if c[0] == 'cc_open_album']
+    expect(not grows() and len(opens) == 1 and opens[0][2] == want, f'the cover out of the window: the page at once ({opens})')
+
+
+SECTIONS = [pick_tests, clock_and_file_tests, touch_tests, grow_tests]

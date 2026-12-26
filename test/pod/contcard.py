@@ -246,4 +246,26 @@ def touch_tests(ctx):
     expect(m.played is None and "Can't play" in toasts(m), f'the file gone since: nothing plays, a toast ({toasts(m)})')
 
 
-SECTIONS = [record_tests, load_tests, touch_tests]
+def grow_tests(ctx):
+    """The tap with the grow (patch/cardgrow.c): the drawn cover's square grows in the cover's tone, the book's or the show's page opens at its end; a card mostly out of the window opens at once."""
+    expect = ctx.expect
+    cy = O['CN_H'] // 2
+    m = home(ring_book_first(), BOTH); tick(m); tick(m)
+    card = m.widgets['pod_cn_card']
+    win, wm = m.alloc(0x80), m.alloc(0x80)   # a Home window under the window manager: the grow's source
+    m.u.mem_write(win, bytes(0x80)); m.u.mem_write(wm, bytes(0x80))
+    for off, v in ((8, 320), (0xc, 480), (0x44, wm)): m.setword(win + off, v)
+    for off, v in ((0, 10), (4, 100), (8, 300), (0xc, O['CN_H']), (0x44, win)): m.setword(card + off, v)
+    grows = lambda: [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    m.grow, m.clock = True, 100000
+    m.calls = []; send(m, 'pod_cn_card', 'EVT_POINTER_DOWN', 100, cy); send(m, 'pod_cn_card', 'EVT_POINTER_UP', 101, cy)
+    expect(len(grows()) == 1 and not [c for c in m.calls if c[0] in TRAPS], f'a tap: the cover grows first, the page not open yet ({grows()})')
+    m.calls = []
+    m.run_wtimers(O['CG_OPEN_MS'] + 3 * O['M1_FADE_MS'], PSYMS['cg_on_tick'])
+    expect(('books_goto', BOOK) in m.calls and not grows(), f'at its end the book\'s page ({[c for c in m.calls if c[0] in TRAPS]})')
+    m.setword(card + 4, 480 - 10)   # the card scrolled almost out of the window: the slide
+    m.calls = []; send(m, 'pod_cn_card', 'EVT_POINTER_DOWN', 100, cy); send(m, 'pod_cn_card', 'EVT_POINTER_UP', 101, cy)
+    expect(not grows() and ('books_goto', BOOK) in m.calls, 'the card out of the window: the page at once')
+
+
+SECTIONS = [record_tests, load_tests, touch_tests, grow_tests]

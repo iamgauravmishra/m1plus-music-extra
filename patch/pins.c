@@ -114,6 +114,7 @@ static struct {
      * ease to a page (pe_t0 0: at rest), and a dragged tile held at a side edge (edge -1 or 1 since edge_t; its widget timer et turns the page). */
     int page, ox, sw, sw_x0, sw_y0, sw_ox0, sw_slide, pe_from, pe_to, edge;
     unsigned pe_t0, edge_t, et;
+    int grow; /* the album's row an album pin's cover grows into (pn_grow_open) */
 } pn __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -1377,23 +1378,6 @@ static void pn_remove(char kind, unsigned key) {
     if (pn.win && pn.fg) pn_apply();
 }
 
-/* Our album page on the album (the Albums grid's own sequence). Not in the list, or no list (empty or failed: not told apart): "Not found", the pin stays (only the user unpins: a library
- * mid-scan lists fewer). */
-static void pn_open_album(const pin_t *e) {
-    void *albums = cc_albums();
-    int row;
-    if (!albums) {
-        pod_toast(TR("Not found"));
-        return;
-    }
-    row = pn_find(albums, e, "", 0);
-    deque_destroy(albums);
-    if (row >= 0)
-        cc_open_album((void *)0, 0, row);
-    else
-        pod_toast(TR("Not found"));
-}
-
 /* Our Songs page on the playlist, as the Playlists page's tap opens it; the stock page if ours will not open. Not in the list, or no list (empty or failed): "Not found", the pin stays. */
 static void pn_open_playlist(const pin_t *e) {
     if (pn_pl_find(e) < 0) {
@@ -1789,13 +1773,33 @@ static int pn_pin_of(int i, pin_t *out) {
     return 1;
 }
 
+static int pn_grow_open(void) {
+    return album_page_up() ? -1 : cc_open_album((void *)0, 0, pn.grow);
+} /* (an album page already up: none on top of it) */
+
+/* An album pin's tap: its cover grows into the album page's colour and the page opens over Home (patch/cardgrow.c); a cover mostly out of the window opens the page at once. */
+static void pn_grow_album(int i, const pin_t *e) {
+    void *albums;
+    int r[4];
+    if (cg_busy()) return; /* a cover is growing into its page already */
+    albums = cc_albums();
+    pn.grow = albums ? pn_find(albums, e, "", 0) : -1;
+    if (albums) deque_destroy(albums);
+    if (pn.grow < 0) {
+        pod_toast(TR("Not found"));
+        return;
+    }
+    r[0] = pn_x(i), r[1] = pn_y(i), r[2] = r[3] = PIN_COVER;
+    if (!cg_grow(pn.sec, r, albums_grow_rgb(pn.win, e->ck[0]), pn_grow_open)) cc_open_album((void *)0, 0, pn.grow);
+}
+
 static void pn_open(int i) {
     pin_t e;
     if (i >= 0 && i < PIN_MAX && pn.tkind[i] == 'c' && pins_heal_shows() && pn.win)
         pn_apply(); /* (a renamed show's pin follows it) */
     if (!pn_pin_of(i, &e)) return;
     if (e.kind == 'a')
-        pn_open_album(&e);
+        pn_grow_album(i, &e);
     else if (e.kind == 's')
         pn_play_song(&e);
     else if (e.kind == 'r')

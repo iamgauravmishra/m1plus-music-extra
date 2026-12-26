@@ -196,16 +196,34 @@ static int cn_on_down(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The book's or the show's page (books_goto, podcasts_goto): at the end of the cover's grow (patch/cardgrow.c), or at once. */
+static int cn_grow_open(void) {
+    if (!cn_cache.have) return -1;
+    return cn_cache.r.book ? books_goto(cn_cache.r.path) : podcasts_goto(cn_cache.r.path, 0);
+}
+
+/* The drawn cover's tone (grid_tone_px), the grow's colour; 0 without a cover. */
+static unsigned cn_tone(void) {
+    grid_tile_t *t = cn.gok && cn.g.tiles ? &cn.g.tiles[0] : (grid_tile_t *)0;
+    const unsigned *px;
+    unsigned tone;
+    if (!t || t->art != 1 || !t->bmp) return 0;
+    px = (const unsigned *)bitmap_lock_buffer_for_read(t->bmp);
+    if (!px) return 0;
+    tone = grid_tone_px(px, bitmap_get_line_length(t->bmp) / 4, CN_ART);
+    bitmap_unlock_buffer(t->bmp);
+    return tone;
+}
+
 static int cn_on_up(void *ctx, void *e) {
     int was = cn.down;
     (void)ctx;
     if (!cn.win) return RET_OK;
     cn_press(0);
-    if (was && e && cn.shown && m1_tap_near(&cn.tap, e)) {
-        if (cn_cache.r.book)
-            books_goto(cn_cache.r.path);
-        else
-            podcasts_goto(cn_cache.r.path, 0);
+    if (was && e && cn.shown && m1_tap_near(&cn.tap, e) && !cg_busy()) {
+        int r[4];
+        r[0] = r[1] = CN_PAD, r[2] = r[3] = CN_ART;
+        if (!cg_grow(cn.card, r, cg_tone_rgb(cn_tone()), cn_grow_open)) cn_grow_open();
     }
     return RET_OK;
 }

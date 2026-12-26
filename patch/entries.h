@@ -390,6 +390,7 @@ void hca_start(
 int cg_grow(void *card, const int *rect, unsigned rgb, int (*open)(void));
 int cg_opening(void);
 unsigned cg_key_rgb(unsigned key); /* the page's colour for a grow from a tone cache key (black without one) */
+unsigned cg_tone_rgb(unsigned tone); /* the same from a tone (m1_tone; 0: black) */
 int cg_busy(void); /* a grow is running: its page is on the way (a tap meanwhile opens nothing more) */
 void cg_opened(void *page, void (*tick)(void));
 int cg_back(void *page);
