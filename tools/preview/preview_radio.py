@@ -17,6 +17,7 @@ import preview_icons as PI
 import preview_songs as PS
 import preview_folders as PF
 import pod_ui
+import pod_plcover as PLC
 import awtk_ui
 import pod_search as PSE
 import preview_keyboard as PKV
@@ -57,6 +58,22 @@ def cover(s, im, x, y, logo):
     k = 4; mask = Image.new('L', (COVER * k, COVER * k), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, COVER * k - 1, COVER * k - 1), radius=GR * k, fill=255)
     im.paste(tile, (x, y), mask.resize((COVER, COVER), Image.LANCZOS))
+
+
+NAME_TONES = [0xff7a4f2c, 0xff4f2c7a, 0xff4a6b2e, 0xff2c5a7a, 0xff7a2c5a, 0xff7a6e2c, 0xff2c3a7a, 0xff6a5a4a]   # patch/radiopage.c RP_NAME_TONES (0xffBBGGRR)
+
+
+def name_tile(s, im, x, y, name):
+    """patch/radiopage.c rp_noart: a station without a logo in the grid: the Solid cover of a tone picked by its name (FNV-1a), the name in white at its top left (grid_plc_name)."""
+    h = 2166136261
+    for b in name.encode(): h = ((h ^ b) * 16777619) & 0xffffffff
+    w = NAME_TONES[h % len(NAME_TONES)]
+    tile = PLC.to_image(PLC.art(PLC.SOLID, [(w & 255, w >> 8 & 255, w >> 16 & 255)], 0, COVER)).convert('RGBA')
+    k = 4; mask = Image.new('L', (COVER * k, COVER * k), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, COVER * k - 1, COVER * k - 1), radius=GR * k, fill=255)
+    im.paste(tile, (x, y), mask.resize((COVER, COVER), Image.LANCZOS))
+    inset = COVER * 8 // 100
+    s.text(im, x + inset, y + inset + 11, s.clip(name, 18, COVER - 2 * inset), 18)
 
 
 def navbar(s, im, title, search=False, view=None):
@@ -167,7 +184,8 @@ def grid_page(s, title, top=TOP, search=False):
     for i, (name, sub, logo) in enumerate(STATIONS):
         x = MARGIN + (i % 2) * (COVER + GCOL); y = NAV + top + (i // 2) * PITCH
         if y >= WIN: break
-        cover(s, im, x, y, synthetic_logo(i) if logo else None)
+        if logo: cover(s, im, x, y, synthetic_logo(i))
+        else: name_tile(s, im, x, y, name)
         s.text(im, x, y + COVER + TITLE_GAP + TITLE_H / 2, s.clip(name, 18, COVER), 18)
         s.text(im, x, y + COVER + TITLE_GAP + TITLE_H + SUB_H / 2, s.clip(sub, 15, COVER), 15, (0xAA,) * 3)
     if search:   # the credit is on the root and the search results only

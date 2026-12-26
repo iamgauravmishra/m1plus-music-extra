@@ -1851,6 +1851,22 @@ def logo_tests(ctx):
     expect(ltick() == 8, 'a tick with the worker running waits')
     finish(m)
     ltick(); paint(m)
+    # a station with no logo to be had (Gamma: no favicon): a coloured tile with its name on it (grid_plc, a tone picked by the name)
+    for _ in range(4): ltick()
+    blits, texts, fills = paint(m)
+    g3 = next((b_ for b_ in blits if b_[2][:3] == (12, TOP + 200, 144)), None)
+    bm = m.bitmaps.get(g3[0]) if g3 else None
+    gpx = (lambda x, y: struct.unpack('<I', bytes(m.u.mem_read(bm[0] + 4 * (y * bm[1] + x), 4)))[0]) if bm else (lambda x, y: 0)
+    on = [r for (t, r), st in texts if t == 'Gamma' and st == 'label_grid_title' and r[1] < TOP + 200 + 144]
+    expect(bm is not None and gpx(72, 72) not in (0xff2b2b2b, 0xff938e8e) and gpx(72, 72) >> 24 == 0xff, f"Gamma has no logo: its tile is the Solid cover of a tone, not the glyph card ({gpx(72, 72):#x})")
+    expect(len(on) == 1 and on[0][0] > 12 and on[0][1] > TOP + 200, f'and its name in white on the tile, inside its corner ({on})')
+    m2 = opened(); m2.answer = csv.replace('Gamma', 'Delta').encode(); sites_of(m2)
+    tap_dir(m2, 0); finish(m2); tick(m2); m2.screen(True); m2.top_main = m2.window
+    for _ in range(4): m2.call(PSYMS['rp_on_ltick'], a0=0, count=400000000)
+    b2 = next((b_ for b_ in paint(m2)[0] if b_[2][:3] == (12, TOP + 200, 144)), None)
+    bm2 = m2.bitmaps.get(b2[0]) if b2 else None
+    t2 = struct.unpack('<I', bytes(m2.u.mem_read(bm2[0] + 4 * (72 * bm2[1] + 72), 4)))[0] if bm2 else 0
+    expect(bm2 is not None and t2 != gpx(72, 72), f'another name, another tone ({t2:#x})')
     # the timer rests while the screen is dark or the page is covered or the list moves
     m2 = opened(); m2.answer = csv.encode(); sites_of(m2)
     tap_dir(m2, 0); finish(m2); tick(m2)

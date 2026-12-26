@@ -51,7 +51,9 @@ One window with the Folders page's structure (glass navbar, large title, rows in
   Stations or Recently Played, whose "..." card has Grid and List). It shows the other mode's glyph; a
   tap or a card row keeps the first visible station. List rows are 64 px (52 px logo, name, "Country · CODEC 128k"); the
   grid is two columns of 144 px covers. A station without a logo gets a grey tile with the radio
-  glyph.
+  glyph until the logo timer finds none to be had; then, in the grid, a name tile: the Playlists
+  page's Solid cover in one of eight tones picked by the name (`RP_NAME_TONES`, FNV-1a), the name in
+  white at its top left (`grid_plc`, `grid_plc_name`). The list's 52 px tile keeps the glyph.
 - **Navbar:** the magnifier shows only on Radio Browser, its countries, genres and the online
   station lists (Top Stations, a country's, a genre's); never on the root, My Stations or Recently
   Played. My Stations and Recently Played have the "..." alone on the 214 slot (the capsule's left

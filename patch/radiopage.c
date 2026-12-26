@@ -378,6 +378,9 @@ static void rp_paint_grid(void *canvas) {
     {
         const char *url = rp_playing_url();
         int a;
+        for (a = c0; a <= c1 && a < rp.list.n; ++a) /* the name on a station's name tile */
+            grid_plc_name(canvas, &rp.g, rp_tile(a), rd_name(&rp.list, a), grid_cell_x(a), grid_cell_y(a, y0),
+                          GRID_VIEW_H);
         for (a = c0; url && a <= c1; ++a) /* the station that plays: the bars over its logo */
             if (rp_now(url, a))
                 grid_bars_cover(canvas, rp.win, grid_cell_x(a), grid_cell_y(a, y0), rp.g.side, GRID_VIEW_H);
@@ -711,6 +714,25 @@ static int rp_on_retry(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* A station with no logo to be had, in the grid mode: a coloured tile with its name on it (the Playlists page's chosen cover: grid_plc, a Solid tone picked by the name, the name drawn by
+ * grid_plc_name in rp_paint_grid); the list mode's small tile keeps the radio glyph (art 2: the placeholder). */
+static const unsigned RP_NAME_TONES[] = {0xff7a4f2cu, 0xff4f2c7au, 0xff4a6b2eu, 0xff2c5a7au,
+                                         0xff7a2c5au, 0xff7a6e2cu, 0xff2c3a7au, 0xff6a5a4au};
+static void rp_noart(grid_tile_t *t, int r) {
+    plc_t c;
+    const unsigned char *n = (const unsigned char *)rd_name(&rp.list, r);
+    unsigned h = 2166136261u;
+    if (!rp_grid() || !n[0]) {
+        t->art = 2;
+        return;
+    }
+    while (*n) h = (h ^ *n++) * 16777619u;
+    memset(&c, 0, sizeof c);
+    c.style = PLC_STYLE_SOLID, c.flags = PLC_FLAG_NAME, c.nt = 1;
+    c.tones[0] = RP_NAME_TONES[h % (sizeof RP_NAME_TONES / sizeof RP_NAME_TONES[0])];
+    grid_plc(&rp.g, t, &c);
+}
+
 /* One station's logo: a made one is decoded into its tile (1: this tick's work is done), none yet starts the one worker (1: wait for it), a station with none to be had is
  * marked (0: go on to the next). */
 static int rp_logo_step(int r) {
@@ -718,25 +740,23 @@ static int rp_logo_step(int r) {
     char fav[RD_FAV_MAX + 1], path[48], url[64];
     int st;
     if (t->art || !t->ckey) {
-        if (!t->ckey) t->art = 2;
+        if (!t->art) rp_noart(t, r);
         return 0;
     }
     if (!rd_favicon(rd_info(&rp.list, r), fav, sizeof fav)) {
-        t->art = 2;
+        rp_noart(t, r);
         return 0;
     }
     st = rd_logo_file(t->ckey, path, sizeof path);
     if (st == 1) {
         snprintf(url, sizeof url, "file://%s", path);
-        if (pc_cover_ok(path))
-            grid_art_url(&rp.g, t, url);
-        else
-            t->art = 2;
+        if (pc_cover_ok(path)) grid_art_url(&rp.g, t, url);
+        if (t->art != 1) rp_noart(t, r); /* (not a picture, or one that did not decode) */
         grid_sv_redraw(rp.sv);
         return 1;
     }
     if (st < 0) {
-        t->art = 2;
+        rp_noart(t, r);
         return 0;
     }
     if (!rd_logo_running()) rd_logo_start(fav);
