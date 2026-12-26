@@ -1117,6 +1117,18 @@ def loading_tests(ctx):
         m.call(PSYMS['ls_spin_tick'], a0=0x5a5a5a50, count=4000000)
         frames += [c[2] for c in m.calls if c[0] == 'image_base_set_image']
     expect(frames == ['wf_spin1', 'wf_spin2'], f'each tick sets the next frame, whatever stock passes as the argument (its timer_info_t): {frames}')
+    # the dark budget: with the screen off the spinner's timer goes to the dark pace and turns no frame; lit again, the frames and their pace come back
+    m.screen(False)
+    m.call(PSYMS['ls_spin_tick'], a0=0x5a5a5a50, count=4000000)
+    dark = list(m.calls)
+    m.call(PSYMS['ls_spin_tick'], a0=0x5a5a5a50, count=4000000)
+    dark2 = list(m.calls)
+    expect([c for c in dark if c[0] == 'timer_modify' and c[2] == 1000]   # (POD_DARK_MS)
+           and not [c for c in dark + dark2 if c[0] in ('image_base_set_image', 'widget_invalidate_force')]
+           and not [c for c in dark2 if c[0] == 'timer_modify'], f'dark: the spinner\'s timer at POD_DARK_MS (once), no frame, no repaint ({[c for c in dark if c[0] == "timer_modify"]})')
+    m.screen(True)
+    m.call(PSYMS['ls_spin_tick'], a0=0x5a5a5a50, count=4000000)
+    expect([c for c in m.calls if c[0] == 'timer_modify' and c[2] == O['M1_SPIN_MS']] and [c for c in m.calls if c[0] == 'image_base_set_image'], 'lit again: the frames at M1_SPIN_MS')
     # the tracks arrive: the rows fill in, the spinner is gone, the header keeps its cover
     m.fake_tracks = [m.record(album='Fake Album', artist='Fake Artist', path=f'nd://t{i}', title=f'Remote {i}', name='', rid=-3 - i) for i in range(3)]
     m.state_ret, m.gen = 0, 2

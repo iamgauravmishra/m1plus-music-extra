@@ -41,8 +41,9 @@ y   0   (back)                                  glass Back, over the rows
 its strongest (`QP_TINT_A` of 255) level with the cover's middle, clear again at the first row. The
 tone is the average of the header tile's pixels (`m1_tone`, `pal_tone`); none for the placeholder,
 and none in Light Mode (the dark texts keep their contrast). Another song's tone eases in over
-`M1_TINT_FADE_MS` on a widget timer of the view; in the page's first `M1_TINT_LATE_MS` and in the
-dark it is there at once.
+`M1_TINT_FADE_MS` on a widget timer of the view; in the page's first `M1_TINT_LATE_MS` it is there
+at once. Nothing is looked at in the dark: a song that changed then gets its tone on the first lit
+tick (`qp_on_tick`), as does a cover still on its way.
 
 When the block above the header is there (folder playback: "Earlier tracks"; a local music queue
 with History: "History") every y here is the block's height further down, and the page opens

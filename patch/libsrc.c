@@ -267,13 +267,17 @@ typedef struct {
 } ls_sp_t;
 static ls_sp_t ls_sp[4] __attribute__((section(".scratch")));
 static unsigned ls_sp_timer __attribute__((section(".scratch")));
+static int ls_sp_dark __attribute__((
+    section(".scratch"))); /* the timer is at the dark pace (POD_DARK_MS): no frame is turned while the screen is off */
 
 /* One timer turns every spinner up. Its argument is stock's timer_info_t (timer_info_on_timer 0x71b0bc passes the timer, the ctx is a field of it),
  * so the slots are found here, not through the argument. A hidden spinner leaves its slot at the next tick; the timer ends with the last one. */
 int ls_spin_tick(const void *arg) {
     char name[12];
-    int k, live = 0;
+    int k, live = 0, lit = m1_screen_lit();
     (void)arg;
+    if (ls_sp_timer && lit == ls_sp_dark && timer_modify(ls_sp_timer, lit ? M1_SPIN_MS : POD_DARK_MS) == RET_OK)
+        ls_sp_dark = !lit; /* (dark: the slow pace, nothing drawn; lit again: the frames) */
     for (k = 0; k < 4; ++k) {
         ls_sp_t *p = &ls_sp[k];
         if (!p->img) continue;
@@ -281,11 +285,12 @@ int ls_spin_tick(const void *arg) {
             p->img = (void *)0;
             continue;
         }
+        live = 1;
+        if (!lit) continue;
         snprintf(name, sizeof name, "wf_spin%d", ++p->n % M1_SPIN_FRAMES);
         image_base_set_image(p->img, name);
         if (p->n == LS_SPIN_SHOW) widget_set_opacity(p->img, 255); /* (a wait shorter than that never showed it) */
         widget_invalidate_force(p->img, (void *)0);
-        live = 1;
     }
     if (!live) ls_sp_timer = 0;
     return live ? RET_REPEAT : RET_OK;
@@ -309,7 +314,7 @@ int ls_spin(void *img, int on) {
         ls_sp[k].n = 0, widget_set_opacity(img, 0);
     else if (!on)
         widget_set_opacity(img, 255);
-    if (on && !ls_sp_timer) ls_sp_timer = timer_add(ls_spin_tick, (void *)0, M1_SPIN_MS);
+    if (on && !ls_sp_timer) ls_sp_timer = timer_add(ls_spin_tick, (void *)0, M1_SPIN_MS), ls_sp_dark = 0;
     if (!on && !ls_sp_timer) ls_sp[k].img = (void *)0;
     return was;
 }

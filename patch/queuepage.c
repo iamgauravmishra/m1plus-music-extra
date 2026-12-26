@@ -430,7 +430,8 @@ static void qp_anim_start(int kind, int a, int b) {
 /* ---------------------------------------------------------------------------
  * The tint (docs/modules/queue.md "Tint"): a soft wash of the playing cover's tone behind the header, clear at the content's top (the status bar above stays black, no seam), at its
  * strongest (QP_TINT_A) level with the cover's middle and clear again at the first row. The tone is the average of the header cover's pixels (m1_tone, pal_tone); none in Light Mode (the dark
- * texts keep their contrast); another song's tone eases in over M1_TINT_FADE_MS on a widget timer of the view, at once in the page's first moments and in the dark.
+ * texts keep their contrast); another song's tone eases in over M1_TINT_FADE_MS on a widget timer of the view, at once in the page's first moments; nothing is looked
+ * at in the dark (the first lit tick does it).
  */
 static unsigned qp_tone_of(const grid_tile_t *t) {
     const unsigned *px;
@@ -461,12 +462,13 @@ static int qp_tint_tick(const void *timer) {
 static void qp_tint_check(void) {
     grid_tile_t *t = qp.hg.tiles ? grid_find(&qp.hg, 0) : (grid_tile_t *)0;
     unsigned tone, c, s;
-    if (!t || qp.hpend || qp.tkey == qp.hkey + 1) return;
+    if (!t || !t->art || qp.hpend || qp.tkey == qp.hkey + 1 || !m1_screen_lit())
+        return; /* (the cover on its way, or dark: looked at again on the next lit tick, qp_on_tick) */
     qp.tkey = qp.hkey + 1;
     tone = pal_light() ? 0 : qp_tone_of(t); /* (Light Mode: no wash, the dark texts keep their contrast) */
     c = tone ? pal_tone(tone) : qp.tc, s = tone ? 256 : 0;
     if (!qp.ts) qp.tc = c; /* (from nothing: the new tone fades in by its strength alone) */
-    if (!m1_screen_lit() || time_now_ms() - qp.t_open < M1_TINT_LATE_MS) {
+    if (time_now_ms() - qp.t_open < M1_TINT_LATE_MS) {
         if (qp.ttimer) widget_remove_timer(qp.view, qp.ttimer);
         qp.ttimer = 0, qp.tc = c, qp.ts = s;
         grid_sv_redraw(qp.sv);
@@ -1202,6 +1204,7 @@ static int qp_on_tick(const void *unused) {
     if (qp.tick_timer && qp.tick_ms != want && timer_modify(qp.tick_timer, want) == RET_OK) qp.tick_ms = want;
     if (qp.fg) qp_sync();
     qp_srv_retry();
+    if (want == QP_TICK_MS) qp_tint_check(); /* (a song changed in the dark: its tone now) */
     return RET_REPEAT;
 }
 

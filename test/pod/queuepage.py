@@ -2100,8 +2100,11 @@ def tint_tests(ctx):
     m.run_wtimers(O['M1_TINT_FADE_MS'] + 64, PSYMS['qp_tint_tick'])
     c2 = {f_[0] for f_ in bands(paint(m)[2])}
     expect(len(c2) == 1 and first not in c2 and not [v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']], f'and lands on the new tone, the timer gone ({sorted(c2)}, was {first:#x})')
-    m.screen(False); m.play_pos = 1; tick(m)
-    expect(not [v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']], 'in the dark another song starts no timer (its tone is there at once)')
+    m.screen(False); m.calls = []; m.play_pos = 1; tick(m)
+    expect(not [v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']] and {f_[0] for f_ in bands(paint(m)[2])} == c2,
+           'in the dark another song: its tone is not looked at (the wash as it was), no timer')
+    m.screen(True); tick(m)
+    expect([v for v in m.wtimers.values() if v[1] == PSYMS['qp_tint_tick']], 'the first lit tick: its tone eases in')
     destroy(m)
     m = opened(cover=False); m.screen(True)
     expect(not bands(paint(m)[2]), 'no cover (the placeholder): no wash')
