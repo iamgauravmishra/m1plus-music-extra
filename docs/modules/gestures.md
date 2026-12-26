@@ -131,7 +131,11 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
   drops its press and the release is no click; the fling is unchanged.
 - **A lifted Home pin or playlist row** (`m1_lift_sv` is this scroll_view, set by [pins](pins.md) and by Edit mode's reorder, [select mode](selmode.md) "Reorder": playlists and My Stations): the `yslidable` byte is
   cleared before anything else, on every event, so the list neither slides with the drag nor sends
-  the late-drag abort at the drop. One load and one compare for every other list.
+  the late-drag abort at the drop. One load and one compare for every other list. The sideways rows
+  on Home (Your Mixes, Continue, Your Months, the pins' pages) set it too once a swipe is theirs.
+  The list's pressed and dragged bytes are cleared with it, so its UP or abort only ungrabs: the row
+  gives `yslidable` back in its own UP handler, before the list's, and the list would otherwise
+  take that release as its own (stock's fling, the glide's lift point).
 - MOVE, key and wheel events: three compares and out. Only slidable axes count, so a horizontal drag
   in a vertical list (a slider in a settings row) is not aborted.
 

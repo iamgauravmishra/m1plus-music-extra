@@ -383,9 +383,14 @@ __attribute__((noinline)) static int sc_up(void *w, void *e) {
  * widget and the event, both non-null. Anything but a pointer DOWN or UP is stock. */
 int m1plus_scroll_event(void *w, void *e) {
     unsigned type = *(unsigned *)e & 0xffff;
-    if (w == m1_lift_sv)
-        B(w, SC_YSLIDE) =
-            0; /* a Home pin or a playlist row is lifted (patch/pins.c, patch/songs.c): the list does not slide with its drag or fling at its drop, whatever a layout set since the hold; no late-drag abort either */
+    if (w == m1_lift_sv) {
+        /* a Home pin or a playlist row is lifted (patch/pins.c, patch/songs.c), or a sideways row took the swipe (Your Mixes, Continue, Your Months, the pins'
+         * pages): the list does not slide with its drag or fling at its drop, whatever a layout set since the hold; no late-drag abort either. It is no
+         * longer pressed or dragged either, so its UP or abort only ungrabs: the row gives yslidable back in its own UP handler, which runs before the
+         * list's (children first), and the list would read that release as its own (stock's fling, the glide's lift point) */
+        B(w, SC_YSLIDE) = 0;
+        B(w, SC_PRESSED) = 0, B(w, SC_DRAGGED) = 0;
+    }
     if (type == EVT_POINTER_MOVE) {
         if (sc_orig_state == 1)
             sc_stamp(e); /* (read at the DOWN: 0 under the kill switch) */

@@ -451,3 +451,47 @@ def run(ctx):
     e = o.alloc(0x30); o.u.mem_write(e, bytes(0x30)); o.setword(e, POINTER_EVT['m']); o.clock = 4321
     o.call(PSYMS['m1plus_scroll_event'], a0=o.sv, a1=e, count=1000)
     expect(o.word(e + 8) == 4321 and o.word(e + 12) == 0 and o.icount <= 70, f'original: a MOVE gets the main loop\'s time, in {o.icount} instructions')
+
+    # -- 7. A sideways row in a list (Your Mixes, Continue, Your Months, the Home pins pages: patch/mixrow.c, contplaces.c, months.c, pins.c) claims a sideways swipe
+    # past its 8 px, more than up or down: it holds the list's sliding (yslidable 0, m1_lift_sv) and gives it back in its own UP or abort handler, which runs
+    # before the list's own (children first). The list must get no part of that press: no move and no fling at the lift, in both states of Original Scrolling
+    YS = 0x91   # scroll_view_t.yslidable (build(): xslide, yslide, snap @0x90)
+    class Row(SM):
+        """The list with a sideways row as the four do it: the claim on the first MOVE 8 px sideways (more than up or down), the release in the row's UP or abort."""
+        def __init__(self, glide):
+            super().__init__(True, glide=glide); self.x0 = self.y0 = None; self.locked = False; self.slide = 1
+        def pointer(self, kind, x, y, dt=16, abort=False, root=None, t=None):
+            if kind == 'd': self.x0, self.y0 = x, y
+            elif kind == 'm' and not self.locked and abs(x - self.x0) > 8 and abs(x - self.x0) > abs(y - self.y0):
+                self.locked = True; self.slide = self.u.mem_read(self.sv + YS, 1)[0]
+                self.u.mem_write(self.sv + YS, b'\0'); self.setword(PSYMS['m1_lift_sv'], self.sv)
+            return super().pointer(kind, x, y, dt, abort, root, t)
+        def lift(self, x, y, dt=8, abort=False):
+            """The release as the window dispatches it to the list: the hook (before the children), the row's handler (its release), then the list's own on_event."""
+            self.t += dt; self.clock = self.t
+            e = self.alloc(0x30); self.u.mem_write(e, bytes(0x30))
+            self.setword(e, O['EVT_POINTER_ABORT'] if abort else POINTER_EVT['u']); self.setword(e + 4, 0x30); self.setword(e + 8, self.t)
+            self.setword(e + 0x18, x); self.setword(e + 0x1c, y + self.WIN_Y)
+            self.queue, self.log = [], []
+            self.call(PSYMS['m1plus_scroll_event'], a0=self.sv, a1=e, count=8000000)
+            if self.locked: self.locked = False; self.setword(PSYMS['m1_lift_sv'], 0); self.u.mem_write(self.sv + YS, bytes([self.slide]))
+            self.call(0x614924, a0=self.sv, a1=e, count=8000000)   # scroll_view_on_event
+    def swipe_side(drift, glide, abort=False, n=8):
+        r = Row(glide); r.build(virt=5000 * ROW_H); r.setword(r.sv + 0x84, 2000)
+        r.play([('d', 200, 300, 0)] + [('m', 200 - 20 * i, 300 + drift * i // n) for i in range(1, n + 1)])
+        mid = r.yoff()
+        r.lift(200 - 20 * n, 300 + drift, abort=abort)
+        if r.gliding(): r.glide(8000)
+        an = [a for a in r.anims if r.word(a + 0x28) == 1]
+        return mid, r.yoff(), an, r.u.mem_read(r.sv + YS, 1)[0], r.word(PSYMS['m1_lift_sv'])
+    for glide in (False, True):
+        tag = 'glide' if glide else 'original'
+        for drift in (5, 15, 40, -15, -40):
+            mid, end, an, ys, lift = swipe_side(drift, glide)
+            expect(mid == 2000 and end == 2000 and not an and ys == 1 and lift == 0,
+                   f'{tag}: a sideways swipe with {drift} px of drift leaves the page where it was (during {mid - 2000}, after the lift {end - 2000}, fling {bool(an)}), its sliding given back')
+        mid, end, an, ys, lift = swipe_side(30, glide, abort=True)
+        expect(mid == 2000 and end == 2000 and not an and ys == 1 and lift == 0, f'{tag}: an abort mid-swipe (the power key) leaves it too ({end - 2000}, fling {bool(an)})')
+        r = Row(glide); r.build(virt=5000 * ROW_H); r.setword(r.sv + 0x84, 2000)
+        r.play([('d', 200, 300, 0), ('m', 202, 280), ('m', 220, 250), ('m', 240, 200), ('u', 245, 180, 16)])
+        expect(not r.locked and r.yoff() != 2000, f'{tag}: a swipe that starts up the page scrolls the page, the row never claims it ({r.yoff() - 2000})')
