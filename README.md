@@ -28,13 +28,13 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 
 | Area | Added in this edition |
 |---|---|
-| [Home](#home) | A Continue card, Your Months postcards, a Home cascade, a Daily Mix card and album tiles that grow |
+| [Home](#home) | Continue cards, Album of the Day, Your Mixes, up to 18 pins, Your Months postcards, covers that grow into their pages |
 | [Sound and meters](#sound-and-meters) | Signal Path with a Bit-Perfect verdict, four VU Meter faces, peak hold, DR from tags |
-| [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, Add and Delete Band |
+| [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, a level-matched compare, a clipping warning |
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
-| [Motion and gestures](#motion-and-gestures) | Now Playing swipe down and double-tap, key ripples, gliding switches and reorders, Left-edge Back |
-| [Playback and library](#playback-and-library) | Sleep Timer End of Track / Album, Pocket Favorite, Saved Views, waveform seek |
-| [Navidrome](#navidrome) | Instant Mix and Shuffle All, lyrics for streams and downloads, smooth streams, Now Playing on the server |
+| [Motion and gestures](#motion-and-gestures) | Lists that glide from your swipe, a Back that follows your finger, key ripples, a tonearm you drag to seek |
+| [Playback and library](#playback-and-library) | Previous Queue, Line Out Level, an album-end card, learning from skips, Sleep Timer End of Track / Album |
+| [Navidrome](#navidrome) | The next songs fetched ahead, Instant Mix and Shuffle All, Download All, lyrics for streams, smooth streams |
 | [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
 | [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
 
@@ -54,7 +54,14 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   closes the same way.
 - **Continue card:** the audiobook or podcast episode you were in, with its time left and a play
   button, under the menu rows. Tap the card to open the book or show.
-- **Sections:** Continue Listening, Daily Mix, Your Months, Recently Played and Listening Stats can each be
+- **Continue albums and playlists:** the albums and playlists you left part-way, to pick up where you
+  stopped.
+- **Album of the Day:** one album from your library each day, to play with one tap.
+- **Your Mixes:** up to five mixes from the library on the player: Forgotten Favorites, Never Played, your top decade and genres.
+- **Up to 18 Home pins**, on pages of six that you swipe through.
+- **Covers grow open** into their pages from Cover Flow, Home's shelf, Playlists, Podcasts and
+  Audiobooks; Back shrinks them again.
+- **Sections:** Continue Listening, Continue Albums, Album of the Day, Your Mixes, Daily Mix, Your Months, Recently Played and Listening Stats can each be
   turned off or reordered in **Settings → Home Screen → Sections**.
 
 ### Sound and meters
@@ -94,6 +101,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **10-Band EQ:** drags move a band from where it is; tap a band for − / + buttons, and the volume
   keys move the picked band.
 - The **Volume** panel adds Gain and Channel Balance rows.
+- **Compare:** hold the EQ graph to hear the music flat at the same loudness, so a boost doesn't win just by being louder.
+- **Clipping warning:** a preset whose boosts the preamp doesn't cut enough says so.
 
 ### Lighting
 
@@ -123,7 +132,11 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   edge beside that key, and each step of the volume wheel one from the other edge, in your accent.
   Both volume rings start from one point by the wheel: volume up angles upward, volume down downward.
 - **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
-  Back button.
+  Back button. The page follows your finger.
+- **Lists glide** to a stop from your swipe's speed, and quick swipes add up.
+- **Vinyl tonearm:** drag the arm across the record to seek, with a time pill by its head.
+- **Fades:** messages and confirms fade in with their dim, the status bar's colour eases between
+  pages, and a late cover colour fades in.
 - **Volume drawer:** tap the status bar's volume for a Volume panel that drops from the top. Swipe it
   up to close it; a press on it never goes Home.
 - **Harder swipe to Home:** the swipe up from the bottom edge needs a little more travel, so it no
@@ -136,6 +149,13 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ![Sleep Timer End of Track and End of Album, Saved Views and Pocket Favorite](docs/screenshots/everyday.jpg)
 
+- **Previous Queue:** started something by mistake? Now Playing's More sheet brings back the queue
+  you replaced, at the same song and second.
+- **Line Out Level:** Full, −3, −6 or −10 dB for Line Out, rising gently; hold the Output tile in
+  the pull-down to pick it.
+- **Album end card:** when an album ends in Now Playing, Play Again, More by the artist or Shuffle Songs
+  instead of silence.
+- **Learns from skips:** songs you skip early come up less in Daily Mix and Shuffle.
 - **Sleep Timer:** End of Track and End of Album pause the music when the track or album ends. The
   Sleep Timer is on the first page of the … sheet.
 - **Pocket Favorite:** hold Play with the screen off to favourite the playing song.
@@ -149,6 +169,9 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Navidrome
 
+- **Fetch ahead:** while a server queue plays, the next two songs are copied to the card, so a short
+  Wi-Fi drop between songs doesn't stop the music. A stream that loses its connection keeps its place.
+- **Download All** for a server playlist or Favorites, and Instant Mix for an artist.
 - While a server stream or the radio plays, the library fill and downloads pause, so streams stay
   smooth.
 - Lyrics are saved as `.lrc` beside downloaded songs, and streamed songs show the server's lyrics
@@ -164,14 +187,15 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ![Grouped Settings, Back Up and Restore Settings, and the Cover Flow page](docs/screenshots/settings.jpg)
 
-- **Battery Saver:** one switch in Settings → Battery and the Control Center. It dims the screen,
+- **Battery Saver:** one switch in Settings → Battery and the Control Center, and it can turn itself
+  on at a low battery. It dims the screen,
   turns it off after 30 seconds, pauses background downloads and scrobble uploads, and slows the
   Vinyl, Cassette and VU Meter pages; turning it off puts your own choices back.
 
 ![Battery Saver in Settings → Battery, and Battery History](docs/screenshots/battery.jpg)
 
 - **Back Up Settings / Restore Settings** to the SD card: appearance, library views, LED Light, the
-  Home sections and more. Older backups still restore.
+  Home sections, playback, keyboards, podcasts, the EQ and more. Older backups still restore.
 - **Grouped Settings:** connections, Home Screen, Library and Now Playing up top, then Playback;
   a Cover Flow page under Library (Landscape, Start At, the Slider, volume buttons that move
   between albums), and Buttons, Screen and Power on one page.

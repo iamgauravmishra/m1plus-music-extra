@@ -165,6 +165,10 @@ The two buttons above the list turn Shuffle and Repeat on and off separately. Wi
 During folder playback the page also keeps the folder's earlier songs: pull the page down to see them and tap one to play it. The place in the folder ("5 of 17") is next to **Queue**.
 Otherwise the Queue page keeps a **History** of the songs you played before: pull the page down to see it, with the newest next to the playing song. Tap a song to play it now, and Up Next goes on after it. **Clear** on the History line empties it. The song that is playing, and podcasts, audiobooks and server songs, are not in it.
 
+Started something else by mistake? **Previous Queue** on page 2 of Now Playing's **More** sheet brings back the queue the new one replaced, at the same song and second; tap it again to swap back.
+
+A song you leave early with Next comes up less often in Daily Mix and Shuffle; heard to its end, it gets some of its place back. **Settings → Home Screen → Forget Skips** clears what it learned.
+
 ## Connect to Wi-Fi or Bluetooth
 
 1. Open **Extras → Settings**.

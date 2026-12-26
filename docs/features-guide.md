@@ -95,6 +95,8 @@ Files download one at a time to `Subsonic/<artist>/<album>/`, named by track num
 They also appear in the local library. Downloads survive a restart or lost connection: open Subsonic
 with Wi-Fi connected to continue, including partially downloaded files.
 
+While a server queue plays, the next two songs are fetched to the card in the background, so a short Wi-Fi drop between songs doesn't stop the music. These copies are not downloads: they don't appear in **Downloaded** or the library, at most six are kept (400 MB), and they are removed once nothing in the queue needs them. There is no setting; Battery Saver turns it off.
+
 - **Cancel Download** in a song's **…** menu stops it; **Remove Download** deletes its downloaded file.
 - **Clear** beside **Downloading** cancels the whole queue but keeps finished downloads.
 - **Sign Out** clears the server cache but keeps downloads, which remain accessible in **Downloaded**.
@@ -124,6 +126,7 @@ Cassette Mode shows a landscape cassette and a status line with the audio format
 Vinyl Mode shows a turntable with the cover as the spinning record label.
 
 - Tap the record or the large key to pause or resume; use the side keys to skip.
+- Drag the tonearm's head across the record to seek in a song on the card; a pill near the head shows the time. Lift it off the record to pause.
 - Tap the top-left chevron to close.
 
 ### VU Meter Mode
