@@ -97,23 +97,19 @@ static int sc_speed(void) {
     return v;
 }
 
-/* e^-x for x >= 0, to about 1e-4: (series of x / 8) ^ 8. */
-static float sc_expneg(float x) {
-    float a, r;
-    if (x >= 12.0f) return 0.0f;
-    a = x * 0.125f;
-    r = 1.0f - a + a * a * 0.5f - a * a * a * (1.0f / 6.0f) + a * a * a * a * (1.0f / 24.0f);
-    r *= r, r *= r, r *= r;
-    return r;
+/* (1 - t / SC_GLIDE_END_MS)^3 at dt ms into the glide: 0 at its end and after it, and for a clock that went back. The offset is
+ * to - (to - from) * (1 - u)^4 and its speed 4 (to - from) / END * (1 - u)^3: the finger's speed at the release (4 / END = 1 / TAU), none at END. */
+static float sc_rest3(int dt) {
+    float r;
+    if (dt < 0 || dt >= SC_GLIDE_END_MS) return 0.0f;
+    r = 1.0f - (float)dt / SC_GLIDE_END_MS;
+    return r * r * r;
 }
 
 /* The glide's speed now, px/s of offset (signed); 0 when sv is not gliding. */
 static int sc_glide_speed(void *sv) {
-    int dt;
     if (!sv || sv != sg.gsv) return 0;
-    dt = (int)(time_now_ms() - sg.t0);
-    if (dt < 0) return 0;
-    return (int)((sg.to - sg.from) * sc_expneg((float)dt / SC_GLIDE_TAU_MS) * 1000.0f / SC_GLIDE_TAU_MS);
+    return (int)((sg.to - sg.from) * sc_rest3((int)(time_now_ms() - sg.t0)) * (4000.0f / SC_GLIDE_END_MS));
 }
 
 static int sc_max(void *sv) {
@@ -149,10 +145,10 @@ static int sc_glide_tick(const void *timer) {
         return RET_REMOVE;
     }
     dt = (int)(time_now_ms() - sg.t0);
-    if (dt < 0) dt = SC_GLIDE_MAX_MS;
-    f = sg.to + (sg.from - sg.to) * sc_expneg((float)dt / SC_GLIDE_TAU_MS);
+    if (dt < 0) dt = SC_GLIDE_END_MS; /* (a clock that went back: the end) */
+    f = sg.to + (sg.from - sg.to) * sc_rest3(dt) * (dt < SC_GLIDE_END_MS ? 1.0f - (float)dt / SC_GLIDE_END_MS : 0.0f);
     y = (int)(f + 0.5f);
-    done = dt >= SC_GLIDE_MAX_MS || (f - sg.to < 0.5f && sg.to - f < 0.5f);
+    done = dt >= SC_GLIDE_END_MS || (f - sg.to < 0.5f && sg.to - f < 0.5f);
     if (done) y = (int)sg.to;
     if (y != sg.last) {
         scroll_view_set_offset(sv, I(sv, SC_XOFF), y);
@@ -167,14 +163,8 @@ static int sc_glide_tick(const void *timer) {
 
 /* A gliding list moving faster than SC_GLIDE_DECODE_PPS (patch/grid.c grid_moving: covers wait until then). */
 int m1_glide_fast(void *sv) {
-    float left;
-    int dt;
-    if (!sv || sv != sg.gsv) return 0;
-    dt = (int)(time_now_ms() - sg.t0);
-    if (dt < 0) return 0;
-    left = (sg.to - sg.from) * sc_expneg((float)dt / SC_GLIDE_TAU_MS); /* speed = left / tau */
-    if (left < 0) left = -left;
-    return left * 1000.0f > (float)SC_GLIDE_DECODE_PPS * SC_GLIDE_TAU_MS;
+    int v = sc_glide_speed(sv);
+    return v > SC_GLIDE_DECODE_PPS || v < -SC_GLIDE_DECODE_PPS;
 }
 
 /* A coasting list stops where it is: stock's fling animator (destroyed, then stock's end of a scroll) or the glide. For the pages that

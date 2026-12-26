@@ -247,6 +247,17 @@ def run(ctx):
             print(f'  glide at {hz} Hz, {moves} moves, 800 / 1600 / 3200 px/s: {ds} px')
             expect(0 < ds[0] < ds[1] < ds[2] and all(abs(d - v * tau // 1000) <= v * tau // 4000 for d, v in zip(ds, (800, 1600, 3200))),
                    f'{hz} Hz, {moves} moves: the glide grows with the finger\'s speed, about speed x {tau} ms ({ds})')
+    # the owner's measure: Songs shows 6 to 7 rows (64 px) on a screen. A swipe goes speed x TAU (about one screen at 1500 px/s), one swipe at most
+    # SC_GLIDE_MAX_PPS x TAU, and the list stands still by SC_GLIDE_END_MS: no creeping tail (the old 550 ms exponential went 13, 26 and 51 rows and crept for 4 s)
+    end, frame = O['SC_GLIDE_END_MS'], O['M1_FADE_MS']
+    for v, rows in ((1500, 7), (2600, 12), (4000, 19), (6000, 19)):
+        m = long_list(); m.play(swipe(v, 120, 3)); start = m.yoff(); n = len(m.glide(8000)); d = m.yoff() - start
+        print(f'  a swipe at {v} px/s: {d} px, {d / ROW_H:.1f} rows of {ROW_H} px, still after {n * frame} ms')
+        expect(abs(d - rows * ROW_H) <= ROW_H and n * frame <= end + frame and not m.gliding(),
+               f'{v} px/s: about {rows} rows ({d} px, {d / ROW_H:.1f}) and still by {end} ms ({n * frame} ms)')
+    for rh, n_rows in ((50, 12), (52, 12), (64, 9)):   # a short page (Settings, a small album): the glide stops at the end, and no later
+        m = SM(True); m.build(virt=rh * n_rows); m.play(swipe(2600, 120, 3)); n = len(m.glide(8000))
+        expect(m.yoff() == max(0, rh * n_rows - SV_H) and n * frame <= end + frame, f'a short page of {n_rows} rows of {rh} px: the glide stops at its end ({m.yoff()}) by {end} ms ({n * frame} ms)')
     for stall in (40, 80, 150):
         ds = [dist(swipe(v, 120, 3, burst=stall))[0] for v in (800, 1600, 3200)]
         print(f'  glide after a {stall} ms held-back frame, 800 / 1600 / 3200 px/s: {ds} px')

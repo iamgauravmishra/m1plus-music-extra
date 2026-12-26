@@ -159,9 +159,12 @@ press position to where the claim happened: the list follows the finger with no 
   is not used: its velocity reads 0 for a flick whose only move claimed the drag, or whose samples
   share a time, and the list would not move at all.
 - **The glide.** One widget timer (`SC_GLIDE_FRAME_MS`) moves the list toward
-  `offset + speed × SC_GLIDE_TAU_MS`, clamped to the list's ends, as an exponential approach (time
-  constant `SC_GLIDE_TAU_MS`): it leaves at the finger's speed, slows smoothly and eases into the
-  end with no overshoot.
+  `offset + speed × SC_GLIDE_TAU_MS` (300 ms: a swipe at 1500 px/s goes about one screen of
+  Songs, 7 rows of 64 px; one swipe at most `SC_GLIDE_MAX_PPS`, about 19 rows), clamped to the
+  list's ends, along `to − d (1 − t / SC_GLIDE_END_MS)^4` (`SC_GLIDE_END_MS` = 4 × TAU, 1.2 s): it
+  leaves at the finger's speed, slows smoothly, eases into the end with no overshoot and stands
+  still by `SC_GLIDE_END_MS`, with no creeping tail. Its speed, for the quick swipes and
+  `m1_glide_fast`, is the curve's slope.
 - **Quick swipes add up.** A press on a gliding list stops it and keeps its speed then. A swipe the
   same way released within `SC_GLIDE_STACK_MS` of that press adds it, up to `SC_GLIDE_STACK_PPS`;
   a swipe the other way, a tap or a later swipe starts from the finger's speed alone. A jump
@@ -169,7 +172,7 @@ press position to where the claim happened: the list follows the finger with no 
   row, `m1_lift_sv`) flings nothing.
 
 - It stops where it is when the offset is not the one it set (another writer: a jump, a reload),
-  when a stock animation starts or the list is pressed, and after `SC_GLIDE_MAX_MS`. Its end runs
+  when a stock animation starts or the list is pressed, and at `SC_GLIDE_END_MS`. Its end runs
   stock's end handler, as a fling's end does.
 - `m1_glide_fast` tells `grid_moving` ([albums](albums.md)) that covers wait while the list is faster than
   `SC_GLIDE_DECODE_PPS`. `m1_scroll_stop` stops either kind of coast, for the pages that change a

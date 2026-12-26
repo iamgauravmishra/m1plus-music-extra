@@ -1193,18 +1193,18 @@
 #define SC_VIRT_H 0x7c          /* scroll_view_t virtual_h (int) */
 #define SC_PRESS_T 0x110        /* scroll_view_t: the press time (u32, stored at DOWN @0x614ab8); UP flings only when e->time - it < 200 (@0x614c3c..0x614c54). The hook stores each MOVE's time there: the rule becomes "moving at the release" */
 /* The glide (patch/scroll.c, docs/modules/gestures.md "The glide"): stock's fling (scroll_view_scroll_to with a fixed 200 ms animator, FLING_SITE) becomes an exponential slow-down from the finger's own speed. */
-#define SC_GLIDE_TAU_MS 550     /* the time constant: the list goes on v x TAU, slowing to 37 % of its speed every TAU */
+#define SC_GLIDE_TAU_MS 300     /* the list goes on v x TAU after the release (the curve's distance over its starting speed) */
+#define SC_GLIDE_END_MS 1200    /* 4 x TAU: the curve to - d (1 - t / END)^4 leaves at the finger's speed and stands still at END */
 #define SC_GLIDE_WIN_MS 100     /* the finger's speed is measured over the moves of the last WIN before the release */
 #define SC_GLIDE_SAMPLES 12     /* the moves kept: the WIN at 120 Hz */
 #define SC_FLING_MS 200         /* stock flings only when the release is under this after the press time (slti .., 0xc8 @0x614c54, pinned): the hook's test too */
 #define SC_GLIDE_DT_MS 8        /* two samples are at least this far apart in time (a burst read at once shares a time) */
 #define SC_GLIDE_LIFT_MS 40     /* a release at the last move's place this soon after it is the finger lifting while it moved */
 #define SC_GLIDE_STACK_MS 300   /* a swipe released this soon after a press stopped a glide, the same way, adds the glide's speed ... */
-#define SC_GLIDE_STACK_PPS 15000 /* ... up to this (px/s) */
+#define SC_GLIDE_STACK_PPS 9000 /* ... up to this (px/s) */
 #define SC_GLIDE_MIN_PPS 120    /* slower than this (px/s) is no glide */
-#define SC_GLIDE_MAX_PPS 6000   /* the speed is capped here (px/s) */
+#define SC_GLIDE_MAX_PPS 4000   /* one swipe's speed is capped here (px/s) */
 #define SC_GLIDE_DECODE_PPS 600 /* grid_moving says moving only while the glide is faster than this (px/s): covers decode as it slows */
-#define SC_GLIDE_MAX_MS 4000    /* a glide ends at its target by this time whatever the clock did */
 #define SC_GLIDE_FRAME_MS 16
 
 /* libc constants (MIPS Linux) the payload passes to the stock libc stubs */
