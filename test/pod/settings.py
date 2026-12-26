@@ -591,7 +591,7 @@ def backup_v6_tests(ctx):
     m.fs[p2] = b'junk'
     m.click('pod_row4')
     expect(toasts(m)[-1] == 'Backup saved. Some settings could not be read and were skipped.' and b'junk' not in m.fs[backup], 'a second file its reader does not take: skipped')
-    # a format 5 backup (the ten text records, no pins): read, restored, the pins left as they are
+    # a format 5 backup (a test build's: the ten text records, no pins) is not one of the formats read: refused, nothing changed
     m = settings_page_machine(pod_pages.GENERAL_PAGE); m.confirm_yes = True
     m.fs['/mnt/data/m1plus/podcast-region'] = b'GB\n'
     m.click('pod_row4')
@@ -605,7 +605,7 @@ def backup_v6_tests(ctx):
     m.fs[backup] = five + struct.pack('<I', h)
     m.fs['/mnt/data/m1plus/podcast-region'] = b'FR\n'; m.fs[p1] = f1
     m.click('pod_row5')
-    expect(m.fs['/mnt/data/m1plus/podcast-region'] == b'GB\n' and m.fs[p1] == f1 and toasts(m)[-1] == 'Settings restored. Restart to apply.', 'a format 5 backup restores; the pins stay as they are')
+    expect(m.fs['/mnt/data/m1plus/podcast-region'] == b'FR\n' and m.fs[p1] == f1 and toasts(m)[-1] != 'Settings restored. Restart to apply.', f'a format 5 backup is refused; nothing is restored ({toasts(m)[-1:]})')
 
 
 def switch_glide_tests(ctx):

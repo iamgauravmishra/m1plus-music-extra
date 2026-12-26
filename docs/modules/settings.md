@@ -286,8 +286,7 @@ Unreadable: saved as "keep", left alone. **Restore Settings** checks each one-ch
 against an allowlist and asks; an absent preference restores its default; a failure rolls back
 the texts, then the rest; then restart. Left out: credentials and Wi-Fi networks, histories and
 caches, charging, Battery Saver, Line Out Level and Bluetooth Sync Volume. Records are only
-appended; `M1SB5` (its first ten texts, the pins left alone), `M1SB4` (1.27.0) and `M1SB3` (1.19.0)
-still load (temporary); older backups are refused. The three sets in memory take about 220 KB.
+appended; `M1SB4` (1.27.0) and `M1SB3` (1.19.0) still load (temporary); older backups are refused. The three sets in memory take about 220 KB.
 
 - **USB Mode and SyncLink** are direct rows on other pages: USB Mode above USB Volume on
   Playback Settings, SyncLink the first row of Network Services'

@@ -169,11 +169,10 @@ static const backup_text_t backup_texts[] = {
     {PINS2_FILE, backup_pins2_ok, PIN_FILE2_MAX, CARD_DIR},
 };
 #define BACKUP_TEXTS (sizeof backup_texts / sizeof backup_texts[0])
-#define BACKUP_TEXTS5 10u /* format 5's (1.28.0 and before): the records up to the pins */
 #define BACKUP_TEXT_KEEP 0xffffu
 #define BACKUP_TEXT_MISSING 0xfffeu
 #define BACKUP_MAX \
-    (BACKUP_HEAD + BACKUP_COUNT + BACKUP_TEXTS5 * (2 + BACKUP_TEXT_MAX) + 2 * 2 + PIN_FILE_MAX + PIN_FILE2_MAX + 4)
+    (BACKUP_HEAD + BACKUP_COUNT + (BACKUP_TEXTS - 2) * (2 + BACKUP_TEXT_MAX) + 2 * 2 + PIN_FILE_MAX + PIN_FILE2_MAX + 4)
 
 /* A backup's contents: the one-character records and the text records. */
 typedef struct {
@@ -182,15 +181,12 @@ typedef struct {
     unsigned char text[BACKUP_TEXTS][BACKUP_TEXT_ROOM];
 } backup_set_t;
 
-/* The formats read, their one-character record counts and their text record counts. Temporary: M1SB5 (1.28.0), M1SB4 (1.27.0) and M1SB3 (1.19.0), read so the released backups still restore;
+/* The formats read, their one-character record counts and their text record counts. Temporary: M1SB4 (1.27.0) and M1SB3 (1.19.0), read so the released backups still restore;
  * the records they predate stay as they are. */
 static const struct {
     char magic[sizeof BACKUP_MAGIC];
     unsigned char count, texts;
-} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT, BACKUP_TEXTS},
-                      {"M1SB5", BACKUP_COUNT, BACKUP_TEXTS5},
-                      {"M1SB4", 42, 0},
-                      {"M1SB3", 41, 0}};
+} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT, BACKUP_TEXTS}, {"M1SB4", 42, 0}, {"M1SB3", 41, 0}};
 
 static int backup_accepts(const backup_setting_t *setting, unsigned v) {
     const char *p = setting->choices;
