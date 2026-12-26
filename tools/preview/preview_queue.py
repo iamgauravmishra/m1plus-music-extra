@@ -63,12 +63,12 @@ def block(s, name, earlier, clear=False):
 
 
 def tint(im, cover):
-    """patch/queuepage.c qp_tint_paint: the cover's average tone (m1_tone: mod_nowplaying.tone) washed behind the header in QP_TINT_STEP bands, clear at the top, QP_TINT_A at the cover's
+    """patch/queuepage.c qp_tint_paint: the cover's average tone (m1_tone: mod_nowplaying.tone) washed behind the header in GRID_WASH_STEP bands, clear at the top, QP_TINT_A at the cover's
     middle, clear again at the first row (QP_TOP)."""
     import mod_nowplaying as NPM
     px = [p for p in cover.getdata() if p[3] >= 128]
     rgb = NPM.tone(*(sum(p[i] for p in px) // len(px) for i in range(3)))
-    mid, end, step = O['QP_COVER_Y'] + O['QP_COVER'] // 2, O['QP_TOP'], O['QP_TINT_STEP']
+    mid, end, step = O['QP_COVER_Y'] + O['QP_COVER'] // 2, O['QP_TOP'], O['GRID_WASH_STEP']
     over = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(over)
     for y in range(0, end, step):
         cy = y + step // 2

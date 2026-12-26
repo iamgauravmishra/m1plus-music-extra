@@ -480,8 +480,9 @@ The cache files themselves are made on the worker.
 the artist page): a `#333333` circle with the Lucide `mic-vocal` glyph in `#8C8C8C` at 0.52 of the
 diameter (`pod_ic_ar_art`, `mod_icons.ARTIST_ART`), edge cut by `ap_circle`.
 
-**The artist page's header**: [albums](albums.md) "Scoped to an artist". With no photo the page has
-the same header without the circle (no placeholder there), the name and pills `PH_SHIFT` 96 higher.
+**The artist page's header**: [albums](albums.md) "Artist header". With no photo a library
+artist's circle holds the name's initials on the neutral disc; a page with no circle (a composer, a
+source's artist without a picture) has the name and pills `PH_SHIFT` 96 higher.
 
 **Developer > Cache > Artist Photos** card (`INFO_APHOTOS` / `INFO_ANONE`): **Photos** counts
 `a<8 hex>-44.jpg` files with a picture, **None** the empty ones, read in the Cache page's bounded

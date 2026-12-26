@@ -164,7 +164,6 @@ void ap_circle(unsigned *px, int d) {
         for (x = 0; x < d; ++x) px[y * d + x] = (px[y * d + x] & 0xffffffu) | ap_cover(d, x, y) << 24;
 }
 
-#define AP_CARD 0x333333u /* the album no-cover tile's colour (tools/mod_icons.py: the stock tile) */
 #define AP_INK 0x8c /* the glyph's colour: the brightest channel of its ink */
 
 void *ap_placeholder(void *win, int d) {

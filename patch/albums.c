@@ -48,8 +48,8 @@
  *              page as Cover Flow does (cc_open_album). Coordinates go through widget_to_local, which includes the scroll offset.
  *
  * An artist's or composer's page opens with the header instead of the large title: the artist's circle (an artist's only; a composer's header never has one) (AL_PHOTO_D px, made by the loader's first tick, patch/artistphoto.c), the
- * name under it (al_name) and the pills under that; al_top() is where the rows start (docs/modules/albums.md "Scoped to an artist"). An artist with no photo in the cache has the same header without the circle
- * (no placeholder): the name and the pills PH_SHIFT higher, the rows with them. When the page opens it asks the cover worker to look at this artist again (al_recheck, after the page's own cover build); a photo
+ * name under it (al_name) and the pills under that; al_top() is where the rows start (docs/modules/albums.md "Scoped to an artist"). A library artist with no photo in the cache has the initials on the
+ * neutral disc in the circle (al_ini_ok); a page with no circle (a composer, a source's artist without a picture) has the name and the pills PH_SHIFT higher, the rows with them. When the page opens it asks the cover worker to look at this artist again (al_recheck, after the page's own cover build); a photo
  * found or removed switches the circle in place (al_layout). A source's artist has the circle when the picture file of its coverArt id is cached, or when it arrives while the page is up (the shared cover poll, al_cp_ask).
  *
  * The navbar is Cover Flow, "..." and Now Playing; the "..." card (patch/viewsort.c) searches (Search Albums; not on a scoped page), sorts (Title, Artist, Recently Added, Year: cc_album_order, saved in
@@ -180,6 +180,10 @@ static struct {
      * rk: the re-check of this artist (patch/artistphoto.c ap_recheck) 0 not made, 1 running on the page's set, 2 done (a source's page: 2 = the server has no picture for the artist); rk_ep: ap_epoch() when it started */
     int circ, rk;
     unsigned rk_ep;
+    /* ini: the circle shows the name's initials on the neutral AP_CARD disc (a library artist without a photo; st_ini: their text style, al_initials, optional); hc: the photo's tone (pal_tone), washed behind the header, 0 none */
+    int ini;
+    unsigned hc;
+    void *st_ini;
     int finding; /* Find Artist Photo is open over this page (the "..." card's row): al_on_fg looks at the photo again when it comes back */
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): asks again and turns the cover spinners while a tile's cover is on its way */
@@ -413,6 +417,28 @@ static void al_paint_head(void *canvas) {
     src[0] = 0, src[1] = top, src[2] = AL_PHOTO_D, src[3] = bottom - top;
     dst[0] = AL_PHOTO_X, dst[1] = y + top, dst[2] = AL_PHOTO_D, dst[3] = bottom - top;
     canvas_draw_image(canvas, al.hdr, src, dst);
+    if (al.ini && y >= 0 && y + AL_PHOTO_D <= GRID_VIEW_H) {
+        unsigned s[32], u[3];
+        int n = 0, i, w, r[4];
+        const char *name = cc_str(deque_at(al.artist_row, 0), REC_TITLE);
+        tk_utf8_to_utf16_ex(name, strlen(name), s, 32);
+        s[31] = 0;
+        for (i = 0; s[i] && n < 2; ++i) /* the first letter of the first two words */
+            if (s[i] != ' ' && (!i || s[i - 1] == ' ')) u[n++] = s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i];
+        u[n] = 0;
+        if (!n) return;
+        widget_prepare_text_style(al.st_ini, canvas);
+        w = m1_text_w(al.st_ini, u);
+        r[0] = AL_PHOTO_X + (AL_PHOTO_D - w) / 2, r[1] = y, r[2] = w, r[3] = AL_PHOTO_D;
+        canvas_draw_text_in_rect(canvas, u, (unsigned)n, r);
+    }
+}
+
+/* The header's wash of the photo's tone (grid_wash): clear at the content's top, AL_WASH_A level with the circle's middle, clear at the pills' bottom. */
+static void al_paint_wash(void *canvas) {
+    int off = al_off();
+    if (al.hc)
+        grid_wash(canvas, al.hc, AL_WASH_A, -off, AL_PHOTO_Y + AL_PHOTO_D / 2 - off, AL_HEAD_END - off, GRID_VIEW_H);
 }
 
 /* The view's own EVT_AFTER_PAINT: the visible cells or rows and nothing else. It draws what is resident and the placeholder for the rest; it
@@ -425,7 +451,7 @@ static int al_on_paint(void *ctx, void *e) {
     (void)ctx;
     if (!canvas || !al.view || !al.g.tiles || !al.count) return RET_OK;
     I(canvas, CANVAS_OY) += off;
-    if (al.circ) al_paint_head(canvas);
+    if (al.circ) al_paint_wash(canvas), al_paint_head(canvas);
     rv = grid_reveal_begin(canvas, &al.g);
     if (al.list)
         al_paint_list(canvas);
@@ -500,6 +526,9 @@ static void al_pin_row(void) {
         image_base_set_image(al.vs.glyph[VS_SELECT - VS_SORTS], has ? "pod_ic_vsunpin" : "pod_ic_vspin");
 }
 
+/* A library artist without a photo has its initials in the circle (the page has their style). */
+static int al_ini_ok(void) { return al.st_ini && al_can_find(); }
+
 /* Is there a photo for this artist now? */
 static int al_has_photo(void) {
     char url[80];
@@ -512,12 +541,17 @@ static void al_head_load(void) {
     char url[80];
     unsigned *px;
     void *b;
-    al.hdr_done = 1;
+    al.hdr_done = 1, al.ini = 0, al.hc = 0;
     if (al_head_url(url)) {
         b = ap_bitmap(AL_PHOTO_D, &px);
         if (b) {
             int ok = cc_decode(al.win, url, 1, AL_PHOTO_D, 2, px);
-            if (ok) ap_circle(px, AL_PHOTO_D);
+            if (ok) {
+                unsigned tone;
+                ap_circle(px, AL_PHOTO_D);
+                tone = pal_light() ? 0 : grid_tone_px(px, AL_PHOTO_D, AL_PHOTO_D); /* (Light Mode: no wash) */
+                al.hc = tone ? pal_tone(tone) : 0;
+            }
             bitmap_unlock_buffer(b);
             if (ok) {
                 al.hdr = b;
@@ -525,6 +559,14 @@ static void al_head_load(void) {
             }
             bitmap_destroy(b);
         }
+    }
+    if (al_ini_ok() && (b = ap_bitmap(AL_PHOTO_D, &px)) != (void *)0) { /* no photo: the initials on the neutral disc */
+        int i;
+        for (i = 0; i < AL_PHOTO_D * AL_PHOTO_D; ++i) px[i] = 0xff000000u | AP_CARD;
+        ap_circle(px, AL_PHOTO_D);
+        bitmap_unlock_buffer(b);
+        al.hdr = b, al.ini = 1;
+        return;
     }
     al_layout(0);
 }
@@ -1174,7 +1216,13 @@ static void al_recheck_done(void) {
     int want;
     if (!al.view || !al.head || al.src || al.scope != CLASS_ARTISTS) return;
     want = al_has_photo();
-    if (want != al.circ)
+    if (al_ini_ok() && al.circ &&
+        (want == al.ini || (want && ap_epoch() != al.rk_ep))) { /* the initials and the photo swap in the circle */
+        if (al.hdr) bitmap_destroy(al.hdr);
+        al.hdr = (void *)0, al.hdr_done = 0;
+        al_redraw();
+        al_kick();
+    } else if (want != al.circ && !al_ini_ok())
         al_layout(want);
     else if (want && ap_epoch() != al.rk_ep) {
         if (al.hdr) bitmap_destroy(al.hdr);
@@ -1511,9 +1559,11 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.pills = artist_row && al.btn_play && al.btn_shuffle;
     al.name_lbl = widget_lookup(al.win, "al_name", 1); /* optional: the photo header's name */
     al.head = al.pills && al.name_lbl;
+    al.st_ini = widget_lookup(al.win, "al_initials", 1); /* optional */
     al.circ =
         al.head && scope == CLASS_ARTISTS &&
-        al_has_photo(); /* (the cache says: a photo, else the header has no circle; a composer: none; a source's artist: its picture file, the circle appears when it arrives) */
+        (al_has_photo() ||
+         al_ini_ok()); /* (the cache says: a photo, else the initials (a library artist) or no circle; a composer: none; a source's artist: its picture file, the circle appears when it arrives) */
     al.fade = widget_lookup(al.win, "img_nb_fade", 1); /* optional */
     al.st_title = widget_lookup(al.win, "label_row_title", 1);
     al.st_sub = widget_lookup(al.win, "label_row_sub", 1);

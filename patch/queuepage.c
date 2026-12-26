@@ -429,24 +429,18 @@ static void qp_anim_start(int kind, int a, int b) {
 
 /* ---------------------------------------------------------------------------
  * The tint (docs/modules/queue.md "Tint"): a soft wash of the playing cover's tone behind the header, clear at the content's top (the status bar above stays black, no seam), at its
- * strongest (QP_TINT_A) level with the cover's middle and clear again at the first row. The tone is the average of the header cover's pixels (m1_tone; pal_tone: neutral in Light Mode,
- * so the texts keep their contrast); another song's tone eases in over M1_TINT_FADE_MS on a widget timer of the view, at once in the page's first moments and in the dark.
+ * strongest (QP_TINT_A) level with the cover's middle and clear again at the first row. The tone is the average of the header cover's pixels (m1_tone, pal_tone); none in Light Mode (the dark
+ * texts keep their contrast); another song's tone eases in over M1_TINT_FADE_MS on a widget timer of the view, at once in the page's first moments and in the dark.
  */
 static unsigned qp_tone_of(const grid_tile_t *t) {
     const unsigned *px;
-    unsigned x, y, ll, r = 0, g = 0, b = 0, k = 0;
+    unsigned tone;
     if (!t || t->art != 1 || !t->bmp) return 0;
-    ll = bitmap_get_line_length(t->bmp) / 4;
     px = (const unsigned *)bitmap_lock_buffer_for_read(t->bmp);
     if (!px) return 0;
-    for (y = 2; y < QP_COVER; y += 4)
-        for (x = 2; x < QP_COVER; x += 4) {
-            unsigned c = px[y * ll + x];
-            if ((c >> 24) < 128) continue; /* (the cut corners) */
-            r += c & 255, g += c >> 8 & 255, b += c >> 16 & 255, ++k;
-        }
+    tone = grid_tone_px(px, bitmap_get_line_length(t->bmp) / 4, QP_COVER);
     bitmap_unlock_buffer(t->bmp);
-    return k ? m1_tone(r / k, g / k, b / k) : 0;
+    return tone;
 }
 
 static int qp_tint_tick(const void *timer) {
@@ -469,7 +463,7 @@ static void qp_tint_check(void) {
     unsigned tone, c, s;
     if (!t || qp.hpend || qp.tkey == qp.hkey + 1) return;
     qp.tkey = qp.hkey + 1;
-    tone = qp_tone_of(t);
+    tone = pal_light() ? 0 : qp_tone_of(t); /* (Light Mode: no wash, the dark texts keep their contrast) */
     c = tone ? pal_tone(tone) : qp.tc, s = tone ? 256 : 0;
     if (!qp.ts) qp.tc = c; /* (from nothing: the new tone fades in by its strength alone) */
     if (!m1_screen_lit() || time_now_ms() - qp.t_open < M1_TINT_LATE_MS) {
@@ -483,19 +477,10 @@ static void qp_tint_check(void) {
     if (!qp.ttimer) qp.tc = c, qp.ts = s, grid_sv_redraw(qp.sv);
 }
 
-/* The wash in content rows (canvas OY already the scroll's): QP_TINT_STEP px bands, their alpha rising to the cover's middle and falling to the first row. */
+/* The wash in content rows (canvas OY already the scroll's): rising to the cover's middle, falling to the first row. */
 static void qp_tint_paint(void *canvas, int off) {
-    int y, mid = qp.h + QP_COVER_Y + QP_COVER / 2, end = qp.h + QP_TOP, top = qp.h;
-    if (!qp.ts) return;
-    for (y = top; y < end; y += QP_TINT_STEP) {
-        int c = y + QP_TINT_STEP / 2, a = c < mid ? (c - top) * 256 / (mid - top) : (end - c) * 256 / (end - mid);
-        unsigned as;
-        if (y + QP_TINT_STEP - off <= 0 || y - off >= QP_WIN_H || a <= 0) continue;
-        as = grid_alpha_push(canvas, (unsigned)(QP_TINT_A * a / 256 * (int)qp.ts / 256));
-        ui_fill_color(canvas, qp.tc);
-        canvas_fill_rect(canvas, 0, y - off, SCREEN_W, QP_TINT_STEP);
-        grid_alpha_pop(canvas, as);
-    }
+    grid_wash(canvas, qp.tc, QP_TINT_A * qp.ts / 256, qp.h - off, qp.h + QP_COVER_Y + QP_COVER / 2 - off,
+              qp.h + QP_TOP - off, QP_WIN_H);
 }
 
 static void qp_paint(void *canvas) {

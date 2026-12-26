@@ -4,8 +4,9 @@ the built tree and the payload's own constants (patch/artists.c AR_*, patch/arti
   1  the Artists page, layout A: a 40 px circle at x 16 centred in the 52 px row, the name and the hairline from x 68; stand-in photos for some rows, the shared placeholder for the rest;
   2  an artist's Albums page (list mode) at rest: the album page's header with a circle (88 px at (116, 8)), the name under it, the Play / Shuffle pills, the albums;
   3  the same page scrolled past the name: the navbar's small title, the circle cut by the window's top;
-  4  an artist without a photo: the same header without the circle (no placeholder), the name and the pills PH_SHIFT higher, the rows with them (patch/albums.c al_gone); panels 2 and 4 side by side show
-     the two layouts; 5 is the no-photo page scrolled past the name.
+  4  an artist without a photo: the same header, the circle the neutral #333333 disc with the name's initials (patch/albums.c al_paint_head), no wash; panel 2's photo washes its tone behind the header
+     (al_paint_wash, grid_wash: clear at the top, AL_WASH_A at the circle's middle, clear at the pills' bottom);
+  5  a composer: the header without the circle, the name and the pills PH_SHIFT higher, the rows with them (patch/albums.c al_gone).
 The Artists rows' placeholder is the payload's: a #333333 circle with the mic-vocal glyph (images/xx/pod_ic_ar_art.png, #8C8C8C) at 0.52 of the diameter, edge antialiased. Not pixel-exact AWTK: the text is
 the project's text model, the photos and covers are stand-in gradients, the circles are drawn at 4x and reduced.
 
@@ -107,17 +108,41 @@ def artists_page(s, scroll=300):
     return im
 
 
-def artist_page(s, name, ph, scroll=0):
-    """An artist's Albums page in list mode with the header (patch/albums.c: AL_PHOTO_*, PH_NAME_*, AL_HEAD_*); ph None: no photo, the circle's room (PH_SHIFT) is gone and nothing else differs."""
-    gone = 0 if ph else O['PH_SHIFT']
+def wash(im, rgb, a, top, mid, end):
+    """patch/grid.c grid_wash: GRID_WASH_STEP px bands of rgb, alpha a level with mid, clear at top and at end."""
+    over = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(over); step = O['GRID_WASH_STEP']
+    for y in range(top, end, step):
+        c = y + step // 2
+        f = (c - top) * 256 // (mid - top) if c < mid else (end - c) * 256 // (end - mid)
+        if f > 0: d.rectangle((0, y, W - 1, y + step - 1), fill=tuple(rgb) + (a * f // 256,))
+    im.alpha_composite(over)
+
+
+def initials(name):
+    words = name.split()
+    return ''.join(w[0].upper() for w in words[:2])
+
+
+def artist_page(s, name, ph, scroll=0, composer=False):
+    """An artist's Albums page in list mode with the header (patch/albums.c: AL_PHOTO_*, PH_NAME_*, AL_HEAD_*); ph None: no photo, the initials on the neutral disc; composer: no circle, its room
+    (PH_SHIFT) is gone and nothing else differs."""
+    import mod_nowplaying as NPM
+    gone = O['PH_SHIFT'] if composer else 0
     end, rows_y = O['AL_HEAD_END'] - gone, O['AL_HEAD_END'] - gone + O['GRID_ROW_GAP']
     tall = Image.new('RGBA', (W, rows_y + len(ALBUMS) * O['LIST_ROW_H'] + 60), (0, 0, 0, 255)); d = ImageDraw.Draw(tall)
     c = O['AL_PHOTO_D']
-    if ph: tall.alpha_composite(photo(ph, c), (O['AL_PHOTO_X'], O['AL_PHOTO_Y']))
+    if ph:
+        pic = photo(ph, c)
+        px = [p for p in pic.get_flattened_data() if p[3] >= 128] if hasattr(pic, 'get_flattened_data') else [p for p in pic.getdata() if p[3] >= 128]
+        wash(tall, NPM.tone(*(sum(p[i] for p in px) // len(px) for i in range(3))), O['AL_WASH_A'], 0, O['AL_PHOTO_Y'] + c // 2, O['AL_HEAD_END'])
+        tall.alpha_composite(pic, (O['AL_PHOTO_X'], O['AL_PHOTO_Y']))
+    elif not composer:
+        tall.alpha_composite(circle(c, lambda S: Image.new('RGB', (S, S), TILE)), (O['AL_PHOTO_X'], O['AL_PHOTO_Y']))
+        s.text(tall, O['AL_PHOTO_X'] + c / 2, O['AL_PHOTO_Y'] + c / 2, initials(name), 34, (0xAA,) * 3, anchor='m')
     s.text(tall, O['PH_NAME_X'] + O['PH_NAME_W'] / 2, O['AL_NAME_Y'] - gone + O['PH_NAME_H'] / 2, s.clip(name, 22, O['PH_NAME_W']), 22, anchor='m')
     PS.pill(s, tall, O['AL_PLAY_X'], O['AL_HEAD_PILL_Y'] - gone, PS.tr(s, 'Play'), s.img('sg_play'), w=O['AL_PLAY_W'])
     PS.pill(s, tall, O['AL_SHUFFLE_X'], O['AL_HEAD_PILL_Y'] - gone, PS.tr(s, 'Shuffle'), s.img('sg_shuffle'), w=O['AL_SHUFFLE_W'])
-    assert O['AL_HEAD_PILL_Y'] - gone + O['SG_PILL_H'] == end and (ph or (O['PH_SHIFT'] == O['AL_PHOTO_Y'] + c and end == O['AL_PILLS_END']))
+    assert O['AL_HEAD_PILL_Y'] - gone + O['SG_PILL_H'] == end and (not composer or (O['PH_SHIFT'] == O['AL_PHOTO_Y'] + c and end == O['AL_PILLS_END']))
     for i, (album, year, ci) in enumerate(ALBUMS):
         y = rows_y + i * O['LIST_ROW_H']
         tall.alpha_composite(PI.rounded(PI.sample_cover(PI.ALBUMS[ci][2] if ci is not None else None, O['LIST_ART']), O['LIST_R']), (O['LIST_ART_X'], y + O['LIST_ART_Y']))
@@ -143,8 +168,8 @@ def main():
     panels = [('Artists: 40 px circles, names from x 68', artists_page(s)),
               ('An artist\'s page: the photo header', artist_page(s, 'Miles Davis', me)),
               ('Scrolled past the name', artist_page(s, 'Miles Davis', me, scroll=O['AL_HEAD_COLLAPSE'] + 40)),
-              ('No photo: the same header without the circle', artist_page(s, 'Aretha Franklin', None)),
-              ('No photo, scrolled past the name', artist_page(s, 'Aretha Franklin', None, scroll=O['AL_HEAD_COLLAPSE'] - O['PH_SHIFT'] + 40))]
+              ('No photo: the initials on the neutral disc', artist_page(s, 'Aretha Franklin', None)),
+              ('A composer: no circle', artist_page(s, 'Johann Sebastian Bach', None, composer=True))]
     pad, lab = 16, 22
     sheet = Image.new('RGB', (len(panels) * (W + pad) + pad, WIN + lab + 2 * pad), (0x2A, 0x2A, 0x2A))
     dr = ImageDraw.Draw(sheet)

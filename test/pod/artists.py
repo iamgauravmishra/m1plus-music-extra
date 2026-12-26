@@ -2055,12 +2055,13 @@ def al_settle(m, limit=30):
     raise AssertionError('the Albums loader never finished')
 
 
-def head_machine(view=b'0\n', photo=None, key_name='Miles Davis', glyph=True, drop=(), home=0):
+def head_machine(view=b'0\n', photo=None, key_name='Miles Davis', glyph=True, drop=(), home=0, light=False):
     """The artist-scoped Albums page of Miles Davis with the photo header (photo: the colour of his -168 file's flat picture, else no file)."""
     m = artists_machine(albums_page=True, photos=False)
     for w in drop: del m.widgets[w]
     m.load_image = 0
     m.fs['/mnt/data/m1plus/albums-view'] = view
+    if light: m.fs['/mnt/data/m1plus/appearance-background'] = b'2\n'
     if glyph: m.images['pod_ic_ar_art'] = (24, 24, bytes((0x8c, 0x8c, 0x8c, 255)) * (24 * 24))
     if photo:
         p = f'{AP_DIR}/a{ap_key(key_name):08x}-168.jpg'
@@ -2178,7 +2179,7 @@ def scoped_plain_tests(ctx):
            'the circle\'s room (8 + 88 px) is the one shift: name y 14, pills y 52, block end 92, collapse 36')
     moves = lambda m, n: [c[2:] for c in m.open_calls if c[0] == 'widget_move' and c[1] == m.widgets[n]]
     for mode, view in (('list', b'0\n'), ('grid', b'1\n')):
-        mp, mc = head_machine(view), head_machine(view, photo=(60, 90, 200))
+        mp, mc = head_machine(view, drop=('al_initials',)), head_machine(view, photo=(60, 90, 200))   # (without the initials' style: the plain header, a composer's and a source's)
         w = lambda n: (mp.props.get((mp.widgets[n], 'visible'), 1), mp.props.get((mp.widgets[n], 'sensitive'), 1))
         expect(('widget_set_text_utf8', mp.widgets['al_name'], 'Miles Davis') in mp.open_calls and w('al_name') == (1, 1) and w('al_title') == (0, 0),
                f'{mode}: no photo: the same name label, shown; the large title hidden')
@@ -2222,8 +2223,8 @@ def scoped_plain_tests(ctx):
         m.setword(PSYMS['cb'] + 4 * 5, build_state(m)['total'])   # the worker is done
         return fire(m, 'al_on_build')
     for mode, view in (('list', b'0\n'), ('grid', b'1\n')):
-        # found: the circle appears, the header moves down
-        m = head_machine(view)
+        # found: the circle appears, the header moves down (the plain header: an asset without the initials' style)
+        m = head_machine(view, drop=('al_initials',))
         new = fire(m, 'al_on_build_start')
         s = build_state(m)
         jobs = [(m.read_cstr(m.word(s['jobs'] + 16 * i)), m.word(s['jobs'] + 16 * i + 4), m.word(s['jobs'] + 16 * i + 12)) for i in range(s['total'])]
@@ -2240,7 +2241,7 @@ def scoped_plain_tests(ctx):
         expect(len([b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]) == 1, f'{mode}: the circle is drawn once the loader has made it')
         expect(build_state(m)['jobs'] == 0, f'{mode}: the set is freed')
         # removed: the photo goes, the circle too
-        m = head_machine(view, photo=(60, 90, 200)); al_settle(m)
+        m = head_machine(view, photo=(60, 90, 200), drop=('al_initials',)); al_settle(m)
         fire(m, 'al_on_build_start')
         swap(m, None)
         new = finish(m, True)
@@ -2313,7 +2314,6 @@ def find_photo_tests(ctx):
     """Find Artist Photo on a library artist's page (docs/modules/onlineart.md "Artist photos"): the "..." card's first row (the Search row's slot with its own text and glyph) opens the Find page for the artist's name;
     back on the page a photo that was picked shows at once (the circle appears, or the picture is read again). A composer's page has no such row."""
     expect = ctx.expect
-    PX1, PY, NX, NY = O['AL_PLAY_X'], O['AL_HEAD_PILL_Y'], O['PH_NAME_X'], O['AL_NAME_Y']
     CX, CY, CD = O['AL_PHOTO_X'], O['AL_PHOTO_Y'], O['AL_PHOTO_D']
     P168 = f'{AP_DIR}/a{ap_key("Miles Davis"):08x}-168.jpg'
 
@@ -2352,13 +2352,15 @@ def find_photo_tests(ctx):
     new = fire(m, 'al_on_fg')
     expect(not [c for c in new if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['al_name'])] and not [c for c in new if c[0] in ('fopen', 'access') and AP_DIR in str(c[1:])],
            'back with nothing picked: the header stays, no photo file is looked at')
-    # back with a photo picked: the circle appears in place
+    # back with a photo picked: the photo takes the initials' place in the circle (nothing moves)
+    al_settle(m)
     m.calls = []; m.click('btn_more'); m.click('vs_item6', count=40000000)
     photo(m, (60, 90, 200)); picked(m)
     new = fire(m, 'al_on_fg')
-    expect(('widget_move', m.widgets['btn_play'], PX1, PY) in new and ('widget_move', m.widgets['al_name'], NX, NY) in new, 'back with a photo picked: the name and the pills move down by the circle\'s room')
+    expect(not [c for c in new if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']] and [c for c in new if c[0] == 'bitmap_destroy'], 'back with a photo picked: the initials\' disc is freed, the header stays')
     al_settle(m)
-    expect(len([b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]) == 1, 'and the circle is drawn once the loader has made it')
+    got = [b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]
+    expect(len(got) == 1 and abs((bmp_px(m, got[0][0], CD // 2, CD // 2) >> 16 & 255) - 200) <= 3, 'and the photo is in the circle once the loader has made it')
     new = fire(m, 'al_on_fg')
     expect(not [c for c in new if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']], 'a later return to the page (from an album) does not look again')
     # an artist that had a photo: the picked one replaces it on the page
@@ -2911,4 +2913,57 @@ def src_hold_tests(ctx):
     up(m, y)
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, gsplit_tests, split_lookup_tests, hold_tests, src_hold_tests]
+def initials_tests(ctx):
+    """A library artist without a photo (docs/modules/albums.md "Artist header"): the circle holds the name's initials on the neutral AP_CARD disc, the header as with a photo; a photo washes its tone
+    behind the header (grid_wash), the initials' disc none; the re-check swaps them in the circle without moving anything."""
+    expect = ctx.expect
+    CX, CY, CD = O['AL_PHOTO_X'], O['AL_PHOTO_Y'], O['AL_PHOTO_D']
+    PY, PX1 = O['AL_HEAD_PILL_Y'], O['AL_PLAY_X']
+    bands = lambda m: [f_ for f_ in m.fills if (f_[3], f_[4]) == (320, O['GRID_WASH_STEP'])]
+    for mode, view in (('list', b'0\n'), ('grid', b'1\n')):
+        m = head_machine(view)
+        expect(('widget_move', m.widgets['btn_play'], PX1, PY) in m.open_calls and [c[3] for c in m.open_calls if c[0] == 'widget_resize' and c[1] == m.view][-1] > O['AL_HEAD_END'],
+               f'{mode}: no photo: the header keeps the circle\'s room (pills at {PY}), Play and Shuffle where a photo has them')
+        al_settle(m)
+        m.fills.clear()
+        got = [b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]
+        txt = [(t, r) for t, r in m.texts if t == 'MD']
+        expect(len(got) == 1 and bmp_px(m, got[0][0], CD // 2, CD // 2) == 0xff333333 and bmp_px(m, got[0][0], 0, 0) >> 24 == 0,
+               f'{mode}: the circle is the neutral #333333 disc (corners clear)')
+        expect(len(txt) == 1 and txt[0][1][1] == CY and txt[0][1][3] == CD and abs(txt[0][1][0] + txt[0][1][2] / 2 - (CX + CD / 2)) <= 1,
+               f'{mode}: the initials "MD" centred in it ({m.texts[:4]})')
+        expect(not bands(m), f'{mode}: no photo, no wash: the page stays neutral')
+        al_paint(m, CY + 10)
+        expect(not [t for t, r in m.texts if t == 'MD'], f'{mode}: scrolled past the circle\'s top: no initials over the navbar')
+    m = head_machine(photo=(30, 160, 60)); al_settle(m); m.fills.clear(); al_paint(m)
+    b = bands(m)
+    expect(b and len({f_[0] for f_ in b}) == 1 and max(f_[2] + f_[4] for f_ in b) <= O['AL_HEAD_END'] + 4 and not [t for t, r in m.texts if t == 'MD'],
+           f'a photo: its tone washed behind the header (one colour, ending at the pills\' bottom), no initials ({sorted({f_[0] for f_ in b})})')
+    tone = next(iter({f_[0] for f_ in b})) if b else 0
+    m2 = head_machine(photo=(30, 160, 60), light=True); al_settle(m2); m2.fills.clear(); al_paint(m2)
+    expect(not bands(m2), 'Light Mode: no wash under the photo (the dark texts keep their contrast)')
+    expect((tone >> 8 & 255) > (tone & 255) and (tone >> 8 & 255) > (tone >> 16 & 255), f'the wash is the photo\'s green ({tone:#x})')
+    # the re-check: a photo found replaces the initials, one removed brings them back; nothing moves
+    def finish(m):
+        m.setword(PSYMS['ap_ep'], m.word(PSYMS['ap_ep']) + 1)
+        m.setword(PSYMS['cb'] + 4 * 5, build_state(m)['total'])
+        m.calls = []; m.call(PSYMS['al_on_build'], count=40000000)
+        return list(m.calls)
+    p = f'{AP_DIR}/a{ap_key("Miles Davis"):08x}-168.jpg'
+    m = head_machine(); al_settle(m)
+    m.calls = []; m.call(PSYMS['al_on_build_start'], count=40000000)
+    m.files[p] = 5000; m.present.add(p); m.images['file://' + p] = (168, 168, bytes((200, 90, 60, 255)) * (168 * 168))
+    new = finish(m)
+    al_settle(m)
+    got = [b_ for b_ in al_paint(m) if tuple(b_[2]) == (CX, CY, CD, CD)]
+    expect(not [c for c in new if c[0] == 'widget_move'] and got and abs((bmp_px(m, got[0][0], 44, 44) & 255) - 200) <= 3 and not [t for t, r in m.texts if t == 'MD'],
+           'a photo found: it takes the initials\' place, nothing moves')
+    m = head_machine(photo=(60, 90, 200)); al_settle(m)
+    m.calls = []; m.call(PSYMS['al_on_build_start'], count=40000000)
+    m.files.pop(p, None); m.present.discard(p)
+    new = finish(m)
+    al_settle(m); m.fills.clear(); al_paint(m)
+    expect(not [c for c in new if c[0] == 'widget_move'] and [t for t, r in m.texts if t == 'MD'] and not bands(m), 'a photo removed: the initials again, no wash, nothing moves')
+
+
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, initials_tests, reread_tests, find_photo_tests, split_tests, gsplit_tests, split_lookup_tests, hold_tests, src_hold_tests]

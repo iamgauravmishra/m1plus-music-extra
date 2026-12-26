@@ -918,6 +918,31 @@ unsigned grid_alpha_push(void *canvas, unsigned a) {
     return was;
 }
 
+unsigned grid_tone_px(const unsigned *px, unsigned ll, int d) {
+    unsigned x, y, r = 0, g = 0, b = 0, k = 0;
+    for (y = 2; y < (unsigned)d; y += 4)
+        for (x = 2; x < (unsigned)d; x += 4) {
+            unsigned c = px[y * ll + x];
+            if ((c >> 24) < 128) continue; /* (cut corners, a circle's outside) */
+            r += c & 255, g += c >> 8 & 255, b += c >> 16 & 255, ++k;
+        }
+    return k ? m1_tone(r / k, g / k, b / k) : 0;
+}
+
+void grid_wash(void *canvas, unsigned color, unsigned a, int top, int mid, int end, int view_h) {
+    int y;
+    if (!a || mid <= top || end <= mid) return;
+    for (y = top; y < end; y += GRID_WASH_STEP) {
+        int c = y + GRID_WASH_STEP / 2, f = c < mid ? (c - top) * 256 / (mid - top) : (end - c) * 256 / (end - mid);
+        unsigned as;
+        if (y + GRID_WASH_STEP <= 0 || y >= view_h || f <= 0) continue;
+        as = grid_alpha_push(canvas, a * (unsigned)f / 256);
+        ui_fill_color(canvas, color);
+        canvas_fill_rect(canvas, 0, y, SCREEN_W, GRID_WASH_STEP);
+        grid_alpha_pop(canvas, as);
+    }
+}
+
 /* grid_close_*: the close-up of a removed row (grid.h). The page's struct is found from the timer's view by the prop m1_gc (its address). */
 void grid_close_take(grid_tile_t *keep, grid_tile_t *t) {
     *keep = *t;

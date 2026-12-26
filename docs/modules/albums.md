@@ -47,16 +47,21 @@ The page is a singleton: `albums_open_artist` answers -1 while one is up, and `a
 
 An **artist's** or **composer's** page has the artist header in place of the large title. A
 composer's never has the circle (no photo is looked up for a composer). The library page keeps the
-large title.
+large title. A library artist without a photo has the circle too: the neutral `AP_CARD` disc with
+the name's initials (the first letter of the first two words, `al_initials` 34 px `#AAAAAA`,
+centred; drawn only while the whole circle is in the window). A photo's tone (`grid_tone_px`,
+`pal_tone`) is washed behind the header (`al_paint_wash`, `grid_wash`: clear at the content's top,
+`AL_WASH_A` level with the circle's middle, clear at `AL_HEAD_END`); the initials' disc has none,
+and Light Mode has none.
 
 | Part | Geometry |
 |---|---|
-| circle | `AL_PHOTO_D` 88 px at x `AL_PHOTO_X` 116 (centred), y `AL_PHOTO_Y` 8; only with a photo in the cache |
+| circle | `AL_PHOTO_D` 88 px at x `AL_PHOTO_X` 116 (centred), y `AL_PHOTO_Y` 8; a photo in the cache, else the initials (a library artist; `al_ini_ok`) |
 | name | `al_name`, 22 px white in a 286 px box at x 17, y `AL_NAME_Y` 110 (`PH_NAME_X/_W/_H`), ellipsis; `al_title` hidden and insensitive |
 | pills | Play and Shuffle at y 148 (`AL_HEAD_PILL_Y`, moved with `widget_move`) |
 | rows start | `AL_HEAD_END` 188 (`al_top()`: 188, plus `GRID_ROW_GAP` in the list) |
 | small title | shows from `AL_HEAD_COLLAPSE` 132 |
-| no photo | the same widgets `PH_SHIFT` 96 higher: name y 14, pills y 52, block ends `AL_PILLS_END` 92, small title from 36; `albums.c` asserts the relations (`_Static_assert`) |
+| no circle | (a composer, a source's artist without a picture, Unknown Artist) the same widgets `PH_SHIFT` 96 higher: name y 14, pills y 52, block ends `AL_PILLS_END` 92, small title from 36; `albums.c` asserts the relations (`_Static_assert`) |
 
 - Every offset goes through `al_top()` (paint, hit test, loader window, `al_first`, `al_set_mode`,
   content height).
@@ -64,7 +69,9 @@ large title.
   [artists](artists.md) "Artist photos"). The loader's first tick (`al_head_load`, before covers, not
   while the list moves) decodes it (`cc_decode` box 2: the centred square of a square or landscape
   file, a portrait one cut from its top third as `pv_square` does) and cuts the circle (`ap_circle`).
-  A photo that does not decode takes the circle away (`al_layout(0)`: no placeholder on this page).
+  A photo that does not decode leaves the initials' disc, or (no initials) takes the circle away
+  (`al_layout(0)`). The re-check swaps the photo and the initials in the circle without moving
+  anything.
 - A touch on the circle, name or pills' block opens nothing. A page without `al_name` (an asset that
   is not ours) keeps the large title and the pills at y 52.
 

@@ -39,8 +39,8 @@ y   0   (back)                                  glass Back, over the rows
 **Tint** (`qp_tint_*`): a soft wash of the header cover's tone behind the header, in
 `QP_TINT_STEP` px bands: clear at the content's top (the black status bar above has no seam), at
 its strongest (`QP_TINT_A` of 255) level with the cover's middle, clear again at the first row. The
-tone is the average of the header tile's pixels (`m1_tone`; `pal_tone` makes it neutral in Light
-Mode, so the texts keep their contrast); none for the placeholder. Another song's tone eases in over
+tone is the average of the header tile's pixels (`m1_tone`, `pal_tone`); none for the placeholder,
+and none in Light Mode (the dark texts keep their contrast). Another song's tone eases in over
 `M1_TINT_FADE_MS` on a widget timer of the view; in the page's first `M1_TINT_LATE_MS` and in the
 dark it is there at once.
 

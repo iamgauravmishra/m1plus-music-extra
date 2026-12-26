@@ -251,6 +251,10 @@ void grid_press_fade(void *sv, int row);
 unsigned grid_press_a(void *win, int press, int row);
 /* The canvas's global alpha times a / 255 (a < 255): the alpha to put back (grid_alpha_pop), 256 when nothing changed. */
 unsigned grid_alpha_push(void *canvas, unsigned a);
+/* A picture's tone: the average of a d x d RGBA picture's opaque pixels (alpha >= 128, every 4th pixel each way; line length ll pixels) through m1_tone; 0 when none is opaque. */
+unsigned grid_tone_px(const unsigned *px, unsigned ll, int d);
+/* A soft wash of color behind a header (window rows, top..end, the screen's width): GRID_WASH_STEP px bands, alpha a (of 255) level with mid, falling to clear at top and at end. */
+void grid_wash(void *canvas, unsigned color, unsigned a, int top, int mid, int end, int view_h);
 #define grid_alpha_pop grid_reveal_end
 /* The ease-out alpha (0 .. 255) GRID_FADE_MS after t0 (255 for t0 0 or later). */
 unsigned grid_alpha_since(unsigned t0);

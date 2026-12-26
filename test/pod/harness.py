@@ -2444,7 +2444,7 @@ def view_switch(m, count):
 def utf8(s):
     """A text the harness read from payload memory (latin-1 of the UTF-8 bytes) as the text it is."""
     return s.encode('latin-1').decode('utf-8')
-ALBUMS_PAGE_WIDGETS = ('btn_coverflow', 'btn_play', 'btn_shuffle', 'label_row_sub', 'label_grid_title', 'label_grid_sub', 'al_title', 'al_name', 'img_nb_fade') + VS_WIDGETS
+ALBUMS_PAGE_WIDGETS = ('btn_coverflow', 'btn_play', 'btn_shuffle', 'label_row_sub', 'label_grid_title', 'label_grid_sub', 'al_title', 'al_name', 'al_initials', 'img_nb_fade') + VS_WIDGETS
 
 
 def artists_machine(artists=('Miles Davis', 'Nina Simone', 'Unknown Artist'), composers=(), genres=(), albums_page=False, cls=ListMachine):

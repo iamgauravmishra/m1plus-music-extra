@@ -303,6 +303,9 @@ def hidden(w):
 STYLE_BG_STATES = ('normal', 'pressed', 'disable', 'focused')
 
 
+AL_INITIALS_PX = 34   # the artist page's initials in the 88 px circle
+
+
 def style_labels(table, bg=None):
     """Hidden labels that only carry text styles (widget_prepare_text_style; never shown): one per (name, px, colour[, align]) row, align 'left' by default, vertically middle;
     bg = {name: colour} gives a label its own background (the contrast scan reads it, for a dark text on a light pill)."""
@@ -488,6 +491,8 @@ def build_grid_page(page, toggle='list', coverflow=True, names=('albums_listview
     # The two modes' text styles (patch/albums.c reads them with widget_prepare_text_style; never shown)
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_sub', LIST_SUB_PX, SUB_RGB),
                                    ('label_grid_title', GRID_ALBUM_PX, INK_RGB), ('label_grid_sub', GRID_ARTIST_PX, SUB_RGB)))
+    if albums:   # an artist's initials in the header's circle when there is no photo (patch/albums.c al_paint_head)
+        root.children += style_labels((('al_initials', AL_INITIALS_PX, SUB_RGB, 'center'),))
     if az:   # the list mode's section letters, rail and bubble (patch/albums.c, the Songs page's furniture); the payload hides the rail while the grid shows or the Index Rail switch is off
         root.children.extend(azlist_labels())
         root.children.extend(azlist_rail())

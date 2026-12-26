@@ -360,7 +360,7 @@ def rows_tests(ctx):
     expect(fills_of(fills, O['LIST_HAIR']) == [(O['LIST_HAIR'], 74, row_y(i) + 63, room, 1) for i in range(3)], 'a 1 px hairline under the text of the rows wholly in view')
     rowcov = [b for b in blits if tuple(b[2][2:]) == (52, 52)]
     expect([tuple(b[2][:2]) for b in rowcov] == [(10, row_y(i) + O['LIST_ART_Y']) for i in range(3)], f'a 52 px cover at x 10, LIST_ART_Y down each row that is wholly in view: {[tuple(b[2]) for b in rowcov]}')
-    fills = [f_ for f_ in fills if (f_[3], f_[4]) != (320, O['QP_TINT_STEP'])]   # (the header's tint: tint_tests)
+    fills = [f_ for f_ in fills if (f_[3], f_[4]) != (320, O['GRID_WASH_STEP'])]   # (the header's tint: tint_tests)
     expect(len(fills) == 3 and not [f_ for f_ in fills if f_[0] == O['LIST_PRESS']], 'no wave, no dim, no mark: only the hairlines; nothing is pressed at rest')
     scroll_to(m, 200)
     blits, texts, fills = paint(m)
@@ -2087,7 +2087,7 @@ def audition_tests(ctx):
 def tint_tests(ctx):
     """The header's tint: a soft wash of the playing cover's tone behind it, eased to another song's tone (patch/queuepage.c qp_tint_*)."""
     expect = ctx.expect
-    bands = lambda fills: [f_ for f_ in fills if (f_[3], f_[4]) == (320, O['QP_TINT_STEP'])]
+    bands = lambda fills: [f_ for f_ in fills if (f_[3], f_[4]) == (320, O['GRID_WASH_STEP'])]
     m = opened(n=6, pos=1); m.screen(True)
     b = bands(paint(m)[2])
     cols = {f_[0] for f_ in b}
@@ -2105,6 +2105,9 @@ def tint_tests(ctx):
     destroy(m)
     m = opened(cover=False); m.screen(True)
     expect(not bands(paint(m)[2]), 'no cover (the placeholder): no wash')
+    destroy(m)
+    m = queue_machine(n=6, pos=1); m.fs['/mnt/data/m1plus/appearance-background'] = b'2\n'; m.top_main = m.window; open_queue(m); m.screen(True)
+    expect(not bands(paint(m)[2]), 'Light Mode: no wash (the dark texts keep their contrast)')
     destroy(m)
 
 
