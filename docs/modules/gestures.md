@@ -148,14 +148,19 @@ press position to where the claim happened: the list follows the finger with no 
   (a cover decode, a heavy paint) gave them all one time. Hook 45 (`kp_ts_dispatch`,
   [keyspower](keyspower.md)) now stamps each sample with `time_now_ms` on the input thread as the
   panel gives it; the glide, Cover Flow's shelf and Now Playing's close drag read that time.
-- **The speed** is measured at the release over the samples of the last `SC_GLIDE_WIN_MS` up to
-  the newest, the release included, capped at `SC_GLIDE_MAX_PPS`. A release at the last move's
-  place within `SC_GLIDE_LIFT_MS` is the panel repeating that move as the finger lifts: the window
-  ends at that move. Two samples count at least `SC_GLIDE_DT_MS` apart (samples read in a burst).
+- **The speed** is the slope of the least-squares line through the samples of the last
+  `SC_GLIDE_WIN_MS` (60 ms) up to the release, so one sample early or late moves it little;
+  capped at `SC_GLIDE_MAX_PPS`. When the samples of the last `SC_GLIDE_TAIL_MS` give under 3/4 of
+  it (a finger slowing before it lifts), that speed. A finger that stood `SC_GLIDE_STAND_MS` (50 ms)
+  or more before it lifted gives no glide. A release at the last move's place within
+  `SC_GLIDE_LIFT_MS` is the panel repeating that move as the finger lifts: the window ends at that
+  move. Samples read in a burst share a time: each counts `SC_GLIDE_DT_MS` after the one before.
   With no other sample in the window, the last step counts when it moved `SC_DRAG_PX` (moves a full
-  queue dropped); otherwise the finger stood and there is no glide.
+  queue dropped).
+- **The lift point.** Stock's UP keeps the offset of the last MOVE; the hook first moves the list
+  by the release's own step, so it ends where the finger lifted, glide or not.
 - **Stock's test.** Under `SC_GLIDE_MIN_PPS`, or a release `SC_FLING_MS` or more after the last
-  move (stock's no-fling case, pinned), it calls stock with the current offset. Stock's own target
+  move (stock's no-fling case, pinned), it calls stock with the offset at the lift point. Stock's own target
   is not used: its velocity reads 0 for a flick whose only move claimed the drag, or whose samples
   share a time, and the list would not move at all.
 - **The glide.** One widget timer (`SC_GLIDE_FRAME_MS`) moves the list toward
@@ -166,8 +171,9 @@ press position to where the claim happened: the list follows the finger with no 
   still by `SC_GLIDE_END_MS`, with no creeping tail. Its speed, for the quick swipes and
   `m1_glide_fast`, is the curve's slope.
 - **Quick swipes add up.** A press on a gliding list stops it and keeps its speed then. A swipe the
-  same way released within `SC_GLIDE_STACK_MS` of that press adds it, up to `SC_GLIDE_STACK_PPS`;
-  a swipe the other way, a tap or a later swipe starts from the finger's speed alone. A jump
+  same way released within `SC_GLIDE_STACK_MS` of that press, itself at least
+  `SC_GLIDE_STACK_MIN_PPS`, adds it, up to `SC_GLIDE_STACK_PPS`; a slower swipe, a swipe the other
+  way, a tap or a later swipe starts from the finger's speed alone. A jump
   meanwhile (`m1_scroll_stop`, the A-Z rail's) drops it, and a list whose sliding is held (a lifted
   row, `m1_lift_sv`) flings nothing.
 

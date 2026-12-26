@@ -126,11 +126,12 @@ def run(ctx):
         row = hooked.rows[steps[0][2] // ROW_H]
         expect(hooked.row_flags(row) == (0, 0, 0) and hooked.states.get(row) in (None, 'normal'), f'HOOKED {name}: the row dropped its press ({hooked.row_flags(row)})')
         quick = name.startswith('a quick flick')   # stock: no fling (its velocity reads 0: no move dragged), so the list stays put; the hook glides from the finger's speed
-        expect(stock.yoff() == hooked.yoff() and ((stock.wa() != 0) or quick) == hooked.gliding() and hooked.wa() == 0, f'{name}: the offset is stock\'s, and the hook glides where stock flings{" and where it does not move at all" if quick else ""} (offsets {stock.yoff()} / {hooked.yoff()}, stock fling {stock.wa() != 0}, glide {hooked.gliding()}, timers {hooked.wtimers})')
+        lift = steps[-1][2] - steps[-2][2]   # the hook takes the list to where the finger lifted (stock keeps the last MOVE's offset)
+        expect(hooked.yoff() == min(max(0, stock.yoff() - lift), ROWS * ROW_H - SV_H) and ((stock.wa() != 0) or quick) == hooked.gliding() and hooked.wa() == 0, f'{name}: the offset is stock\'s moved to the lift point, and the hook glides where stock flings{" and where it does not move at all" if quick else ""} (offsets {stock.yoff()} / {hooked.yoff()}, stock fling {stock.wa() != 0}, glide {hooked.gliding()}, timers {hooked.wtimers})')
     # the quick flick flings in stock and glides with the hook; the list follows the finger from where the drag was claimed (stock jumps the 30 px of the claim)
     stock, hooked = machine(False, FLICK), machine(True, FLICK)
     expect(stock.wa() != 0 and hooked.wa() == 0 and hooked.gliding() and stock.clicked == hooked.clicked == [], 'a flick: stock\'s animator, the hook\'s glide, no click')
-    expect(stock.yoff() == 100 and hooked.yoff() == 70, f'a flick: the list follows from the claim (stock {stock.yoff()} px, the hook {hooked.yoff()} px)')
+    expect(stock.yoff() == 100 and hooked.yoff() == 70 - (FLICK[-1][2] - FLICK[-2][2]), f'a flick: the list follows from the claim to the lift point (stock {stock.yoff()} px, the hook {hooked.yoff()} px)')
 
     # drag out and back near the start: a MOVE past the threshold cancels in stock (the row and the scroll_view); the hook adds nothing
     for name, steps in (('out 40 px and back to 3 px', [('d', 100, 200, 0), ('m', 100, 240), ('m', 100, 203), ('u', 100, 203)]),
@@ -151,7 +152,7 @@ def run(ctx):
     # a slow drag scrolls and ends without a click, as before
     SLOW = [('d', 100, 300, 0)] + [('m', 100, 300 - 6 * i) for i in range(1, 25)] + [('u', 100, 150, 400)]
     stock, hooked = machine(False, SLOW), machine(True, SLOW)
-    expect(stock.yoff() > 100 and hooked.yoff() == stock.yoff() - 12 and stock.clicked == hooked.clicked == [] and not stock.flings() and not hooked.flings(),
+    expect(stock.yoff() > 100 and hooked.yoff() == stock.yoff() - 12 - (SLOW[-1][2] - SLOW[-2][2]) and stock.clicked == hooked.clicked == [] and not stock.flings() and not hooked.flings(),
            f'a slow drag scrolls the list ({stock.yoff()} / {hooked.yoff()} px: the 12 px of the claim are not jumped) with no click and no fling, with and without the hook')
     # no jump: the first move after the claim moves the list by that move only
     for hooked_ in (False, True):
@@ -207,9 +208,9 @@ def run(ctx):
     m = machine(True, [('d', 100, 300, 0), ('m', 100, 280), ('m', 100, 260), ('u', 100, 250)])
     start = m.yoff(); fast0 = m.call(PSYMS['m1_glide_fast'], a0=m.sv)
     ys = m.glide()
-    want = start + (300 - 250) * 1000 // 48 * tau // 1000
+    want = start + 1062 * tau // 1000   # the least-squares slope of 300, 280, 260, 250 at 16 ms apart: 1.0625 px/ms
     steps = [b - a for a, b in zip([start] + ys, ys)]
-    expect(start == 20 and abs(ys[-1] - want) <= 1 and not m.gliding(), f'a short flick glides to its target, the finger\'s speed x {tau} ms ({start} -> {ys[-1]}, want {want})')
+    expect(start == 30 and abs(ys[-1] - want) <= 1 and not m.gliding(), f'a short flick glides to its target, the finger\'s speed x {tau} ms ({start} -> {ys[-1]}, want {want})')
     expect(all(d >= 0 for d in steps) and all(steps[i + 1] <= steps[i] + 1 for i in range(len(steps) - 1)), f'it slows down all the way ({steps[:6]} ... {steps[-4:]})')
     expect(('simple', m.sv, 0x14f) in m.log and ('simple', m.sv, 0x151) in m.log, 'the end of the glide sends stock\'s end-of-scroll events')
     expect(fast0 == 1 and m.call(PSYMS['m1_glide_fast'], a0=m.sv) == 0, 'grid_moving: covers wait while the glide is fast, and decode again once it is slow or over')
@@ -258,6 +259,26 @@ def run(ctx):
     for rh, n_rows in ((50, 12), (52, 12), (64, 9)):   # a short page (Settings, a small album): the glide stops at the end, and no later
         m = SM(True); m.build(virt=rh * n_rows); m.play(swipe(2600, 120, 3)); n = len(m.glide(8000))
         expect(m.yoff() == max(0, rh * n_rows - SV_H) and n * frame <= end + frame, f'a short page of {n_rows} rows of {rh} px: the glide stops at its end ({m.yoff()}) by {end} ms ({n * frame} ms)')
+    # the owner's "it does not follow my finger": the same swipe goes the same way, a finger that stopped does not glide
+    import random
+    rnd = random.Random(7)
+    def jitter(steps, ms):
+        return [steps[0]] + [(*e[:3], max(0, e[3] + rnd.randint(-ms, ms))) for e in steps[1:]]
+    base = swipe(1600, 120, 6)
+    ds = [dist(jitter(base, 4))[0] for _ in range(12)]
+    print(f'  the same 1600 px/s swipe, touch times 4 ms early or late: {sorted(ds)} px')
+    expect(min(ds) > 0 and max(ds) - min(ds) <= sum(ds) // len(ds) // 4, f'the same swipe with uneven touch times glides nearly as far each time ({min(ds)} .. {max(ds)} px)')
+    for hold, moves in ((30, True), (60, False), (100, False)):
+        d = dist(swipe(1600, 120, 4, lift=hold))[0]
+        expect((d > 0) == moves, f'a finger that stood {hold} ms before it lifted: {"a glide" if moves else "no glide"} ({d} px)')
+    slow_end = [('d', 100, 430, 0)] + [('m', 100, y, 8) for y in (412, 394, 380, 372, 368, 366)] + [('u', 100, 365, 8)]
+    expect(dist(slow_end)[0] < dist(swipe(2200, 120, 6))[0] // 2, f'a swipe that slows before the lift goes less far than one at its first speed ({dist(slow_end)[0]} / {dist(swipe(2200, 120, 6))[0]})')
+    m = long_list(); m.play(swipe(1600, 120, 3, lift=8)); end = m.yoff(); m.glide(8000)
+    expect(m.yoff() - end > 0 and m.yoff() >= 1600 * 3 * 8 // 1000, f'the list goes to where the finger lifted first ({m.yoff()})')
+    m = long_list(); m.play(swipe(2400, 120, 3)); m.glide(100)
+    slow = [(*e[:3], 100 if j == 0 else e[3]) for j, e in enumerate(swipe(600, 120, 3))]
+    m.play(slow); start = m.yoff(); m.glide(8000)
+    expect(m.yoff() - start <= dist(swipe(600, 120, 3))[0] * 5 // 4 + 2, f'a slow swipe soon after a press stopped a glide does not take that glide\'s speed ({m.yoff() - start} px)')
     for stall in (40, 80, 150):
         ds = [dist(swipe(v, 120, 3, burst=stall))[0] for v in (800, 1600, 3200)]
         print(f'  glide after a {stall} ms held-back frame, 800 / 1600 / 3200 px/s: {ds} px')
