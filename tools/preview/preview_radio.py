@@ -115,6 +115,17 @@ def new_page(s, title, big=True):
     return im
 
 
+def loading_page(s, title):
+    """A level on its way (patch/radiopage.c rp_spin): the wf_spin frame left of the grey "Loading…", 8 px apart (LS_WAIT_GAP), the two centred as one group on the caption's middle line."""
+    im = new_page(s, title, big=False)
+    t = PS.tr(s, 'Loading…'); w = s.font.width(t, 18)
+    x = (W - (14 + 8 + w)) // 2; cy = NAV + (WIN - NAV) // 2
+    im.alpha_composite(s.img('wf_spin2'), (x, cy - 7))
+    s.text(im, x + 14 + 8, cy, t, 18, (0x8E, 0x8E, 0x93))
+    navbar(s, im, title)
+    return im
+
+
 def root_page(s):
     im = new_page(s, 'Radio'); d = ImageDraw.Draw(im)
     for i, (label, icon) in enumerate(ROOT_ROWS):
@@ -294,7 +305,7 @@ def main():
     a = ap.parse_args()
     s = PI.Side(a.workdir, True, a.lang)
     panels = [('Radio: Now Playing group, no separator', root_page(s)), ('By Country: A-Z list, rail', countries_page(s)), ('Top Stations: list (default)', list_page(s, 'Top Stations')),
-              ('Top Stations: grid', grid_page(s, 'Top Stations')), ('My Stations: the "..." card', stations_card(s)), ('My Stations: Edit (check, marks, handles, Delete)', list_page(s, 'My Stations', edit={'FIP'})), ('Recently Played: the "..." card', stations_card(s, True, True)), ('Search results: list', list_page(s, 'Search', TOP_SEARCH, True)), ('By Genre: the rows', genres_page(s))]
+              ('Top Stations: grid', grid_page(s, 'Top Stations')), ('Loading: the spinner and Loading…', loading_page(s, 'Top Stations')), ('My Stations: the "..." card', stations_card(s)), ('My Stations: Edit (check, marks, handles, Delete)', list_page(s, 'My Stations', edit={'FIP'})), ('Recently Played: the "..." card', stations_card(s, True, True)), ('Search results: list', list_page(s, 'Search', TOP_SEARCH, True)), ('By Genre: the rows', genres_page(s))]
     kb, root = PKV.Page(s), field_tree(s, 'm1plus_radio')
     panels += [('Radio search: keyboard up (field 296 wide)', search_screen(s, kb, root, False, True).crop((0, PKV.BAR, W, PKV.BAR + 450))),
                ('Radio search: results (toggle + Now Playing)', search_screen(s, kb, root, True, False).crop((0, PKV.BAR, W, PKV.BAR + 450))),

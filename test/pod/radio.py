@@ -2951,12 +2951,19 @@ def retry_tests(ctx):
     m, p, sl, i, c = run(lambda url, o: {'body': TOP_CSV.encode()}, log=True)
     expect('/mnt/mmc/m1plus.log' not in m.fs, 'a good answer logs nothing')
     # ---- the page: Loading stays up during the retries, the failure caption, a tap asks again
-    m = opened(); m.curl_site = lambda url, o: {'rc': 60}
+    m = page_machine(); Machine.widget(m, 'rd_spin')
+    st_ = m.widgets['label_status']
+    for k, v in (('W_X', 20), ('W_Y', 60 + 135), ('W_W', 280), ('W_H', 120)): m.setword(st_ + O[k], v)
+    open_radio(m); m.curl_site = lambda url, o: {'rc': 60}
     tap_dir(m, 0)
     expect(text_of(m, 'label_status') == 'Loading…', 'the page says Loading while the worker tries')
+    sx, spx, spy = m.word(st_ + O['W_X']), m.word(m.widgets['rd_spin'] + O['W_X']), m.word(m.widgets['rd_spin'] + O['W_Y'])
+    expect(vis(m, 'rd_spin')[0] == 1 and spx < 160 and spy == 60 + 135 + (120 - 14) // 2 and sx > 20,
+           f'with it the spinner turns left of "Loading…", the two centred as one group on the caption\'s middle line (spinner x {spx} y {spy}, caption x {sx})')
     expect(m.props.get((m.widgets['label_status'], 'word_wrap')) in (1, True), 'the status label breaks at spaces (word_wrap), not mid-word')
     finish(m); tries = len([c for c in m.calls if c[0] == 'curl_perform']); tick(m)
     expect(text_of(m, 'label_status') == 'Directory unavailable. Tap to try again.' and tries == 3, f'after the last try: the failure caption ({tries} tries)')
+    expect(vis(m, 'rd_spin')[0] == 0 and m.word(st_ + O['W_X']) == 20, f'the failure: the spinner hidden, the caption back in its place ({m.word(st_ + O["W_X"])})')
     sites = []; m.curl_site = lambda url, o: (sites.append(url), {'body': TOP_CSV.encode()})[1]
     m.calls = []
     m.touch('up', 160, SCREEN_Y0 + 160, 1000, fn='rp_on_retry')

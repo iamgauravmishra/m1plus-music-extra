@@ -3622,6 +3622,7 @@ def build_radio_page(page):
     status = hidden(label('label_status', 20, room_y(120), SCREEN_W - 40, 120, '', 18, HINT_RGB))   # the captions are grey, centred in the room under the navbar (room_y); up to four lines of 280 px (the payload sets line_wrap and word_wrap)
     styled(status, ('normal',), 'text_align_v', 'middle')
     root.children.append(status)
+    root.children.append(hidden(wf_image('rd_spin', (SCREEN_W - WF_SPIN_PX) // 2, room_y(120) + (120 - WF_SPIN_PX) // 2, WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')))   # the loading spinner beside "Loading…" (patch/radiopage.c rp_spin)
     root.children += empty_block(NAVBAR_H, 'pod_ic_es_radio')   # an empty level, no Wi-Fi, the directory unavailable (patch/radiopage.c rp_es): under the navbar
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_sub', LIST_SUB_PX, SUB_RGB),
                                    ('label_grid_title', GRID_ALBUM_PX, INK_RGB), ('label_grid_sub', GRID_ARTIST_PX, SUB_RGB)))   # the row and the Albums grid's text styles (never shown)

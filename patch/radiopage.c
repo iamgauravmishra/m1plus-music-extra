@@ -92,7 +92,7 @@ static const char *const RP_SH_ID[SH_N] = {"info", "remove"};
 #define P(w, off) (*(void **)((char *)(w) + (off)))
 
 static struct {
-    void *win, *view, *sv, *lv, *status, *title, *big, *fade, *back, *np, *find, *st_title, *st_sub, *st_gtitle,
+    void *win, *view, *sv, *lv, *status, *spin, *title, *big, *fade, *back, *np, *find, *st_title, *st_sub, *st_gtitle,
         *st_gsub, *credit, *field, *view_btn, *more, *sh_scrim, *sh_card, *btn_selall, *bar, *del;
     void *capsule, *add_card, *add_hair, *add_v[2], *add_h[2],
         *add_hit[2]; /* the search capsule; Add by URL's card, its rows' values, names and buttons */
@@ -134,6 +134,7 @@ static struct {
 static void rp_show_level(int level, int keep);
 static void rp_placeholder(void);
 static void rp_note(const char *text);
+static void rp_spin(int on);
 static void rp_es(const char *glyph, const char *title, const char *text, const char *pill);
 static int rp_on_tick(const void *unused);
 static void rp_search_layout(void);
@@ -570,6 +571,7 @@ static void rp_show_level(int level, int keep) {
         grid_level_snap(rp.win);
         grid_level_go(rp.win, &rp.g, rp_depth(level) < rp_depth(rp.level));
     }
+    rp_spin(0);
     rp.level = level, rp.note = 0, rp.loading = 0, rp.press = rp.down = 0;
     m1_lift_settle(&rp.lift); /* (rows shown again: a landing row is in its place; a lift goes on) */
     grid_drop(&rp.g);
@@ -623,7 +625,28 @@ static void rp_es(const char *glyph, const char *title, const char *text, const 
 }
 
 /* A caption over no rows (loading, a failure, nothing found): the level's rows stay where they were for Back. */
+/* The loading spinner (rd_spin, patch/libsrc.c ls_spin) left of "Loading…" as one group centred on the caption's middle line (the Albums page's wait line on Radio's 280 x 120 caption); off,
+ * the caption back in its place. */
+static void rp_spin(int on) {
+    int sx = I(rp.status, W_X) + I(rp.status, W_W) / 2;
+    if (!rp.spin || !rp.status) return;
+    if (on) {
+        const char *t = TR("Loading…");
+        unsigned n = 0;
+        int w, x;
+        while (t[n] && n < 64) ++n;
+        w = m1_text_wn(rp.status, 0, t, n);
+        if (w <= 0 || 14 + LS_WAIT_GAP + w > I(rp.status, W_W)) return; /* (no room: the words alone) */
+        x = (RP_W - (14 + LS_WAIT_GAP + w)) / 2;
+        widget_move(rp.status, x + 14 + LS_WAIT_GAP + w / 2 - I(rp.status, W_W) / 2, I(rp.status, W_Y));
+        widget_move(rp.spin, x, I(rp.status, W_Y) + (I(rp.status, W_H) - 14) / 2);
+    } else if (sx != RP_W / 2)
+        widget_move(rp.status, RP_W / 2 - I(rp.status, W_W) / 2, I(rp.status, W_Y));
+    ls_spin(rp.spin, on);
+}
+
 static void rp_note(const char *text) {
+    rp_spin(0);
     rp.again = 0;
     if (!rp.view) return;
     if (!rp.note) rp.sel[rp.level] = rp_off();
@@ -684,6 +707,7 @@ static void rp_fetch(const char *path, int kind, int want, int from, int genre, 
     rp.retry = e == RD_E_PODBUSY ? RP_WAIT_POD : e ? RP_WAIT_LOGO : 0;
     rp_note(TR("Loading…"));
     rp.loading = 1;
+    rp_spin(1);
     rp_timer_on();
 }
 
@@ -1584,6 +1608,7 @@ static int rp_on_destroy(void *ctx, void *e) {
     rowmenu_hold_stop();
     m1_lift_end(&rp.lift, 0);
     grid_close_stop(&rp.gc);
+    ls_spin_end(rp.spin);
     m1_sel_free(&rp.ms);
     rd_fetch_drop();
     keyboard_detach();
@@ -1727,6 +1752,7 @@ int radio_open(void) {
         if (!rp.add_v[i] || !rp.add_h[i] || !rp.add_hit[i]) sh_ok = 0;
     }
     rp.status = widget_lookup(rp.win, "label_status", 1);
+    rp.spin = widget_lookup(rp.win, "rd_spin", 1); /* (optional: without it the words alone) */
     ls_es_bind(&rp.es, rp.win, rp_on_es_pill); /* optional: without it the captions stay */
     rp.st_title = widget_lookup(rp.win, "label_row_title", 1);
     rp.st_sub = widget_lookup(rp.win, "label_row_sub", 1);
