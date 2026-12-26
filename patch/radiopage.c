@@ -101,6 +101,8 @@ static struct {
     void *chev, *ic[RI_N];
     m1_sel_t ms; /* My Stations' Edit mode: the marks (patch/selmode.c) */
     m1_lift_t lift; /* and the row lifted by its handle (patch/lift.c) */
+    grid_close_t
+        gc; /* a station removed by the long press: it fades and the stations after it close up (patch/grid.c grid_close_*) */
     void *
         handle; /* the reorder handle (sg_handle) as a bitmap: alpha the coverage, colour SG_HANDLE_RGB; 0: no handles, no reorder */
     int select, egrid, entry,
@@ -316,13 +318,18 @@ static void rp_paint_float(void *canvas) {
 /* Position p's offset down while rows slide (patch/lift.c m1_lift_dy of the row shown there). */
 static int rp_dy(int p) {
     int r = m1_lift_row_at(&rp.lift, p);
-    return r < 0 ? 0 : m1_lift_dy(&rp.lift, r);
+    return (r < 0 ? 0 : m1_lift_dy(&rp.lift, r)) + grid_close_dy(&rp.gc, p);
 }
+static grid_tile_t *rp_ghost_of(void *ctx, int r) {
+    (void)ctx;
+    (void)r;
+    return &rp.gc.ghost;
+} /* the removed station's look while it fades */
 
 /* Positions p0..p1 as one run, or row by row while rows slide (each at its own offset). */
 static void rp_run(void *canvas, int p0, int p1, int co, int press, int shift) {
     int p;
-    if (!m1_lift_moving(&rp.lift)) {
+    if (!m1_lift_moving(&rp.lift) && !grid_close_on(&rp.gc)) {
         grid_list_paint(canvas, &rp.g, rp.st_title, rp.st_sub, p0, p1, co, GRID_VIEW_H, press, shift, 0, rp_tile_at,
                         (void *)0);
         return;
@@ -355,6 +362,12 @@ static void rp_paint_list(void *canvas) {
             m1_sel_paint(&rp.ms, canvas, r, p * LIST_ROW_H - co + rp_dy(p), LIST_ROW_H, RP_W, SG_MARK_X, GRID_VIEW_H);
     }
     if (s < r0 || s > r1) s = r1 + 1; /* no empty slot in view: one run */
+    if (grid_close_alpha(&rp.gc)) { /* the removed station fading where it was (the rows after it still a row lower) */
+        unsigned as = grid_alpha_push(canvas, grid_close_alpha(&rp.gc));
+        grid_list_paint(canvas, &rp.g, rp.st_title, rp.st_sub, rp.gc.at, rp.gc.at, co, GRID_VIEW_H, 0, shift, 0,
+                        rp_ghost_of, (void *)0);
+        grid_alpha_pop(canvas, as);
+    }
     if (s > r0) rp_run(canvas, r0, s - 1, co, press, shift);
     if (s < r1) rp_run(canvas, s + 1, r1, co, press, shift);
     for (p = r0; rp_handles() && p <= r1; ++p)
@@ -372,18 +385,29 @@ static void rp_paint_list(void *canvas) {
 /* The stations in the grid mode: the Albums grid's cells (covers, then names, then captions). */
 static void rp_paint_grid(void *canvas) {
     int c0, c1, y0 = rp_top() - rp_off();
+    const char *url = rp_playing_url();
+    int a, at;
     rp_gspan(&c0, &c1);
     if (c1 < c0) return;
-    grid_paint(canvas, &rp.g, c0, c1 + 1, y0, GRID_VIEW_H, rp_tile_of, (void *)0);
-    {
-        const char *url = rp_playing_url();
-        int a;
-        for (a = c0; a <= c1 && a < rp.list.n; ++a) /* the name on a station's name tile */
-            grid_plc_name(canvas, &rp.g, rp_tile(a), rd_name(&rp.list, a), grid_cell_x(a), grid_cell_y(a, y0),
-                          GRID_VIEW_H);
-        for (a = c0; url && a <= c1; ++a) /* the station that plays: the bars over its logo */
-            if (rp_now(url, a))
-                grid_bars_cover(canvas, rp.win, grid_cell_x(a), grid_cell_y(a, y0), rp.g.side, GRID_VIEW_H);
+    at = grid_close_on(&rp.gc) ? rp.gc.at : c1 + 1; /* the cells from `at` still on their way to their places */
+    if (grid_close_alpha(&rp.gc)) { /* the removed station fading in its cell */
+        unsigned as = grid_alpha_push(canvas, grid_close_alpha(&rp.gc));
+        grid_paint(canvas, &rp.g, rp.gc.at, rp.gc.at + 1, y0, GRID_VIEW_H, rp_ghost_of, (void *)0);
+        grid_alpha_pop(canvas, as);
+    }
+    if (at > c0) grid_paint(canvas, &rp.g, c0, (at <= c1 ? at : c1 + 1), y0, GRID_VIEW_H, rp_tile_of, (void *)0);
+    for (a = c0; a <= c1 && a < rp.list.n; ++a) {
+        int f = a >= at ? grid_close_dy(&rp.gc, a)
+                        : 0, /* 256..0: how far it still is from its place, at the next cell's */
+            dx = (grid_cell_x(a + 1) - grid_cell_x(a)) * f / 256,
+            dy = (grid_cell_y(a + 1, 0) - grid_cell_y(a, 0)) * f / 256;
+        *(int *)((char *)canvas + CANVAS_OX) += dx;
+        if (a >= at) grid_paint(canvas, &rp.g, a, a + 1, y0 + dy, GRID_VIEW_H, rp_tile_of, (void *)0);
+        grid_plc_name(canvas, &rp.g, rp_tile(a), rd_name(&rp.list, a), grid_cell_x(a), grid_cell_y(a, y0 + dy),
+                      GRID_VIEW_H); /* the name on a station's name tile */
+        if (rp_now(url, a)) /* the station that plays: the bars over its logo */
+            grid_bars_cover(canvas, rp.win, grid_cell_x(a), grid_cell_y(a, y0 + dy), rp.g.side, GRID_VIEW_H);
+        *(int *)((char *)canvas + CANVAS_OX) -= dx;
     }
 }
 
@@ -803,6 +827,7 @@ static void rp_play(int i) {
 /* The Stations level (favourites.m3u) read again and shown; empty it keeps the level, with the hint and the "..." (Import from Card). keep: the scroll offset it was left at. */
 static void rp_select(int on);
 static void rp_stations(int keep) {
+    grid_close_stop(&rp.gc); /* (the list read again: a close-up is over) */
     rp_select(0); /* the marks were of the list read before */
     rd_favs_read(&rp.list);
     snprintf(rp.caption, sizeof rp.caption, "%s", TR("My Stations"));
@@ -999,6 +1024,7 @@ static int rp_on_down(void *ctx, void *e) {
     (void)ctx;
     rp.down = 0;
     m1_lift_settle(&rp.lift); /* (a dropped row still landing: in its slot at once, the press goes through) */
+    grid_close_stop(&rp.gc); /* (stations still closing up: in their places at once) */
     if (!e || !rp.view || !rp.nrows || rp.note) return RET_OK;
     a = rp_item_of(e);
     if (a >= 0 && rp_handles() && m1_lift_zone(rp.view, e)) { /* Edit: the handle lifts the row at once */
@@ -1387,13 +1413,21 @@ static int rp_on_add_hit(void *ctx, void *e) {
 /* The long press's Remove from My Stations: that one station out of the file. */
 static int rp_on_remove(void *ctx, void *e) {
     unsigned char bits[(RD_MAX + 8) / 8];
+    int r, at = rp.hold, took = 0;
+    grid_tile_t keep; /* the station's look, kept for its fade (patch/grid.c grid_close_take) */
     (void)ctx;
     (void)e;
     rp_sheet_close();
-    if (!rp_my() || rp.hold < 0 || rp.hold >= rp.list.n) return RET_OK;
+    if (!rp_my() || at < 0 || at >= rp.list.n) return RET_OK;
     memset(bits, 0, sizeof bits);
-    bits[rp.hold >> 3] = (unsigned char)(1 << (rp.hold & 7));
-    rp_removed(rd_fav_remove(&rp.list, bits), 1);
+    bits[at >> 3] = (unsigned char)(1 << (at & 7));
+    memset(&keep, 0, sizeof keep);
+    if (!rp.select && !rp.note && !rp.lift.on) grid_close_take(&keep, rp_tile(at)), took = 1;
+    r = rd_fav_remove(&rp.list, bits);
+    rp_removed(r, 1);
+    if (r > 0 && took && !rp.note && rp.level == L_LIST && at <= rp.nrows)
+        grid_close_start(&rp.gc, rp.view, rp.sv, at, rp_grid() ? 256 : LIST_ROW_H, &keep, 0);
+    grid_free_art(&keep); /* (refused, or nothing moves: the kept look goes) */
     return RET_OK;
 }
 
@@ -1540,6 +1574,7 @@ static int rp_on_destroy(void *ctx, void *e) {
     m1_timer_stop(&rp.ltimer);
     rowmenu_hold_stop();
     m1_lift_end(&rp.lift, 0);
+    grid_close_stop(&rp.gc);
     m1_sel_free(&rp.ms);
     rd_fetch_drop();
     keyboard_detach();

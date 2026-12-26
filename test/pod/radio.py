@@ -2100,9 +2100,39 @@ def manage_tests(ctx, shown):
     expect(m.props.get((m.widgets['rd_sh_remove'], 'visible'), 0) == 1 and vis(m, 'vs_card')[0] != 1 and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', 'held: the one-row sheet, Remove from My Stations')
     m.calls.clear(); m.touch('up', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1700, fn='rp_on_up')
     expect(not [c for c in m.calls if c[0] == 'navigator_to_with_context'] and vis(m, 'rd_sh_card')[0] == 1, 'the release plays nothing and leaves the sheet open')
-    m.calls.clear(); click(m, 'rd_sh_remove')
-    expect(names(m) == [b'Fav One', b'Fav Three'] and tl(m) == ['Removed from My Stations'] and rows_text(m) == ['Fav One', 'Fav Three'] and vis(m, 'rd_sh_card')[0] == 0,
-           f'Remove: that station out, the message, the list read again ({names(m)}, {tl(m)})')
+    m.screen(True); m.motion = True; m.calls.clear(); click(m, 'rd_sh_remove')
+    toast_ = tl(m)
+    expect(names(m) == [b'Fav One', b'Fav Three'] and toast_ == ['Removed from My Stations'] and vis(m, 'rd_sh_card')[0] == 0,
+           f'Remove: that station out, the message ({names(m)}, {toast_})')
+    # the removed station fades where it was, then the ones after it come up into their places (patch/grid.c grid_close_*)
+    ty = lambda m, name: next((r[1] for (t, r), st in paint(m)[1] if t == name and st == 'label_row_title'), None)
+    y3, y2 = ty(m, 'Fav Three'), ty(m, 'Fav Two')
+    expect(y2 is not None and y3 == y2 + ROW_LIST, f'list: at first the removed station is still painted (fading) and Fav Three is a row lower ({y2}, {y3})')
+    m.run_wtimers(O['GRID_CLOSE_FADE_MS'] + O['GRID_CLOSE_MS'] // 2, PSYMS['grid_close_tick'])
+    mid = ty(m, 'Fav Three')
+    expect(ty(m, 'Fav Two') is None and y2 < mid < y3, f'half way: the ghost gone, Fav Three on its way up ({mid})')
+    m.run_wtimers(O['GRID_CLOSE_MS'], PSYMS['grid_close_tick'])
+    expect(ty(m, 'Fav Three') == y2 and rows_text(m) == ['Fav One', 'Fav Three'] and not [v for v in m.wtimers.values() if v[1] == PSYMS['grid_close_tick']], 'and in its place at the end, the list read again, the timer gone')
+    gm = page_machine(view=b'1\n'); gm.put_text(FAVS, FAV_TEXT); open_radio(gm); np_widgets(gm); tap_row(gm, 0, root=True); gm.screen(True); gm.motion = True
+    gm.touch('down', 164 + 50, SCREEN_Y0 + TOP + 50, 1000, fn='rp_on_down'); gm.call(PSYMS['rm_on_hold'], count=900000000)
+    gm.touch('up', 164 + 50, SCREEN_Y0 + TOP + 50, 1700, fn='rp_on_up'); click(gm, 'rd_sh_remove')
+    def cells():   # each title's place with the canvas origin it was drawn at (the moving cells shift it: patch/radiopage.c rp_paint_grid)
+        ox, hook = {}, lambda t: ox.setdefault(t, gm.word(gm.canvas + O['CANVAS_OX']))
+        gm.on_text = hook
+        try: got = paint(gm)[1]
+        finally: gm.on_text = None
+        return {t: (r[0] + (ox.get(t, 0) if ox.get(t, 0) < 1 << 31 else ox.get(t, 0) - (1 << 32)), r[1]) for (t, r), st in got if st == 'label_grid_title'}, gm.word(gm.canvas + O['CANVAS_OX'])
+    c, ox_end = cells()
+    expect(names(gm) == [b'Fav One', b'Fav Three'] and c.get('Fav Three') == (12, TOP + 348) and 'Fav Two' in c and ox_end == 0, f'grid: Fav Two removed fades in its cell, Fav Three still in the cell below, the origin put back ({c}, {ox_end})')
+    gm.run_wtimers(O['GRID_CLOSE_FADE_MS'] + O['GRID_CLOSE_MS'] // 2, PSYMS['grid_close_tick'])
+    x, y = cells()[0].get('Fav Three', (0, 0))
+    expect(12 < x < 164 and TOP + 148 < y < TOP + 348, f'half way: Fav Three on its way up and right to the free cell ({x}, {y})')
+    gm.run_wtimers(O['GRID_CLOSE_MS'], PSYMS['grid_close_tick'])
+    expect(cells()[0].get('Fav Three') == (164, TOP + 148), 'and in that cell at the end')
+    dm = stations(); dm.screen(False); dm.motion = True
+    dm.touch('down', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1000, fn='rp_on_down'); dm.call(PSYMS['rm_on_hold'], count=900000000)
+    dm.touch('up', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1700, fn='rp_on_up'); click(dm, 'rd_sh_remove')
+    expect(names(dm) == [b'Fav One', b'Fav Three'] and not [v for v in dm.wtimers.values() if v[1] == PSYMS['grid_close_tick']], 'a dark screen: removed at once, no timer')
     m = page_machine(view=None); m.put_text(RECENT, '#EXTM3U\n#EXTINF:-1,Rec One\nhttp://rec.example/1\n'); open_radio(m)
     tap_row(m, 2, root=True); m.calls.clear()
     m.touch('down', 100, SCREEN_Y0 + TOP + 20, 1000, fn='rp_on_down')

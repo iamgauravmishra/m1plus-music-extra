@@ -888,6 +888,7 @@ class Machine:
             chars = struct.unpack(f'<{a2}I', self.u.mem_read(a1, 4 * a2)) if a2 else ()
             self.texts.append((''.join(map(chr, chars)), struct.unpack('<4i', self.u.mem_read(a3, 16))))
             self.text_styles.append(self.cur_style)
+            if getattr(self, 'on_text', None): self.on_text(self.texts[-1][0])   # (a test's look at the canvas as each text is drawn)
         elif name == 'canvas_set_fill_color':
             self.fill_color = a1
         elif name == 'canvas_fill_rect':

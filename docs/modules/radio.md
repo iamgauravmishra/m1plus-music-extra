@@ -65,7 +65,10 @@ One window with the Folders page's structure (glass navbar, large title, rows in
   **Import from Card** (slots 6..8), a hairline, then **Grid** and
   **List** (tick on the current one; only with rows in view). A long
   press on a station (`rowmenu_hold_start`, list or grid) opens a one-row sheet, **Remove from My
-  Stations** (toast "Removed from My Stations").
+  Stations** (toast "Removed from My Stations"). The station fades where it was and the ones after
+  it close up (`grid_close_*`, [rows](rows.md)): a row up in the list; in the grid each cell glides
+  from the next cell's place to its own (the canvas origin shifted for it, `rp_paint_grid`). Not in
+  the dark, not in Edit.
 - **Edit** is the shared select mode ([select mode](selmode.md)) in the manner of a playlist's Edit
   ([songs](songs.md) "Reorder"): the check (`ah_nav_done`, Done) instead of the x on Back, Select All, a mark
   per row, one Delete pill (`rd_bar`, `rd_del`), and a reorder handle (`sg_handle`, centred at x 286, touch
