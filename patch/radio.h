@@ -185,6 +185,8 @@ void rd_fetch_drop(void); /* the page is closing: cancel, wait for the worker an
 int rn_open(void);
 /* Station Info (patch/radioinfo.c), opened from Radio Now Playing's sheet for the station the engine has: 0 opened or already up, -1 not (no station, no memory). */
 int sinfo_open(void);
+/* The same for station `at` of list l (a Radio page's long press): its Status block only when it is the engine's station. */
+int sinfo_open_station(const rd_list_t *l, int at);
 /* A Now Playing entry while a station connects or plays: opens Radio Now Playing, 1; else 0 (stock's player is for the caller). */
 int rn_open_if_active(void);
 /* The hook (tools/pod.py BACKTOPLAYER) over stock's on_backtoplayer_onclick: Radio Now Playing while radio is active, else stock. */

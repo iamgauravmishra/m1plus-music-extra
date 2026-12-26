@@ -3550,7 +3550,7 @@ RD_ADD_ROWS = ('Stream URL', 'Station Name')
 RD_KB_X, RD_KB_W = PS.SE_FIELD_X + PS.SE_TEXT_X, RD_FIELD_W - PS.SE_TEXT_X   # the field over the capsule (patch/radiopage.c RP_KB_X, RP_KB_W)
 RD_CREDIT_PX = 14   # the credit line's size (patch/radiopage.c RP_CREDIT_PX)
 RD_SHEET_ROWS = (('add', 'pod_ic_rd_add', 'Add to My Stations', False, False), ('info', 'rm_ic_info', 'Station Info', False, False))   # Radio Now Playing's sheet: two rows, the first's glyph and label swapped for Remove from My Stations by the payload (patch/radionp.c)
-RS_SHEET_ROWS = (('remove', 'pod_ic_trash_red', 'Remove from My Stations', False, True),)   # the sheet (patch/radiopage.c): a long press on a My Stations row, Remove from My Stations
+RS_SHEET_ROWS = (('info', 'rm_ic_info', 'Station Info', False, False), ('remove', 'pod_ic_trash_red', 'Remove from My Stations', False, True))   # the sheet (patch/radiopage.c): a long press on a station, Station Info; on a My Stations row Remove from My Stations under it
 RS_CARD_ACTS, RS_CARD_GLYPHS = ('Edit', 'Add by URL', 'Import from Card', 'Clear History'), ('pod_ic_vsrename', 'pod_ic_vslink', 'pod_ic_vsimport', 'pod_ic_vstrash')   # the stations' "..." card's four actions (slots 6..9: My Stations offers 6..8; Recently Played offers 9, red, as the last row)
 
 
@@ -3632,7 +3632,7 @@ def build_radio_page(page):
     root.children += keyboard_pad_widgets()
     root.children.append(select_bar('rd_bar', [('rd_del', 'one')]))   # My Stations' select mode: one Delete pill (the Playlists page's)
     root.children.extend(view_sort_card(sort_keys=('Name',) * len(VS_SORT_KEYS), act_keys=RS_CARD_ACTS, act_glyphs=RS_CARD_GLYPHS, red_keys=('Clear History',)))   # the "..." card (My Stations: Edit, Add by URL, Import from Card, Grid, List; Recently Played: Grid, List, Clear Recently Played)
-    root.children.extend(sheet_widgets(RN_SHEET, RS_SHEET_ROWS, 1))   # the long press sheet, last: above everything
+    root.children.extend(sheet_widgets(RN_SHEET, RS_SHEET_ROWS, 2))   # the long press sheet, last: above everything
     return root
 
 

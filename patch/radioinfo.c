@@ -51,6 +51,7 @@ static struct {
     unsigned timer;
     unsigned meta_serial;
     int meta_on;
+    int live; /* the station is the engine's: the Status block follows it (a station opened from a list that is not playing has none) */
     char stat[200]; /* the Status text the lines show */
 } sinfo __attribute__((section(".scratch")));
 
@@ -120,13 +121,13 @@ static void sinfo_status(char *out, unsigned n) {
 
 /* The live tail block (Status, plus Title / Artist or Now Playing while live ICY metadata is available). */
 static void sinfo_stat_block(void) {
-    int y;
-    const char *line = rd_meta_line(), *artist = rd_meta_artist(), *title = rd_meta_title();
+    int y = sinfo.stat_y;
+    const char *line = sinfo.live ? rd_meta_line() : "", *artist = rd_meta_artist(), *title = rd_meta_title();
     sinfo.nln = sinfo.stat_ln, sinfo.nw = sinfo.stat_nw;
     sinfo_status(sinfo.stat, sizeof sinfo.stat);
     sinfo.meta_serial = rd_meta_serial();
     sinfo.meta_on = line[0] != 0;
-    y = sinfo_pair(TR("Status"), sinfo.stat, sinfo.stat_y);
+    if (sinfo.live) y = sinfo_pair(TR("Status"), sinfo.stat, y);
     if (line[0]) {
         if (artist[0] && title[0]) {
             y = sinfo_pair(TR("Title"), title, y);
@@ -218,7 +219,7 @@ static int sinfo_tick(const void *unused) {
         sinfo.timer = 0;
         return RET_OK;
     }
-    if (!m1_screen_lit() || !m1_is_top(sinfo.win)) return RET_REPEAT;
+    if (!m1_screen_lit() || !m1_is_top(sinfo.win) || !sinfo.live) return RET_REPEAT;
     sinfo_status(now, sizeof now);
     if (strcmp(now, sinfo.stat) || sinfo.meta_serial != rd_meta_serial() || sinfo.meta_on != (rd_meta_line()[0] != 0)) {
         sinfo_stat_block();
@@ -237,12 +238,15 @@ static int sinfo_on_destroy(void *ctx, void *e) {
     return RET_OK;
 }
 
-int sinfo_open(void) {
-    const rd_list_t *l = rd_list();
-    int at = rd_at();
+int sinfo_open(void) { return sinfo_open_station(rd_list(), rd_at()); }
+
+int sinfo_open_station(const rd_list_t *l, int at) {
+    const rd_list_t *pl = rd_list();
+    int live;
     char name[RD_NAME_MAX + 1], url[1100], info[300];
     if (sinfo.win && m1_is_top(sinfo.win) && widget_is_window_opened(sinfo.win)) return 0;
-    if (!l->n || at >= l->n) return -1;
+    if (!l || at < 0 || !l->n || at >= l->n) return -1;
+    live = l == pl || (rd_running() && pl->n && rd_at() < pl->n && !strcmp(rd_url(pl, rd_at()), rd_url(l, at)));
     snprintf(name, sizeof name, "%s", rd_name(l, at));
     snprintf(url, sizeof url, "%s", rd_url(l, at));
     snprintf(info, sizeof info, "%s", rd_info(l, at));
@@ -253,6 +257,7 @@ int sinfo_open(void) {
         sinfo_free();
     }
     memset(&sinfo, 0, sizeof sinfo);
+    sinfo.live = live;
     sinfo.win = window_open("m1plus_radioinfo");
     m1_slide_in(sinfo.win); /* slides in from the right (patch/common.c) */
     if (!sinfo.win) return -1;

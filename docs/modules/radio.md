@@ -64,8 +64,10 @@ One window with the Folders page's structure (glass navbar, large title, rows in
   (pencil glyph `pod_ic_vsrename`; with a station and the mode's widgets), **Add by URL** and
   **Import from Card** (slots 6..8), a hairline, then **Grid** and
   **List** (tick on the current one; only with rows in view). A long
-  press on a station (`rowmenu_hold_start`, list or grid) opens a one-row sheet, **Remove from My
-  Stations** (toast "Removed from My Stations"). The station fades where it was and the ones after
+  press on a station of any station level (`rowmenu_hold_start`, list or grid) opens a sheet:
+  **Station Info** (that station's page, `sinfo_open_station`; its Status block only when it is the
+  station that plays), and on My Stations under it **Remove from My Stations** (toast "Removed from
+  My Stations"). The station fades where it was and the ones after
   it close up (`grid_close_*`, [rows](rows.md)): a row up in the list; in the grid each cell glides
   from the next cell's place to its own (the canvas origin shifted for it, `rp_paint_grid`). Not in
   the dark, not in Edit.
@@ -321,7 +323,7 @@ playing.
 
 ## Station Info
 
-`ui/m1plus_radioinfo.bin`, opened by the Now Playing sheet's Station Info row. A plain text page
+`ui/m1plus_radioinfo.bin`, opened by the Now Playing sheet's Station Info row or a station's long press. A plain text page
 built like Release Notes: the stock navbar over one content view the payload paints, black and
 neutral. The heading is the station's name, then label / value pairs in this order, a pair with
 an empty value left out:

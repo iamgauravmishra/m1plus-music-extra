@@ -75,9 +75,9 @@ static const char *const RP_ICON_NAME[RI_N] = {"pod_ic_rd_stations", "pod_ic_rd_
 static const char *const RP_ROW_TEXT[RR_N] = {"Now Playing",  "My Stations", "Recently Played", "Radio Browser",
                                               "Top Stations", "By Country",  "By Genre"};
 static const int RP_ROW_ICON[RR_N] = {RI_NOW, RI_STATIONS, RI_RECENT, RI_BROWSER, RI_TOP, RI_COUNTRY, RI_GENRE};
-/* The sheet's row (tools/pod_ui.py RS_SHEET_ROWS): a long press on a My Stations row, Remove. */
-enum { SH_REMOVE, SH_N };
-static const char *const RP_SH_ID[SH_N] = {"remove"};
+/* The sheet's rows (tools/pod_ui.py RS_SHEET_ROWS): a long press on a station, Station Info (and on a My Stations row, Remove). */
+enum { SH_INFO, SH_REMOVE, SH_N };
+static const char *const RP_SH_ID[SH_N] = {"info", "remove"};
 #define RP_SCHEME "http://" /* what an empty Add by URL address starts as, and what its clear button leaves */
 #define RP_KB_X \
     48 /* the field over the search capsule: after its magnifier (tools/pod_ui.py RD_KB_X, RD_KB_W; the capsule is rd_capsule) */
@@ -1012,11 +1012,11 @@ static void rp_sheet_open(const int *ids, int n);
 
 /* A long press on a My Stations row: its one-row sheet, Remove from My Stations. */
 static void rp_on_hold(int a) {
-    static const int ids[] = {SH_REMOVE};
+    static const int ids[] = {SH_INFO, SH_REMOVE};
     grid_press_end(&rp.down, &rp.press, rp.sv);
-    if (!rp.win || !rp_my() || rp.select || rp.entry || rp.sheet || a < 0 || a >= rp.list.n) return;
+    if (!rp.win || rp.level != L_LIST || rp.select || rp.entry || rp.sheet || a < 0 || a >= rp.list.n) return;
     rp.hold = a;
-    rp_sheet_open(ids, 1);
+    rp_sheet_open(ids, rp_my() ? 2 : 1);
 }
 
 static int rp_on_down(void *ctx, void *e) {
@@ -1035,7 +1035,7 @@ static int rp_on_down(void *ctx, void *e) {
     }
     rp.down = a + 1, m1_tap_at(&rp.tap, e);
     if (!rp.select) grid_set_press(&rp.press, a + 1, rp.sv);
-    if (a >= 0 && rp_my() && !rp.select) rowmenu_hold_start(a, rp_on_hold);
+    if (a >= 0 && rp.level == L_LIST && !rp.select) rowmenu_hold_start(a, rp_on_hold);
     return RET_OK;
 }
 
@@ -1410,6 +1410,15 @@ static int rp_on_add_hit(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The long press's Station Info: the page of that station (its Status block only when it is the one playing). */
+static int rp_on_sh_info(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    rp_sheet_close();
+    if (rp.hold >= 0 && rp.hold < rp.list.n) sinfo_open_station(&rp.list, rp.hold);
+    return RET_OK;
+}
+
 /* The long press's Remove from My Stations: that one station out of the file. */
 static int rp_on_remove(void *ctx, void *e) {
     unsigned char bits[(RD_MAX + 8) / 8];
@@ -1681,7 +1690,7 @@ int radio_open(void) {
     rp.sh_scrim = m1_bind(rp.win, "rd_sh_scrim", rp_on_sheet_scrim, (void *)0);
     rp.sh_card = widget_lookup(rp.win, "rd_sh_card", 1);
     for (i = 0; i < SH_N; ++i) {
-        static int (*const RP_SH_FN[SH_N])(void *, void *) = {rp_on_remove};
+        static int (*const RP_SH_FN[SH_N])(void *, void *) = {rp_on_sh_info, rp_on_remove};
         char name[24];
         snprintf(name, sizeof name, "rd_sh_%s", RP_SH_ID[i]);
         rp.sh[i] = m1_bind(rp.win, name, RP_SH_FN[i], (void *)0);

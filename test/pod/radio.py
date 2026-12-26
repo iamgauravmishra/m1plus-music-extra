@@ -1025,7 +1025,7 @@ SC_YOFF = O['SC_YOFF']
 PAGE_WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_search', 'label_title', 'sg_title', 'label_status', 'label_row_title', 'label_row_sub', 'img_nb_fade', 'label_grid_title', 'label_grid_sub', 'label_hdr', 'label_rail', 'label_rail_on',
                 'sg_rail', 'sg_bubble', 'sg_bubble_letter', 'rd_credit', 'kb_field', 'radio_listview', 'btn_radioview', 'btn_more', 'rd_sh_scrim', 'rd_sh_card', 'vs_scrim', 'vs_card', 'vs_hair', 'btn_selall', 'rd_bar', 'rd_del',
                 'rd_capsule', 'rd_add_card', 'rd_add_hair', 'rd_add_v0', 'rd_add_v1', 'rd_add_h0', 'rd_add_h1', 'rd_add_hit0', 'rd_add_hit1')
-PAGE_WIDGETS += tuple(f'rd_sh_remove{h}' for h in ('', '_hr')) + tuple(f'vs_item{i}' for i in range(10)) + tuple(f'vs_label{i}' for i in range(10)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 10))
+PAGE_WIDGETS += tuple(f'rd_sh_{r}{h}' for r in ('info', 'remove') for h in ('', '_hr')) + tuple(f'vs_item{i}' for i in range(10)) + tuple(f'vs_label{i}' for i in range(10)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 10))
 ICONS = ('pod_ic_rd_stations', 'pod_ic_rd_top', 'pod_ic_rd_country', 'pod_ic_rd_genre', 'pod_ic_nowplaying', 'pod_ic_recent', 'pod_ic_rd_browser')
 NP_WIDGETS = ('rn_art', 'rn_art_ic', 'btn_return', 'btn_play', 'btn_prev', 'btn_next', 'btn_fav', 'rn_title', 'rn_artist', 'rn_station', 'rn_info', 'rn_elapsed', 'rn_live', 'rn_more', 'rd_sh_scrim', 'rd_sh_card', 'rd_sh_add', 'rd_sh_add_ic', 'rd_sh_add_tx', 'rd_sh_add_hr', 'rd_sh_info', 'rd_sh_info_hr')
 NP_WIN = 0x20002000
@@ -1205,8 +1205,9 @@ def asset_tests(ctx):
            and rows2[1].y == O['PM_ROW_H'] and g('rd_sh_info_ic').get('image') == 'rm_ic_info' and g('rd_sh_info_tx').get('text') in ('Station Info', None) and g('rd_sh_info_tx').get('style:normal:text_color') == '#FFFFFF',
            "Radio Now Playing's sheet has two rows: Add to / Remove from My Stations, Station Info (Lucide info), white, the card two rows high")
     cr_ = f('rd_sh_card')
-    expect([c.name for c in cr_.children] == ['rd_sh_remove'] and f('rd_sh_remove_tx').get('style:normal:text_color') == '#FF6B6B' and f('rd_sh_remove_ic').get('image') == 'pod_ic_trash_red' and cr_.h == O['PM_ROW_H'],
-           "the long press sheet: Remove from My Stations (red), one row")
+    expect([c.name for c in cr_.children] == ['rd_sh_info', 'rd_sh_remove'] and f('rd_sh_remove_tx').get('style:normal:text_color') == '#FF6B6B' and f('rd_sh_remove_ic').get('image') == 'pod_ic_trash_red'
+           and f('rd_sh_info_ic').get('image') == 'rm_ic_info' and f('rd_sh_info_tx').get('style:normal:text_color') == '#FFFFFF' and cr_.h == 2 * O['PM_ROW_H'],
+           "the long press sheet: Station Info (white), then Remove from My Stations (red); two rows at most")
     expect([(f(f'vs_glyph{k}').get('image'), f(f'vs_label{k}').get('tr_text') or f(f'vs_label{k}').get('text')) for k in (6, 7, 8, 9)] == [('pod_ic_vsrename', 'Edit'), ('pod_ic_vslink', 'Add by URL'), ('pod_ic_vsimport', 'Import from Card'), ('pod_ic_vstrash', 'Clear History')]
            and f('vs_label9').get('style:normal:text_color') == '#FF6B6B' and f('vs_label8').get('style:normal:text_color') == '#FFFFFF'
            and f('vs_card').get('style:normal:bg_image') == 'vs_glass7' and f('vs_card').get('visible') == 'false' and f('btn_more').x == 214,
@@ -2097,7 +2098,7 @@ def manage_tests(ctx, shown):
     m.touch('down', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1000, fn='rp_on_down')
     expect(len(holds(m)) == 1 and m.props.get((m.widgets['rd_sh_card'], 'visible'), 0) != 1, 'a press on a station arms the long press')
     m.call(PSYMS['rm_on_hold'], count=900000000)
-    expect(m.props.get((m.widgets['rd_sh_remove'], 'visible'), 0) == 1 and vis(m, 'vs_card')[0] != 1 and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', 'held: the one-row sheet, Remove from My Stations')
+    expect(m.props.get((m.widgets['rd_sh_remove'], 'visible'), 0) == 1 and m.props.get((m.widgets['rd_sh_info'], 'visible'), 0) == 1 and vis(m, 'vs_card')[0] != 1 and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2', 'held: the two-row sheet, Station Info and Remove from My Stations')
     m.calls.clear(); m.touch('up', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1700, fn='rp_on_up')
     expect(not [c for c in m.calls if c[0] == 'navigator_to_with_context'] and vis(m, 'rd_sh_card')[0] == 1, 'the release plays nothing and leaves the sheet open')
     m.screen(True); m.motion = True; m.calls.clear(); click(m, 'rd_sh_remove')
@@ -2134,9 +2135,16 @@ def manage_tests(ctx, shown):
     dm.touch('up', 100, SCREEN_Y0 + TOP + ROW_LIST + 20, 1700, fn='rp_on_up'); click(dm, 'rd_sh_remove')
     expect(names(dm) == [b'Fav One', b'Fav Three'] and not [v for v in dm.wtimers.values() if v[1] == PSYMS['grid_close_tick']], 'a dark screen: removed at once, no timer')
     m = page_machine(view=None); m.put_text(RECENT, '#EXTM3U\n#EXTINF:-1,Rec One\nhttp://rec.example/1\n'); open_radio(m)
-    tap_row(m, 2, root=True); m.calls.clear()
+    for w in SI_WIDGETS: Machine.widget(m, w)
+    m.windows['m1plus_radioinfo'] = SI_WIN
+    tap_row(m, 2, root=True, gap=24); m.calls.clear()   # (the root's Now Playing row, a group of its own: Recently Played is the third row)
+    expect(text_of(m, 'sg_title') == 'Recently Played', f'Recently Played ({text_of(m, "sg_title")})')
     m.touch('down', 100, SCREEN_Y0 + TOP + 20, 1000, fn='rp_on_down')
-    expect(not holds(m), 'Recently Played has no long press')
+    expect(len(holds(m)) == 1, 'Recently Played: a press on a station arms the long press too')
+    m.call(PSYMS['rm_on_hold'], count=900000000)
+    expect(m.props.get((m.widgets['rd_sh_info'], 'visible'), 0) == 1 and m.props.get((m.widgets['rd_sh_remove'], 'visible'), 0) != 1 and m.props.get((m.widgets['rd_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', 'held: one row, Station Info (no Remove: not My Stations)')
+    m.touch('up', 100, SCREEN_Y0 + TOP + 20, 1700, fn='rp_on_up'); m.calls.clear(); click(m, 'rd_sh_info')
+    expect(('window_open', 'm1plus_radioinfo') in [c[:2] for c in m.calls] and vis(m, 'rd_sh_card')[0] == 0, 'Station Info: the sheet closes, the station\'s page opens')
 
 
 def recent_tests(ctx):
@@ -2502,6 +2510,15 @@ def info_tests(ctx):
     m = info_machine(STATIONS, 0, 1); info_go(m)
     heading, pairs = info_pairs(m)
     expect(heading == 'Two' and pairs == {'Stream URL': 'https://two.example/b', 'Source': 'Imported', 'Status': 'Connecting…'}, f'a station with no directory info: Source "Imported" ({pairs})')
+    # opened from a Radio page's long press for a station of its list (sinfo_open_station): the Status block only for the station that plays
+    m = info_machine(INFO_CSV, 1, 0); m.top_main = SI_WIN
+    l2 = new_list(m, INFO_CSV, 1)
+    for at, want in ((1, False), (0, True)):
+        m.top_main = 0
+        m.go_calls = []
+        r = m.call(PSYMS['sinfo_open_station'], a0=l2, a1=at, count=900000000); m.go_calls = list(m.calls); m.top_main = SI_WIN
+        heading, pairs = info_pairs(m)
+        expect(r == 0 and ('Status' in pairs) == want and heading == ('Logo FM' if at == 0 else 'Bare FM'), f'a list\'s station {at}: {"the one playing, with" if want else "not playing, no"} Status block ({heading!r}, {pairs})')
     m = info_machine(STATIONS, 0, 0); info_go(m)
     heading, pairs = info_pairs(m)
     expect(pairs.get('Country') == 'Germany' and pairs.get('Codec') == 'MP3' and pairs.get('Bitrate') == '128 kbps' and 'Logo URL' not in pairs and pairs.get('Source') == 'Radio Browser', f'a station with #M1+ info but no logo: no Logo URL pair, Source Radio Browser ({pairs})')
