@@ -42,6 +42,8 @@ void m1_back(void);
 /* The same for a page over the player, which drops down out of view (M1_DROP): m1_back_down() goes back as navigator_back() does, m1_close_down(win) closes win as window_close()
  * does. m1_drop_hint(win) gives any window (Now Playing too) the drop for a close that starts in this turn: the hint goes again with the next timer tick. */
 void m1_back_down(void);
+/* Back with no slide at all: a page a close drag has already moved out of view (patch/pagedrag.c). */
+void m1_back_still(void);
 /* The Pod's whole-window fade (M1_FADE_WIN), under m1_slide_in's rules: m1_fade_in(win) after its open (1 when it will fade in), m1_back_fade() as navigator_back(). */
 int m1_fade_in(void *win);
 void m1_back_fade(void);

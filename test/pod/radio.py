@@ -1027,7 +1027,7 @@ PAGE_WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_search', 'la
                 'rd_capsule', 'rd_add_card', 'rd_add_hair', 'rd_add_v0', 'rd_add_v1', 'rd_add_h0', 'rd_add_h1', 'rd_add_hit0', 'rd_add_hit1')
 PAGE_WIDGETS += tuple(f'rd_sh_{r}{h}' for r in ('info', 'remove') for h in ('', '_hr')) + tuple(f'vs_item{i}' for i in range(10)) + tuple(f'vs_label{i}' for i in range(10)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 10))
 ICONS = ('pod_ic_rd_stations', 'pod_ic_rd_top', 'pod_ic_rd_country', 'pod_ic_rd_genre', 'pod_ic_nowplaying', 'pod_ic_recent', 'pod_ic_rd_browser')
-NP_WIDGETS = ('rn_art', 'rn_art_ic', 'btn_return', 'btn_play', 'btn_prev', 'btn_next', 'btn_fav', 'rn_title', 'rn_artist', 'rn_station', 'rn_info', 'rn_elapsed', 'rn_live', 'rn_more', 'rd_sh_scrim', 'rd_sh_card', 'rd_sh_add', 'rd_sh_add_ic', 'rd_sh_add_tx', 'rd_sh_add_hr', 'rd_sh_info', 'rd_sh_info_hr')
+NP_WIDGETS = ('view_local', 'rn_art', 'rn_art_ic', 'btn_return', 'btn_play', 'btn_prev', 'btn_next', 'btn_fav', 'rn_title', 'rn_artist', 'rn_station', 'rn_info', 'rn_elapsed', 'rn_live', 'rn_more', 'rd_sh_scrim', 'rd_sh_card', 'rd_sh_add', 'rd_sh_add_ic', 'rd_sh_add_tx', 'rd_sh_add_hr', 'rd_sh_info', 'rd_sh_info_hr')
 NP_WIN = 0x20002000
 
 
@@ -1199,7 +1199,8 @@ def asset_tests(ctx):
            'one large centred play / stop button under the divider')
     for n in ('btn_fav', 'btn_prev', 'btn_next', 'rn_station', 'rn_info', 'rn_elapsed'):
         expect(g(n).get('visible') == 'false' and g(n).get('sensitive') == 'false', f'{n}: kept for the payload, hidden and insensitive (no star, no prev / next on the page)')
-    expect(g('rd_sh_card') is not None and g('rd_sh_add') is not None and g('rd_sh_scrim').h == 450 and (names_ := [c.name for c in np.children]).index('rd_sh_card') > names_.index('btn_return'), 'the sheet is on the page, over everything')
+    expect(g('rd_sh_card') is not None and g('rd_sh_add') is not None and g('rd_sh_scrim').h == 450 and (names_ := [c.name for c in np.children]).index('rd_sh_card') > names_.index('view_local') and g('view_local').find('btn_return') is not None and g('view_local').find('rd_sh_card') is None,
+           'the sheet is on the page, over everything; the rest of the page in view_local (what the close drag moves)')
     rows2 = [c for c in g('rd_sh_card').children]
     expect([c.name for c in rows2] == ['rd_sh_add', 'rd_sh_info'] and (g('rd_sh_card').h, g('rd_sh_card').y) == (2 * O['PM_ROW_H'], 450 - 2 * O['PM_ROW_H']) and g('rd_sh_card').get('style:normal:bg_image') == 'pc_sheet2'
            and rows2[1].y == O['PM_ROW_H'] and g('rd_sh_info_ic').get('image') == 'rm_ic_info' and g('rd_sh_info_tx').get('text') in ('Station Info', None) and g('rd_sh_info_tx').get('style:normal:text_color') == '#FFFFFF',
@@ -3481,13 +3482,14 @@ def swipe_tests(ctx):
         e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30))
         m.setword(e, {'down': O['EVT_POINTER_DOWN_BEFORE'], 'move': O['EVT_POINTER_MOVE_BEFORE'], 'up': O['EVT_POINTER_UP_BEFORE']}[kind])
         m.setword(e + 8, t); m.setword(e + 0x18, x); m.setword(e + 0x1c, y)
-        return m.call(PSYMS['rn_on_swipe'], a0=0, a1=e, count=4000000)
+        r = m.call(PSYMS['rn_on_swipe'], a0=0, a1=e, count=4000000); m.swlog += m.calls
+        return r
     def swipe(path, dt=16):
         m = np_machine(); m.screen(True); play(m); m.call(PSYMS['rn_open'], count=900000000); m.top_main = m.window
-        m.calls.clear(); rets = [ev(m, 'down', path[0][0], path[0][1], 1000)]
+        m.calls.clear(); m.swlog = []; rets = [ev(m, 'down', path[0][0], path[0][1], 1000)]
         for i, (x, y) in enumerate(path[1:-1], 1): rets.append(ev(m, 'move', x, y, 1000 + i * dt))
         rets.append(ev(m, 'up', path[-1][0], path[-1][1], 1000 + (len(path) - 1) * dt))
-        calls = [c[0] for c in m.calls]
+        calls = [c[0] for c in m.swlog]
         return m, rets, calls
     closed = lambda calls: 'window_close' in calls or 'navigator_back' in calls or 'window_manager_back' in calls
     m, rets, calls = swipe([(160, 200 + 20 * i) for i in range(8)], 16)
@@ -3503,6 +3505,36 @@ def swipe_tests(ctx):
     expect(not closed(calls) and O['RET_STOP'] not in rets, 'a press above NP_PD_Y: the pull-down\'s, not ours')
     m, rets, calls = swipe([(160, 300), (160, 304), (160, 300)], 16)
     expect(not closed(calls) and O['RET_STOP'] not in rets, 'a tap: the button\'s click')
+    # the page follows the finger (Now Playing's close drag, patch/pagedrag.c): view_local moves; a short drag eases back up on the frame timer
+    def opened_under():   # the page in a window of its own memory, a page beneath to show: a window under it, stock's picture of the whole screen
+        m = np_machine(); m.window = m.top_main = m.alloc(0x80); m.setword(m.window + O['WIDGET_NAME'], m.cstr('m1plus_radionp')); m.screen(True); play(m); m.call(PSYMS['rn_open'], count=900000000)
+        below = m.alloc(0x80); m.children[m.wm] = [below, m.window]; m.types[below] = 'window'; m.level_snap = 1; m.props[(m.window, 'y')] = 30
+        return m
+    def frames(m):
+        seen = []
+        for _ in range(60):
+            m.clock += O['NP_FRAME_MS']; m.calls = []
+            if m.call(PSYMS['rn_drag_frame'], a0=0, count=4000000) != O['RET_REPEAT']: seen.append('end'); m.swlog += m.calls; break
+            seen.append(m.props.get((m.widgets['view_local'], 'y'), 0)); m.swlog += m.calls
+        return seen
+    vl = lambda m: m.props.get((m.widgets['view_local'], 'y'), 0)
+    m = opened_under()
+    m.swlog = []; ev(m, 'down', 160, 200, 1000); ev(m, 'move', 160, 230, 1100)
+    y1 = vl(m); ev(m, 'move', 160, 260, 1300); y2 = vl(m)
+    expect((y1, y2) == (30, 60) and ('snap', m.children[m.wm][0]) in m.swlog, f'a claimed drag: the page\'s content follows the finger ({y1}, {y2}), the page beneath pictured at the first move')
+    ev(m, 'up', 160, 260, 1600); fr = frames(m)
+    expect(fr and fr[-1] == 'end' and vl(m) == 0 and not closed([c[0] for c in m.swlog]) and all(a >= b for a, b in zip([x for x in fr if x != 'end'], [x for x in fr if x != 'end'][1:])),
+           f'a slow 60 px drag: the page eases back up into its place, not closed ({fr})')
+    m.swlog = []; ev(m, 'down', 160, 200, 3000)
+    for i in range(1, 8): ev(m, 'move', 160, 200 + 20 * i, 3000 + 16 * i)
+    ev(m, 'up', 160, 340, 3000 + 16 * 8); at_up = closed([c[0] for c in m.swlog]); fr = frames(m)
+    expect(not at_up and fr[-1] == 'end' and vl(m) == 450 and closed([c[0] for c in m.swlog]) and m.props.get((m.window, 'close_anim_hint')) == '',
+           f'a quick swipe with the page beneath pictured: the page goes on down out of view, then closes with no second slide ({fr[-4:]})')
+    m = opened_under()
+    m.swlog = []; ev(m, 'down', 160, 200, 1000); ev(m, 'move', 160, 260, 1100)
+    e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, O['EVT_POINTER_ABORT'])
+    m.call(PSYMS['rn_on_swipe'], a0=0, a1=e, count=4000000); fr = frames(m)
+    expect(fr[-1] == 'end' and vl(m) == 0, f'an abort of a claimed drag: the page eases back ({fr})')
 
 
 SECTIONS = [bars_tests, swipe_tests, np_soft_tests, parsers_tests, table_tests, play_tests, poll_tests, stop_tests, reroute_tests, fetch_tests, card_tests, asset_tests, open_tests, levels_tests, directory_tests, search_tests, logo_tests, favs_tests, np_tests, info_tests, entry_tests, view_tests, edit_tests, nowifi_tests, retry_tests, icy_tests]

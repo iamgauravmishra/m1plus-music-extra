@@ -675,6 +675,8 @@ class Machine:
             ret = self.props.get((a0, prop), a2) & 0xffffffff
         elif name == 'widget_count_children':
             ret = len(self.children.get(a0, []))
+        elif name == 'widget_is_normal_window':
+            ret = int(self.types.get(a0) == 'window')
         elif name == 'widget_get_child':
             kids = self.children.get(a0, []); ret = kids[a1] if a1 < len(kids) else 0
         elif name == 'widget_get_type':

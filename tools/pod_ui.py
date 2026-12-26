@@ -3711,6 +3711,12 @@ def build_radionp_page(page):
     NP.img_button(ret, 'np_grabber', 'np_grabber_down')
     root.children.append(ret)
     root.children.append(hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)])))   # (the page's name for the i18n and asset tests)
+    # the page's content in one clear view the close drag moves (patch/pagedrag.c), as Now Playing's view_local; the sheet stays outside it
+    local = Widget('view', 0, 0, W, H, [('name', 'view_local')])
+    for st in NP.STATES:
+        styled(local, (st,), 'bg_color', '#00000000')
+        styled(local, (st,), 'border_width', '0')
+    local.children, root.children = root.children, [local]
     root.children.extend(sheet_widgets(RN_SHEET, RD_SHEET_ROWS, 2))   # the station's sheet (two rows), last: above everything
     return root
 

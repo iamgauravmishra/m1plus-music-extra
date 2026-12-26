@@ -20,6 +20,7 @@
 #include "pcopml.h"
 #include "pcnet.h"
 #include "radio.h"
+#include "pagedrag.h"
 
 #define RN_ASSET "m1plus_radionp"
 
@@ -35,10 +36,9 @@ static struct {
     int barok, fg, bar; /* both window events are registered; the page is in front; the status bar is ours (tinted) */
     unsigned wcolor; /* the window's colour from the logo (0x..BBGGRR | 1 << 24), 0 with no logo: the bar stays black */
     char c_title[200], c_artist[200];
-    int sw, swx, swy,
-        swn; /* the swipe down (rn_on_swipe): 0 none, 1 a press that may become one, 2 claimed; its press; samples kept */
-    int swsy[4];
-    unsigned swst[4];
+    int sw,
+        sab; /* the close drag (rn_on_swipe): 0 none, 1 a press that may become one, 2 claimed; 1 while its ABORT is dispatched */
+    dg_t dg; /* the page's offset, the picture of the page beneath, the way after the release (patch/pagedrag.c) */
     unsigned
         t_open; /* when the page opened or its station changed: a logo later than M1_TINT_LATE_MS eases its colour in (m1_win_color) */
 } rn __attribute__((section(".scratch")));
@@ -58,7 +58,7 @@ static void rn_color(void *w, unsigned color) {
 /* The status bar in the page's colour on its first row (Now Playing's rule: the colour under the np_tint gradient, darkened for the bar's white glyphs; m1_bar_tint / m1_bar_black:
  * the bar has one owner, the window that tinted it last), while the page is in front and has a logo; black on every way out and with no logo (docs/modules/radio.md "Now Playing"). */
 static void rn_bar_apply(void) {
-    if (rn.barok && rn.fg && rn.wcolor &&
+    if (rn.barok && rn.fg && rn.wcolor && !rn.dg.under &&
         m1_bar_tint(rn.win, m1_shade(rn.wcolor & 0xffffff, 0, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H)))
         rn.bar = 1; /* a failed call keeps what the bar has (and owes) */
 }
@@ -223,6 +223,8 @@ static int rn_tick(const void *unused) {
         rn.timer = 0;
         return RET_OK;
     }
+    if (rn.dg.cshut && time_now_ms() - rn.dg.cshut >= NP_CLOSE_WAIT_MS && !m1_sliding())
+        dg_back(&rn.dg, 1); /* a close that left the page in front: it goes back up */
     if (m1_is_top(rn.win)) { /* the bar is ours only while the page is the top normal window (what the events missed) */
         if (!rn.bar) rn_bar_apply();
         if (m1_screen_lit()) rn_refresh();
@@ -251,57 +253,72 @@ static int rn_on_back(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* A swipe down closes the page as the grabber's tap does (Now Playing's close drag without the following: docs/modules/radio.md "Radio Now Playing"). A press from screen y NP_PD_Y down (above it
- * stock's pull-down takes a drag down) that goes NPI_TAP_PX down, more down than sideways, is claimed: its moves stop there, and the release cancels the press under the finger (no click)
- * and, NP_CLOSE_PX or more down, or NP_FLICK_PX or more at NP_FLICK_V px/s or faster over about the last NP_FLICK_MS, drops the page. Sideways or up first leaves the press to the page. */
-static void rn_sw_sample(int y, unsigned t) {
-    int i;
-    if (rn.swn == 4)
-        for (i = 0; i < 3; ++i) rn.swsy[i] = rn.swsy[i + 1], rn.swst[i] = rn.swst[i + 1];
+/* The close drag (Now Playing's, sharing its code: patch/pagedrag.c, docs/modules/radio.md "Radio Now Playing"). A press from screen y NP_PD_Y down (above it stock's pull-down takes a drag
+ * down) that goes NPI_TAP_PX down, more down than sideways, is claimed: the press under the finger is cancelled (no click), every move stops here and the page follows the finger, the
+ * page beneath showing above it. The release, NP_CLOSE_PX or more down, or NP_FLICK_PX or more at NP_FLICK_V px/s or faster over about the last NP_FLICK_MS, drops the page on out of
+ * view and closes it; else it eases back up. Sideways or up first leaves the press to the page. */
+static int rn_drag_frame(const void *timer) {
+    (void)timer;
+    return dg_frame(&rn.dg);
+}
+
+static int rn_on_win_paint(void *ctx, void *e) {
+    if (ctx == rn.win) dg_paint(&rn.dg, e);
+    return RET_OK;
+}
+
+/* The close at the drag's end: out of view already, with no second slide; still in its place (no picture of the page beneath), the drop of the grabber's tap. */
+static void rn_drag_shut(void) {
+    rn_bar_black();
+    if (rn.dg.coff)
+        m1_back_still();
     else
-        ++rn.swn;
-    rn.swsy[rn.swn - 1] = y, rn.swst[rn.swn - 1] = t;
+        m1_back_down();
+}
+
+static void rn_under_rgb(unsigned rgb) {
+    if (rn.bar) m1_bar_tint(rn.win, rgb);
 }
 
 static int rn_on_swipe(void *ctx, void *e) {
-    int type, x, y, i, v = 0, dx, dy;
+    int type, x, y, dx, dy;
     unsigned t;
     (void)ctx;
     if (!e || !rn.win) return RET_OK;
     type = *(int *)e, x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y),
     t = *(unsigned *)((char *)e + EV_TIME);
     if (type == EVT_POINTER_DOWN_BEFORE) {
-        rn.sw = !rn.sheet && y >= NP_PD_Y && m1_is_top(rn.win), rn.swx = x, rn.swy = y, rn.swn = 0;
-        if (rn.sw) rn_sw_sample(y, t);
+        rn.sw = !rn.sheet && y >= NP_PD_Y && m1_is_top(rn.win) && dg_down(&rn.dg, x, y, t);
         return RET_OK;
     }
-    if (!rn.sw) return RET_OK;
-    dx = m1_abs(x - rn.swx), dy = y - rn.swy;
+    if (!rn.sw || rn.sab) return RET_OK;
+    dx = m1_abs(x - rn.dg.cdx), dy = y - rn.dg.cdy;
     if (type == EVT_POINTER_MOVE_BEFORE) {
-        rn_sw_sample(y, t);
+        dg_sample(&rn.dg, y, t);
         if (rn.sw == 1 && (dy <= -NPI_TAP_PX || dx >= NPI_TAP_PX) && dx >= dy) {
             rn.sw = 0; /* sideways or up first: the page's */
             return RET_OK;
         }
-        if (rn.sw == 1 && dy >= NPI_TAP_PX && dy > dx) rn.sw = 2;
+        if (rn.sw == 1 && dy >= NPI_TAP_PX && dy > dx) {
+            unsigned ev[12];
+            rn.sw = 2;
+            memcpy(ev, e, sizeof ev); /* the press under the finger goes, so its release is no click */
+            ev[0] = EVT_POINTER_ABORT;
+            rn.sab = 1;
+            widget_dispatch_event_to_target_recursive(rn.win, ev);
+            rn.sab = 0;
+        }
         if (rn.sw != 2) return RET_OK;
         *(volatile int *)PRESSDOWN_Y = NP_PD_OFF; /* (out of the pull-down's reach) */
+        dg_put(&rn.dg, dy);
         return RET_STOP;
     }
     if (type == EVT_POINTER_UP_BEFORE && rn.sw == 2) {
-        unsigned ev[12];
         rn.sw = 0;
-        rn_sw_sample(y, t);
-        for (i = 0; i < rn.swn - 1 && rn.swst[rn.swn - 1] - rn.swst[i] > NP_FLICK_MS; ++i) {
-        }
-        if (i < rn.swn - 1 && rn.swst[rn.swn - 1] != rn.swst[i])
-            v = (rn.swsy[rn.swn - 1] - rn.swsy[i]) * 1000 / (int)(rn.swst[rn.swn - 1] - rn.swst[i]);
-        memcpy(ev, e, sizeof ev); /* the press under the finger goes, so its release is no click */
-        ev[0] = EVT_POINTER_ABORT;
-        widget_dispatch_event_to_target_recursive(rn.win, ev);
-        if (dy >= NP_CLOSE_PX || (dy >= NP_FLICK_PX && v >= NP_FLICK_V)) rn_on_back((void *)0, (void *)0);
+        dg_end(&rn.dg, y, t);
         return RET_STOP;
     }
+    if (type == EVT_POINTER_ABORT && rn.sw == 2) dg_back(&rn.dg, 1);
     if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) rn.sw = 0;
     return RET_OK;
 }
@@ -318,6 +335,8 @@ static int rn_on_bg(void *ctx, void *e) {
     (void)e;
     if (ctx != rn.win) return RET_OK;
     rn.fg = 0;
+    rn.sw = 0; /* a close drag ends: the page is back in its place at once (not once it is closing) */
+    if (!rn.dg.cshut) dg_back(&rn.dg, 0);
     rn_bar_black();
     return RET_OK;
 }
@@ -418,6 +437,7 @@ static int rn_on_destroy(void *ctx, void *e) {
     if (ctx != rn.win) return RET_OK;
     m1_timer_stop(&rn.timer);
     rn_bar_black();
+    dg_stop(&rn.dg);
     if (rn.logo) bitmap_destroy(rn.logo);
     memset(&rn, 0, sizeof rn);
     return RET_OK;
@@ -431,6 +451,7 @@ int rn_open(void) {
         rn_bar_black();
         if (widget_is_window_opened(rn.win)) window_close(rn.win);
         m1_timer_stop(&rn.timer);
+        dg_stop(&rn.dg);
         if (rn.logo) bitmap_destroy(rn.logo);
     }
     memset(&rn, 0, sizeof rn);
@@ -470,6 +491,9 @@ int rn_open(void) {
         return -1;
     }
     widget_on(rn.art, EVT_AFTER_PAINT, rn_on_art_paint, (void *)0);
+    rn.dg.win = rn.win, rn.dg.move = widget_lookup(rn.win, "view_local", 1), rn.dg.frame = rn_drag_frame,
+    rn.dg.shut = rn_drag_shut, rn.dg.home = rn_bar_apply, rn.dg.under_rgb = rn_under_rgb;
+    rn.dg.uok = widget_on(rn.win, EVT_AFTER_PAINT, rn_on_win_paint, rn.win) != 0;
     widget_on(rn.win, EVT_POINTER_DOWN_BEFORE, rn_on_swipe, (void *)0);
     widget_on(rn.win, EVT_POINTER_MOVE_BEFORE, rn_on_swipe, (void *)0);
     widget_on(rn.win, EVT_POINTER_UP_BEFORE, rn_on_swipe, (void *)0);

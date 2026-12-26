@@ -268,7 +268,9 @@ of view: `np_on_return`, bound after stock's handler and so run before it, calls
 A drag down moves the page with the finger, the page beneath showing above it, and a release far or fast
 enough sends it on out of view. The page then closes as by the grabber's tap: `btn_return` gets the click
 AWTK's button sends (`np_click`), so stock's `on_back_onclick` runs. The constants
-(`NP_*` in `patch/offsets.inc`) are with the code.
+(`NP_*` in `patch/offsets.inc`) are with the code. The offset, the picture of the page beneath and the
+ways after the release are shared with Radio Now Playing (`patch/pagedrag.c`, `dg_*`); the presses, the
+grab and the bar stay here.
 
 - **Where.** On the cover page (`slide_view` value `NP_ART_PAGE`), from `np_on_sv_touch` (the slide view's
   `_BEFORE` events), for a press from screen y `NP_PD_Y` (81) down; and on the grabber, from `np_on_grab`
@@ -284,14 +286,14 @@ AWTK's button sends (`np_click`), so stock's `on_back_onclick` runs. The constan
   (`widget_move`, never above its place), and the window's own `EVT_AFTER_PAINT` (`np_on_win_paint`) draws
   the page beneath in the rows above it. The window itself stays: a window that is moved leaves its rows
   unpainted.
-- **The page beneath** is one picture, taken as the drag first moves the page (`np_under_take`) with the
+- **The page beneath** is one picture, taken as the drag first moves the page (`dg_under_take`) with the
   call every window slide uses, `window_manager_snap_prev_window` (`NPDRAG_PINS`): the whole screen, about
   600 KB in 32 bit, freed when the page is back in its place or destroyed. The status bar takes the colour of
   that page's first row (black if the row has several), so an album page keeps its tinted bar.
   With another window on top, a dialog highlighter, no page beneath or no memory there is no picture: the
   window's colour shows above the content, and the close is a tap's drop with the content back in its place.
 - **The release.** `NP_CLOSE_PX` (100) or more down, or `NP_FLICK_PX` (30) or more down at `NP_FLICK_V`
-  (600) px/s or faster over about the last `NP_FLICK_MS`, closes: `np_close_on` runs the rest of a tap's
+  (600) px/s or faster over about the last `NP_FLICK_MS`, closes: `dg_on` runs the rest of a tap's
   drop (`NP_DROP_MS`, cubic out) from where the finger left the page, painted by the page itself, and the
   click comes once it is out of view; `np_on_return` then sets no drop hint, so the window closes with no
   second slide. Anything shorter eases back up over `NP_CLOSE_BACK_MS`. A click that left the page in front
