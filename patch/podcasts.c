@@ -2005,9 +2005,19 @@ static void pg_paint_disc(void *canvas) {
     grid_reveal_end(canvas, rv);
 }
 
-/* The page shows another level: it fades in (a level read again in place does not). */
+/* How far in a level is: Shows; Downloads (and Subscriptions), Search, Discover; a show's episodes. A slide back goes to a smaller one. */
+static int pg_depth(int level) { return level == L_SHOWS ? 0 : level == L_EPS ? 2 : 1; }
+
+/* Another level is coming: the picture of this one, before anything its paint reads changes (grid_level_snap). */
+static void pg_snap(int level) {
+    if (pg.level != level) grid_level_snap(pg.win);
+}
+
+/* The page shows another level: it slides in as a page does, from the picture pg_snap took (none: it fades in); a level read again in place does neither. */
 static void pg_level(int level) {
-    if (pg.level != level) grid_reveal(&pg.g), grid_close_stop(&pg.gc); /* (a close-up is the Downloads level's) */
+    if (pg.level != level)
+        grid_level_go(pg.win, &pg.g, pg_depth(level) < pg_depth(pg.level)),
+            grid_close_stop(&pg.gc); /* (a close-up is the Downloads level's) */
     pg.level = level;
 }
 
@@ -2612,6 +2622,7 @@ static int pg_saved_rank(unsigned hash) {
 
 static void pg_load_shows(int keep) {
     int i, off = keep && pg.level == L_SHOWS ? pg_off() : pg.show_off, was = pg.level;
+    pg_snap(L_SHOWS);
     if (pg.select) pg_select(0);
     if (keep) {
         grid_drop(&pg.g); /* (the grid's covers stay when the shows are the same) */
@@ -2993,6 +3004,7 @@ static void pg_load_downloads(int keep) {
         pod_toast(TR("Not enough memory"));
         return;
     }
+    pg_snap(L_DLS);
     if (pg.select) pg_select(0);
     if (pg.level == L_SHOWS) pg.show_off = pg_off();
     pg_drop_tiles();
@@ -3047,6 +3059,7 @@ static const char *pg_no_eps_key(void) {
 
 /* The Show level of show si (docs/modules/podcasts.md "Pages and controls"; Back goes to the Shows level). off: the scroll position to keep (a show opened again after a refresh), 0 the top. */
 static void pg_open_show_with(int si, int off, pc_ep_t *all, int m) {
+    pg_snap(L_EPS);
     rowmenu_hold_stop();
     pg_det_drop();
     pg.gen = pn_gen(), pg.dgen = pn_dl_gen();
@@ -3303,6 +3316,7 @@ static void pg_load_search(int fresh) {
         pg_load_shows(1);
         return;
     }
+    pg_snap(L_SRCH);
     if (pg.select) pg_select(0);
     if (pg.level == L_SHOWS) pg.show_off = pg_off();
     pg_sheet_close();
@@ -3725,6 +3739,7 @@ static void pg_load_disc(int fresh) {
         pg_load_shows(1);
         return;
     }
+    pg_snap(L_DISC);
     if (pg.select) pg_select(0);
     if (pg.level == L_SHOWS) pg.show_off = pg_off();
     if (pg.level == L_DISC) pg.doff[pg.dtab] = pg_off();
@@ -4623,6 +4638,7 @@ static void pg_dls_open_ep(int a) {
  * position is the one the tap left. */
 static void pg_dls_back(void) {
     int off = pg.dls_off, max;
+    pg_snap(L_DLS);
     pg.from_dls = 0;
     pg_leave_show();
     grid_drop(&pg.hg);

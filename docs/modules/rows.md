@@ -110,6 +110,34 @@ over its own period (`GB_P0..2`: 700, 900, 1100 ms; a smoothed triangle). Paused
 - **Limits:** no timer runs while stopped, so a play that starts from stopped while the page is in
   front shows the bars at the next repaint of the marker.
 
+## Level slide
+
+Another level of the same window (Radio, Podcasts, Audiobooks, Folders, Navidrome folders) slides
+in as a page does: from the right, Back from the left, `GRID_LEVEL_MS` (M1_SLIDE's 250 ms) on its
+cubic-out curve (`m1_ease`), with the level before it going out the other way (patch/grid.c
+`grid_level_*`).
+
+- **The picture.** `grid_level_snap(win)` runs before anything the level's paint reads changes
+  (Folders before `folder_enter` / `folder_back`, Navidrome folders before the depth moves, Podcasts
+  and Audiobooks at the top of each level's loader, Radio in `rp_show_level` and before a search's
+  list goes back). It is stock's slide picture of the window itself
+  (`window_manager_snap_prev_window`: every window up to it, the whole screen). A second snap before
+  the level is set is free.
+- **The slide.** `grid_level_go(win, g, back)` once the level is set: the window's paint moves by
+  the canvas' origin from its `EVT_BEFORE_PAINT` to its `EVT_AFTER_PAINT`, which draws the picture in
+  the strip it leaves, from the window's top row. One widget timer on the window. Which way: the
+  level less far in comes from the left (each page's `*_depth`).
+- **Touches wait it out** (`RET_STOP` on the window's `EVT_POINTER_*_BEFORE`), as the window
+  manager drops them during a page slide; Left-edge Back takes no press while it runs
+  (`grid_level_sliding`).
+- **No slide, a fade instead** (`grid_reveal`): the screen dark, a page slide or a dialog running,
+  the window not the top main window, a Back after Left-edge Back's follow (`eb_closing`: the page
+  already moved), no picture (memory) or no timer, and a level that came more than
+  `GRID_LEVEL_SNAP_MS` after its picture (it came after a wait; the unused picture is freed then).
+  The screen going dark or the window going ends a slide at once.
+- **Cost:** one paint of the window for the picture, a screen of memory for at most a quarter of
+  a second, and the window's repaints of a page slide.
+
 ## Safety
 
 `tools/reach.py` walks an over-approximate call graph of stock demo from `main` and

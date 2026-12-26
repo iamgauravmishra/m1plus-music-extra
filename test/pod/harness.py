@@ -1536,6 +1536,9 @@ class Machine:
             ret = self.wm
         elif name == 'window_manager_get_top_main_window':
             self.calls.append(('get_top_main_window', a0)); ret = self.top_main
+        elif name == 'window_manager_snap_prev_window':   # stock's slide picture of a window (a level slide, patch/grid.c): the whole screen when a test sets level_snap, else none
+            self.calls.append(('snap', a1))
+            if getattr(self, 'level_snap', 0): self.setword(a2, O['SCREEN_W']); self.setword(a2 + 4, O['SCREEN_H']); self.bitmaps[a2] = (0, O['SCREEN_W'], O['SCREEN_H'])
         elif name == 'window_manager_get_prev_window':   # the window under the top one (patch/cardgrow.c cg_back): a test's prev_window, else none
             ret = getattr(self, 'prev_window', 0)
         elif name == 'widget_is_window_opened':

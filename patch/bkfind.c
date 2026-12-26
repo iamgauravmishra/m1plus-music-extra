@@ -414,7 +414,7 @@ static void bf_open_pre(void) {
     bf_retext(a);
     bf.lv_off = bk_off();
     bf.from = bk.level; /* (Back returns to the level it was opened from, at this offset) */
-    if (bk.level != BL_PRE) grid_reveal(&bk.g); /* another level fades in */
+    bk_level_to(BL_PRE); /* another level slides in */
     bk.level = BL_PRE;
     bk.press = bk.pbtn = bk.down = 0;
     grid_drop(&bk.hg);
@@ -511,7 +511,7 @@ static void bf_level_shown(int off) {
 void bf_enter(void) {
     if (!bf.ok) return;
     bk.lib_off = bk_off();
-    if (bk.level != BL_LV) grid_reveal(&bk.g); /* another level fades in */
+    bk_level_to(BL_LV); /* another level slides in */
     bk.level = BL_LV;
     bf.sq[0] = 0, bf.want = 0, bf.sel = 0, bf.sig = -1;
     bf.loading = bf.sdone = 0;
@@ -533,7 +533,7 @@ void bf_search(void) {
     if (bf.mine) pn_cancel(PN_K_BOOKS);
     bf.mine = 0;
     bn_preview_drop();
-    if (bk.level != BL_SRCH) grid_reveal(&bk.g); /* another level fades in */
+    bk_level_to(BL_SRCH); /* another level slides in */
     bk.level = BL_SRCH;
     bf.sq[0] = 0, bf.want = 0, bf.sel = 0, bf.sig = -1, bf.code = 0;
     bf.loading = bf.sdone = 0;
@@ -549,11 +549,11 @@ void bf_search(void) {
 
 /* Back from the search level: the LibriVox level again, at its offset (the popular list is held: no request unless its pictures were cut). */
 static void bf_search_close(void) {
+    bk_level_to(BL_LV); /* another level slides in */
     bf.pend = BF_P_NONE;
     if (bf.mine) pn_cancel(PN_K_BOOKS);
     bf.mine = 0;
     bn_preview_drop();
-    if (bk.level != BL_LV) grid_reveal(&bk.g); /* another level fades in */
     bk.level = BL_LV;
     bf.sq[0] = 0, bf.sel = 0, bf.sig = -1;
     bf.loading = bf.sdone = 0;
@@ -568,10 +568,10 @@ static void bf_search_close(void) {
 
 /* Back from the preview: the level it was opened from (LibriVox or the search level) again, where it was. */
 static void bf_back_to_list(void) {
+    bk_level_to(bf.from); /* another level slides in (before the preview's covers go) */
     bn_preview_drop();
     grid_drop(&bk.hg);
     grid_drop(&bk.pt);
-    if (bk.level != bf.from) grid_reveal(&bk.g); /* another level fades in */
     bk.level = bf.from;
     bf_level_shown(bf.lv_off);
     if (bf_untried() &&

@@ -508,6 +508,8 @@
  * CANVAS_ALPHA: canvas_t's global alpha byte (canvas_set_global_alpha 0x6484ec stores a1 at +0xe). */
 #define GRID_FADE_MS 200
 #define GRID_FADE_TICK 16
+#define GRID_LEVEL_MS 250      /* a level's slide: M1_SLIDE's duration, its curve (cubic out, m1_ease) */
+#define GRID_LEVEL_SNAP_MS 150 /* a picture grid_level_go did not take this soon after grid_level_snap is dropped: the level came after a wait and fades in */
 #define GRID_PRESS_IN_MS 80 /* a row pressed fades in (patch/grid.c grid_press_in) */
 #define GRID_PRESS_MS 150 /* a pressed row that was let go fades out (patch/grid.c grid_press_fade) */
 #define CANVAS_ALPHA 0xe

@@ -28,6 +28,8 @@
 #include "offsets.inc"
 #include "stock.h"
 #include "common.h"
+#include "covercache.h"
+#include "grid.h"
 #include "home.h"
 #include "entries.h"
 
@@ -70,7 +72,7 @@ static int eb_shown(void *w, void *win) {
  * sensitive and enabled. 0 otherwise. */
 static void *eb_back(void **win_out) {
     void *wm = window_manager(), *win, *btn;
-    if (!wm || m1_sliding()) return (void *)0;
+    if (!wm || m1_sliding() || grid_level_sliding()) return (void *)0;
     win = window_manager_get_top_main_window(wm);
     if (!win || window_manager_get_top_window(wm) != win) return (void *)0;
     btn = widget_lookup(win, "btn_return", 1);

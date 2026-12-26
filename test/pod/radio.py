@@ -1462,6 +1462,17 @@ def levels_tests(ctx):
 def directory_tests(ctx):
     """9. The directory: top stations, countries, genres, search, the failures and the cancel."""
     expect = ctx.expect
+    # the levels slide as pages do: Radio Browser comes in from the right, Back brings the root in from the left (patch/grid.c grid_level_*, test/pod/levelslide.py)
+    m = opened(); m.level_snap = 1; m.top_main = m.window; m.children[m.wm] = [m.window]
+    tap_row(m, 2, root=True)
+    sl = lambda: (m.call(PSYMS['grid_level_sliding'], count=10000), m.word(PSYMS['gl'] + 4 * (1 + O['BITMAP_T_SIZE'] // 4) + 8))
+    expect(('snap', m.window) in m.calls and rows_text(m)[0] == 'Top Stations' and sl() == (1, 0), f'Radio Browser\'s tap: the root\'s picture, the level slides in from the right ({sl()})')
+    m.run_wtimers(O['GRID_LEVEL_MS'] + 50, PSYMS['grid_level_tick'])
+    click(m, 'btn_return')
+    expect(rows_text(m)[0] == 'My Stations' and sl() == (1, 1), f'Back: the root slides in from the left ({sl()})')
+    m.run_wtimers(O['GRID_LEVEL_MS'] + 50, PSYMS['grid_level_tick'])
+    m.screen(0); tap_row(m, 2, root=True)
+    expect(sl()[0] == 0 and not [c for c in m.calls if c[0] == 'snap'], 'the screen dark: no picture, no slide')
     m = opened(); m.wifi = 0
     tap_dir(m, 0)
     expect(text_of(m, 'label_status') == 'No Wi-Fi' and vis(m, 'view_grid') == (0, 0) and 'pthread_create' not in m.names(), 'Top Stations without Wi-Fi: "No Wi-Fi", no worker')

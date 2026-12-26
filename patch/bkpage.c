@@ -1270,6 +1270,14 @@ static void bk_scan(void) {
     for (b = 0; b < BK_MAX_BOOKS; ++b) bk.bst[b].art = 0;
 }
 
+static int bk_depth(int level) { return level == BL_LIB ? 0 : level == BL_SRCH ? 2 : level == BL_PRE ? 3 : 1; }
+
+void bk_level_to(int level) {
+    if (bk.level == level) return;
+    grid_level_snap(bk.win);
+    grid_level_go(bk.win, &bk.g, bk_depth(level) < bk_depth(bk.level));
+}
+
 void bk_load_library(int off) {
     unsigned sig;
     int keep =
@@ -1277,7 +1285,7 @@ void bk_load_library(int off) {
         bk.level == BL_LIB; /* (a book's long press sheet stays over a list read again: it names its book by key) */
     rowmenu_hold_stop();
     bf_leave_cancel();
-    if (bk.level != BL_LIB) grid_reveal(&bk.g); /* another level fades in */
+    bk_level_to(BL_LIB); /* another level slides in */
     bk.level = BL_LIB;
     if (!keep) bk_sheet_close();
     bk.press = bk.pbtn = bk.down = 0;
@@ -1337,10 +1345,10 @@ static void bk_show_book(int b) {
         pod_toast(TR("Storage unavailable"));
         return;
     }
+    bk_level_to(BL_BOOK);
     rowmenu_hold_stop();
     bf_leave_cancel();
     bk.sel = b, bk.sel_hash = bk.books[b].hash, bk.nparts = n;
-    if (bk.level != BL_BOOK) grid_reveal(&bk.g);
     bk.level = BL_BOOK;
     bk_t_open = time_now_ms() | 1;
     bk_sheet_close();

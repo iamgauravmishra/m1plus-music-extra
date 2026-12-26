@@ -182,6 +182,13 @@ unsigned grid_cover_alpha(const grid_tile_t *t);
 void grid_reveal(grid_t *g);
 unsigned grid_reveal_begin(void *canvas, const grid_t *g);
 void grid_reveal_end(void *canvas, unsigned saved);
+/* A page's level slides as a page does (docs/modules/rows.md "Level slide"): grid_level_snap(win) before anything the level's paint reads changes (it paints the window as it is now into a
+ * picture, the one a page slide takes; nothing while the screen is dark, a slide or a dialog runs, or win is not the top main window), then grid_level_go(win, g, back) once the new level is
+ * set (a second snap before it is free; snap and go may also be one after the other, before the change, as the paint comes later): the window's paint comes in from the right (back: from the left) over GRID_LEVEL_MS with the picture going out the other way, as M1_SLIDE does; with no picture (none taken, older than
+ * GRID_LEVEL_SNAP_MS, no memory) the rows fade in (grid_reveal(g)). Touches wait out the slide, as a page slide's do. */
+int grid_level_snap(void *win);
+void grid_level_go(void *win, grid_t *g, int back);
+int grid_level_sliding(void); /* a level slide runs (Left-edge Back leaves it alone) */
 /* The playing marker (ah_wave, AB_WAVE px) as a bitmap in the accent or Neutral fill, the album page's: NULL when it did not decode; the caller destroys it. grid_wave_draw: at (x, top) of the window, only when wholly inside 0..view_h (a NULL wave draws nothing). */
 void *grid_wave_make(void *win);
 /* The wave of window win's paint is the playing bars when they can be had (grid_bars_draw), else the bitmap. */

@@ -39,7 +39,7 @@ Back (`patch/edgeback.c`).
   `_DOWN_BEFORE`, so a refused bind leaves no half gesture. No hook. A window it follows gets an after-paint and a
   destroy listener once; the ease is a widget timer on it.
 - **Which presses.** Below the status bar and above the Home zone (`EB_TOP_PX` 30 ..
-  `EB_BOTTOM_PX` 460), on the top main window with nothing over it and no slide running. That
+  `EB_BOTTOM_PX` 460), on the top main window with nothing over it and no slide running (a page's or a level's, `grid_level_sliding`). That
   window's `btn_return` must be enabled and shown and sensitive up to the window. The Home menu
   hides its navbar, and stock's Home grid has no `btn_return`, so Home has no edge Back. Any other
   press costs two compares.

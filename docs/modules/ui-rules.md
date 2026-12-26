@@ -57,8 +57,9 @@
   repaints only the squares of the covers that painted mid-fade since its last tick (`grid_dirty`, the
   canvas offset makes them screen coordinates); the arrival itself is painted by the page's loader,
   which redraws its view. A reveal repaints the whole window. A view
-  switch (Grid / List, a new order, Recently Added's Songs / Albums) and another level of the same
-  window (Podcasts, Radio, Folders, Navidrome folders, Audiobooks) call `grid_reveal` too.
+  switch (Grid / List, a new order, Recently Added's Songs / Albums) calls `grid_reveal` too.
+- **Another level of the same window slides** as a page does ([rows](rows.md#level-slide)): Radio,
+  Podcasts, Audiobooks, Folders and Navidrome folders.
 - **A pressed row fades in** (`GRID_PRESS_IN_MS` 80, `grid_press_in`, its own widget timer) **and eases back** (`GRID_PRESS_MS` 150): `grid_set_press` hands the row let go to
   `grid_press_fade` (one row on the screen, a widget timer on its window); the row's `LIST_PRESS`
   fill goes through `GRID_PRESS_FILL` (the canvas alpha, so the accent hook still sees the colour).

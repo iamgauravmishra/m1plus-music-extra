@@ -74,6 +74,7 @@ static struct {
         int off; /* the scroll offset the level was left at */
     } lv[NF_DEPTH];
     int depth; /* the shown level */
+    int lvback; /* the next level comes by Back: its slide comes from the left */
     unsigned gen, grows, gen_timer, load_timer;
     int press, down;
     m1_tap_t tap;
@@ -165,7 +166,10 @@ static void nf_load(int keep) {
     int off = keep ? nf_off() : 0, st = LS_ST_READY, h, es;
     unsigned i;
     rowmenu_close(&nf.rm);
-    if (!keep) grid_reveal(&nf.g); /* another level fades in */
+    if (!keep)
+        grid_level_go(nf.win, &nf.g,
+                      nf.lvback); /* another level slides in from the picture taken before it (none: it fades in) */
+    nf.lvback = 0;
     if (nf.rows) deque_destroy(nf.rows);
     nf.rows = (void *)0;
     free(nf.rank);
@@ -461,6 +465,7 @@ static void nf_enter(int r) {
     unsigned n;
     if (!id[0] || nf.depth >= NF_DEPTH - 1 || strlen(id) >= NF_KEY) return;
     nf.lv[nf.depth].off = nf_off();
+    grid_level_snap(nf.win);
     ++nf.depth;
     memcpy(nf.lv[nf.depth].key, id, strlen(id) + 1);
     for (n = 0; name[n] && n < sizeof nf.lv[0].name - 1; ++n) nf.lv[nf.depth].name[n] = name[n];
@@ -487,6 +492,8 @@ static int nf_on_back(void *ctx, void *e) {
         m1_back();
         return RET_OK;
     }
+    grid_level_snap(nf.win);
+    nf.lvback = 1;
     --nf.depth;
     off = nf.lv[nf.depth].off;
     nf_load(0);

@@ -137,6 +137,9 @@ static int rp_on_tick(const void *unused);
 static void rp_search_layout(void);
 
 static int rp_off(void) { return grid_sv_off(rp.sv); }
+static int rp_depth(int level) {
+    return level == L_ROOT ? 0 : level == L_DIR ? 1 : level == L_PICK ? 2 : 3;
+} /* how far in a level is: a slide back goes to a smaller one */
 static int rp_rows_lvl(void) { return rp.level == L_ROOT || rp.level == L_DIR; } /* the levels of menu rows */
 static int rp_az(void) { return rp.level == L_PICK && !rp.genre; } /* the countries: the A-Z list */
 static int rp_grid(void) { return rp.level == L_LIST && !rp.vlist; } /* the stations as the Albums grid */
@@ -512,7 +515,10 @@ static void rp_show_level(int level, int keep) {
     int i, n = 0;
     if (!rp.view) return;
     if (!rp.note && rp.level != level) rp.sel[rp.level] = rp_off();
-    if (rp.level != level) grid_reveal(&rp.g); /* another level fades in */
+    if (rp.level != level) { /* another level slides in (Back: from the left), as a page does */
+        grid_level_snap(rp.win);
+        grid_level_go(rp.win, &rp.g, rp_depth(level) < rp_depth(rp.level));
+    }
     rp.level = level, rp.note = 0, rp.loading = 0, rp.press = rp.down = 0;
     m1_lift_settle(&rp.lift); /* (rows shown again: a landing row is in its place; a lift goes on) */
     grid_drop(&rp.g);
@@ -844,6 +850,8 @@ static void rp_search_enter(void) {
 
 static void rp_search_leave(void) {
     int from = rp.search_from;
+    if (from != rp.level)
+        grid_level_snap(rp.win); /* (the picture of the results, before the list it began on comes back) */
     rd_fetch_cancel();
     rp_timer_off();
     rp.search = 0, rp.loading = 0, rp.retry = 0;

@@ -99,6 +99,7 @@ enum { T_LIST = 1, T_SD = 2, T_OTG = 3, T_DIR = 4, T_FILE = 8 }; /* a record's t
 
 static struct {
     void *win, *view, *sv, *status, *title, *big, *fade, *back, *np;
+    int lvback; /* the next level comes by Back: its slide comes from the left */
     /* btn_select: the Select button in the "..." place on a playlist file's tracks (fo_direct) */
     void *btn_more, *btn_select, *btn_selall, *btn_play, *btn_shuffle, *btn_add, *btn_del, *bar;
     void *st_title; /* hidden labels whose styles are the row's text styles */
@@ -665,7 +666,10 @@ static void fo_load(int keep) {
     rowmenu_hold_stop(); /* a pending long press names a row of the list that is replaced */
     if (fo.rm.on && fo.rm.open) rowmenu_close(&fo.rm); /* (its row is a record of the list that is replaced) */
     grid_drop(&fo.g);
-    if (!keep) grid_reveal(&fo.g); /* another level fades in */
+    if (!keep)
+        grid_level_go(fo.win, &fo.g,
+                      fo.lvback); /* another level slides in from the picture taken before it (none: it fades in) */
+    fo.lvback = 0;
     fo.cov =
         fo.g.tiles && *(unsigned char *)FOLDER_COVER != 0; /* stock's Folder cover switch, read as each level is read */
     m1_timer_stop(&fo.more_timer);
@@ -778,6 +782,9 @@ static int fo_enter(int rec) {
         return 0;
     }
     type = fo_type(rec);
+    grid_level_snap(
+        fo.win); /* (the picture of this level, before folder_enter replaces the list it paints from; unused when nothing is entered) */
+    fo.lvback = 0;
     r = folder_enter(rec, fo_off());
     if (r == -2)
         pod_toast(TR("msg_nottf"));
@@ -1194,6 +1201,8 @@ static int fo_on_back(void *ctx, void *e) {
         m1_back();
         return RET_OK;
     }
+    grid_level_snap(fo.win);
+    fo.lvback = 1;
     folder_back(&y); /* (above the root: one level up, never 0) */
     fo_load(0);
     widget_set_prop_int(fo.sv, "yoffset", y < 0 ? 0 : y > fo_max_scroll() ? fo_max_scroll() : y);

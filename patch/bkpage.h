@@ -133,6 +133,8 @@ extern bk_t bk;
 /* Shared by the levels (patch/bkpage.c). */
 void bk_show(void *w, int on);
 int bk_off(void);
+/* The page goes to another level: it slides in as a page does (Back, to a level less far in: from the left), else nothing. Call it before anything the level's paint reads changes. */
+void bk_level_to(int level);
 void bk_redraw(void);
 void bk_kick(void);
 void bk_size(void);

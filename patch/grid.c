@@ -769,6 +769,122 @@ void grid_reveal(grid_t *g) {
     if (!g->fade) g->reveal = 0;
 }
 
+/* grid_level_*: one level slide on the whole screen. The picture is stock's (window_manager_snap_prev_window of the window itself: every window up to it, the whole screen), the
+ * slide moves the window's own paint by dx (the canvas' origin, from its EVT_BEFORE_PAINT to its EVT_AFTER_PAINT, where the picture fills the strip it leaves). */
+static struct {
+    void *win;
+    unsigned bmp[BITMAP_T_SIZE / 4];
+    int have, run, back, dx, uy;
+    unsigned t0, tm;
+} gl __attribute__((section(".scratch")));
+
+int grid_level_sliding(void) { return gl.run; }
+
+static void grid_level_drop(void) {
+    void *w = gl.win;
+    if (gl.tm && w) widget_remove_timer(w, gl.tm);
+    gl.tm = 0;
+    if (gl.have) bitmap_destroy(gl.bmp);
+    memset(gl.bmp, 0, sizeof gl.bmp);
+    gl.have = gl.run = gl.dx = 0, gl.win = (void *)0;
+    if (w) widget_invalidate_force(w, (void *)0);
+}
+
+static int grid_level_tick(const void *timer) {
+    unsigned el = time_now_ms() - gl.t0;
+    (void)timer;
+    if (!gl.tm) return RET_REMOVE;
+    if (!gl.run) { /* (a picture waiting for its level) */
+        if ((int)el < GRID_LEVEL_SNAP_MS) return RET_REPEAT;
+        gl.tm = 0, grid_level_drop();
+        return RET_REMOVE;
+    }
+    if ((int)el >= GRID_LEVEL_MS || !m1_screen_lit()) {
+        gl.tm = 0, grid_level_drop();
+        return RET_REMOVE;
+    }
+    gl.dx = (SCREEN_W - SCREEN_W * (int)m1_ease(el, GRID_LEVEL_MS) / 256) * (gl.back ? -1 : 1);
+    widget_invalidate_force(gl.win, (void *)0);
+    return RET_REPEAT;
+}
+
+static int grid_level_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    if (ctx == gl.win && gl.run && canvas) *(int *)((char *)canvas + CANVAS_OX) += gl.dx;
+    return RET_OK;
+}
+
+static int grid_level_after(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    int src[4], dst[4], x;
+    if (ctx != gl.win || !gl.run || !canvas) return RET_OK;
+    *(int *)((char *)canvas + CANVAS_OX) -= gl.dx;
+    x = gl.dx + (gl.back ? SCREEN_W : -SCREEN_W); /* the picture's left edge */
+    src[0] = x < 0 ? -x : 0, dst[0] = x < 0 ? 0 : x;
+    src[2] = dst[2] = SCREEN_W - (x < 0 ? -x : x);
+    src[1] = gl.uy, dst[1] = 0, src[3] = dst[3] = SCREEN_H - gl.uy;
+    if (src[2] > 0) canvas_draw_image(canvas, gl.bmp, src, dst);
+    return RET_OK;
+}
+
+static int grid_level_touch(void *ctx, void *e) {
+    (void)e;
+    return ctx == gl.win && gl.run ? RET_STOP : RET_OK; /* (a page slide drops input too) */
+}
+
+static int grid_level_gone(void *ctx, void *e) {
+    (void)e;
+    if (ctx == gl.win) gl.tm = 0, gl.win = (void *)0, grid_level_drop(); /* (its timer went with it) */
+    return RET_OK;
+}
+
+int grid_level_snap(void *win) {
+    void *wm = window_manager();
+    int uy;
+    if (gl.have && !gl.run && gl.win == win && (int)(time_now_ms() - gl.t0) < GRID_LEVEL_SNAP_MS)
+        return 1; /* (taken already, before the change began) */
+    if (gl.win) grid_level_drop(); /* (a slide still running ends here: the picture is of the level as it is) */
+    if (!win || !wm || !m1_screen_lit() || m1_sliding() || eb_closing(win) ||
+        window_manager_get_top_main_window(wm) != win || widget_get_child(wm, widget_count_children(wm) - 1) != win ||
+        *(void **)((char *)wm + WM_HIGHLIGHTER))
+        return 0;
+    uy = widget_get_prop_int(win, "y", 0);
+    if (uy < 0 || uy >= SCREEN_H || widget_get_prop_int(win, "x", 0) != 0) return 0;
+    if (!widget_get_prop_int(win, "m1_gl", 0)) {
+        if (!widget_on(win, EVT_BEFORE_PAINT, grid_level_before, win) ||
+            !widget_on(win, EVT_AFTER_PAINT, grid_level_after, win) ||
+            !widget_on(win, EVT_POINTER_DOWN_BEFORE, grid_level_touch, win) ||
+            !widget_on(win, EVT_POINTER_MOVE_BEFORE, grid_level_touch, win) ||
+            !widget_on(win, EVT_POINTER_UP_BEFORE, grid_level_touch, win) ||
+            !widget_on(win, EVT_DESTROY, grid_level_gone, win))
+            return 0;
+        widget_set_prop_int(win, "m1_gl", 1);
+    }
+    memset(gl.bmp, 0, sizeof gl.bmp);
+    window_manager_snap_prev_window(wm, win, gl.bmp);
+    if (gl.bmp[0] != SCREEN_W || gl.bmp[1] != SCREEN_H) {
+        if (gl.bmp[0] || gl.bmp[1]) bitmap_destroy(gl.bmp);
+        memset(gl.bmp, 0, sizeof gl.bmp);
+        return 0;
+    }
+    gl.win = win, gl.have = 1, gl.uy = uy, gl.t0 = time_now_ms();
+    gl.tm = widget_add_timer(win, grid_level_tick, GRID_FADE_TICK);
+    if (!gl.tm) grid_level_drop();
+    return gl.have;
+}
+
+void grid_level_go(void *win, grid_t *g, int back) {
+    if (!gl.have || gl.run || gl.win != win || (int)(time_now_ms() - gl.t0) >= GRID_LEVEL_SNAP_MS || !m1_screen_lit()) {
+        if (gl.have && !gl.run) grid_level_drop();
+        if (g) grid_reveal(g);
+        return;
+    }
+    gl.run = 1, gl.back = back, gl.t0 = time_now_ms();
+    gl.dx = back ? -SCREEN_W : SCREEN_W;
+    if (g) g->reveal = 0; /* (no fade under the slide) */
+    widget_invalidate_force(win, (void *)0);
+}
+
 unsigned grid_reveal_begin(void *canvas, const grid_t *g) {
     return grid_alpha_push(canvas, grid_alpha_since(g->reveal));
 }
