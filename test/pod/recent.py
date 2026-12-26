@@ -938,16 +938,19 @@ def grid_and_tap_tests(ctx):
         got[dy] = len(m.opened())
     expect(got == {0: 1, 3: 1, 9: 1, 10: 0, 14: 0}, f'a release 0, 3 or 9 px from the press opens the album, 10 or 14 px does not (px: albums opened {got})')
     # a touch that stops a coasting list presses nothing; the next touch is a tap again
-    m = covered(ST(ents(3))); library(m)
-    m.gesture([('d', 160, 200, 0), ('m', 160, 220), ('m', 160, 270), ('u', 160, 300, 16)])          # a flick down: the list coasts (it starts at its end: a flick up has no room)
-    m.setword(m.sv + 0x84, m.vh() - 430)                                                         # (and is at its end, the shelf under the finger, as a flick down would leave it)
-    glides = lambda: any(v[1] == PSYMS['sc_glide_tick'] and v[0] == m.sv for v in m.wtimers.values())
-    expect(m.wa() == 0 and glides(), 'a flick leaves the list gliding')
-    m.gesture([('d', cx(1), sy(SH_TOP + 48), 40), ('u', cx(1), sy(SH_TOP + 48), 60)])
-    expect(m.opened() == [] and m.wa() == 0 and not glides() and ('rc_on_down' not in m.names()),
-           f'a touch on a tile while the list coasts only stops it, nothing opens, the animation is gone ({m.opened()}, animator {m.wa():#x})')
-    m.gesture([('d', cx(1), sy(SH_TOP + 48), 400), ('u', cx(1), sy(SH_TOP + 48), 60)])
-    expect(m.opened() == [(O['CLASS_ALBUMS'], row_of[1])], f'and the next tap opens the album ({m.opened()})')
+    for orig in (True, False):   # Settings > Developer > Original Scrolling on (the default: stock's fling) and off (the glide)
+        tag = 'original' if orig else 'glide'
+        m = covered(ST(ents(3))); library(m)
+        if not orig: m.fs['/mnt/data/m1plus/list-scroll-original'] = b'0\n'
+        m.gesture([('d', 160, 200, 0), ('m', 160, 220), ('m', 160, 270), ('u', 160, 300, 16)])          # a flick down: the list coasts (it starts at its end: a flick up has no room)
+        m.setword(m.sv + 0x84, m.vh() - 430)                                                         # (and is at its end, the shelf under the finger, as a flick down would leave it)
+        glides = lambda: any(v[1] == PSYMS['sc_glide_tick'] and v[0] == m.sv for v in m.wtimers.values())
+        expect((m.wa() != 0 and not glides()) if orig else (m.wa() == 0 and glides()), f'{tag}: a flick leaves the list coasting (stock\'s fling / the glide)')
+        m.gesture([('d', cx(1), sy(SH_TOP + 48), 40), ('u', cx(1), sy(SH_TOP + 48), 60)])
+        expect(m.opened() == [] and m.wa() == 0 and not glides() and ('rc_on_down' not in m.names()),
+               f'{tag}: a touch on a tile while the list coasts only stops it, nothing opens, the animation is gone ({m.opened()}, animator {m.wa():#x})')
+        m.gesture([('d', cx(1), sy(SH_TOP + 48), 400), ('u', cx(1), sy(SH_TOP + 48), 60)])
+        expect(m.opened() == [(O['CLASS_ALBUMS'], row_of[1])], f'{tag}: and the next tap opens the album ({m.opened()})')
     # the same without the list gesture hook (what stock does): the touch that stops the list is a tap on the tile, and a quick flick released far away is one too
     m = covered(ST(ents(3), hook=False)); library(m)
     m.gesture([('d', 160, 300, 0), ('m', 160, 280), ('m', 160, 230), ('u', 160, 200, 16)]); m.setword(m.sv + 0x84, m.vh() - 430)

@@ -47,6 +47,15 @@ static int sc_off(void) {
     return sc_state != 1;
 }
 
+/* Settings > Developer > Original Scrolling: on (no file, the default) every list keeps stock's fling and nothing of the glide below runs (no samples, no press time moved, no
+ * timer); a touch still stops a coasting list and a swipe still plays no song. Off: the glide. Read at the first touch, and set again by the switch, in force at once. */
+static int sc_orig_state __attribute__((section(".scratch"))); /* 0 not read yet, 1 original, 2 the glide */
+
+static int sc_glide_on(void) {
+    if (!sc_orig_state) sc_orig_state = set_read(SCROLLORIG_FILE, '1') == '0' ? 2 : 1;
+    return sc_orig_state == 2;
+}
+
 /* ---------------------------------------------------------------------------
  * The glide (docs/modules/gestures.md "The glide"). One gesture at a time: the moves of the press on `sv` (the last
  * SC_GLIDE_SAMPLES, screen y and time), where the drag was claimed, and whether its start was moved there. One glide at a
@@ -59,8 +68,9 @@ static struct {
     int n; /* samples taken (the ring holds the last SC_GLIDE_SAMPLES) */
     int claim_y, rebased;
     void *gsv; /* the gliding list, 0 none */
-    unsigned timer, t0;
+    unsigned timer, t0, ms; /* its timer, its start, its length (sc_fling_law) */
     float from, to; /* the offsets at the start and at the end */
+    int y0; /* the press's screen y: how far the whole drag went */
     int last; /* the offset the glide set last: another writer stops it */
     int carry; /* the glide's speed (px/s of offset) when a press stopped it, 0 none: a swipe the same way soon after adds it */
     unsigned carry_t; /* that press's time */
@@ -120,19 +130,47 @@ static int sc_speed(void) {
     return v;
 }
 
-/* (1 - t / SC_GLIDE_END_MS)^3 at dt ms into the glide: 0 at its end and after it, and for a clock that went back. The offset is
- * to - (to - from) * (1 - u)^4 and its speed 4 (to - from) / END * (1 - u)^3: the finger's speed at the release (4 / END = 1 / TAU), none at END. */
-static float sc_rest3(int dt) {
-    float r;
-    if (dt < 0 || dt >= SC_GLIDE_END_MS) return 0.0f;
-    r = 1.0f - (float)dt / SC_GLIDE_END_MS;
-    return r * r * r;
+/* The fling law of Android's OverScroller (AOSP frameworks/base core/java/android/widget/OverScroller.java, getSplineFlingDistance and getSplineFlingDuration, Apache 2.0; our own code
+ * after its published formulas): a release at v px/s goes d = C exp(R / (R - 1) l) px in T = exp(l / (R - 1)) s, l = ln(INFLEXION v / C). C is its deceleration (0.015 friction x
+ * 9.80665 m/s^2 x 39.37 in/m x the panel's 206 dpi x 0.84) = SC_FLING_C px/s^2, R = ln 0.78 / ln 0.9, INFLEXION 0.35. A slow release goes a little way briefly (300 px/s: 20 px in 0.19 s),
+ * a fast one far for longer (3200 px/s: 1216 px in 1.09 s). The way is d (1 - (1 - t / T)^K), K = 1 / INFLEXION: it leaves at exactly v (d K / T = v) and stands still at T. */
+#define SC_FLING_INFLEXION 0.35
+#define SC_FLING_R 2.3582 /* ln 0.78 / ln 0.9 */
+#define SC_FLING_K (1.0f / 0.35f)
+static void sc_fling_law(int v, float *d, unsigned *ms) {
+    double a = SC_FLING_INFLEXION * (v < 0 ? -v : v) / SC_FLING_C; /* exp(l) */
+    *d = (float)(SC_FLING_C * pow(a, SC_FLING_R / (SC_FLING_R - 1.0))) * (v < 0 ? -1.0f : 1.0f);
+    *ms = (unsigned)(1000.0 * pow(a, 1.0 / (SC_FLING_R - 1.0)) + 0.5);
+    if (*ms < SC_GLIDE_FRAME_MS) *ms = SC_GLIDE_FRAME_MS;
 }
 
-/* The glide's speed now, px/s of offset (signed); 0 when sv is not gliding. */
+/* (1 - u)^K at u = dt / sg.ms (from a 65-entry table, interpolated): what is left of the way; 0 at its end and after it, 1 for a clock that went back. */
+static const float sc_rest_tab[65] = {
+    1.00000f, 0.95600f, 0.91328f, 0.87182f, 0.83161f, 0.79262f, 0.75483f, 0.71824f, 0.68282f, 0.64856f, 0.61544f,
+    0.58343f, 0.55253f, 0.52271f, 0.49395f, 0.46625f, 0.43957f, 0.41391f, 0.38924f, 0.36555f, 0.34282f, 0.32102f,
+    0.30015f, 0.28018f, 0.26110f, 0.24288f, 0.22550f, 0.20896f, 0.19323f, 0.17828f, 0.16411f, 0.15069f, 0.13801f,
+    0.12604f, 0.11477f, 0.10418f, 0.09424f, 0.08494f, 0.07625f, 0.06817f, 0.06067f, 0.05372f, 0.04731f, 0.04142f,
+    0.03603f, 0.03112f, 0.02667f, 0.02265f, 0.01905f, 0.01584f, 0.01301f, 0.01052f, 0.00837f, 0.00653f, 0.00497f,
+    0.00368f, 0.00263f, 0.00179f, 0.00116f, 0.00069f, 0.00036f, 0.00016f, 0.00005f, 0.00001f, 0.00000f};
+static float sc_rest(int dt) {
+    float u, w;
+    int i;
+    if (dt <= 0) return dt < 0 ? 0.0f : 1.0f;
+    if ((unsigned)dt >= sg.ms) return 0.0f;
+    u = (float)dt * 64.0f / (float)sg.ms;
+    i = (int)u, w = u - (float)i;
+    return sc_rest_tab[i] + (sc_rest_tab[i + 1] - sc_rest_tab[i]) * w;
+}
+
+/* The glide's speed now, px/s of offset (signed): (to - from) K / T (1 - u)^(K - 1); 0 when sv is not gliding. */
 static int sc_glide_speed(void *sv) {
-    if (!sv || sv != sg.gsv) return 0;
-    return (int)((sg.to - sg.from) * sc_rest3((int)(time_now_ms() - sg.t0)) * (4000.0f / SC_GLIDE_END_MS));
+    int dt;
+    float u;
+    if (!sv || sv != sg.gsv || !sg.ms) return 0;
+    dt = (int)(time_now_ms() - sg.t0);
+    if (dt < 0 || (unsigned)dt >= sg.ms) return 0;
+    u = (float)dt / (float)sg.ms;
+    return (int)((sg.to - sg.from) * SC_FLING_K * 1000.0f / (float)sg.ms * sc_rest(dt) / (1.0f - u));
 }
 
 static int sc_max(void *sv) {
@@ -168,10 +206,10 @@ static int sc_glide_tick(const void *timer) {
         return RET_REMOVE;
     }
     dt = (int)(time_now_ms() - sg.t0);
-    if (dt < 0) dt = SC_GLIDE_END_MS; /* (a clock that went back: the end) */
-    f = sg.to + (sg.from - sg.to) * sc_rest3(dt) * (dt < SC_GLIDE_END_MS ? 1.0f - (float)dt / SC_GLIDE_END_MS : 0.0f);
+    if (dt < 0) dt = (int)sg.ms; /* (a clock that went back: the end) */
+    f = sg.to + (sg.from - sg.to) * sc_rest(dt);
     y = (int)(f + 0.5f);
-    done = dt >= SC_GLIDE_END_MS || (f - sg.to < 0.5f && sg.to - f < 0.5f);
+    done = (unsigned)dt >= sg.ms || (f - sg.to < 0.5f && sg.to - f < 0.5f);
     if (done) y = (int)sg.to;
     if (y != sg.last) {
         scroll_view_set_offset(sv, I(sv, SC_XOFF), y);
@@ -204,11 +242,27 @@ void m1_scroll_stop(void *sv) {
     }
 }
 
+int scroll_orig_setting(void) { return set_read(SCROLLORIG_FILE, '1') != '0'; }
+
+int scroll_orig_toggle(void) {
+    int next = !scroll_orig_setting();
+    if (home_set_digit(SCROLLORIG_FILE, next, 1) < 0) return -1;
+    sc_orig_state = next ? 1 : 2;
+    if (next) { /* original: a glide that runs stops where it is, nothing carried */
+        sg.carry = 0, sg.sv = (void *)0;
+        if (sg.gsv) sc_glide_end(1);
+    }
+    return next;
+}
+
 /* Payload hook (FLING_SITE): scroll_view_on_event's UP calls scroll_view_scroll_to(sv, x, y, 200) for its fling. A vertical list
  * the finger was on glides from the finger's speed instead; anything else, no speed or no timer is stock's call. */
 int sc_fling(void *sv, int xt, int yt, int ms) {
-    int v, from, to, max, c;
-    if (sv != sg.sv || sc_off() || B(sv, SC_SNAP) || B(sv, SC_XSLIDE) || !B(sv, SC_YSLIDE) || P(sv, SC_WA))
+    int v, from, to, max, c, drag;
+    unsigned gms;
+    float d;
+    if (!sc_glide_on() || sv != sg.sv || sc_off() || B(sv, SC_SNAP) || B(sv, SC_XSLIDE) || !B(sv, SC_YSLIDE) ||
+        P(sv, SC_WA))
         return scroll_view_scroll_to(sv, xt, yt, ms);
     v = sc_speed();
     max = sc_max(sv);
@@ -224,12 +278,16 @@ int sc_fling(void *sv, int xt, int yt, int ms) {
     /* no fling in stock's time test (the release SC_FLING_MS after the last move, pinned @0x614c54), or no speed: it stays. Not stock's target: its velocity
      * reads 0 for a flick whose samples share a time or whose only move claimed the drag (yt is then the offset) */
     (void)yt;
+    drag = sg.n ? SY(sg.n - 1) - sg.y0 : 0;
     if ((int)(ST(sg.n - 1) - (unsigned)I(sv, SC_PRESS_T)) >= SC_FLING_MS ||
-        (v < SC_GLIDE_MIN_PPS && v > -SC_GLIDE_MIN_PPS))
+        (v < SC_GLIDE_MIN_PPS && v > -SC_GLIDE_MIN_PPS) ||
+        (drag < SC_GLIDE_SHORT_PX && drag > -SC_GLIDE_SHORT_PX && v < SC_GLIDE_SHORT_PPS &&
+         v > -SC_GLIDE_SHORT_PPS)) /* (slow, or a short slow nudge: it stays) */
         return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from, ms);
     v = -v; /* the finger down: the offset falls */
     c = sg.carry;
     if (c && (c > 0) == (v > 0) && (v >= SC_GLIDE_STACK_MIN_PPS || v <= -SC_GLIDE_STACK_MIN_PPS) &&
+        (c >= SC_GLIDE_STACK_MIN_PPS || c <= -SC_GLIDE_STACK_MIN_PPS) &&
         (int)(ST(sg.n - 1) - sg.carry_t) <=
             SC_GLIDE_STACK_MS) { /* a fast swipe the same way soon after a press stopped the glide */
         v += c;
@@ -237,7 +295,8 @@ int sc_fling(void *sv, int xt, int yt, int ms) {
         if (v < -SC_GLIDE_STACK_PPS) v = -SC_GLIDE_STACK_PPS;
     }
     sg.carry = 0;
-    to = from + v * SC_GLIDE_TAU_MS / 1000;
+    sc_fling_law(v, &d, &gms);
+    to = from + (int)(d + (d < 0 ? -0.5f : 0.5f));
     if (to < 0) to = 0;
     if (to > max) to = max;
     if (to == from) return scroll_view_scroll_to(sv, I(sv, SC_XOFF), from, ms);
@@ -246,7 +305,8 @@ int sc_fling(void *sv, int xt, int yt, int ms) {
     if (sg.gsv) sc_glide_end(1);
     sg.timer = widget_add_timer(sv, sc_glide_tick, SC_GLIDE_FRAME_MS);
     if (!sg.timer) return scroll_view_scroll_to(sv, xt, yt, ms);
-    sg.gsv = sv, sg.t0 = (unsigned)time_now_ms(), sg.from = (float)from, sg.to = (float)to, sg.last = I(sv, SC_YOFF);
+    sg.gsv = sv, sg.t0 = (unsigned)time_now_ms(), sg.ms = gms, sg.from = (float)from, sg.to = (float)to,
+    sg.last = I(sv, SC_YOFF);
     return RET_OK;
 }
 
@@ -255,7 +315,7 @@ int sc_fling(void *sv, int xt, int yt, int ms) {
  * from the claim without the SC_DRAG_PX jump. */
 __attribute__((noinline)) static void sc_move(void *w, void *e) {
     unsigned t = *(unsigned *)((char *)e + PE_TIME);
-    if (B(w, SC_SNAP) || B(w, SC_XSLIDE) || !B(w, SC_YSLIDE) || sc_state != 1) return;
+    if (B(w, SC_SNAP) || B(w, SC_XSLIDE) || !B(w, SC_YSLIDE) || sc_state != 1 || sc_orig_state != 2) return;
     sc_sample(I(e, PE_Y), t);
     I(w, SC_PRESS_T) = (int)t;
     if (!B(w, SC_DRAGGED))
@@ -270,7 +330,10 @@ __attribute__((noinline)) static int sc_down(void *w,
                                              void *e) { /* noinline: a MOVE (the common event) stays frameless */
     void *wa = P(w, SC_WA);
     if (sc_off()) return RET_OK;
-    sg.sv = w, sg.n = 0, sg.rebased = 0, sg.claim_y = I(e, PE_Y); /* a new gesture: the press is its first sample */
+    sg.sv = sc_orig_state == 2 || (!sc_orig_state && sc_glide_on())
+                ? w
+                : (void *)0; /* (original: no gesture kept for a glide) */
+    sg.n = 0, sg.rebased = 0, sg.claim_y = sg.y0 = I(e, PE_Y); /* a new gesture: the press is its first sample */
     sc_sample(I(e, PE_Y), *(unsigned *)((char *)e + PE_TIME));
     sg.carry = 0;
     if (w ==

@@ -70,6 +70,8 @@
 #define SEEKKEYS_FILE \
     "/mnt/data/m1plus/buttons-seek" /* "0" = off (stock Now Playing only), anything else or missing on (the default): long-press prev/next seeks anywhere including screen off; docs/modules/keyspower.md */
 #define POCKET_FAV_FILE "/mnt/data/m1plus/buttons-pocket-favorite"
+#define SCROLLORIG_FILE \
+    "/mnt/data/m1plus/list-scroll-original" /* "0" = lists glide on after a swipe (patch/scroll.c, the fling law), anything else or missing: stock's fling (the default); docs/modules/gestures.md */
 #define TAPWAKE_FILE \
     "/mnt/data/m1plus/double-tap-wake" /* "1" = software Double Tap to Wake while screen is off (stock DOUBLEWAKE stays 0), anything else or missing off; docs/modules/keyspower.md */
 #define VOLTAP_FILE \
@@ -461,6 +463,10 @@ extern int np_shrink_toggle(void); /* flip it, saved atomically; the new state, 
 extern int
 idle_awake_setting(void); /* Settings > Now Playing > Keep Screen On: 1 on, 0 off (the default) (patch/bigcover.c) */
 extern int idle_awake_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+extern int scroll_orig_setting(
+    void); /* Settings > Developer > Original Scrolling: 1 on, stock's fling (the default), 0 off, the glide (patch/scroll.c) */
+extern int scroll_orig_toggle(
+    void); /* flip it, saved atomically, in force at once; the new state, or -1 when it could not be saved */
 extern int kb_en_setting(void); /* ... > English: 1 on (the default), 0 off */
 extern int kb_en_toggle(
     void); /* flip it, saved atomically; the new state, or -1 when it could not be saved (the last keyboard on stays on) */

@@ -21,7 +21,7 @@
 #include "pins.h"
 
 #define BACKUP_FILE CARD_DIR "/settings-backup"
-#define BACKUP_MAGIC "M1SB6"
+#define BACKUP_MAGIC "M1SB7"
 #define BACKUP_MISSING 255u /* the file was absent: restore removes it (the default comes back) */
 #define BACKUP_KEEP \
     254u /* not saved (unreadable when the backup was made, or a record the backup predates): restore leaves it */
@@ -123,6 +123,8 @@ static const backup_setting_t backup_settings[] = {
     {LISTENS_FILE, "01", 0, 0, 0},
     {RD_VIEW_FILE, "01", 0, 0, 0},
     {TAPWAKE_FILE, "01", 0, 0, 0},
+    /* Format 7: Original Scrolling (Settings > Developer). */
+    {SCROLLORIG_FILE, "01", 0, 0, 0},
 };
 
 #define BACKUP_COUNT (sizeof backup_settings / sizeof backup_settings[0])
@@ -181,12 +183,13 @@ typedef struct {
     unsigned char text[BACKUP_TEXTS][BACKUP_TEXT_ROOM];
 } backup_set_t;
 
-/* The formats read, their one-character record counts and their text record counts. Temporary: M1SB4 (1.27.0) and M1SB3 (1.19.0), read so the released backups still restore;
+/* The formats read, their one-character record counts and their text record counts. Temporary: M1SB6 (1.28.0), M1SB4 (1.27.0) and M1SB3 (1.19.0), read so the released backups still restore;
  * the records they predate stay as they are. */
 static const struct {
     char magic[sizeof BACKUP_MAGIC];
     unsigned char count, texts;
-} backup_formats[] = {{BACKUP_MAGIC, BACKUP_COUNT, BACKUP_TEXTS}, {"M1SB4", 42, 0}, {"M1SB3", 41, 0}};
+} backup_formats[] = {
+    {BACKUP_MAGIC, BACKUP_COUNT, BACKUP_TEXTS}, {"M1SB6", 64, BACKUP_TEXTS}, {"M1SB4", 42, 0}, {"M1SB3", 41, 0}};
 
 static int backup_accepts(const backup_setting_t *setting, unsigned v) {
     const char *p = setting->choices;

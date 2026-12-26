@@ -111,6 +111,7 @@ ACT_PEQ_ADDBAND = 274  # the preset page's Add Band row under the band rows (a b
 ACT_PEQ_DELBAND = 275  # the band page's Delete Band row (red, plain; dimmed with one band left)
 ACT_SAVER = 277  # switch row (Settings > Battery) and the Control Center's Battery Saver tile: Battery Saver, off by default (patch/saver.c saver_toggle, /mnt/data/m1plus/battery-saver)
 ACT_SAVERAUTO = 282     # value row (Settings > Battery): Auto Turn-On, the battery level Battery Saver comes on at by itself ("10%" .. "30%", or Off); opens its picker page (arg = the page index; patch/saver.c saver_auto)
+ACT_SCROLLORIG = 285    # switch row (Settings > Developer > Lists): Original Scrolling, on by default (stock's fling); off, lists glide on after a swipe (patch/scroll.c scroll_orig_toggle, /mnt/data/m1plus/list-scroll-original)
 ACT_SKIPCLEAR = 284     # action row (Settings > Home Screen): Forget Skips, every song's Learns from Skips weight back to normal, with a toast (patch/skips.c skips_clear)
 ACT_SAVERAUTOSET = 283  # picker row (Auto Turn-On): choose the level (arg = 0 Off, 10, 20 or 30); a check shows on the chosen row (patch/saver.c saver_auto_set, /mnt/data/m1plus/battery-saver-auto)
 ACT_PEQ_NEWKIND = 276  # the New Preset page's rows (arg 0 Empty Preset, 1 Copy 10-Band EQ; a glyph and a chevron): the name entry, then the new file (patch/peqlib.c)
@@ -249,7 +250,7 @@ ACT_PDLABELS = 209    # switch row (Settings > Appearance): Control Labels, on b
 ACT_SETTINGS_BACKUP = 270  # Settings > General: save (0) or restore (1) interface preferences
 _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
 assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
-SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_PCDEL, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPSHRINK, ACT_NPAWAKE)
+SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_PCDEL, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPSHRINK, ACT_NPAWAKE, ACT_SCROLLORIG)
 SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_SEEKKEYS, ACT_VOLTAP, ACT_LISTENS, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_CFBAR, ACT_RGBVOLUME, ACT_RGBREMINDERS, ACT_RGBVU)
 SWITCH_ACTIONS += (ACT_POCKET_FAV, ACT_SAVER, ACT_SCROBSRV)
 NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN, ACT_SKIPCLEAR)   # rows that play or act in place (a switch or a value row has none either)
@@ -894,7 +895,7 @@ ABOUT_PAGE = Page('m1plus_about', 'm1plus_about_page', 'About', layout=[
 # Settings > Developer > Cache (patch/homecover.c, docs/modules/homecover.md "Cache page"): the Covers card holds the cache folder's counts (INFO_CC_*: homecover_stat reads each, an ellipsis until counted), the build's Status and Clear Cover Cache;
 # the Track Durations card holds Measured Tracks (INFO_DUR: dur_stat, patch/durations.c) and Clear Track Durations.
 INFO_CC_ALBUMS, INFO_CC_COVERS, INFO_CC_NOART, INFO_CC_MISSING, INFO_CC_OLD, INFO_CC_SIZE, INFO_CC_STATUS = range(8, 15)   # (acts.h also names INFO_CC = INFO_CC_ALBUMS: 8 + the index homecover_stat takes)
-INFO_DUR = INFO_CC_STATUS + 88  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
+INFO_DUR = INFO_CC_STATUS + 89  # patch/m1plus.c INFO_DUR = INFO_SFOLD + 1 (asserted below the Settings Files kinds)
 INFO_APHOTOS, INFO_ANONE = INFO_DUR + 1, INFO_DUR + 2   # patch/m1plus.c: the Artist Photos card's counts (homecover_stat 7, 8)
 INFO_LBACCT = INFO_DUR + 3   # patch/m1plus.c: the ListenBrainz page's Account row (patch/scrobpage.c lb_account_text)
 INFO_LFACCT = INFO_DUR + 4   # ... and the Last.fm page's
@@ -932,7 +933,7 @@ SETTING_FILES = ('albums-view', 'albums-cols', 'albums-sort', 'artists-sort', 'g
                  'appearance-accent', 'appearance-background', 'lockscreen-layout', 'appearance-index-rail', 'appearance-headers', 'home-recent-albums', 'home-daily-mix', 'home-sections', 'home-menu', 'pulldown-tiles', 'keyboard-pinyin', 'keyboard-french', 'keyboard-english', 'keyboard-last', 'podcast-online-search', 'podcast-region', 'podcast-delete-played',
                  'battery-percentage', 'battery-charge-limit', 'battery-history', 'playback-shuffle', 'playback-eq', 'playback-next-album', 'scrobbling', 'scrobble-auto', 'search-history', 'radio-view', 'radio-recent', 'covers-rebuild', 'artists-rebuild', 'wifi-networks', 'podcast-directory', 'led-dynamic', 'led-vu-style', 'playback-mono', 'playback-crossfeed', 'playback-lineout-level', 'library-artist-split', 'buttons-swap', 'volume-tap', 'listening-history', 'library-genre-split', 'pulldown-labels', 'playback-crossfade', 'playback-crossfade-auto', 'double-tap-wake', 'buttons-seek', 'bluetooth-sync-volume', 'nowplaying-tip', 'home-listening-stats')
 GUARD_FILES = ('m1plus-start', 'm1plus-run', 'm1plus-bad', 'm1plus-off')
-SETTING_FILES += ('buttons-pocket-favorite', 'vu-view', 'eq-recent', 'battery-saver', 'scrobble-server', 'battery-saver-auto')
+SETTING_FILES += ('buttons-pocket-favorite', 'vu-view', 'eq-recent', 'battery-saver', 'scrobble-server', 'battery-saver-auto', 'list-scroll-original')
 # The files older builds left behind (patch/setfiles.c sf_retired, the same order; each with its .tmp sibling). Unsupported Files counts and lists them and
 # Delete Unsupported Files removes them. A renamed setting's old name goes here, never a guard file or a setting above (tests: unsupported_tests).
 RETIRED_FILES = ('/mnt/data/m1plus-albums', '/mnt/data/m1plus-playlists', '/mnt/data/m1plus-cfsort', '/mnt/data/m1plus-landscape', '/mnt/data/m1plus-tapetheme',
@@ -963,6 +964,9 @@ DEVELOPER_PAGE = Page('m1plus_developer', 'm1plus_developer_page', 'Developer', 
     Row('Cache', ACT_PAGE, CACHE_PAGE_INDEX),
     Row('Settings Files', ACT_PAGE, FILES_PAGE_INDEX),
     Row('Card Script', ACT_PAGE, CARDRUN_PAGE_INDEX),
+    Hdr('Lists'),
+    Row('Original Scrolling', ACT_SCROLLORIG),
+    Note('Off: lists glide on like a phone'),
     Hdr('Reset'),
     Row('Reset All Settings', ACT_RESETALL),
 ])

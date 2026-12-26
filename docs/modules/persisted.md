@@ -56,6 +56,7 @@ Every choice the payload saves, where it lives and what its values mean.
 | `buttons-swap` | Swap Prev / Next | `1` on; missing/other off (the default) ([keyspower](keyspower.md) "Swap Prev / Next") |
 | `buttons-seek` | Hold to Seek | `0` off; missing/other on (the default) ([keyspower](keyspower.md) "Hold to Seek") |
 | `buttons-pocket-favorite` | Pocket Favorite | `1` on; missing/other off ([keyspower](keyspower.md)) |
+| `list-scroll-original` | Original Scrolling (Developer) | `0` off: lists glide on after a swipe; missing/other on, stock's fling (the default) ([gestures](gestures.md#the-glide)) |
 | `double-tap-wake` | Tap to Wake (Double Tap) | `1` software double-tap while screen is off; missing/other off (stock `DOUBLEWAKE` controls Single Tap) ([keyspower](keyspower.md)) |
 | `volume-tap` | Tap for Volume | `0` off; missing/other on ([volume](volume.md) "Entry") |
 | `listening-history` | Listening Stats | `0` off; missing/other on (read with `scrobbling` by the first poll) ([Listening Stats](listens.md)) |

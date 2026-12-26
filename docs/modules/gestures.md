@@ -137,6 +137,13 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
 
 ### The glide
 
+Settings > Developer > Lists > **Original Scrolling** (`list-scroll-original`, `scroll_orig_setting` /
+`scroll_orig_toggle`) chooses it. On (no file, the default): every list keeps stock's fling and none
+of what follows runs (no samples, the press time and position left to stock, no timer); the fix
+above (a touch stops a coasting list, a swipe clicks nothing) stays. Off: the glide. The file is
+read at the first touch and the switch sets the state at once (turning it on stops a running glide
+where it is), with no restart.
+
 The UP's fling call (`scroll_view_scroll_to(sv, x, y, 200)` at `FLING_SITE`, payload hook 55) is
 `sc_fling`. While the finger is on a vertical list (y-only, not `snap_to_page`) the hook keeps the
 last `SC_GLIDE_SAMPLES` samples (the press, the moves, the release: screen y and touch time),
@@ -161,26 +168,31 @@ press position to where the claim happened: the list follows the finger with no 
 - **The lift point.** Stock's UP keeps the offset of the last MOVE; the hook first moves the list
   by the release's own step, so it ends where the finger lifted, glide or not. A list pulled past
   an end keeps its pull, which stock springs back.
-- **Stock's test.** Under `SC_GLIDE_MIN_PPS`, or a release `SC_FLING_MS` or more after the last
-  move (stock's no-fling case, pinned), it calls stock with the offset at the lift point. Stock's own target
+- **Stock's test.** Under `SC_GLIDE_MIN_PPS` (200 px/s), a whole drag under `SC_GLIDE_SHORT_PX`
+  (24 px) slower than `SC_GLIDE_SHORT_PPS` (500 px/s, a nudge), or a release `SC_FLING_MS` or more
+  after the last move (stock's no-fling case, pinned), it calls stock with the offset at the lift
+  point. Stock's own target
   is not used: its velocity reads 0 for a flick whose only move claimed the drag, or whose samples
   share a time, and the list would not move at all.
-- **The glide.** One widget timer (`SC_GLIDE_FRAME_MS`) moves the list toward
-  `offset + speed × SC_GLIDE_TAU_MS` (300 ms: a swipe at 1500 px/s goes about one screen of
-  Songs, 7 rows of 64 px; one swipe at most `SC_GLIDE_MAX_PPS`, about 19 rows), clamped to the
-  list's ends, along `to − d (1 − t / SC_GLIDE_END_MS)^4` (`SC_GLIDE_END_MS` = 4 × TAU, 1.2 s): it
-  leaves at the finger's speed, slows smoothly, eases into the end with no overshoot and stands
-  still by `SC_GLIDE_END_MS`, with no creeping tail. Its speed, for the quick swipes and
-  `m1_glide_fast`, is the curve's slope.
+- **The glide.** Android's fling law (`sc_fling_law`, after OverScroller's
+  `getSplineFlingDistance` / `getSplineFlingDuration`, AOSP, Apache 2.0; our own code): with
+  `l = ln(0.35 v / C)`, `C = SC_FLING_C` (1002 px/s², the panel's 206 dpi) and `R = ln 0.78 / ln 0.9`,
+  the list goes `C exp(R / (R − 1) l)` px in `exp(l / (R − 1))` s. Distance and time both grow
+  with the speed: 300 px/s goes 20 px in 0.19 s, 800 px/s 110 px in 0.39 s, 1500 px/s 326 px
+  (5 rows of 64) in 0.62 s, `SC_GLIDE_MAX_PPS` (3200 px/s, one swipe's cap) 1216 px (19 rows) in
+  1.09 s. One widget timer (`SC_GLIDE_FRAME_MS`) moves the list along `d (1 − (1 − t / T)^K)`,
+  `K = 1 / 0.35` (a 65-entry table, interpolated; no `pow` in the frame), clamped to the list's
+  ends: it leaves at exactly the finger's speed, eases into its end with no overshoot and stands
+  still at `T`. Its speed, for the quick swipes and `m1_glide_fast`, is the curve's slope.
 - **Quick swipes add up.** A press on a gliding list stops it and keeps its speed then. A swipe the
-  same way released within `SC_GLIDE_STACK_MS` of that press, itself at least
-  `SC_GLIDE_STACK_MIN_PPS`, adds it, up to `SC_GLIDE_STACK_PPS`; a slower swipe, a swipe the other
+  same way released within `SC_GLIDE_STACK_MS` of that press, when it and the stopped glide were
+  each at least `SC_GLIDE_STACK_MIN_PPS`, adds it, up to `SC_GLIDE_STACK_PPS` (5000 px/s); a slower swipe, a swipe the other
   way, a tap or a later swipe starts from the finger's speed alone. A jump
   meanwhile (`m1_scroll_stop`, the A-Z rail's) drops it, and a list whose sliding is held (a lifted
   row, `m1_lift_sv`) flings nothing.
 
 - It stops where it is when the offset is not the one it set (another writer: a jump, a reload),
-  when a stock animation starts or the list is pressed, and at `SC_GLIDE_END_MS`. Its end runs
+  when a stock animation starts or the list is pressed, and at its `T`. Its end runs
   stock's end handler, as a fling's end does.
 - `m1_glide_fast` tells `grid_moving` ([albums](albums.md)) that covers wait while the list is faster than
   `SC_GLIDE_DECODE_PPS`. `m1_scroll_stop` stops either kind of coast, for the pages that change a

@@ -14,13 +14,17 @@ KILL_SD, KILL_FLASH = '/mnt/mmc/m1plus-off', '/mnt/data/m1plus-off'
 
 
 
+ORIG = '/mnt/data/m1plus/list-scroll-original'
+
+
 class SM(StockEventMachine):
     """The machine: demo's code and data, the payload, and the gesture mocks. log holds what the last pointer event caused."""
     EXTRA = ("widget_animator_destroy",)
 
-    def __init__(self, hooked):
+    def __init__(self, hooked, glide=True):
         super().__init__()
         self.u.mem_write(SLOT, struct.pack("<I", PSYMS["m1plus_scroll_event"] if hooked else 0))
+        if glide: self.fs[ORIG] = b'0\n'   # Settings > Developer > Original Scrolling off: the glide (its default, on, is stock's fling: orig_tests)
 
     def build(self, yslide=1, xslide=0, snap=0, button=False, virt=None):
         """root > list_view > scroll_view > ROWS list_item rows; row 0 also holds a switch image and, with button, an up-arrow button."""
@@ -79,6 +83,13 @@ def swipe(speed, hz, moves, y0=430, gap=None, lift=None, burst=None, drop=None, 
     if burst is not None: out = [out[0], (*out[1][:3], burst)] + [(*e[:3], 0) for e in out[2:]]
     if drop is not None: out = out[:3] + [('u', x, y0 - 2 * step - speed * drop // 1000, drop)]
     return out
+
+
+def law(v):
+    """Android's fling law as patch/scroll.c sc_fling_law: (distance px, time ms) for a release at v px/s."""
+    c, r = O['SC_FLING_C'], 2.3582
+    a = 0.35 * abs(v) / c
+    return c * a ** (r / (r - 1)), 1000 * a ** (1 / (r - 1))
 
 
 def glided(m):
@@ -204,13 +215,13 @@ def run(ctx):
     expect(not any(e[0] == 'anim_destroy' for e in m.log) and m.wa() == an, 'an animator that is not running is left to stock')
 
     # -- 2b. the glide: from the finger's speed, slowing down, a soft stop at the end; covers decode once it is slow; another writer or a touch stops it
-    tau, maxy = O['SC_GLIDE_TAU_MS'], ROWS * ROW_H - SV_H
+    maxy = ROWS * ROW_H - SV_H
     m = machine(True, [('d', 100, 300, 0), ('m', 100, 280), ('m', 100, 260), ('u', 100, 250)])
     start = m.yoff(); fast0 = m.call(PSYMS['m1_glide_fast'], a0=m.sv)
     ys = m.glide()
-    want = start + 1062 * tau // 1000   # the least-squares slope of 300, 280, 260, 250 at 16 ms apart: 1.0625 px/ms
+    want = start + round(law(1062)[0])   # the least-squares slope of 300, 280, 260, 250 at 16 ms apart: 1.0625 px/ms
     steps = [b - a for a, b in zip([start] + ys, ys)]
-    expect(start == 30 and abs(ys[-1] - want) <= 1 and not m.gliding(), f'a short flick glides to its target, the finger\'s speed x {tau} ms ({start} -> {ys[-1]}, want {want})')
+    expect(start == 30 and abs(ys[-1] - want) <= 1 and not m.gliding(), f'a short flick glides to its target, the fling law\'s distance for its speed ({start} -> {ys[-1]}, want {want})')
     expect(all(d >= 0 for d in steps) and all(steps[i + 1] <= steps[i] + 1 for i in range(len(steps) - 1)), f'it slows down all the way ({steps[:6]} ... {steps[-4:]})')
     expect(('simple', m.sv, 0x14f) in m.log and ('simple', m.sv, 0x151) in m.log, 'the end of the glide sends stock\'s end-of-scroll events')
     expect(fast0 == 1 and m.call(PSYMS['m1_glide_fast'], a0=m.sv) == 0, 'grid_moving: covers wait while the glide is fast, and decode again once it is slow or over')
@@ -239,26 +250,38 @@ def run(ctx):
 
     # -- 2c. fast swipes on a long list (Songs with 5,000 rows): the distance grows with the finger's speed whatever the panel's rate, the samples a frame
     # held back, a late lift or moves a full queue lost; quick swipes the same way add up
-    tau, stack = O['SC_GLIDE_TAU_MS'], O['SC_GLIDE_STACK_PPS']
+    stack = O['SC_GLIDE_STACK_PPS']
     def dist(steps):
         m = long_list(); m.play(steps); return glided(m), m
     for hz in (60, 120):
         for moves in (2, 3, 4):
             ds = [dist(swipe(v, hz, moves))[0] for v in (800, 1600, 3200)]
             print(f'  glide at {hz} Hz, {moves} moves, 800 / 1600 / 3200 px/s: {ds} px')
-            expect(0 < ds[0] < ds[1] < ds[2] and all(abs(d - v * tau // 1000) <= v * tau // 4000 for d, v in zip(ds, (800, 1600, 3200))),
-                   f'{hz} Hz, {moves} moves: the glide grows with the finger\'s speed, about speed x {tau} ms ({ds})')
-    # the owner's measure: Songs shows 6 to 7 rows (64 px) on a screen. A swipe goes speed x TAU (about one screen at 1500 px/s), one swipe at most
-    # SC_GLIDE_MAX_PPS x TAU, and the list stands still by SC_GLIDE_END_MS: no creeping tail (the old 550 ms exponential went 13, 26 and 51 rows and crept for 4 s)
-    end, frame = O['SC_GLIDE_END_MS'], O['M1_FADE_MS']
-    for v, rows in ((1500, 7), (2600, 12), (4000, 19), (6000, 19)):
-        m = long_list(); m.play(swipe(v, 120, 3)); start = m.yoff(); n = len(m.glide(8000)); d = m.yoff() - start
-        print(f'  a swipe at {v} px/s: {d} px, {d / ROW_H:.1f} rows of {ROW_H} px, still after {n * frame} ms')
-        expect(abs(d - rows * ROW_H) <= ROW_H and n * frame <= end + frame and not m.gliding(),
-               f'{v} px/s: about {rows} rows ({d} px, {d / ROW_H:.1f}) and still by {end} ms ({n * frame} ms)')
+            expect(0 < ds[0] < ds[1] < ds[2] and all(abs(d - law(v)[0]) <= law(v)[0] / 4 for d, v in zip(ds, (800, 1600, 3200))),
+                   f'{hz} Hz, {moves} moves: the glide grows with the finger\'s speed, about the fling law\'s distance ({ds})')
+    # the fling law (Android's OverScroller): distance and time both grow with the speed, so a slow release goes a little way briefly; one swipe is capped at
+    # SC_GLIDE_MAX_PPS (19 rows of 64 px). The coordinator's table: 300 px/s 20 px 0.19 s ... 3200 px/s 1216 px 1.09 s
+    frame = O['M1_FADE_MS']
+    for v, dd, tt in ((300, 20, 190), (500, 48, 280), (800, 110, 390), (1200, 221, 530), (1500, 326, 620), (2000, 537, 770), (2600, 848, 930), (3200, 1216, 1090)):
+        expect(abs(law(v)[0] - dd) <= 2 and abs(law(v)[1] - tt) <= 10, f'the law at {v} px/s: {dd} px in {tt} ms ({law(v)[0]:.0f}, {law(v)[1]:.0f})')
+    for v in (300, 500, 800, 1200, 1500, 2000, 2600, 3200, 6000):
+        m = long_list(); m.play(swipe(v, 120, 14)); start = m.yoff(); n = len(m.glide(8000)); d = m.yoff() - start
+        want, ms_ = law(min(v * 8 // 1000 * 125, O['SC_GLIDE_MAX_PPS']))   # (the swipe's whole px per 8 ms sample)
+        print(f'  a swipe at {v} px/s: {d} px ({d / ROW_H:.1f} rows), still after {n * frame} ms; the law {want:.0f} px in {ms_:.0f} ms')
+        expect(abs(d - want) <= max(4, want * 0.15) and n * frame <= ms_ + 2 * frame and not m.gliding(),
+               f'{v} px/s: the law\'s {want:.0f} px within 15 % ({d}) and still by its {ms_:.0f} ms ({n * frame} ms)')
+    # a slight scroll: a slow short drag stays put, a slow longer one glides a little and ends within 0.2 s
+    nudge = [('d', 100, 300, 0)] + [('m', 100, 300 - 4 * i, 16) for i in range(1, 5)] + [('u', 100, 282, 16)]
+    expect(dist(nudge)[0] == 0, f'a nudge of 18 px at 250 px/s: no glide ({dist(nudge)[0]})')
+    slight = [('d', 100, 300, 0)] + [('m', 100, 300 - 5 * i, 16) for i in range(1, 9)] + [('u', 100, 255, 16)]
+    m = long_list(); m.play(slight); start = m.yoff(); n = len(m.glide(8000)); d = m.yoff() - start
+    expect(0 <= d <= 30 and n * frame <= 200 + frame, f'a slight scroll at about 300 px/s: at most a few px more, still within 0.2 s ({d} px, {n * frame} ms)')
+    slow = [('d', 100, 300, 0)] + [('m', 100, 300 - 2 * i, 16) for i in range(1, 30)] + [('u', 100, 240, 16)]
+    expect(dist(slow)[0] == 0, f'a slow drag of 60 px at 125 px/s: no glide ({dist(slow)[0]})')
+    end = law(O['SC_GLIDE_MAX_PPS'])[1]
     for rh, n_rows in ((50, 12), (52, 12), (64, 9)):   # a short page (Settings, a small album): the glide stops at the end, and no later
         m = SM(True); m.build(virt=rh * n_rows); m.play(swipe(2600, 120, 3)); n = len(m.glide(8000))
-        expect(m.yoff() == max(0, rh * n_rows - SV_H) and n * frame <= end + frame, f'a short page of {n_rows} rows of {rh} px: the glide stops at its end ({m.yoff()}) by {end} ms ({n * frame} ms)')
+        expect(m.yoff() == max(0, rh * n_rows - SV_H) and n * frame <= end + frame, f'a short page of {n_rows} rows of {rh} px: the glide stops at its end ({m.yoff()}) by {end:.0f} ms ({n * frame} ms)')
     # the owner's "it does not follow my finger": the same swipe goes the same way, a finger that stopped does not glide
     import random
     rnd = random.Random(7)
@@ -267,7 +290,7 @@ def run(ctx):
     base = swipe(1600, 120, 6)
     ds = [dist(jitter(base, 4))[0] for _ in range(12)]
     print(f'  the same 1600 px/s swipe, touch times 4 ms early or late: {sorted(ds)} px')
-    expect(min(ds) > 0 and max(ds) - min(ds) <= sum(ds) // len(ds) // 4, f'the same swipe with uneven touch times glides nearly as far each time ({min(ds)} .. {max(ds)} px)')
+    expect(min(ds) > 0 and (min(ds) / max(ds)) ** (1 / 1.7364) >= 0.85, f'the same swipe with uneven touch times: the speeds it reads are within 15 % (distance grows as speed^1.74: {min(ds)} .. {max(ds)} px)')
     for hold, moves in ((30, True), (60, False), (100, False)):
         d = dist(swipe(1600, 120, 4, lift=hold))[0]
         expect((d > 0) == moves, f'a finger that stood {hold} ms before it lifted: {"a glide" if moves else "no glide"} ({d} px)')
@@ -296,7 +319,7 @@ def run(ctx):
         else: m.play(swipe(2400, 120, 3))
         start = m.yoff(); m.glide(100 if i < 4 else 8000); ds.append(m.yoff() - start)
     print(f'  five quick swipes at 2400 px/s: {ds} px ({one} alone)')
-    expect(ds[4] > 2 * one and m.clicks() == [] and max(ds) <= stack * tau // 1000 + 1, f'five quick swipes up: each goes on with what was left, up to {stack} px/s ({one} alone; {ds})')
+    expect(ds[4] > 2 * one and m.clicks() == [] and max(ds) <= law(stack)[0] + 1, f'five quick swipes up: each goes on with what was left, up to {stack} px/s ({one} alone; {ds})')
     m = long_list(); m.play(swipe(2400, 120, 3)); m.glide(100)
     m.play([('d', 100, 300, 100), ('u', 100, 300, 60)])
     still = m.yoff()
@@ -354,3 +377,35 @@ def run(ctx):
         expect(c.calls == [], f'an idle {kind} event: the hook calls nothing')
     expect(cost['m'] <= 32 and cost['d'] <= 90 and cost['u'] <= 40, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
     print(f'  hook cost per event (instructions, incl. call/return): MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
+
+    # -- 5. Settings > Developer > Original Scrolling: on by default (no file) every list keeps stock's fling, exactly as 1.27.0, and nothing of the glide runs; off, the glide.
+    # The switch is in force at once, with no restart
+    def orig(steps=(), **build):
+        m = SM(True, glide=False); m.build(**build); m.clicked = m.play(steps); return m
+    LATE2 = [('d', 100, 300, 0), ('m', 100, 299, 600), ('m', 100, 270), ('m', 100, 230), ('u', 100, 200)]
+    SLOW = [('d', 100, 300, 0)] + [('m', 100, 300 - 6 * i) for i in range(1, 25)] + [('u', 100, 156, 60)]
+    for name, steps in (('a flick', FLICK), ('a flick after a long hold', LATE2), ('a slow drag', SLOW), ('a short flick', [('d', 100, 300, 0), ('m', 100, 280), ('m', 100, 260), ('u', 100, 250)])):
+        o, s_ = orig(steps), machine(False, steps)
+        expect(not o.gliding() and o.yoff() == s_.yoff() and bool(o.wa()) == bool(s_.wa()) and o.clicks() == [],
+               f'original, {name}: stock\'s offset and fling exactly ({o.yoff()} / {s_.yoff()}, fling {bool(o.wa())} / {bool(s_.wa())}), no glide, no click')
+    o = orig(FLICK); an = o.wa(); o.play(TAP[:1]); stopped = any(e[0] == 'anim_destroy' for e in o.log) and o.wa() == 0; o.play(TAP[1:])
+    expect(an and stopped and o.clicks() == [] and not o.gliding(), f'original: a touch on a coasting list still stops it and clicks nothing (1.27.0) ({an:#x}, {stopped})')
+    sw = [('d', 255, 30, 0), ('m', 255, 36), ('u', 255, 100, 40)]
+    expect(orig(sw, button=True).clicked == [], 'original: a swipe that starts on a row\'s switch still clicks nothing')
+    o = orig(FLICK)
+    expect(o.call(PSYMS['m1_glide_fast'], a0=o.sv) == 0, 'original: grid_moving never waits on a glide (there is none)')
+    an = o.wa(); o.call(PSYMS['m1_scroll_stop'], a0=o.sv)
+    expect(an and o.wa() == 0, 'original: m1_scroll_stop stops stock\'s fling')
+    # the switch: its state, the file, in force at once both ways
+    o = orig()
+    expect(o.call(PSYMS['scroll_orig_setting']) == 1 and ORIG not in o.fs, 'no file: Original Scrolling is on')
+    expect(o.call(PSYMS['scroll_orig_toggle']) == 0 and o.fs.get(ORIG) == b'0\n' and o.call(PSYMS['scroll_orig_setting']) == 0, 'the switch off: "0" saved')
+    o.play(FLICK)
+    expect(o.gliding() and o.wa() == 0, 'and the next flick glides, with no restart')
+    expect(o.call(PSYMS['scroll_orig_toggle']) == 1 and o.fs.get(ORIG) == b'1\n' and not o.gliding(), 'on again while it glides: "1" saved, the glide stops where it is')
+    o.play(TAP); o.play(FLICK)
+    expect(not o.gliding() and o.wa() != 0, 'and the next flick is stock\'s fling again')
+    o = orig(); o.fail.add(('rename', ORIG))
+    expect(o.call(PSYMS['scroll_orig_toggle']) & 0xffffffff == 0xffffffff and ORIG not in o.fs, 'a file that cannot be written: -1, the setting stays')
+    o.fail.discard(('rename', ORIG)); o.play(FLICK)
+    expect(not o.gliding() and o.wa() != 0, 'and the lists keep stock\'s fling')

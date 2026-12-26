@@ -34,6 +34,7 @@ stock pages we open (the settings-file table is in [persisted](persisted.md)); a
 | (last card) | All System Settings | stock's list (its Theme row is removed), the fallback to every stock page, incl. Firmware Update, Regulatory, Format Storage and Reset | [theme](theme.md) |
 | **Developer** | Startup | Boot to M1+ Music, Open Shanling Home | [home guard](home-guard.md) |
 | | Tools | Screenshot, Cache, Settings Files, Card Script | [screenshot](screenshot.md), [Cache](#cache), [Settings Files](#settings-files), [Card Script](cardrun.md#developer-page) |
+| | Lists | Original Scrolling | [gestures](gestures.md#the-glide) |
 | | Reset | Reset All Settings | [Reset All Settings](#reset-all-settings) |
 
 ## Cards

@@ -1201,8 +1201,7 @@
 #define SC_VIRT_H 0x7c          /* scroll_view_t virtual_h (int) */
 #define SC_PRESS_T 0x110        /* scroll_view_t: the press time (u32, stored at DOWN @0x614ab8); UP flings only when e->time - it < 200 (@0x614c3c..0x614c54). The hook stores each MOVE's time there: the rule becomes "moving at the release" */
 /* The glide (patch/scroll.c, docs/modules/gestures.md "The glide"): stock's fling (scroll_view_scroll_to with a fixed 200 ms animator, FLING_SITE) becomes an exponential slow-down from the finger's own speed. */
-#define SC_GLIDE_TAU_MS 300     /* the list goes on v x TAU after the release (the curve's distance over its starting speed) */
-#define SC_GLIDE_END_MS 1200    /* 4 x TAU: the curve to - d (1 - t / END)^4 leaves at the finger's speed and stands still at END */
+#define SC_FLING_C 1002         /* the fling law's deceleration (patch/scroll.c sc_fling_law): 0.015 x 9.80665 x 39.37 x 206 dpi x 0.84, px/s^2 */
 #define SC_GLIDE_WIN_MS 60      /* the finger's speed: the least-squares slope of the moves of the last WIN before the release */
 #define SC_GLIDE_STAND_MS 50    /* a finger that stood this long before it lifted: no glide */
 #define SC_GLIDE_TAIL_MS 40     /* ... and of the moves of the last TAIL when that is less (a finger slowing before it lifts) */
@@ -1211,10 +1210,12 @@
 #define SC_GLIDE_DT_MS 8        /* two samples are at least this far apart in time (a burst read at once shares a time) */
 #define SC_GLIDE_LIFT_MS 40     /* a release at the last move's place this soon after it is the finger lifting while it moved */
 #define SC_GLIDE_STACK_MS 300   /* a swipe released this soon after a press stopped a glide, the same way, adds the glide's speed ... */
-#define SC_GLIDE_STACK_PPS 9000 /* ... up to this (px/s) */
-#define SC_GLIDE_STACK_MIN_PPS 1200 /* ... only when the new swipe is this fast itself (px/s) */
-#define SC_GLIDE_MIN_PPS 120    /* slower than this (px/s) is no glide */
-#define SC_GLIDE_MAX_PPS 4000   /* one swipe's speed is capped here (px/s) */
+#define SC_GLIDE_STACK_PPS 5000 /* ... up to this (px/s) */
+#define SC_GLIDE_STACK_MIN_PPS 1200 /* ... only when the new swipe and the stopped glide were each this fast (px/s) */
+#define SC_GLIDE_MIN_PPS 200    /* slower than this (px/s) is no glide */
+#define SC_GLIDE_SHORT_PX 24    /* a whole drag shorter than this ... */
+#define SC_GLIDE_SHORT_PPS 500  /* ... and slower than this (px/s) is a nudge: no glide */
+#define SC_GLIDE_MAX_PPS 3200   /* one swipe's speed is capped here (px/s): 1216 px, 19 rows of 64 */
 #define SC_GLIDE_DECODE_PPS 600 /* grid_moving says moving only while the glide is faster than this (px/s): covers decode as it slows */
 #define SC_GLIDE_FRAME_MS 16
 

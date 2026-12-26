@@ -1206,6 +1206,7 @@ def stock_widget_tests(ctx):
             return 40, S + TOP + a * ROW - off + dy + 10
         def fresh(n=300, cached=False, **kw):
             m = SA(n, mode, cached=cached, **kw)
+            m.fs['/mnt/data/m1plus/list-scroll-original'] = b'0\n'   # (Original Scrolling off: the glide; on, stock's fling, is tested in scroll)
             m.open()
             return m
         def mid_album(off):

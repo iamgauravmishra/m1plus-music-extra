@@ -407,7 +407,7 @@ def backup_tests(ctx):
     m.confirm_yes = True
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB6') and ('rename', backup + '.tmp', backup) in m.calls
+    expect(saved.startswith(b'M1SB7') and ('rename', backup + '.tmp', backup) in m.calls
            and toasts(m) == ['Settings backup saved to the card'], 'backup commits atomically through the General row')
     m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
     m.fs[backup] = saved[:-1]
@@ -459,7 +459,7 @@ def backup_led_tests(ctx):
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
     body = saved[5:5 + 42]   # (format 4's records; format 5's follow)
-    expect(saved.startswith(b'M1SB6') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to the card']
+    expect(saved.startswith(b'M1SB7') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to the card']
            and list(body[33:38]) == [4, 255, 0b101, 12, ord('0')],
            'format 2 saves the theme, no custom mode, the options (an old two-digit record reads VU Light on), the VU style and the lamp byte')
     expect(list(body[38:41]) == [3, ord('0'), 255], 'format 3 saves the sections\' order by its index, the Listening Stats card and an absent Auto-Delete Played')
@@ -524,13 +524,13 @@ def backup_v5_tests(ctx):
     m = settings_page_machine(pod_pages.GENERAL_PAGE)
     m.confirm_yes = True
     backup, d = '/mnt/mmc/.m1plus/settings-backup', '/mnt/data/m1plus/'
-    ins = {'playback-crossfade': b'g\n', 'playback-crossfeed': b'2\n', 'keyboard-french': b'1\n', 'nowplaying-idle': b'4\n', 'scrobble-server': b'0\n', 'double-tap-wake': b'1\n',
+    ins = {'playback-crossfade': b'g\n', 'playback-crossfeed': b'2\n', 'keyboard-french': b'1\n', 'nowplaying-idle': b'4\n', 'scrobble-server': b'0\n', 'double-tap-wake': b'1\n', 'list-scroll-original': b'0\n',
            'home-menu': b'0123-45\n', 'pulldown-tiles': b'0123\n', 'podcast-region': b'GB\n', 'library-artist-split': b'm37\n', 'library-genre-split': b'1\n'}
     keep_out = {'battery-saver': b'1\n', 'battery-charge-limit': b'1\n', 'playback-line-out-level': b'2\n', 'bluetooth-sync-volume': b'1\n'}
     for k, v in {**ins, **keep_out}.items(): m.fs[d + k] = v
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB6') and toasts(m) in (['Settings backup saved to the card'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
+    expect(saved.startswith(b'M1SB7') and toasts(m) in (['Settings backup saved to the card'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
     for k, v in ins.items(): expect(v.rstrip(b'\n') in saved[5:], f'{k} is in the backup')
     for k in ins: m.fs[d + k] = b'0\n' if k != 'home-menu' else b'01\n'
     for k in ('pulldown-tiles', 'podcast-region'): m.fs.pop(d + k)
@@ -539,6 +539,18 @@ def backup_v5_tests(ctx):
     got = {k: m.fs.get(d + k) for k in ins}
     expect(got == ins and toasts(m) == ['Settings restored. Restart to apply.'], f'every one of them restored ({got})')
     expect(m.fs[d + 'battery-saver'] == b'0\n', 'Battery Saver is not part of the backup')
+    # a format 6 (1.28.0) backup: format 7 without Original Scrolling's record; it restores the rest and leaves that setting as it is
+    def sign6(data):
+        h = 2166136261
+        for c in data: h = ((h ^ c) * 16777619) & 0xffffffff
+        return data + struct.pack('<I', h)
+    m.click('pod_row4'); saved7 = m.fs[backup]
+    m.fs[backup] = sign6(b'M1SB6' + saved7[5:5 + 64] + saved7[5 + 65:-4])
+    m.fs[d + 'list-scroll-original'] = b'1\n'; m.fs[d + 'double-tap-wake'] = b'0\n'
+    m.click('pod_row5')
+    expect(m.fs[d + 'double-tap-wake'] == b'1\n' and m.fs[d + 'list-scroll-original'] == b'1\n' and toasts(m) == ['Settings restored. Restart to apply.'],
+           f'a format 6 (1.28.0) backup still restores, Original Scrolling left as it is ({toasts(m)})')
+    m.fs[d + 'list-scroll-original'] = b'0\n'
     # a text its reader would not take: not saved; one changed in the backup to something its reader would not take: left out on restore, the rest restored
     m.fs[d + 'podcast-region'] = b'XYZ\n'
     m.click('pod_row4')
@@ -567,7 +579,7 @@ def backup_v5_tests(ctx):
     on = m.call(PSYMS['saver_setting'], count=200000)
     m.click('pod_row4'); saved = m.fs.get(backup, b'')
     m.click('pod_row5')
-    expect(on == 1 and saved.startswith(b'M1SB6') and not any(k in m.fs for k in (d + 'battery-saver', d + 'battery-saver-auto')) and toasts(m)[-1] == 'Settings restored. Restart to apply.',
+    expect(on == 1 and saved.startswith(b'M1SB7') and not any(k in m.fs for k in (d + 'battery-saver', d + 'battery-saver-auto')) and toasts(m)[-1] == 'Settings restored. Restart to apply.',
            'a backup made with the saver on by itself: the saver\'s files are neither saved nor written back')
 
 
@@ -583,7 +595,7 @@ def backup_v6_tests(ctx):
     m.fs[p1], m.fs[p2] = f1, f2
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB6') and f1 in saved and f2 in saved, 'both pins files are in the backup')
+    expect(saved.startswith(b'M1SB7') and f1 in saved and f2 in saved, 'both pins files are in the backup')
     m.fs[p1] = H.dump(pins[:2]); m.fs.pop(p2)
     m.click('pod_row5')
     expect(m.fs.get(p1) == f1 and m.fs.get(p2) == f2 and toasts(m)[-1] == 'Settings restored. Restart to apply.' and p1 + '.bk' not in m.fs, 'restored: both files as they were saved')
