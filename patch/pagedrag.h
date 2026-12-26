@@ -11,10 +11,14 @@ typedef struct {
     int (*frame)(const void *); /* the page's frame timer: calls dg_frame on this */
     void (*shut)(void); /* closes the page (its grabber's click, its Back) */
     void (*home)(void); /* optional: the page is in its place again (its status bar) */
-    void (*under_rgb)(unsigned rgb); /* optional: the picture of the page beneath is taken; the colour of its row under the window's top (0: not one colour) */
-    int uok, under, uy, coff, cfrom, cto; /* the paint is bound; ubmp holds the page beneath; the window's y; how far down the page is; the way after the release */
+    void (*under_rgb)(
+        unsigned
+            rgb); /* optional: the picture of the page beneath is taken; the colour of its row under the window's top (0: not one colour) */
+    int uok, under, uy, coff, cfrom,
+        cto; /* the paint is bound; ubmp holds the page beneath; the window's y; how far down the page is; the way after the release */
     int cdx, cdy, cly, cvy; /* the press point (screen), the last sample's y and the flick's reference y */
-    unsigned clt, cvt, ct0, ctimer, cms, cshut; /* their times; the way's start, its frame timer (0 none), its length; time_now_ms | 1 of the close (0 none) */
+    unsigned clt, cvt, ct0, ctimer, cms,
+        cshut; /* their times; the way's start, its frame timer (0 none), its length; time_now_ms | 1 of the close (0 none) */
     unsigned ubmp[BITMAP_T_SIZE / 4]; /* the picture, a bitmap_t of ours */
 } dg_t;
 

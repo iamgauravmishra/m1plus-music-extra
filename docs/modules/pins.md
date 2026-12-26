@@ -73,10 +73,14 @@ A tile is its cover and its name; margins, gaps and empty places are dead. The s
 event and the scroll view takes every drag but a sideways swipe of the pages (see Pages).
 
 - **Tap** (released within `SC_DRAG_PX` of the press, same tile): an album opens our album page
-  (`cc_open_album`, as Recently Played), its cover growing into the page's colour first
-  (`pn_grow_album`, `cg_grow`; at once when the cover shows less than `CG_MIN_H`); a playlist opens our Songs page (`songs_open_playlist`, the
-  Playlists page's tap, the stock page if ours will not open). An item the library does not list now (or an empty or failed list)
-  says "Not found"; the pin stays.
+  (`cc_open_album`, as Recently Played), a playlist our Songs page (`songs_open_playlist`, the
+  Playlists page's tap, the stock page if ours will not open), an artist its Albums page (see Artists), a
+  show its page (see Shows). For these four the cover first grows into the page's colour (`pn_grow_tap`,
+  `cg_grow`; at once when the cover shows less than `CG_MIN_H`): the album page's tint, the tone of the
+  tile's picture for a playlist or a show (`grid_tone_px`), black for an artist. The album page and the
+  Songs page shrink back into the tile; the others slide. An item the library does not list now (or an
+  empty or failed list) says "Not found" before any grow; a show is found only as its page opens. The pin
+  stays. A song plays and a folder opens with no grow.
 - **Long press** (`RM_LONG_MS`, `rowmenu_hold_start`) lifts the tile (see Reorder) and opens at once the bottom sheet (a drag of `SC_DRAG_PX` closes it again; a release where it was leaves it open) bound with `rowmenu_bind_album` (`rm_scrim` and `rm_card` are the window's last two children, over the bar, `row_menu(album=True)`). The rows follow the tile (`pn_open_sheet`, tables through `rowmenu_open_rows`, [rowmenu](rowmenu.md) "Sheets from a table"; acts `RMA_*`, Unpin is `RMA_PIN` for every kind): an album has the album sheet,
   **Play**, **Shuffle** | **Unpin Album**, **Add to Playlist** | **Play Next**, **Play After** (glyphs `play`, `shuffle`, `pin-off`, `list-plus`, `list-start`, `list-end`; `pc_sheet6`); a playlist the same with **Unpin Playlist** (`rowmenu_open_playlist`; Add to Playlist, Play Next and Play After act on its songs through `pins_playlist_act`, in the order of the playlist, "Not found" when it is gone or empty); an artist **Play**, **Shuffle** | **Unpin Artist**; a song **Play** | **Unpin Song**.
   Play and Shuffle start the whole album or playlist as the album page's Play pill and Shuffle disc do
@@ -240,7 +244,7 @@ photo's cache key (`patch/artistphoto.c`), name = the artist, path = the **scope
   and blended into black into an opaque bitmap (a small translucent round shape renders square on the device). No photo yet: the Artists page's circle placeholder (`ap_placeholder`), `tph` set so the next to-foreground looks again and a photo
   that appeared replaces it. The name line, lift and reorder are the other tiles'.
 - **Scope:** `pn_artist_row` sets `artist_type` (and `ARTIST_RELOAD`) to the pin's scope while `artists_find` and the stock queries run; a pin with no scope tries the list shown, then the other. The row is therefore found even when the shown list lacks the artist (a guest artist is in Artists, not in Album Artists).
-- **Tap:** `pn_open_artist`: `artists_find(name)`, `albums_open_artist(row, 0, CLASS_ARTISTS)` (Cover Flow when that window will not open), as an Artists row. The albums page reads its albums by `artist_type` each time it loads, so a pin from the other list leaves the setting at the pin's scope, saved (`write_int_config`) as the Show group does; Play / Shuffle (`pn_play_artist`) put it back after the call. **Sheet** (hold): Play, Shuffle (`songs_play_artist`, all the artist's songs; the toast
+- **Tap:** `pn_artist_row` then `pn_artist_go`: `artists_find(name)`, `albums_open_artist(row, 0, CLASS_ARTISTS)` (Cover Flow when that window will not open), as an Artists row. The albums page reads its albums by `artist_type` each time it loads, so a pin from the other list leaves the setting at the pin's scope, saved (`write_int_config`) as the Show group does; Play / Shuffle (`pn_play_artist`) put it back after the call. **Sheet** (hold): Play, Shuffle (`songs_play_artist`, all the artist's songs; the toast
   "Can't play" when there are none), **Unpin Artist**.
 - **Missing:** with no row of the artist the tile names in the pin's list (gone, the library mid-scan or unreadable, or a joined name "Lead; Guest" that Split Artists turned on since answers with its first name's row, which `pn_artist_row` refuses), a tap says "Not found" and Play / Shuffle "Can't play"; the pin stays.
 - **Entries:** the Artists page row long press (`ar_on_hold`: Play, Shuffle, Pin Artist / Unpin Artist; [artists](artists.md)) and the artist's Albums page "..." card, Select's slot 7 (`al_pin_row`; [albums](albums.md)). API: `pins_pin_artist(name)`, `pins_has_artist`, `pins_unpin_artist`.

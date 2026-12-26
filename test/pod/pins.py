@@ -312,7 +312,7 @@ class PH(recent.ST):
         self.kids(self.sv, self.rows + [self.pins, self.shelf, self.pad])
         self.widgets.update({'pod_pins': self.pins, 'pod_pin_title': self.plab})
         self.ret = {}   # what the trapped pages answer (patch/albums.c, patch/songs.c and patch/coverflow.c are tested in their own modules)
-        for n in ('albums_open_artist', 'coverflow_artist', 'songs_play_artist', 'so_play', 'folders_open_pin', 'folders_pin_files', 'folders_play_pin', 'podcasts_open_show', 'podcasts_play_latest', 'pc_show_cover'): self.handlers[PSYMS[n]] = n   # (patch/podcasts.c is tested in pcshow)
+        for n in ('albums_open_artist', 'coverflow_artist', 'songs_play_artist', 'so_play', 'folders_open_pin', 'folders_pin_files', 'folders_play_pin', 'podcasts_open_show', 'podcasts_play_latest', 'pc_show_cover', 'songs_open_playlist'): self.handlers[PSYMS[n]] = n   # (patch/podcasts.c is tested in pcshow)
         self.cover_looks = []
         self.show_covers = {}   # show folder path -> the picture pc_show_cover finds in it (patch/pcmodel.c: tested in podcasts/cover_tests)
         self.folder_files = {}   # folder path -> the direct audio files folders_pin_files answers with (patch/folders.c is tested in its own module)
@@ -366,7 +366,7 @@ class PH(recent.ST):
             if pic: self.u.mem_write(regs[1], ('file://' + pic).encode() + b'\0')
             u.reg_write(UC_MIPS_REG_V0, regs[1] if pic else 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
             return
-        if name in ('podcasts_open_show', 'podcasts_play_latest'):
+        if name in ('podcasts_open_show', 'podcasts_play_latest', 'songs_open_playlist'):
             self.calls.append((name, regs[0]))
             u.reg_write(UC_MIPS_REG_V0, self.ret.get(name, 0) & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
             return
@@ -1731,6 +1731,32 @@ def grow_tests(ctx):
     m.wtimers.clear()
     tap_tile(m, 0)
     expect(not grows() and m.opened() == [] and [c[1] for c in m.calls_all if c[0] == 'toast'] == ['Not found'], 'an album the library does not list: Not found, no grow')
+    # a playlist, an artist and a show pin grow too; the page opens at the grow's end
+    def run(m):
+        m.calls_all = []; m.run_wtimers(O['CG_OPEN_MS'] + 3 * O['M1_FADE_MS'], PSYMS['cg_on_tick']); return list(m.calls)
+    pl_rec = m.record(album='', artist='', title='Late Night Jazz', rid=3); m.setword(pl_rec + O['REC_DISC'], 3); m.playlists = [pl_rec]
+    got = tap_tile(m, 1)
+    expect(len(grows()) == 1 and not [c for c in got if c[0] == 'songs_open_playlist'], 'a playlist pin: its cover grows first')
+    got = run(m)
+    expect([c for c in got if c[0] == 'songs_open_playlist'] == [('songs_open_playlist', 3)] and not grows(), f'and its Songs page opens at the end ({[c for c in got if c[0] == "songs_open_playlist"]})')
+    m.playlists = [m.record(album='', artist='', title='Other', rid=4)]
+    got = tap_tile(m, 1)
+    expect(not grows() and [c[1] for c in got if c[0] == 'toast'] == ['Not found'], 'a playlist the list does not have: Not found, no grow')
+    m = PH(entries=[artist('Nina Simone'), sh := show('Alpha Show', 'Alpha Pod')])
+    for nm in SHEET_WIDGETS: Machine.widget(m, nm)
+    m.images['rm_dots'] = (RM.DOTS, RM.DOTS, RM.dots_pixels())
+    m.showlist = [m.record(title='Nina Simone', artist='Nina Simone', rid=1)]
+    m.begin(); m.grow, m.clock = True, 100000
+    got = tap_tile(m, 0)
+    expect(len(grows()) == 1 and not [c for c in got if c[0] == 'albums_open_artist'], 'an artist pin: its photo grows first')
+    got = run(m)
+    expect([c for c in got if c[0] == 'albums_open_artist'] == [('albums_open_artist', ('Nina Simone',), 0, 0xf004)], f'and the artist\'s Albums page opens at the end ({got[-6:]})')
+    got = tap_tile(m, 1)
+    expect(len(grows()) == 1 and not [c for c in got if c[0] == 'podcasts_open_show'], 'a show pin: its picture grows first')
+    got = run(m)
+    expect([c for c in got if c[0] == 'podcasts_open_show'] == [('podcasts_open_show', sh[1])], 'and the show\'s page opens at the end')
+    m.ret['podcasts_open_show'] = -1; tap_tile(m, 1); got = run(m)
+    expect([c[1] for c in got if c[0] == 'toast'] == ['Not found'], 'a show gone from the card: Not found once its page cannot open')
 
 
 SECTIONS = [constants_and_asset_tests, file_and_api_tests, section_tests, sheet_tests, reorder_tests, page_tests, glide_tests, recent_sheet_tests, artist_tests, read_error_tests, artist_scope_tests, cue_and_album_tests, pin_write_tests, folder_tests, show_tests, grow_tests]   # tools/check.py runs each as its own task

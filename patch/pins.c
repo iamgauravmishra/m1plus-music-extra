@@ -114,7 +114,11 @@ static struct {
      * ease to a page (pe_t0 0: at rest), and a dragged tile held at a side edge (edge -1 or 1 since edge_t; its widget timer et turns the page). */
     int page, ox, sw, sw_x0, sw_y0, sw_ox0, sw_slide, pe_from, pe_to, edge;
     unsigned pe_t0, edge_t, et;
-    int grow; /* the album's row an album pin's cover grows into (pn_grow_open) */
+    int grow; /* the album's row an album pin's cover grows into, else the tile (pn_grow_open) */
+    char gkind; /* the kind of pin that grows (0: none) */
+    unsigned gkey; /* its key: the pin must still be that one when the page opens */
+    void *gone; /* an artist's row the grow opens (pn_artist_row), destroyed at the open or with the page */
+    int gprev; /* the artist_type before it */
 } pn __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -1378,12 +1382,8 @@ static void pn_remove(char kind, unsigned key) {
     if (pn.win && pn.fg) pn_apply();
 }
 
-/* Our Songs page on the playlist, as the Playlists page's tap opens it; the stock page if ours will not open. Not in the list, or no list (empty or failed): "Not found", the pin stays. */
-static void pn_open_playlist(const pin_t *e) {
-    if (pn_pl_find(e) < 0) {
-        pod_toast(TR("Not found"));
-        return;
-    }
+/* Our Songs page on the playlist, as the Playlists page's tap opens it; the stock page if ours will not open (the tap checks first that the list has it: pn_grow_tap). */
+static void pn_playlist_go(const pin_t *e) {
     if (songs_open_playlist((int)e->key, e->name) != -1) return;
     snprintf((char *)NAV_TITLE, 0x200, "%s", e->name);
     *(int *)(CLASSINFO + CLASSINFO_ARG) = (int)e->key;
@@ -1426,15 +1426,9 @@ static void pn_scope_end(int prev) {
     *(volatile unsigned char *)ARTIST_RELOAD = 1;
 }
 
-/* Our Albums page on the artist, as a tap on the Artists row (Cover Flow if that window will not open). The page reads its albums by the stock artist_type each time it loads, so a pin made in
- * the other list switches the setting to its own, as the Show group does (saved, the Artists page follows). No row: "Not found", the pin stays. */
-static void pn_open_artist(const pin_t *e) {
-    int prev;
-    void *one = pn_artist_row(e, &prev);
-    if (!one) {
-        pod_toast(TR("Not found"));
-        return;
-    }
+/* Our Albums page on the artist from its row (pn_artist_row; destroyed here), as a tap on the Artists row (Cover Flow if that window will not open). The page reads its albums by the stock
+ * artist_type each time it loads, so a pin made in the other list switches the setting to its own, as the Show group does (saved, the Artists page follows). */
+static void pn_artist_go(void *one, int prev) {
     if (pn_type() != prev) write_int_config(pn_type(), "PLAYSET", "ARTISTTYPE");
     if (albums_open_artist(one, 0, CLASS_ARTISTS) == -1) coverflow_artist(one, 0, CLASS_ARTISTS);
     deque_destroy(one);
@@ -1455,11 +1449,6 @@ static void pn_play_artist(const pin_t *e, int how) {
 /* The Folders page at the folder, as a tap on the tile (patch/folders.c folders_open_pin). A folder that is not there: "Not found", the pin stays. */
 static void pn_open_folder(const pin_t *e) {
     if (folders_open_pin(e->path) < 0) pod_toast(TR("Not found"));
-}
-
-/* The Podcasts page at the show's page, as a tap on the tile (patch/podcasts.c podcasts_open_show). A show that is not on the card: "Not found", the pin stays. */
-static void pn_open_show(const pin_t *e) {
-    if (podcasts_open_show(e->key) < 0) pod_toast(TR("Not found"));
 }
 
 /* A row of a folder's sheet: Play, Shuffle (the folder's direct audio files, folders_play_pin; "Can't play" when it cannot), Play Next, Play After (the same files via upnext_add; "No music in this folder" when there are none). */
@@ -1773,24 +1762,69 @@ static int pn_pin_of(int i, pin_t *out) {
     return 1;
 }
 
+/* The page a growing pin opens at the grow's end (patch/cardgrow.c): the album page (none on top of one already up), the playlist's Songs page, the artist's Albums page, the show's page. */
 static int pn_grow_open(void) {
-    return album_page_up() ? -1 : cc_open_album((void *)0, 0, pn.grow);
-} /* (an album page already up: none on top of it) */
+    pin_t e;
+    char kind = pn.gkind;
+    void *one = pn.gone;
+    pn.gkind = 0, pn.gone = (void *)0;
+    if (kind == 'a') return album_page_up() ? -1 : cc_open_album((void *)0, 0, pn.grow);
+    if (kind == 'r') {
+        if (!one) return -1;
+        pn_artist_go(one, pn.gprev);
+        return 0;
+    }
+    if (!pn_pin_of(pn.grow, &e) || e.kind != kind || e.key != pn.gkey) return -1; /* (the pins changed meanwhile) */
+    if (kind == 'p') {
+        pn_playlist_go(&e);
+        return 0;
+    }
+    if (podcasts_open_show(e.key) >= 0) return 0;
+    pod_toast(TR("Not found"));
+    return -1;
+}
 
-/* An album pin's tap: its cover grows into the album page's colour and the page opens over Home (patch/cardgrow.c); a cover mostly out of the window opens the page at once. */
-static void pn_grow_album(int i, const pin_t *e) {
+/* The tone of tile i's picture (grid_tone_px), the page colour of a playlist's or a show's grow: 0 without a picture. */
+static unsigned pn_tile_tone(int i) {
+    grid_tile_t *t = pn.g.tiles && i >= 0 && i < PIN_MAX ? &pn.g.tiles[i] : (grid_tile_t *)0;
+    const unsigned *px;
+    unsigned tone;
+    if (!t || t->art != 1 || !t->bmp) return 0;
+    px = (const unsigned *)bitmap_lock_buffer_for_read(t->bmp);
+    if (!px) return 0;
+    tone = grid_tone_px(px, bitmap_get_line_length(t->bmp) / 4, PIN_COVER);
+    bitmap_unlock_buffer(t->bmp);
+    return tone;
+}
+
+/* A tap on an album, playlist, artist or show pin: its cover grows into the page's colour and the page opens over Home (patch/cardgrow.c); a cover mostly out of the window opens the
+ * page at once. What the library or the card does not have says "Not found" first and grows nothing (a show is found only as its page opens). */
+static void pn_grow_tap(int i, const pin_t *e) {
     void *albums;
     int r[4];
+    unsigned rgb;
     if (cg_busy()) return; /* a cover is growing into its page already */
-    albums = cc_albums();
-    pn.grow = albums ? pn_find(albums, e, "", 0) : -1;
-    if (albums) deque_destroy(albums);
+    if (pn.gone) deque_destroy(pn.gone), pn.gone = (void *)0;
+    if (e->kind == 'a') {
+        albums = cc_albums();
+        pn.grow = albums ? pn_find(albums, e, "", 0) : -1;
+        if (albums) deque_destroy(albums);
+    } else if (e->kind == 'r') {
+        pn.gone = pn_artist_row(e, &pn.gprev);
+        pn.grow = pn.gone ? i : -1;
+    } else {
+        pn.grow = e->kind == 'p' && pn_pl_find(e) < 0 ? -1 : i;
+    }
     if (pn.grow < 0) {
         pod_toast(TR("Not found"));
         return;
     }
+    pn.gkind = e->kind, pn.gkey = e->key;
+    rgb = e->kind == 'a'   ? albums_grow_rgb(pn.win, e->ck[0])
+          : e->kind == 'r' ? cg_tone_rgb(0)
+                           : cg_tone_rgb(pn_tile_tone(i));
     r[0] = pn_x(i), r[1] = pn_y(i), r[2] = r[3] = PIN_COVER;
-    if (!cg_grow(pn.sec, r, albums_grow_rgb(pn.win, e->ck[0]), pn_grow_open)) cc_open_album((void *)0, 0, pn.grow);
+    if (!cg_grow(pn.sec, r, rgb, pn_grow_open)) pn_grow_open();
 }
 
 static void pn_open(int i) {
@@ -1798,18 +1832,12 @@ static void pn_open(int i) {
     if (i >= 0 && i < PIN_MAX && pn.tkind[i] == 'c' && pins_heal_shows() && pn.win)
         pn_apply(); /* (a renamed show's pin follows it) */
     if (!pn_pin_of(i, &e)) return;
-    if (e.kind == 'a')
-        pn_grow_album(i, &e);
-    else if (e.kind == 's')
+    if (e.kind == 's')
         pn_play_song(&e);
-    else if (e.kind == 'r')
-        pn_open_artist(&e);
     else if (e.kind == 'f')
         pn_open_folder(&e);
-    else if (e.kind == 'c')
-        pn_open_show(&e);
     else
-        pn_open_playlist(&e);
+        pn_grow_tap(i, &e); /* an album, a playlist, an artist, a show */
 }
 
 /* A row of the long press sheet (the sheet has closed): Play, Shuffle, (Add to Playlist, Play Next, Play After for an album or a playlist), Unpin for the tile it was opened on. */
@@ -2191,7 +2219,9 @@ static void pn_stop(void) {
 
 static int pn_on_destroy(void *ctx, void *e) {
     (void)e;
-    if (ctx == pn.win) pn_stop(); /* an earlier window's end leaves the new one alone */
+    if (ctx != pn.win) return RET_OK; /* an earlier window's end leaves the new one alone */
+    if (pn.gone) deque_destroy(pn.gone), pn.gone = (void *)0; /* (a grow that never opened its artist) */
+    pn_stop();
     return RET_OK;
 }
 
