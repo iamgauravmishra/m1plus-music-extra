@@ -293,7 +293,9 @@ itself open its own screen (local music stops the radio first).
 `ui/m1plus_radionp.bin` is the Now Playing page's layout for radio:
 
 - grabber, a 264 px art card (the station's logo on white, else a grey card with the broadcast
-  glyph), the window tinted from the logo (neutral grey without one). With a logo the status bar
+  glyph), the window tinted from the logo (neutral grey without one); a logo that comes more than
+  `M1_TINT_LATE_MS` after the page opened or the station changed eases its colour in
+  (`m1_win_color`). With a logo the status bar
   takes the page's first row as Now Playing's does (`m1_bar_tint`); it is the stock black again with
   another window in front, on close, and for a station without a logo;
 - two lines: the track title over its artist while split ICY metadata plays; else the station's

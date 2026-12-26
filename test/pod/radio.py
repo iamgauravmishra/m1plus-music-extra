@@ -2322,6 +2322,26 @@ def np_tests(ctx):
     st = [x for x in m.styled if x[1] == 'normal:bg_color']
     tone = [v for w, n, v in st if w == m.window][-1]
     expect(tone not in (0xff202020, 0xffffffff) and (m.widgets['rn_art'], 'normal:bg_color', 0xffffffff) in st, f'the window takes the logo\'s tone ({tone:#x}) and the card is white')
+    # a logo that comes late (past M1_TINT_LATE_MS) eases its colour in on a lit screen (patch/common.c m1_win_color); the dark page does nothing
+    for lit in (True, False):
+        mm = np_machine(); mm.put_text(FAVS, ''); mm.screen(lit); mm.tint_fade = True
+        l_ = new_list(mm, csv, 1)
+        mm.call(PSYMS['rd_play'], a0=l_, a1=0, count=40000000)
+        mm.call(PSYMS['rn_open'], count=900000000)
+        mm.curl_site = lambda u, o: {'body': b'GIF89a'}
+        mm.put(lp, jpeg_header(192)); mm.sizes[lp] = 4000; mm.load_image = 0
+        mm.canvas = mm.alloc(0x80)
+        mm.images['file://' + lp] = (192, 192, struct.pack('<I', 0xff2233ee) * (192 * 192))
+        mm.clock += 1000; mm.styled.clear()
+        mm.call(PSYMS['rn_tick'], a0=0, count=400000000)
+        wins = lambda: [v for w, n, v in mm.styled if w == mm.window and n == 'normal:bg_color']
+        fades = [v for v in mm.wtimers.values() if v[1] == PSYMS['wc_tick']]
+        if lit:
+            first = wins()
+            mm.run_wtimers(O['M1_TINT_FADE_MS'] + 64, PSYMS['wc_tick'])
+            expect(fades and not first and len(wins()) >= 3 and wins()[-1] == tone and tone not in wins()[:-1], f'a late logo on a lit screen: the window eases from the grey to its tone ({[hex(c) for c in wins()]})')
+        else:
+            expect(not fades and not wins(), f'in the dark the page does no work: no colour, no timer ({[hex(c) for c in wins()]})')
     # the status bar takes the page's first row (Now Playing's rule) while the page is in front, and the stock black on every way out (the bug: it stayed black)
     bar = m.alloc(0x80); m.children[m.wm] = m.children.get(m.wm, []) + [bar]; m.types[bar] = 'system_bar'
     barc = lambda: [v for w, n, v in m.styled if w == bar and n == 'normal:bg_color']

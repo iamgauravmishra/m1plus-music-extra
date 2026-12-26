@@ -35,6 +35,8 @@ static struct {
     int barok, fg, bar; /* both window events are registered; the page is in front; the status bar is ours (tinted) */
     unsigned wcolor; /* the window's colour from the logo (0x..BBGGRR | 1 << 24), 0 with no logo: the bar stays black */
     char c_title[200], c_artist[200];
+    unsigned
+        t_open; /* when the page opened or its station changed: a logo later than M1_TINT_LATE_MS eases its colour in (m1_win_color) */
 } rn __attribute__((section(".scratch")));
 
 #define RN_CARD_LOGO 0xffffffffu /* the white card a logo lies on (pv_shrink's PNG ground is white) */
@@ -66,7 +68,8 @@ __attribute__((noinline)) static void rn_bar_black(void) {
 /* The window's colour: tone (0 none: Now Playing's neutral grey, the bar black). */
 static void rn_win_tone(unsigned tone) {
     unsigned color = pal_tone(tone ? tone : NP_NEUTRAL);
-    rn_color(rn.win, color);
+    m1_win_color(rn.win, color,
+                 m1_screen_lit() ? rn.t_open : 0); /* (a late logo's colour eases in; in the dark at once) */
     rn.wcolor = tone ? (color & 0xffffff) | 1u << 24 : 0;
     if (rn.wcolor)
         rn_bar_apply();
@@ -103,6 +106,7 @@ static void rn_logo(void) {
         snprintf(rn.favicon, sizeof rn.favicon, "%s", fav);
         if (rn.logo) bitmap_destroy(rn.logo);
         rn.logo = (void *)0, rn.logo_bad = 0;
+        rn.t_open = time_now_ms() | 1; /* (another station: its neutral grey at once, its logo soon after too) */
         rn_win_tone(0);
         rn_color(rn.art, RN_CARD_GLYPH);
         widget_set_visible(rn.art_ic, 1, 0);
