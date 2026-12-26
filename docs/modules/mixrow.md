@@ -58,7 +58,7 @@ only, with no card file.
 - **Section:** `pod_mixes`, `MX_SEC_H` (186) px, clear. The heading "Your Mixes" (`pod_mx_head`,
   the Recently Played shelf's label) in the first `MX_TOP` (44) px, then the row view `pod_mx_row`
   (`SH_W` x `MX_H`) the payload paints in its `EVT_AFTER_PAINT`.
-- **Cards:** `MX_W` x `MX_H` (140 x 132), `MX_STEP` (150) apart from `MX_X`: two in view, the same margin each side. Each is a
+- **Cards:** `MX_W` x `MX_H` (140 x 132), `MX_STEP` (150) apart from `MX_X` (12, the other Home cards' left edge): two in view. Each is a
   bitmap made on its first paint (and a pressed one, `MX_PRESS` of 256 towards black): the mix's two
   tones corner to corner, the lower half darkened towards its foot, `BHC_R` corners. In Light Mode
   the card is paled (the text turns dark there).

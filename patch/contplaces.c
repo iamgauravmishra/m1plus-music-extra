@@ -71,6 +71,7 @@ static void cpl_give(void) { __sync_lock_release(&cps.wr); }
 static struct {
     void *win, *sec, *row, *sv, *st_title, *st_sub, *bmp[2];
     unsigned timer, rev, t0;
+    int bw; /* the width bmp was baked at */
     int fg, on, shown, gok, press, down, drag, lock, slide, x0, y0, pos, pos0, from, to;
     unsigned tkey[CP_MAX]; /* the key each tile's cover was made for (0: none made) */
     m1_tap_t tap;
@@ -374,25 +375,29 @@ __attribute__((noinline)) int cpl_resume(int i) {
 
 /* ---- the row */
 
-/* The card bitmaps (CP_W x CP_H): the settings card's grey (pressed: CP_PRESS lighter) with BHC_R corners, the white play disc and its dark glyph, in the alpha. */
-static void *cpl_bake(int down) {
-    void *b = bitmap_create_ex(CP_W, CP_H, CP_W * 4, BITMAP_RGBA8888);
+/* A card's width: one place is as wide as the other Home cards; two or more are narrower, so the next one shows. */
+static int cpl_w(void) { return cps.n > 1 ? CP_W_N : CP_W; }
+static int cpl_step(void) { return cpl_w() + CP_GAP; }
+
+/* The card bitmaps (w x CP_H): the settings card's grey (pressed: CP_PRESS lighter) with BHC_R corners, the white play disc and its dark glyph, in the alpha. */
+static void *cpl_bake(int down, int w) {
+    void *b = bitmap_create_ex(w, CP_H, w * 4, BITMAP_RGBA8888);
     unsigned *px;
     int x, y;
     if (!b) return b;
     px = (unsigned *)bitmap_lock_buffer_for_write(b);
-    if (!px || bitmap_get_line_length(b) != (unsigned)(CP_W * 4)) {
+    if (!px || bitmap_get_line_length(b) != (unsigned)(w * 4)) {
         if (px) bitmap_unlock_buffer(b);
         bitmap_destroy(b);
         return (void *)0;
     }
     for (y = 0; y < CP_H; ++y)
-        for (x = 0; x < CP_W; ++x) {
-            double a = 1, dx = x + 0.5 - CP_DISC_CX, dy = y + 0.5 - CP_DISC_CY, d, cov;
+        for (x = 0; x < w; ++x) {
+            double a = 1, dx = x + 0.5 - (w - CP_DISC_DX), dy = y + 0.5 - CP_DISC_CY, d, cov;
             unsigned g = down ? 28 + CP_PRESS : 28, c;
             int sx, sy, in = 0;
-            if ((x < BHC_R || x >= CP_W - BHC_R) && (y < BHC_R || y >= CP_H - BHC_R)) {
-                double cx = x + 0.5 - (x < BHC_R ? BHC_R : CP_W - BHC_R),
+            if ((x < BHC_R || x >= w - BHC_R) && (y < BHC_R || y >= CP_H - BHC_R)) {
+                double cx = x + 0.5 - (x < BHC_R ? BHC_R : w - BHC_R),
                        cy = y + 0.5 - (y < BHC_R ? BHC_R : CP_H - BHC_R);
                 d = BHC_R - __builtin_sqrt(cx * cx + cy * cy) + 0.5;
                 a = d < 0 ? 0 : d > 1 ? 1 : d;
@@ -407,7 +412,7 @@ static void *cpl_bake(int down) {
                     in += px_ >= -5 && px_ <= 7 && (py < 0 ? -py : py) <= (7 - px_) * 7 / 12;
                 }
             if (in) c = (unsigned)(c + (0x1c - (double)c) * in / 16 + 0.5);
-            px[y * CP_W + x] = (unsigned)(a * 255 + 0.5) << 24 | c << 16 | c << 8 | c;
+            px[y * w + x] = (unsigned)(a * 255 + 0.5) << 24 | c << 16 | c << 8 | c;
         }
     bitmap_unlock_buffer(b);
     return b;
@@ -427,24 +432,24 @@ static void cpl_text(void *canvas, void *st, const char *utf8, int x, int y, int
 }
 
 static int cpl_max_pos(void) {
-    int m = CP_X + (cps.n - 1) * CP_STEP + CP_W + CP_X - SH_W;
+    int m = (cps.n - 1) * cpl_step() + cpl_w() - CP_W; /* the last card's right edge on CP_X + CP_W */
     return m > 0 ? m : 0;
 }
 
 static int cpl_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
-    int i, src[4], dst[4];
+    int i, src[4], dst[4], cw = cpl_w(), tw = cw - CP_TEXT_X - CP_TEXT_END, bw = cw - CP_TEXT_X - CP_PAD;
     char sub[CP_NAME + 24];
     (void)ctx;
     if (!canvas || !cp.win || !cp.shown) return RET_OK;
     for (i = 0; i < cps.n; ++i) {
         const cpl_ent_t *c = &cps.e[i];
-        int x = CP_X + i * CP_STEP - cp.pos, w;
-        void *b = cp.bmp[cp.press == i && cp.bmp[1] ? 1 : 0];
-        if (x + CP_W <= 0 || x >= SH_W) continue;
+        int x = CP_X + i * (cw + CP_GAP) - cp.pos, w;
+        void *b = cp.bw != cw ? (void *)0 : cp.bmp[cp.press == i && cp.bmp[1] ? 1 : 0];
+        if (x + cw <= 0 || x >= SH_W) continue;
         if (b) {
-            src[0] = src[1] = 0, src[2] = CP_W, src[3] = CP_H;
-            dst[0] = x, dst[1] = 0, dst[2] = CP_W, dst[3] = CP_H;
+            src[0] = src[1] = 0, src[2] = cw, src[3] = CP_H;
+            dst[0] = x, dst[1] = 0, dst[2] = cw, dst[3] = CP_H;
             canvas_draw_image(canvas, b, src, dst);
         }
         if (cp.gok && cp.g.tiles[i].art == 1)
@@ -453,14 +458,14 @@ static int cpl_on_paint(void *ctx, void *e) {
             canvas_set_fill_color(canvas, CN_TRACK_RGB);
             canvas_fill_rect(canvas, x + CP_PAD, CP_PAD, CP_ART, CP_ART);
         }
-        cpl_text(canvas, cp.st_title, c->name, x + CP_TEXT_X, CP_TITLE_Y, CP_TEXT_W, CP_TITLE_H);
+        cpl_text(canvas, cp.st_title, c->name, x + CP_TEXT_X, CP_TITLE_Y, tw, CP_TITLE_H);
         snprintf(sub, sizeof sub, "%s \xc2\xb7 %d:%02d", c->title, c->sec / 60, c->sec % 60);
-        cpl_text(canvas, cp.st_sub, sub, x + CP_TEXT_X, CP_SUB_Y, CP_TEXT_W, CP_SUB_H);
-        w = (int)(((double)c->at + (c->len > 0 ? (double)c->sec / c->len : 0)) * CP_BAR_W / c->n + 0.5);
+        cpl_text(canvas, cp.st_sub, sub, x + CP_TEXT_X, CP_SUB_Y, tw, CP_SUB_H);
+        w = (int)(((double)c->at + (c->len > 0 ? (double)c->sec / c->len : 0)) * bw / c->n + 0.5);
         if (w < CP_BAR_H) w = CP_BAR_H;
-        if (w > CP_BAR_W) w = CP_BAR_W;
+        if (w > bw) w = bw;
         canvas_set_fill_color(canvas, CN_TRACK_RGB);
-        canvas_fill_rect(canvas, x + CP_TEXT_X, CP_BAR_Y, CP_BAR_W, CP_BAR_H);
+        canvas_fill_rect(canvas, x + CP_TEXT_X, CP_BAR_Y, bw, CP_BAR_H);
         canvas_set_fill_color(canvas, CP_BAR_RGB);
         canvas_fill_rect(canvas, x + CP_TEXT_X, CP_BAR_Y, w, CP_BAR_H);
     }
@@ -474,7 +479,12 @@ static void cpl_apply(void) {
         cp.rev = cps.rev;
         cp.pos = cp.from = cp.to = 0;
     }
-    if (want && !cp.bmp[0]) cp.bmp[0] = cpl_bake(0);
+    if (cp.bw != cpl_w()) { /* one place and two or more draw different widths: bake again */
+        if (cp.bmp[0]) bitmap_destroy(cp.bmp[0]);
+        if (cp.bmp[1]) bitmap_destroy(cp.bmp[1]);
+        cp.bmp[0] = cp.bmp[1] = (void *)0, cp.bw = cpl_w();
+    }
+    if (want && !cp.bmp[0]) cp.bmp[0] = cpl_bake(0, cp.bw);
     if (want != cp.shown) menu_contp(cp.win, want);
     cp.shown = want;
     if (want) widget_invalidate_force(cp.row, (void *)0);
@@ -542,7 +552,7 @@ static void cpl_go(int i) {
     int max = cpl_max_pos(), to;
     if (i < 0) i = 0;
     if (i > cps.n - 1) i = cps.n - 1;
-    to = i * CP_STEP;
+    to = i * cpl_step();
     cp.from = cp.pos, cp.to = to > max ? max : to, cp.t0 = time_now_ms();
     cpl_kick(CP_TICK_MS);
 }
@@ -550,8 +560,8 @@ static void cpl_go(int i) {
 /* ---- touch */
 
 static int cpl_card_at(int x) {
-    int off = x + cp.pos - CP_X, i = off / CP_STEP;
-    if (off < 0 || i >= cps.n || off - i * CP_STEP >= CP_W) return -1;
+    int st = cpl_step(), off = x + cp.pos - CP_X, i = off / st;
+    if (off < 0 || i >= cps.n || off - i * st >= cpl_w()) return -1;
     return i;
 }
 
@@ -571,7 +581,7 @@ static void cpl_lock(int on) {
 static void cpl_pressed(int i) {
     if (cp.press == i) return;
     cp.press = i;
-    if (i >= 0 && !cp.bmp[1]) cp.bmp[1] = cpl_bake(1);
+    if (i >= 0 && !cp.bmp[1] && cp.bw == cpl_w()) cp.bmp[1] = cpl_bake(1, cp.bw);
     widget_invalidate_force(cp.row, (void *)0);
 }
 
@@ -608,7 +618,7 @@ static int cpl_on_move(void *ctx, void *e) {
     return RET_OK;
 }
 
-static int cpl_nearest(void) { return (cp.pos + CP_STEP / 2) / CP_STEP; }
+static int cpl_nearest(void) { return (cp.pos + cpl_step() / 2) / cpl_step(); }
 
 static int cpl_on_up(void *ctx, void *e) {
     int was = cp.down, dragged = cp.drag, i = cp.press;
@@ -618,7 +628,7 @@ static int cpl_on_up(void *ctx, void *e) {
     cpl_pressed(-1);
     if (!was || !cp.win || !cp.shown) return RET_OK;
     if (dragged) {
-        int moved = cp.pos - cp.pos0, at = (cp.pos0 + CP_STEP / 2) / CP_STEP;
+        int moved = cp.pos - cp.pos0, at = (cp.pos0 + cpl_step() / 2) / cpl_step();
         cpl_go(moved > CP_SNAP_PX ? at + 1 : moved < -CP_SNAP_PX ? at - 1 : cpl_nearest());
         return RET_OK;
     }

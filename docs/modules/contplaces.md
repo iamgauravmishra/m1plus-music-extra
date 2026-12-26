@@ -46,14 +46,17 @@ one-shot timer. Nothing in the audio path changes.
 - **Section:** `pod_contp`, `CP_SEC_H` (128) px, clear. The heading "Continue" (`pod_cp_head`, the
   Recently Played shelf's label) in the first `CP_TOP` (44) px, then the row view `pod_cp_row`
   (`SH_W` x `CP_H`) the payload paints in its `EVT_AFTER_PAINT`.
-- **Cards:** `CP_W` x `CP_H` (252 x 76), `CP_STEP` (262) apart from `CP_X`, so the next card shows
-  at the right edge. One baked bitmap (and a pressed one, `CP_PRESS` lighter) with `BHC_R` corners
-  in the settings card's grey and the white play disc (`CP_DISC_R` 16, a dark glyph).
+- **Cards:** one place is `CP_W` x `CP_H` (296 x 76) from `CP_X` (12), as wide as the other Home
+  cards. Two or more are `CP_W_N` (276) wide, `CP_GAP` (8) apart, so the next card shows at the
+  right edge; the last rests with its right edge at 308, in line with the other cards. The width
+  follows the count at once (`cpl_w`); swipe, snap, tap and the press use it. One baked bitmap (and a pressed one, `CP_PRESS` lighter) with `BHC_R` corners
+  in the settings card's grey and the white play disc (`CP_DISC_R` 16, a dark glyph) `CP_DISC_DX`
+  before the card's right edge, baked again when the width changes.
 - **Cover:** `CP_ART` (52) px at `CP_PAD`, `CP_ART_R` corners, from the cover cache through the
   grid module, one a tick; a grey square until made.
-- **Text** from `CP_TEXT_X`, `CP_TEXT_W` wide, cut with an ellipsis: the album or playlist
+- **Text** from `CP_TEXT_X` to `CP_TEXT_END` before the card's right edge, cut with an ellipsis: the album or playlist
   (`pod_cp_title`, 16 px white), the song and its second ("Song · 1:05", `pod_cp_sub`, 13 px grey).
-- **Progress:** `CP_BAR_H` (3) px at `CP_BAR_Y`, `CP_BAR_W` wide: the track `#3A3A3C`, the part played
+- **Progress:** `CP_BAR_H` (3) px at `CP_BAR_Y`, to `CP_PAD` before the card's right edge: the track `#3A3A3C`, the part played
   (row and second over the rows) `#FF6B6B`.
 
 ## Touch

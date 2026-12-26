@@ -112,7 +112,8 @@ static int sc_speed(void) {
     }
     if (hi - j >= 2) { /* a finger slowing before the lift: the speed of its last moves when that is less */
         k = sc_slope(j, hi);
-        if ((k > 0) == (v > 0) && 4 * (k < 0 ? -k : k) < 3 * (v < 0 ? -v : v)) v = k; /* (clearly less: not one late sample) */
+        if ((k > 0) == (v > 0) && 4 * (k < 0 ? -k : k) < 3 * (v < 0 ? -v : v))
+            v = k; /* (clearly less: not one late sample) */
     }
     if (v > SC_GLIDE_MAX_PPS) v = SC_GLIDE_MAX_PPS;
     if (v < -SC_GLIDE_MAX_PPS) v = -SC_GLIDE_MAX_PPS;

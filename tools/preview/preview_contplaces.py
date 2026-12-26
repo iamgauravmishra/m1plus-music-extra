@@ -26,13 +26,16 @@ def rgb(hexs): return tuple(int(hexs.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4
 def word(c): return (c & 255, c >> 8 & 255, c >> 16 & 255)   # a color_t word (0xAABBGGRR) as RGB
 
 
-def card_image(s, name, song, at, n, sec, length, cover, pressed=False):
-    """A card (CP_W x CP_H) as cpl_bake and cpl_on_paint make it."""
-    k, w, h = 4, O['CP_W'], O['CP_H']
+def card_w(n): return O['CP_W'] if n == 1 else O['CP_W_N']   # cpl_w: one place as wide as the other Home cards
+
+
+def card_image(s, name, song, at, n, sec, length, cover, pressed=False, w=None):
+    """A card (w x CP_H) as cpl_bake and cpl_on_paint make it."""
+    k, w, h = 4, w or O['CP_W'], O['CP_H']
     g = 28 + (O['CP_PRESS'] if pressed else 0)
     big = Image.new('RGBA', (w * k, h * k), (0, 0, 0, 0)); d = ImageDraw.Draw(big)
     d.rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=O['BHC_R'] * k, fill=(g, g, g, 255))
-    cx, cy, r = O['CP_DISC_CX'] * k, O['CP_DISC_CY'] * k, O['CP_DISC_R'] * k
+    cx, cy, r = (w - O['CP_DISC_DX']) * k, O['CP_DISC_CY'] * k, O['CP_DISC_R'] * k
     disc = 0xd8 if pressed else 0xf2
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(disc, disc, disc, 255))
     gx = cx + k
@@ -42,10 +45,10 @@ def card_image(s, name, song, at, n, sec, length, cover, pressed=False):
     art = PI.sample_cover(cover, a).convert('RGBA')
     am = Image.new('L', (a * k, a * k), 0); ImageDraw.Draw(am).rounded_rectangle((0, 0, a * k - 1, a * k - 1), radius=O['CP_ART_R'] * k, fill=255)
     im.paste(art, (O['CP_PAD'], O['CP_PAD']), am.resize((a, a), Image.LANCZOS))
-    x, tw = O['CP_TEXT_X'], O['CP_TEXT_W']
+    x, tw = O['CP_TEXT_X'], w - O['CP_TEXT_X'] - O['CP_TEXT_END']
     s.text(im, x, O['CP_TITLE_Y'] + O['CP_TITLE_H'] / 2, s.clip(name, O['CP_TITLE_PX'], tw), O['CP_TITLE_PX'], rgb(INK_RGB))
     s.text(im, x, O['CP_SUB_Y'] + O['CP_SUB_H'] / 2, s.clip(f'{song} \u00b7 {sec // 60}:{sec % 60:02d}', O['CP_SUB_PX'], tw), O['CP_SUB_PX'], rgb(SUB_RGB))
-    bw = O['CP_BAR_W']
+    bw = w - O['CP_TEXT_X'] - O['CP_PAD']
     fill = min(bw, max(O['CP_BAR_H'], round((at + sec / length) * bw / n)))
     dd = ImageDraw.Draw(im)
     dd.rectangle((x, O['CP_BAR_Y'], x + bw - 1, O['CP_BAR_Y'] + O['CP_BAR_H'] - 1), fill=word(O['CN_TRACK_RGB']))
@@ -58,11 +61,12 @@ def section_image(s, samples=SAMPLES, pos=0, pressed=-1):
     im = Image.new('RGBA', (U.SH_W, O['CP_SEC_H']), (0, 0, 0, 255))
     s.text(im, U.SH_HEAD_X, U.SH_HEAD_TOP + U.SH_HEAD_H / 2, s.strings.get('Continue', 'Continue'), U.SH_HEAD_PX, rgb(U.SH_TITLE_RGB))
     row = Image.new('RGBA', (U.SH_W, O['CP_H']), (0, 0, 0, 0))
+    w = card_w(len(samples))
     for i, smp in enumerate(samples):
-        x = O['CP_X'] + i * O['CP_STEP'] - pos
-        if x + O['CP_W'] <= 0 or x >= U.SH_W: continue
-        c = card_image(s, *smp, pressed=i == pressed)
-        row.alpha_composite(c.crop((max(0, -x), 0, min(O['CP_W'], U.SH_W - x), O['CP_H'])), (max(0, x), 0))
+        x = O['CP_X'] + i * (w + O['CP_GAP']) - pos
+        if x + w <= 0 or x >= U.SH_W: continue
+        c = card_image(s, *smp, pressed=i == pressed, w=w)
+        row.alpha_composite(c.crop((max(0, -x), 0, min(w, U.SH_W - x), O['CP_H'])), (max(0, x), 0))
     im.alpha_composite(row, (0, O['CP_TOP']))
     return im
 
@@ -77,8 +81,10 @@ def main():
     scroll = (len(preview.P.DEFAULT_MENU) + 1) * U.ROW_H - 60
     # (minibar_page has no slot of its own for this section: it is passed as `daily`, the first section it stacks under the rows)
     save('home-with-row.png', preview.minibar_page(s, *bar, shelf=(preview.SHELF_ALBUMS,), daily=section_image(s), scroll=scroll))
-    max_pos = O['CP_X'] + (len(SAMPLES) - 1) * O['CP_STEP'] + O['CP_W'] + O['CP_X'] - U.SH_W
-    frames = [section_image(s), section_image(s, pos=O['CP_STEP']), section_image(s, pos=max_pos), section_image(s, pressed=0), section_image(s, samples=SAMPLES[:1])]
+    three, step = SAMPLES[:3], O['CP_W_N'] + O['CP_GAP']
+    max_pos = (len(three) - 1) * step + O['CP_W_N'] - O['CP_W']   # cpl_max_pos: the last card's right edge on CP_X + CP_W
+    frames = [section_image(s, samples=SAMPLES[:1]), section_image(s, samples=three), section_image(s, samples=three, pos=step), section_image(s, samples=three, pos=max_pos),
+              section_image(s, samples=three, pressed=0)]
     sheet = Image.new('RGB', (U.SH_W + 24, (O['CP_SEC_H'] + 12) * len(frames) + 12), (0, 0, 0))
     for i, f in enumerate(frames): sheet.paste(f.convert('RGB'), (12, 12 + i * (O['CP_SEC_H'] + 12)))
     save('rows.png', sheet)

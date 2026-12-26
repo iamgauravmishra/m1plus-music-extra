@@ -2739,20 +2739,21 @@
 
 /* Continue albums and playlists on Home (patch/contplaces.c cpl_*, tools/pod_ui.py contp(), docs/modules/contplaces.md). The section pod_contp (SH_W x CP_SEC_H; Settings > Home Screen >
  * Sections orders it, by default right after the Continue card) holds its heading pod_cp_head ("Continue") and the row view pod_cp_row (SH_W x CP_H at 0, CP_TOP), painted in its
- * EVT_AFTER_PAINT: the cards side by side (CP_W x CP_H, CP_STEP apart from CP_X, moved by a swipe sideways), each the baked card (BHC_R corners, the play disc at CP_DISC_CX, CP_DISC_CY),
- * the cover (CP_ART square, CP_ART_R corners) at CP_PAD, CP_PAD, the album or playlist (CP_TITLE_Y) and the song with its time (CP_SUB_Y) from CP_TEXT_X, CP_TEXT_W wide, and the
- * CP_BAR_H px progress bar (CP_BAR_RGB on CN_TRACK_RGB) at CP_TEXT_X, CP_BAR_Y, CP_BAR_W wide. Text styles: the hidden labels pod_cp_title, pod_cp_sub. */
+ * EVT_AFTER_PAINT: the cards side by side (CP_W x CP_H alone, else CP_W_N x CP_H CP_GAP apart, from CP_X, moved by a swipe sideways), each the baked card (BHC_R corners, the play disc CP_DISC_DX before its right edge at CP_DISC_CY),
+ * the cover (CP_ART square, CP_ART_R corners) at CP_PAD, CP_PAD, the album or playlist (CP_TITLE_Y) and the song with its time (CP_SUB_Y) from CP_TEXT_X to CP_TEXT_END before the
+ * card's right edge, and the CP_BAR_H px progress bar (CP_BAR_RGB on CN_TRACK_RGB) at CP_TEXT_X, CP_BAR_Y, to CP_PAD before that edge. Text styles: the hidden labels pod_cp_title, pod_cp_sub. */
 #define CP_TOP 44 /* the heading's room (the shelf's SH_HEAD_*) */
-#define CP_X 10
-#define CP_W 252
+#define CP_X 12   /* the cards' left edge, as the other Home cards (HC_X) */
+#define CP_W 296  /* one place: the card is as wide as the other Home cards (HC_W) */
+#define CP_W_N 276 /* two or more: CP_GAP apart, so 24 px of the next card shows; the last rests with its right edge on CP_X + CP_W */
+#define CP_GAP 8
 #define CP_H 76
-#define CP_STEP 262 /* CP_W + 10 px between two cards */
 #define CP_SEC_H 128 /* CP_TOP + CP_H + 8 px of air under the cards */
 #define CP_PAD 12
 #define CP_ART 52
 #define CP_ART_R 6
 #define CP_TEXT_X 76 /* CP_PAD + CP_ART + 12 */
-#define CP_TEXT_W 120 /* to the play disc's room */
+#define CP_TEXT_END 56 /* the text ends this far before the card's right edge: the play disc's room */
 #define CP_TITLE_Y 10
 #define CP_TITLE_H 22
 #define CP_TITLE_PX 16
@@ -2760,10 +2761,9 @@
 #define CP_SUB_H 18
 #define CP_SUB_PX 13
 #define CP_BAR_Y 58
-#define CP_BAR_W 164 /* to CP_PAD before the card's right edge */
 #define CP_BAR_H 3
 #define CP_BAR_RGB 0xff6b6bffu /* #FF6B6B, a color_t word */
-#define CP_DISC_CX 222 /* the play disc's centre, CP_DISC_R round: white, a dark play glyph */
+#define CP_DISC_DX 30 /* the play disc's centre this far before the card's right edge, CP_DISC_R round: white, a dark play glyph */
 #define CP_DISC_CY 32
 #define CP_DISC_R 16
 #define CP_PRESS 18 /* the pressed card: each channel this much lighter */
@@ -2784,7 +2784,7 @@
  * (MX_MIN at least, else no card), a genre's or a decade's of the MX_GENRES top genres and the top decade by songs; Forgotten Favorites: played MX_FORGOT_PLAYS times or more, not among
  * the last MX_RECENT played; Never Played: in neither. A name longer than MX_NAME - 1 bytes is left out. */
 #define MX_TOP 44
-#define MX_X 10
+#define MX_X 12 /* the left edge of the other Home cards */
 #define MX_W 140
 #define MX_H 132
 #define MX_STEP 150

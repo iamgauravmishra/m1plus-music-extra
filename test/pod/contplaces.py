@@ -170,12 +170,13 @@ def home_tests(ctx):
     expect(up(m) and m.word(PSYMS['cps']) == 0, 'the first tick: the file read, the row shown')
     for _ in range(4): tick(m, O['CP_TICK_MS'])
     t = paint(m)
-    X, TX = O['CP_X'], O['CP_TEXT_X']
-    expect(t == [('Album 0', X + TX), ('Song 0 \u00b7 1:05', X + TX), ('Album 1', X + O['CP_STEP'] + TX), ('Song 1 \u00b7 1:06', X + O['CP_STEP'] + TX)],
+    X, TX, STEP = O['CP_X'], O['CP_TEXT_X'], O['CP_W_N'] + O['CP_GAP']
+    BARW = O['CP_W_N'] - TX - O['CP_PAD']
+    expect(t == [('Album 0', X + TX), ('Song 0 \u00b7 1:05', X + TX), ('Album 1', X + STEP + TX), ('Song 1 \u00b7 1:06', X + STEP + TX)],
            f'the cards in view: the first and the start of the second, each the album, the song and its second ({t})')
     bars = [f for f in m.fills if f[4] == O['CP_BAR_H']]
-    want0 = round((0 + 65 / 200) * O['CP_BAR_W'] / 4)
-    expect([(f[0] & 0xffffffff, f[1], f[3]) for f in bars[:2]] == [(O['CN_TRACK_RGB'], X + TX, O['CP_BAR_W']), (O['CP_BAR_RGB'], X + TX, want0)] and all(f[2] == O['CP_BAR_Y'] for f in bars),
+    want0 = round((0 + 65 / 200) * BARW / 4)
+    expect([(f[0] & 0xffffffff, f[1], f[3]) for f in bars[:2]] == [(O['CN_TRACK_RGB'], X + TX, BARW), (O['CP_BAR_RGB'], X + TX, want0)] and all(f[2] == O['CP_BAR_Y'] for f in bars),
            f'the progress bar: the track, then the part played (row and second of the rows) in #FF6B6B ({bars[:2]})')
     # a swipe sideways moves the row; it eases to the next card
     y = 30
@@ -184,8 +185,30 @@ def home_tests(ctx):
     send(m, 'EVT_POINTER_UP', 100, y)
     for _ in range(40): tick(m, O['CP_TICK_MS'])
     t = paint(m)
-    expect(m.word(PSYMS['m1_lift_sv']) == 0 and t[0] == ('Album 1', X + TX) and ('Album 2', X + TX + O['CP_STEP']) in t,
+    expect(m.word(PSYMS['m1_lift_sv']) == 0 and ('Album 1', X + TX) in t and ('Album 2', X + TX + STEP) in t,
            f'released: the list free again, the row at the second card ({t[:3]})')
+    # the widths: one place as wide as the other Home cards (x 12, 296 wide), two or more CP_W_N wide CP_GAP apart, the next one showing; the last rests at 308
+    for n in (1, 2, 5):
+        m = start(home(n=n)); tick(m, O['CP_OPEN_MS'])
+        for _ in range(4): tick(m, O['CP_TICK_MS'])
+        paint(m)
+        w = O['CP_W'] if n == 1 else O['CP_W_N']
+        cards = [b for b in m.blits if b[2][3] == O['CP_H']]
+        expect(cards and all(b[1][2] == w and b[2][2] == w for b in cards) and cards[0][2][0] == 12,
+               f'{n} place{"s" if n > 1 else ""}: each card is drawn {w} px wide from x 12 ({[b[2] for b in cards]})')
+        disc_bars = [f for f in m.fills if f[4] == O['CP_BAR_H']]
+        expect(disc_bars[0][3] == w - TX - O['CP_PAD'], f'{n}: the progress bar runs to {O["CP_PAD"]} px before the card\'s edge ({disc_bars[0][3]})')
+        if n > 1:
+            expect(any(b[2][0] == 12 + w + O['CP_GAP'] and 308 - (12 + w + O['CP_GAP']) == 12 for b in cards), f'{n}: the next card starts 8 px on, and shows to the row\'s right edge ({[b[2][0] for b in cards]})')
+            m.call(PSYMS['cpl_go'], a0=n - 1)
+            for _ in range(40): tick(m, O['CP_TICK_MS'])
+            paint(m)
+            last = max(b[2][0] for b in m.blits if b[2][3] == O['CP_H'])
+            expect(last + w == 308, f'{n}: swiped to the end, the last card\'s right edge is on 308, in line with the other cards ({last + w})')
+    # the width follows when the places go from one to two
+    m = start(home(n=1)); tick(m, O['CP_OPEN_MS']); paint(m)
+    one = [b[2][2] for b in m.blits if b[2][3] == O['CP_H']]
+    expect(one == [O['CP_W']], f'one place: one card {O["CP_W"]} wide ({one})')
     # the switch, the kill switch, no file, a damaged file
     m = start(home(files={SWITCH: b'0\n'})); tick(m, O['CP_OPEN_MS'])
     expect(hidden(m) and not armed(m), 'the switch off: hidden, no timer')

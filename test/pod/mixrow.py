@@ -184,7 +184,7 @@ def home_tests(ctx):
     send(m, 'EVT_POINTER_UP', 150, 40)
     for _ in range(40): tick(m, O['MX_TICK_MS'])
     t = paint(m)
-    expect(m.word(PSYMS['m1_lift_sv']) == 0 and t[0] == ('Never Played', X + TX), f'released: the list free again, the row at the second card ({t[:2]})')
+    expect(m.word(PSYMS['m1_lift_sv']) == 0 and ('Never Played', X + TX) in t, f'released: the list free again, the row at the second card ({t[:2]})')
     # a tap opens the Daily Mix page for that mix
     m = make(home())
     for i in range(N): m.fs[path(i)] = b'x'
