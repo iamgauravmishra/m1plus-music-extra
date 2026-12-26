@@ -390,7 +390,8 @@ Turn on **Settings → Library → Scrobbling → Scrobbling** to record listens
 A song longer than 30 seconds is added to `.scrobbler.log` at the card root once you have heard
 half of it or four minutes. Seeks and pauses do not count as listening. Podcasts and songs with
 an empty or Unknown artist are not logged; songs played entirely on a stock Shanling screen may also
-be missed.
+be missed. If your Navidrome server sends its own plays to Last.fm or ListenBrainz, turn off
+**Server Songs** on the same page, so its songs aren't counted twice.
 See [details](modules/scrobble.md).
 
 You can upload that log from a computer, or send it to ListenBrainz, Last.fm or both from the player.

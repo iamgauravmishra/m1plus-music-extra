@@ -68,10 +68,11 @@ def make(m, steps=8):
 def cards(m):
     """The cards as the row holds them: (title, [paths]) each (mx.m[i]: its title, then its line, tones, count and path pointers)."""
     base, out = PSYMS['mx'], []
-    raw = bytes(m.u.mem_read(base, 0x800))
+    end = next(e + 1 for b, e, _ in m.u.mem_regions() if b <= base <= e)   # (mx may sit near the end of the mapped data: the release layout)
+    raw = bytes(m.u.mem_read(base, min(0x800, end - base)))
     at = None
-    for i in range(0, 0x200, 4):   # the first card's title: the first of mx.m (after the window's widgets and the row's words)
-        n = m.word(base + i + 140) if i + 144 < 0x800 else 0
+    for i in range(0, min(0x200, len(raw)), 4):   # the first card's title: the first of mx.m (after the window's widgets and the row's words)
+        n = m.word(base + i + 140) if i + 144 < len(raw) else 0
         if raw[i] and 0 < n <= O['MIX_SONGS'] and raw[i:i + 64].split(b'\0')[0].decode('utf-8', 'replace').isprintable() and raw[i + 64]:
             at = i; break
     if at is None: return out
