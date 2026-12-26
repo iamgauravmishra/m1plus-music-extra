@@ -20,7 +20,7 @@ RAW = os.path.join('rootfs', 'release', 'assets', 'default', 'raw')
 UI = os.path.join(RAW, 'ui', 'm1plus_onlineart.bin')
 WIN = 0x24200000
 EVT_DOWN, EVT_UP, EVT_ABORT, EVT_PAINT, EVT_DESTROY, EVT_CLICK = O['EVT_POINTER_DOWN'], O['EVT_POINTER_UP'], O['EVT_POINTER_ABORT'], O['EVT_AFTER_PAINT'], O['EVT_DESTROY'], O['EVT_CLICK']
-NAMES = ('oa_chips', 'oa_chip_hl', 'oa_sep', 'oa_listview', 'oa_view', 'oa_status', 'oa_es_icon', 'oa_es_text', 'oa_es_retry', 'oa_hint', 'oa_dh_title', 'oa_dh_sub', 'oa_lsave', 'oa_dc', 'oa_dc_art', 'oa_dc_name', 'oa_dc_artist', 'oa_dc_source', 'oa_save',
+NAMES = ('oa_chips', 'oa_chip_hl', 'oa_sep', 'oa_listview', 'oa_view', 'oa_status', 'oa_spin', 'oa_es_icon', 'oa_es_text', 'oa_es_retry', 'oa_hint', 'oa_dh_title', 'oa_dh_sub', 'oa_lsave', 'oa_dc', 'oa_dc_art', 'oa_dc_name', 'oa_dc_artist', 'oa_dc_source', 'oa_save',
          'label_row_title', 'label_row_sub', 'label_chip', 'label_chip_on', 'label_badge', 'label_badge_on', 'label_line', 'btn_return', 'btn_backtoplayer')
 TRACK = '/mnt/mmc/Music/Radiohead/OK Computer/02 Karma Police.flac'
 LRC = '/mnt/mmc/Music/Radiohead/OK Computer/02 Karma Police.lrc'
@@ -274,14 +274,18 @@ def open_tests(ctx):
     m = AM(site)
     r = m.open()
     names = [c[0] for c in m.calls]
-    expect(r == 0 and ('window_open', 'm1plus_onlineart') in m.calls and names.count('pthread_create') == 1 and names.count('timer_add') == 1, f'open: the page, one worker thread, one timer ({r})')
-    expect([c for c in m.calls if c[0] == 'timer_add'] == [('timer_add', PSYMS['oa_tick'], 250)], 'the timer is the page\'s own, every 250 ms')
+    expect(r == 0 and ('window_open', 'm1plus_onlineart') in m.calls and names.count('pthread_create') == 1 and sorted(c[1] for c in m.calls if c[0] == 'timer_add') == sorted([PSYMS['oa_tick'], PSYMS['ls_spin_tick']]), f'open: the page, one worker thread, its timer and the shared spinner\'s ({r})')
+    expect(('timer_add', PSYMS['oa_tick'], 250) in m.calls, 'the timer is the page\'s own, every 250 ms')
     expect(all((m.widgets[n], EVT_CLICK) in m.bound for n in ('btn_return', 'btn_backtoplayer', 'oa_save', 'oa_lsave', 'oa_es_retry')) and (m.window, EVT_DESTROY) in m.bound
            and all((m.view, e) in m.bound for e in (EVT_DOWN, EVT_UP, EVT_ABORT, EVT_PAINT)) and all((m.chips, e) in m.bound for e in (EVT_DOWN, EVT_UP, EVT_ABORT, EVT_PAINT)) and (m.widgets['oa_dc_art'], EVT_PAINT) in m.bound,
            'Back, Now Playing, both pills, the destroy, the content view\'s touches and paint, the chips\' and the cover\'s paint are bound')
     expect(m.bound[(m.widgets['btn_return'], EVT_CLICK)][0] == PSYMS['oa_on_back'] and m.bound[(m.widgets['btn_backtoplayer'], EVT_CLICK)][0] == PSYMS['m1_on_player'], 'Back is the page\'s (a detail first), the disc the stock Now Playing')
     expect(m.text('oa_status') == 'Searching…' and m.shown('oa_status') and m.shown('oa_chips') and m.shown('oa_listview') and m.shown('oa_sep') and not m.shown('oa_dc') and not m.shown('oa_dh_title') and not m.shown('oa_lsave'),
            'at once, on the Covers tab: "Searching…" over the empty list, the chips and the line, no detail')
+    mv = {c[1]: (c[2], c[3]) for c in m.calls if c[0] == 'widget_move'}
+    spx, spy = mv.get(m.widgets['oa_spin'], (None, None)); stx, sty = mv.get(m.widgets['oa_status'], (None, None))
+    expect(m.props.get((m.widgets['oa_spin'], 'visible')) == 1 and spx is not None and spx < 160 and stx > 16 and spy == sty + (28 - 14) // 2,   # (OA_ES_TITLE_H 28: the title's row)
+           f'the shared spinner turns before "Searching…", the two centred as one group on the title\'s line ({spx}, {spy}; {stx}, {sty})')
     expect(('widget_move', m.widgets['oa_chip_hl'], PS.SE_CHIP_X, PS.SE_CHIP_Y) in m.calls and any(c[0] == 'widget_resize' and c[1] == m.widgets['oa_chip_hl'] and c[3] == PS.SE_CHIP_H for c in m.calls),
            'the selected chip\'s pill is under the first chip (Covers), as the Search page puts it')
     texts = m.paint_chips()
@@ -338,7 +342,7 @@ def tabs_tests(ctx):
     m = AM(OA.Site()); m.calls = []; m.thread = None
     r = m.call(PSYMS['onlineart_open_lyrics'], count=200000000) & 0xffffffff
     names = [c[0] for c in m.calls]
-    expect(r == 0 and ('window_open', 'm1plus_onlineart') in m.calls and names.count('pthread_create') == 1 and names.count('timer_add') == 1, f'opened on the Lyrics tab: the page, one worker thread, one timer ({r})')
+    expect(r == 0 and ('window_open', 'm1plus_onlineart') in m.calls and names.count('pthread_create') == 1 and [c[1] for c in m.calls if c[0] == 'timer_add' and c[1] != PSYMS['ls_spin_tick']] == [PSYMS['oa_tick']], f'opened on the Lyrics tab: the page, one worker thread, its timer ({r})')
     moves = [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['oa_chip_hl']]
     texts = m.paint_chips()
     expect(dict(zip([t for t, _ in texts], m.text_styles)) == {'Covers': 'label_chip', 'Lyrics': 'label_chip_on'} and moves[-1:] == [('widget_move', m.widgets['oa_chip_hl'], dict(texts)['Lyrics'][0], PS.SE_CHIP_Y)],

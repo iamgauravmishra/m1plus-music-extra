@@ -120,6 +120,11 @@ class Page:
         else: glyph, title, text, pill = pod_ui.OA_ES_STATES[key]
         ys = pod_ui.oa_es_layout(glyph, text, pill)
         if glyph: self.widget(win, 'oa_es_icon', y=ys[0], image=glyph)
+        if key == 'searching':   # patch/onlineart.c oa_es_apply: the spinner (oa_spin, a wf_spin frame) before the title, the two centred as one group 8 px apart
+            st_ = self.tree.find('oa_status'); w = self.p.stb(int(st_.get('style:normal:font_size'))).layout(self.tr(title))[1]
+            x = (W - (14 + 8 + w)) // 2; st_.x = x + 14 + 8 + w // 2 - st_.w // 2
+            sp = self.tree.find('oa_spin'); sp.x = x
+            self.widget(win, 'oa_spin', y=ys[1] + (st_.h - 14) // 2, image='wf_spin2')
         self.widget(win, 'oa_status', self.tr(title), y=ys[1])
         if text:   # the explanation: the label breaks at spaces (word_wrap), drawn here with the shared wrapper
             wd = self.tree.find('oa_es_text'); px = int(wd.get('style:normal:font_size')); st = self.p.stb(px); s = self.tr(text)

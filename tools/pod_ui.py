@@ -2131,6 +2131,7 @@ def build_onlineart_page(page):
     root.children.append(lv)
     x, y, w, h, px, colour = OA_STATUS
     root.children.append(hidden(_oa_label('oa_status', x, y, w, h, px, colour)))
+    root.children.append(hidden(wf_image('oa_spin', (SCREEN_W - WF_SPIN_PX) // 2, y + (h - WF_SPIN_PX) // 2, WF_SPIN_PX, WF_SPIN_PX, 'wf_spin0', 'default')))   # the spinner before "Searching…" (patch/onlineart.c oa_es_apply)
     root.children.append(hidden(Widget('image', (SCREEN_W - OA_ES_ICON) // 2, OA_ES_CENTRE - 100, OA_ES_ICON, OA_ES_ICON, [('name', 'oa_es_icon'), ('image', 'pod_es_info'), ('draw_type', 'center'), ('sensitive', 'false')])))
     root.children.append(hidden(_oa_label('oa_es_text', (SCREEN_W - OA_ES_TEXT_W) // 2, OA_ES_CENTRE - 20, OA_ES_TEXT_W, OA_ES_TEXT_H, OA_ES_TEXT_PX, SUB_RGB, valign='top')))
     root.children.append(es_pill('oa_es_retry', (SCREEN_W - OA_ES_PILL_W) // 2, OA_ES_CENTRE + 30))

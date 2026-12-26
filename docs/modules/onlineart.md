@@ -48,7 +48,8 @@ the Podcasts worker's libcurl client ([network](network.md)).
   explanation, optional **Try Again** pill) in the empty-state block's look and sizes
   ([ui-rules](ui-rules.md) "Empty and loading states": 48 px accent glyph, 20 px title, 15 px
   text, the accent pill). The states, texts and glyphs are
-  `pod_ui.OA_ES_STATES` (13 languages): searching, lyrics / covers busy, no lyrics, no covers,
+  `pod_ui.OA_ES_STATES` (13 languages): searching ("Searching…" with the shared spinner,
+  `oa_spin`, before it: the two centred as one group, LS_WAIT_GAP apart), lyrics / covers busy, no lyrics, no covers,
   no connection, certificate problem, certificates missing, server error, no Wi-Fi, no date, no
   card, no memory. Failures use the Podcasts page's words. Try Again shows for busy, no
   connection, certificate problem, server error, no Wi-Fi, no date, no card and no memory; not

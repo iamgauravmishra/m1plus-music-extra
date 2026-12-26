@@ -35,6 +35,7 @@
 #include "sbapi.h"
 #include "entries.h"
 #include "artistphoto.h"
+#include "libsrc.h"
 
 #define OA_TILE 88
 #define OA_GAP 12
@@ -87,7 +88,7 @@ typedef struct {
 } oa_ln_t;
 
 static struct {
-    void *win, *chips, *chl, *sep, *list, *sv, *view, *l_status, *l_hint, *l_head, *l_sub, *lpill, *dc, *dc_art,
+    void *win, *chips, *chl, *sep, *list, *sv, *view, *l_status, *spin, *l_hint, *l_head, *l_sub, *lpill, *dc, *dc_art,
         *l_name, *l_artist, *l_source, *pill, *es_icon, *es_text, *retry;
     void *st_title, *st_sub, *st_chip, *st_chip_on, *st_badge, *st_badge_on, *st_line;
     unsigned timer, gen;
@@ -230,7 +231,7 @@ static int oa_rows_ready(void) {
 /* What the empty list says: a glyph (an image of the theme, "" for none), a title, an explanation under it and whether the Try Again pill is offered. */
 typedef struct {
     const char *glyph, *title, *text;
-    int retry;
+    int retry, busy; /* busy: a search runs (Searching…): the spinner turns before the title */
 } oa_es_t;
 
 /* A lookup that failed (a PN_* code) on the Covers or the Lyrics tab. Every failure that another try can cure offers the pill. */
@@ -282,7 +283,7 @@ static void oa_es_fail(oa_es_t *s, int code, int lyr) {
 static int oa_es_state(oa_es_t *s) {
     int lyr = oa.chip == 1, code;
     s->glyph = s->title = s->text = "";
-    s->retry = 0;
+    s->retry = s->busy = 0;
     if (oa.fail[lyr]) {
         oa_es_fail(s, oa.fail[lyr], lyr);
         return 1;
@@ -291,7 +292,7 @@ static int oa_es_state(oa_es_t *s) {
         int astate = pn_art_state();
         code = pn_art_code();
         if ((oa.want & PN_PART_COVERS) || astate == PN_A_COVERS || astate == PN_A_IDLE) {
-            s->title = TR("Searching…");
+            s->title = TR("Searching…"), s->busy = 1;
             return 1;
         }
         if (code == PN_CANCELLED) return 0;
@@ -306,7 +307,7 @@ static int oa_es_state(oa_es_t *s) {
     }
     if ((oa.want & PN_PART_LYRICS) || pn_lyr_state() == 0) {
         if (!(oa.want & PN_PART_LYRICS) && !pn_job_busy()) return 0;
-        s->title = TR("Searching…");
+        s->title = TR("Searching…"), s->busy = 1;
         return 1;
     }
     code = pn_lyr_code();
@@ -327,6 +328,7 @@ static void oa_vis(void *w, int on) {
 /* The block on the page: the parts it has, stacked and centred on OA_ES_CENTRE (the pill is the only one that takes touches). s NULL: nothing. */
 static void oa_es_apply(const oa_es_t *s) {
     int g = s && s->glyph[0], t = s && s->text[0], p = s && s->retry, y;
+    ls_spin(oa.spin, s && s->busy && oa.spin);
     if (!s) {
         oa_vis(oa.l_status, 0);
         oa_vis(oa.es_icon, 0);
@@ -344,6 +346,19 @@ static void oa_es_apply(const oa_es_t *s) {
     }
     widget_set_text_utf8(oa.l_status, s->title);
     widget_move(oa.l_status, 16, y);
+    if (s->busy &&
+        oa.spin) { /* the spinner and the title centred as one group, LS_WAIT_GAP apart (the source pages' wait line) */
+        unsigned n = 0;
+        int w, x;
+        while (s->title[n] && n < 64) ++n;
+        w = m1_text_wn(oa.l_status, 0, s->title, n);
+        if (w > 0 && 14 + LS_WAIT_GAP + w <= 288) {
+            x = (320 - (14 + LS_WAIT_GAP + w)) / 2;
+            widget_move(oa.l_status, x + 14 + LS_WAIT_GAP + w / 2 - 144, y);
+            widget_move(oa.spin, x, y + (OA_ES_TITLE_H - 14) / 2);
+        } else
+            ls_spin(oa.spin, 0); /* (no room: the words alone) */
+    }
     y += OA_ES_TITLE_H;
     if (t) {
         y += OA_ES_TITLE_GAP;
@@ -1070,6 +1085,7 @@ static int oa_on_destroy(void *ctx, void *e) {
     (void)e;
     if (ctx != oa.win) return RET_OK; /* an earlier window's end leaves a newer page alone */
     m1_timer_stop(&oa.timer);
+    ls_spin_end(oa.spin);
     if (pn_job_busy())
         pn_cancel(PN_K_ART); /* the worker ends by itself; its scratch files are removed by the next lookup */
     else
@@ -1173,6 +1189,7 @@ static int oa_open(void) {
     oa.sv = widget_lookup(oa.win, "oa_scrollview", 1);
     oa.view = widget_lookup(oa.win, "oa_view", 1);
     oa.l_status = widget_lookup(oa.win, "oa_status", 1);
+    oa.spin = widget_lookup(oa.win, "oa_spin", 1); /* (optional: without it the words alone) */
     oa.es_icon = widget_lookup(oa.win, "oa_es_icon", 1);
     oa.es_text = widget_lookup(oa.win, "oa_es_text", 1);
     oa.l_hint = widget_lookup(oa.win, "oa_hint", 1);
