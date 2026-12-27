@@ -19,7 +19,7 @@ replaces **All Playback Settings** and takes **Continue Playing** with it. The h
 groups under headers: **Queue** (Play Mode, Continue Playing, Folder Skip, Resume), **Transitions**
 (Gapless, Crossfade) and **Audio**, two link rows, **Volume & Sound** (`ACT_PAGE`,
 `PSVOLUME_PAGE`) and **Output** (`ACT_PAGE`, `PSOUTPUT_PAGE`). **Volume & Sound** has a Volume header
-and a Stereo header; **Output** starts with a card without a header, then a USB & Digital header.
+and a Stereo header; **Output** starts with the Line Out card (no header) and its note, then a DAC header and a USB & Digital header.
 The two pages come last in `PAGE_ORDER` so no other page's number moved. Rows, in order:
 
 | Section | Row | Control | State (stock's own) | Setter = stock's click, in its order |
@@ -30,14 +30,16 @@ The two pages come last in `PAGE_ORDER` so no other page's number moved. Rows, i
 | | Resume | value row, picker: Off, Track, Location | word `memory_play` | the word, `write_int_config(i, "PLAYSET", "MEMORYPLAY")` |
 | Hub > Transitions | Gapless | switch | `mclGetGaplessMode()` | `write_int_config(new, "PLAYSET", "GAPLESS")`, `mclSetGaplessMode(new)` |
 | | Crossfade | value row (Off or N s) opening the Crossfade page: a switch, a 1 to 12 s duration slider, Keep Albums Gapless | ours: files `playback-crossfade`, `playback-crossfade-auto` ([crossfade](crossfade.md)) | `xfade_on_toggle`, `xfade_sec_set`, `xfade_auto_toggle` |
-| Volume & Sound > Volume | Gain | value row, picker: Low, High | `mclGetGainMode()` | `write_int_config(new, "PLAYSET", "GAIN")`, `mclSetGainMode(new, 1)`; dimmed and refused while Line Out is on |
+| Volume & Sound > Volume | Gain | value row, picker: Low, High; "Off (Line Out)" while Line Out is on | `mclGetGainMode()` | `write_int_config(new, "PLAYSET", "GAIN")`, `mclSetGainMode(new, 1)`; dimmed and refused while Line Out is on |
 | | Max Volume | value row (number), slider page | word `max_volume` | stock's slider, `btn_dec`, `btn_add` handlers ("Loudness pages") |
 | | Default Volume | value row (`Memory` while the byte is 1, else the number), page with Volume Memory switch and slider | byte `boot_volflag`, word `boot_volume` | switch: byte xor 1, `write_int_config(byte, "PLAYSET", "BOOTVOLFLAG")`; slider: stock's handlers |
 | | ReplayGain | value row, picker: Off, Track, Album | `mclGetReplayGain()` | `mclSetReplayGain(i)`, `write_int_config(i, "PLAYSET", "REPLAYGAIN")` |
 | Volume & Sound > Stereo | Channel Balance | value row (stock's label text), slider page | word `balance` | stock's handlers |
 | | Mono Audio | switch | ours: file `playback-mono` ([stereo](stereo.md)) | `stereo_mono_toggle` |
 | | Crossfeed | value row, picker Off / Low / Medium / High; note "For headphones and Bluetooth. Not applied to Line Out, USB DAC or DSD." | ours: file `playback-crossfeed` | `stereo_crossfeed_set` |
-| Output | Digital Filter | link row, picker of eight filters | `mclGetfilter()` | `mclSetFilter(i)`, `write_int_config(i, "PLAYSET", "FILTER")` |
+| Output | Line Out | switch (`ACT_LINEOUT`) | stock's Line Out byte | `lg_toggle` ([lineout](lineout.md#line-out-guard)): on after the tile's own question, off as the tile turns it off |
+| | Line Out Level | value row, picker Full / −3 / −6 / −10 dB; dimmed and insensitive while Line Out is off; note "Applies to both jacks. Unplug headphones first." | ours: file `playback-lineout-level` | `lo_level_set` ([lineout](lineout.md#line-out-level)) |
+| Output > DAC | Digital Filter | link row, picker of eight filters | `mclGetfilter()` | `mclSetFilter(i)`, `write_int_config(i, "PLAYSET", "FILTER")` |
 | | DSD Output Mode | value row, picker: D2P, DOP, Native | `mclGetDsdMode()` | `write_int_config(i, "SYSSET", "DSDMODE")`; on USB audio (`mclGetOutputWay() == 2`) `save_stop_player()`; `mclSetDsdMode(i)`; if still USB `save_start_player(0)` |
 | Output > USB & Digital | USB Mode | link to stock's usbset page (Back returns to Output) | - | stock's page, no code of ours ([settings](settings.md)) |
 | | USB Volume | value row, picker: Fixed, Variable | word `usbvol_mode` | the word, `set_devicevolume(volume)`, `write_int_config(i, "SYSSET", "USBVOLMODE")` |
@@ -59,7 +61,8 @@ Rules shared by the rows:
   hooks over them see the DSD change as they see stock's.
 - **Gain at Line Out:** Bluetooth and USB do not disable the row. It follows the Line Out byte, dimmed (60 % opacity) and insensitive on
   open and on return to front (Volume & Sound), so the pull-down's Output tile (which forces gain high in the
-  hardware with `mclSetGainMode(1, 0)`) is reflected. The shown value is the stored word.
+  hardware with `mclSetGainMode(1, 0)`) is reflected. The shown value is "Off (Line Out)" then, else the stored word.
+  The Output page's Line Out switch refreshes the page, so Line Out Level wakes and dims with it.
 - **Pull-down:** the Playback Settings tile opens the hub (`pd_open_settings`,
   [pulldown](pulldown.md)), restacked if already in the stack; stock's list opens only if ours
   will not. Our pages never set `playsetinto_flag`,

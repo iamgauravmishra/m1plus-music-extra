@@ -146,6 +146,11 @@ moment: the speaker, a thin bar in your accent colour (orange with Neutral), the
 the number. The page below keeps playing and takes touches. Over a menu or a dialog the keys open the
 usual stock strip instead.
 
+**Line Out** (the Output tile in the pull-down, or **Settings → Playback Settings → Output**) sends a
+fixed, full level for an amplifier. While it is on, plugging anything into or out of a jack, turning
+the player on or waking it turns Line Out off and pauses the music; a red **Very loud** warning then
+asks. Tap **Use Headphones**, or hold the round button for 3 seconds to turn Line Out back on.
+
 With a Bluetooth headset that reports its volume, the keys and the bar set the headset's own volume
 (**Settings → Bluetooth → Sync Volume**, on by default; see [Settings](settings-guide.md#bluetooth)).
 

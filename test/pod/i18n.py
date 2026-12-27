@@ -10,6 +10,7 @@ SAME_AS_ENGLISH = {'Cover Flow', 'Playlists', 'Playlist', 'Genres', 'Gain', 'Ext
 SAME_AS_ENGLISH.update(pod_i18n.SETTINGS_BACKUP_KEYS + pod_i18n.DAILY_EXCLUSION_KEYS)
 SAME_AS_ENGLISH.update(pod_i18n.LIBRARY_VIEW_KEYS + pod_i18n.QUEUE_AUDITION_KEYS)
 SAME_AS_ENGLISH |= {'Ocean Wave', 'Forest', 'Nebula', 'Focus', 'Ember Fade', 'Follow Accent', 'Volume Brightness', 'Lighting Reminders', 'VU Light', 'Full brightness from volume 75; reminders flash at volume 75 and low battery.', 'Lights to the music while the VU page is open; reminders wait.', 'Showing the first 20,000 songs', 'A smooth full-spectrum color cycle', 'Ultra-slow purple, blue and pink drift', 'White-hot to ember red, then violet'}
+SAME_AS_ENGLISH |= {'DAC'}    # Playback Settings > Output's DAC header: the product term in every table
 SAME_AS_ENGLISH |= {'USB DAC', 'Max'}    # the Volume page's grey line: the product term USB DAC in every table, Max in French, German and Italian
 SAME_AS_ENGLISH |= {'Sections'}    # the Home Screen page's link row (French: the same word)
 SAME_AS_ENGLISH |= {'In Extras'}    # the Main Menu page's caption: Extras is the product term (German too, as the Extras row)

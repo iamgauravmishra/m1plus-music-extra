@@ -179,7 +179,7 @@ const char *ps_value_key(int ctl) {
     case PS_CTL_MEM:
         return mem[ps_memplay()];
     case PS_CTL_GAIN:
-        return gain[ps_gain()];
+        return ps_gain_locked() ? "Off (Line Out)" : gain[ps_gain()]; /* (the row is dimmed then) */
     case PS_CTL_RG:
         return rg[ps_replaygain()];
     case PS_CTL_DSD:

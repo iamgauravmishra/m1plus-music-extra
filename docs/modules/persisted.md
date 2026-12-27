@@ -76,6 +76,8 @@ Every choice the payload saves, where it lives and what its values mean.
 | `nowplaying-lyrics-size` | Lyrics Text Size | `0` Small (22 px), `1` Medium (26), `2` Large (30); missing/other Large (the default) ([lyrics](lyrics.md) "Text size") |
 | `playback-eq` | Equalizer curve | the `M1PEQ03` record ([peq](peq.md)); missing/invalid: 10-Band EQ, Flat, Auto. The switch is stock's `[PLAYSET] EQFLAG`. Per output ([peq](peq.md#per-output-eq-patchpeqoutc)): `playback-eq-headphones`, `-lineout`, `-usb` (the same record) and `playback-eq-output` (the owner and each output's switch) |
 | `eq-recent` | Equalizer page's recent presets | the preset file names used last, one a line, the latest first (at most 8 kept, the page shows the first four still on the card); missing: no history ([peq](peq.md#equalizer-page-patchpeq_uic)) |
+| `playback-lineout-level` | Playback Settings > Output > Line Out Level | `0` Full .. `3` −10 dB; missing/other Full ([lineout](lineout.md#line-out-level)) |
+| `playback-lineout-guard` | (none: the Line Out warning) | `1` the warning is owed (a plug change, boot or wake turned Line Out off and nobody answered yet), `0` or missing answered ([lineout](lineout.md#line-out-guard)) |
 | `playback-mono` | Playback Settings > Mono Audio | `1` on; missing/other off ([stereo](stereo.md)) |
 | `playback-crossfeed` | Playback Settings > Crossfeed | `0` Off .. `3` High; missing/other off (the user's level; the player reads `playback-stereo`, the effective record, which is derived and not listed) |
 | `playback-crossfade` | Playback Settings > Crossfade | one character: `a`..`l` on with 1..12 s, `A`..`L` off with the duration kept; missing/other off, 5 s ([crossfade](crossfade.md)) |

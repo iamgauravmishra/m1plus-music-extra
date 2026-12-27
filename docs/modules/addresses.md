@@ -56,6 +56,8 @@ Other hook sites (call-site words and two-word stubs):
 | 51 Message toast close | `0x478e38` (`dialog_msginfo_dialog_init` `0x478c20`) | `jalr widget_add_timer(toast, 0x478a68, ms)` |
 | 52 Scan dialog close | `0x47bf74` (the scan dialog's timer start, `0x47bf1c`) | `jalr widget_add_timer(dialog, 0x47c0c0, 200)` |
 | 28 play-history call | `0x4cec38` | `jalr add_playrecord` `0x4f01d0` |
+| 56 Line Out guard | `0x4cecfc` (`on_wm_idle_status`, its only caller) | `bal check_headset_status` `0x4ce148` (delay slot `addiu s0, zero, 1` kept; the result is not read); the remembered pins `0xa0a124` (4.4 mm, `PB08`) and `0xa0a128` (3.5 mm, `PB09`, kept only while 4.4 mm is empty), GOT slots `0xa038e0` / `0xa038e8` |
+| 57 Line Out guard wake | `0x4e7c08` (`into_standby` `0x4e7994`) | `jalr toolsIntoStandby` `0x5e8d90` (GOT load `0x4e7c04`, delay slot nop); it returns at wake, before `awake_screen` and `save_start_player`; the boot trip uses `config_init`'s `bal set_devicevolume` `0x4e6f4c` (return `0x4e6f54`, `lbu` of the Line Out byte again) |
 | 53 Line Out gain | `0x474fb0` (the pull-down Output tile's Line Out branch) | `jalr mclSetGainMode(1, 0)` before `sb` of the Line Out byte at `0x474fbc`; `set_devicevolume`'s Line Out branch `0x4d7600`..`0x4d7664` is pinned for hook 47 |
 | 48 Power-off picture | `0x540cf4` | `jalr widget_lookup(win, "img_shutdown", 1)` in `poweroff_page_init` `0x540c9c` (the hook returns the same widget) |
 | 43 Local .lrc open | `0x5d3adc` | `jalr fopen(path, "r")` in the .lrc reader `0x5d3598` (`mclLoadExLyric` `0x5d4b54` tail-calls it) |

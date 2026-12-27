@@ -33,7 +33,7 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 | [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, a level-matched compare, a clipping warning |
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
 | [Motion and gestures](#motion-and-gestures) | Levels that slide in, a Back that follows your finger, a phone-like list glide to turn on, key ripples, a tonearm you drag to seek |
-| [Playback and library](#playback-and-library) | Previous Queue, Line Out Level, an album-end card, learning from skips, Sleep Timer End of Track / Album |
+| [Playback and library](#playback-and-library) | Previous Queue, Line Out Level and protection, an album-end card, learning from skips, Sleep Timer End of Track / Album |
 | [Navidrome](#navidrome) | The next songs fetched ahead, Instant Mix and Shuffle All, Download All, lyrics for streams, smooth streams |
 | [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
 | [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
@@ -162,6 +162,10 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   you replaced, at the same song and second.
 - **Line Out Level:** Full, −3, −6 or −10 dB for Line Out, rising gently; hold the Output tile in
   the pull-down to pick it.
+- **Line Out protection:** while Line Out is on, a plug going in or out of either jack, power-on or
+  wake turns it off, pauses and drops to headphone level, then a red Very loud warning asks: Use
+  Headphones, or hold for 3 seconds to turn Line Out back on. Line Out also has its own switch in
+  Settings → Playback Settings → Output.
 - **Album end card:** when an album ends in Now Playing, Play Again, More by the artist or Shuffle Songs
   instead of silence.
 - **Learns from skips:** songs you skip early come up less in Daily Mix and Shuffle.

@@ -1896,3 +1896,35 @@ NOTICE_PINS = (
     (0x4cf8b4, 0x8f99f84c, 'on_wm_timer_dialogresponse: lw t9, GOT access'), (0x4cf8b8, 0x0320f809, 'jalr access (the hook replaces it)'), (0x4cf8bc, 0x2604e160, 'delay slot: a0 = "/tmp/notfile"'),
     (0x4cfbd4, 0x8f99f84c, 'on_wm_timer_dialogresponse: lw t9, GOT access'), (0x4cfbd8, 0x0320f809, 'jalr access (the hook replaces it)'), (0x4cfbdc, 0x2604e1a8, 'delay slot: a0 = "/tmp/notsupport"'),
 )
+
+# Hooks 56 and 57: the Line Out guard (patch/loguard.c, docs/modules/lineout.md "Line Out guard"). 56: on_wm_idle_status's check_headset_status call (`lw t9, GOT; bal`, the delay slot
+# `addiu s0, zero, 1` kept, `lw gp` after; the result is not read) becomes `jal lg_poll`: every idle pass, from boot; with Line Out off one load, then stock's call. 57: into_standby's
+# toolsIntoStandby call (`lw t9, GOT; jalr t9; nop`, `lw gp` after) becomes `jal lg_standby`, which calls it and acts once it returns (the player woke). The boot trip runs in hook 47
+# (btsync_dispatch) on config_init's set_devicevolume call, whose return address is LG_RA_BOOT: config_init reads the Line Out byte again right after that call.
+LGPOLL_SITE = 0x4cecfc
+LGWAKE_SITE = 0x4e7c08
+LOGUARD_PINS = (
+    (0x4cecf8, 0x8f99b424, 'on_wm_idle_status: lw t9, GOT check_headset_status'), (LGPOLL_SITE, 0x0411fd12, 'on_wm_idle_status: bal check_headset_status (the hook replaces it)'),
+    (0x4ced00, 0x24100001, 'its delay slot: addiu s0, zero, 1 (kept)'), (0x4ced04, 0x8fbc0010, 'on_wm_idle_status: lw gp after the call (the result is not read)'),
+    (0x4e7c04, 0x8f99ba10, 'into_standby: lw t9, GOT toolsIntoStandby'), (LGWAKE_SITE, 0x0320f809, 'into_standby: jalr toolsIntoStandby (the hook makes it jal lg_standby)'),
+    (0x4e7c0c, 0x00000000, 'its delay slot: nop'), (0x4e7c14, 0x8fbc0010, 'into_standby: lw gp after the call'),
+    (0x4e6f4c, 0x0411c1a8, 'config_init: bal set_devicevolume (it returns to LG_RA_BOOT)'), (0x4e6f50, 0x8c440000, 'its delay slot: lw a0, (v0) (the volume word)'),
+    (0x4e6f54, 0x92020000, 'config_init: lbu v0, (s0): the Line Out byte read again after the call'), (0x4e6f58, 0x10400005, 'config_init: beqz v0: a clear byte skips its second mclSetGainMode(1)'),
+    (0x4ce17c, 0x8f90b390, 'check_headset_status: lw s0, GOT 0xa0a124 (the remembered 4.4 mm pin, LG_BAL_STATE)'), (0x4ce180, 0x8e020000, 'lw v0, (s0)'), (0x4ce190, 0xae040000, 'sw a0, (s0): the new reading'),
+    (0x4ce1bc, 0x8f82b398, 'check_headset_status: lw v0, GOT 0xa0a128 (the remembered 3.5 mm pin, LG_PO_STATE)'), (0x4ce1c0, 0x8c430000, 'lw v1, (v0)'), (0x4ce1d4, 0xac440000, 'sw a0, (v0): the new reading'),
+    (0xa038e0, 0x00a0a124, 'the GOT slot of LG_BAL_STATE'), (0xa038e8, 0x00a0a128, 'the GOT slot of LG_PO_STATE'),
+    (0x4ce148, 0x3c1c0054, 'check_headset_status prologue (lg_poll calls it)'), (0x4ce14c, 0x279ca408, 'check_headset_status prologue'), (0x4ce150, 0x0399e021, 'check_headset_status prologue'),
+    (0x5e98bc, 0x3c1c0042, 'toolsGpioGetValue prologue'), (0x5e98c0, 0x279cec94, 'toolsGpioGetValue prologue'), (0x5e98c4, 0x0399e021, 'toolsGpioGetValue prologue'),
+    (0x5e8d90, 0x3c1c0042, 'toolsIntoStandby prologue'), (0x5e8d94, 0x279cf7c0, 'toolsIntoStandby prologue'), (0x5e8d98, 0x0399e021, 'toolsIntoStandby prologue'),
+    (0x5d6cb4, 0x3c1c0043, 'mclSetMute prologue (1 mutes: stop_player, save_stop_player)'), (0x5d6cb8, 0x279c189c, 'mclSetMute prologue'), (0x5d6cbc, 0x0399e021, 'mclSetMute prologue'),
+    (0x5d4fc8, 0x3c1c0043, 'mclSetPause prologue'), (0x5d4fcc, 0x279c3588, 'mclSetPause prologue'), (0x5d4fd0, 0x0399e021, 'mclSetPause prologue'),
+    (0x50ebb4, 0x3c1c0050, 'notifyPlayStatus prologue'), (0x50ebb8, 0x279c999c, 'notifyPlayStatus prologue'), (0x50ebbc, 0x0399e021, 'notifyPlayStatus prologue'),
+    (0x4f1890, 0x3c1c0051, 'dmrNotifyPlayStatus prologue'), (0x4f1894, 0x279c6cc0, 'dmrNotifyPlayStatus prologue'), (0x4f1898, 0x0399e021, 'dmrNotifyPlayStatus prologue'),
+    (0x4d36f8, 0x3c1c0053, 'sendBtHeadsetPlayStatus prologue'), (0x4d36fc, 0x279c4e58, 'sendBtHeadsetPlayStatus prologue'), (0x4d3700, 0x0399e021, 'sendBtHeadsetPlayStatus prologue'),
+    (0x5d6004, 0x3c1c0043, 'mclGetPlayStatus prologue'), (0x5d6008, 0x279c254c, 'mclGetPlayStatus prologue'), (0x5d600c, 0x0399e021, 'mclGetPlayStatus prologue'),
+    (0x5d62a0, 0x3c1c0043, 'mclGetGainMode prologue (the stored gain mode: the tile\'s off path)'), (0x5d62a4, 0x279c22b0, 'mclGetGainMode prologue'), (0x5d62a8, 0x0399e021, 'mclGetGainMode prologue'),
+    (0x4d7298, 0x3c1c0053, 'write_int_config prologue'), (0x4d729c, 0x279c12b8, 'write_int_config prologue'), (0x4d72a0, 0x0399e021, 'write_int_config prologue'),
+    (0x4e76a8, 0x3c1c0052, 'awake_screen prologue'), (0x4e76ac, 0x279c0ea8, 'awake_screen prologue'), (0x4e76b0, 0x0399e021, 'awake_screen prologue'),
+    (0x4750d4, 0x0320f809, 'pull-down Line Out off: jalr mclSetGainMode (a0 = mclGetGainMode(), a1 = 0), lg_lo_off\'s order'), (0x4750e4, 0xa2000000, 'pull-down Line Out off: sb zero, (s0) (the byte)'),
+    (0x474fd4, 0x0320f809, 'pull-down Line Out: jalr write_int_config (the byte as SYSSET OUTPUTWAY)'),
+)

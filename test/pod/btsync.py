@@ -108,6 +108,7 @@ def sets(calls): return [c[1] for c in calls if c[0] == 'set']
 def stocks(calls): return [c[1] for c in calls if c[0] == 'stock']
 def saves(calls): return [c[1] for c in calls if c[0] == 'save']
 def names(calls): return [c[0] for c in calls]
+def quiet(calls): return [c for c in calls if c[0] not in ('access', 'open', 'read', 'close')]   # (without the Line Out guard's checks at boot: patch/loguard.c, test/pod/loguard.py)
 
 
 def connect(m):
@@ -208,10 +209,10 @@ def adopt_tests(ctx):
     # the boot caller is stock's, whatever the state (config_init): no libbtctl call
     m = machine(h=40, saved=60)
     c = dispatch(m, 60, BOOT)
-    expect(c == [('stock', 60)], f'boot: stock\'s function with its argument, no read of the headset: {c}')
+    expect(quiet(c) == [('stock', 60)], f'boot: stock\'s function with its argument, no read of the headset: {c}')
     m = active(h=40)
     c = dispatch(m, 60, BOOT)
-    expect(c == [('stock', 60)] and m.shown == disp(40), f'boot caller while active (never in practice): stock\'s too: {c}')
+    expect(quiet(c) == [('stock', 60)] and m.shown == disp(40), f'boot caller while active (never in practice): stock\'s too: {c}')
     # the payload's own calls and unknown callers outside demo are stock's (and end sync mode: stock owns the digital volume now)
     m = active(h=40)
     c = dispatch(m, 33, PAYLOAD)
@@ -485,7 +486,7 @@ def switch_tests(ctx):
     expect(not sets(c) and not stocks(c), 'the tick on the jacks: nothing')
     m = machine(h=40, output=0, way=0)
     m.call(PSYMS['btsync_dispatch'], a0=55, a1=BOOT, count=200000)
-    expect(m.calls == [('stock', 55)], 'boot on the jacks: stock\'s')
+    expect(quiet(m.calls) == [('stock', 55)], 'boot on the jacks: stock\'s')
     # the output leaves Bluetooth: the state is dropped, the next connect adopts
     m = active(h=40)
     m.setword(OUT, 0); m.out_way = 0
@@ -523,17 +524,17 @@ def lolevel_tests(ctx):
     expect(all(w(stock_demo, a) == old and w(built, a) == old for a, old, _ in pod.LOLEVEL_PINS if a != pod.LOGAIN_SITE), 'every Line Out Level pin is stock\'s in the stock demo and the build')
     expect(w(stock_demo, pod.LOGAIN_SITE) == 0x0320f809 and w(built, pod.LOGAIN_SITE) == ((3 << 26) | (PSYMS['lo_gain_on'] >> 2))
            and MANIFEST['hook_lineout_gain'] == {'addr': pod.LOGAIN_SITE, 'target': PSYMS['lo_gain_on']}, 'hook 53: the pull-down\'s jalr mclSetGainMode is jal lo_gain_on, in the manifest')
-    for ra, nm in ((BOOT, 'boot'), (RESTORE, 'a jack change or wake'), (UP, 'a volume key'), (PAYLOAD, 'ours')):
+    for ra, nm in ((RESTORE, 'a jack change or wake'), (UP, 'a volume key'), (PAYLOAD, 'ours')):   # (boot with Line Out on: the Line Out guard turns it off first, test/pod/loguard.py)
         for lv, step in ((b'1\n', 90), (b'2\n', 84), (b'3', 76)):
             m = lo_machine(lv)
             c = dispatch(m, 55, ra)
             expect(vols(c) == [(step, step)] and names(c)[-1] == 'notify' and not stocks(c), f'{nm}, level {lv!r}: mclSetVol({step}, {step}) then notifyVolume, never stock\'s 100: {c}')
     for lv, why in ((None, 'no file'), (b'0\n', 'Full'), (b'4', 'out of range'), (b'x', 'not a digit'), (b'', 'empty')):
         m = lo_machine(lv)
-        c = dispatch(m, 55, BOOT)
+        c = dispatch(m, 55, RESTORE)
         expect(audio(c) == [('stock', 55)], f'{why}: stock\'s function (its full level): {c}')
     m = lo_machine(b'2'); m.present.add(KILL)
-    expect(audio(dispatch(m, 55, BOOT)) == [('stock', 55)], 'the kill switch: stock\'s full level')
+    expect(audio(dispatch(m, 55, RESTORE)) == [('stock', 55)], 'the kill switch: stock\'s full level')
     m = lo_machine(b'2', lineout=0)
     expect(audio(dispatch(m, 55, UP)) == [('stock', 55)], 'Line Out off (headphones): stock\'s, the volume as it is')
     m = lo_machine(b'2', output=3, way=2)
@@ -654,10 +655,10 @@ def loramp_tests(ctx):
     m.call(PSYMS['lo_gain_on'], a0=1, a1=0, count=200000); m.u.mem_write(LO_BYTE, b'\x01')
     log = m.calls + dispatch(m, 30, RESTORE)
     expect(stocks(log) == [30] and not vols(log) and not [c for c in log if c[0] == 'timer_add'], f'the kill switch: stock\'s Line Out, no rise: {log}')
-    # boot and wake with Line Out already on: the step at once (no rise off the switch)
+    # a jack change with Line Out already on: the step at once (no rise off the switch). (Boot and wake with Line Out on: the Line Out guard turns it off first, test/pod/loguard.py.)
     m = lo_machine(b'2'); m.setword(pod.DATA['G_VOLUME'][0], 30)
-    log = dispatch(m, 30, BOOT)
-    expect(vols(log) == [(84, 84)] and not [c for c in log if c[0] == 'timer_add'], f'boot with Line Out on: the step at once, no rise: {log}')
+    log = dispatch(m, 30, RESTORE)
+    expect(vols(log) == [(84, 84)] and not [c for c in log if c[0] == 'timer_add'], f'a restore caller with Line Out on: the step at once, no rise: {log}')
 
 
 SECTIONS = [pin_tests, adopt_tests, key_tests, lag_tests, switch_tests, lolevel_tests, loramp_tests]

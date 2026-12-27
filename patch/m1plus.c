@@ -696,6 +696,7 @@ static const struct pod_switch {
     {ACT_XFADESET, xfade_on, xfade_on_toggle},
     {ACT_FOLDERSKIP, ps_folderskip, ps_folderskip_toggle},
     {ACT_DIGITAL, ps_digital, ps_digital_toggle},
+    {ACT_LINEOUT, lg_setting, lg_toggle},
     {ACT_FOLDERCOVER, ps_foldercover, ps_foldercover_toggle},
     {ACT_BOOTMEM, ps_bootmem, ps_bootmem_toggle},
     {ACT_MONO, stereo_mono, stereo_mono_toggle},
@@ -739,6 +740,7 @@ static int on_switch(void *ctx, void *e) {
         pod_page_refresh(POD_KEYBOARDS_PAGE); /* the only keyboard left on is dimmed */
     if (s->sw->action == ACT_STANDBY) pod_page_refresh(POD_KEYSPOWER_PAGE); /* turning it on turned Auto-Shutdown off */
     if (s->sw->action == ACT_BOOTMEM) pod_page_refresh(POD_PSBOOTVOL_PAGE); /* the slider's cards follow the switch */
+    if (s->sw->action == ACT_LINEOUT) pod_page_refresh(POD_PSOUTPUT_PAGE); /* Line Out Level wakes and dims with it */
     if (s->sw->action == ACT_DTAUTO || s->sw->action == ACT_DT24)
         pod_page_refresh(
             POD_DATETIME_PAGE); /* Date and Time are dimmed by Set Automatically, Time Zone never; the Time reads in 12 or 24 hours */
@@ -1082,6 +1084,12 @@ static void page_refresh(void *win, const struct pod_page *page) {
             if (item) widget_set_opacity(item, off ? KB_EN_DIM : 255), widget_set_sensitive(item, !off);
         }
         if (row->action ==
+            ACT_LOLEVEL) { /* Line Out Level: dimmed and inert while Line Out is off (the tile's long press still opens it) */
+            void *item = widget_lookup(win, row->name, 1);
+            int on = lg_setting();
+            if (item) widget_set_opacity(item, on ? 255 : KB_EN_DIM), widget_set_sensitive(item, on);
+        }
+        if (row->action ==
             ACT_RGBROW) { /* LED Light > Theme: its own card, there only while Dynamic is the chosen lamp (hidden rows close up, as Regenerate Daily Mix) */
             void *item = widget_lookup(win, row->name, 1);
             int on = tl_led() == TL_LED_DYNAMIC;
@@ -1389,6 +1397,8 @@ static int open_page(int index, int as_home) {
         xfade_opened(win); /* the duration slider's handlers (after the refresh: setting it is not a change to save) */
     else if (index == POD_VOLUME_PAGE)
         volpage_opened(win); /* stock's volume handlers, bound to our widgets */
+    else if (index == POD_LOWARN_PAGE)
+        lowarn_opened(win); /* the Line Out warning, painted in code (patch/loguard.c) */
     else if (index == POD_PLCOVER_PAGE)
         plcpage_opened(win, index); /* the thumbnails and their taps */
     { /* the Settings page is the way out to the grid; the menu may be the Home instance (no navbar) */
@@ -1421,6 +1431,9 @@ int pod_open_settings(void) { return open_page(POD_SETTINGS_PAGE, 0); }
 /* The Equalizer page, for the All Playback Settings Equalizer row (patch/peq_ui.c peq_open): the normal instance, with Back. */
 int pod_open_peq(void) { return open_page(POD_PEQ_PAGE, 0); }
 int pod_open_lolevel(void) { return open_page(POD_PSLOLEVEL_PAGE, 0); }
+
+/* The Line Out warning (patch/loguard.c lg_show_tick, through pd_open_page, rooted). */
+int pod_open_lowarn(void) { return open_page(POD_LOWARN_PAGE, 0); }
 
 /* The Sleep Timer page, for Now Playing's More sheet row and the pull-down's Sleep Timer tile (patch/playmore.c, patch/pulldown.c): the normal instance, with Back. */
 int pod_open_sleeptimer(void) { return open_page(POD_SLEEPTIMER_PAGE, 0); }

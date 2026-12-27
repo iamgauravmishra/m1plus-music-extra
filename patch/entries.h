@@ -296,6 +296,16 @@ int vol_tap_toggle(void); /* flip it; the new state, or -1 when it could not be 
 int btsync_devicevolume(int vol); /* payload hook 47: set_devicevolume's prologue */
 int lo_gain_on(int mode, int store); /* payload hook 53: the pull-down's mclSetGainMode(1, 0) as Line Out goes on */
 
+/* patch/loguard.c (docs/modules/lineout.md "Line Out guard") */
+int lg_poll(void); /* payload hook 56: on_wm_idle_status's check_headset_status call */
+int lg_standby(void); /* payload hook 57: into_standby's toolsIntoStandby call (returns at wake) */
+int lg_volume_call(
+    int vol, unsigned ra); /* payload hook 47 first (patch/btsync.c): the volume the call goes on with; the boot trip */
+void lowarn_opened(void *win); /* open_page's branch for the warning page (patch/m1plus.c) */
+int lg_setting(void); /* Settings > Output > Line Out: stock's Line Out byte */
+int lg_toggle(void); /* its switch: off as the Output tile, on after the tile's question; the new state */
+int lg_page_up(void); /* the warning page is open */
+
 /* patch/power.c */
 void *pwr_shutdown_image(void *win, const char *name,
                          int recursive); /* payload hook 48: poweroff_page_init's widget_lookup of img_shutdown */

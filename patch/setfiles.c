@@ -29,6 +29,7 @@
 #include "genresplit.h"
 #include "stereo.h"
 #include "lineout.h"
+#include "loguard.h"
 #include "btsync.h"
 #include "xfade.h"
 
@@ -127,6 +128,7 @@ static const struct sf_file sf_files[] = {
     {SCROBBLE_SRV_FILE, K_CHAR},
     {SAVER_AUTO_FILE, K_CHAR},
     {SCROLLORIG_FILE, K_CHAR},
+    {LG_FILE, K_CHAR},
 };
 #define SF_FILES (sizeof sf_files / sizeof sf_files[0])
 #define SF_SETTING 5 /* the first setting file's row: the rows before it (guard files, folder) are never deleted */

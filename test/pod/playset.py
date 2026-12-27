@@ -241,19 +241,19 @@ def settings_tests(ctx):
                                                            ('Gapless', P.ACT_GAPLESS, 0), ('Crossfade', P.ACT_XFADE, P.PSXFADE_PAGE_INDEX), ('Volume & Sound', P.ACT_PAGE, P.PSVOLUME_PAGE_INDEX), ('Output', P.ACT_PAGE, P.PSOUTPUT_PAGE_INDEX)]
            and [P.row_kind(r) for r in PS.rows] == ['value', 'value', 'switch', 'value', 'switch', 'value', 'link', 'link'], 'the hub\'s rows and their kinds')
     VS, OP = P.PSVOLUME_PAGE, P.PSOUTPUT_PAGE
-    expect([(r.label, r.action, r.arg) for r in VS.rows] == [('Gain', P.ACT_GAIN, P.PSGAIN_PAGE_INDEX), ('Line Out Level', P.ACT_LOLEVEL, P.PSLOLEVEL_PAGE_INDEX), ('Max Volume', P.ACT_MAXVOL, P.PSMAXVOL_PAGE_INDEX), ('Default Volume', P.ACT_BOOTVOL, P.PSBOOTVOL_PAGE_INDEX), ('ReplayGain', P.ACT_REPLAYGAIN, P.PSRG_PAGE_INDEX),
+    expect([(r.label, r.action, r.arg) for r in VS.rows] == [('Gain', P.ACT_GAIN, P.PSGAIN_PAGE_INDEX), ('Max Volume', P.ACT_MAXVOL, P.PSMAXVOL_PAGE_INDEX), ('Default Volume', P.ACT_BOOTVOL, P.PSBOOTVOL_PAGE_INDEX), ('ReplayGain', P.ACT_REPLAYGAIN, P.PSRG_PAGE_INDEX),
                                                              ('Channel Balance', P.ACT_BALANCE, P.PSBAL_PAGE_INDEX), ('Mono Audio', P.ACT_MONO, 0), ('Crossfeed', P.ACT_XFEED, P.PSXFEED_PAGE_INDEX)]
-           and [P.row_kind(r) for r in VS.rows] == ['value'] * 6 + ['switch', 'value'] and VS.key == 'm1plus_psvolume' and VS.title == 'Volume & Sound' and P.PAGES[P.PSVOLUME_PAGE_INDEX] is VS,
+           and [P.row_kind(r) for r in VS.rows] == ['value'] * 5 + ['switch', 'value'] and VS.key == 'm1plus_psvolume' and VS.title == 'Volume & Sound' and P.PAGES[P.PSVOLUME_PAGE_INDEX] is VS,
            'the Volume & Sound page: its rows, kinds and place in the page table')
-    expect([(r.label, r.action, r.arg) for r in OP.rows] == [('Digital Filter', P.ACT_PAGE, P.PSFILTER_PAGE_INDEX), ('DSD Output Mode', P.ACT_DSD, P.PSDSD_PAGE_INDEX), ('USB Mode', P.ACT_STOCK, P.STOCK_USB), ('USB Volume', P.ACT_USBVOL, P.PSUSB_PAGE_INDEX), ('Digital Output', P.ACT_DIGITAL, 0)]
-           and [P.row_kind(r) for r in OP.rows] == ['link', 'value', 'link', 'value', 'switch'] and OP.key == 'm1plus_psoutput' and OP.title == 'Output' and P.PAGES[P.PSOUTPUT_PAGE_INDEX] is OP,
+    expect([(r.label, r.action, r.arg) for r in OP.rows] == [('Line Out', P.ACT_LINEOUT, 0), ('Line Out Level', P.ACT_LOLEVEL, P.PSLOLEVEL_PAGE_INDEX), ('Digital Filter', P.ACT_PAGE, P.PSFILTER_PAGE_INDEX), ('DSD Output Mode', P.ACT_DSD, P.PSDSD_PAGE_INDEX), ('USB Mode', P.ACT_STOCK, P.STOCK_USB), ('USB Volume', P.ACT_USBVOL, P.PSUSB_PAGE_INDEX), ('Digital Output', P.ACT_DIGITAL, 0)]
+           and [P.row_kind(r) for r in OP.rows] == ['switch', 'value', 'link', 'value', 'link', 'value', 'switch'] and OP.key == 'm1plus_psoutput' and OP.title == 'Output' and P.PAGES[P.PSOUTPUT_PAGE_INDEX] is OP,
            'the Output page: its rows, kinds and place in the page table')
 
-    def lay(p): return [x.text if isinstance(x, P.Hdr) else 'gap' if x is P.GAP else x.label for x in p.layout]
+    def lay(p): return [x.text if isinstance(x, (P.Hdr, P.Note)) else 'gap' if x is P.GAP else x.label for x in p.layout]
     expect(lay(PS) == ['Queue', 'Play Mode', 'Continue Playing', 'Folder Skip', 'Resume', 'Transitions', 'Gapless', 'Crossfade', 'Audio', 'Volume & Sound', 'Output']
-           and lay(VS) == ['Volume', 'Gain', 'Line Out Level', 'Max Volume', 'Default Volume', 'ReplayGain', 'Stereo', 'Channel Balance', 'Mono Audio', 'Crossfeed']
-           and lay(OP) == ['Digital Filter', 'DSD Output Mode', 'USB & Digital', 'USB Mode', 'USB Volume', 'Digital Output'],
-           f'the hub: Queue, Transitions and Audio groups; Volume & Sound: Volume and Stereo; Output: a card, then USB & Digital ({lay(PS)}, {lay(VS)}, {lay(OP)})')
+           and lay(VS) == ['Volume', 'Gain', 'Max Volume', 'Default Volume', 'ReplayGain', 'Stereo', 'Channel Balance', 'Mono Audio', 'Crossfeed']
+           and lay(OP) == ['Line Out', 'Line Out Level', P.LINEOUT_NOTE, 'DAC', 'Digital Filter', 'DSD Output Mode', 'USB & Digital', 'USB Mode', 'USB Volume', 'Digital Output'],
+           f'the hub: Queue, Transitions and Audio groups; Volume & Sound: Volume and Stereo; Output: Line Out and its level with the note, the DAC card, then USB & Digital ({lay(PS)}, {lay(VS)}, {lay(OP)})')
     expect([(r.label, r.action, r.arg) for r in P.PSMODE_PAGE.rows] == [(t, P.ACT_PLAYMODESET, i) for i, t in enumerate(('List Play', 'Repeat Track', 'Shuffle', 'Repeat All'))]
            and [(r.label, r.action, r.arg) for r in P.PSMEM_PAGE.rows] == [(t, P.ACT_MEMPLAYSET, i) for i, t in enumerate(('Off', 'Track', 'Location'))]
            and [(r.label, r.action, r.arg) for r in P.PSGAIN_PAGE.rows] == [('Low', P.ACT_GAINSET, 0), ('High', P.ACT_GAINSET, 1)]
@@ -341,27 +341,35 @@ def settings_tests(ctx):
     vals = {i: value(hub, i)[1] for i in (0, 1, 3, 5)}
     expect(vals == {0: ['Repeat Track'], 1: ['Off'], 3: ['Track'], 5: ['Off']} and [sw_images(hub, i)[-1] for i in (4, 2)] == ['sset_on', 'sset_off'] and not value(hub, 6)[0] and not value(hub, 7)[0],
            f'the hub: Play Mode, Continue Playing, Resume and Crossfade show their state, Gapless on, Folder Skip off, the two link rows have no value ({vals})')
-    vp = page(P.PSVOLUME_PAGE_INDEX, 8, PK, **state)
+    vp = page(P.PSVOLUME_PAGE_INDEX, 7, PK, **state)
     vp.calls = []; vp.fire(O['EVT_WINDOW_TO_FG'])
-    vals = {i: value(vp, i)[1] for i in (0, 1, 4, 7)}
-    expect(vals == {0: ['High'], 1: ['Full'], 4: ['Album'], 7: ['Off']}, f'Volume & Sound: Gain, Line Out Level, ReplayGain and Crossfeed show stock\'s state ({vals})')
-    nums = {i: [t for _, t in value(vp, i)[0]][-1:] for i in (2, 3, 5)}
-    expect(nums == {2: ['80'], 3: ['35'], 5: ['L3']}, f'the loudness rows: Max Volume the number, Default Volume the number, Channel Balance as stock\'s label writes it ({nums})')
-    expect(sw_images(vp, 6)[-1] == 'sset_off' and not seen(vp), 'Mono Audio off (no file); nothing is written when the page opens or comes back to the front')
-    op = page(P.PSOUTPUT_PAGE_INDEX, 5, PK, **state)
+    vals = {i: value(vp, i)[1] for i in (0, 3, 6)}
+    expect(vals == {0: ['High'], 3: ['Album'], 6: ['Off']}, f'Volume & Sound: Gain, ReplayGain and Crossfeed show stock\'s state ({vals})')
+    nums = {i: [t for _, t in value(vp, i)[0]][-1:] for i in (1, 2, 4)}
+    expect(nums == {1: ['80'], 2: ['35'], 4: ['L3']}, f'the loudness rows: Max Volume the number, Default Volume the number, Channel Balance as stock\'s label writes it ({nums})')
+    expect(sw_images(vp, 5)[-1] == 'sset_off' and not seen(vp), 'Mono Audio off (no file); nothing is written when the page opens or comes back to the front')
+    op = page(P.PSOUTPUT_PAGE_INDEX, 7, PK, **state)
     op.calls = []; op.fire(O['EVT_WINDOW_TO_FG'])
-    vals = {i: value(op, i)[1] for i in (1, 3)}
-    expect(vals == {1: ['Native'], 3: ['Fixed']} and sw_images(op, 4)[-1] == 'sset_on' and not seen(op), f'Output: DSD Output Mode and USB Volume show stock\'s state, Digital Output on ({vals}); nothing is written')
+    vals = {i: value(op, i)[1] for i in (1, 3, 5)}
+    expect(vals == {1: ['Full'], 3: ['Native'], 5: ['Fixed']} and sw_images(op, 6)[-1] == 'sset_on' and not seen(op), f'Output: Line Out Level, DSD Output Mode and USB Volume show stock\'s state, Digital Output on ({vals}); nothing is written')
+    for lo in (0, 1):
+        m = page(P.PSOUTPUT_PAGE_INDEX, 7, PK, lineout=lo)
+        expect(sw_images(m, 0)[-1:] == ['sset_on' if lo else 'sset_off'], f'Output: the Line Out switch shows the byte ({lo})')
+        op_ = [c[2] for c in m.calls if c[0] == 'widget_set_opacity' and c[1] == m.widgets['pod_row1']]
+        se = [c[2] for c in m.calls if c[0] == 'widget_set_sensitive' and c[1] == m.widgets['pod_row1']]
+        expect(op_[-1:] == [255 if lo else 153] and se[-1:] == [1 if lo else 0], f'Line Out {lo}: the Line Out Level row is {"plain and sensitive" if lo else "dimmed and insensitive"} ({op_}, {se})')
+        expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive') and c[1] != m.widgets['pod_row1']], f'Line Out {lo}: only the Line Out Level row is touched on the Output page')
     for lo, dim in ((0, 0), (1, 1)):
-        m = page(P.PSVOLUME_PAGE_INDEX, 8, PK, lineout=lo)
+        m = page(P.PSVOLUME_PAGE_INDEX, 7, PK, lineout=lo)
         op_ = [c[2] for c in m.calls if c[0] == 'widget_set_opacity' and c[1] == m.widgets['pod_row0']]
         se = [c[2] for c in m.calls if c[0] == 'widget_set_sensitive' and c[1] == m.widgets['pod_row0']]
         expect(op_[-1:] == [153 if dim else 255] and se[-1:] == [0 if dim else 1], f'Line Out {lo}: the Gain row is {"dimmed and insensitive" if dim else "plain and sensitive"} ({op_}, {se})')
         expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive') and c[1] != m.widgets['pod_row0']], f'Line Out {lo}: only the Gain row is touched')
-    for p_, n_ in ((P.PLAYSET_PAGE_INDEX, 8), (P.PSOUTPUT_PAGE_INDEX, 5)):
-        m = page(p_, n_, PK, lineout=1)
-        expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive')], 'the hub and the Output page never grey a row, Line Out or not')
-    m = page(P.PSVOLUME_PAGE_INDEX, 8, PK, lineout=1)
+        expect(value(m, 0)[1][-1:] == (['Off (Line Out)'] if lo else ['Low']), f'Line Out {lo}: the Gain row says {"Off (Line Out)" if lo else "its gain"} ({value(m, 0)})')
+    for lo in (0, 1):
+        m = page(P.PLAYSET_PAGE_INDEX, 8, PK, lineout=lo)
+        expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive')], 'the hub never greys a row, Line Out or not')
+    m = page(P.PSVOLUME_PAGE_INDEX, 7, PK, lineout=1)
     m.u.mem_write(LINEOUT, b'\0'); m.calls = []; m.fire(O['EVT_WINDOW_TO_FG'])
     expect([c[2] for c in m.calls if c[0] == 'widget_set_sensitive' and c[1] == m.widgets['pod_row0']] == [1] and [c[2] for c in m.calls if c[0] == 'widget_set_opacity' and c[1] == m.widgets['pod_row0']] == [255],
            'back in front after Line Out went off (the pull-down\'s tile): the Gain row is live again and the grey goes')
@@ -371,14 +379,14 @@ def settings_tests(ctx):
     expect(seen(m) == [('write_int_config', 1, 'PLAYSET', 'GAPLESS'), ('mclSetGaplessMode', 1)] and sw_images(m, 4)[-1] == 'sset_on', 'a tap on Gapless: stock\'s save and setter, the switch follows')
     m.calls = []; m.click('pod_row2')
     expect(seen(m) == [('write_int_config', 0, 'PLAYSET', 'JUMPFOLDER'), ('mclSetJumpFolder', 0)] and sw_images(m, 2)[-1] == 'sset_off', 'a tap on Folder Skip')
-    m = page(P.PSOUTPUT_PAGE_INDEX, 5, PK, digital=0)
-    m.click('pod_row4')
-    expect(seen(m) == [('write_int_config', 1, 'PLAYSET', 'DIGITALMODE'), ('mclSetLineOut', 1)] and sw_images(m, 4)[-1] == 'sset_on', 'a tap on Digital Output')
+    m = page(P.PSOUTPUT_PAGE_INDEX, 7, PK, digital=0)
+    m.click('pod_row6')
+    expect(seen(m) == [('write_int_config', 1, 'PLAYSET', 'DIGITALMODE'), ('mclSetLineOut', 1)] and sw_images(m, 6)[-1] == 'sset_on', 'a tap on Digital Output')
     for index, nrows, taps in ((P.PLAYSET_PAGE_INDEX, 8, ((0, 'm1plus_psmode'), (5, 'm1plus_psxfade'), (3, 'm1plus_psmem'), (1, 'm1plus_nextalbum'), (6, 'm1plus_psvolume'), (7, 'm1plus_psoutput'))),
-                               (P.PSVOLUME_PAGE_INDEX, 8, ((0, 'm1plus_psgain'), (1, 'm1plus_pslolevel'), (2, 'm1plus_psmaxvol'), (3, 'm1plus_psbootvol'), (4, 'm1plus_psrg'), (5, 'm1plus_psbal'), (7, 'm1plus_psxfeed'))),
-                               (P.PSOUTPUT_PAGE_INDEX, 5, ((0, 'm1plus_psfilter'), (1, 'm1plus_psdsd'), (3, 'm1plus_psusb')))):
+                               (P.PSVOLUME_PAGE_INDEX, 7, ((0, 'm1plus_psgain'), (1, 'm1plus_psmaxvol'), (2, 'm1plus_psbootvol'), (3, 'm1plus_psrg'), (4, 'm1plus_psbal'), (6, 'm1plus_psxfeed'))),
+                               (P.PSOUTPUT_PAGE_INDEX, 7, ((1, 'm1plus_pslolevel'), (2, 'm1plus_psfilter'), (3, 'm1plus_psdsd'), (5, 'm1plus_psusb')))):
         for row, target in taps:
-            m = page(index, nrows, PK); m.calls = []; m.click(f'pod_row{row}')
+            m = page(index, nrows, PK, lineout=1); m.calls = []; m.click(f'pod_row{row}')
             expect([c[1] for c in m.calls if c[0] == 'window_open'] == [target] and 'navigator_to' not in m.names() and not seen(m), f'{P.PAGES[index].title} row {row} opens {target} and nothing else')
     # the Library page's switch, and the Folders page's reading of the byte
     ll = [r.label for r in LIB.rows]
@@ -393,8 +401,8 @@ def settings_tests(ctx):
     raw = os.path.join(WORK, 'rootfs/release/assets/default/raw/ui')
     trees = {k: awtk_ui.parse(open(os.path.join(raw, k + '.bin'), 'rb').read()) for k in ['m1plus_playset', 'm1plus_psvolume', 'm1plus_psoutput', 'm1plus_settings', 'm1plus_library'] + [p.key for p in pickers]}
     for p, glyphs, title in ((PS, ['repeat', 'skip_forward', 'folder', 'history', 'infinity', 'audio_lines', 'volume_2', 'monitor_speaker'], 'Playback'),
-                             (VS, ['gain_high', 'circle_gauge', 'gauge', 'volume_1', 'scale', 'sliders_horizontal', 'volume', 'headphones'], 'Volume & Sound'),
-                             (OP, ['waves', 'disc', 'usb', 'monitor_speaker', 'cable'], 'Output')):
+                             (VS, ['gain_high', 'gauge', 'volume_1', 'scale', 'sliders_horizontal', 'volume', 'headphones'], 'Volume & Sound'),
+                             (OP, ['plug', 'circle_gauge', 'waves', 'disc', 'usb', 'monitor_speaker', 'cable'], 'Output')):
         t = trees[p.key]
         expect([t.find(f'pod_row{i}').find('pod_icon').get('image') for i in range(len(p.rows))] == ['pod_ci_' + g for g in glyphs] and t.find('label_title').get('tr_text') == title
                and [t.find(f'pod_label{i}').get('tr_text') for i in range(len(p.rows))] == [pod_i18n.key_for(r.label) for r in p.rows], f'the {p.key} asset: the glyphs, the title and the row labels')
@@ -454,10 +462,15 @@ def stereo_rows_tests(ctx):
 
     # the page: the value text, the switch, the taps
     PK = ('pod_value', 'pod_label', 'pod_switch')
-    rows = 8
+    rows = 7
 
     def main(files=None):
         m = opened(files, P.PSVOLUME_PAGE_INDEX, rows, PK)
+        m.calls = []; m.fire(O['EVT_WINDOW_TO_FG'])
+        return m
+
+    def output(files=None, **state):
+        m = opened(files, P.PSOUTPUT_PAGE_INDEX, 7, PK, **state)
         m.calls = []; m.fire(O['EVT_WINDOW_TO_FG'])
         return m
 
@@ -465,25 +478,25 @@ def stereo_rows_tests(ctx):
     def sw(m, i): return [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets[f'pod_switch{i}']][-1:]
     for f, text in ((None, 'Off'), (b'1\n', 'Low'), (b'2\n', 'Medium'), (b'3\n', 'High'), (b'bad', 'Off')):
         m = main({XFEED_F: f} if f is not None else {})
-        expect(val(m, 7) == [text] and sw(m, 6) == ['sset_off'], f'the Crossfeed row shows {text} for {f!r}, Mono Audio is off')
+        expect(val(m, 6) == [text] and sw(m, 5) == ['sset_off'], f'the Crossfeed row shows {text} for {f!r}, Mono Audio is off')
     for f, text in ((None, 'Full'), (b'1\n', '\u22123 dB'), (b'2', '\u22126 dB'), (b'3\n', '\u221210 dB'), (b'9', 'Full')):   # Line Out Level (patch/lineout.c): Full a key, the trims plain text
-        m = main({'/mnt/data/m1plus/playback-lineout-level': f} if f is not None else {})
+        m = output({'/mnt/data/m1plus/playback-lineout-level': f} if f is not None else {})
         got = [c[2].encode('latin-1').decode() for c in m.calls if c[0] in ('widget_set_tr_text', 'widget_set_text_utf8') and c[1] == m.widgets['pod_value1']][-1:]
-        expect(got == [text], f'the Line Out Level row shows {text} for {f!r} ({got})')
-    m = main(); m.calls = []; m.click('pod_row1')
+        expect(got == [text], f'the Line Out Level row (Output) shows {text} for {f!r} ({got})')
+    m = output(lineout=1); m.calls = []; m.click('pod_row1')
     expect([c[1] for c in m.calls if c[0] == 'window_open'] == ['m1plus_pslolevel'], 'the Line Out Level row opens its picker')
     pt = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui', 'm1plus_pslolevel.bin'), 'rb').read())
     expect(pt.find('label_title').get('tr_text') == 'Line Out Level' and [pt.find(f'pod_label{i}').get('tr_text') or pt.find(f'pod_label{i}').get('text') for i in range(4)] == ['Full', '\u22123 dB', '\u22126 dB', '\u221210 dB'],
            'the picker: Full, \u22123, \u22126, \u221210 dB')
     m = main({MONO_F: b'1\n'})
-    expect(sw(m, 6) == ['sset_on'], 'Mono Audio on from its file')
-    m.click('pod_row6')
-    expect(m.fs[MONO_F] == b'0\n' and sw(m, 6) == ['sset_off'] and STEREO_F not in m.fs, 'a tap: the file, the switch (off: the record would be both off, none exists: none is made)')
-    m.click('pod_row6')
-    expect(m.fs[MONO_F] == b'1\n' and sw(m, 6) == ['sset_on'] and m.fs[STEREO_F][8:] == struct.pack('<ii', 1, 0) and not seen(m), 'a tap: on; the record (mono 1) is written; stock\'s state is not touched')
-    m.fail.add(('rename', MONO_F)); m.calls = []; m.click('pod_row6')
-    expect(m.fs[MONO_F] == b'1\n' and sw(m, 6) == [] and MONO_F + '.tmp' not in m.fs, 'a failed save: the file and the switch stay')
-    m = main(); m.calls = []; m.click('pod_row7')
+    expect(sw(m, 5) == ['sset_on'], 'Mono Audio on from its file')
+    m.click('pod_row5')
+    expect(m.fs[MONO_F] == b'0\n' and sw(m, 5) == ['sset_off'] and STEREO_F not in m.fs, 'a tap: the file, the switch (off: the record would be both off, none exists: none is made)')
+    m.click('pod_row5')
+    expect(m.fs[MONO_F] == b'1\n' and sw(m, 5) == ['sset_on'] and m.fs[STEREO_F][8:] == struct.pack('<ii', 1, 0) and not seen(m), 'a tap: on; the record (mono 1) is written; stock\'s state is not touched')
+    m.fail.add(('rename', MONO_F)); m.calls = []; m.click('pod_row5')
+    expect(m.fs[MONO_F] == b'1\n' and sw(m, 5) == [] and MONO_F + '.tmp' not in m.fs, 'a failed save: the file and the switch stay')
+    m = main(); m.calls = []; m.click('pod_row6')
     expect([c[1] for c in m.calls if c[0] == 'window_open'] == ['m1plus_psxfeed'], 'the Crossfeed row opens its picker')
     pt = awtk_ui.parse(open(os.path.join(WORK, 'rootfs/release/assets/default/raw/ui', 'm1plus_psxfeed.bin'), 'rb').read())
     expect(pt.find('label_title').get('tr_text') == 'Crossfeed' and [pt.find(f'pod_label{i}').get('tr_text') for i in range(4)] == ['Off', 'Low', 'Medium', 'High']
@@ -785,8 +798,8 @@ def bootvol_tests(ctx):
     expect(('slider_set_value', sl, 12.0) in m.calls and dim(m)['pod_vsctl'] == ([153], [0]) and not [c for c in m.calls if c[0] in LOUD], 'back in front: the slider and the dimming follow the words, nothing is written')
     # the value row of the main page: Memory while the byte is set, else the number
     for flag, boot, want in ((1, 30, ['Memory']), (0, 30, ['30']), (0, 0, ['0']), (0, 100, ['100'])):
-        m = page(P_IDX, 8, ('pod_value', 'pod_label', 'pod_switch'), flag=flag, bootv=boot)
-        got = [c[2] for c in m.calls if c[0] in ('widget_set_text_utf8', 'widget_set_tr_text') and c[1] == m.widgets['pod_value3']][-1:]
+        m = page(P_IDX, 7, ('pod_value', 'pod_label', 'pod_switch'), flag=flag, bootv=boot)
+        got = [c[2] for c in m.calls if c[0] in ('widget_set_text_utf8', 'widget_set_tr_text') and c[1] == m.widgets['pod_value2']][-1:]
         expect(got == want, f'Default Volume row with the byte {flag} and the word {boot}: {got}')
 
 
@@ -817,8 +830,8 @@ def balance_tests(ctx):
     for b in range(0, 21):
         m = loud_page('bal', bal=b); lab = m.widgets['label_balance']
         stock = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == lab][-1]
-        pm = page(P_IDX, 8, ('pod_value', 'pod_label', 'pod_switch'), bal=b)
-        row = [c[2] for c in pm.calls if c[0] == 'widget_set_text_utf8' and c[1] == pm.widgets['pod_value5']][-1]
+        pm = page(P_IDX, 7, ('pod_value', 'pod_label', 'pod_switch'), bal=b)
+        row = [c[2] for c in pm.calls if c[0] == 'widget_set_text_utf8' and c[1] == pm.widgets['pod_value4']][-1]
         want = f'L{10 - b}' if b < 10 else '0' if b == 10 else f'R{b - 10}'
         sl = [c[2] for c in m.calls if c[0] == 'slider_set_value' and c[1] == m.widgets['slider_balance']][-1]
         if not (stock == row == want and sl == float(b)): expect(False, f'balance {b}: stock\'s label {stock!r}, the row {row!r}, expected {want!r}, the slider {sl}'); break

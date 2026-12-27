@@ -78,6 +78,9 @@ static int bsy_pct(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
 /* The hook's body; ra is the caller's return address (a test calls it with the addresses it wants). */
 __attribute__((noinline)) int btsync_dispatch(int vol, unsigned ra) {
     int h, base, n;
+    vol = lg_volume_call(
+        vol,
+        ra); /* the Line Out guard (patch/loguard.c): at boot with Line Out on, Line Out off and the headphone volume */
     if (lo_volume_call()) { /* Line Out (patch/lineout.c): stock's Line Out branch with our step for its 100, or its rise; any call ends a rise first */
         bsy.active = bsy.pend = 0;
         return notifyVolume();

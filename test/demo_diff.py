@@ -45,6 +45,8 @@ FLING_SITE = (pod.FLING_SITE, 4)  # scroll_view_on_event's UP fling `bal scroll_
 VOLUME_SITE = (pod.VOLUME_SITE, 4)  # on_wm_tsup_fun's `bal navigator_to_with_context("dialog/volume_dialog", 2)`, now jal vol_tap_open (patch/volume.c, docs/modules/payload.md hook 33)
 VOLKEY_SITE = (pod.VOLKEY_SITE, 4)  # on_wm_keyup_fun's `bal navigator_to_with_context("dialog/volume_dialog", 1)`, now jal vol_key_open; its three loads of a0 (VOLKEY_NOPS) are nops (patch/volume.c, docs/modules/payload.md hook 46)
 SHUTDOWN_SITE = (pod.SHUTDOWN_SITE, 4)  # poweroff_page_init's `jalr widget_lookup(win, "img_shutdown", 1)`, now jal pwr_shutdown_image (patch/power.c, docs/modules/payload.md hook 48)
+LGPOLL_SITE = (pod.LGPOLL_SITE, 4)  # on_wm_idle_status's `bal check_headset_status`, now jal lg_poll (patch/loguard.c, docs/modules/payload.md hook 56)
+LGWAKE_SITE = (pod.LGWAKE_SITE, 4)  # into_standby's `jalr toolsIntoStandby`, now jal lg_standby (hook 57)
 LOGAIN_SITE = (pod.LOGAIN_SITE, 4)  # the pull-down Output tile's `jalr mclSetGainMode(1, 0)` as Line Out goes on, now jal lo_gain_on (patch/lineout.c, docs/modules/payload.md hook 53)
 POWEROFF_SITE = (pod.POWEROFF_SITE, 4)  # into_poweroff's `bal save_memoryplay_info`, now jal nr_power_off (patch/ndresume.c, docs/modules/payload.md hook 54)
 GENRES_SITE = (pod.GENRES_SITE, 4)  # the Tidal Genres timer's `jalr parseTidalGenresJson`, now jal tidal_genres_parse (patch/tidalgen.c, docs/modules/payload.md hook 50)
@@ -139,6 +141,8 @@ def main():
     allow(va_to_off(s, LRCOPEN_SITE[0]), LRCOPEN_SITE[1], 'lyric file open hook (the local .lrc reader)')
     allow(va_to_off(s, SHUTDOWN_SITE[0]), SHUTDOWN_SITE[1], 'shutdown logo hook (the power-off page)')
     allow(va_to_off(s, LOGAIN_SITE[0]), LOGAIN_SITE[1], 'Line Out gain hook (the pull-down Output tile)')
+    allow(va_to_off(s, LGPOLL_SITE[0]), LGPOLL_SITE[1], 'Line Out guard hook (the idle pass\'s jack check)')
+    allow(va_to_off(s, LGWAKE_SITE[0]), LGWAKE_SITE[1], 'Line Out guard wake hook (into_standby)')
     allow(va_to_off(s, POWEROFF_SITE[0]), POWEROFF_SITE[1], 'power-off hook (a server queue is kept)')
     allow(va_to_off(s, GENRES_SITE[0]), GENRES_SITE[1], 'Tidal Genres hook (the Genres timer)')
     allow(va_to_off(s, MSGINFO_SITE[0]), MSGINFO_SITE[1], 'message toast close hook (dialog_msginfo_dialog_init)')
@@ -298,6 +302,11 @@ def main():
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'Line Out gain hook {LOGAIN_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good
+    for site, old, nm in ((LGPOLL_SITE[0], 0x0411fd12, 'Line Out guard hook'), (LGWAKE_SITE[0], 0x0320f809, 'Line Out guard wake hook')):
+        o = va_to_off(s, site); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
+        good = sw == old and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
+        print(f'{nm} {site:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
+        ok = ok and good
     o = va_to_off(s, GENRES_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'Tidal Genres hook {GENRES_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')

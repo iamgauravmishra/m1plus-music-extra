@@ -111,6 +111,8 @@ stock's own behaviour.
 | 52 | Update Library scan dialog's poll timer, `widget_add_timer` call site `0x47bf74` | [libupdate](libupdate.md#scan-dialog-close) | stock `widget_add_timer` with our callback; once the scan ended, each tick one walk of the window manager's windows, then stock's callback or a retry |
 | 53 | the pull-down Output tile's `mclSetGainMode(1, 0)` as Line Out goes on, call site `0x474fb0` | [lineout](lineout.md#line-out-level) | stock `mclSetGainMode`; before it, with the jacks the output and the kill switch absent, one `mclSetVol` to where Line Out's rise starts (the volume, at most the level's step), the rise armed for the `set_devicevolume` that follows (a tap, not boot) |
 | 54 | `into_poweroff`'s `save_memoryplay_info`, call site `0x4e7750` | [ndkeep](ndkeep.md#over-a-power-off) | stock call; one compare and one lookup unless a server track is at the player, then one file on the card |
+| 56 | `on_wm_idle_status`'s `check_headset_status` call, call site `0x4cecfc` | [lineout](lineout.md#line-out-guard) | stock `check_headset_status`; before it one load of the Line Out byte, and while it is set (the kill switch absent) the two detect pins and, on a change, Line Out off before stock switches the output |
+| 57 | `into_standby`'s `toolsIntoStandby` call, call site `0x4e7c08` | [lineout](lineout.md#line-out-guard) | stock `toolsIntoStandby`; after it returns (the player woke), with the Line Out byte set, Line Out off before stock restarts the player |
 | 55 | `scroll_view_on_event`'s UP fling, `scroll_view_scroll_to` call site `0x614c94` | [gestures](gestures.md#the-glide) | stock call for a list that is not a plain vertical one, has no finger speed or no timer; else one widget timer that sets the list's offset each frame until it stops, is touched or is moved by another writer |
 
 Sites without a number:
@@ -137,7 +139,8 @@ Rules for the table:
   while the radio owns the player, then one byte and stock's play status while a song runs or the
   player is stopped (a marker check and the kill switch only between songs and while a run of
   missing files is held), and four times a second a look at the clock of a server stream; hook 38 runs on every idle pass and does one load before stock,
-  plus a window stack walk only while a USB state 2 outlives its cable; hook 39 does one load per
+  plus a window stack walk only while a USB state 2 outlives its cable; hook 56 runs on every idle pass and does one load before stock while Line Out is off
+  (with it on, an `access` of the kill switch and two pin reads, stock reads one or both); hook 39 does one load per
   timer pass (two while a USB page is requested); hook 37 runs on every home timer pass and does stock's `access`,
   then the same checks only when a marker exists.
 - Kill switch `/mnt/mmc/m1plus-off`: scope in [safety](safety.md#kill-switch). Hooks 5, 6, 22 and 33

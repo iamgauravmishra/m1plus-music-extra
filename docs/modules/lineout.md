@@ -1,4 +1,4 @@
-# The Line Out pill, Line Out Level, the EQ mark, the sync icon and the sleep icon
+# The Line Out pill, Line Out Level, the Line Out guard, the EQ mark, the sync icon and the sleep icon
 
 **Sources:** `patch/lineout.c`, `patch/lineout.h`, `tools/statusbar.py`, `LINEOUT_PINS` in `tools/pod_pins.py`; hook 20 in [payload](payload.md).
 **Behaviour.** While Line Out is on (stock's byte `0xa0a1c7`), the status bar shows an amber pill with a black "LO" in place of stock's white "LO" text, and the same in the
@@ -24,7 +24,7 @@ the same page-init dispatcher as the battery hook). Each site is pinned with its
 
 **Sources:** `patch/lineout.c` (`lo_level`, `lo_level_set`, `lo_trim_vol`, `lo_gain_on`), `patch/lineout.h`, `patch/btsync.c` `btsync_dispatch`, `LOLEVEL_PINS` in `tools/pod_pins.py`; hooks 47 and 53 in [payload](payload.md).
 
-**Behaviour.** Settings > Playback > Volume & Sound > **Line Out Level**, the row after Gain, or a long press on the pull-down's Output tile (the same picker, [pulldown](pulldown.md)): **Full** (the default, stock's level), **−3 dB**, **−6 dB** or **−10 dB**. The choice is kept in
+**Behaviour.** Settings > Playback > Output > **Line Out Level**, the row under the Line Out switch (dimmed and inert while Line Out is off), or a long press on the pull-down's Output tile (the same picker, [pulldown](pulldown.md)): **Full** (the default, stock's level), **−3 dB**, **−6 dB** or **−10 dB**. The choice is kept in
 `/mnt/data/m1plus/playback-lineout-level` (`0` .. `3`, read once, never Shanling's `config.ini`), listed on Settings Files. It acts only while stock's Line Out byte is set and `mclGetOutputWay()` is 0 (the jacks):
 headphones, Bluetooth and USB audio are untouched, and the volume keys stay locked as stock has them on Line Out. A missing, unreadable or invalid file reads as Full; with `/mnt/mmc/m1plus-off` present
 stock's full level stands whatever the file says. Like the other audio choices it is not in Settings Backup ([settings](settings.md)).
@@ -43,7 +43,7 @@ Line Out byte only in `config_init` and the Output tile, both on the UI thread, 
 one `mclSetVol` where the step moved, at most 11 (each a synchronous ioctl to the codec driver, `0xc0044d00`; no queue). A level lowered is sent at once. Each tick first checks that Line Out still
 applies with the same step (the byte, `mclGetOutputWay() == 0`, the kill switch) and otherwise ends without writing; any `set_devicevolume` (leaving Line Out, a jack change, wake, Bluetooth, USB) ends the
 rise before it does anything else, so no step is written after it. A tick that finds the clock past the rise (standby, a busy main loop) or a refused timer sends the step at once; the last write is the
-step itself (Full: 100, bit-perfect again). Boot and wake with Line Out already on send the step at once (no rise off the Output tile; nothing plays at boot).
+step itself (Full: 100, bit-perfect again). A restore call with Line Out already on (a jack change seen by stock) sends the step at once; boot and wake never find it on: the guard turns it off first.
 
 **No louder moment.** Turning Line Out on runs `mclSetGainMode(1, 0)` (Gain High) before the byte is set and `set_devicevolume` is called. Hook 53 (`0x474fb0`, `lo_gain_on`) first sends where the rise
 starts, the volume as it was but at most the level's step, at the old gain, so the gain change lands on it; the `set_devicevolume` that follows rises from there (`lor.arm`). With the volume at or above
@@ -54,6 +54,45 @@ saved before power-off.
 thread, no allocation; one main-loop timer for 300 ms after a switch or a raise.
 
 **Limits.** Each trim and the unchanged headphone, Bluetooth and USB levels are confirmed in the emulator against stock's code; the rise's feel, the analogue level at the jack and the absence of a click are for the player to confirm.
+
+## Line Out guard
+
+**Sources:** `patch/loguard.c`, `patch/loguard.h`, `patch/btsync.c` `btsync_dispatch` (first line), `LOGUARD_PINS` in `tools/pod_pins.py`; hooks 47, 56 and 57 in [payload](payload.md); `test/pod/loguard.py`, `tools/preview/preview_lowarn.py`.
+
+**Behaviour.** While Line Out is on (or its warning is owed), each of these turns it off before anything can play at Line Out's level: a plug going in or out of either jack (3.5 mm `PB09`, 4.4 mm `PB08`),
+powering on, and waking from sleep. The order: the sound muted (a jack change with the jacks the output), playback paused (when it was playing, with stock's three notices, as stock's own unplug
+pauses), Line Out off as the Output tile turns it off (stock's stored gain mode back, the byte cleared, `[SYSSET] OUTPUTWAY` 0), the volume at most `LG_SAFE_VOL` (20, saved as `[PLAYSET] VOLUME` when lowered),
+stock's `set_devicevolume`, then stock's own jack check (it switches the output at the headphone level) and the sound back on. With Bluetooth or USB audio the output the stream is not muted or paused; Line
+Out still goes off. Nothing brings Line Out back but its warning's hold, the Output tile or the Settings switch: the play key, a headset's or Bluetooth control, DLNA, AirPlay and Resume all play at the headphone level.
+
+**The warning.** Then a full-screen red page (`m1plus_lowarn_page`, no navbar; one view painted in code) opens over whatever is in front, the screen lit first if it was dark: "Very loud", "Can damage your
+hearing" in a dark band, "Never use with earphones. Is an amplifier connected?", a white **Use Headphones** button and a round **Line Out** button with a 72-dot ring. Use Headphones closes it (Line Out
+stays off). Holding the round button `LG_HOLD_MS` (3 s) fills the ring and turns Line Out on as the tile does (hook 53's body, the byte, the saved OUTPUTWAY, `set_devicevolume`: the chosen level, its rise),
+still paused. Letting go early, sliding more than `LG_HOLD_HIT` from its centre, a pointer abort or the plug coming out cancels. With both jacks empty the button is dark, the caption says "Plug in the
+amplifier first" and a hold does nothing (the pins are read every 300 ms while the page is up). Back or Home closes it as Use Headphones does. Play works at the headphone level while it is up.
+The page opens through `pd_open_page` (rooted) at the next idle pass, at most every 500 ms while a dialog is in front, and is raised again for `LG_RAISE_MS` (10 s) if something covers it; after that the
+warning stays owed until the next boot. At boot it waits `LG_SHOW_DELAY_MS` (1.5 s) after the first idle pass.
+
+**Owed across a power cut.** `/mnt/data/m1plus/playback-lineout-guard` holds `1` from the trip until the page is answered or closed (then `0`); listed on Settings Files. At boot, hook 47's call from
+`config_init` (return address `0x4e6f54`) with the byte set from `config.ini` trips the guard there, so `config_init`'s own call already sends the headphone volume and its second `mclSetGainMode(1)` (it
+reads the byte again right after) is skipped; with the byte clear and the file at `1` the warning opens again. A player updated with Line Out on gets the warning at its first boot.
+
+**Seeing a plug.** Stock's `check_headset_status` (the idle pass) reads `PB08` and switches to 4.4 mm on a change; only while 4.4 mm is empty does it read `PB09`, so stock never notices the 3.5 mm jack while
+4.4 mm is in. Hook 56 reads both pins itself while the byte is set and compares them with the last pass (the first pass with the byte set compares with stock's remembered readings, `0xa0a124` and `0xa0a128`,
+so a plug changed just before Line Out went on is seen). After a trip the byte is clear, so a bouncing contact meets headphones as stock handles them. Pin values other than the last ones trip, read errors included.
+Wake: hook 57 runs right after `toolsIntoStandby` returns, before `into_standby` lights the screen and restarts the player; a plug changed while asleep is then stock's first check, already at headphone level.
+
+**Settings.** Settings > Playback > Playback Settings > Output starts with a **Line Out** switch (in step with the tile: the byte), **Line Out Level** under it and the note "Applies to both jacks. Unplug
+headphones first.". Turning the switch on asks the tile's own question (`msg_lowarn`, kind 1, through `pod_confirm_dialog`) and nothing more; off is the tile's off, the volume kept. Volume & Sound's Gain row
+reads "Off (Line Out)" and is dimmed while Line Out is on.
+
+**Kill switch.** With `/mnt/mmc/m1plus-off` present nothing of the guard runs (stock's Line Out, no warning).
+
+**Cost.** Hook 56 with Line Out off: one byte load and stock's call. With it on: one `access`, two pin reads (sysfs, as stock's own) per idle pass. Hook 57: one byte load after wake. No thread, no
+allocation; the page's two widget timers live with its view.
+
+**Limits.** Confirmed in the emulator only (stock's own `check_headset_status`, `set_hs_po_output` and `set_hs_bal_output` run there). The idle pass is the earliest stock sees a plug, so a very short
+moment at Line Out's level is possible if music is playing when a plug goes in, before that pass. The player cannot tell an amplifier from earphones: both are a plug in the jack.
 
 ## EQ mark
 
