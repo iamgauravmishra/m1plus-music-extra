@@ -160,8 +160,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   artist with no photo shows their initials.
 - **Previous Queue:** started something by mistake? Now Playing's More sheet brings back the queue
   you replaced, at the same song and second.
-- **Line Out Level:** Full, −3, −6 or −10 dB for Line Out, rising gently; hold the Output tile in
-  the pull-down to pick it.
+- **Line Out Level:** Full, −3, −6 or −10 dB for Line Out, rising gently; pick it under Settings →
+  Playback Settings → Output, or hold the Output tile in the pull-down.
 - **Line Out protection:** while Line Out is on, a plug going in or out of either jack, power-on or
   wake turns it off, pauses and drops to headphone level, then a red Very loud warning asks: Use
   Headphones, or hold for 3 seconds to turn Line Out back on. Line Out also has its own switch in
