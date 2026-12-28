@@ -2,8 +2,8 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * The playlist (.m3u / .pls) and CSV parsers, the percent-escape and the favourites file follow q2-pod's patch/radio.c (https://github.com/ubcprogrammers/q2-pod, MIT; README.md
- * acknowledges it). Playing is stock's: hciplayer (MPlayer) opens the stream through mcl_tidalStartPlayer, so the DAC, the wheel volume and the screen-off playback are stock's own.
+ * The playlist (.m3u / .pls) and CSV parsers, the percent-escape and the favourites file follow q2-pod's patch/radio.c (https://github.com/DiamondBond/q2-pod, MIT; see
+ * CREDITS.md). Playing is stock's: hciplayer (MPlayer) opens the stream through mcl_tidalStartPlayer, so the DAC, the wheel volume and the screen-off playback are stock's own.
  * The directory fetch is a libcurl worker like the Podcasts one.
  *
  *   playing   rd_play: the DAC readied as stock's start_player / q2-pod's dac_take do, then mcl_tidalStartPlayer. A table-driven state machine (rd_step) takes events from the taps, the

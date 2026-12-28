@@ -73,7 +73,7 @@ A card script can play straight to the DAC with stock `aplay`. Run Now starts th
 - `m1plus-extaudio.yield`: the payload creates it when local music or a station is about to start during a hold; the script kills its `aplay` and removes `m1plus-extaudio`. The payload removes it when the hold ends.
 
 `cr_poll` (one tick): a want file that is new takes the DAC as q2-pod's librespot hand-over does
-(`spot_take`, `spot_poll`, `spot_yield`; q2-pod, MIT, see README acknowledgements): a running station is
+(`spot_take`, `spot_poll`, `spot_yield`; q2-pod, MIT, see [credits](../../CREDITS.md)): a running station is
 stopped (`rd_stop`), local music is stopped with `stop_player` unless `mclGetPlayStatus()` is 1, the
 output is readied by `rd_dac_take` (patch/radio.c, the routine a station start uses), then `.ready` is created. While
 held, each tick calls `reset_poweroptions_timer(1, 1, 0)` and clears a positive `dacoff_time`, as the

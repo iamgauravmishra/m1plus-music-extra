@@ -295,6 +295,7 @@ M1+ Music is the work of **@imfing**. If it is useful to you, you can support it
 ## License
 
 [MIT](LICENSE). Shanling firmware is not included. Font and icon licenses accompany their assets.
+Third-party code, fonts, icons and data are listed in [CREDITS.md](CREDITS.md).
 
 ## Acknowledgements
 
@@ -303,4 +304,5 @@ This edition is maintained by **@iamgauravmishra**.
 
 Inspired by Diamond Bond's [q2-pod](https://github.com/DiamondBond/q2-pod) for the Shanling Q2, which
 also supplied the parametric EQ design, the UTC RTC fix and the charge-limit idea. Other borrowed
-code and artwork is credited in its source file and module doc.
+code and artwork is credited in its source file and module doc, and all of it is listed in
+[CREDITS.md](CREDITS.md).
