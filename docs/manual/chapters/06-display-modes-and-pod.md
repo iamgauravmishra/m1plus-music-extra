@@ -4,12 +4,12 @@ Turn Now Playing into a cassette deck, a spinning vinyl turntable, dual VU needl
 
 ## Display modes overview
 
-Open **Now Playing → … → Display Mode** to launch **Cassette**, **Vinyl**, **VU Meter** or **Lyrics Mode** at any time.
+Open **Now Playing → … → Display Mode** to launch **Cassette**, **Vinyl**, **VU Meter**, **Lyrics Mode** or **Signal Path** at any time.
 
 To launch a display mode automatically after 10 seconds of inactivity on Now Playing:
 
 1. Open **Settings → Now Playing → Idle Display**.
-2. Choose **Off**, **Album Cover**, **Cassette**, **Vinyl**, **Lyrics** or **VU Meter**.
+2. Choose **Off**, **Album Cover**, **Cassette**, **Vinyl**, **Lyrics**, **VU Meter** or **Signal Path**.
 3. Optionally enable **Settings → Now Playing → Display Mode → Keep Screen On** to prevent the screen from timing out while music plays in a display mode.
 
 > **Note:** Scrolling lyrics on Now Playing counts as activity; the 10-second idle countdown begins only after lyrics return to the current line. If a track has no lyrics and Idle Display is set to Lyrics, it falls back to **Album Cover**.
@@ -56,6 +56,16 @@ Lyrics Mode fills the entire screen—with no status bar—showing the cover, ti
 - Drag up or down to browse ahead or back; the view returns to the current line 3 seconds after you lift your finger.
 - Tap anywhere to close Lyrics Mode.
 - Change the font scale under **Settings → Now Playing → Lyrics Text Size** (Small, Medium or Large). Lyrics Mode is available only when the track has lyrics.
+
+## Signal Path
+
+**Signal Path** follows the playing track from the file to the output and says whether the music reaches the DAC untouched. Open it from **Now Playing → … → Display Mode**, or choose it as the Idle Display.
+
+<!-- shots: signal-path:Signal Path | A FLAC file played untouched to the headphones: Bit-Perfect. -->
+
+- **Verdict:** **Bit-Perfect** (green) when nothing changes the samples, or **Not Bit-Perfect** (amber) with the reason, such as "Changed by EQ, Crossfeed" or "Re-encoded by Bluetooth".
+- **Four stages:** **Source** (the microSD card, a Navidrome download or a stream), **Decode** (format, bit depth and sample rate), **Processing** (the settings that change the sound, or None) and **Output** (Headphones, Line Out, USB Audio or Bluetooth). Each stage's ring is green when it leaves the music untouched and amber when it changes it.
+- A soft pulse travels down the stages while music plays. The page only reads the player's state; it never changes a setting.
 
 ## Pod View
 

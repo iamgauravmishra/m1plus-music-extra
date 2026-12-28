@@ -1,4 +1,4 @@
-"""Manual shots, chapters 9-11 (streaming, connectivity/display/power, Settings reference) (tools/preview/preview_manual.py)."""
+"""Manual shots, chapters 9-11 (streaming, connectivity/display/power, Settings reference), and the Line Out and Signal Path shots of chapters 6 and 7 (tools/preview/preview_manual.py)."""
 import os
 from PIL import Image, ImageDraw
 import manual_sample as M
@@ -188,3 +188,18 @@ SHOTS = {'stats-week': stats_week, 'stats-top': stats_top, 'stats-home': stats_h
          'wifi-settings': wifi_settings, 'bluetooth-settings': bluetooth_settings, 'appearance': appearance,
          'accent-picker': accent_picker, 'led-settings': led_settings, 'battery-history': battery_history, 'battery-activity': battery_activity,
          'settings': settings, 'settings-library': settings_library}
+
+
+def lineout_warning(c):
+    """Chapter 7's Line Out warning (patch/loguard.c), its ring a third filled (tools/preview/preview_lowarn.py)."""
+    import preview_lowarn as LW
+    return c.bar(LW.page(c.s, fill=0.4).crop((0, LW.BAR, 320, LW.BAR + 450)))
+
+
+def signal_path(c):
+    """Chapter 6's Signal Path page, its first sample (tools/preview/preview_signalpath.py)."""
+    import preview_signalpath as SP
+    return c.bar(SP.Page(c.work).render(SP.SAMPLES[0][1]).resize((320, 480), Image.LANCZOS).crop((0, 0, 320, 450)))
+
+
+SHOTS.update({'lineout-warning': lineout_warning, 'lineout-output': lambda c: _page(c, 'm1plus_psoutput'), 'signal-path': signal_path})

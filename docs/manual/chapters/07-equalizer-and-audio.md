@@ -49,8 +49,9 @@ Open **Settings → Playback → Playback Settings** for **Volume & Sound** and 
 
 | Setting | What it does |
 |---|---|
-| **Gain** | Switch **Low** or **High** gain (unavailable on Line Out). |
-| **Line Out Level** | Choose **Full**, **−3 dB**, **−6 dB** or **−10 dB** to lower the fixed Line Out level, for an amplifier that distorts at full level (handy if you keep High gain on the amp). It applies every time Line Out is on; headphones, Bluetooth and USB are not affected. Below **Full** playback is not bit-perfect. |
+| **Gain** | Switch **Low** or **High** gain (unavailable on Line Out: the row reads **Off (Line Out)**). |
+| **Line Out** | The first row of **Output**: turns Line Out on or off, in step with the pull-down's Output tile and with the same volume question. See [Line Out and its protection](07-equalizer-and-audio.md#line-out-and-its-protection). |
+| **Line Out Level** | Under **Line Out** on the **Output** page (dimmed while Line Out is off), or hold the Output tile. Choose **Full**, **−3 dB**, **−6 dB** or **−10 dB** to lower the fixed Line Out level, for an amplifier that distorts at full level (handy if you keep High gain on the amp). It applies every time Line Out is on; headphones, Bluetooth and USB are not affected. Below **Full** playback is not bit-perfect. |
 | **Max Volume** | Cap volume from 0 to 100. Hardware keys stop at this limit, and a higher current volume is lowered immediately. |
 | **Default Volume** | Set the startup volume, or turn on **Volume Memory** to restore your last level instead. |
 | **ReplayGain** | Apply loudness normalization by **Off**, **Track** or **Album**. |
@@ -61,3 +62,18 @@ Open **Settings → Playback → Playback Settings** for **Volume & Sound** and 
 | **DSD Output Mode** | Choose **D2P**, **DoP** or **Native**. On a USB DAC, changing this restarts the track at the current position. |
 | **USB Mode & USB Volume** | Configure USB DAC/storage mode and choose **Fixed** or **Variable** USB volume. |
 | **Digital Output** | Configure S/PDIF / coaxial digital output options. |
+
+## Line Out and its protection
+
+**Line Out** sends a fixed, full-strength signal to both jacks for an external amplifier. It is far too loud for earphones or headphones, so the player guards it.
+
+<!-- shots: lineout-output:Output page, lineout-warning:Very loud warning | Line Out and Line Out Level on the Output page, and the warning that opens when a plug changes. -->
+
+- **Turn it on:** **Settings → Playback → Playback Settings → Output → Line Out**, or the **Output** tile in the pull-down. Both ask the same volume question first, and an amber **LO** shows in the status bar while it is on.
+- **What turns it off:** while Line Out is on, plugging anything into or out of either jack (3.5 mm or 4.4 mm), turning the player on, or waking it from sleep turns Line Out off at once. The music pauses and the volume is set to at most 20 at headphone level.
+- **The warning:** a full-screen red **Very loud** page then asks what is connected.
+  - Tap **Use Headphones** to keep Line Out off.
+  - For an amplifier, hold the round **Line Out** button for **3 seconds** until its ring fills. Letting go early or sliding off cancels. With both jacks empty it does nothing and says **Plug in the amplifier first**.
+- If the power is cut before you answer, the warning comes back at the next start.
+
+> **Note:** The player can't tell an amplifier from earphones: both are just a plug in the jack. Check what is plugged in before you hold the button. If music is already playing at Line Out level when a plug goes in, a very short loud moment is still possible, so pause first or turn Line Out off before plugging in earphones. This protection has been tested in the emulator, not yet on a player.

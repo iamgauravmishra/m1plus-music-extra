@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The README's screenshot strips (docs/screenshots/*.jpg, 1280 x 640, three screens each in a dark bezel on white, as the upstream strips): drawn from a built
 tree by the manual's shot painters (tools/preview/manual_shots_*.py, the sample library of manual_sample.py) and a few page painters for screens the
-manual has no shot of (Signal Path, the VU faces, All Presets, the LED theme and VU Light style pages).
+manual has no shot of (Signal Path, the VU faces, All Presets, the LED theme and VU Light style pages, the Line Out warning).
 
   uv run python -I tools/preview/readme_shots.py --build latest [--out docs/screenshots] [STRIP ...]
 """
@@ -84,6 +84,15 @@ def undo_toast(c):
 
 EXTRA.update({'continue-card': continue_card, 'empty-playlists': empty_state(1), 'undo-toast': undo_toast})
 
+
+def lineout_warning(c):
+    """The red warning patch/loguard.c paints, its ring a third filled (tools/preview/preview_lowarn.py)."""
+    import preview_lowarn as LW
+    return c.bar(LW.page(c.s, fill=0.4).crop((0, LW.BAR, W, LW.BAR + 450)))
+
+
+EXTRA.update({'lineout-warning': lineout_warning, 'lineout-output': page('m1plus_psoutput'), 'lineout-level': page('m1plus_pslolevel')})
+
 # strip -> the three screens, left to right
 STRIPS = {
     'home': ('your-months', 'your-months-year', 'daily-mix'),
@@ -96,6 +105,7 @@ STRIPS = {
     'settings': ('settings', 'general', 'cf-settings'),
     'battery': ('battery', 'battery-history', 'battery-activity'),
     'touches': ('continue-card', 'empty-playlists', 'undo-toast'),
+    'lineout': ('lineout-warning', 'lineout-output', 'lineout-level'),
 }
 
 

@@ -30,10 +30,11 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 |---|---|
 | [Home](#home) | Continue cards, Album of the Day, Your Mixes, up to 18 pins, Your Months postcards, covers that grow into their pages |
 | [Sound and meters](#sound-and-meters) | Signal Path with a Bit-Perfect verdict, four VU Meter faces, peak hold, DR from tags |
+| [Line Out](#line-out) | A Line Out switch in Settings, Line Out Level, protection when a plug changes, a red Very loud warning |
 | [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, a level-matched compare, a clipping warning |
-| [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes, 17 VU Light styles, lighting reminders |
+| [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes (6 before), 17 VU Light styles, lighting reminders |
 | [Motion and gestures](#motion-and-gestures) | Levels that slide in, a Back that follows your finger, a phone-like list glide to turn on, key ripples, a tonearm you drag to seek |
-| [Playback and library](#playback-and-library) | Previous Queue, Line Out Level and protection, an album-end card, learning from skips, Sleep Timer End of Track / Album |
+| [Playback and library](#playback-and-library) | Previous Queue, an album-end card, Radio Station Info and name tiles, learning from skips, Sleep Timer End of Track / Album |
 | [Navidrome](#navidrome) | The next songs fetched ahead, Instant Mix and Shuffle All, Download All, lyrics for streams, smooth streams |
 | [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
 | [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
@@ -90,6 +91,27 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   opt-in features (EQ, Mono / Crossfeed, Crossfade, the read-only VU level tap). With those off,
   playback is untouched.
 
+### Line Out
+
+![The red Very loud warning, the Output page with the Line Out switch, and Line Out Level](docs/screenshots/lineout.jpg)
+
+- **Line Out switch:** at the top of **Settings → Playback Settings → Output**, in step with the
+  pull-down's Output tile and with the same volume question. It applies to both jacks.
+- **Line Out Level:** Full, −3, −6 or −10 dB, under the switch (dimmed while Line Out is off) or with
+  a long press on the Output tile. It rises over 300 ms when it goes on or up. Below Full the DAC's
+  own volume is used, so playback is not bit-perfect.
+- **Protection:** while Line Out is on, a plug going in or out of either jack (3.5 mm or 4.4 mm),
+  turning the player on or waking it turns Line Out off, pauses the music and sets the volume to at
+  most 20 at headphone level.
+- **Very loud warning:** a full-screen red page then asks what is connected. **Use Headphones**
+  keeps Line Out off; holding the round **Line Out** button for 3 seconds, while its ring fills,
+  turns it back on. Letting go early cancels, and with both jacks empty it asks you to plug in the
+  amplifier first. If the power is cut before you answer, the warning comes back at the next start.
+- While Line Out is on, Volume & Sound's **Gain** row reads Off (Line Out).
+- **Limits:** the player can't tell an amplifier from earphones. If music is already playing at Line
+  Out level when a plug goes in, a very short loud moment is still possible. Tested in the emulator,
+  not yet on a player.
+
 ### Equalizer
 
 ![The Equalizer picker, the 10-Band editor and All Presets](docs/screenshots/equalizer.jpg)
@@ -137,7 +159,7 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   Developer → Original Scrolling**: a slight scroll stops where you leave it, and a swipe glides on,
   farther and longer the faster it was.
 - **Levels slide:** Radio, Podcasts, Audiobooks and Folders bring the next level in from the right,
-  and Back slides it out. Radio Now Playing closes with a swipe down that follows your finger.
+  and Back slides it out.
 - **Covers grow open** from Album of the Day, Home pins (albums, playlists, artists and shows), the
   Continue card and Search's albums.
 - **Vinyl tonearm:** drag the arm across the record to seek, with a time pill by its head.
@@ -160,15 +182,10 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   artist with no photo shows their initials.
 - **Previous Queue:** started something by mistake? Now Playing's More sheet brings back the queue
   you replaced, at the same song and second.
-- **Line Out Level:** Full, −3, −6 or −10 dB for Line Out, rising gently; pick it under Settings →
-  Playback Settings → Output, or hold the Output tile in the pull-down.
-- **Line Out protection:** while Line Out is on, a plug going in or out of either jack, power-on or
-  wake turns it off, pauses and drops to headphone level, then a red Very loud warning asks: Use
-  Headphones, or hold for 3 seconds to turn Line Out back on. Line Out also has its own switch in
-  Settings → Playback Settings → Output.
-- **Album end card:** when an album ends in Now Playing, Play Again, More by the artist or Shuffle Songs
-  instead of silence.
-- **Learns from skips:** songs you skip early come up less in Daily Mix and Shuffle.
+- **Album end card:** when an album ends in Now Playing, Play Again, More by the artist, Something
+  Similar or Shuffle Songs instead of silence.
+- **Learns from skips:** songs you skip early come up less in Daily Mix and Shuffle; **Settings →
+  Home Screen → Forget Skips** clears it.
 - **Sleep Timer:** End of Track and End of Album pause the music when the track or album ends. The
   Sleep Timer is on the first page of the … sheet.
 - **Pocket Favorite:** hold Play with the screen off to favourite the playing song.
@@ -179,6 +196,9 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **Listening Stats:** hold a ranking row for Play, Go to Album and Go to Artist.
 - **Folders:** an album grid and track numbers. Play counts are kept.
 - **Playlists:** an A–Z rail on the local and Navidrome Playlists lists.
+- **Radio:** hold any station for **Station Info**; a station with no logo gets a tile in a colour
+  picked by its name, with its initials; a removed station fades and the rest close up. Radio Now
+  Playing closes with a swipe down that follows your finger.
 
 ### Navidrome
 
@@ -195,6 +215,9 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   service is busy, and archived scrobbles can be re-sent.
 - Navidrome Songs keep loading in the background (up to 20,000), and playlists, albums and
   Favorites open up to 5,000 songs.
+- A **Server Songs** switch under Scrobbling, against double scrobbles when Navidrome scrobbles
+  too. The server queue is kept over a power-off, and an automatic scrobble upload tries again when
+  Wi-Fi comes back.
 
 ### Settings
 
@@ -205,7 +228,7 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   turns it off after 30 seconds, pauses background downloads and scrobble uploads, and slows the
   Vinyl, Cassette and VU Meter pages; turning it off puts your own choices back.
 
-![Battery Saver in Settings → Battery, and Battery History](docs/screenshots/battery.jpg)
+![Battery Saver in Settings → Battery, beside M1+ Music's Battery History](docs/screenshots/battery.jpg)
 
 - **Back Up Settings / Restore Settings** to the SD card: appearance, library views, LED Light, the
   Home sections, playback, keyboards, podcasts, the EQ and more. Older backups still restore.
@@ -214,9 +237,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   between albums), and Buttons, Screen and Power on one page.
 - **Accents:** Blue, Pink, Yellow and Mint join the M1+ Music colours, plus a pure Red and a deeper
   Orange.
-- **Classic boot logo:** the Shanling emblem and wordmark. Your own `boot-logo.jpg` on the card
-  still replaces it.
-- **Software Update** installs new releases over Wi-Fi.
+- **Waveform boot logo:** Shanling's mark over 40 orange waveform bars, with "Crafted with" and a
+  heart. Your own `boot-logo.jpg` on the card still replaces it.
 
 ### Smaller touches
 
@@ -229,6 +251,10 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - The Control Center's EQ tile lights up while the EQ is on.
 - The VU Meter's status line shows the playing format.
 - Selection ticks, page titles, the A–Z bubble and cover reveals fade in.
+- The lock screen has a soft shade under the clock; playlist and audiobook pages take their cover's
+  colours; started audiobooks show a thin progress bar; AirPlay and Bluetooth pages have larger
+  pictures; short messages use a compact card.
+- The volume keys show stock's volume strip as a live view in your accent.
 
 ### Fixes
 
@@ -240,6 +266,12 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - Playback no longer goes silent after a second Crossfade join with Gapless off.
 - Single-line and wrapped lyrics share the left edge; slider thumbs reach the ends of their tracks.
 - Battery Percentage digits stay readable after unplugging.
+- Word-timed lyrics files show clean lines, and streamed lyrics are asked for again after a failed
+  request.
+- A mix that answers after you started another queue or station no longer replaces it.
+- Podcast feed and episode dates after January 2038 read right.
+- With 24-Hour Time off, the Scrobbling note and the Vinyl, Cassette and VU lines follow it.
+- A sideways swipe on Home's rows no longer moves the page up or down.
 - Clean-ups from the static analyzer, with no change in behaviour.
 
 The full history is in the [release notes](https://github.com/iamgauravmishra/m1plus-music-updates/releases).

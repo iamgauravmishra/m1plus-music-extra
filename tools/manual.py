@@ -25,7 +25,7 @@ ROOT = Path(build.ROOT)
 DOCS = ROOT / 'docs'
 MANUAL = DOCS / 'manual'
 CHAPTERS_DIR = MANUAL / 'chapters'
-REPO = 'https://github.com/imfing/m1plus-music/blob/main/docs/'
+REPO = 'https://github.com/iamgauravmishra/m1plus-music-extra/blob/main/docs/'   # this edition's docs (the source repository)
 MOCKS = ROOT / 'out/manual/shots'   # tools/preview/preview_manual.py's output (gitignored)
 
 
