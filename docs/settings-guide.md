@@ -163,8 +163,8 @@ amplifier from earphones, so check what is plugged in before you hold.
   keyboard opens on the one used last, also after a restart. Passwords use English, or French when
   English is off. Tidal Search uses this keyboard too;
   Search hides it and a tap on the search bar brings it back.
-- **Language** lists the 13 languages in their own writing. A choice switches the player and returns
-  to Home.
+- **Language** lists the 13 languages in their own writing. The interface stays in English; the
+  choice sets how Chinese and Japanese titles and lyrics look, and returns to Home.
 - **Back Up Settings** saves appearance, library views, other visual preferences, LED Light (mode, theme, options and VU Light style), the Home sections' order, the Listening Stats card, Podcasts Auto-Delete Played, the VU Meter's face, peak-hold pointer and orientation, the Main Menu and Control Center tiles, keyboards, Podcasts, Battery Percentage, Playback (Next Albums, Mono, Crossfeed, Crossfade, the EQ of each output), Scrobbling, Split Artists and Genres, the radio view and Double Tap to Wake to the SD card. Passwords, Wi-Fi networks, histories, charging, Battery Saver and Line Out Level are not saved. A setting it cannot read is skipped and left as it is on restore. Backups from 1.19.0 on still restore.
   **Restore Settings** loads those preferences from the card. Confirm the restore and restart the player.
 

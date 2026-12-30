@@ -30,7 +30,7 @@ M1+ Music supports full parametric EQ (PEQ) presets in [Equalizer APO](https://s
 
 ### Download headphone corrections from AutoEq
 
-1. Connect to Wi-Fi and open **Settings → Playback → Equalizer → Presets → Get from AutoEq**.
+1. Connect to Wi-Fi and open **Settings → Playback → Equalizer → All Presets → Get from AutoEq**.
 2. Search the AutoEq database by headphone or IEM model name.
 3. Tap a result to save its correction to the card, then tap it again to activate it.
 

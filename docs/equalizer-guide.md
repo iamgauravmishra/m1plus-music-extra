@@ -15,7 +15,7 @@ are setting.
 
 1. Connect the output you want to adjust and open **Settings → Playback → Equalizer**.
 2. Turn the EQ on and choose **10-Band EQ** or a preset.
-3. To adjust the bands, open **Edit 10-Band EQ**. For a headphone correction, connect to Wi-Fi and open **Presets → Get from AutoEq**.
+3. To adjust the bands, open **Edit 10-Band EQ**. For a headphone correction, connect to Wi-Fi and open **All Presets → Get from AutoEq**.
 
 ## Edit and manage presets
 
@@ -30,7 +30,7 @@ Below the preset list:
   preset's page shows the same under its bands). **Hold the graph** to hear the music flat at the same level (so a
   louder EQ does not sound better only because it is louder); let go and your EQ is back. A
   preset's page does the same while that preset plays.
-- **Presets:** **Get from AutoEq** searches the AutoEq database by headphone name (with
+- **All Presets:** **Get from AutoEq** searches the AutoEq database by headphone name (with
   Wi-Fi); tap a result to save its correction, then tap it again to use it. Your presets are
   listed under AutoEq and On Card. Open one to see its curve and bands; tap a band to change its
   type, frequency, gain or Q (the values can be typed on a number keypad). Leaving with unsaved

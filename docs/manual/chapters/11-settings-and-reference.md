@@ -46,7 +46,7 @@ Open **Settings → General**:
 - **Software Update:** Check for, review release notes and install M1+ Music updates over Wi-Fi (see [Getting Started](01-getting-started.md)).
 - **Date & Time:** Enable **Set Automatically** to sync over Wi-Fi, choose your **Time Zone**, set Date/Time manually when automatic sync is off, and toggle **24-Hour Time**.
 - **Keyboards:** Enable **English**, **French (AZERTY)** and **Chinese (Pinyin)**.
-- **Language:** Lists all **13 supported languages** in their native scripts; selecting one switches the interface and returns to Home.
+- **Language:** Lists all **13 languages** in their native scripts. The interface stays in English; the choice sets how Chinese and Japanese titles and lyrics look, and returns to Home.
 
 ## MicroSD card folder and file map
 
