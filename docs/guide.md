@@ -206,7 +206,8 @@ Open **Extras → Settings** to change the player. A few places to start:
 Lists scroll as they do on the stock player. For a phone-like glide, turn off **Settings → Developer → Lists → Original Scrolling**; it changes at once.
 
 To return to Shanling Home, open **Settings → Developer → Startup → Open Shanling Home**. Tap the
-M1+ Music icon on Shanling Home to return.
+M1+ Music icon on Shanling Home to return. If the icon is missing after a failed start, see
+[Player stays on Shanling Home](install.md#player-stays-on-shanling-home).
 
 ## More to explore
 
