@@ -17,10 +17,14 @@
 </p>
 
 M1+ Music turns the M1 Plus into a modern player: Cover Flow, a Home screen, Navidrome streaming,
-podcasts, audiobooks, radio, an equalizer and much more. This edition keeps everything from
-M1+ Music **1.13.0**, its latest release, and adds more than 20 releases of its own: new Home
+podcasts, audiobooks, radio, an equalizer and much more. This edition is based on M1+ Music
+**1.13.0**, keeps everything from it, and adds more than 20 releases of its own: new Home
 sections, a Signal Path page, four VU Meter faces, a bigger equalizer, a much richer LED light,
 smoother motion everywhere, and a long list of fixes.
+
+M1+ Music has since released 1.14.1, which moves its screens to a new engine (LVGL). That release
+is not included here: this edition keeps the 1.13.0 screens, and features from later releases are
+brought over one at a time and credited to imfing.
 
 ## What's different from M1+ Music
 
@@ -321,6 +325,9 @@ contributing, see the [development workflow](docs/workflow.md) and the
 [documentation index](docs/README.md).
 
 ## Support
+
+Found a problem with this edition? [Open an issue](https://github.com/iamgauravmishra/m1plus-music-extra/issues)
+and say what you did, what happened and which version is installed (**Settings → General → About**).
 
 M1+ Music is the work of **@imfing**. If it is useful to you, you can support its development on [Ko-fi](https://ko-fi.com/imfing).
 
