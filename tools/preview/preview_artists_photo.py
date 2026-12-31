@@ -27,12 +27,12 @@ import pod_ui
 W, WIN, NAV = 320, 450, 50
 ROOT = M.ROOT
 O = PI.offsets()
-AP = cdefs.defines(os.path.join(ROOT, 'patch', 'artistphoto.h'), ['AP_ROW_D', 'AP_HEAD_D'])
+AP = cdefs.defines(os.path.join(ROOT, 'patch', 'artistphoto.h'), ['AP_ROW_D'])
 COMMON = cdefs.defines(os.path.join(ROOT, 'patch', 'common.h'), ['POD_CHEV_W', 'POD_CHEV_H'])
 AR = cdefs.defines(os.path.join(ROOT, 'patch', 'artists.c'),
                    ['AR_ROW', 'AR_PHOTO', 'AR_PHOTO_X', 'AR_NAME_X', 'AR_TEXT_Y', 'AR_TEXT_H', 'AR_TEXT_END', 'AR_CHEV_X', 'AR_TOP'], known={**O, **AP, **COMMON})
 CHEV_RGB, HAIR, TILE, GLYPH_COVER = (0x8A,) * 3, (0x22, 0x22, 0x22), (0x33,) * 3, M.COVER_FRAC
-assert AR['AR_PHOTO'] == AP['AP_ROW_D'] and AP['AP_HEAD_D'] == O['AL_PHOTO_D']
+assert AR['AR_PHOTO'] == AP['AP_ROW_D']
 
 # the Artists page: (name, stand-in photo gradient or None: no photo). Sections by the Initial.
 ARTISTS = [('Arctic Monkeys', ((0x3A, 0x6E, 0x9E), (0x12, 0x1E, 0x33))), ('Aretha Franklin', None), ('The Beatles', ((0xC8, 0x9B, 0x3C), (0x5A, 0x3A, 0x18))), ('Bill Evans', None),

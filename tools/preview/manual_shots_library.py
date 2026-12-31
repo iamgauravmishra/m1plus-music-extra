@@ -252,7 +252,7 @@ def multiselect(c):
     SM.TONE = RM.TONE
     SM.TRACKS = RM.TRACKS
     rows0 = SM.rows
-    SM.rows = lambda s, im, marked, scroll, playing=5: rows0(s, im, marked, scroll, playing)
+    SM.rows = lambda s, im, marked, scroll, playing=5, sh=None: rows0(s, im, marked, scroll, playing, sh=sh)
     return c.bar(SM.album_bar(c.s, {3, 5}, scroll=SM.O['AH_HDR_H'] - 44))
 
 
