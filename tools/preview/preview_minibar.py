@@ -30,15 +30,22 @@ def blur_under(im, ox, oy):
         im.putpixel((ox + x, oy + y), (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, 255))
 
 
-def draw(im, ox, oy, img, text, clip, title, artist, art, playing=True, blur=True, radio=False):
+def draw(im, ox, oy, img, text, clip, title, artist, art, playing=True, blur=True, radio=False, slide=(0, 255)):
     """The pill at (ox, oy) of im. img(name) -> RGBA of an asset image; text(im, x, centre_y, string, px, rgb or None) draws a left-aligned line; clip(string, px, width) -> the
-    string cut to the box; art: the cover (MB_ART px RGBA, not yet rounded)."""
+    string cut to the box; art: the cover (MB_ART px RGBA, not yet rounded). slide: the labels' (dx, opacity) in a track change's slide (patch/minibar.c mb_sl_tick), cut to the pill."""
     if blur: blur_under(im, ox, oy)
     im.alpha_composite(img('mb_glass'), (ox, oy))
     im.alpha_composite(rounded_cover(art), (ox + U.MB_ART_X, oy + U.MB_ART_Y))
-    x = ox + U.MB_TEXT_X
-    text(im, x, oy + U.MB_TITLE_Y + U.MB_TITLE_H / 2, clip(title, U.MB_TITLE_PX, U.MB_TEXT_W), U.MB_TITLE_PX, None)
-    text(im, x, oy + U.MB_ARTIST_Y + U.MB_ARTIST_H / 2, clip(artist, U.MB_ARTIST_PX, U.MB_TEXT_W), U.MB_ARTIST_PX, tuple(int(U.MB_ARTIST_RGB[i:i + 2], 16) for i in (1, 3, 5)))
+    dx, opa = slide
+    layer = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    x = ox + U.MB_TEXT_X + dx
+    text(layer, x, oy + U.MB_TITLE_Y + U.MB_TITLE_H / 2, clip(title, U.MB_TITLE_PX, U.MB_TEXT_W), U.MB_TITLE_PX, None)
+    text(layer, x, oy + U.MB_ARTIST_Y + U.MB_ARTIST_H / 2, clip(artist, U.MB_ARTIST_PX, U.MB_TEXT_W), U.MB_ARTIST_PX, tuple(int(U.MB_ARTIST_RGB[i:i + 2], 16) for i in (1, 3, 5)))
+    if opa < 255: layer.putalpha(layer.getchannel('A').point(lambda a: a * opa // 255))
+    if dx:   # the labels' box pod_mb_text clips them: a label pushed sideways is cut at the text area
+        keep = Image.new('L', im.size, 0); keep.paste(255, (ox + U.MB_TEXT_X, oy, ox + U.MB_TEXT_X + U.MB_TEXT_W, oy + U.MB_H))
+        layer.putalpha(Image.composite(layer.getchannel('A'), keep, keep))
+    im.alpha_composite(layer)
     play_ic = ('mb_stop' if radio else 'mb_pause') if playing else 'mb_play'
     next_ic = 'mb_next_off' if radio else 'mb_next'
     for name, bx in ((play_ic, U.MB_PLAY_X), (next_ic, U.MB_NEXT_X)):

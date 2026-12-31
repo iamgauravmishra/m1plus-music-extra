@@ -121,7 +121,7 @@ AR_SAMPLE = {   # the page's sample rows in display order: name -> (the section 
 }
 
 
-def artists_page(s, album_artist=False, other=None, scroll=0, touched=None, to=None, rev=False, card=False):
+def artists_page(s, album_artist=False, other=None, scroll=0, touched=None, to=None, rev=False, card=False, grow=None):
     """The Artists page as patch/artists.c paints it (docs/modules/artists.md, the Songs page's manner: tools/preview/preview_songs.py's headers, pinned header, rail and bubble): the
     large title (collapsing into the navbar's small one), the sections' letters, 52 px rows (the name 21 px white at x 24, the chevron, a hairline from the text), the rail.
     The navbar is the asset's (the "..." and Now Playing) with the title the payload sets for artist_type. other: 'Genres' or 'Composers', the same
@@ -189,7 +189,7 @@ def artists_page(s, album_artist=False, other=None, scroll=0, touched=None, to=N
         name = ('Name', None, True, PS.tr(s, 'Z–A' if rev else 'A–Z'))
         if other: PI.view_card(s, full, [name], 'vs_glass1', ())
         else: PI.view_card(s, full, [('Search Artists', 'pod_ic_vssearch', False, None), ('Artists', 'pod_ic_vsartist', not album_artist, None),
-                                     ('Album Artists', 'pod_ic_vsalbumartist', album_artist, None), name], 'vs_glass4', (1, 3))
+                                     ('Album Artists', 'pod_ic_vsalbumartist', album_artist, None), name], 'vs_glass4', (1, 3), grow=grow)
     return full
 
 
@@ -234,7 +234,7 @@ def shelf_scroll(s, shelf=None, daily=None, week=None, months=None, cont=None):
     return (len(P.DEFAULT_MENU) + 1) * U.ROW_H + sum(parts) + U.MB_PAD - 430
 
 
-def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None, week=None, months=None, cont=None):
+def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None, week=None, months=None, cont=None, slide=(0, 255)):
     """The menu as the Home instance with the mini player bar (patch/minibar.c) for a playing track: the list runs to the window bottom,
     scrolled by `scroll` px (the default menu is 6 rows and MB_PAD of padding: shorter than the 430 px, nothing to scroll), under the translucent glass pill
     (the tree's own mb_glass.png composited as the device blends it), the cover (rgb: its colour, None: the placeholder) with rounded
@@ -258,7 +258,7 @@ def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf
         im.paste(content.crop((0, scroll, 320, scroll + 430)), (0, 10))
     import preview_minibar
     art = PI.sample_cover(rgb, U.MB_ART)
-    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur)   # shared with the lock screen's mini layout
+    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur, slide=slide)   # shared with the lock screen's mini layout
     return im.convert('RGB')
 
 def extras_page(s, data):
@@ -295,6 +295,20 @@ def sections_page(s, first=(0, 1, 2), on=(0, 1, 2)):
     """Settings > Home Screen > Sections: the three rows in order (`first`: the ids, 0 Daily Mix, 1 Recent Albums, 2 Listening Stats), every one with its handle, the mark on for the ids in `on`, the others under a veil."""
     return PI.pod_page(s, 'm1plus_sections', 9, order=['pod_hdr0'] + [f'pod_row{i}' for i in first], marks={f'pod_mark{i}': i in on for i in (0, 1, 2)},
                        show={f'pod_dim{i}' for i in (0, 1, 2) if i not in on}).convert('RGB')
+
+def pull_page(s, base, pull):
+    """Pull for Search (patch/pullsearch.c): the page's list (below the 50 px navbar) pulled down `pull` px, the `search` glyph and "Search" centred in the strip it leaves (PULL_HINT_H
+    high, from that pull), dim (PULL_DIM_A) until PULL_SEARCH_PX, white from there; the word in the rows' title style."""
+    import preview_songs; O = preview_songs.O; im = base.copy().convert('RGBA'); nav = 50
+    body = im.crop((0, nav, im.width, im.height)); im.paste(Image.new('RGBA', (im.width, im.height - nav), (0, 0, 0, 255)), (0, nav)); im.alpha_composite(body.crop((0, 0, im.width, im.height - nav - pull)), (0, nav + pull))
+    if pull < O['PULL_HINT_H']: return im.convert('RGB')
+    hint = Image.new('RGBA', (im.width, O['PULL_HINT_H']), (0, 0, 0, 0)); g = s.img('search'); word = 'Search'   # (PULL_GLYPH)
+    tw = s.font.width(word, 21); x = (im.width - g.width - O['PULL_GAP'] - tw) // 2
+    hint.alpha_composite(g, (x, (O['PULL_HINT_H'] - g.height) // 2)); s.text(hint, x + g.width + O['PULL_GAP'], O['PULL_HINT_H'] / 2, word, 21)
+    if pull < O['PULL_SEARCH_PX']: hint.putalpha(hint.getchannel('A').point(lambda v: v * O['PULL_DIM_A'] // 255))
+    im.alpha_composite(hint, (0, nav + (pull - O['PULL_HINT_H']) // 2))
+    return im.convert('RGB')
+
 
 def pulldown_page(s, data):
     """Settings > Appearance > Control Center: the shown tiles in order (mark on, a handle) under Included Controls, then the hidden ones (mark off, a veil, no handle) under More Controls, as saved."""
@@ -367,13 +381,16 @@ def main():
     bar1 = minibar_page(s, 'Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190), scroll=0)
     bar3 = minibar_page(s, 'Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190), scroll=0, blur=False)
     bar2 = minibar_page(s, 'Gloomy Sunday', 'Billie Holiday', None, playing=False, scroll=0)
+    # Next: the old labels 45 ms out (half way left, half clear); the new ones 60 ms in (cubic out 0.70: 19 px right, 70 % opaque) (patch/minibar.c mb_sl_tick, MB_SL_*)
+    bar_out = minibar_page(s, 'Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190), scroll=0, slide=(-32, 128))
+    bar_in = minibar_page(s, 'Gloomy Sunday', 'Billie Holiday', (70, 110, 190), scroll=0, slide=(19, 180))
     bar_args = ('Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190))
     sh6top = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS,), scroll=0)
     sh6 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS,), scroll=None)
     sh5 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS[:5],), scroll=None)
     sh3 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS[:3],), scroll=None)
     sh1 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS[:1],), scroll=None)
-    for name, panel_im in (('shelf-home-top', sh6top), ('shelf-6-albums-end', sh6), ('shelf-5-albums-end', sh5), ('shelf-3-albums-end', sh3), ('shelf-1-album-end', sh1)):   # the panels alone, for tools/peek.py crops
+    for name, panel_im in (('shelf-home-top', sh6top), ('shelf-6-albums-end', sh6), ('shelf-5-albums-end', sh5), ('shelf-3-albums-end', sh3), ('shelf-1-album-end', sh1), ('minibar-slide-out', bar_out), ('minibar-slide-in', bar_in)):   # the panels alone, for tools/peek.py crops
         panel_im.save(os.path.join(os.path.dirname(os.path.abspath(out)), name + '.png'))
     sett = PS.draw_page(s, 'm1plus_settings').convert('RGB')
     homeset = PS.draw_page(s, 'm1plus_homeset').convert('RGB')
@@ -391,6 +408,8 @@ def main():
     art0, art1 = artists_page(s).convert('RGB'), artists_page(s, True).convert('RGB')
     art2 = artists_page(s, to='K', touched='K').convert('RGB')
     gen, comp = artists_page(s, other='Genres').convert('RGB'), artists_page(s, other='Composers').convert('RGB')
+    art_grow = artists_page(s, card=True, grow=200).convert('RGB')   # the card 64 ms into its grow (cubic out 0.78: 89 % of its height, 78 % opaque; patch/viewsort.c vs_grow_put)
+    art_grow.save(os.path.join(os.path.dirname(os.path.abspath(out)), 'artists-card-grow.png'))
     art_card, art_card_z, gen_card = artists_page(s, card=True).convert('RGB'), artists_page(s, rev=True, card=True).convert('RGB'), artists_page(s, other='Genres', card=True).convert('RGB')
     art_z, art_z_k = artists_page(s, rev=True).convert('RGB'), artists_page(s, rev=True, to='K', touched='K').convert('RGB')
     for name, panel_im in (('artists-top', art0), ('artists-jump-K', art2), ('artists-album', art1), ('artists-genres', gen), ('artists-card', art_card), ('artists-card-za', art_card_z), ('genres-card', gen_card), ('artists-za', art_z)):   # the panels alone, for tools/peek.py crops
@@ -411,7 +430,7 @@ def main():
         panel_im.convert('RGB').save(os.path.join(os.path.dirname(os.path.abspath(out)), name + '.png'))
     pad, lab = 12, 20
     cols = [('Home page 1', home), ('Home page 3: the M1+ Music icon', home3), ('M1+ Music menu as Home (no top bar)', menu),
-            ('Mini player bar: playing, long title', bar1), ('Mini player bar: paused, no cover', bar2), ('Mini player bar: backdrop blur off', bar3),
+            ('Mini player bar: playing, long title', bar1), ('Mini player: Next, the title going', bar_out), ('Mini player: Next, the new title coming', bar_in), ('Mini player bar: paused, no cover', bar2), ('Mini player bar: backdrop blur off', bar3),
             ('Home menu with the Recently Played shelf below the rows (list at the top)', sh6top), ('Scrolled to the end: the shelf above the bar, 6 albums (one with no cache file)', sh6), ('Scrolled to the end: 5 albums', sh5), ('Scrolled to the end: 3 albums', sh3),
             ('Scrolled to the end: 1 album', sh1),
             ('Settings page', sett), ('Settings > Library', cfset), ('Settings > Home Screen', homeset),('Shuffle page', shuf),
@@ -423,6 +442,8 @@ def main():
             ('Artist Cover Flow', panel(cf, 2, 3)),
             ('Albums: grid view (navbar: Cover Flow, "...", Now Playing)', PI.albums_grid(s).convert('RGB')),
             ('Albums: list mode (row 2 pressed)', PI.albums_list(s).convert('RGB')),
+            ('Albums pulled down 36 px: the Search hint, dim', pull_page(s, PI.albums_grid(s), 36)),
+            ('Pulled 56 px: white, a release opens Search', pull_page(s, PI.albums_grid(s), 56)),
             ("An artist's albums: grid, Play / Shuffle under the large title, the year under each album", PI.albums_grid(s, artist=True).convert('RGB')),
             ("An artist's albums: list mode", PI.albums_list(s, pressed=-1, artist=True).convert('RGB')),
             ('Albums: grid scrolled past the large title (the small title in the navbar)', PI.albums_grid(s, scroll=120).convert('RGB')),

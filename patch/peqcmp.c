@@ -164,8 +164,6 @@ void peq_cmp_bind(void *win, void *graph, void *label, void (*shown)(int on), co
         memset(&pc.at[k], 0, sizeof pc.at[k]); /* (a handler bound finds no page of ours: it does nothing) */
 }
 
-int peq_cmp_on(void) { return pc.on; }
-
 int peq_safe_cut(const peq_preset *p, double set) {
     peq_preset a = *p;
     double need, g;

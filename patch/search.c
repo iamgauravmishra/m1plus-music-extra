@@ -1052,27 +1052,52 @@ static int se_on_paint(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The chips: the selected one's pill is a view behind (se.chl, moved under it); the other chips' pills and the texts are painted here, the selected one's text in the dark style over its pill. */
+/* The chips: one bar (se_on_chips_before paints its track; the scroll_view se_chips_box clips the row to it), the selected one's thumb a view over it (se.chl, moved under it), the texts painted here. */
 static int se_chip_w(int i) { return se.chip_x[i + 1] - se.chip_x[i] - SE_CHIP_GAP; }
 
 static void se_chip_fx(void) {
-    widget_move(se.chl, se.chip_x[se.chip] - se.chip_sx, SE_CHIP_Y);
-    widget_resize(se.chl, se_chip_w(se.chip), SE_CHIP_H);
+    widget_move(se.chl, se.chip_x[se.chip] - se.chip_sx, SE_THUMB_Y);
+    widget_resize(se.chl, se_chip_w(se.chip), SE_THUMB_H);
     widget_set_visible(se.chl, 1, 0);
     widget_invalidate_force(se.chips, (void *)0);
 }
 
-static int se_chips_end(void) { return se.chip_x[se.hi] - SE_CHIP_GAP + SE_CHIP_X; }
+static int se_chips_end(void) { return se.chip_x[se.hi] - SE_CHIP_GAP + SE_RAIL_IN; }
 
-/* The row's edges where chips run on past them: SE_FADE_W px of the page's black, from clear to opaque, so a cut chip reads as "more this way" (the right edge while chips are past it, the left once scrolled). */
+/* The bar's width: to the last chip and SEG_PAD, at most SE_RAIL_MAX. */
+static int se_rail_w(void) {
+    int w = se_chips_end() - 2 * SE_RAIL_X;
+    return w > SE_RAIL_MAX ? SE_RAIL_MAX : w;
+}
+
+/* The half height of the bar's capsule at column k from its end (its corners are round), rows SE_CHIPS_H / 2 - h .. + h. */
+static int se_rail_half(int k) {
+    int r = SE_CHIPS_H / 2, d = r - k, h = r;
+    if (k >= r) return r;
+    while (h > 0 && h * h + d * d > r * r) --h;
+    return h;
+}
+
+/* The bar's ends where chips run on past them: SE_FADE_W px of the track's colour, from clear to opaque, so a cut chip reads as "more this way" (the right end while chips are past it,
+ * the left once scrolled); each column only as high as the capsule there. */
 static void se_chips_fade(void *canvas) {
-    int k, right = se_chips_end() - se.chip_sx > 320, left = se.chip_sx > 0;
+    int k, rw = se_rail_w(), right = se_chips_end() - se.chip_sx > 320, left = se.chip_sx > 0;
     for (k = 0; k < SE_FADE_W && (left || right); k += 2) {
         unsigned a = (unsigned)(255 * (SE_FADE_W - k) / SE_FADE_W);
-        ui_fill_color(canvas, a << 24); /* black at alpha a (the colour is ABGR) */
-        if (right) canvas_fill_rect(canvas, 320 - 2 - k, 0, 2, SE_CHIPS_H);
-        if (left) canvas_fill_rect(canvas, k, 0, 2, SE_CHIPS_H);
+        int h = se_rail_half(k + 1);
+        ui_fill_color(canvas, (SEG_TRACK & 0xffffffu) | a << 24); /* the track at alpha a (the colour is ABGR) */
+        if (right) canvas_fill_rect(canvas, SE_RAIL_X + rw - 2 - k, SE_CHIPS_H / 2 - h, 2, 2 * h);
+        if (left) canvas_fill_rect(canvas, SE_RAIL_X + k, SE_CHIPS_H / 2 - h, 2, 2 * h);
     }
+}
+
+/* The bar's track, under the thumb (the row's EVT_BEFORE_PAINT: before its children). */
+static int se_on_chips_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    (void)ctx;
+    if (canvas && se.hi > se.lo)
+        m1_capsule(canvas, SE_CHIPS_H, SE_RAIL_X, 0, se_rail_w(), SE_CHIPS_H, SE_CHIPS_H / 2, SEG_TRACK);
+    return RET_OK;
 }
 
 static int se_on_chips_paint(void *ctx, void *e) {
@@ -1080,17 +1105,12 @@ static int se_on_chips_paint(void *ctx, void *e) {
     int i, pass;
     (void)ctx;
     if (!canvas || !se.chips) return RET_OK;
-    for (i = se.lo; i < se.hi; ++i) { /* the pills of the chips that are not selected */
-        int x = se.chip_x[i] - se.chip_sx, w = se_chip_w(i);
-        if (i != se.chip && x + w > 0 && x < 320)
-            m1_capsule(canvas, SE_CHIPS_H, x, SE_CHIP_Y, w, SE_CHIP_H, SE_CHIP_R, SE_CHIP_RGB);
-    }
     for (pass = 0; pass < 2; ++pass) {
         widget_prepare_text_style(pass ? se.st_chip_on : se.st_chip, canvas);
         for (i = se.lo; i < se.hi; ++i) {
             int rect[4];
             if ((i == se.chip) != pass) continue;
-            rect[0] = se.chip_x[i] - se.chip_sx, rect[1] = SE_CHIP_Y, rect[2] = se_chip_w(i), rect[3] = SE_CHIP_H;
+            rect[0] = se.chip_x[i] - se.chip_sx, rect[1] = SE_THUMB_Y, rect[2] = se_chip_w(i), rect[3] = SE_THUMB_H;
             if (rect[0] + rect[2] <= 0 || rect[0] >= 320) continue;
             canvas_draw_text_in_rect(canvas, se.chip_text[i], (unsigned)se.chip_len[i], rect);
         }
@@ -1101,7 +1121,7 @@ static int se_on_chips_paint(void *ctx, void *e) {
 
 /* The chips' places from the texts' widths in the chip font (the page's language). */
 static void se_chips_setup(void) {
-    int i, x = SE_CHIP_X;
+    int i, x = SE_RAIL_IN;
     for (i = se.lo; i < se.hi; ++i) {
         const char *s = TR(se_chip_key[i]);
         unsigned n = 0;
@@ -1120,7 +1140,7 @@ static void se_chips_setup(void) {
 
 /* Select a chip: scrolled into view, the rows of that type built from the matches already known. */
 static __attribute__((noinline)) void se_chip_set(int k) {
-    int l = se.chip_x[k] - SE_CHIP_X, r = se.chip_x[k] + se_chip_w(k) + SE_CHIP_X, mx = se_chips_end() - 320;
+    int l = se.chip_x[k] - SE_RAIL_IN, r = se.chip_x[k] + se_chip_w(k) + SE_RAIL_IN, mx = se_chips_end() - 320;
     se.chip = k;
     if (l < se.chip_sx) se.chip_sx = l;
     if (r > se.chip_sx + 320) se.chip_sx = r - 320;
@@ -1251,6 +1271,12 @@ static __attribute__((noinline)) void se_open_row(int i) {
         if (!cg_grow(se.view, r, albums_grow_rgb(se.win, cc_album_key(deque_at(se.lists[SE_ALBUM], se.rows[i].idx))),
                      se_grow_open))
             cc_open_album((void *)0, 0, se_grow);
+        else { /* the album's cover flies into the page's header */
+            char url[80];
+            unsigned key = cc_album_key(deque_at(se.lists[SE_ALBUM], se.rows[i].idx));
+            if (cc_url(url, key)) cg_fly_url(se.win, url, SE_ART_R);
+            cg_fly_page(albums_page_tone(se.win, key)); /* (the page's own background behind the flight) */
+        }
         break;
     }
     case SE_PLAYLIST: /* as the Playlists page's tap: our Songs page, else the stock one */
@@ -1569,6 +1595,7 @@ static int se_on_destroy(void *ctx, void *e) {
  * exists already, or the window or its widgets are not there): the caller opens the stock search page. scope is SEARCH_ALL or one type: that page shows its one chip (selected, the others
  * not drawn or tappable) and matches only that type. */
 static int se_open(int scope, const lib_src_t *src) {
+    void *box;
     if (se.win || se.titles || scope < SEARCH_ALL || scope >= SE_CHIPS) return -1;
     memset(&se, 0, sizeof se);
     se.src = src;
@@ -1619,6 +1646,7 @@ static int se_open(int scope, const lib_src_t *src) {
     widget_on(se.view, EVT_POINTER_UP, se_on_up, (void *)0);
     widget_on(se.view, EVT_POINTER_ABORT, se_on_abort, (void *)0);
     widget_on(se.view, EVT_AFTER_PAINT, se_on_paint, (void *)0);
+    widget_on(se.chips, EVT_BEFORE_PAINT, se_on_chips_before, (void *)0);
     widget_on(se.chips, EVT_AFTER_PAINT, se_on_chips_paint, (void *)0);
     widget_on(se.chips, EVT_POINTER_DOWN, se_on_chips, (void *)0);
     widget_on(se.chips, EVT_POINTER_MOVE, se_on_chips, (void *)0);
@@ -1626,6 +1654,8 @@ static int se_open(int scope, const lib_src_t *src) {
     widget_on(se.chips, EVT_POINTER_ABORT, se_on_chips, (void *)0);
     widget_on(se.field, EVT_POINTER_UP, se_on_field, (void *)0);
     se_chips_setup();
+    box = widget_lookup(se.win, "se_chips_box", 1); /* (optional: without it the bar is painted, the row not clipped) */
+    if (box && se.hi > se.lo) widget_resize(box, se_rail_w(), SE_CHIPS_H);
     se.chip = se.lo;
     se_chip_fx();
     m1_show(se.list, 0);

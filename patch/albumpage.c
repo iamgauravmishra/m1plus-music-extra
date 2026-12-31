@@ -229,7 +229,7 @@ static void ab_span(int *r0, int *r1) {
 static int ab_pos(int i) { return i + 1 - (ab.ndisc ? (int)ab.dstart[ab_disc_of(i)] : 0); }
 
 /* The select mode moves the rows' content right by one column. */
-static int ab_shift(void) { return ab.select ? SG_SEL_COL : 0; }
+static int ab_shift(void) { return m1_sel_col(&ab.sel); }
 static int ab_numw(int i) {
     return ab_pos(i) >= 100 ? ROW_NUM_W3 : ROW_NUM_W;
 } /* the number's column: 22 px, 32 for three digits */
@@ -289,6 +289,19 @@ static void ab_paint_wave(void *canvas, int i, int y) {
 
 static void ab_paint_pill(void *canvas, int off);
 
+/* The content's cascade after an album's cover flew into the header (patch/cardgrow.c cg_fly, cg_alpha): item 0 the title, 1 the artist and the year line, 2 Shuffle and Play,
+ * 3.. the rows on the screen at the open (the disc heading over the first with it); the cover is there at once. ab_ga0: the canvas' own alpha as the paint began. */
+static unsigned ab_ga0 __attribute__((section(".scratch")));
+
+static int ab_row_item(int r) { return r < CG_ITEMS - 3 ? 3 + r : -1; }
+
+/* Item k's opacity set on the canvas, its rise in *dy; 0 when it is not drawn at all. */
+static int ab_ga(void *canvas, int k, int *dy) {
+    unsigned a = cg_alpha(k, dy) * ab_ga0 / 255;
+    canvas_set_global_alpha(canvas, (unsigned char)a);
+    return a != 0;
+}
+
 /* The "Disc N" headings in view (a multi-disc album): grey at AB_NUM_X, with the rows' select-mode shift, AB_DISC_Y down their band. */
 static void ab_paint_discs(void *canvas, int off) {
     int k;
@@ -298,7 +311,9 @@ static void ab_paint_discs(void *canvas, int off) {
         int y = ab_head_y(k) - off, rect[4];
         char line[48];
         unsigned w[48], n = 0;
-        if (y + AB_DISC_H <= 0 || y >= AH_WIN_H) continue;
+        int dy;
+        if (y + AB_DISC_H <= 0 || y >= AH_WIN_H || !ab_ga(canvas, ab_row_item((int)ab.dstart[k]), &dy)) continue;
+        y += dy;
         snprintf(line, sizeof line, TR("Disc %d"), ab.dnum[k]);
         tk_utf8_to_utf16_ex(line, strlen(line), w, 47);
         while (n < 47 && w[n]) ++n;
@@ -306,6 +321,7 @@ static void ab_paint_discs(void *canvas, int off) {
         rect[3] = AB_TEXT_H;
         canvas_draw_text_in_rect(canvas, w, n, rect);
     }
+    canvas_set_global_alpha(canvas, (unsigned char)ab_ga0);
 }
 
 /* A source's row marks. The group (downloaded disc or download ring, DSD tag) sits at the right, ending at ab_text_end(); the title is cut for the room it takes (grid_tile_t.xw). Painted only
@@ -318,13 +334,32 @@ static void ab_paint(void *canvas) {
     const lib_src_t *src = ab.src; /* read once: a paint never changes the source */
     ls_row_t xr[32]; /* a source's row extras, read once per paint (src only) */
     grid_tile_t *h = ab.hg.tiles ? grid_find(&ab.hg, 0) : (grid_tile_t *)0;
-    if (h) grid_blit(canvas, &ab.hg, h, AH_ART_X, AH_ART_Y - off, AH_WIN_H);
-    ab_paint_pill(canvas, off);
+    unsigned char ra[32]; /* the rows' opacity and rise in the cascade (ab_row_item) */
+    signed char rdy[32];
+    if (h &&
+        cg_flown()) { /* the cover that flew in: its own picture at once (no fade from the placeholder), the flown copy until that is ready */
+        if (h->art == 1 && h->bmp)
+            grid_blit_from(canvas, h->bmp, 0, 0, AH_ART, AH_ART, AH_ART_X, AH_ART_Y - off, AH_WIN_H);
+        else if (AH_ART_Y - off + AH_ART <= 0 || !cg_flown_paint(canvas, AH_ART_X, AH_ART_Y - off))
+            grid_blit(canvas, &ab.hg, h, AH_ART_X, AH_ART_Y - off, AH_WIN_H);
+    } else if (h)
+        grid_blit(canvas, &ab.hg, h, AH_ART_X, AH_ART_Y - off, AH_WIN_H);
+    {
+        int dy;
+        if (ab_ga(canvas, 2, &dy)) ab_paint_pill(canvas, off - dy);
+    }
     ab_span(&r0, &r1);
     if (r1 - r0 > 31) r1 = r0 + 31;
     for (r = r0; r <= r1; ++r) {
+        int dy;
+        ra[r - r0] = (unsigned char)(cg_alpha(ab_row_item(r), &dy) * ab_ga0 / 255), rdy[r - r0] = (signed char)dy;
+    }
+#define AB_ROW_A(r) canvas_set_global_alpha(canvas, ra[(r) - r0])
+#define AB_ROW_Y(r) (ab_row_y(r) - off + rdy[(r) - r0])
+    for (r = r0; r <= r1; ++r) {
         void *rec = deque_at(ab.list, (unsigned)r);
-        int y = ab_row_y(r) - off;
+        int y = AB_ROW_Y(r);
+        AB_ROW_A(r);
         if (ab_playing(rec)) playing |= 1u << (r - r0);
         if (src) {
             src->row(src, rec, &xr[r - r0]);
@@ -338,7 +373,8 @@ static void ab_paint(void *canvas) {
     }
     if (src) { /* the marks */
         for (r = r0; r <= r1; ++r) {
-            int g = ls_marks_w(&xr[r - r0]), y = ab_row_y(r) - off;
+            int g = ls_marks_w(&xr[r - r0]), y = AB_ROW_Y(r);
+            AB_ROW_A(r);
             if (g)
                 ls_marks_draw(canvas, ab.win, &xr[r - r0], ab_text_end() - g, y + AB_TEXT_Y + AB_TEXT_H / 2, AH_WIN_H);
         }
@@ -352,7 +388,8 @@ static void ab_paint(void *canvas) {
                                               : (ab.st_dim ? ab.st_dim : ab.st_title),
                                   canvas);
         for (r = r0; r <= r1; ++r) {
-            int y = ab_row_y(r) - off, d = (dim >> (r - r0)) & 1, g = src ? ls_marks_w(&xr[r - r0]) : 0;
+            int y = AB_ROW_Y(r), d = (dim >> (r - r0)) & 1, g = src ? ls_marks_w(&xr[r - r0]) : 0;
+            AB_ROW_A(r);
             if (pass == 0) {
                 if (ab.wave && ((playing >> (r - r0)) & 1))
                     ab_paint_wave(canvas, r, y);
@@ -377,6 +414,9 @@ static void ab_paint(void *canvas) {
             }
         }
     }
+#undef AB_ROW_A
+#undef AB_ROW_Y
+    canvas_set_global_alpha(canvas, (unsigned char)ab_ga0);
     ab_paint_discs(canvas, off);
 }
 
@@ -390,10 +430,37 @@ static int ab_on_paint(void *ctx, void *e) {
         if (!ab.stale_timer) ab.stale_timer = timer_add(ab_on_stale, (void *)0, 100);
         return RET_OK;
     }
+    ab_ga0 = *((unsigned char *)canvas + CANVAS_ALPHA);
+    if (!ab_ga0) ab_ga0 = 255; /* (a canvas never paints at 0: one that was not set up) */
     I(canvas, CANVAS_OY) += off;
     ab_paint(canvas);
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
+}
+
+/* The cascade's frame (cg_opened): the header's widgets take their item's opacity and rise (moved by the change of the rise, so a title taking two lines meanwhile still
+ * moves them as before). */
+static int ab_gdy[3] __attribute__((section(".scratch")));
+
+static void ab_grow_item(void *w, int k, unsigned a, int dy) {
+    if (!w) return;
+    widget_set_opacity(w, (int)a);
+    widget_move(w, I(w, W_X), I(w, W_Y) + dy - ab_gdy[k]);
+}
+
+static void ab_grow_tick(void) {
+    int k, dy;
+    if (!ab.win) return;
+    for (k = 0; k < 3; ++k) {
+        unsigned a = cg_alpha(k, &dy);
+        if (k == 0) ab_grow_item(ab.hname, 0, a, dy), ab_grow_item(ab.hname2, 0, a, dy);
+        if (k == 1) ab_grow_item(ab.hartist, 1, a, dy), ab_grow_item(ab.hmeta, 1, a, dy);
+        if (k == 2) {
+            ab_grow_item(ab.btn_shuffle, 2, a, dy), ab_grow_item(ab.btn_play, 2, a, dy);
+            ab_grow_item(ab.pill.glyph, 2, a, dy), ab_grow_item(ab.spin, 2, a, dy);
+        }
+        ab_gdy[k] = dy;
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -749,6 +816,7 @@ static void ab_head_place(void) {
     ab_down(ab.btn_play, d);
     ab_down(ab.spin, d);
     m1_pill_place(&ab.pill, AH_BTN_Y + tsh);
+    ab_down(ab.pill.glyph, ab_gdy[2]); /* (placed afresh: the cascade's rise again) */
 }
 
 static void ab_texts(void) {
@@ -1127,6 +1195,7 @@ static int ab_on_back(void *ctx, void *e) {
         ab_select(0); /* the close x */
         return RET_OK;
     }
+    cg_fly_head(AH_ART_Y - grid_sv_off(ab.sv)); /* (a cover that flew in flies back from where the header is now) */
     if (!cg_back(ab.win)) m1_back(); /* opened from a grid tile: back into it (patch/cardgrow.c), else the slide */
     return RET_OK;
 }
@@ -1203,6 +1272,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     } else
         loadAlbumdetailList((int)cls, row);
     memset(&ab, 0, sizeof ab);
+    memset(ab_gdy, 0, sizeof ab_gdy);
     fs_dirty(); /* (Now Playing's own star changes the favourites without calling us) */
     ab.cover_key = key;
     memcpy(ab.pname, pname, sizeof pname), memcpy(ab.ppath, ppath, sizeof ppath);
@@ -1216,7 +1286,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     ab.win = window_open(AB_ASSET);
     ab_t_open = time_now_ms() | 1;
     m1_slide_in(ab.win); /* slides in from the right (patch/common.c), but not when a grid tile grows into it */
-    if (ab.win && cg_opening()) cg_opened(ab.win, (void (*)(void))0);
+    if (ab.win && cg_opening()) cg_opened(ab.win, cg_flown() ? ab_grow_tick : (void (*)(void))0);
     if (!ab.win) {
         if (copy) deque_destroy(copy);
         memset(&ab, 0, sizeof ab);
@@ -1290,6 +1360,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     grid_tile(&ab.hg, 0, 0, 0, &fresh);
     if (!src) *(int *)G_CLASS_TYPE = ab.cls; /* as albuminfo_page_init leaves it */
     ab_load(0);
+    if (cg_flown()) ab_grow_tick(); /* (the header's first frame of the cascade, before the window's first paint) */
     if (src) ab.gen_timer = timer_add(ab_on_gen, (void *)0, LS_GEN_MS);
     return 0;
 }

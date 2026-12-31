@@ -28,6 +28,30 @@ Recently Played / Added, Hi-Res, Favourites; whatever `sg.cls` covers). Not cove
 - **The sheet** copies Now Playing's More sheet ([playmore](playmore.md) "Glass"): a full-window `#00000082` scrim (the sheet's dim) whose tap closes the menu, then `rm_card` on the
   window's foot, as high as its rows, with `pc_sheet<n>` (`mod_icons.glass_image(320, 50 n, 18, GLASS_SHEET_FILL, top_only=True)`: top corners only) as its `bg_image`, drawn 1:1.
   Full-width 50 px rows: a bare 24 px Lucide glyph at x 14 (the accent with one picked, as every sheet's glyphs: `ACCENT_GLYPH_STOCK`, [accent](accent.md)) and the 18 px white label from x 48 to 298 (the sheet's own rows, `pod_tape`), rows transparent and `#FFFFFF10` pressed.
+- **Head** (the track sheet only; upstream M1+ Music 1.14's song sheet, MIT, imfing): `rm_head`, one
+  `PM_ROW_H` row over the rows, insensitive, a `#FFFFFF22` hairline under it (its bottom border),
+  the song's title (`rm_htitle`, 17 px white; the file name without one) and artist (`rm_hsub`,
+  15 px `#AAAAAA`) from `RM_HEAD_TX` 60 (boxes at `RM_HEAD_TITLE_Y` 8 and `RM_HEAD_SUB_Y` 29: the
+  title's ink, an accented capital's too, starts under the grabber's last row), and its `RM_HEAD_ART` 36 px cover (radius 6) at x 14 that
+  the card paints (`rm_on_paint`, its EVT_AFTER_PAINT). `rm_head_set` decodes the cover once at the
+  open (the server's file, else the album's cache file, else the placeholder; never the /tmp picture
+  of the track playing) into `rm->art` (a `mb_art_t`, kept for the page's life, freed by
+  `rowmenu_free`). `rm_layout` puts the rows one row lower and takes the glass one row higher
+  (`pc_sheet1..8`). The other sheets on the same asset hide it; an asset without it has no head.
+- **Slide** (every bottom sheet, not the popup): the card slides up from under the window's foot
+  into place over `RM_SLIDE_IN_MS` 250 (eased out) and a close slides it down over
+  `RM_SLIDE_OUT_MS` 200 (eased in; insensitive at once) before it hides (`rm_slide_tick`, one
+  widget timer of the card's, the `rowmenu_t` in its prop `rm_sl`; `sl_off`: where it starts). A dark
+  screen or no timer: the card's fade as before.
+- **Grabber and pull-down** (every bottom sheet): Control Center's `drop_grabber` (`VD_GRAB_W` x
+  `VD_GRAB_H`, `m1_asset_rgba`) centred on the card's top at `RM_GRAB_Y` 2, over the first row (the
+  card's after-paint, `rm_on_paint`). The card's `EVT_POINTER_*_BEFORE` (`rm_on_pull`): a press that
+  goes `NPI_TAP_PX` down, more down than sideways, is claimed (`EVT_POINTER_ABORT` to the row under the
+  finger) and the card follows the finger from there; a release past a third of its height, or a
+  flick (`NP_FLICK_PX` down at `NP_FLICK_V` px/s over the last `NP_FLICK_MS`), closes it, sliding on
+  down from where it is; a shorter one or an abort springs it back (`rm_pull_end`). A press that
+  goes up or sideways first stays the rows'. On the track sheet with its head (nothing to tap under
+  the grabber) a tap within `RM_GRAB_TAP_W` x `RM_GRAB_TAP_H` round the grabber closes the sheet.
 - **Groups** ([ui-rules](ui-rules.md) "Item sheets"): the rows come in groups with one `#FFFFFF22` hairline between two groups (`rm_hair0` / `rm_hair1`, 320 x 1 views, the card's last children, shown with `widget_set_visible` only: they stay insensitive) and none inside a group or above the first row. The track sheet, top to bottom:
   **Pin Song** / **Unpin Song** (`pin` / `pin-off`; a song of the card only), **Add to Playlist** (`list-plus`), **Favorite** (`star`; "Undo Favorite" with the filled star `rm_ic_unfav` when the track is a favourite), **Get Info** (`info`) |
   **Play Next** (`list-start`), **Play After** (`list-end`) | **Remove from Playlist** (a stock playlist's songs page only). The label is "Play After", not "Play Last". No Go to Album / Go to Artist.
@@ -70,6 +94,30 @@ and goes through `src->act(LS_ACT_FAVORITE)` (no stock myfav call); the words an
 `src->act` (`LS_ACT_DOWNLOAD`, `LS_ACT_CANCEL_DL`, `LS_ACT_DELETE_DL`); the row re-paints when `src->gen` moves. Play Next / Play After hand `src->queue_row(rec)` (a stock queue record: the stream address or the local file, its
 synthetic id added to the queue map by `sba_queue_add`) to `upnext_add`, which skips the file test for a stream address whose id the map knows; the source shows why when it cannot (offline and not downloaded). An undownloaded DSD
 row asks `ls_dsd_confirm` instead ("Download to Play?"). Get Info is `songinfo_open` (it reads the source's data for an `nd://` record).
+
+## Row swipe
+
+On the Songs page's lists (the library, playlists, Favorites, an artist's or genre's songs, a
+source's songs; `patch/songs.c` `sg_sw_*`; after M1+ Music 1.14, MIT, imfing) a song row dragged
+sideways does one of the sheet's acts without the sheet: **right is Play Next**, **left is
+Favorite** (Undo Favorite on a favourite, `rowmenu_fav_of`). `rowmenu_swipe(rm, rec, src, fav)`
+runs the act on a copy of the row, as the sheet's rows do, with their toasts.
+
+- **Where.** Only where the sheet is (`sg_more`: not in select mode, Add Songs or the album grid).
+  A press within `EB_EDGE_PX` of the left edge stays the edge Back's, and a press on the "..." stays
+  the menu's.
+- **Claim.** The press is claimed once the finger is `SG_SW_CLAIM_PX` (14) sideways and at least
+  twice as far sideways as up or down. Moving `SG_SW_CLAIM_PX` up or down first leaves the press to
+  the list, and a press the list has taken never reaches the page. While claimed the list is held
+  still (yslidable off and the scroll hook's `m1_lift_sv`, as the reorder's lift), the press fill and
+  the long press stop, and the edge Back is cancelled.
+- **Look.** The row follows the finger, at most `SG_SW_MAX_PX` (160). The strip it leaves is a band
+  of the act's colour (`SG_SW_NEXT_RGB` #2F6B3A, `SG_SW_FAV_RGB` #7A2B3C) with the act's label. The
+  label comes in with the row's edge and rests `SG_SW_LABEL_X` in from the band's outer edge, left of
+  the rail's column. It is grey, and white once the release would act.
+- **Release.** Past `SG_SW_ACT_PX` (96) the release acts. Then, or on a shorter release or an abort,
+  the row eases back in `SG_SW_BACK_MS` (150 ms, one timer). A page going to the back or away puts
+  the row back at once.
 
 ## The Queue page's sheet
 

@@ -110,13 +110,14 @@ def style(w, prop, default=None):
     return w.get(f'style:normal:{prop}') or default
 
 
-def draw_page(s, key, full=False, state=None, lit=False, pal=None, pressed=None, root=None):
+def draw_page(s, key, full=False, state=None, lit=False, pal=None, pressed=None, root=None, base=None):
     """A cards page of the tree as the payload leaves it: the widgets of ui/<key>.bin, the sample state applied. lit: in Light Mode (docs/modules/accent.md): every colour of the styles and every
     image as the hooks of patch/palette.c give it (tools/palette.py is their model); the page's layout is the same.
     pal: an optional palette object (tools/preview/preview_accent.py: .ink(rgb), .image(side, name), .base): every colour and image goes through the model of tools/palette.py as the hooks
     of patch/palette.c give it (an accent's tints, the pressed card piece, the row glyphs in the accent); None draws today's colours.
     pressed: the label text of the one row drawn in its pressed state (needs pal).
-    root: the same tree, already changed as the payload changes it (the Equalizer page)."""
+    root: the same tree, already changed as the payload changes it (the Equalizer page).
+    base: the page's colour under everything (an RGB tuple; default the page black): two renders over black and white give a page's coverage (tools/preview/preview_ccfrost.py, the Volume page on glass)."""
     ink = (lambda c: palette.flip(c)) if lit else (lambda c: c)
     img = lambda n: palette.flip_image(n, s.img(n)) if lit else s.img(n)
     if pal: ink, img = pal.ink, (lambda n: pal.image(s, n))
@@ -127,7 +128,7 @@ def draw_page(s, key, full=False, state=None, lit=False, pal=None, pressed=None,
     hidden = st.get('hidden', set())
     kids = [c for c in sv.children if c.name not in hidden and (c.get('visible') != 'false' or c.name in st.get('items', ()))]   # the list_view layouter stacks the visible children (it ignores their y)
     end = sum(c.h for c in kids)
-    base = ink((0, 0, 0))
+    base = ink((0, 0, 0)) if base is None else tuple(base)
     im = Image.new('RGBA', (W, max(SCREEN, NAV + end) if full else SCREEN), base + (255,)); d = ImageDraw.Draw(im)
     y = NAV
     for c in kids:
@@ -225,7 +226,11 @@ def draw_volume(s, im, c, y, ink, img, st):
     """The Volume page's card (tools/pod_ui.py cards_volume): the three card pieces, the number (the bold face) and the grey line at the state's 'volnum' / 'volinfo', the - and + discs and buttons, and the slider at the state's 'vol'."""
     if not hasattr(s, 'bold'): s.bold = StbFont(os.path.join(s.tree, RAW, 'fonts/lyrics.ttf'))
     for t in c.children:
-        if t.type == 'view' and t.name.startswith('pod_volcard'): im.alpha_composite(img(t.get('style:normal:bg_image')), (0, y + t.y))
+        if t.type == 'view' and t.name.startswith('pod_volcard'):
+            if t.get('visible') == 'false': continue
+            g = img(t.get('style:normal:bg_image'))
+            if style(t, 'bg_image_draw_type') == 'scale': g = g.resize((t.w, t.h), Image.BILINEAR)   # (AWTK's scale: the image to the view's size)
+            im.alpha_composite(g, (0, y + t.y))
         elif t.type == 'view' and t.name != 'pod_volbar':   # a button's disc
             disc = Image.new('RGBA', (t.w * 4, t.h * 4), (0, 0, 0, 0)); fill = style(t, 'bg_color').lstrip('#')
             ImageDraw.Draw(disc).ellipse((0, 0, t.w * 4 - 1, t.h * 4 - 1), fill=ink(rgb(fill)) + (int(fill[6:8], 16),))
@@ -261,11 +266,11 @@ def draw_cover(s, im, c, y, ink, img, chosen, name_on=False):
 
 
 def VOLUME_STATES(tr):
-    """The Volume page's three samples: 42 with Max 80; 6 with Max 80 (the glyph split at the fill's edge, the tick); Bluetooth at 64 (no Max, no tick). Gain Low, Max Volume 80, Channel Balance L3, Equalizer Off."""
-    rows = {'pod_value0': tr('Low'), 'pod_value1': '80', 'pod_value2': 'L3', 'pod_value3': tr('Off')}
+    """The Volume page's three samples: 42 with Max 80; 6 with Max 80 (the glyph split at the fill's edge, the tick); Bluetooth at 64 (no Max, no tick). Max Volume 80, Channel Balance L3, Output Headphones (Bluetooth)."""
+    rows = {'pod_value0': '80', 'pod_value1': 'L3', 'pod_value3': tr('Headphones')}
     return [{'volnum': '42', 'volinfo': tr('Headphones') + ' \u00b7 ' + tr('Max') + ' 80', 'vol': 42, 'vmax': 80, 'values': rows},
             {'volnum': '6', 'volinfo': tr('Headphones') + ' \u00b7 ' + tr('Max') + ' 80', 'vol': 6, 'vmax': 80, 'values': rows},
-            {'volnum': '64', 'volinfo': tr('Bluetooth'), 'vol': 64, 'vmax': None, 'values': rows}]
+            {'volnum': '64', 'volinfo': tr('Bluetooth'), 'vol': 64, 'vmax': None, 'values': dict(rows, pod_value3=tr('Bluetooth'))}]
 
 
 def draw_volbar(im, t, y, img, ink, value, vmax):
@@ -563,7 +568,8 @@ def draw_row(s, im, d, row, y, values, switches, shown, ink=lambda c: c, img=Non
             g = img(name)
             im.alpha_composite(g, (c.x, y + c.y))
         elif c.name == 'pod_hair':
-            d.rectangle((c.x, y + c.y, c.x + c.w - 1, y + c.y), fill=ink(rgb(style(c, 'bg_color'))))
+            css = style(c, 'bg_color').lstrip('#'); a = int(css[6:8], 16) if len(css) == 8 else 255   # (a hairline with its own alpha, as the glass page's: composited)
+            im.alpha_composite(Image.new('RGBA', (c.w, 1), ink(rgb(css)) + (a,)), (c.x, y + c.y))
         elif c.name.startswith('pod_ph') and c.get('visible') != 'false':   # a search field's grey placeholder (the query empty)
             px = int(style(c, 'font_size', ST.VALUE_PX)); s.text(im, c.x, y + c.y + c.h / 2, s.clip(s.shown(c), px, c.w), px, ink(rgb(style(c, 'text_color', ST.GREY))))
     sub = next((c for c in row.children if c.name.startswith('pod_sub')), None)   # a two line row (the Presets page's files): the name on the first line, the grey line under it

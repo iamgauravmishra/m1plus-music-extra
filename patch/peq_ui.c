@@ -1,8 +1,9 @@
-/* M1+ Music Equalizer page: Settings > Playback > EQ (docs/modules/peq.md).
+/* M1+ Music Equalizer page: Settings > Playback > EQ (docs/modules/peq.md "Equalizer page").
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * The page picks what hciplayer's equalizer plays (patch/peq_player.c): the 10-Band EQ (ten gains of one curve, Flat, a
+ * The Equalizer page shows the curve that plays (the graph card of patch/peqpage.c: a tap opens its editor), the switch, a Presets row and Edit 10-Band EQ; the layout after M1+ Music 1.14's
+ * Equalizer (daad1283, MIT, imfing), without its Bass and Treble. Its Presets row opens the Presets page, which picks what hciplayer's equalizer plays (patch/peq_player.c): the 10-Band EQ (ten gains of one curve, Flat, a
  * genre of stock's table or Custom, and a preamp: the state record, patch/peq.c) or an APO / AutoEQ preset from /mnt/mmc/EQ: the picker lists the
  * PQ_RECENT presets used last (PEQ_RECENT); All Presets (patch/peqlib.c) has every file. A tap on a preset parses the file
  * (patch/peq.c), writes the state record and, as stock's own switch handler does (on_eqswitch_onclick 0x49e1b0), turns
@@ -23,20 +24,32 @@
 #include "peqout.h"
 #include "home.h"
 
-#define PQ_N (PQ_FIRST + PQ_RECENT) /* the 10-Band EQ link row; the All Presets link row is PQ_N + 1 */
+#define PQ_N \
+    (PQ_FIRST + PQ_RECENT) /* the 10-Band EQ link row; the All Presets link row is PQ_N + 1, the Presets row PQ_N + 2 */
 #define PQ_KEEP 8 /* the history's length: a deleted or moved preset leaves PQ_RECENT behind it */
 #define PQ_DNAME 11 /* struct dirent (32-bit, MIPS o32): d_name at 11 (patch/pcmodel.c PM_DNAME) */
 #define PQ_PATH (sizeof(PEQ_DIR) + PEQ_NAME + 1)
+#define EQF_OFF_OP 110 /* the Equalizer page's curve while the switch is off: dimmed */
 
+/* The Presets page. */
 static struct {
-    void *win, *sv, *sw, *note, *gap, *out_t, *curve_value, *tb_row, *tb_value, *lib_row,
-        *lib_value; /* gap: the space before the bottom card (hidden while the hint shows); curve_value: the picker row's grey curve name; tb: the 10-Band EQ link row and its curve name; lib: the Presets link row and its count */
+    void *win, *sv, *note, *gap, *curve_value, *lib_row,
+        *lib_value; /* gap: the space before All Presets' card (hidden while the hint shows); curve_value: the picker row's grey curve name; lib: the All Presets link row and its count */
     void *row[PQ_N], *check[PQ_N], *label[PQ_N], *hair[PQ_N];
     char piece[PQ_N]; /* the card piece a row shows: 1 + PQ_SINGLE.., 0 while the asset's own */
     char name[PQ_RECENT][PEQ_NAME]; /* the presets used last that are on the card, the latest first */
     int n, total; /* the rows shown; every .txt file on the card */
-    peq_state st;
 } pq __attribute__((section(".scratch")));
+
+/* The Equalizer page: the switch, the output line, the graph card and its scale, the Presets row's value, the 10-Band EQ link row and its curve name, the curve's bitmap. */
+static struct {
+    void *win, *sw, *out_t, *graph, *gtop, *gbot, *picks_value, *tb_row, *tb_value;
+    peq_graph g;
+    m1_tap_t gtap; /* where a press on the curve began */
+} eqf __attribute__((section(".scratch")));
+
+/* The record as both pages last read or saved it. */
+static peq_state pst __attribute__((section(".scratch")));
 
 /* A preset file: a name ending in .txt (any case), not a dot file, short enough to keep. */
 static int pq_is_preset(const char *s) {
@@ -159,7 +172,7 @@ static int pq_recent(char (*out)[PEQ_NAME], int max, const char *playing) {
 
 static void pq_scan(void) {
     peq_list((char (*)[PEQ_NAME])0, 0, &pq.total, (const char *)0);
-    pq.n = pq.total ? pq_recent(pq.name, PQ_RECENT, pq.st.mode == PEQ_FILE ? pq.st.name : (const char *)0) : 0;
+    pq.n = pq.total ? pq_recent(pq.name, PQ_RECENT, pst.mode == PEQ_FILE ? pst.name : (const char *)0) : 0;
 }
 
 /* The switch and the checks as the flag and the record are: 10-Band EQ, or the row of the file that plays (none when that file
@@ -167,12 +180,16 @@ static void pq_scan(void) {
 static int pq_tap __attribute__((section(".scratch"))); /* a tap on the switch flipped it: it glides (m1_switch) */
 static void pq_marks(void) {
     int i;
+    if (eqf.win) { /* the switch, and the curve dim while the switch is off */
+        m1_switch(eqf.sw, *(volatile unsigned char *)EQ_FLAG, pq_tap);
+        widget_set_opacity(eqf.graph, *(volatile unsigned char *)EQ_FLAG ? 255 : EQF_OFF_OP);
+        widget_invalidate_force(eqf.win, (void *)0);
+    }
     if (!pq.win)
         return; /* (the AutoEq page selects a preset while this page is under it: always up, but nothing is drawn without it) */
-    m1_switch(pq.sw, *(volatile unsigned char *)EQ_FLAG, pq_tap);
     for (i = 1; i < PQ_N; i++) {
-        int on = i == 1 ? pq.st.mode == PEQ_TENBAND_MODE
-                        : i - PQ_FIRST < pq.n && pq.st.mode == PEQ_FILE && !strcmp(pq.st.name, pq.name[i - PQ_FIRST]);
+        int on = i == 1 ? pst.mode == PEQ_TENBAND_MODE
+                        : i - PQ_FIRST < pq.n && pst.mode == PEQ_FILE && !strcmp(pst.name, pq.name[i - PQ_FIRST]);
         widget_set_visible(pq.check[i], on, 0);
     }
     widget_invalidate_force(pq.win, (void *)0);
@@ -264,10 +281,7 @@ static void pq_layout(void) {
     if (max < 0) max = 0;
     if (widget_get_prop_int(pq.sv, "yoffset", 0) > max) widget_set_prop_int(pq.sv, "yoffset", max);
     if (pq.note) widget_set_visible(pq.note, !pq.total, 0);
-    if (pq.out_t)
-        widget_set_tr_text(pq.out_t, peqout_key(peqout_current())); /* the output this page edits (patch/peqout.c) */
-    if (pq.curve_value) widget_set_tr_text(pq.curve_value, peq_curve_key(pq.st.curve));
-    if (pq.tb_value) widget_set_tr_text(pq.tb_value, peq_curve_key(pq.st.curve));
+    if (pq.curve_value) widget_set_tr_text(pq.curve_value, peq_curve_key(pst.curve));
     if (pq.gap)
         widget_set_visible(pq.gap, pq.total != 0, 0); /* the hint is the space under the picker card with no preset */
     if (pq.lib_value) {
@@ -277,6 +291,29 @@ static void pq_layout(void) {
             pq.total); /* the All Presets link's grey count: every file on the card (its list keeps at most PQ_ROWS) */
         widget_set_text_utf8(pq.lib_value, count);
     }
+    pq_marks();
+}
+
+/* The Equalizer page as the record is: the output line, what plays (a file's name, or the 10-Band EQ's curve), the curve that plays (the file's bands, or the ten gains; no preamp)
+ * drawn into the graph card, the 10-Band EQ link's curve name, the switch. */
+static void eqf_layout(void) {
+    peq_preset p;
+    if (!eqf.win) return;
+    widget_set_tr_text(eqf.out_t, peqout_key(peqout_current())); /* the output this page edits (patch/peqout.c) */
+    if (pst.mode == PEQ_FILE && pst.name[0]) {
+        char shown[PEQ_NAME];
+        peq_shown(shown, sizeof shown, pst.name);
+        widget_set_text_utf8(eqf.picks_value, shown);
+        p = pst.preset;
+    } else {
+        widget_set_tr_text(eqf.picks_value, peq_curve_key(pst.curve));
+        peq_tenband(&p, pst.gain, 0);
+    }
+    widget_set_tr_text(eqf.tb_value, peq_curve_key(pst.curve));
+    peq_graph_curve(&eqf.g, &p);
+    peq_graph_scale(&eqf.g, eqf.gtop, eqf.gbot);
+    peq_graph_draw(&eqf.g); /* none (no memory): the card stays empty */
+    widget_invalidate_force(eqf.graph, (void *)0);
     pq_marks();
 }
 
@@ -301,9 +338,9 @@ static int pq_commit(const peq_state *s) {
     int ok = peq_state_save(s) == 0;
     if (!ok) {
         pod_toast(TR("Not saved"));
-        peq_state_load(&pq.st);
+        peq_state_load(&pst);
     } else {
-        pq.st = *s;
+        pst = *s;
         if (s->mode == PEQ_FILE) peq_recent_push(s->name);
         if (*(volatile unsigned char *)EQ_FLAG)
             set_equalizer_value(*(volatile int *)EQ_MODE);
@@ -319,9 +356,9 @@ int peq_record(const peq_state *s) {
     int ok = peq_state_save(s) == 0;
     if (!ok) {
         pod_toast(TR("Not saved"));
-        peq_state_load(&pq.st);
+        peq_state_load(&pst);
     } else {
-        pq.st = *s;
+        pst = *s;
         if (s->mode == PEQ_FILE) peq_recent_push(s->name);
         if (*(volatile unsigned char *)EQ_FLAG) set_equalizer_value(*(volatile int *)EQ_MODE);
     }
@@ -339,7 +376,7 @@ void peq_renamed(const char *from, const char *to) {
     memset(s.name, 0, sizeof s.name);
     memcpy(s.name, to, strlen(to) + 1);
     if (peq_state_save(&s) == 0)
-        pq.st = s;
+        pst = s;
     else
         pod_toast(TR("Not saved"));
 }
@@ -394,6 +431,37 @@ static int pq_on_tenband(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The Equalizer page's Presets row opens the Presets page. */
+static int eqf_on_picks(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    pod_open_peqpick();
+    return RET_OK;
+}
+
+static int eqf_on_gdown(void *ctx, void *e) {
+    (void)ctx;
+    m1_tap_at(&eqf.gtap, e);
+    return RET_OK;
+}
+
+/* A tap on the curve (a view has no EVT_CLICK: the release near the press) opens the editor of what plays: a file's Preset page (patch/peqpage.c parses it first), or the 10-Band editor. */
+static int eqf_on_graph(void *ctx, void *e) {
+    (void)ctx;
+    if (!eqf.win || !m1_tap_near(&eqf.gtap, e)) return RET_OK;
+    if (pst.mode == PEQ_FILE && pst.name[0])
+        peqpage_show(pst.name);
+    else
+        tenband_open();
+    return RET_OK;
+}
+
+static int eqf_on_gpaint(void *ctx, void *e) {
+    (void)ctx;
+    if (eqf.win) peq_graph_paint(&eqf.g, e);
+    return RET_OK;
+}
+
 /* The All Presets link's row opens its page (patch/peqlib.c). */
 static int pq_on_presets(void *ctx, void *e) {
     (void)ctx;
@@ -417,7 +485,7 @@ int peq_delete(const char *file) {
         s.mode = PEQ_TENBAND_MODE;
         memset(s.name, 0, sizeof s.name);
         if (peq_state_save(&s) == 0)
-            pq.st = s;
+            pst = s;
         else
             pod_toast(TR("Not saved"));
         pq_set_flag(0);
@@ -428,18 +496,39 @@ int peq_delete(const char *file) {
  * preset file and its unsaved edits; they reach the new output's record only when the user saves or edits again. */
 void peq_output_changed(void) {
     tenband_output_changed();
-    if (!pq.win) return;
-    peq_state_load(&pq.st);
-    pq_layout();
+    if (!pq.win && !eqf.win) return;
+    peq_state_load(&pst);
+    if (pq.win) pq_layout();
+    eqf_layout();
 }
 
-/* Back in front (after stock's Equalizer page, or the card changed): the files and the switch again. */
+/* The Equalizer page back in front (after the Presets page or an editor): the record, the curve and the switch again. */
+static int eqf_on_fg(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (!eqf.win) return RET_OK;
+    peqout_sync(1);
+    peq_state_load(&pst);
+    eqf_layout();
+    return RET_OK;
+}
+
+static int eqf_on_destroy(void *ctx, void *e) {
+    (void)e;
+    if (ctx == eqf.win) {
+        peq_graph_free(&eqf.g);
+        memset(&eqf, 0, sizeof eqf);
+    }
+    return RET_OK;
+}
+
+/* The Presets page back in front (after All Presets, or the card changed): the files and the marks again. */
 static int pq_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (!pq.win) return RET_OK;
     peqout_sync(1);
-    peq_state_load(&pq.st);
+    peq_state_load(&pst);
     pq_scan();
     pq_layout();
     return RET_OK;
@@ -455,59 +544,94 @@ static int pq_on_destroy(void *ctx, void *e) {
 /* The Equalizer page, for stock's All Playback Settings Equalizer row (the pod_eq_site stub): 1 once it is opening. */
 int peq_open(void) { return pod_open_peq() == 0; }
 
-/* The Equalizer page is up (patch/m1plus.c open_page): find its rows, read the record and the card, bind. A page
- * that is not our asset is left as it is. */
+/* The Equalizer page is up (patch/m1plus.c open_page): find its views, read the record, draw the curve, bind. A page that is not our asset is left as it is. */
 void peq_opened(void *win) {
+    char name[24];
+    if (eqf.win) { /* a page exists already (stock's All Playback Settings row opened another over it): the new one replaces it */
+        void *old = eqf.win;
+        peq_graph_free(&eqf.g);
+        memset(&eqf, 0, sizeof eqf);
+        if (widget_is_window_opened(old)) window_close(old);
+    }
+    memset(&eqf, 0, sizeof eqf);
+    eqf.sw = widget_lookup(win, "pod_switch0", 1);
+    eqf.out_t =
+        widget_lookup(win, "pod_note0_t", 1); /* the grey line under the switch card: which output's EQ this is */
+    eqf.graph = widget_lookup(win, "pod_graph", 1);
+    eqf.gtop = widget_lookup(win, "pod_gr_top", 1);
+    eqf.gbot = widget_lookup(win, "pod_gr_bot", 1);
+    snprintf(name, sizeof name, "pod_value%d", PQ_N + 2); /* the Presets row's value: what plays */
+    eqf.picks_value = widget_lookup(win, name, 1);
+    snprintf(name, sizeof name, "pod_row%d", PQ_N); /* the 10-Band EQ link row and its curve name */
+    eqf.tb_row = widget_lookup(win, name, 1);
+    snprintf(name, sizeof name, "pod_value%d", PQ_N);
+    eqf.tb_value = widget_lookup(win, name, 1);
+    {
+        void *sw_row = widget_lookup(win, "pod_row0", 1), *picks;
+        snprintf(name, sizeof name, "pod_row%d", PQ_N + 2);
+        picks = widget_lookup(win, name, 1);
+        if (!sw_row || !picks || !eqf.sw || !eqf.out_t || !eqf.graph || !eqf.gtop || !eqf.gbot || !eqf.picks_value ||
+            !eqf.tb_row || !eqf.tb_value) {
+            memset(&eqf, 0, sizeof eqf);
+            return;
+        }
+        eqf.win = win;
+        peqout_sync(1); /* the record is the current output's before it is read */
+        peq_state_load(&pst);
+        eqf_layout();
+        widget_on(sw_row, EVT_CLICK, pq_on_switch, (void *)0);
+        widget_on(picks, EVT_CLICK, eqf_on_picks, (void *)0);
+    }
+    widget_on(eqf.tb_row, EVT_CLICK, pq_on_tenband, (void *)0);
+    widget_on(eqf.graph, EVT_POINTER_DOWN, eqf_on_gdown, (void *)0);
+    widget_on(eqf.graph, EVT_POINTER_UP, eqf_on_graph, (void *)0);
+    widget_on(eqf.graph, EVT_BEFORE_PAINT, eqf_on_gpaint, (void *)0);
+    widget_on(win, EVT_WINDOW_TO_FG, eqf_on_fg, (void *)0);
+    widget_on(win, EVT_DESTROY, eqf_on_destroy, win);
+}
+
+/* The Presets page is up (patch/m1plus.c open_page): find its rows, read the record and the card, bind. A page that is not our asset is left as it is. */
+void peqpick_opened(void *win) {
     int i;
     char name[24];
-    if (pq.win) { /* a page exists already (stock's All Playback Settings row opened another over it): the new one replaces it */
+    if (pq.win) { /* (one Presets page: a second replaces it) */
         void *old = pq.win;
         memset(&pq, 0, sizeof pq);
         if (widget_is_window_opened(old)) window_close(old);
     }
     memset(&pq, 0, sizeof pq);
-    for (i = 0; i < PQ_N; i++) {
+    for (i = 1; i < PQ_N; i++) {
         snprintf(name, sizeof name, "pod_row%d", i);
         pq.row[i] = widget_lookup(win, name, 1);
         snprintf(name, sizeof name, "pod_label%d", i);
         pq.label[i] = widget_lookup(win, name, 1);
         snprintf(name, sizeof name, "pod_check%d", i);
-        pq.check[i] = i ? widget_lookup(win, name, 1) : (void *)0;
-        if (!pq.row[i] || !pq.label[i] || (i && !pq.check[i])) {
+        pq.check[i] = widget_lookup(win, name, 1);
+        if (!pq.row[i] || !pq.label[i] || !pq.check[i]) {
             memset(&pq, 0, sizeof pq);
             return;
         }
-        pq.hair[i] = pq.row[i] ? widget_lookup(pq.row[i], "pod_hair", 1) : (void *)0; /* the card's last row has none */
+        pq.hair[i] = widget_lookup(pq.row[i], "pod_hair", 1); /* the card's last row has none */
     }
-    pq.sw = widget_lookup(win, "pod_switch0", 1);
     pq.sv = widget_lookup(win, "pod_scrollview", 1);
-    if (!pq.sw || !pq.sv) {
+    if (!pq.sv) {
         memset(&pq, 0, sizeof pq);
         return;
     }
-    pq.out_t =
-        widget_lookup(win, "pod_note0_t", 1); /* the grey line under the switch card: which output's EQ this is */
-    pq.note = widget_lookup(win, "pod_note1", 1); /* the hint's item (an optional piece); open_page wraps its label */
+    pq.note = widget_lookup(win, "pod_note0", 1); /* the hint's item (an optional piece); open_page wraps its label */
     pq.gap = widget_lookup(win, "pod_gap0", 1);
     pq.curve_value = widget_lookup(win, "pod_value1", 1);
-    snprintf(name, sizeof name, "pod_row%d",
-             PQ_N); /* the bottom card: the 10-Band EQ link row and its curve name (pod_value<PQ_N>) ... */
-    pq.tb_row = widget_lookup(win, name, 1);
-    snprintf(name, sizeof name, "pod_value%d", PQ_N);
-    pq.tb_value = widget_lookup(win, name, 1);
-    snprintf(name, sizeof name, "pod_row%d", PQ_N + 1); /* ... and the All Presets link row and its count */
+    snprintf(name, sizeof name, "pod_row%d", PQ_N + 1); /* the All Presets link row and its count */
     pq.lib_row = widget_lookup(win, name, 1);
     snprintf(name, sizeof name, "pod_value%d", PQ_N + 1);
     pq.lib_value = widget_lookup(win, name, 1);
     pq.win = win;
     peqout_sync(1); /* the record is the current output's before it is read */
-    peq_state_load(&pq.st);
+    peq_state_load(&pst);
     pq_scan();
     pq_layout();
-    widget_on(pq.row[0], EVT_CLICK, pq_on_switch, (void *)0);
     widget_on(pq.row[1], EVT_CLICK, pq_on_tenband_pick, (void *)0);
     for (i = PQ_FIRST; i < PQ_N; i++) widget_on(pq.row[i], EVT_CLICK, pq_on_preset, (void *)(long)i);
-    if (pq.tb_row) widget_on(pq.tb_row, EVT_CLICK, pq_on_tenband, (void *)0);
     if (pq.lib_row) widget_on(pq.lib_row, EVT_CLICK, pq_on_presets, (void *)0);
     widget_on(win, EVT_WINDOW_TO_FG, pq_on_fg, (void *)0);
     widget_on(win, EVT_DESTROY, pq_on_destroy, win);

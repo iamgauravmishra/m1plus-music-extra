@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of the Queue page (patch/queuepage.c, docs/modules/queue.md) drawn from the built asset (ui/m1plus_queue.bin) and the payload's constants
 (patch/offsets.inc QP_*, LIST_*): the playing track's rounded cover with its title and artist, the icon-only Shuffle and Repeat buttons (off, on, Repeat one), the "Queue" line with its Clear text button,
-Up Next (the tracks after the playing one, the Songs page's rows) or the grey "No upcoming songs", the glass Back over the rows when scrolled. Folder playback: the folder's earlier tracks above the
+Up Next (the tracks after the playing one, the Songs page's rows) or the grey "No upcoming songs", the sheet's grabber over the rows. Folder playback: the folder's earlier tracks above the
 header (scrolled out of view at open, pulled down to show them) and the position ("5 of 17") in Clear's slot. Any other local music queue: the same block holds History (the songs played before,
 newest next to the header) under a "History" heading with its own "Clear".
 Not pixel-exact AWTK (the text is the project's own text model, the covers are stand-in gradients); the pill and row geometry is the Songs page's (tools/preview/preview_songs.py).
@@ -112,7 +112,7 @@ def page(s, scroll=0, sheet=False, pulled=None, **kw):
     if pulled is not None: scroll = hdr - pulled    # folder playback opens at the header: the block's height
     scroll = max(0, min(scroll, tall.height - WIN))
     im.alpha_composite(tall.crop((0, scroll, W, scroll + WIN)), (0, 0))
-    PS.glass(s, im, 'ah_nav_back', 7, 44)    # the glass Back floats over the rows
+    g = s.img('np_grabber'); im.alpha_composite(g, (100 + (120 - g.width) // 2, (O['QP_GRAB_H'] - g.height) // 2))    # the sheet's grabber (Now Playing's, btn_return 120 x QP_GRAB_H) over the rows
     if sheet: PS.row_menu(s, im, keys=('Play Next', 'Play After', 'Remove from Queue'), glyphs=('rm_ic_next', 'rm_ic_after', 'pod_ic_remove_red'))    # the "..." sheet (three rows, the three-row glass)
     return im
 

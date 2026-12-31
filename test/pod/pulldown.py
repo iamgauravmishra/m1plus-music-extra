@@ -300,7 +300,7 @@ def run(ctx):
         m = world(b'1023456j\n', fixed); settle(m)
         steps = [('d', 100, 300, 0)] + [('m', 100, 300 - 12 * i) for i in range(1, 16)] + [('u', 100, 120, 400)]
         for s in steps: m.pointer(s[0], s[1], s[2], *s[3:])
-        expect(m.yoff() > 100 and m.vh() == 9 * ROW_H, f'{tag}: a slow drag up scrolls the arranged page ({m.yoff()}), the virtual height stays {m.vh()}')
+        expect(m.yoff() > 9 * ROW_H - 400 and m.vh() == 9 * ROW_H, f'{tag}: a slow drag up scrolls the arranged page to its end and past it (soft ends, patch/scroll.c sc_resist: {m.yoff()}), the virtual height stays {m.vh()}')
         m.relayout()
         expect(m.order() == [1, 0, 2, 3, 4, 5, 6, 18, EX] if fixed else True, f'{tag}: and a relayout while scrolled does not move the rows')
         y0 = m.yoff()

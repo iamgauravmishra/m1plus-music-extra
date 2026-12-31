@@ -45,7 +45,7 @@ Adding a hook:
 
 `/mnt/mmc/m1plus-off` disables the payload only on the path rollback needs: menu entry and boot guard
 (`m1plus.c`, `home.c`), boot-reachable hooks, hooks on every screen (paint, status bar, list
-gesture, the volume keys' strip, the side keys' ripples; the list-gesture hook reads it once per session). Hooks on tap-only stock screens (Now
+gesture, the volume keys' strip, the side keys' tab; the list-gesture hook reads it once per session). Hooks on tap-only stock screens (Now
 Playing, More dialog, pull-down, library rows, Radio Now Playing) and everything reached from the
 menu do not check it; they rely on stock fallback.
 

@@ -36,6 +36,11 @@ typedef struct {
     unsigned char rail_sec[SG_RAIL_ITEMS];
     unsigned short rail_label[SG_RAIL_ITEMS];
     int bub_small; /* the bubble's letter label is at the smaller year size */
+    int fy,
+        bend; /* the finger's y on the rail (its coordinates) and how far the letters bend towards it (of 256: 256 while held, easing to 0 in AZ_BEND_BACK_MS after) */
+    unsigned btimer, bt0;
+    int rail_y;
+    /* the rail's y in the window (az_rail_fit): the bubble beside the finger is placed from it */ /* that ease's widget timer on the rail and its start */
     int grab, rail_on,
         rail_i; /* a finger holds the rail; it has set a letter (the disc and the bubble show); the letter's section */
     int hdr_h; /* the section header's height: SG_HDR_H, 0 with Section Headers off (az_prefs sets it: the page calls it when it opens) */

@@ -707,7 +707,7 @@ def stock_tests(ctx):
         expect(w is not None and w.get('visible') == 'false' and w.get('sensitive') == 'false' and w.get('style:normal:font_size') == str(px)
                and w.get('style:normal:text_color') == col, f'{nm}: a hidden label carrying the {px} px {col} text style (the Albums grid\'s)')
     scrim, card = tree.find('vs_scrim'), tree.find('vs_card')
-    expect(scrim.type == 'button' and (scrim.x, scrim.y, scrim.w, scrim.h) == (0, 0, 320, 450) and card.type == 'view'
+    expect(scrim.type == 'button' and (scrim.x, scrim.y, scrim.w, scrim.h) == (0, 0, 320, 450) and card.type == 'scroll_view' and card.get('xslidable') == card.get('yslidable') == 'false'
            and all(w.get('visible') == 'false' and w.get('sensitive') == 'false' for w in (scrim, card)),
            'the shared card\'s scrim (the whole window) and card start hidden AND insensitive (hit tests ignore visible)')
     kids = tree.children

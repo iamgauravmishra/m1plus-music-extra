@@ -127,8 +127,12 @@ equal shares per section, so a drag visits every section in order and the bubble
 letter. Above the span is the first section, below the last. A touch grabs (`widget_grab`) and every
 position sets the scroll_view's `yoffset` to that section's header (clamped; a coasting list is
 stopped first, `sc_down`). A section on a **drawn** letter gets a 16 px accent disc with a black
-letter, and a **110 x 110 bubble** (`#262626`, radius 14, 56 px white letter, centred on the list,
-insensitive; it fades in and out with `m1_soft`). A section between two drawn letters has the bubble only. The rail is not a descendant
+letter, and a **110 x 110 bubble** (`#262626`, radius 14, 56 px white letter, beside the finger: `AZ_BUBBLE_GAP` left of the rail and
+centred on the finger, inside the list (`az_bubble_at`); insensitive; it fades in and out with `m1_soft`). A section between two drawn letters has the bubble only.
+While a finger holds the rail the drawn letters, dots and disc bend left towards it (after M1+ Music
+1.14, MIT, imfing): `AZ_BEND_PX` (14) under the finger, tapering to none `AZ_BEND_SPAN` (4) drawn
+letters away (`az_bend_x`); after the release they ease back in `AZ_BEND_BACK_MS` (150 ms, one
+widget timer on the rail, `az_bend_tick`). The rail is not a descendant
 of the scroll_view, so a touch on it never reaches the stock drag code.
 
 **The rail's footprint on the rows.** While the rail is shown every A-Z row gives up

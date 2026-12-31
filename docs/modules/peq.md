@@ -1,7 +1,7 @@
 # Parametric EQ
 
 **Sources:** `patch/peq.c` / `peq.h` (engine, parser, record), `patch/peq_player.c` (hciplayer
-filter), `patch/peq_ui.c` (Equalizer page), `patch/peqlib.c` (Presets page), `patch/peqpage.c`
+filter), `patch/peq_ui.c` (Equalizer page and its Presets page), `patch/peqlib.c` (All Presets page), `patch/peqpage.c`
 (Preset page), `patch/peqband.c` (band page), `patch/autoeq.c` and `AutoEq` in `patch/pcnet.c`
 (download), `patch/tenband.c` (10-Band editor), `patch/peqout.c` (per-output EQ), `patch/peqcmp.c`
 (compare);
@@ -87,7 +87,7 @@ reads the parsed record.
 
 ### All Presets page (`patch/peqlib.c`)
 
-Opened from the Equalizer page's **All Presets** row. A cards page with:
+Opened from the Presets page's **All Presets** row (one page in from the Equalizer page). A cards page with:
 
 - **Search field** (a card of its own): a tap opens the keyboard; a query keeps the files whose name
   holds it (any case), hides the card below and the rail, and shows "No presets match." when none
@@ -106,7 +106,7 @@ Opened from the Equalizer page's **All Presets** row. A cards page with:
 
 The card is read again when the page comes back to the front. At most 64 files are listed
 (`PQ_ROWS`, one constant mirrored in `tools/pod_pages.py`; every row is a widget baked into the
-asset, so the cap costs asset size). The Equalizer's All Presets count is every `.txt` on the card,
+asset, so the cap costs asset size). The Presets page's All Presets count is every `.txt` on the card,
 so it can be larger.
 
 ### AutoEq download (`patch/autoeq.c`)
@@ -318,22 +318,37 @@ Preamp page pick does. Auto never warns.
 
 **Settings > Playback > Equalizer** (its value is Off, the preset that plays, or the 10-Band curve name)
 and stock's All Playback Settings > Equalizer open it. It is a [Settings cards](settings.md) page,
-neutral white and grey.
+neutral white and grey. The curve comes first and the choice one page in, after M1+ Music 1.14's
+Equalizer (daad1283, MIT, imfing), without its Bass and Treble.
 
 - **Card 1:** the Equalizer switch (stock's own handler) and the grey output line.
-- **Card 2:** the picker: **10-Band EQ**, then the four presets used last that are still on the
+- **Graph card:** the curve that plays, drawn by `peq_graph_*` (the Preset page's card): a file's
+  bands, or the 10-Band gains, without the preamp. It is dimmed to `EQF_OFF_OP` while the switch is
+  off. A tap (pointer down and up near it, `m1_tap_near`: a view sends no `EVT_CLICK`) opens what
+  plays' editor: a file's Preset page, or the 10-Band editor.
+- A gap follows the graph, so further cards can sit between it and the next card.
+- **Card 3:** **Presets** (what plays in grey: the file name, or the curve's name) opens the Presets
+  page; **Edit 10-Band EQ** (curve name) opens the editor.
+- The page ends with the DSD note.
+- Back in front, the page reads the record again and redraws the curve into the same bitmap.
+
+### Presets page (`peqpick_opened`)
+
+- **Card 1:** the picker: **10-Band EQ**, then the four presets used last that are still on the
   card, the latest first (`PQ_RECENT`; the history is `/mnt/data/m1plus/eq-recent`, one file name a
-  line, written when a preset is picked here or on All Presets). A check marks what plays. With no files, a hint says where they go ("Download headphone presets in Presets, or copy APO .txt files into EQ on the card."). Preset
+  line, written when a preset is picked here or on All Presets). A check marks what plays. With no files, a hint says where they go ("Download headphone presets in All Presets, or copy APO .txt files into EQ on the card."). Preset
   rows have no chevron: a tap anywhere selects. Rows are shown and hidden at run time, with the
   card's pieces (top, middle, bottom, single) set to match.
-- **Card 3:** **Edit 10-Band EQ** (curve name) and **All Presets** (file count).
-- The page ends with the DSD note.
+- **Card 2:** **All Presets** (file count).
 - **A tap on a preset** parses it, saves the record, turns stock's Equalizer on if it was off, and
   the new curve plays within a block (a 20 ms ramp). A failed save says "Not saved" and keeps the
   old record and mark. An unparsable file shows "Can't read this preset" and changes nothing.
 - Back in front re-reads the folder, the record and the switch. No hook, no timer.
-- **Settings Files** (Developer > Tools) lists the record `playback-eq` only; Reset All Settings
-  removes the per-output files with the rest of the folder.
+
+Both pages keep the row numbers the payload binds: 0 the switch, 1 10-Band EQ, `PQ_FIRST`.. the
+presets, `PQ_N` Edit 10-Band EQ, `PQ_N + 1` All Presets, `PQ_N + 2` Presets (`rid` in
+`tools/pod_pages.py`). **Settings Files** (Developer > Tools) lists the record `playback-eq` only;
+Reset All Settings removes the per-output files with the rest of the folder.
 
 ## Limits
 

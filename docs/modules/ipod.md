@@ -106,7 +106,7 @@ the touch so the release arrives wherever the finger goes. Touch outside radius 
 
 A tap on the centre button selects. On the ring, by sector: top MENU (back; on the main menu
 `navigator_back` closes the page), bottom play/pause, left previous, right next (the skip calls read
-the event time, as stock ignores a click within a second of the last). An abort ends the touch and
+the event time, as stock ignores a click within 250 ms of the last). An abort ends the touch and
 acts on nothing. On Now Playing, rotation is the volume and select the scrubber (below).
 
 **Hold-to-scan** (`ip_scan_tick`, `ip_scan_seek`, `ip_scan_commit`): the scan moves a target of its

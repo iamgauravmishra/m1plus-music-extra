@@ -439,7 +439,9 @@ void home_boot(void *win) {
         fr_boot(); /* the UI language's CJK forms, before the first frame; a mismatch leaves the font as it is */
         kp_seek_boot(); /* global prev/next hold-to-seek (docs/modules/keyspower.md "Hold to Seek") */
         saver_boot(); /* Battery Saver's screen timeout and Follow Screen, when on (docs/modules/battery.md "Battery Saver") */
+        pp_boot(); /* our pages' slides push the page beneath (docs/modules/boot.md "M1+ page slides") */
         eb_boot(); /* the left-edge swipe is the page's Back (docs/modules/gestures.md "Left-edge Back") */
+        kp_home_boot(); /* the switch for stock's swipe up to Home (docs/modules/gestures.md "Swipe up to Home") */
         nr_boot(); /* a server queue kept over the power-off, when stock resumed nothing (docs/modules/ndkeep.md) */
         if (hs.start) {
             hm_grid(0); /* no grid flash behind the menu */

@@ -74,6 +74,26 @@ def tr_of(loc):
 def asset_path(n): return os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx', n + '.png')
 
 
+def two_buffers(frames, tail=2):
+    """Stock's two screen buffers (lcd_linux_fb's swap path: every frame's changed areas go on both buffers' lists, lcd_fb_dirty_rects_add_fb_info / update_all_fb_dirty_rects
+    @0x65ba74 / 0x65b92c; a buffer repaints its own list when it is drawn, then the list is cleared, reset_dirty_rects_by_fb @0x65b7c4), modelled per pixel. frames: per frame,
+    (the areas invalidated before its paint, the areas the effect's pixels cover in it), each a list of (x, y, w, h) on the screen; frame k is drawn into buffer k % 2, only inside
+    its list (the clip), every other pixel of the list repainted without the effect. tail more frames with nothing invalidated follow. Returns the effect pixels left in each buffer
+    after them (the screen shows a buffer each flip: none may be left in either)."""
+    def px(r):
+        x, y, w, h = r
+        return {(i, j) for i in range(max(0, x), min(320, x + w)) for j in range(max(0, y), min(480, y + h))}
+    lists, buf = [set(), set()], [set(), set()]
+    for k, (inval, drawn) in enumerate(list(frames) + [([], [])] * tail):
+        area = set().union(*[px(r) for r in inval]) if inval else set()
+        lists[0] |= area; lists[1] |= area
+        b = k % 2
+        eff = set().union(*[px(r) for r in drawn]) if drawn else set()
+        buf[b] = (buf[b] - lists[b]) | (eff & lists[b])
+        lists[b] = set()
+    return [len(buf[0]), len(buf[1])]
+
+
 def asset_image(n):
     """The built image images/xx/<n>.png as RGBA."""
     from PIL import Image
@@ -155,6 +175,8 @@ def name_sort_key(name):
             key.append((2 if 'a' <= c <= 'z' else 1, c))
     return key
 
+SNAP_PX = 0xff3c6e9b   # widget_take_snapshot_rect's pixels: an opaque, uneven colour (r 0x9b, g 0x6e, b 0x3c), so a red/blue swap shows
+
 class Ctx:
     """What a feature module's run(ctx) gets: the entry page, the built cover asset, and expect()."""
     def __init__(self, work):
@@ -232,6 +254,7 @@ def _demo_image():
 
 class Machine:
     """demo's LOAD segments and the payload, with every stock call and libc call trapped."""
+    SCRATCH_SIZE = 0x100000   # test/pod/growth.py repeats a page hundreds of times in one machine: it takes more
 
     def __init__(self):
         self.u = fast_regs(Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN))
@@ -241,7 +264,7 @@ class Machine:
             self.u.mem_map(start, ((v + m + 0xfff) & ~0xfff) - start)
             self.u.mem_write(v, self.data[o:o + f])
         self.u.mem_map(STACK & ~0xfffff, 0x200000)
-        self.u.mem_map(SCRATCH, 0x100000)
+        self.u.mem_map(SCRATCH, self.SCRATCH_SIZE)   # (the harness's own bump arena: events, strings and test widgets, never freed)
         self.u.mem_map(HEAP, HEAP_SIZE)
         self.u.reg_write(_STATUS, self.u.reg_read(_STATUS) | 1 << 29 | 1 << 26)   # CU1 and FR: the payload is -mfp64 (patch/peq.c's doubles)
         self.u.mem_write(pod.DATA['BACKLIGHT_STATUS'][0], b'\x01')
@@ -251,6 +274,7 @@ class Machine:
         self.py_log = []            # the engine's calls over the machine's life (call() clears calls): im_open_decoder, im_close_decoder, py_lemma_id (char), py_splids (char)
         self.strings = {}           # the language's table for the mocked locale_info_tr: key -> text (none: English, the key itself)
         self.bound = {}             # (widget, event) -> (handler, ctx): the latest widget_on, whatever call it was in
+        self.bound_all = {}         # (widget, event) -> [(handler, ctx)]: every widget_on, in order (an event's emitter runs them all)
         self.present = {'/mnt/data/m1plus'}   # paths access() finds (the settings folder exists)
         self.files = {}             # path -> size, for fopen/ftell
         self.window = 0x20001000    # window_open's result (0 = failure)
@@ -308,6 +332,7 @@ class Machine:
                 self.handlers[PSYMS[f'pod_lib_{name}']] = name
         self.handlers.pop(pod.FUNCTIONS['widget_to_local'][2])   # stock's own, run for real: the payload and widget_find_target both call it
         self.handlers.pop(pod.FUNCTIONS['window_manager_check_and_layout'][2])   # stock's own layouter, run for real (the layout tests); test/pod/battery.py traps it again
+        for n in ('widget_paint', 'canvas_get_clip_rect', 'canvas_set_clip_rect'): self.handlers.pop(pod.FUNCTIONS[n][2])   # stock's own paint calls, run for real (test/pod/minibar.py paints); test/pod/lyrics.py WordMachine traps them again
         self.handlers[HOME_CLICK_RESUME] = 'stock_resume'
         # the page slides (patch/common.c): the tests' windows are handles, not structs, so Back is a plain navigator_back and an open sets no hint; test/pod/shared.py slide_tests runs the real ones
         self.handlers[PSYMS['m1_back']] = 'navigator_back'
@@ -320,7 +345,7 @@ class Machine:
         self.handlers[PSYMS['m1_rise_in']] = 'm1_slide_in'   # (likewise)
         if 'm1_card_out' in PSYMS: self.handlers[PSYMS['m1_card_out']] = 'm1_card_out'   # a card that goes is hidden at once in the page tests (test/pod/shared.py card_fade_tests runs the real fade)
         if 'grid_reveal' in PSYMS: self.handlers[PSYMS['grid_reveal']] = 'grid_reveal'   # (likewise for a page's rows after a wait: recorded)
-        for sym in ('kr_key', 'kr_wheel'):   # (plain returns: no key ripple in the page tests; test/pod/keyripple.py runs the real ones)
+        for sym in ('kr_key', 'kr_wheel'):   # (plain returns: no key effects in the page tests; test/pod/keyripple.py runs the real ones)
             if sym in PSYMS: self.handlers[PSYMS[sym]] = 'm1_slide_in'
         if 'grid_press_in' in PSYMS: self.handlers[PSYMS['grid_press_in']] = 'm1_slide_in'   # (a plain return: a pressed row is full at once in the page tests; test/pod/shared.py press_fade_tests runs the real one)
         if 'grid_press_fade' in PSYMS: self.handlers[PSYMS['grid_press_fade']] = 'm1_slide_in'   # (a plain return: a row let go has no fade in the page tests; test/pod/shared.py press_fade_tests runs the real one)
@@ -357,6 +382,7 @@ class Machine:
         self.deque_fail = False     # _create_deque returns 0 (no memory for a list copy)
         self.wm, self.top_main, self.home_opened, self.init_ret = 0x22000000, 0, 1, 0
         self.u.mem_map(self.wm, 0x1000)   # the window manager struct: its animator word (WM_ANIMATOR) reads 0, no window sliding
+        self.u.mem_map(0x7000a000, 0x1000)   # the stand-in canvas tests pass to paint handlers: reads 0 (no lcd behind it)
         self.handlers.building = self.watch.building = False   # (no code has run yet, so the hooks added so far need no translation flush)
         self._icount, self.limit, self.counting = 0, 0, False
         self._nested_contexts = []  # reusable CPU snapshots; active nested calls each hold their own
@@ -573,7 +599,7 @@ class Machine:
             ret = self.lookups.get((a0, nm)) or self.widgets.get(nm, 0)
         elif name == 'widget_on':
             self.calls.append(('widget_on', a0, a1, a2, a3)); ret = 0 if a1 in self.widget_on_fail else 1
-            if ret: self.bound[(a0, a1)] = (a2, a3)
+            if ret: self.bound[(a0, a1)] = (a2, a3); self.bound_all.setdefault((a0, a1), []).append((a2, a3))
         elif name == 'widget_set_text_utf8':
             self.calls.append(('widget_set_text_utf8', a0, self.read_cstr(a1))); ret = 0
         elif name == 'locale_info':   # a test's locale_info_t (country[3], language[3]), else en_US (patch/pcregion.c reads it)
@@ -612,6 +638,7 @@ class Machine:
             self.calls.append(('grid_reveal', a0)); self.reveals = getattr(self, 'reveals', 0) + 1; ret = 0
         elif name == 'canvas_set_global_alpha':
             self.calls.append(('canvas_set_global_alpha', a0, a1 & 0xff)); ret = 0
+            if a0: self.u.mem_write(a0 + O['CANVAS_ALPHA'], bytes([a1 & 0xff]))   # (AWTK keeps it in canvas_t: what a draw reads back to put it back)
         elif name == 'navigator_close':   # (the page stays: a window's destroy event is the test's to deliver)
             self.calls.append(('navigator_close', self.read_cstr(a0))); ret = 0
         elif name == 'navigator_window_is_exist':   # the window names a test puts in self.windows (none by default)
@@ -724,6 +751,8 @@ class Machine:
             self.calls.append(('label_set_line_wrap', a0, a1))
         elif name == 'slide_indicator_set_max':
             self.calls.append(('slide_indicator_set_max', a0, a1))
+        elif name == 'window_manager_paint_system_bar':   # (wm, canvas): the dialog highlighter's draw paints the status bar (patch/ccfrost.c)
+            self.calls.append(('window_manager_paint_system_bar', a0, a1))
         elif name == 'widget_set_style':   # (widget, name, value_t): kept in styled, the list SelectMachine keeps too; the colour is the uint32 at 8
             if not hasattr(self, 'styled'): self.styled = []
             self.styled.append((a0, self.read_cstr(a1), self.word(a2 + 8)))
@@ -740,7 +769,7 @@ class Machine:
             self.props[(a0, prop)] = val; self.calls.append(('widget_set_prop', a0, prop, val)); ret = 0
         elif name == 'widget_add_timer':
             self.calls.append(('widget_add_timer', a0, a1, a2))
-            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow) or (a1 == PSYMS.get('m1_scrim_tick') and not self.scrim_fade) or (a1 in (PSYMS.get('m1_card_tick'), PSYMS.get('mb_unpad')) and not self.card_fade) or (a1 in (PSYMS.get('m1_glide_tick'), PSYMS.get('lsp_count_tick')) and not getattr(self, 'glide', False)) or (a1 in (PSYMS.get('qp_anim_tick'), PSYMS.get('pg_seg_tick'), PSYMS.get('grid_close_tick'), PSYMS.get('lf_anim_tick'), PSYMS.get('pn_anim_tick')) and not self.motion) or (a1 == PSYMS.get('tb_morph_tick') and not getattr(self, 'morph', False)) or (a1 == PSYMS.get('bar_ease_tick') and not getattr(self, 'bar_ease', False)) or (a1 == PSYMS.get('wc_tick') and not getattr(self, 'tint_fade', False)): ret = 0   # (a scrim, the Queue's rows and the Podcasts control are at once unless a test lets them move)
+            if self.wtimer_fail or (a1 == PSYMS.get('cg_on_tick') and not self.grow) or (a1 == PSYMS.get('m1_scrim_tick') and not self.scrim_fade) or (a1 in (PSYMS.get('m1_card_tick'), PSYMS.get('mb_unpad')) and not self.card_fade) or (a1 in (PSYMS.get('m1_glide_tick'), PSYMS.get('lsp_count_tick')) and not getattr(self, 'glide', False)) or (a1 in (PSYMS.get('qp_anim_tick'), PSYMS.get('pg_seg_tick'), PSYMS.get('grid_close_tick'), PSYMS.get('lf_anim_tick'), PSYMS.get('pn_anim_tick'), PSYMS.get('vs_grow_tick'), PSYMS.get('rm_slide_tick')) and not self.motion) or (a1 == PSYMS.get('tb_morph_tick') and not getattr(self, 'morph', False)) or (a1 == PSYMS.get('bar_ease_tick') and not getattr(self, 'bar_ease', False)) or (a1 == PSYMS.get('wc_tick') and not getattr(self, 'tint_fade', False)): ret = 0   # (a scrim, the Queue's rows and the Podcasts control are at once unless a test lets them move)
             else:
                 ret = self.next_wtid; self.next_wtid += 1
                 self.wtimers[ret] = (a0, a1, a2)
@@ -816,6 +845,16 @@ class Machine:
             self.bitmap = (b, data, a0, a1)
             self.bitmaps[b] = (data, a0, a1)
             self.calls.append(('bitmap_create_ex', a0, a1)); ret = b
+        elif name == 'widget_take_snapshot_rect':   # an RGBA8888 bitmap of the widget's size, every pixel SNAP_PX (the old look), or 0 when refused
+            ww, wh = (self.props[(a0, 'w')], self.props[(a0, 'h')]) if (a0, 'w') in self.props and (a0, 'h') in self.props else (self.word(a0 + 8), self.word(a0 + 0xc))
+            self.calls.append(('widget_take_snapshot_rect', a0))
+            if getattr(self, 'snapshot_fail', False) or ww <= 0 or wh <= 0 or ww > 1024 or wh > 1024: ret = 0
+            else:
+                b = self.malloc(0x48); self.u.mem_write(b, bytes(0x48)); data = self.malloc(ww * wh * 4)
+                self.u.mem_write(data, struct.pack('<I', getattr(self, 'snap_px', SNAP_PX)) * (ww * wh))
+                self.setword(b, ww); self.setword(b + 4, wh); self.setword(b + 0x14, data); self.setword(b + 0x10, ww * 4)
+                self.u.mem_write(b + O['BITMAP_FORMAT'], struct.pack('<H', O['BITMAP_RGBA8888']))
+                self.bitmaps[b] = (data, ww, wh); ret = b
         elif name == 'bitmap_destroy':
             self.destroyed += 1
             if a0 in self.bitmaps:
@@ -1378,6 +1417,7 @@ class Machine:
             if 'w' in mode and ('fopen', path) not in self.fail: self.files[path] = 0; self.present.add(path)
             ret = (self.alloc(4) if path in self.files or path in self.fs else 0)
             self.fh = (ret, path); self.fread_at = 0
+            if ret: self.fopen_ok = getattr(self, 'fopen_ok', 0) + 1   # (test/pod/growth.py: the opens that gave a file)
         elif name == 'fclose':
             self.calls.append(('fclose',))
         elif name == 'fseek':
@@ -1539,6 +1579,8 @@ class Machine:
             else: self.blind_close = getattr(self, 'blind_close', []) + [a0]   # (a descriptor the payload never opened: the Card Script child closes every one up to 1023)
         elif name == 'window_manager':
             ret = self.wm
+        elif name == 'window_animator_factory':   # (patch/pagepush.c pp_boot: no factory, nothing registered; test/pod/pagepush.py answers its own)
+            ret = 0
         elif name == 'window_manager_get_top_main_window':
             self.calls.append(('get_top_main_window', a0)); ret = self.top_main
         elif name == 'window_manager_snap_prev_window':   # stock's slide picture of a window (a level slide, patch/grid.c): the whole screen when a test sets level_snap, else none

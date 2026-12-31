@@ -194,7 +194,7 @@ static void fo_span(int *r0, int *r1) {
 }
 
 /* The select mode moves the row's content right by one column. */
-static int fo_shift(void) { return fo.select ? SG_SEL_COL : 0; }
+static int fo_shift(void) { return m1_sel_col(&fo.sel); }
 static int fo_tx(void) { return FO_TEXT_X + fo_shift(); }
 
 /* ---------------------------------------------------------------------------

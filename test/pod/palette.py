@@ -690,6 +690,9 @@ def accent_image_tests(ctx):
         expect(L.ACCENT_RGB[ac] in px and (20, 20, 20) in px and (255, 255, 255) not in px, f'the ON tile under {ac}: the disc is the accent, the glyph stays #141414')
     pc = L.render_image('pod_cd_mid_down', Image.open(os.path.join(d, 'pod_cd_mid_down.png')), 'black', 'red')
     expect({p[:3] for p in pc.getdata() if p[3]} == {L.card_press('red')}, 'the pressed card piece is one colour, the card tinted')
+    import mod_icons
+    gp = L.render_image('pod_cdg_mid_down', Image.open(os.path.join(d, 'pod_cdg_mid_down.png')), 'black', 'red')
+    expect({p[:3] for p in gp.getdata() if p[3]} == {L.ACCENT_RGB['red']} and max(p[3] for p in gp.getdata()) == mod_icons.CARD_GLASS_LIT, 'the pressed glass piece is the accent at the glass\'s pressed alpha (never the dark card over the glass)')
     # names: all in the tree, none kept or flipped by Light's lists, no overlap
     names = {f[:-4] for f in os.listdir(d) if f.endswith('.png')}
     expect(all(nm in names for nm in L.ACCENT_ALL) and len(set(L.ACCENT_ALL)) == len(L.ACCENT_ALL), 'every accent image name is an image of the tree, once')
@@ -861,8 +864,8 @@ def roles_tests(ctx):
         expect(line == f'#define {macro} "' + ''.join(n + '\\0' for n in lst) + '"', f'{macro} in the generated header is tools/palette.py\'s list')
     import mod_icons
     rule = sorted(n for n in mod_icons.CARD_IMAGES if n.startswith('pod_cd') and n.endswith('_down'))   # patch/palette.c is_press: the rule in place of a name list
-    expect(rule == sorted(L.ACCENT_PRESS) and not [n for n in os.listdir(mod_icons.PNG) if n.startswith('pod_cd') and n[:-4] not in mod_icons.CARD_IMAGES] and '#define ACCENT_PRESS ' not in stock_h,
-           f'ACCENT_PRESS is every pod_cd*_down image (the hook\'s rule), every pod_cd* image is a card piece ({set(rule) ^ set(L.ACCENT_PRESS)})')
+    expect(rule == sorted(L.ACCENT_PRESS + L.ACCENT_GLASS_PRESS) and all(L.accent_kind(n) == 'glyph' for n in L.ACCENT_GLASS_PRESS) and not [n for n in os.listdir(mod_icons.PNG) if n.startswith('pod_cd') and n[:-4] not in mod_icons.CARD_IMAGES] and '#define ACCENT_PRESS ' not in stock_h,
+           f'ACCENT_PRESS and ACCENT_GLASS_PRESS (tinted as glyphs) are every pod_cd*_down image (the hook\'s rule), every pod_cd* image is a card piece ({set(rule) ^ set(L.ACCENT_PRESS + L.ACCENT_GLASS_PRESS)})')
 
 
 def accent_picker_tests(ctx):
@@ -1326,4 +1329,26 @@ def own_roles_tests(ctx):
         expect(set(h) <= allowed, f'in the sources the {k} role colour is only where it is defined ({h})')
 
 
-SECTIONS = [hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, bar_follow_tests, findings_tests, rest_glyph_tests]
+def xfade_tests(ctx):
+    """A change of the Accent or the Background (and of the page under it: Light Auto, a tint) is put in one frame, as 1.30.0 did: the setting saved, the cached pictures dropped and the
+    whole screen invalidated once (pal_apply), so the next frame paints the page, the status bar and the mini player in the new look together. No picture of the old look, no
+    after-paint, no frame timer (a full-page fade read as a flicker on the player)."""
+    expect = ctx.expect
+    W, H = 320, 440
+    for what, fn, arg in (('an accent', 'pal_accent_set', 3), ('the background (Tinted)', 'pal_bg_set', 1), ('the background (Light)', 'pal_bg_set', 2)):
+        m = LM(hook=True); m.screen(1)
+        if fn == 'pal_bg_set': m.call(PSYMS['pal_accent_set'], a0=3, count=2000000)   # (Tinted needs an accent: Tinted + Neutral is Black)
+        win = 0x23000000; m.top_main = win
+        for k, v in (('x', 0), ('y', 40), ('w', W), ('h', H)): m.props[(win, k)] = v
+        m.calls = []
+        m.call(PSYMS[fn], a0=arg, count=2000000)
+        got = m.calls
+        snaps = [c for c in got if c[0] in ('widget_take_snapshot_rect', 'bitmap_create_ex')]
+        binds = [c for c in got if c[0] in ('widget_on', 'widget_add_timer')]
+        inval = [c for c in got if c[0] == 'widget_invalidate_force']
+        unload = [c for c in got if c[0] == 'unload_all']
+        expect(not snaps and not binds and len(unload) == 1 and len(inval) == 1,
+               f'{what}: no picture of the old look and no listener or timer; the cached pictures dropped once and the screen invalidated once: one frame ({snaps}, {binds}, {inval})')
+
+
+SECTIONS = [hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, bar_follow_tests, findings_tests, rest_glyph_tests, xfade_tests]

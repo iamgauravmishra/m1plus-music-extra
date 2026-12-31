@@ -2,7 +2,7 @@
 """The Search page's layout model (patch/search.c, docs/modules/search.md): the Apple Music search screen on a 320 x 450 window.
 
 The numbers are the #defines of patch/search.h (parsed here, so there is one copy): tools/pod_ui.py builds ui/m1plus_search.bin from them, tools/preview/preview_search.py draws the design from them
-and test/pod/search.py checks the built tree and the payload against them. Colours are neutral: white and grey, no accent; the selected chip is a light grey pill with dark text.
+and test/pod/search.py checks the built tree and the payload against them. Colours are neutral: white and grey, no accent; the chips sit in one rounded bar, the selected one on a grey thumb (Find Cover & Lyrics keeps light grey pills).
 """
 import os
 import cdefs
@@ -16,6 +16,7 @@ from pod_roles import INK_RGB, SUB_RGB, CHEV_RGB, THUMB_RGB, RAISED_RGB, SURFACE
 FIELD_RGB, FIELD_INK, FIELD_HINT = SURFACE_RGB, INK_RGB, PLACEHOLDER_RGB   # the field is the keyboard's (tools/pod_keyboard.py KB_BG, KB_INK, KB_GREY)
 FIELD_PX = 18
 CHIP_RGB, CHIP_INK, CHIP_ON_INK, CHIP_ON_RGB = SURFACE_RGB, INK_RGB, SURFACE_RGB, '#E5E5EA'   # a chip: a pill in the field's grey with white text; the selected one: a light grey pill with dark text
+RAIL_RGB, THUMB_ON_RGB, THUMB_ON_INK = SURFACE_RGB, '#636366', INK_RGB   # Search's chip bar (offsets.inc SEG_TRACK, SEG_THUMB): the track, the selected chip's thumb and its white text
 SEP_RGB = RAISED_RGB                                                                         # the line under the chips
 TITLE_RGB, HAIR_RGB, PRESS_RGB = INK_RGB, '#222222', '#333334'       # the rows (the library lists' own: LIST_HAIR, LIST_PRESS of offsets.inc)
 CHIPS = ('Top Results', 'Artists', 'Albums', 'Songs', 'Playlists')
@@ -24,7 +25,7 @@ KINDS = ('Artist', 'Album', 'Song', 'Playlist')
 
 def chip_layout(widths):
     """[(x, w)] of the chips for the text widths `widths` (px): each as wide as its text plus the padding either side, D['SE_CHIP_GAP'] apart from D['SE_CHIP_X']; the row scrolls when the end passes 320."""
-    out, x = [], D['SE_CHIP_X']
+    out, x = [], D['SE_RAIL_IN']
     for tw in widths:
         w = tw + 2 * D['SE_CHIP_PAD']
         out.append((x, w))
@@ -33,9 +34,15 @@ def chip_layout(widths):
 
 
 def chips_end(layout):
-    """The scrollable width of the chip row: the last chip's right edge and SE_CHIP_X of air."""
+    """The scrollable width of the chip row: the last chip's right edge and SE_RAIL_IN of air."""
     x, w = layout[-1]
-    return x + w + D['SE_CHIP_X']
+    return x + w + D['SE_RAIL_IN']
+
+
+def rail_w(layout):
+    """The bar's width: from SE_RAIL_X to the last chip's right edge and SEG_PAD, at most SE_RAIL_MAX."""
+    x, w = layout[-1]
+    return min(D['SE_RAIL_MAX'], x + w + D['SE_RAIL_IN'] - 2 * D['SE_RAIL_X'])
 
 
 def row_y(i): return i * D['SE_ROW_H']

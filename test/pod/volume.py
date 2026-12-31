@@ -21,7 +21,7 @@ TIMER_CB, ADD_TIMER, SLIDER_INTERNAL = 0x47e090, 0x66ce78, 0x635770   # stock's 
 MINE = {'window_manager_get_top_window', 'window_manager_switch_to', 'window_open', 'window_close', 'navigator_to_with_context', 'widget_is_window_opened', 'widget_on', 'widget_get_prop', 'widget_set_prop', 'value_uint32',
         'timer_count', 'timer_modify', 'widget_remove_timer', 'v_add_timer', 'v_slider_internal', 'window_manager_get_top_main_window'}
 WIDGETS = ('btn_return', 'btn_backtoplayer', 'vol_label', 'pod_volnum', 'pod_volinfo', 'vol_slider', 'btn_add', 'btn_dec', 'pod_volbar', 'pod_row0', 'pod_row1', 'pod_row2', 'pod_row3', 'pod_row4', 'pod_value0', 'pod_value1', 'pod_value2', 'pod_value3', 'navigationbar_view', 'pod_listview')
-PAGES_OF = {'m1plus_volume': 'm1plus_volume_page', 'm1plus_psgain': 'm1plus_psgain_page', 'm1plus_psmaxvol': 'm1plus_psmaxvol_page', 'm1plus_psbal': 'm1plus_psbal_page', 'm1plus_peq': 'm1plus_peq_page', 'm1plus_psvolume': 'm1plus_psvolume_page', 'm1plus_settings': 'm1plus_settings_page', 'm1plus_sleeptimer': 'm1plus_sleeptimer_page', 'm1plus_playset': 'm1plus_playset_page', 'm1plus_autoeq': 'm1plus_autoeq_page'}   # the assets the page's rows open, and their windows
+PAGES_OF = {'m1plus_volume': 'm1plus_volume_page', 'm1plus_psgain': 'm1plus_psgain_page', 'm1plus_psmaxvol': 'm1plus_psmaxvol_page', 'm1plus_psbal': 'm1plus_psbal_page', 'm1plus_peq': 'm1plus_peq_page', 'm1plus_psvolume': 'm1plus_psvolume_page', 'm1plus_psoutput': 'm1plus_psoutput_page', 'm1plus_settings': 'm1plus_settings_page', 'm1plus_sleeptimer': 'm1plus_sleeptimer_page', 'm1plus_playset': 'm1plus_playset_page', 'm1plus_autoeq': 'm1plus_autoeq_page'}   # the assets the page's rows open, and their windows
 IMG = os.path.join('rootfs', 'release/assets/default/raw/images/xx')   # (under WORK)
 UI = os.path.join('rootfs', 'release/assets/default/raw/ui/m1plus_volume.bin')
 
@@ -232,7 +232,7 @@ def page_tests(ctx):
     expect(not miss, f'the touch reaches the slider and both buttons through the bar ({miss})')
     expect(num.type == 'label' and num.get('sensitive') == 'false' and num.get('style:normal:font_size') == '60' and num.get('style:normal:font_name') == 'lyrics' and num.get('style:normal:text_align_h') == 'left' and num.x == 22,
            'the number is a 60 px label in the bold face at the left, insensitive')
-    expect(info.type == 'label' and info.get('sensitive') == 'false' and info.get('style:normal:text_color') == '#AAAAAA' and info.y >= num.y + num.h - 10 and info.y + info.h <= s.y, 'the grey line is under the number (tucked under the digits\' ink, in the box\'s empty bottom) and above the bar')
+    expect(info.type == 'label' and info.get('sensitive') == 'false' and info.get('style:normal:text_color') == '#C8C8C8' and info.y >= num.y + num.h - 10 and info.y + info.h <= s.y, 'the grey line (the glass\'s lighter grey) is under the number (tucked under the digits\' ink, in the box\'s empty bottom) and above the bar')
     expect(dec.type == add.type == 'button' and dec.get('text') == '−' and add.get('text') == '+' and dec.w >= 44 and add.w >= 44 and dec.h >= 44 and dec.x + dec.w <= add.x and num.x + num.w <= dec.x and add.x + add.w <= 310,
            'the round - and + buttons are touch-sized and sit at the right of the number\'s row')
     for b, dn in ((dec, 'pod_vsdisc_dec'), (add, 'pod_vsdisc_add')):
@@ -240,9 +240,11 @@ def page_tests(ctx):
         expect(d is not None and d.w == d.h == 36 and d.get('sensitive') == 'false' and 2 * d.x + d.w == 2 * b.x + b.w and 2 * d.y + d.h == 2 * b.y + b.h, f'{dn} is the faint disc centred under its button')
     expect(add.x + (add.w + 36) // 2 == 298, 'the + disc ends at the card\'s inner edge, 298')
     card = t.find('pod_volume')
-    expect(card.h == CARD_H + 10 and [c.get('style:normal:bg_image') for c in card.children[:4]] == ['pod_cd_top', 'pod_cd_mid', 'pod_cd_bot', 'pod_cd_mid'] and all(c.get('sensitive') == 'false' for c in card.children[:4]),
-           'the card is stacked card pieces (a top, a mid, a bottom and a second mid for the extra 12 px), insensitive and drawn before the controls; the item is the card and a 10 px gap')
-    expect([(c.y, c.h) for c in card.children[:4]] == [(0, 52), (52, 52), (CARD_H - 52, 52), (CARD_H - 104, 52)], f'the pieces cover the first {CARD_H} px')
+    expect(card.h == CARD_H + 10 and [c.get('style:normal:bg_image') for c in card.children[:4]] == ['pod_cdg_volcard', 'pod_cdg_mid', 'pod_cdg_bot', 'pod_cdg_mid'] and all(c.get('sensitive') == 'false' for c in card.children[:4]),
+           'the card is one glass picture of the whole card (pod_volcard0; the other three views, names kept, hidden), insensitive and drawn before the controls; the item is the card and a 10 px gap')
+    shown = [(c.y, c.h, c.get('style:normal:bg_image_draw_type'), c.get('visible')) for c in card.children[:4]]
+    expect(shown[0] == (0, CARD_H, 'default', None) and all(v == 'false' for *_, v in shown[1:]) and asset_image('pod_cdg_volcard').size == (320, CARD_H),
+           f'one layer over the whole card: the picture VOLUME_CARD_H high at its size, the spares hidden (settings piece_tests checks every pixel) ({shown})')
     end = t.find('pod_end')
     expect(end is not None and end.y >= card.y + card.h, 'the list ends under the second card')
     for loc in pod_i18n.LOCALES:
@@ -271,6 +273,16 @@ def drawer_tests(ctx):
     expect(O['VD_GRAB_Y'] >= min(rows_end, list_h) + 4 and O['VD_GRAB_Y'] + O['VD_GRAB_H'] <= 450 - 2 and O['VD_PANEL_H'] <= O['VD_GRAB_Y'],
            f'the grabber sits under the rows, never over them, at the window\'s foot (rows end {rows_end}, list {list_h}, grabber y {O["VD_GRAB_Y"]})')
     expect(rows_end <= list_h, f'the card and all five rows show without a scroll (rows end {rows_end}, list {list_h})')
+    built = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui', ASSET + '.bin'), 'rb').read())
+    def touched(n, ox=0, oy=0):   # every widget a touch can reach (shown and sensitive, as are its parents) in the built page, with its place in the window
+        for c in n.children:
+            if c.get('sensitive') == 'false' or c.get('visible') == 'false': continue
+            x, y = ox + (c.x or 0), oy + (c.y or 0)
+            yield c, x, y; yield from touched(c, x, y)
+    lst_y = built.find('pod_listview').y   # (the drawer moves the list to the window's top: everything in it up by its asset y)
+    inlist = {id(c) for c, _, _ in touched(built.find('pod_listview'))}
+    over = [(c.name, y - lst_y, c.h) for c, x, y in touched(built) if id(c) in inlist and c.type not in ('scroll_bar_m', 'scroll_view') and y - lst_y + (c.h or 0) > O['VD_PANEL_H']]
+    expect(not over and rows_end <= O['VD_PANEL_H'], f'the tap-to-close area (window y {O["VD_PANEL_H"]} on, the grabber and the space round it) covers no row or button of the built page ({over}, rows end {rows_end})')
     expect(all((m.win, k) in m.bindings for k in (DOWN, MOVE, UP, O['EVT_AFTER_PAINT'])), 'the window takes the touch first and paints the grabber after its children')
     pointer(m, DOWN, 160, 200); r = pointer(m, UP, 162, 203)
     expect(r != RET_STOP_ and NAME in m.names_(), 'a tap on the panel is the panel\'s (the drawer stays)')
@@ -288,6 +300,145 @@ def drawer_tests(ctx):
     m = page(); m.setword(BY, 472)
     pointer(m, DOWN, 160, 472)
     expect(m.word(BY) == 0, 'a press on the drawer (its grabber is in stock\'s bottom 30 px) clears the Home swipe\'s press y: a push-up from the grabber never goes Home')
+
+
+
+class GVM(VM):
+    """VM with the status bar and stock's picture of the page beneath (window_manager_snap_prev_window): a 320 x 480 bitmap of snap_fmt (RGBA8888), white left of x 160, black right of it."""
+    snap_fmt = None
+
+    def push(self, name, opener=None):
+        w = super().push(name, opener)
+        self.types[w] = 'window'; self.props[(w, 'y')] = 30 if self.sysbar else 0; self.props[(w, 'w')] = 320
+        return w
+
+    def _hook(self, u, address, size, _):
+        if self.handlers.get(address) == 'window_manager_snap_prev_window':
+            a1, a2 = u.reg_read(UC_MIPS_REG_A1), u.reg_read(UC_MIPS_REG_A2)
+            self.calls.append(('snap', self.name_of(a1)))
+            pool = self.free_blocks.setdefault(320 * 480 * 4, [])   # (bitmap_destroy gives the pixels back to the pool, as for bitmap_create_ex)
+            data = pool.pop() if pool else self.malloc(320 * 480 * 4)
+            self.u.mem_write(data, (b'\xff\xff\xff\xff' * 160 + b'\x00\x00\x00\xff' * 160) * 480)
+            self.setword(a2, 320); self.setword(a2 + 4, 480); self.setword(a2 + 0x14, data)
+            self.u.mem_write(a2 + O['BITMAP_FORMAT'], struct.pack('<H', O['BITMAP_RGBA8888'] if self.snap_fmt is None else self.snap_fmt))
+            self.bitmaps[a2] = (data, 320, 480)
+            u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        super()._hook(u, address, size, _)
+
+
+def glass_tests(ctx):
+    """The drawer on glass: the page beneath blurred under the panel, the content sliding in and out over it, the drag up that follows the finger; no glass, the drawer as before."""
+    expect = ctx.expect
+    DOWN, MOVE, UP = O['EVT_POINTER_DOWN_BEFORE'], O['EVT_POINTER_MOVE_BEFORE'], O['EVT_POINTER_UP_BEFORE']
+    T, WY = O['VD_TRAVEL'], 30
+    def opened(**kw):
+        m = GVM(**kw); m.with_sysbar(); m.tap(); return m
+    def frames(m, ms=400, step=16):   # the slide's frame timer, with a paint before each frame (the slide starts with the frame that shows it)
+        fn = next((f for f, _ in reversed(m.timers) if f == PSYMS['vd_frame']), None)
+        for _ in range(ms // step):
+            if fn is None or NAME not in m.names_(): break
+            gpaint(m); m.clock += step
+            if m.call(fn, a0=0, count=4000000) == O['RET_REMOVE']: break
+    def gpaint(m):   # the window's EVT_BEFORE_PAINT: [(which bitmap, src, dst)], the alphas set
+        cv, ev = m.alloc(0x100), m.alloc(0x40); m.u.mem_write(cv, bytes(0x100)); m.u.mem_write(cv + O['CANVAS_ALPHA'], b'\xff')
+        m.setword(ev + O['EVENT_PAINT_CANVAS'], cv); m.blits.clear(); m.calls = []
+        for fn, c in m.bindings.get((m.win, O['EVT_BEFORE_PAINT']), []): m.call(fn, a0=c, a1=ev, count=4000000)
+        return list(m.blits), [c[2] for c in m.calls if c[0] == 'canvas_set_global_alpha']
+    def ys(m): return [c[3] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['pod_listview']]
+    def lst_y(m): return struct.unpack('<i', struct.pack('<I', m.props.get((m.widgets['pod_listview'], 'y'), 0) & 0xffffffff))[0]
+    m = opened()
+    styles = {(n, v) for w, n, v in getattr(m, 'styled', []) if w == m.win}
+    expect(('snap', 'home_page') in m.calls and {('normal:bg_color', 0), ('focused:bg_color', 0), ('disable:bg_color', 0)} <= styles and m.props.get((m.win, 'open_anim_hint')) == '',
+           f'the page beneath is pictured as the drawer opens; the window\'s own colour is clear in every state and stock\'s slide is off ({sorted(styles)}, {m.props.get((m.win, "open_anim_hint"))!r})')
+    expect(lst_y(m) == -T and any(f == PSYMS['vd_frame'] and ms == O['VD_FRAME_MS'] for f, ms in m.timers), f'the content starts out of view, above ({lst_y(m)}), and slides in on a frame timer')
+    b, a = gpaint(m)
+    expect(len(b) == 1 and b[0][1] == (0, WY, 320, 450) and b[0][2] == (0, 0, 320, 450) and not a, f'the first frame: only the sharp page beneath, under the window ({b}, {a})')
+    sharp = b[0][0]
+    stock = stock_demo_bytes()
+    expect(word_of(stock, 0x4759a8) == 0x2602ffc4 and word_of(stock, 0x475a08) == 0x2602003c and O['VD_STEP'] == 0x3c and O['VD_FRAME_MS'] == 10,
+           'the slide is the Control Center\'s: stock\'s slide timer moves the panel 60 px a tick of its 10 ms timer (addiu v0, s0, -/+0x3c), and so does the drawer')
+    steps = []
+    for _ in range(4): m.clock += 10; m.call(PSYMS['vd_frame'], a0=0, count=4000000); steps.append(lst_y(m))
+    mid = lst_y(m); b, a = gpaint(m)
+    gb = b[1][0] if len(b) == 2 else 0
+    expect(steps == [-T + 60, -T + 120, -T + 180, -T + 240] and len(b) == 2 and b[0][0] == sharp and gb != sharp and len(a) == 2 and a[0] == (T + mid) * 255 // T and a[1] == 255,
+           f'an even speed, 60 px a tick ({steps}); the glass over the sharp page at alpha {a} with the content ({b}, {sharp})')
+    frames(m)
+    b, a = gpaint(m)
+    expect(lst_y(m) == 0 and len(b) == 1 and b[0][0] == gb and not a and O['VD_FRAME_MS'] <= 16, f'in place: the glass alone, opaque ({lst_y(m)}, {b}, {a})')
+    gdata = m.bitmaps[gb][0] if gb in m.bitmaps else 0   # the glass's darkness: the white half of the page under the texts' rows is at most VG_VMAX from the tint (black)
+    top = max(m.u.mem_read(gdata + (y * 320 + 20) * 4, 1)[0] for y in range(WY, WY + O['VD_PANEL_H'], 7)) if gdata else -1
+    expect(O['VG_VMAX'] - 8 <= top <= O['VG_VMAX'] + 8, f'the glass: a white page dims to {top} (VG_VMAX {O["VG_VMAX"]}): the greys over the glass card keep their contrast')
+    m3 = opened()
+    for _ in range(60): m3.clock += 16; m3.call(PSYMS['vd_frame'], a0=0, count=4000000)
+    expect(lst_y(m3) == 0, f'no frame shown (a window over it): the slide still starts after VD_SHOW_WAIT_MS and ends ({lst_y(m3)})')
+    # a press while it slides is nobody's
+    m2 = opened()
+    expect(pointer(m2, DOWN, 160, 200) == RET_STOP_ and pointer(m2, UP, 160, 200) == RET_STOP_ and NAME in m2.names_(), 'a press while the content slides is swallowed (no row, no close)')
+    # a drag up follows the finger; a short slow one goes back
+    pointer(m, DOWN, 160, 330); m.clock += 200
+    expect(pointer(m, MOVE, 160, 310) != RET_STOP_ and lst_y(m) == 0, 'a short move is the panel\'s: nothing moves')
+    m.clock += 200; n0 = m.destroyed; m.calls = []; pointer(m, MOVE, 160, 300); snaps = [c for c in m.calls if c[0] == 'snap']
+    expect(('widget_dispatch_event_to_target_recursive', m.win, O['EVT_POINTER_ABORT']) in m.calls, 'the claim cancels the press under the finger (no row left pressed if the drawer comes back)')
+    expect(snaps == [('snap', 'home_page')] and m.destroyed - n0 == 1, f'the claim takes the page beneath again (as it is now: no jump as it shows), the old picture freed ({snaps}, {m.destroyed - n0})')
+    m.clock += 200; r = pointer(m, MOVE, 161, 280)
+    expect(r == RET_STOP_ and lst_y(m) == -20, f'past the claim the content follows the finger from where it was taken ({lst_y(m)})')
+    m.clock += 300; r = pointer(m, UP, 161, 280)
+    expect(r == RET_STOP_ and NAME in m.names_(), 'a short slow release keeps the drawer')
+    frames(m)
+    expect(lst_y(m) == 0 and NAME in m.names_(), f'and eases it back in place ({lst_y(m)})')
+    # far enough: out and closed with no second slide
+    pointer(m, DOWN, 160, 330); m.clock += 300
+    for y in (300, 250, 200, 180): pointer(m, MOVE, 160, y); m.clock += 300
+    expect(lst_y(m) == -120, f'dragged up 120 px ({lst_y(m)})')
+    pointer(m, UP, 160, 180)
+    expect(NAME in m.names_(), 'the release starts the slide out (the window stays until it is out of view)')
+    frames(m)
+    expect(NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == '', f'then the window closes with no slide of its own ({m.names_()}, {m.props.get((m.win, "close_anim_hint"))!r})')
+    # a flick: short and fast
+    m = opened(); frames(m)
+    pointer(m, DOWN, 160, 330); m.clock += 10; pointer(m, MOVE, 160, 300); m.clock += 10; pointer(m, MOVE, 160, 280); m.clock += 10; pointer(m, MOVE, 160, 262); pointer(m, UP, 160, 262)
+    frames(m)
+    expect(NAME not in m.names_(), f'a flick up of {O["VD_FLICK_PX"]} px or more closes it')
+    # the tap below the rows: the content slides out over the glass, then the window closes
+    m = opened(); frames(m)
+    pointer(m, DOWN, 160, WY + O['VD_PANEL_H'] + 4); m.calls = []; pointer(m, UP, 160, WY + O['VD_PANEL_H'] + 6)
+    expect(NAME in m.names_() and m.props.get((m.win, 'close_anim_hint')) is None and ('snap', 'home_page') in m.calls, 'a tap on the grabber\'s strip takes the page beneath again and starts the slide out')
+    frames(m)
+    expect(NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == '', 'and closes the window at its end')
+    expect(O['VD_GRAB_Y'] - O['VD_PANEL_H'] >= 40 and O['VD_GRAB_Y'] == 442 - 7 and O['VD_GRAB_Y'] + O['VD_GRAB_H'] <= 450 - 8, f'the grabber 7 px (1 mm) higher than before, the strip above it ({O["VD_GRAB_Y"] - O["VD_PANEL_H"]} px) part of the tap')
+    # a press on the volume bar is the bar's, however far it moves up
+    m = opened(); frames(m)
+    s = m.widgets['vol_slider']; m.setword(s + O['W_PARENT'], m.win); m.setword(s + 4, 98); m.setword(s + 0xc, 52)
+    pointer(m, DOWN, 100, WY + 120)
+    rs = [pointer(m, MOVE, 100, WY + 120 - d) for d in (20, 40, 80)] + [pointer(m, UP, 100, WY + 40)]
+    expect(RET_STOP_ not in rs and lst_y(m) == 0 and NAME in m.names_(), f'a press on the volume bar: never a drawer drag ({rs})')
+    # back in front: the same page beneath keeps the glass; restacked over another page makes it again
+    m = opened(); frames(m); m.calls = []; m.dispatch(m.win, EVT_FG)
+    expect(not [c for c in m.calls if c[0] == 'snap'], 'back in front over the same page: no new picture')
+    m.push('m1plus_display_page'); ent = next(e for e in m.stack if e[1] == m.win); m.stack.remove(ent); m.stack.append(ent); m.sync()
+    n0 = m.destroyed; m.calls = []; m.dispatch(m.win, EVT_FG)
+    expect(('snap', 'm1plus_display_page') in m.calls and m.destroyed - n0 == 2, f'restacked over another page: that page pictured, the old picture and glass freed ({m.destroyed - n0})')
+    n0 = m.destroyed; m.dying.append(m.win); m.stack.remove(ent); m.sync(); m.settle()
+    expect(m.destroyed - n0 >= 3, f'the window\'s destroy frees the picture, the glass and the grabber ({m.destroyed - n0})')
+    # Light Mode switched by the clock while the drawer is open: the next paint asks for the glass again, made from a timer in the new tint
+    m = GVM(); m.fs['/mnt/data/m1plus/appearance-background'] = b'3\n'; m.wall = 1800000000 - 9 * 3600; m.with_sysbar(); m.tap(); frames(m)
+    gpaint(m); expect(not [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['vd_retake_tick']], 'Light Auto at night: the glass is in the tint it was made in (nothing to make again)')
+    m.wall = 1800000000; m.call(PSYMS['pal_refresh'], count=40000000)   # (pal_tick's look at the clock; its repaint is the paint below)
+    gpaint(m); armed = [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['vd_retake_tick']]
+    m.calls = []; r = m.call(PSYMS['vd_retake_tick'], a0=0, count=40000000)
+    expect(armed and ('snap', 'home_page') in m.calls and r == O['RET_REMOVE'], f'the clock turns Light on: the next paint arms the remake (never inside the paint), which pictures the page again ({armed}, {r})')
+    gpaint(m); expect(not [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['vd_retake_tick']], 'then the glass is in the new tint: no remake again')
+    # no glass: the drawer as before
+    for what, kw in (('a format the blur does not take', dict(fmt=2)), ('no memory for the glass', dict(nomem=True))):
+        m = GVM(); m.with_sysbar(); m.snap_fmt = kw.get('fmt')
+        if kw.get('nomem'): m.bitmap_ok = False
+        m.tap()
+        styles = [(n, v) for w, n, v in getattr(m, 'styled', []) if w == m.win]
+        expect(not styles and m.props.get((m.win, 'open_anim_hint')) == 'top_to_bottom(duration=250,easing=cubic_out)' and lst_y(m) == 0 and not gpaint(m)[0],
+               f'{what}: the black page, stock\'s slide, nothing painted under it ({styles})')
+        pointer(m, DOWN, 160, WY + O['VD_PANEL_H'] + 4); pointer(m, UP, 160, WY + O['VD_PANEL_H'] + 6)
+        expect(NAME not in m.names_() and m.props.get((m.win, 'close_anim_hint')) == 'top_to_bottom(duration=250,easing=cubic_out)', f'{what}: the tap closes it with stock\'s slide up')
 
 
 def open_tests(ctx):
@@ -527,27 +678,35 @@ def bar_tests(ctx):
 
 
 def row_tests(ctx):
-    """The second card: Gain, Max Volume, Channel Balance, Equalizer and Volume & Sound open their pages once, with their values."""
+    """The second card: Max Volume, Channel Balance, Volume & Sound and Output open their pages once, with their values."""
     expect = ctx.expect
     t = awtk_ui.parse(open(os.path.join(WORK, UI), 'rb').read())
-    card, rows = t.find('pod_volume'), [t.find(f'pod_row{i}') for i in range(5)]
-    expect(all(r is not None and r.type == 'list_item' for r in rows) and t.find('pod_row5') is None, 'five rows, pod_row0 .. pod_row4')
+    card, rows = t.find('pod_volume'), [t.find(f'pod_row{i}') for i in range(4)]
+    expect(all(r is not None and r.type == 'list_item' for r in rows) and t.find('pod_row4') is None, 'four rows, pod_row0 .. pod_row3 (no Gain, no Equalizer)')
     labs = [next(c for c in r.children if c.name == f'pod_label{i}') for i, r in enumerate(rows)]
-    expect([l.get('tr_text') for l in labs] == ['Gain', 'Max Volume', 'Channel Balance', 'Equalizer', 'Volume & Sound'] and [r.h for r in rows] == [52] * 5 and rows[0].y == card.y + card.h == CARD_H + 10 + card.y and all(rows[i].y == rows[i - 1].y + 52 for i in range(1, 5)),
-           'Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound, 52 px each, in one card 10 px under the volume card')
+    expect([l.get('tr_text') for l in labs] == ['Max Volume', 'Channel Balance', 'Volume & Sound', 'Output'] and [r.h for r in rows] == [52] * 4 and rows[0].y == card.y + card.h == CARD_H + 10 + card.y and all(rows[i].y == rows[i - 1].y + 52 for i in range(1, 4)),
+           'Max Volume, Channel Balance, Volume & Sound, Output, 52 px each, in one card 10 px under the volume card')
+    expect(rows[3].y + 52 == O['VD_PANEL_H'] and O['VD_LIST_H'] == O['VD_PANEL_H'] + 10, f'the last row ends where the closing taps start (VD_PANEL_H {O["VD_PANEL_H"]}), the list 10 px under it')
     imgs = [next(c for c in r.children if c.type == 'image' and (c.get('image') or '').startswith('pod_ci_')).get('image') for r in rows]
-    ps = awtk_ui.parse(open(os.path.join(WORK, UI.replace('m1plus_volume', 'm1plus_psvolume')), 'rb').read())
-    psimg = {next(c for c in r.children if c.name.startswith('pod_label')).get('tr_text'): next(c for c in r.children if c.type == 'image' and (c.get('image') or '').startswith('pod_ci_')).get('image') for r in ps.walk() if r.type == 'list_item' and any(c.type == 'image' and (c.get('image') or '').startswith('pod_ci_') for c in r.children)}
-    expect(imgs == [psimg['Gain'], 'pod_ci_gauge', psimg['Channel Balance'], 'pod_ci_sliders_vertical', 'pod_ci_volume_2'] and [r.get('style:normal:bg_image') for r in rows] == ['pod_cd_top'] + ['pod_cd_mid'] * 3 + ['pod_cd_bot'], f'the glyphs are the Settings rows\' (Gain and Channel Balance as on Volume & Sound, Max Volume a gauge, Volume & Sound a speaker) and the Equalizer row\'s ({imgs}); a top, three mid and a bottom piece')
-    expect(all(t.find(f'pod_value{i}') is not None for i in range(4)) and t.find('pod_value4') is None, 'Gain, Max Volume, Channel Balance and Equalizer show a value, Volume & Sound none')
+    def glyphs(asset):
+        ps = awtk_ui.parse(open(os.path.join(WORK, UI.replace('m1plus_volume', asset)), 'rb').read())
+        return {next(c for c in r.children if c.name.startswith('pod_label')).get('tr_text'): next(c for c in r.children if c.type == 'image' and (c.get('image') or '').startswith('pod_ci_')).get('image') for r in ps.walk() if r.type == 'list_item' and any(c.type == 'image' and (c.get('image') or '').startswith('pod_ci_') for c in r.children)}
+    psimg, pbimg = glyphs('m1plus_psvolume'), glyphs('m1plus_playset')
+    expect(imgs == ['pod_ci_gauge', psimg['Channel Balance'], 'pod_ci_volume_2', pbimg['Output']] and [r.get('style:normal:bg_image') for r in rows] == ['pod_cdg_top'] + ['pod_cdg_mid'] * 2 + ['pod_cdg_bot'],
+           f'the glyphs are the Settings rows\' (Max Volume a gauge, Channel Balance as on Volume & Sound, Volume & Sound a speaker, Output as on Playback Settings) ({imgs}); glass pieces: a top, two mid and a bottom')
+    expect(all(t.find(f'pod_value{i}') is not None for i in (0, 1, 3)) and t.find('pod_value2') is None, 'Max Volume, Channel Balance and Output show a value, Volume & Sound none')
+    hairs = [c for r in rows[:3] for c in r.children if c.name == 'pod_hair']
+    chev = [c for r in rows for c in r.children if c.name == 'pod_chevron']
+    expect(len(hairs) == 3 and all(h.get('style:normal:bg_color') == '#FFFFFF1A' for h in hairs) and len(chev) == 4 and all(c.get('image') == 'pod_chev_g' for c in chev)
+           and all(t.find(f'pod_value{i}').get('style:normal:text_color') == '#C8C8C8' for i in (0, 1, 3)), 'on glass: white hairlines, the lighter chevron and grey')
     # the values
     m = page(); m.setword(MAXV, 80); m.calls = []; m.dispatch(m.win, EVT_FG)
-    expect(m.txt('pod_value1')[-1:] == ['80'] and m.txt('pod_value3')[-1:] == [m.tr('Off')] and m.txt('pod_value0') and m.txt('pod_value2'), f'back in front: Gain and Balance shown, Max Volume 80 and the Equalizer Off ({m.txt("pod_value0")}, {m.txt("pod_value1")}, {m.txt("pod_value2")}, {m.txt("pod_value3")})')
-    expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive') and c[1] == m.widgets['pod_row1']], 'the Max Volume row is never dimmed (no Line Out rule)')
-    m.setword(D['EQ_FLAG'][0], 1); m.calls = []; m.dispatch(m.win, EVT_FG)
-    expect(m.txt('pod_value3')[-1:] != [m.tr('Off')] and m.txt('pod_value3'), f'back in front: the Equalizer row follows the equalizer ({m.txt("pod_value3")})')
+    expect(m.txt('pod_value0')[-1:] == ['80'] and m.txt('pod_value1') and m.txt('pod_value3')[-1:] == [m.tr('Headphones')], f'back in front: Max Volume 80, the balance, Output Headphones ({m.txt("pod_value0")}, {m.txt("pod_value1")}, {m.txt("pod_value3")})')
+    expect(not [c for c in m.calls if c[0] in ('widget_set_opacity', 'widget_set_sensitive') and c[1] == m.widgets['pod_row0']], 'the Max Volume row is never dimmed (no Line Out rule)')
+    m.setword(HEADSET, 2); m.calls = []; m.dispatch(m.win, EVT_FG)
+    expect(m.txt('pod_value3')[-1:] == [m.tr('Bluetooth')], f'Bluetooth: the Output row says so ({m.txt("pod_value3")})')
     # each row opens its page once
-    for k, asset in enumerate(('m1plus_psgain', 'm1plus_psmaxvol', 'm1plus_psbal', 'm1plus_peq', 'm1plus_psvolume')):
+    for k, asset in enumerate(('m1plus_psmaxvol', 'm1plus_psbal', 'm1plus_psvolume', 'm1plus_psoutput')):
         win = PAGES_OF[asset]
         m = page(('home_page',)); m.calls = []; m.dispatch(m.widgets[f'pod_row{k}'], EVT_CLICK_)
         expect(m.seen('window_open') == [('window_open', asset)] and m.names_() == ['home_page', NAME, win], f'row {k} opens {asset} over the page ({m.seen("window_open")}, {m.names_()})')
@@ -556,7 +715,7 @@ def row_tests(ctx):
         m.dispatch(m.widgets[f'pod_row{k}'], EVT_CLICK_)
         expect(not m.seen('window_open', 'window_close') and m.names_() == ['home_page', NAME, win], f'row {k} with {asset} already in the stack: it is restacked in front of our page, never opened twice, nothing closed ({m.calls[:5]}, {m.names_()})')
         # its own sub-page directly above it is closed, our page stays
-        m = VM(('home_page', win)); m.push('m1plus_psvolume_page' if k != 4 else 'm1plus_peqlib_page', win); m.tap(); m.calls = []
+        m = VM(('home_page', win)); m.push('m1plus_psvolume_page' if k != 2 else 'm1plus_psgain_page', win); m.tap(); m.calls = []
         m.dispatch(m.widgets[f'pod_row{k}'], EVT_CLICK_)
         expect(m.closed and NAME not in m.closed and m.names_().count(win) == 1 and m.names_()[-1] == win and NAME in m.names_(), f'row {k}: a sub-page left above {asset} is closed, our page is not ({m.closed}, {m.names_()})')
         # under the player (a window that leaves settings): the target is brought to the front, the player and our page stay below it
@@ -567,7 +726,7 @@ def row_tests(ctx):
 
     # the Settings route (Playback > Volume & Sound > Gain, Max Volume, Equalizer, Volume & Sound) shares the one window
     import pod_pages
-    for act_, idx, asset in ((pod_pages.ACT_GAIN, pod_pages.PSGAIN_PAGE_INDEX, 'm1plus_psgain'), (pod_pages.ACT_MAXVOL, pod_pages.PSMAXVOL_PAGE_INDEX, 'm1plus_psmaxvol'), (pod_pages.ACT_BALANCE, pod_pages.PSBAL_PAGE_INDEX, 'm1plus_psbal'), (pod_pages.ACT_PEQ, pod_pages.PEQ_PAGE_INDEX, 'm1plus_peq'), (pod_pages.ACT_PAGE, pod_pages.PSVOLUME_PAGE_INDEX, 'm1plus_psvolume')):
+    for act_, idx, asset in ((pod_pages.ACT_GAIN, pod_pages.PSGAIN_PAGE_INDEX, 'm1plus_psgain'), (pod_pages.ACT_MAXVOL, pod_pages.PSMAXVOL_PAGE_INDEX, 'm1plus_psmaxvol'), (pod_pages.ACT_BALANCE, pod_pages.PSBAL_PAGE_INDEX, 'm1plus_psbal'), (pod_pages.ACT_PEQ, pod_pages.PEQ_PAGE_INDEX, 'm1plus_peq'), (pod_pages.ACT_PAGE, pod_pages.PSVOLUME_PAGE_INDEX, 'm1plus_psvolume'), (pod_pages.ACT_PAGE, pod_pages.PSOUTPUT_PAGE_INDEX, 'm1plus_psoutput')):
         win = PAGES_OF[asset]
         def settings_row(m):
             row = m.alloc(12); m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, act_); m.setword(row + 8, idx)
@@ -596,17 +755,18 @@ def route_tests(ctx):
     m = VM(('home_page', PEQ)); m.tap(); m.tile_eq()
     expect(not m.closed and m.names_() == ['home_page', NAME, PEQ], f'EQ > status bar tap > EQ tile: the Equalizer is restacked and Volume stays under it ({m.closed}, {m.names_()})')
     # a row's page is Volume's sub-page: the status bar tap closes it, even with other windows above it
-    m = page(('home_page',)); m.calls = []; m.dispatch(m.widgets['pod_row1'], EVT_CLICK_)
+    m = page(('home_page',)); m.calls = []; m.dispatch(m.widgets['pod_row0'], EVT_CLICK_)
     m.push('m1plus_playset_page'); m.tap()
     expect(m.closed == ['m1plus_psmaxvol_page'] and m.names_() == ['home_page', 'm1plus_playset_page', NAME], f'Volume > Max Volume row > Playback over it > status bar tap: only Max Volume (opened by Volume) is closed ({m.closed}, {m.names_()})')
     # the Settings tile (pd_open_own, which closes what is above its page) keeps a Volume page the status bar opened over it, and closes what Settings opened
     m = VM(('home_page', 'm1plus_settings_page')); m.push('m1plus_display_page', 'm1plus_settings_page'); m.tap(); m.tile_eq(9)
     expect(m.closed == ['m1plus_display_page'] and m.names_() == ['home_page', NAME, 'm1plus_settings_page'], f'Settings > Display > status bar Volume > Settings tile: Display (Settings\' own) is closed, Volume stays ({m.closed}, {m.names_()})')
-    # Volume's Equalizer row, the player over it, then the tile: the one Equalizer window comes to the front, Volume stays
-    m = page(('home_page',)); m.dispatch(m.widgets['pod_row3'], EVT_CLICK_); m.push('playing_page'); m.tile_eq()
-    expect(not m.closed and m.names_() == ['home_page', NAME, 'playing_page', PEQ], f'Volume > Equalizer row > player > tile: one Equalizer window, in front, nothing closed ({m.closed}, {m.names_()})')
+    # Volume's Output row, the player over it, then Settings > Playback > Output: the one Output window comes to the front, Volume stays
+    m = page(('home_page',)); m.dispatch(m.widgets['pod_row3'], EVT_CLICK_); m.push('playing_page')
+    row = m.alloc(12); m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, pod_pages.ACT_PAGE); m.setword(row + 8, pod_pages.PSOUTPUT_PAGE_INDEX); m.closed = []
+    m.call(PSYMS['on_row'], a0=row, count=6000000)
+    expect(not m.closed and m.names_() == ['home_page', NAME, 'playing_page', 'm1plus_psoutput_page'], f'Volume > Output row > player > Settings\' Output row: one Output window, in front, nothing closed ({m.closed}, {m.names_()})')
     # the Playback tile over Volume, through the real routes (pd_open_settings, then the Volume & Sound row): neither Settings page is Volume's
-    import pod_pages
     m = page(('home_page',)); m.call(PSYMS['pd_open_settings'], a0=m.cstr('playset/playset_page'), count=6000000)
     row = m.alloc(12); m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, pod_pages.ACT_PAGE); m.setword(row + 8, pod_pages.PSVOLUME_PAGE_INDEX)
     m.call(PSYMS['on_row'], a0=row, count=6000000)
@@ -938,4 +1098,4 @@ def hud_paint_tests(ctx):
     expect(not m.blits and not m.fills, 'a view whose host went paints nothing')
 
 
-SECTIONS = [hud_motion_tests, pin_tests, page_tests, drawer_tests, open_tests, change_tests, text_tests, bar_tests, row_tests, route_tests, hud_pin_tests, hud_art_tests, hud_press_tests, hud_fallback_tests, hud_paint_tests]
+SECTIONS = [hud_motion_tests, pin_tests, page_tests, drawer_tests, glass_tests, open_tests, change_tests, text_tests, bar_tests, row_tests, route_tests, hud_pin_tests, hud_art_tests, hud_press_tests, hud_fallback_tests, hud_paint_tests]

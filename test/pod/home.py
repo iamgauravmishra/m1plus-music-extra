@@ -97,9 +97,9 @@ def home_tests(expect, page):
     expect(m.timers == [(clear_cb, CLEAR_MS), (open_cb, OPEN_FIRST_MS)], f'also the first open timer ({m.timers})')
     wo = [c for c in m.calls if c[0] == 'widget_on' and c[1] != m.wm]   # (fr_boot's theme handler is on the window manager)
     expect(wo == [('widget_on', HOME_WIN, 0x12d, fg_cb, HOME_WIN)], f'one Home-foreground handler on the Home window ({wo})')
-    expect([c[1:3] for c in m.calls if c[0] == 'widget_on' and c[1] == m.wm] == [(m.wm, 0x14a), (m.wm, 0x111), (m.wm, 0x110), (m.wm, 0x114), (m.wm, 0x102), (m.wm, 0x104), (m.wm, O['EVT_POINTER_ABORT']), (m.wm, 0x100)]
+    expect([c[1:3] for c in m.calls if c[0] == 'widget_on' and c[1] == m.wm] == [(m.wm, 0x14a), (m.wm, 0x111), (m.wm, 0x110), (m.wm, 0x114), (m.wm, 0x102), (m.wm, 0x104), (m.wm, O['EVT_POINTER_ABORT']), (m.wm, 0x100), (m.wm, 0x102), (m.wm, 0x104)]
            and len([c for c in m.calls if c[0] == 'locale_info_on']) == 1,
-           'the ready path runs fr_boot, kp_seek_boot and eb_boot: theme, hold-seek and left-edge Back handlers on the window manager, one locale handler')
+           'the ready path runs fr_boot, kp_seek_boot, eb_boot and kp_home_boot: theme, hold-seek, left-edge Back and Swipe Up for Home handlers on the window manager, one locale handler')
     # a stock init that fails leaves everything stock
     m = Machine(); boot(m, ret=0x10)
     expect(not m.fs and not m.timers and m.names() == ['stock_init_resume'], 'a stock init failure: no marker, no timer, no access')

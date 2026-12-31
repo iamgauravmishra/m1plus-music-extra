@@ -73,13 +73,53 @@ static unsigned sm_len(const m1_sel_t *s) {
     return SEL_TICK_MS + (s->fade_i < 0 ? SEL_RIPPLE_ROWS * SEL_RIPPLE_STEP_MS : 0);
 }
 
+/* The slide's eased progress, 0..256 (256: done or none). */
+static unsigned sm_slide(const m1_sel_t *s) {
+    unsigned dt;
+    if (!s->sl_t0) return 256;
+    dt = time_now_ms() - s->sl_t0;
+    if ((int)dt < 0) dt = 0;
+    return m1_ease(dt, SEL_SLIDE_MS);
+}
+
+int m1_sel_col(const m1_sel_t *s) {
+    unsigned e = sm_slide(s);
+    return (int)((s->on ? e : 256 - e) * SG_SEL_COL / 256);
+}
+
+/* The bar on its way: from just under the screen's bottom to bar_y, or back; off at the end of the way out. */
+static void sm_bar(m1_sel_t *s, unsigned e) {
+    unsigned k = s->on ? 256 - e : e;
+    int drop = SCREEN_H - s->bar_y;
+    if (!s->bar) return;
+    if (drop < 0) drop = 0;
+    widget_move(s->bar, widget_get_prop_int(s->bar, "x", 0), s->bar_y + (int)k * drop / 256);
+    if (!s->on && e >= 256) {
+        m1_show(s->bar, 0);
+        widget_move(s->bar, widget_get_prop_int(s->bar, "x", 0), s->bar_y);
+    }
+}
+
+/* The timer is the window's (a widget timer's context is its widget): the m1_sel_t is the window's prop m1_sel. */
 static int sm_tick(const void *timer) {
-    m1_sel_t *s = *(m1_sel_t *const *)((const char *)timer + TIMER_CTX);
+    void *w = *(void *const *)((const char *)timer + TIMER_CTX);
+    m1_sel_t *s = (m1_sel_t *)widget_get_prop_int(w, "m1_sel", 0);
+    if (!s || s->win != w) return RET_REMOVE;
     if (s->fade_t0 && (int)(time_now_ms() - s->fade_t0) >= (int)sm_len(s)) s->fade_t0 = 0;
+    if (s->sl_t0) {
+        unsigned e = sm_slide(s);
+        sm_bar(s, e);
+        if (e >= 256) s->sl_t0 = 0;
+    }
     if (s->win) widget_invalidate_force(s->win, (void *)0);
-    if (s->fade_t0) return RET_REPEAT;
+    if (s->fade_t0 || s->sl_t0) return RET_REPEAT;
     s->fade_timer = 0;
     return RET_REMOVE;
+}
+
+static unsigned sm_arm(m1_sel_t *s) {
+    widget_set_prop_int(s->win, "m1_sel", (int)s);
+    return widget_add_timer(s->win, sm_tick, M1_FADE_MS);
 }
 
 int m1_sel_toggle(m1_sel_t *s, int i) {
@@ -89,7 +129,7 @@ int m1_sel_toggle(m1_sel_t *s, int i) {
     s->fade_t0 = 0;
     if (m1_sel_is(s, i) && s->win) { /* marked: its tick fades in */
         s->fade_i = i, s->fade_t0 = time_now_ms() | 1;
-        if (!s->fade_timer) s->fade_timer = widget_add_timer(s->win, sm_tick, M1_FADE_MS);
+        if (!s->fade_timer) s->fade_timer = sm_arm(s);
         if (!s->fade_timer) s->fade_t0 = 0; /* (no timer: at once) */
     }
     return 1;
@@ -116,7 +156,7 @@ void m1_sel_toggle_all(m1_sel_t *s) {
     s->fade_t0 = 0;
     if (s->win) { /* all marked: the ticks fade in, rippling down the rows in view; none (Deselect All): they fade out, rippling up from the bottom row in view */
         s->fade_i = s->nsel ? -1 : -2, s->rip_lo = 0x7fffffff, s->fade_t0 = time_now_ms() | 1;
-        if (!s->fade_timer) s->fade_timer = widget_add_timer(s->win, sm_tick, M1_FADE_MS);
+        if (!s->fade_timer) s->fade_timer = sm_arm(s);
         if (!s->fade_timer) s->fade_t0 = 0; /* (no timer: at once) */
     }
 }
@@ -147,17 +187,35 @@ void m1_sel_head(m1_sel_t *s) {
 }
 
 void m1_sel_enter(m1_sel_t *s, int on, int off_end) {
+    int was = s->on, slide = !on != !was && s->win && m1_screen_lit();
+    if (s->bar && !s->sl_t0) s->bar_y = widget_get_prop_int(s->bar, "y", 0); /* (from rest: its place) */
     s->on = on;
     m1_sel_clear(s);
     m1_show(s->btn_selall, on);
-    m1_show(s->bar, on);
+    if (slide) { /* the rows and the bar slide (an unfinished slide starts again the other way) */
+        s->sl_t0 = time_now_ms() | 1;
+        if (!s->fade_timer) s->fade_timer = sm_arm(s);
+        if (!s->fade_timer) slide = 0, s->sl_t0 = 0; /* (no timer: at once) */
+    }
+    if (on || !slide) {
+        m1_show(s->bar, on);
+        if (s->bar && slide) sm_bar(s, 0);
+    } else if (s->bar) {
+        widget_set_sensitive(s->bar, 0); /* (it sinks, then hides) */
+    }
+    if (!slide && s->bar) widget_move(s->bar, widget_get_prop_int(s->bar, "x", 0), s->bar_y), s->sl_t0 = 0;
     grid_icons(s->back, on ? "ah_nav_close" : "ah_nav_back", on ? "ah_nav_close_down" : "ah_nav_back_down");
     grid_title_end(s->title, on ? SG_SELALL_X : off_end);
     m1_sel_head(s);
 }
 
 void m1_sel_paint(const m1_sel_t *s, void *canvas, int i, int y, int rh, int w, int mark_x, int view_h) {
-    if (!s->on || !s->mark[0] || !sm_can(s, i)) return;
+    if (!s->mark[0] || !sm_can(s, i) || (!s->on && !s->sl_t0)) return;
+    if (s->sl_t0) mark_x -= SG_SEL_COL - m1_sel_col(s); /* (the rings come in from the left, or go out to it) */
+    if (!s->on) {
+        grid_mark_draw(canvas, s->mark[0], mark_x, y + (rh - SG_MARK) / 2, view_h);
+        return;
+    }
     unsigned dt = time_now_ms() - s->fade_t0, saved, late;
     if ((int)dt < 0) dt = 0; /* (the start is the clock | 1: a frame in that same millisecond) */
     if (m1_sel_is(s, i)) az_fill_h(canvas, 0, y, y + rh - 1, w, LIST_SEL_FILL, view_h);

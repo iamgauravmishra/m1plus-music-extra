@@ -25,6 +25,7 @@
 #include "stock.h"
 #include "home.h"
 #include "palette.h"
+#include "common.h"
 #include "entries.h"
 #include "podcasts.h"
 
@@ -541,7 +542,7 @@ static void light_image(const char *name, void *bitmap) {
     bitmap_unlock_buffer(bitmap);
 }
 
-/* A card piece's pressed twin, pod_cd*_down (tools/palette.py ACCENT_PRESS is every such image): a rule, cheaper through the hook than a list of their names. */
+/* A card piece's pressed twin, pod_cd*_down (tools/palette.py ACCENT_PRESS and ACCENT_GLASS_PRESS are every such image): a rule, cheaper through the hook than a list of their names. */
 static int is_press(const char *s) {
     const char *p = "pod_cd", *e;
     for (; *p; ++p, ++s)
@@ -690,7 +691,9 @@ static void pal_image(const char *name, void *bitmap) {
         else if (in_names(name, switch_names))
             kind = 1;
         else if (is_press(name))
-            kind = 2;
+            kind = name[6] == 'g'
+                       ? 4
+                       : 2; /* (pod_cdg_*_down, the Volume page's glass: the accent over the glass, as a glyph) */
         else if (in_names(name, disc_names))
             kind = 3;
         else if (in_names(name, tile_names))

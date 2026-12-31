@@ -353,18 +353,19 @@ def line_tests(ctx):
     m = opened()
     PCP.click(m, 'btn_more')
     rows_ = sibling('pcshow').sheet_state(m)[0]
-    expect(flags(m, 'btn_more') == (1, 1) and rows_ == ['refresh'] and fixed(m.wtext.get(m.widgets['pg_sh_refresh_tx'], '')) == 'Refresh All' and fixed(m.wtext.get(m.widgets['pg_sh_refresh_vl'], '')) == '1h ago'
-           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', f'the "..." sheet has Refresh All with the value 1h ago ({rows_})')
+    expect(flags(m, 'btn_more') == (1, 1) and rows_ == ['refresh', 'sort', 'order'] and fixed(m.wtext.get(m.widgets['pg_sh_refresh_tx'], '')) == 'Refresh All' and fixed(m.wtext.get(m.widgets['pg_sh_refresh_vl'], '')) == '1h ago'
+           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet3', f'the "..." sheet has Refresh All with the value 1h ago ({rows_})')
     PCP.click(m, 'pg_sh_scrim')
     mm = opened(lambda x: [x.put(f'{RP}/{d}/.show', f'M1PLUS-SHOW 1\ntitle={d}\nfeed={F[k]}\nimage=\nchecked=0\n'.encode()) for d, k in (('Alpha Show', 'alpha'), ('Sub One', 'one'), ('Sub Two', 'two'))])
     PCP.click(mm, 'btn_more')
     expect(fixed(mm.wtext.get(mm.widgets['pg_sh_refresh_vl'], '')) == 'Never refreshed', 'never refreshed: the value says so')
     m2 = opened(cardf=lambda x: PCP.page_card(x))
-    expect(flags(m2, 'btn_more') == (0, 0), 'no show has a feed and nothing to import: no "..."')
+    PCP.click(m2, 'btn_more')
+    expect(flags(m2, 'btn_more') == (1, 1) and sibling('pcshow').sheet_state(m2)[0] == ['sort', 'order'], 'no show has a feed and nothing to import: the "..." holds the shows\' order alone')
     m = opened(lambda mm_: mm_.put('/mnt/mmc/podcasts.opml', b'<opml><body><outline xmlUrl="https://n.example/rss" text="N"/></body></opml>'))
     PCP.click(m, 'btn_more')
     rows_ = sibling('pcshow').sheet_state(m)[0]
-    expect(rows_ == ['refresh', 'import'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2', f'with something to import: Refresh All first, then Import from Card ({rows_})')
+    expect(rows_ == ['refresh', 'import', 'sort', 'order'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet4', f'with something to import: Refresh All first, then Import from Card ({rows_})')
     # a download runs: the refresh starts at once beside it and the line never says Waiting
     DL = sibling('pcdl')
     m = opened(lambda mm: mm.put(f'{RP}/Sub One/a.mp3.part', b'x' * 1000))
@@ -664,23 +665,23 @@ def sheet_tests(ctx):
     """The "..." sheet of the Shows level: Refresh All (while a show has a feed) and Import from Card (while the card has something to import), so the "..." shows only when it has a row; no Add Show row."""
     expect = ctx.expect
     WSJ = open(os.path.join(FEEDS, 'wsj-3items.xml'), 'rb').read()
-    m = opened(None, PCP.page_card)
+    m = opened(None, lambda x: (x.put(f'{RP}/Alpha Show/ep1.mp3', b'', 1), setattr(x, 'load_image', 0)))
     expect(flags(m, 'btn_more') == (0, 0) and flags(m, 'btn_globe') == (1, 1) and m.props[(m.widgets['btn_backtoplayer'], 'style:normal:icon')] == 'ah_nav_play' and m.props[(m.widgets['btn_backtoplayer'], 'style:pressed:icon')] == 'ah_nav_play_down',
-           'without a feed and an import source the sheet would be empty: the "..." is hidden and out of the hit test, [Globe | Now Playing]')
+           'one show without a feed and no import source: the sheet would be empty, the "..." is hidden and out of the hit test, [Globe | Now Playing]')
     m = opened()
     PCP.click(m, 'btn_more')
-    expect(flags(m, 'btn_more') == (1, 1) and sibling('pcshow').sheet_state(m)[0] == ['refresh'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1',
-           'with subscriptions and nothing to import the "..." shows, with Refresh All alone on the one-row glass')
+    expect(flags(m, 'btn_more') == (1, 1) and sibling('pcshow').sheet_state(m)[0] == ['refresh', 'sort', 'order'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet3',
+           'with subscriptions and nothing to import the "..." shows: Refresh All, then the shows\' order (Sort Shows, Show Order) on the three-row glass')
     sub_txt = f'{RP}/subscriptions.txt'
     m = opened(lambda mm: mm.put(sub_txt, f'{F["three"]}\n'.encode()))
     expect(flags(m, 'btn_more') == (1, 1) and m.props[(m.widgets['btn_backtoplayer'], 'style:normal:icon')] == 'ah_nav_play' and m.props[(m.widgets['btn_backtoplayer'], 'style:pressed:icon')] == 'ah_nav_play_down',
            'with subscriptions.txt: [Globe | ... | Now Playing], one capsule')
     PCP.click(m, 'btn_more')
     shown = [r for r in PCP.SHEET_ROWS if flags(m, f'pg_sh_{r}') == (1, 1)]
-    expect(sorted(shown) == ['import', 'refresh'] and flags(m, 'pg_sh_card') == (1, 1) and flags(m, 'pg_sh_scrim') == (1, 1) and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2'
-           , f'the sheet has two rows, Refresh All and Import from Card (the two-row glass) ({shown})')
+    expect(sorted(shown) == ['import', 'order', 'refresh', 'sort'] and flags(m, 'pg_sh_card') == (1, 1) and flags(m, 'pg_sh_scrim') == (1, 1) and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet4'
+           , f'the sheet has four rows, Refresh All, Import from Card and the shows\' order (the four-row glass) ({shown})')
     ys = {r: [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'pg_sh_{r}']][-1][3] for r in shown}
-    expect(ys == {'refresh': 0, 'import': 50}, f'Refresh All is the row at the card\'s top, Import from Card under it ({ys})')
+    expect(ys == {'refresh': 0, 'import': 50, 'sort': 100, 'order': 150}, f'Refresh All is the row at the card\'s top, Import from Card under it, then Sort Shows and Show Order ({ys})')
     expect('pg_sh_add' not in m.widgets and 'Add Show' not in pod_i18n.TEXT and not [r for r in PCP.SHEET_ROWS if 'add' in r], 'there is no Add Show row until search exists')
     # Back and the scrim close it
     PCP.click(m, 'btn_return')
@@ -704,7 +705,7 @@ def sheet_tests(ctx):
     del m.fs[sub_txt]
     refg(m)
     PCP.click(m, 'btn_more')
-    expect(flags(m, 'btn_more') == (1, 1) and sibling('pcshow').sheet_state(m)[0] == ['refresh'], 'subscriptions.txt removed: the sheet is Refresh All alone after the page is read')
+    expect(flags(m, 'btn_more') == (1, 1) and sibling('pcshow').sheet_state(m)[0] == ['refresh', 'sort', 'order'], 'subscriptions.txt removed: the sheet is Refresh All and the order after the page is read')
     # no sheet under the dialog or in select mode of another level
     m = opened(lambda mm: mm.put(sub_txt, f'{F["three"]}\n'.encode()))
     PCP.tap_show(m, 'bravo')
@@ -897,4 +898,40 @@ def more_tests(ctx):
            f'{MAXG} shows: all in the grid, no See All row')
 
 
-SECTIONS = [more_tests, layout_tests, title_tests, line_tests, cont_tests, library_tests, grid_tests, caption_tests, sheet_tests, gone_tests, empty_tests, width_tests, off_tests]
+def sort_tests(ctx):
+    """The shows' order (after imfing/m1plus-music f231447c): Sort Shows and Show Order in the "..." sheet, saved in podcasts-sort, the grid read again in that order while the sheet stays."""
+    expect = ctx.expect
+    SORTF = '/mnt/data/m1plus/podcasts-sort'
+    def vals(m): return fixed(m.wtext.get(m.widgets['pg_sh_sort_vl'], '')), fixed(m.wtext.get(m.widgets['pg_sh_order_vl'], '')), fixed(m.wtext.get(m.widgets['pg_sh_order_tx'], ''))
+    m = opened()
+    PCP.click(m, 'btn_more')
+    expect(vals(m) == ('Latest Episode', 'Newest First', 'Show Order') and SORTF not in m.fs, f'no file: Latest Episode, newest first ({vals(m)})')
+    PCP.click(m, 'pg_sh_sort')
+    titles = [t for t, _ in grid(m)]
+    expect(m.fs.get(SORTF) == b'1\n' and titles == sorted(ORDER, key=str.lower) and vals(m)[:2] == ('Title', 'A–Z') and flags(m, 'pg_sh_card') == (1, 1),
+           f'Sort Shows: Title, A-Z, saved, the grid by title, the sheet stays ({titles}, {vals(m)})')
+    PCP.click(m, 'pg_sh_order')
+    titles = [t for t, _ in grid(m)]
+    expect(m.fs.get(SORTF) == b'b\n' and titles == sorted(ORDER, key=str.lower)[::-1] and vals(m)[:2] == ('Title', 'Z–A'), f'Show Order turns it round: Z-A ({titles}, {vals(m)})')
+    PCP.click(m, 'pg_sh_sort')
+    expect(m.fs.get(SORTF) == b'2\n' and vals(m)[:2] == ('Last Refreshed', 'Newest First'), f'next: Last Refreshed, newest first again ({vals(m)})')
+    PCP.click(m, 'pg_sh_sort')
+    expect(m.fs.get(SORTF) == b'0\n' and [t for t, _ in grid(m)] == ORDER and vals(m)[:2] == ('Latest Episode', 'Newest First'), 'and round to Latest Episode: the usual order')
+    PCP.click(m, 'pg_sh_order')
+    expect(m.fs.get(SORTF) == b'a\n' and [t for t, _ in grid(m)] == ORDER[2::-1] + ORDER[3:] and vals(m)[1] == 'Oldest First', f'Latest Episode turned round: oldest first, Sub Two (no episode yet) still last ({[t for t, _ in grid(m)]})')
+    PCP.click(m, 'pg_sh_scrim')
+    # the order is the file's on the next open, and the Show sheet's row is Episode Order again
+    m = opened(lambda x: x.put(SORTF, b'b\n'))
+    expect([t for t, _ in grid(m)] == sorted(ORDER, key=str.lower)[::-1], 'a saved Z-A: the grid opens so')
+    PCP.tap_show(m, 'bravo'); PCP.click(m, 'btn_more')
+    expect(fixed(m.wtext.get(m.widgets['pg_sh_order_tx'], '')) == 'Episode Order' and flags(m, 'pg_sh_sort') == (0, 0), 'the Show page\'s sheet: Episode Order, no Sort Shows')
+    for bad in (b'9\n', b'', b'zz'):
+        m = opened(lambda x, b=bad: x.put(SORTF, b))
+        expect([t for t, _ in grid(m)] == ORDER, f'a file of {bad!r}: Latest Episode, newest first')
+    # no feed: Last Refreshed is not offered
+    m = opened(None, PCP.page_card)
+    PCP.click(m, 'btn_more'); PCP.click(m, 'pg_sh_sort'); PCP.click(m, 'pg_sh_sort')
+    expect(m.fs.get(SORTF) == b'0\n', f'without a feed Sort Shows goes Title, then back to Latest Episode ({m.fs.get(SORTF)!r})')
+
+
+SECTIONS = [more_tests, layout_tests, title_tests, line_tests, cont_tests, library_tests, grid_tests, caption_tests, sheet_tests, sort_tests, gone_tests, empty_tests, width_tests, off_tests]

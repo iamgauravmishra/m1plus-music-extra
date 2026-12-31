@@ -17,18 +17,20 @@ O = PI.offsets()
 ROW, NAV, W = O['AB_ROW_H'], PS.NAV, PS.W
 
 
-def rows(s, im, marked, scroll, playing=2):
-    """The album page's tracks in select mode (patch/albumpage.c ab_paint): the mark in the 30 px column, number and title shifted by SG_SEL_COL, no "..."."""
+def rows(s, im, marked, scroll, playing=2, sh=None):
+    """The album page's tracks in select mode (patch/albumpage.c ab_paint): the mark in the 30 px column, number and title shifted by SG_SEL_COL, no "...".
+    sh: the shift while the mode slides in (patch/selmode.c m1_sel_col): the rings come in from the left with it."""
     d = ImageDraw.Draw(im)
     on, off = s.img('selected'), s.img('unselect')
-    sh = O['SG_SEL_COL']
+    sh = O['SG_SEL_COL'] if sh is None else sh
     tx = O['AB_NUM_X'] + O['ROW_NUM_W'] + O['AB_NUM_GAP'] + sh
     for i in range(len(TRACKS)):
         y = O['AH_HDR_H'] + i * ROW - scroll
         if y + ROW < 0 or y > im.height: continue
         d.rectangle((0, y + ROW - 1, 309, y + ROW - 1), fill=(0x55, 0x3A, 0x40))
         mk = on if i in marked else off
-        im.alpha_composite(mk, (O['SG_MARK_X'], y + (ROW - mk.height) // 2))
+        mx = O['SG_MARK_X'] - (O['SG_SEL_COL'] - sh)
+        if mx + mk.width > 0: im.alpha_composite(mk.crop((max(0, -mx), 0, mk.width, mk.height)), (max(0, mx), y + (ROW - mk.height) // 2))
         if i == playing: im.alpha_composite(s.img('ah_wave'), (O['AB_NUM_X'] + sh + O['ROW_NUM_W'] - O['AB_WAVE'], y + O['AB_WAVE_Y']))
         else: s.text(im, O['AB_NUM_X'] + sh + O['ROW_NUM_W'], y + O['AB_NUM_Y'] + O['AB_TEXT_H'] / 2, str(i + 1), O['AB_NUM_PX'], (0xAA, 0xAA, 0xAA), 'r')
         s.text(im, tx, y + O['AB_TEXT_Y'] + O['AB_TEXT_H'] / 2, s.clip(TRACKS[i], 20, O['AB_ROW_W'] - tx - 10), 20)
@@ -45,24 +47,29 @@ def title_text(s, n, count):
     return 'Select Items' if n == 0 else s.strings.get('%d Selected', '%d Selected').replace('%d', str(n))
 
 
-def rows_hl(s, im, marked, scroll):
+def rows_hl(s, im, marked, scroll, sh=None):
     """rows() plus a faint fill on the marked rows."""
     for i in marked:
         y = O['AH_HDR_H'] + i * ROW - scroll
         top, bot = max(0, y), min(im.height, y + ROW - 1)
         if bot > top: im.alpha_composite(Image.new('RGBA', (310, bot - top), (255, 255, 255, 0x12)), (0, top))
-    rows(s, im, marked, scroll)
+    rows(s, im, marked, scroll, sh=sh)
 
 
-def album_bar(s, marked, scroll=300):
+def album_bar(s, marked, scroll=300, slide=None):
     """The album page's select mode: the Songs chrome, "Select Items" with nothing marked, Select All in a glass pill at the top right (Deselect All once all are marked), and ONE centred glass capsule
     floating over the rows (no bar background) of two icon-only buttons (Add to Playlist, Delete), the glyphs dim while nothing is marked, the marked rows lit faintly."""
     im = Image.new('RGBA', (W, O['AH_WIN_H']), TONE + (255,))
-    rows_hl(s, im, marked, scroll)
+    rows_hl(s, im, marked, scroll, sh=slide[0] if slide else None)
     glass(s, im, 'ah_nav_close', 7, 44)
     s.text(im, O['NAV_TITLE_X'], 25, title_text(s, len(marked), len(TRACKS)), PI.title_px(s.tree))
     PS.selall(s, im, 'Deselect All' if len(marked) == len(TRACKS) else PS.tr(s, 'Select All'))
-    PS.selbar(s, im, im.height, ('add', 'del'), bool(marked))
+    if slide:   # (col, dy): the bar dy px lower on its way up
+        layer = Image.new('RGBA', im.size, (0, 0, 0, 0)); PS.selbar(s, layer, layer.height, ('add', 'del'), bool(marked))
+        moved = Image.new('RGBA', im.size, (0, 0, 0, 0)); moved.paste(layer.crop((0, 0, W, im.height - slide[1])), (0, slide[1]))
+        im.alpha_composite(moved)
+    else:
+        PS.selbar(s, im, im.height, ('add', 'del'), bool(marked))
     return im
 
 
@@ -75,7 +82,8 @@ def main():
     two, every = {1, 3}, set(range(len(TRACKS)))
     panels = [              ('Nothing marked (capsule dim)', album_bar(s, set())),
               ('2 marked', album_bar(s, two)),
-              ('All marked (Deselect All)', album_bar(s, every))]
+              ('All marked (Deselect All)', album_bar(s, every)),
+              ('Entering, 80 ms in (rows slide, bar rises)', album_bar(s, set(), slide=(23, 17)))]
     pad, lab = 12, 20
     sheet = Image.new('RGB', (len(panels) * (W + pad) + pad, 450 + lab + 2 * pad), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet)
     for i, (title, im) in enumerate(panels):

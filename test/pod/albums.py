@@ -455,8 +455,8 @@ def layout_tests(ctx):
     m = albums_machine(30)
     calls = open_grid(m)
     names = [c[0] for c in calls]
-    expect(('window_open', 'm1plus_albums') in calls and names.count('widget_on') == 4 + 1 + 2 + 1 + 1 + 4 + 1 + 8 + 1,
-           f'the window, Back, Now Playing, Search, "...", Cover Flow, the card\'s eight rows and scrim, the scroll and scroll-end events of the scroll_view, foreground, background, four pointer events (down, move for the long press, up, abort) and the paint are bound ({names.count("widget_on")})')
+    expect(('window_open', 'm1plus_albums') in calls and names.count('widget_on') == 4 + 1 + 2 + 1 + 1 + 4 + 1 + 8 + 1 + 1,
+           f'the window, Back, Now Playing, Search, "...", Cover Flow, the card\'s eight rows and scrim, the scroll and scroll-end events of the scroll_view, its paint (Pull for Search), foreground, background, four pointer events (down, move for the long press, up, abort) and the paint are bound ({names.count("widget_on")})')
     sv0, view0 = m.widgets['albums_scrollview'], m.widgets['view_grid']
     expect(all(('widget_on', sv0, O[e], PSYMS['al_on_scroll'], 0) in calls for e in ('EVT_SCROLL', 'EVT_SCROLL_END')) and not any(c[0] == 'widget_grab' for c in calls)
            and all(('widget_on', view0, O[e], PSYMS[f], 0) in calls for e, f in (('EVT_POINTER_DOWN', 'al_on_down'), ('EVT_POINTER_UP', 'al_on_up'), ('EVT_POINTER_ABORT', 'al_on_abort'))),
@@ -1772,6 +1772,47 @@ def sort_card_tests(ctx):
     expect(vis(m, 'vs_card') == (0, 0) and vis(m, 'vs_scrim') == (0, 0), 'a second tap closes them')
     m.click('btn_more'); m.click('vs_scrim')
     expect(vis(m, 'vs_card') == (0, 0), 'the scrim closes the card')
+    # lit, with the motion on: the card grows down out of the "..." (its top stays) as it fades in, and goes back up to half before it hides (upstream 1.14's menu)
+    m = sort_machine(); m.motion = True; m.screen(1); open_grid(m)
+    card, tick = m.widgets['vs_card'], PSYMS['vs_grow_tick']
+    def hs(): return [c[3] for c in m.calls if c[0] == 'widget_resize' and c[1] == card]
+    m.calls = []; m.click('btn_more')
+    full = O['VS_ROW_H'] * sum(1 for i in range(10) if f'vs_item{i}' in m.widgets and vis(m, f'vs_item{i}')[0])
+    expect(vis(m, 'vs_card') == (1, 1) and hs()[-1] == full // 2 and m.props.get((card, 'opacity')) == 0, f'it opens at half its height ({hs()} of {full}), clear ({m.props.get((card, "opacity"))})')
+    m.calls = []; m.run_wtimers(64, tick); mid = hs()[-1]
+    expect(full // 2 < mid < full and 0 < m.props.get((card, 'opacity')) < 255 and m.props.get((card, 'style:normal:bg_image')) == f'vs_glass{-(-mid // O["VS_ROW_H"])}',
+           f'on its way down: taller, partly clear, in the glass of the rows it reaches ({mid} of {full})')
+    m.calls = []; m.run_wtimers(400, tick)
+    expect(hs()[-1] == full and m.props.get((card, 'opacity')) == 255 and not any(v[1] == tick for v in m.wtimers.values()), f'then whole and opaque; the timer ends ({hs()[-1:]})')
+    m.calls = []; m.click('vs_scrim')
+    expect(vis(m, 'vs_card') == (1, 0), 'closing: insensitive at once, still shown')
+    m.calls = []; m.run_wtimers(80, tick); back = hs()[-1:]
+    expect(back and full // 2 < back[0] < full and vis(m, 'vs_card') == (1, 0), f'half way: going back up ({back})')
+    m.run_wtimers(400, tick)
+    expect(vis(m, 'vs_card') == (0, 0) and hs()[-1:] == [full] and m.props.get((card, 'opacity')) == 255, f'then it hides, whole and opaque again for the next open ({hs()[-1:]})')
+    # the "..." button under the card's parent: the card grows out of the button's own place and size (each edge), opaque almost at once, and goes back into it
+    m = sort_machine(); m.motion = True; m.screen(1); open_grid(m)
+    card, tick, btn = m.widgets['vs_card'], PSYMS['vs_grow_tick'], m.widgets['btn_more']
+    top, nav = m.alloc(0x80), m.alloc(0x80)
+    m.setword(card + O['W_PARENT'], top); m.setword(nav + O['W_PARENT'], top); m.setword(btn + O['W_PARENT'], nav)
+    m.props[(nav, 'x')], m.props[(nav, 'y')] = 0, 4
+    m.props[(card, 'x')], m.props[(card, 'y')], m.props[(card, 'w')] = O['PL_CARD_RIGHT'] - O['PL_CARD_MAX'], O['PL_CARD_Y'], O['PL_CARD_MAX']   # (the asset's place: no text measured here)
+    from harness import _navbar_buttons; _, navb = _navbar_buttons(m.nav_asset); bx, bw = next((x, w) for n_, x, w, *_ in navb if n_ == 'btn_more'); by, bh = 0, 44   # (the asset's own place)
+    m.props[(btn, 'x')], m.props[(btn, 'y')], m.props[(btn, 'w')], m.props[(btn, 'h')] = bx, by, bw, bh
+    def rect():
+        mv = [c for c in m.calls if c[0] == 'widget_move' and c[1] == card]; rs = [c for c in m.calls if c[0] == 'widget_resize' and c[1] == card]
+        return (mv[-1][2], mv[-1][3], rs[-1][2], rs[-1][3]) if mv and rs else None
+    m.calls = []; m.click('btn_more'); r0 = rect()
+    full = O['VS_ROW_H'] * sum(1 for i in range(10) if f'vs_item{i}' in m.widgets and vis(m, f'vs_item{i}')[0])
+    expect(bw > 0 and r0 == (bx, by + 4, bw, bh) and m.props.get((card, 'opacity')) == 0, f'it opens as the button: its place and size ({r0}; the button {bx, by, bw, bh} in a view at y 4), clear')
+    m.calls = []; m.run_wtimers(32, tick); r1 = rect(); a1 = m.props.get((card, 'opacity'))
+    expect(r1 and r1[0] < bx and bw < r1[2] and bh < r1[3] < full and a1 == 255, f'two frames on: wider, taller, its left edge out from the button\'s, already opaque ({r1}, {a1})')
+    m.calls = []; m.run_wtimers(400, tick); r2 = rect()
+    expect(r2 and r2[3] == full and r2[1] == O['PL_CARD_Y'] and r2[0] + r2[2] == O['PL_CARD_RIGHT'] and m.props.get((card, 'opacity')) == 255, f'then its own place and size ({r2})')
+    m.calls = []; m.click('vs_scrim'); m.run_wtimers(O['VS_GROW_OUT_MS'] - 4, tick); r3 = rect(); a3 = m.props.get((card, 'opacity'))
+    expect(r3 and abs(r3[0] - bx) < 30 and r3[3] < 100 and a3 < 255 and vis(m, 'vs_card') == (1, 0), f'closing: back into the button, clearing at the end ({r3}, {a3})')
+    m.run_wtimers(400, tick)
+    expect(vis(m, 'vs_card') == (0, 0) and rect() == (O['PL_CARD_RIGHT'] - r2[2], O['PL_CARD_Y'], r2[2], full) and m.props.get((card, 'opacity')) == 255, f'then hidden, whole again for the next open ({rect()})')
     # a page that never chose is Artist
     m = sort_machine(); open_grid(m); m.click('btn_more')
     expect(ticks(m) == [0, 1, 0, 0] and shown(m) == titles(SORT_ORDERS[1]), 'no albums-sort file: the default, Artist, is ticked and shown')
@@ -2606,6 +2647,7 @@ def years_tests(ctx):
                 expect(('widget_set_prop_int', m.widgets['albums_scrollview'], 'yoffset', min(hy(s) if s else 0, max(content - VIEW_H, 0))) in m.calls and ('widget_set_text_utf8', m.widgets['sg_bubble_letter'], lab) in m.calls,
                        f'{label}: the entry {lab} jumps to the header of {secs[s][0]} and the bubble says {lab}')
                 rail_touch(m, 'up', j, 3100)
+                m.run_wtimers(400, PSYMS['az_bend_tick'])   # the letters ease back after the release
         else:
             expect(vis(m, 'sg_rail') == (0, 0), f'{label}: no rail')
         return secs, rail
@@ -3100,6 +3142,53 @@ def grow_tests(ctx):
     tick(); tick()
     fill = [f[0] for f in frame() if f[0] & 0xffffff]
     expect(fill and (fill[0] >> 16 & 255) > (fill[0] & 255), f'a first open grows in the cover\'s colour (blue), not the black fallback ({[hex(v) for v in fill[:2]]})')
+    # the tile has its cover now: it flies into the album page's header (cg_fly) while the page's colour fades in over the whole window
+    m = albums_machine(11); open_grid(m); settle(m)
+    root = m.alloc(0x80); m.u.mem_write(root, bytes(0x80)); m.setword(m.win + 0x44, root)
+    m.grow, m.clock = True, 100000
+    tap_at(m, MARGIN + CPITCH + 10, TOP + RGAP + 10); t0 = m.clock
+    tick(); tick()
+    m.clock = t0 + O['M1_FADE_MS']
+    m.fills = []; frame()
+    whole = [f for f in m.fills if f[1:3] == (0, 0) and f[3] >= 320]
+    expect(whole and not [f for f in m.fills if f[0] & 0xffffff == 0 and 0 < f[3] < 320 and f[4] > 100], f'a tile with its cover: the colour fills the whole window, nothing grows from the tile ({m.fills[:3]})')
+    def cover_frame(dt):   # the player's lcd: not the 565 memory lcd (its begin_frame word another's): the cover must reach the screen through the canvas
+        lcd = m.alloc(0x200); m.u.mem_write(lcd, bytes(0x200))
+        for off, v in ((O['LCD_BEGIN'], 0x6a0000), (O['LCD_W'], 320), (O['LCD_H'], 480)): m.setword(lcd + off, v)
+        cv = m.alloc(0x80); m.u.mem_write(cv, bytes(0x80))
+        for off, v in ((O['CANVAS_OY'], 30), (O['CANVAS_LCD'], lcd), (O['CANVAS_CLIP'] + 8, 319), (O['CANVAS_CLIP'] + 12, 479)): m.setword(cv + off, v)
+        e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e + O['EVENT_PAINT_CANVAS'], cv)
+        fn, cx = m.bound[(m.win, O['EVT_AFTER_PAINT'])]
+        m.clock = t0 + dt; m.blits.clear(); m.fills = []; m.call(fn, a0=cx, a1=e, count=80000000)
+        return [b for b in m.blits if b[1] == (0, 0, O['AH_ART'], O['AH_ART'])], list(m.fills)
+    S = O['GRID_COVER']; x0, y0 = MARGIN + CPITCH, 50 + TOP + RGAP
+    A, X, Y = O['AH_ART'], O['AH_ART_X'], O['AH_ART_Y']
+    covers, _ = cover_frame(0)
+    expect(len(covers) == 1 and covers[0][2] == (x0, y0, S, S), f'the first frame: the cover drawn on its tile through the canvas, {S} px at ({x0}, {y0}) ({covers})')
+    bmp = covers[0][0] if covers else 0
+    data = m.word(bmp + 0x14) if bmp else 0
+    pix = lambda x, y: m.word(data + (y * A + x) * 4)
+    expect(bmp and pix(A // 2, A // 2) >> 24 == 255 and pix(0, 0) >> 24 == 0 and pix(A - 1, A - 1) >> 24 == 0 and pix(2, A // 2) >> 24 == 255 and m.u.mem_read(bmp + O['BITMAP_FORMAT'], 2) == bytes((O['BITMAP_RGBA8888'], 0)),
+           f'the cover is an RGBA8888 picture of {A} px, opaque inside, its corners cut in the alpha')
+    places = []
+    for dt in range(0, O['CG_OPEN_MS'] + 1, O['CG_OPEN_MS'] // 12):   # a frame every ~28 ms (the device's log: 13 to 15 frames, 24 to 31 ms each)
+        covers, fills = cover_frame(dt)
+        bg = [f for f in fills if f[1] == 0 and f[3] >= 320]
+        expect(covers and bg, f'{dt} ms: the colour and the cover both drawn ({len(covers)} covers, {len(bg)} fills)')
+        if covers: places.append(covers[0][2])
+    moved = [b for a, b in zip(places, places[1:]) if a != b]
+    expect(len(set(places)) >= 9 and len(moved) >= 8 and places[-1] == (X, Y, A, A),
+           f'the cover moves between its two places in every frame and lands at the header ({places})')
+    covers, _ = cover_frame(O['CG_OPEN_MS'] - 1)
+    expect(covers and covers[0][2] == (X, Y, A, A) or covers and abs(covers[0][2][0] - X) <= 1 and abs(covers[0][2][1] - Y) <= 1,
+           f'the last frame: the cover at the album page\'s header, {A} px at ({X}, {Y}) ({covers})')
+    # the list view (the device: an album tap there opened the page with the side slide, no flight): the row's cover flies too
+    m = list_machine(30)
+    root = m.alloc(0x80); m.u.mem_write(root, bytes(0x80)); m.setword(m.win + 0x44, root)
+    m.grow, m.clock = True, 100000
+    tap_at(m, 150, TOP + ROW + ROW // 2)
+    expect(mine() and m.word(PSYMS['cgf'] + 4) == 1 and m.s32(PSYMS['cg'] + 24) == LAX and m.s32(PSYMS['cg'] + 32) == LART,
+           f'a tap on a row of the list: its {LART} px cover flies from ({LAX}, ..) into the header ({m.word(PSYMS["cgf"] + 4)}, {m.s32(PSYMS["cg"] + 24)})')
 
 
 def edge_tests(ctx):
@@ -3130,7 +3219,58 @@ def edge_tests(ctx):
            'the edge is made with the tiles (grid_round, mb_art_end, Cover Flow\'s textures); not Now Playing\'s large cover nor the lock screen\'s')
 
 
-SECTIONS = [edge_tests, layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests, long_press_tests, grow_tests]   # tools/check.py runs each as its own task
+def pull_checks(expect, m, sv, scroll_fn, what, window):
+    """Pull for Search (patch/pullsearch.c) on a page's scroll_view sv: the hint (glyph and "Search", dim then white) over the strip the list leaves; a release past PULL_SEARCH_PX opens
+    the search window `window`, a shorter one or a pull with the finger still down opens nothing. Shared by the Albums and Artists tests."""
+    PX, H = O['PULL_SEARCH_PX'], O['PULL_HINT_H']
+    m.images['search'] = (20, 20, bytes((255, 255, 255, 255)) * 400)
+    m.text_w, m.measure, m.measure_w = 56, (lambda t: 56), None   # (the word's measured width, in either machine's measure)
+    def at(pull, pressed):
+        m.setword(sv + O['SC_YOFF'], -pull & 0xffffffff); m.u.mem_write(sv + O['SC_PRESSED'], bytes([pressed]))
+        m.calls = []
+        m.call(scroll_fn, a0=0, a1=0, count=40000000)
+        return list(m.calls)
+    def hint():
+        fn, ctx = m.bound[(sv, O['EVT_AFTER_PAINT'])]
+        alpha = []
+        m.on_text = lambda t: alpha.append(([255] + [c[2] for c in m.calls if c[0] == 'canvas_set_global_alpha'])[-1])
+        m.u.mem_write(m.canvas + O['CANVAS_ALPHA'], bytes([255]))
+        m.blits.clear(); m.texts.clear(); m.text_styles.clear(); m.calls = []
+        m.call(fn, a0=ctx, a1=m.paint_event(), count=40000000)
+        m.on_text = None
+        return [(t, r, st, a) for (t, r), st, a in zip(m.texts, m.text_styles, alpha)], list(m.blits)
+    opened = lambda calls: ('window_open', window) in calls
+    at(H - 1, 1)
+    texts, blits = hint()
+    expect(not texts and not blits, f'{what}: pulled {H - 1} px: no hint yet')
+    calls = at(30, 1)
+    texts, blits = hint()
+    expect(texts and texts[0][0] == 'Search' and texts[0][1][1] == (30 - H) // 2 and texts[0][2] == 'label_row_title' and texts[0][3] < 255 and len(blits) == 1
+           and blits[0][2][0] == (320 - 20 - O['PULL_GAP'] - 56) // 2 and blits[0][2][0] + 20 + O['PULL_GAP'] == texts[0][1][0] and not opened(calls),
+           f'{what}: pulled 30 px: the magnifier and "Search", dim, centred in the strip ({texts}, {blits})')
+    at(PX, 1)
+    texts, _ = hint()
+    expect(texts and texts[0][3] == 255, f'{what}: at {PX} px the hint is white ({texts})')
+    calls = at(PX - 4, 1)
+    calls = at(PX - 10, 0)
+    expect(not opened(calls), f'{what}: pulled past {PX} px, then back under it before the release: nothing opens')
+    at(0, 0)
+    at(PX + 20, 1)
+    calls = at(PX + 12, 0)
+    expect(opened(calls), f'{what}: let go past {PX} px: the first spring-back frame opens Search')
+    calls = at(PX, 0) + at(0, 0)
+    expect(not opened(calls), f'{what}: the rest of the spring back opens nothing more')
+
+
+def pull_tests(ctx):
+    """Pull for Search on the Albums page (patch/pullsearch.c, patch/albums.c al_search)."""
+    expect = ctx.expect
+    m = albums_machine(30); open_grid(m)
+    sv = m.widgets['albums_scrollview']
+    pull_checks(expect, m, sv, PSYMS['al_on_scroll'], 'Albums', 'm1plus_search')
+
+
+SECTIONS = [edge_tests, layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests, long_press_tests, grow_tests, pull_tests]   # tools/check.py runs each as its own task
 
 
 # ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@ from the cache; round for an artist), the grey line, the chevron. Panels: Top Re
 opens), and the Songs chip scrolled with a longer query. Besides the sheet, each panel is written beside OUT as <stem>-<name>.png.
 """
 import argparse, os, sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import awtk_ui
@@ -80,18 +80,32 @@ def draw_top(s, t, im, text, hint, caret, selected_chip, sx=0, chips=None, sep=T
     close = t.root.find('btn_return')
     g = s.img(close.get('style:normal:icon'))
     im.alpha_composite(g, (close.x + (close.w - g.width) // 2, BAR + close.y + (close.h - g.height) // 2))
-    # the chips
+    # the chips: one bar (the track), the selected chip on the grey thumb, all clipped to the bar; its ends fade to the track where chips run on (patch/search.c se_chips_fade)
     texts = list(PS.CHIPS if chips is None else chips)
     lay = PS.chip_layout([s.font.width(x, D['SE_CHIP_PX']) for x in texts])
+    rx, ry, rw, rh = D['SE_RAIL_X'], BAR + D['SE_CHIPS_Y'], PS.rail_w(lay), D['SE_CHIPS_H']
+    def rail(d, k): d.rounded_rectangle(k(rx, ry, rx + rw, ry + rh), radius=rh // 2 * SS, fill=rgb(PS.RAIL_RGB) + (255,))
+    mask = PKV.layer(rail)
+    im.alpha_composite(mask)
+    top = Image.new('RGBA', im.size, (0, 0, 0, 0))
     for i, (x, w) in enumerate(lay):
         x -= sx   # the row scrolled sx px
         if x >= W or x + w <= 0: continue
-        def pill(d, k, x=x, w=w, fill=PS.CHIP_ON_RGB if i == selected_chip else PS.CHIP_RGB):
-            d.rounded_rectangle(k(x, BAR + D['SE_CHIPS_Y'] + D['SE_CHIP_Y'], x + w, BAR + D['SE_CHIPS_Y'] + D['SE_CHIP_Y'] + D['SE_CHIP_H']), radius=D['SE_CHIP_R'] * SS, fill=rgb(fill) + (255,))
-        im.alpha_composite(PKV.layer(pill))
-        ink = rgb(PS.CHIP_ON_INK) if i == selected_chip else rgb(PS.CHIP_INK)
+        if i == selected_chip:
+            def thumb(d, k, x=x, w=w):
+                d.rounded_rectangle(k(x, ry + D['SE_THUMB_Y'], x + w, ry + D['SE_THUMB_Y'] + D['SE_THUMB_H']), radius=D['SE_THUMB_R'] * SS, fill=rgb(PS.THUMB_ON_RGB) + (255,))
+            top.alpha_composite(PKV.layer(thumb))
+        ink = rgb(PS.THUMB_ON_INK) if i == selected_chip else rgb(PS.CHIP_INK)
         tw = s.font.width(texts[i], D['SE_CHIP_PX'])
-        s.text(im, x + (w - tw) / 2, BAR + D['SE_CHIPS_Y'] + D['SE_CHIP_Y'] + D['SE_CHIP_H'] / 2, texts[i], D['SE_CHIP_PX'], ink)
+        s.text(top, x + (w - tw) / 2, ry + D['SE_THUMB_Y'] + D['SE_THUMB_H'] / 2, texts[i], D['SE_CHIP_PX'], ink)
+    end = PS.chips_end(lay)
+    fd = ImageDraw.Draw(top)
+    for k in range(0, D['SE_FADE_W'], 2):
+        a = 255 * (D['SE_FADE_W'] - k) // D['SE_FADE_W']
+        if end - sx > W: fd.rectangle((rx + rw - 2 - k, ry, rx + rw - 1 - k, ry + rh - 1), fill=rgb(PS.RAIL_RGB) + (a,))
+        if sx > 0: fd.rectangle((rx + k, ry, rx + k + 1, ry + rh - 1), fill=rgb(PS.RAIL_RGB) + (a,))
+    top.putalpha(ImageChops.darker(top.getchannel('A'), mask.getchannel('A')))
+    im.alpha_composite(top)
     def line(d, k): d.rectangle(k(0, BAR + D['SE_SEP_Y'], W, BAR + D['SE_SEP_Y'] + 1), fill=rgb(PS.SEP_RGB) + (255,))
     if sep: im.alpha_composite(PKV.layer(line))
 

@@ -15,3 +15,9 @@ char *lt_track(void *rec, unsigned *n, int *raw);
 /* Word-timed lyrics as line-timed ones, in place: of the n bytes at s, the time marks inside the lines go (<00:12.34> anywhere, [00:12.34] once the line's time tag and some text were there), and
  * with one the second of the two blanks it stood between; everything else stays. The new length: n when there was no mark. */
 unsigned lt_unmark(char *s, unsigned n);
+/* The word marks written [mm:ss.xx] after a line's tag and text become <mm:ss.xx> in place (the same length), so the stock reader, which keeps a line's text after its last
+ * ']', keeps every one for the lyrics page's word sweep (patch/lyrics.c ly_words). Returns how many were changed. */
+unsigned lt_wordmarks(char *s, unsigned n);
+/* The word marks written [mm:ss.xx] after a line's tag and text become <mm:ss.xx> in place (the same length), so the stock reader, which keeps a line's text after its last
+ * ']', keeps them all for the lyrics page's word sweep (patch/lyrics.c ly_words). Returns how many were changed. */
+unsigned lt_wordmarks(char *s, unsigned n);

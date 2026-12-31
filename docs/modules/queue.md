@@ -25,11 +25,22 @@ position, a stream play type (2, 3, `0xf0`, `0xf1`) or a window or asset that wi
 
 ## Our page
 
-A list that fills the 450 px window (the album page's structure) under one glass control, the Back
-disc. No Now Playing disc and no close chevron: the page always opens from Now Playing.
+A list that fills the 450 px window (the album page's structure) under one control, Now Playing's
+grabber (`btn_return`, 120 x `QP_GRAB_H` at the top's middle). No Now Playing disc: the page always
+opens from Now Playing, as a sheet over it.
+
+**Sheet** (`qp_on_swipe`, `patch/pagedrag.c` as Now Playing's close drag): the page rises from the
+bottom as it opens (`m1_rise_in`) and the grabber's tap drops it (`m1_back_down`). The list, the
+status line and the grabber sit in one clear view (`view_local`) that a pull down moves: a press on
+the grabber's band (window y under `QP_GRAB_H`), or on the header while the list is at its top
+(above `QP_TOP`), that goes `NPI_TAP_PX` down, more down than sideways, is claimed. The press under
+the finger is cancelled, the page follows the finger with a picture of Now Playing above it (the
+status bar takes that picture's colour), and the release drops it out of view and closes it, or
+eases it back up, by Now Playing's rules. A row's press is never claimed (the list scrolls, a row
+moves); nor one while the "..." sheet is open or Audition plays.
 
 ```
-y   0   (back)                                  glass Back, over the rows
+y   0   ( ─ )                                   the grabber, over the rows
    56   [cover 64] Title 20 px / Artist 16 px   header: the track at the play position
   136   [ shuffle ]  [ repeat ]                 two equal icon-only pills, 145 x 40, x 10 and 165
   192   Queue                         Clear     "Queue" 20 px; Clear 17 px #AAAAAA, right edge x 310

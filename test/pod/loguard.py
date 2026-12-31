@@ -349,6 +349,12 @@ def page_tests(ctx):
     expect(byte(m) == 0, 'the amplifier pulled out during the hold: cancelled')
     m = page(); ptr(m, 'DOWN', hx, hy); hold_ticks(m, G['LG_HOLD_MS'] + 100)
     expect(byte(m) == 1 and ('OUTPUTWAY', 1) in cfg(m) and m.fs.get(FILE, b'').strip() == b'0' and m.play == 3, f'a full hold: Line Out on, saved, answered, still paused: {m.ev}')
+    # Play pressed while the page was up: the hold's end pauses before Line Out goes on (never Line Out's level while playing)
+    m = page(); m.play = 2; ptr(m, 'DOWN', hx, hy); m.ev = []; hold_ticks(m, G['LG_HOLD_MS'] + 100)
+    kinds = [e[0] for e in m.ev]
+    expect(byte(m) == 1 and m.play == 3, f'music playing at the hold\'s end: Line Out on, paused: {m.ev}')
+    loud = [i for i, k in enumerate(kinds) if k in ('gain', 'cfg', 'dac')]
+    expect('pause' in kinds and loud and kinds.index('pause') < loud[0], f'paused before Line Out\'s gain, setting or level: {m.ev}')
     expect([e for e in m.ev if e[0] == 'gain'][:1] == [('gain', 1, 0)], 'Gain High as the tile sets it (hook 53\'s body first)')
     # both jacks empty: the hold does nothing
     m = page(bal=0, po=0)

@@ -22,6 +22,7 @@ Open the Podcasts page's **…** menu:
 
 - **Refresh All:** Checks all subscribed feeds for new episodes. The grey subtitle shows the last refresh age or live progress (e.g., **Refreshing 2/5…**).
 - **Import from Card:** Appears automatically when an OPML or subscriptions file is present on the card.
+- **Sort Shows / Show Order:** With two or more shows, choose **Latest Episode**, **Title** or **Last Refreshed**, and reverse it with **Show Order**. The grid, All Shows, Subscriptions and the iPod view follow it.
 
 ## Browse, filter and search episodes
 

@@ -54,6 +54,7 @@
 #include "qhist.h"
 #include "nextalbum.h"
 #include "radio.h"
+#include "pagedrag.h"
 #include "scrobble.h"
 
 #define ROW LIST_ROW_H
@@ -136,6 +137,9 @@ static struct {
     unsigned tc, ts, tc_from, ts_from, tc_to, ts_to, tt0,
         ttimer; /* its colour and strength (0..256) now, from and to, the ease's start and timer */
     unsigned t_open; /* when the page opened: a tone in its first M1_TINT_LATE_MS is there at once */
+    dg_t
+        dg; /* the sheet's pull-down (patch/pagedrag.c): the page's offset, the picture of Now Playing beneath, the way after the release */
+    int sw, sab; /* the pull-down's press: 1 may become one, 2 claimed; sab: the press's own abort is being sent */
 } qp __attribute__((section(".scratch")));
 
 enum { QA_NONE, QA_MOVE };
@@ -1202,6 +1206,8 @@ static int qp_on_tick(const void *unused) {
     if (!qp.view) return RET_OK;
     want = m1_screen_lit() ? QP_TICK_MS : POD_DARK_MS;
     if (qp.tick_timer && qp.tick_ms != want && timer_modify(qp.tick_timer, want) == RET_OK) qp.tick_ms = want;
+    if (qp.dg.cshut && time_now_ms() - qp.dg.cshut >= NP_CLOSE_WAIT_MS && !m1_sliding())
+        dg_back(&qp.dg, 1); /* a close that left the page in front: it goes back up */
     if (qp.fg) qp_sync();
     qp_srv_retry();
     if (want == QP_TICK_MS) qp_tint_check(); /* (a song changed in the dark: its tone now) */
@@ -1446,9 +1452,84 @@ static int qp_on_back(void *ctx, void *e) {
     if (qp.preview.state >= PREVIEW_PLAY) {
         qp.preview.back = 1;
         if (qp.preview.state == PREVIEW_PLAY) qp_preview_restore();
+    } else if (qp.dg.coff) {
+        m1_back_still(); /* (out of view already: no second slide) */
     } else {
-        m1_back();
+        m1_back_down(); /* the sheet drops down out of view */
     }
+    return RET_OK;
+}
+
+/* The sheet's pull-down (Now Playing's close drag, patch/pagedrag.c). A press on the grabber's band (window y under QP_GRAB_H), or on the header while the list is at its top
+ * (above QP_TOP), that goes NPI_TAP_PX down, more down than sideways, is claimed: the press under the finger is cancelled, the page follows the finger with Now Playing showing
+ * above it, and the release drops it out of view and closes it, or eases it back up. A row's press is never claimed (the list scrolls, a row moves). */
+static int qp_drag_frame(const void *timer) {
+    (void)timer;
+    return dg_frame(&qp.dg);
+}
+
+static int qp_on_win_paint(void *ctx, void *e) {
+    if (ctx == qp.win) dg_paint(&qp.dg, e);
+    return RET_OK;
+}
+
+static void qp_drag_shut(void) {
+    if (qp.dg.coff)
+        m1_back_still();
+    else
+        m1_back_down();
+}
+
+static void qp_drag_home(void) {
+    if (qp.win) m1_bar_black(qp.win);
+}
+
+static void qp_under_rgb(unsigned rgb) {
+    if (qp.win) m1_bar_tint(qp.win, rgb);
+}
+
+static int qp_on_swipe(void *ctx, void *e) {
+    int type, x, y, dx, dy, wy;
+    unsigned t;
+    (void)ctx;
+    if (!e || !qp.win) return RET_OK;
+    type = *(int *)e, x = *(int *)((char *)e + PE_X), y = *(int *)((char *)e + PE_Y),
+    t = *(unsigned *)((char *)e + EV_TIME);
+    if (type == EVT_POINTER_DOWN_BEFORE) {
+        wy = y - (SCREEN_H - QP_WIN_H); /* (the window's y: it fills the screen under the status bar) */
+        qp.sw = !qp.rm.open && qp.preview.state < PREVIEW_PLAY && m1_is_top(qp.win) &&
+                (wy < QP_GRAB_H || (wy < QP_TOP && grid_sv_off(qp.sv) == 0)) && dg_down(&qp.dg, x, y, t);
+        return RET_OK;
+    }
+    if (!qp.sw || qp.sab) return RET_OK;
+    dx = m1_abs(x - qp.dg.cdx), dy = y - qp.dg.cdy;
+    if (type == EVT_POINTER_MOVE_BEFORE) {
+        dg_sample(&qp.dg, y, t);
+        if (qp.sw == 1 && (dy <= -NPI_TAP_PX || dx >= NPI_TAP_PX) && dx >= dy) {
+            qp.sw = 0; /* sideways or up first: the page's */
+            return RET_OK;
+        }
+        if (qp.sw == 1 && dy >= NPI_TAP_PX && dy > dx) {
+            unsigned ev[12];
+            qp.sw = 2;
+            memcpy(ev, e, sizeof ev); /* the press under the finger goes, so its release is no click */
+            ev[0] = EVT_POINTER_ABORT;
+            qp.sab = 1;
+            widget_dispatch_event_to_target_recursive(qp.win, ev);
+            qp.sab = 0;
+        }
+        if (qp.sw != 2) return RET_OK;
+        *(volatile int *)PRESSDOWN_Y = NP_PD_OFF; /* (out of the pull-down's reach) */
+        dg_put(&qp.dg, dy);
+        return RET_STOP;
+    }
+    if (type == EVT_POINTER_UP_BEFORE && qp.sw == 2) {
+        qp.sw = 0;
+        dg_end(&qp.dg, y, t);
+        return RET_STOP;
+    }
+    if (type == EVT_POINTER_ABORT && qp.sw == 2) dg_back(&qp.dg, 1);
+    if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) qp.sw = 0;
     return RET_OK;
 }
 
@@ -1468,6 +1549,8 @@ static int qp_on_fg(void *ctx, void *e) {
 
 static int qp_on_bg(void *ctx, void *e) {
     qp.fg = 0;
+    qp.sw = 0; /* a pull-down ends: the page is back in its place at once (not once it is closing) */
+    if (!qp.dg.cshut) dg_back(&qp.dg, 0);
     rowmenu_close(&qp.rm);
     if (qp.preview.state == PREVIEW_PLAY) qp_preview_restore();
     if (qp.preview.state == PREVIEW_PICK) qp_preview_finish(-1);
@@ -1482,6 +1565,7 @@ static int qp_on_destroy(void *ctx, void *e) {
     m1_timer_stop(&qp.stale_timer);
     m1_timer_stop(&qp.tick_timer);
     m1_timer_stop(&qp.preview.timer);
+    dg_stop(&qp.dg);
     scrobble_preview_end(-1);
     qp_forget_undo();
     grid_close_stop(&qp.gc);
@@ -1509,7 +1593,7 @@ int queue_open(void) {
     memset(&qp, 0, sizeof qp);
     qp.t_open = time_now_ms() | 1;
     qp.win = window_open(QP_ASSET);
-    m1_slide_in(qp.win); /* slides in from the right (patch/common.c) */
+    m1_rise_in(qp.win); /* a sheet over Now Playing: rises from the bottom (patch/common.c) */
     if (!qp.win) {
         memset(&qp, 0, sizeof qp);
         return -2;
@@ -1535,6 +1619,15 @@ int queue_open(void) {
         return -2;
     }
     rowmenu_bind_queue(&qp.rm, qp.win); /* optional: no widgets means no "..." */
+    qp.dg.win = qp.win, qp.dg.move = widget_lookup(qp.win, "view_local", 1), qp.dg.frame = qp_drag_frame,
+    qp.dg.shut = qp_drag_shut, qp.dg.home = qp_drag_home, qp.dg.under_rgb = qp_under_rgb;
+    if (qp.dg.move) { /* (an asset without the view: no pull-down, the grabber's tap still closes) */
+        qp.dg.uok = widget_on(qp.win, EVT_AFTER_PAINT, qp_on_win_paint, qp.win) != 0;
+        widget_on(qp.win, EVT_POINTER_DOWN_BEFORE, qp_on_swipe, (void *)0);
+        widget_on(qp.win, EVT_POINTER_MOVE_BEFORE, qp_on_swipe, (void *)0);
+        widget_on(qp.win, EVT_POINTER_UP_BEFORE, qp_on_swipe, (void *)0);
+        widget_on(qp.win, EVT_POINTER_ABORT, qp_on_swipe, (void *)0);
+    }
     qp.clear_mode = -1;
     qp.fg = 1;
     fs_dirty(); /* (Now Playing's own star changes the favourites without calling us) */

@@ -111,7 +111,7 @@ def pod_coverflow(c):
 def eq_page(c):
     import preview_peq as PQ
     s = c.s
-    return c.bar(PQ.peq_page(s, ['Sennheiser HD 600.txt', 'Moondrop Blessing 2.txt', 'AKG K371.txt'], 2, True, curve='Rock'))
+    return c.bar(PQ.front_page(s, PQ.HD600, 'Sennheiser HD 600', True))
 
 
 def eq_10band(c):

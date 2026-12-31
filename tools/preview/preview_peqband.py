@@ -151,7 +151,7 @@ def main():
               ('Number keypad: Frequency 2.6 kHz', keypad(s, band4, 0, '2.6', khz=True)),
               ('Number keypad: Gain \u22124.1 dB', keypad(s, band4, 1, '4.1', neg=True)),
               ('Save As: name entry', keyboard.convert('RGB')),
-              ('Equalizer page after the save', PQ.peq_page(s, ['AKG K371.txt', 'Sennheiser HD 600.txt', 'Sennheiser HD 600 (edited).txt', 'Sony WH-1000XM4 (ANC on).txt'], 4, True, curve='Custom'))]
+              ('Presets page after the save', PQ.peq_page(s, ['AKG K371.txt', 'Sennheiser HD 600.txt', 'Sennheiser HD 600 (edited).txt', 'Sony WH-1000XM4 (ANC on).txt'], 4, True, curve='Custom'))]
     pad, lab = 12, 24
     wid = sum(im.width for _, im in panels) + pad * (len(panels) + 1)
     hei = max(im.height for _, im in panels) + lab + 2 * pad

@@ -189,6 +189,10 @@ static struct {
     unsigned fkey, ft0,
         fsave; /* the cover's fade: the album key last painted, the fade's start (0 none), the canvas alpha to put back (256 none) */
     int fton; /* 1 while the fade's repaint timer runs */
+    unsigned fpend,
+        fhold; /* another album's fade waiting for its tone and background (its start | 1, 0 none); the alpha it starts from */
+    int cset,
+        cwait; /* 1 once the page's colour is set (an unchanged one repaints nothing); ticks that left another album's page to its cover's paint */
     unsigned tkey[2], tt0[2],
         tsave
             [2]; /* the title's and the artist's fade on a new text: its hash, the fade's start (0 none), the canvas alpha to put back (256 none) */
@@ -221,6 +225,21 @@ static struct {
     unsigned tt1; /* its release time */
     unsigned dt0, dtimer; /* the transition's start (time_now_ms), its frame timer (0 none) */
     unsigned ift0, iftimer; /* Audio Quality track-change fade-in start and frame timer (0 none) */
+    int pk_s, pk_r; /* the kept cover's size and the corner radius cut in its alpha */
+    void *
+        barbg; /* the background's continuation behind the status bar (SCREEN_W x NP_BAR_ROWS, the lcd's format; heap, freed with the page): m1_bar_picture */
+    void *
+        pk_pic; /* the cover as last drawn whole (pk_s square, RGBA8888, its corners cut in the alpha; freed with the page): the lyrics swipe's picture (np_cover_pic) */
+    unsigned pk_sig, pk_once; /* what pk_pic shows (np_keep_sig, 0 none); the one-shot timer that takes it (0 none) */
+    int pk_snap; /* 1 while the cover paints for pk_pic (widget_take_snapshot_rect): its hooks draw the picture alone */
+    unsigned trk,
+        cvonce; /* the track the cover painted last (mb_track_key); the one-shot np_cover at a fade's start (0 none) */
+    void *bg,
+        *tintw; /* the blurred background (320 x NP_WIN_H BGR565, made on first use, freed with the page); img_np_tint, where it is drawn */
+    unsigned bgkey; /* the picture bg was made from (an album key or a file key), 0 none */
+    int bgon; /* 1: bg is drawn (else the window's tone shows, as before) */
+    unsigned bgrow
+        [NP_WIN_H]; /* each row's mean colour of bg (0x00BBGGRR): the information page's edge fades and the status bar */
 } np __attribute__((section(".scratch")));
 
 /* A dark, a little desaturated tone of the cover's average colour (r, g, b bytes), as a color_t word
@@ -412,24 +431,142 @@ static int np_fade_tick(const void *timer) {
     return RET_REMOVE;
 }
 
+static int np_corners_bg(void *canvas, int s);
+
+/* What the cover shows now: the track, its cover file's key and a server track's own picture. */
+static unsigned np_keep_sig(void) {
+    return (np.trk * FNV_PRIME ^ np.key) * FNV_PRIME ^ (np.sbshow ? np.sbkey | 1u : 0u);
+}
+
+/* The one-shot timer of np_keep: the cover painted offscreen as the page draws it (widget_take_snapshot_rect: its own RGBA8888 lcd, so on any screen), outside any paint,
+ * its corners cut in the alpha; kept for the lyrics swipe (np_cover_pic). Returning RET_OK ends the timer. */
+static int np_keep_once(const void *timer) {
+    void *b;
+    unsigned sig = np_keep_sig(), *px;
+    int s, r, k, x, y;
+    (void)timer;
+    np.pk_once = 0;
+    if (!np.win || !np.art || !np_art_live() || *(volatile int *)COVER_SRC == COVER_SRC_BUSY) return RET_OK;
+    np.pk_snap = 1;
+    b = widget_take_snapshot_rect(np.art, (const void *)0);
+    np.pk_snap = 0;
+    if (!b) return RET_OK;
+    s = I(b, 0), r = np.cr ? np.cr : NP_ART_R;
+    px = (unsigned *)bitmap_lock_buffer_for_write(b);
+    if (s != I(b, 4) || s < 2 * NP_KEEP_R_MAX || r > NP_KEEP_R_MAX || !px ||
+        bitmap_get_line_length(b) != (unsigned)s * 4 ||
+        *(unsigned short *)((char *)b + BITMAP_FORMAT) != BITMAP_RGBA8888) {
+        if (px) bitmap_unlock_buffer(b);
+        bitmap_destroy(b);
+        return RET_OK;
+    }
+    {
+        static unsigned char corner[NP_KEEP_R_MAX * NP_KEEP_R_MAX] __attribute__((section(".scratch")));
+        m1_corner_fill(corner, (unsigned)r);
+        for (k = 0; k < 4; ++k)
+            for (y = 0; y < r; ++y)
+                for (x = 0; x < r; ++x) {
+                    unsigned *p = px + (k & 2 ? s - 1 - y : y) * s + (k & 1 ? s - 1 - x : x), a = *p >> 24,
+                             c = 255u - corner[y * r + x];
+                    *p = (*p & 0xffffffu) | (c < a ? c : a) << 24;
+                }
+    }
+    bitmap_unlock_buffer(b);
+    if (np.pk_pic) bitmap_destroy(np.pk_pic);
+    np.pk_pic = b, np.pk_s = s, np.pk_r = r, np.pk_sig = sig;
+    return RET_OK;
+}
+
+/* The cover just drawn whole (its after-paint: nothing moving or fading over it): when what it shows is not the kept picture, the picture is taken again, outside the paint. */
+static void np_keep(void) {
+    if (!np_art_live() || np.ft0 || np.fpend || np.anim || np.cd || np.dg.under || np.fsave < 256 ||
+        *(volatile int *)COVER_SRC == COVER_SRC_BUSY || np.pk_once || (np.pk_pic && np.pk_sig == np_keep_sig()))
+        return;
+    np.pk_once = timer_add(np_keep_once, (void *)0, NP_KEEP_MS);
+}
+
+/* The corner radius cut in the kept picture (np_cover_pic). */
+int np_cover_pic_r(void) { return np.pk_r; }
+
+/* The kept picture for patch/lyrhead.c (entries.h): only the current cover's, at the cover's side. */
+void *np_cover_pic(void) {
+    return np.win && np.art && np.pk_pic && np.pk_sig == np_keep_sig() && np.pk_s == (np.asz ? np.asz : NP_ART)
+               ? np.pk_pic
+               : (void *)0;
+}
+
+static int np_cover(void);
+
+/* The playing track's album key for the cover's fade (cc_album_key; an untagged track its record id), never 0 with a track; 0 none. */
+static unsigned np_album_k(void) {
+    void *t = cc_playing();
+    unsigned k = !t ? 0 : *cc_str(t, REC_ALBUM) ? cc_album_key(t) : (unsigned)*(int *)((char *)t + REC_ID) * FNV_PRIME;
+    return k | (t ? 1u : 0u);
+}
+
+/* Another album's fade starts once the page has its tone and background (np_cover_once): from the alpha it is held at (0, or what showed when another album came during a fade),
+ * along the fade's curve, so nothing jumps back. */
+static void np_fade_go(void) {
+    unsigned a = np.fhold, left;
+    np.fpend = 0, np.ft0 = 0;
+    if (a < 255 && np.art) { /* grid_alpha_since: a = 255 - left^2 * 255 / GRID_FADE_MS^2 */
+        left = GRID_FADE_MS * m1_isqrt((255u - a) * 65536u / 255u) / 256u;
+        np.ft0 = (time_now_ms() - (GRID_FADE_MS - left)) | 1;
+        if (!np.fton) {
+            if (widget_add_timer(np.art, np_fade_tick, GRID_FADE_TICK))
+                np.fton = 1;
+            else
+                np.ft0 = 0; /* (no timer: the cover whole at once) */
+        }
+    }
+    if (np.art) widget_invalidate_force(np.art, (void *)0);
+}
+
+/* The one-shot np_cover at another album's fade: the new tone and background are put while the cover still shows what it showed (the old picture, or the alpha it was at), then the
+ * fade starts over them, so the page and the cover change in the same frame (1.30.0's order: the colour at once, the cover fading in). A picture not ready yet is looked at again every
+ * NP_CHG_POLL_MS for up to NP_CHG_WAIT_MS; then the fade starts over what the page has. */
+static int np_cover_once(const void *timer) {
+    (void)timer;
+    np.cvonce = 0;
+    if (!np.win) return RET_OK;
+    if (!np_cover() && np.fpend &&
+        (int)(time_now_ms() - np.fpend) < NP_CHG_WAIT_MS /* (signed: fpend is the start | 1, up to a ms ahead) */ &&
+        (np.cvonce = timer_add(np_cover_once, (void *)0, NP_CHG_POLL_MS)) != 0)
+        return RET_OK;
+    if (np.fpend) np_fade_go();
+    return RET_OK;
+}
+
+/* The cover's EVT_BEFORE_PAINT: another album's cover fades in (docs/modules/nowplaying.md "Close slide"); the track painted is noted for the kept picture. */
 static int np_on_art_before(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     (void)ctx;
     np.fsave = 256;
-    if (!canvas || !np.win || !np.art) return RET_OK;
-    if (*(volatile int *)COVER_SRC != COVER_SRC_BUSY) {
+    if (!canvas || !np.win || !np.art || np.pk_snap)
+        return RET_OK; /* (painted for the kept picture: the picture alone) */
+    {
         void *t = cc_playing();
-        unsigned k = !t                      ? 0
-                     : *cc_str(t, REC_ALBUM) ? cc_album_key(t)
-                                             : (unsigned)*(int *)((char *)t + REC_ID) * FNV_PRIME;
-        k |= t ? 1u : 0u;
+        unsigned tk = t ? mb_track_key(t) : 0;
+        if (tk) np.trk = tk;
+    }
+    if (*(volatile int *)COVER_SRC != COVER_SRC_BUSY) {
+        unsigned k = np_album_k();
         if (k && k != np.fkey) {
-            if (np.fkey && (np.fton || widget_add_timer(np.art, np_fade_tick, GRID_FADE_TICK)))
-                np.fton = 1, np.ft0 = time_now_ms() | 1;
+            if (np.fkey) {
+                np.fhold = np.fpend ? np.fhold
+                           : np.ft0 ? grid_alpha_since(np.ft0)
+                                    : 0; /* (quick taps: from what shows) */
+                np.ft0 = 0, np.fpend = time_now_ms() | 1;
+                if (!np.cvonce) np.cvonce = timer_add(np_cover_once, (void *)0, 0);
+                if (!np.cvonce) np_fade_go(); /* (no timer: the fade at once) */
+            }
             np.fkey = k;
         }
     }
-    if (np.ft0) {
+    if (np.fpend)
+        np.fsave = np.fhold ? grid_alpha_push(canvas, np.fhold)
+                            : grid_alpha_push(canvas, 0) | 0x200; /* (held: 0x200, the old picture drawn instead) */
+    else if (np.ft0) {
         unsigned a = grid_alpha_since(np.ft0);
         if (a >= 255)
             np.ft0 = 0;
@@ -508,10 +645,19 @@ static int np_on_art_paint(void *ctx, void *e) {
             if (rec != np.sbseen && !np.once) np.once = timer_add(np_art_once, (void *)0, NP_ONCE_MS);
         }
     }
+    if (np.pk_snap) return RET_OK; /* (painted for the kept picture: its corners are cut in its alpha) */
+    if (np.fsave &
+        0x200) { /* another album waiting for its page: the old cover's kept picture where the new one is not drawn yet, so the screen does not change */
+        int r[4] = {0, 0, s, s};
+        grid_alpha_pop(canvas, np.fsave & 0x1ff), np.fsave = 256;
+        if (np.pk_pic && np.pk_s == s) canvas_draw_image(canvas, np.pk_pic, r, r);
+    }
     if (np.fsave < 256)
         grid_alpha_pop(canvas, np.fsave), np.fsave = 256; /* the corners at full alpha: they hide the square */
-    m1_corners(canvas, np.corner, np.cr ? (unsigned)np.cr : NP_ART_R, (unsigned)s, np.color,
-               NP_ART_Y + (NP_ART - s) / 2, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H);
+    if (!np_corners_bg(canvas, s)) /* (over the background: its own pixels; else the page's colour) */
+        m1_corners(canvas, np.corner, np.cr ? (unsigned)np.cr : NP_ART_R, (unsigned)s, np.color,
+                   NP_ART_Y + (NP_ART - s) / 2, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H);
+    np_keep();
     return RET_OK;
 }
 
@@ -540,7 +686,8 @@ __attribute__((noinline)) unsigned np_bar_color(unsigned color) {
 
 /* The bar in the page's colour, while the page is in front, in its place (no close drag showing the page beneath) and its events are registered. */
 static void np_bar_apply(void) {
-    if (np.barok && np.fg && !np.dg.under && m1_bar_tint(np.win, np_bar_color(np.color)))
+    if (np.barok && np.fg && !np.dg.under &&
+        m1_bar_picture(np.win, np.bgon ? np.barbg : (void *)0, np_bar_color(np.bgon ? np.bgrow[0] : np.color)))
         np.bar = 1; /* a failed call keeps what the bar has (and owes) */
 }
 
@@ -572,8 +719,10 @@ static void np_set_color(unsigned tone) {
     np_tone_raw = tone;
     memset(v, 0, sizeof v);
     value_set_uint32(v, color);
+    if (np.cset && (color & 0xffffff) == np.color)
+        return; /* (unchanged: nothing repainted, the next track of an album) */
     if (widget_set_style(np.win, "normal:bg_color", v) != RET_OK) return;
-    np.color = color & 0xffffff;
+    np.color = color & 0xffffff, np.cset = 1;
     widget_invalidate_force(np.win, (void *)0);
     np_bar_apply();
 }
@@ -708,20 +857,179 @@ static int np_art_once(const void *timer) {
     return RET_OK;
 }
 
-static void np_cover(void) {
+/* ---- The background: the cover blurred over the whole window, made once a cover (docs/modules/nowplaying.md "Background") ---- */
+static unsigned npbs[NP_BG_SRC * NP_BG_SRC]
+    __attribute__((section(".scratch"))); /* the cover at NP_BG_SRC px, 0xAABBGGRR */
+
+/* One 3 x 3 box pass over npbs (edges repeated), each channel. */
+static void np_bg_box(void) {
+    static unsigned t[NP_BG_SRC * NP_BG_SRC] __attribute__((section(".scratch")));
+    int x, y, k, n = NP_BG_SRC;
+    for (k = 0; k < 2; ++k) /* rows, then columns */
+        for (y = 0; y < n; ++y)
+            for (x = 0; x < n; ++x) {
+                const unsigned *s = k ? t : npbs;
+                int i = y * n + x, a = k ? (y ? i - n : i) : (x ? i - 1 : i),
+                    b = k ? (y < n - 1 ? i + n : i) : (x < n - 1 ? i + 1 : i);
+                unsigned lo = ((s[a] & 0xff00ffu) + (s[i] & 0xff00ffu) * 2 + (s[b] & 0xff00ffu)) >> 2 & 0xff00ffu,
+                         mid = ((s[a] >> 8 & 0xffu) + (s[i] >> 8 & 0xffu) * 2 + (s[b] >> 8 & 0xffu)) >> 2;
+                (k ? npbs : t)[i] = lo | mid << 8;
+            }
+}
+
+/* The cover at url into npbs; *mean its average (as cc_decode's 1 px answer). 0: not decoded. */
+static int np_bg_decode(const char *url, unsigned *mean) {
+    unsigned r = 0, g = 0, b = 0, i, n = NP_BG_SRC * NP_BG_SRC;
+    if (!cc_decode(np.win, url, 1, NP_BG_SRC, 1, npbs)) return 0;
+    for (i = 0; i < n; ++i) r += npbs[i] & 255, g += npbs[i] >> 8 & 255, b += npbs[i] >> 16 & 255;
+    *mean = (r + n / 2) / n | (g + n / 2) / n << 8 | (b + n / 2) / n << 16 | 0xff000000u;
+    return 1;
+}
+
+/* The background goes on behind the status bar: each column's first row as the page shows it (under the gradient's NP_ALPHA_TOP), the same in every bar row down to the page,
+ * and over the upper rows (the glyphs') darkened as m1_bar_color darkens the bar's colour, easing back to the page's own over the last NP_BAR_EASE_ROWS. No bitmap: the colour. */
+static void np_bar_build(const unsigned short *px) {
+    unsigned short *d;
+    unsigned m = np_bar_color(np.bgrow[0]), sh = m1_shade(np.bgrow[0], 0, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H),
+             s0 = (sh & 255) + (sh >> 8 & 255) + (sh >> 16 & 255), s1 = (m & 255) + (m >> 8 & 255) + (m >> 16 & 255), k;
+    int x, y;
+    if (!np.barbg) {
+        np.barbg = bitmap_create_ex(SCREEN_W, NP_BAR_ROWS, SCREEN_W * 2, BITMAP_BGR565);
+        if (np.barbg) *(unsigned short *)((char *)np.barbg + BITMAP_FLAGS) |= BITMAP_OPAQUE;
+    }
+    d = np.barbg ? (unsigned short *)bitmap_lock_buffer_for_write(np.barbg) : (unsigned short *)0;
+    if (!d) return;
+    k = s0 && s1 < s0 ? s1 * 256 / s0 : 256; /* the glyphs' darkening (of 256) */
+    for (y = 0; y < NP_BAR_ROWS; ++y) {
+        int e = y - (NP_BAR_ROWS - NP_BAR_EASE_ROWS); /* 0..NP_BAR_EASE_ROWS over the last rows */
+        unsigned f = e < 0 ? k : k + (256 - k) * (unsigned)(e + 1) / NP_BAR_EASE_ROWS,
+                 t = f * (255 - NP_ALPHA_TOP) / 255; /* (of 256) */
+        for (x = 0; x < SCREEN_W; ++x) {
+            unsigned p = px[x], b = p >> 11, g = p >> 5 & 63,
+                     r = p & 31; /* (in 8 bits, rounded, as the gradient's blend over the page is) */
+            b = ((b << 3 | b >> 2) * t + 128) >> 8, g = ((g << 2 | g >> 4) * t + 128) >> 8,
+            r = ((r << 3 | r >> 2) * t + 128) >> 8;
+            d[y * SCREEN_W + x] = (unsigned short)((b >> 3) << 11 | (g >> 2) << 5 | (r >> 3));
+        }
+    }
+    bitmap_unlock_buffer(np.barbg);
+}
+
+/* The background from npbs (key: the picture's): blurred, bilinear up to the window, dimmed; the rows' means kept. It is put at once, a later picture for the same track too (no
+ * full-page fade: on the player that read as a flicker), another track's as its tone is, while its cover fades in. */
+static void np_bg_build(unsigned key) {
+    unsigned short *px;
+    int x, y, n = NP_BG_SRC;
+    if (pal_light()) return; /* (Light Mode: the neutral page) */
+    if (!np.bg) {
+        np.bg = bitmap_create_ex(SCREEN_W, NP_WIN_H, SCREEN_W * 2, BITMAP_BGR565);
+        if (np.bg) *(unsigned short *)((char *)np.bg + BITMAP_FLAGS) |= BITMAP_OPAQUE;
+    }
+    px = np.bg ? (unsigned short *)bitmap_lock_buffer_for_write(np.bg) : (unsigned short *)0;
+    if (!px) return;
+    np_bg_box(), np_bg_box();
+    for (y = 0; y < NP_WIN_H; ++y) {
+        int v = ((2 * y + 1) * n * 128 / NP_WIN_H) - 128, y0, fy; /* the source row (8.8), centred */
+        unsigned sr = 0, sg = 0, sb = 0;
+        if (v < 0) v = 0;
+        y0 = v >> 8, fy = v & 255;
+        if (y0 >= n - 1) y0 = n - 1, fy = 0;
+        for (x = 0; x < SCREEN_W; ++x) {
+            int u = ((2 * (x + NP_BG_CROP) + 1) * n * 128 / NP_WIN_H) - 128, x0, fx;
+            unsigned p00, p01, p10, p11, top, bot, c, r, g, b;
+            if (u < 0) u = 0;
+            x0 = u >> 8, fx = u & 255;
+            if (x0 >= n - 1) x0 = n - 1, fx = 0;
+            p00 = npbs[y0 * n + x0], p01 = npbs[y0 * n + (x0 < n - 1 ? x0 + 1 : x0)];
+            p10 = y0 < n - 1 ? npbs[(y0 + 1) * n + x0] : p00,
+            p11 = y0 < n - 1 ? npbs[(y0 + 1) * n + (x0 < n - 1 ? x0 + 1 : x0)] : p01;
+            top = m1_mix(p00, p01, (unsigned)fx), bot = m1_mix(p10, p11, (unsigned)fx),
+            c = m1_mix(top, bot, (unsigned)fy);
+            r = (c & 255) * NP_BG_DIM >> 8, g = (c >> 8 & 255) * NP_BG_DIM >> 8, b = (c >> 16 & 255) * NP_BG_DIM >> 8;
+            sr += r, sg += g, sb += b;
+            px[y * SCREEN_W + x] = (unsigned short)((b >> 3) << 11 | (g >> 2) << 5 | (r >> 3));
+        }
+        np.bgrow[y] = sr / SCREEN_W | sg / SCREEN_W << 8 | sb / SCREEN_W << 16;
+    }
+    bitmap_unlock_buffer(np.bg);
+    np_bar_build(px);
+    np.bgkey = key, np.bgon = 1;
+    widget_invalidate_force(np.win, (void *)0);
+    np_bar_apply();
+}
+
+static void np_bg_off(void) {
+    if (!np.bgon) return;
+    np.bgon = 0, np.bgkey = 0;
+    widget_invalidate_force(np.win, (void *)0);
+    np_bar_apply(); /* (the bar's colour again) */
+}
+
+/* The background for a picture whose tone was known (no decode for it yet): the album's cache file, else the cover file. */
+static void np_bg_update(unsigned album, const char *path) {
+    char url[NP_COVER_URL];
+    unsigned key = album ? album : np_hash(path), mean;
+    if (np.bgon && key == np.bgkey) return;
+    if (!(album && cc_url(url, album) && np_bg_decode(url, &mean))) {
+        snprintf(url, sizeof url, "file://%s", path);
+        if (!np_bg_decode(url, &mean)) return;
+    }
+    np_bg_build(key);
+}
+
+/* img_np_tint's EVT_BEFORE_PAINT: the background under the gradient. */
+static int np_on_tint_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    int r[4] = {0, 0, SCREEN_W, NP_WIN_H};
+    (void)ctx;
+    if (canvas && np.win && np.bgon && np.bg) canvas_draw_image(canvas, np.bg, r, r);
+    return RET_OK;
+}
+
+/* The cover's corners over the background through the canvas (any lcd): each corner pixel the background's own pixel under it (np.bg, under the gradient as the page draws it), at
+ * its coverage outside the arc, as m1_corners does over a flat colour. 0: no background (m1_corners then). */
+static int np_corners_bg(void *canvas, int s) {
+    const unsigned short *bg;
+    unsigned k, x, y, r = np.cr ? (unsigned)np.cr : NP_ART_R;
+    int col0 = NP_ART_X + (NP_ART - s) / 2, row0 = NP_ART_Y + (NP_ART - s) / 2;
+    if (!np.bgon || !np.bg || I(np.bg, 0) != SCREEN_W || I(np.bg, 4) != NP_WIN_H || col0 < 0 || row0 < 0 ||
+        col0 + s > SCREEN_W || row0 + s > NP_WIN_H || (int)r * 2 > s)
+        return 0;
+    bg = (const unsigned short *)bitmap_lock_buffer_for_read(np.bg);
+    if (!bg) return 0;
+    for (k = 0; k < 4; ++k)
+        for (y = 0; y < r; ++y) {
+            unsigned ly = k & 2 ? (unsigned)s - 1 - y : y;
+            for (x = 0; x < r; ++x) {
+                unsigned a = np.corner[y * r + x], lx = k & 1 ? (unsigned)s - 1 - x : x, p, c;
+                if (!a) continue;
+                p = bg[(row0 + (int)ly) * SCREEN_W + col0 + (int)lx];
+                c = ((p & 31) << 3 | (p & 31) >> 2) | ((p >> 5 & 63) << 2 | (p >> 5 & 63) >> 4) << 8 |
+                    ((p >> 11) << 3 | (p >> 11) >> 2)
+                        << 16; /* (the BGR565 word: red in the low bits, as np_bg_build writes it) */
+                ui_fill_color(canvas,
+                              m1_shade(c, (unsigned)row0 + ly, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H) | a << 24);
+                canvas_fill_rect(canvas, (int)lx, (int)ly, 1, 1);
+            }
+        }
+    bitmap_unlock_buffer(np.bg);
+    return 1;
+}
+/* 1: the playing cover has been looked at (its tone and background are the page's now, or it has none); 0: try again (stock still writes it, or it cannot be read yet). */
+static int np_cover(void) {
     int busy;
     const char *path = np_cover_file(&busy);
     unsigned key, sig, px, album, tone;
     char url[NP_COVER_URL]; /* cc_url's size at least, and "file://" with np_cover_file's path */
     void *track;
-    if (busy) return; /* the file is being replaced: keep the colour */
+    if (busy) return 0; /* the file is being replaced: keep the colour */
     if (!path) { /* no picture file: the neutral tone, once */
-        if (np.key != NP_KEY_NEUTRAL) np.key = NP_KEY_NEUTRAL, np_set_color(NP_NEUTRAL);
-        return;
+        if (np.key != NP_KEY_NEUTRAL) np.key = NP_KEY_NEUTRAL, np_set_color(NP_NEUTRAL), np_bg_off();
+        return 1;
     }
     sig = np_cover_sig(path, *(volatile int *)COVER_SRC);
     if (sig && sig == np.sig && np.key && np.key != NP_KEY_NEUTRAL)
-        return; /* same source, length and track as at the last look */
+        return 1; /* same source, length and track as at the last look */
     track =
         cc_playing(); /* the track's album: its tone may be known (the album page's, an earlier play); an untagged one has no key */
     /* (a book part's cover is not its tags' album) */
@@ -729,28 +1037,33 @@ static void np_cover(void) {
     if (sig && album && m1_tone_get(album, &tone)) { /* known: no hash of the file (up to NP_HASH_MAX bytes) */
         np.sig = sig, np.key = NP_KEY_TONE; /* a key no hash is compared equal to: the next full look colours again */
         np_set_color(tone);
-        return;
+        np_bg_update(album, path);
+        return 1;
     }
     key = np_file_key(path);
-    if (!key) return; /* unreadable: try again next tick */
-    if (*(volatile int *)COVER_SRC == COVER_SRC_BUSY) return; /* demo started over while we read */
+    if (!key) return 0; /* unreadable: try again next tick */
+    if (*(volatile int *)COVER_SRC == COVER_SRC_BUSY) return 0; /* demo started over while we read */
     np.sig = sig;
-    if (key == np.key) return; /* unchanged: nothing to do */
+    if (key == np.key) return 1; /* unchanged: nothing to do */
     np.key = key;
     /* the tone cache is RAM only: after a boot the album's Cover Flow cache file (168 px, the album page's source) is a far
      * cheaper decode than the embedded picture (often 600-1400 px); no such file: the playing cover's own file */
-    if (album && cc_url(url, album) && cc_decode(np.win, url, 1, 1, 1, &px)) {
+    if (album && cc_url(url, album) &&
+        np_bg_decode(url, &px)) { /* (at NP_BG_SRC px: the tone from its mean, the background from it) */
         tone = np_tone(px & 255, px >> 8 & 255, px >> 16 & 255);
         np_set_color(tone);
         m1_tone_put(album, tone);
-        return;
+        np_bg_build(album);
+        return 1;
     }
     snprintf(url, sizeof url, "file://%s", path);
-    if (cc_decode(np.win, url, 1, 1, 1, &px)) {
+    if (np_bg_decode(url, &px)) {
         tone = np_tone(px & 255, px >> 8 & 255, px >> 16 & 255);
         np_set_color(tone);
         m1_tone_put(album, tone);
+        np_bg_build(album ? album : key);
     }
+    return 1;
 }
 
 /* The idle lyrics page's (patch/idlelyrics.c) view of this page: its window, 0 when it has none (the page then does not open), and the colour the window has (a color_t word) once the cover's tone has been looked
@@ -1377,6 +1690,7 @@ static unsigned np_header(int force) {
     badge = t ? tape_badge(t) : 0;
     if (key == np.ikey && badge == np.ibadge && !force) {
         if (t && np.ia.settle > 0 && mb_art_settle(&np.ia, np.win, t)) np_art_inval();
+        if (t) lh_settle(t);
         return key;
     }
     title = t ? cc_str(t, REC_TITLE) : "";
@@ -1411,6 +1725,7 @@ static unsigned np_header(int force) {
         else
             mb_art_free(&np.ia);
     }
+    lh_header(t, tb, ab, key != np.ikey, np.spoken);
     np.ikey = key, np.ibadge = badge;
     np_art_inval();
     return key;
@@ -1663,7 +1978,7 @@ static void np_fade_row(void *canvas, int y, unsigned a) {
     unsigned sa = d <= 0               ? 0
                   : d >= NP_SCRIM_EDGE ? NP_SCRIM_ALPHA
                                        : (unsigned)(NP_SCRIM_ALPHA * d / NP_SCRIM_EDGE),
-             keep = 255 - sa, c = np.color;
+             keep = 255 - sa, c = np.bgon && row >= 0 && row < NP_WIN_H ? np.bgrow[row] : np.color;
     c = (c & 255) * keep / 255 | (c >> 8 & 255) * keep / 255 << 8 | (c >> 16 & 255) * keep / 255 << 16;
     ui_fill_color(canvas, m1_shade(c, (unsigned)row, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H) | a << 24);
     canvas_fill_rect(canvas, 0, y, NPI_X + NPI_R, 1);
@@ -2320,7 +2635,15 @@ static void np_album_end(void) {
 static void np_work_lit(void) {
     np_title_sync();
     np_server_art();
-    np_cover();
+    /* another album's page is put by its cover's fade (np_cover_once) in the frame its picture starts, not ahead of it: a tick that finds the cover still showing another album waits,
+     * once (the cover's paint normally comes in the next frame; one that does not, a cover theme over it, gets its page a tick later) */
+    {
+        unsigned k = np_album_k();
+        if (!np.fpend && np.fkey && k && k != np.fkey && np_art_live() && !np.cwait)
+            np.cwait = 1;
+        else if (!np.fpend)
+            np.cwait = 0, np_cover();
+    }
     np_time();
     np_index();
     np_dots_sync();
@@ -2419,8 +2742,14 @@ static void np_stop(void) {
     m1_timer_stop(&np.btimer);
     m1_timer_stop(&np.dtimer);
     m1_timer_stop(&np.iftimer);
+    if (np.pk_pic) bitmap_destroy(np.pk_pic);
+    m1_timer_stop(&np.pk_once);
+    m1_timer_stop(&np.cvonce);
+    if (np.bg) bitmap_destroy(np.bg);
+    if (np.barbg) bitmap_destroy(np.barbg);
     if (np.sbmp) bitmap_destroy(np.sbmp);
     mb_art_free(&np.ia);
+    lh_stop();
     memset(&np, 0, sizeof np);
 }
 
@@ -2539,6 +2868,8 @@ static void np_scroll_listen(void *sc) {
 /* The grabber: the page drops down out of view as stock's handler goes back (docs/modules/nowplaying.md "Close slide"). One a close drag has moved out of view closes with no slide. */
 static int np_on_return(void *ctx, void *e) {
     (void)ctx, (void)e;
+    if (!np.dg.coff && cg_flown() && np_art_live() && !np.anim && cg_back(np.win))
+        return RET_STOP; /* opened from the mini player's cover: the cover flies back into it (patch/cardgrow.c), stock's handler does not go back again */
     if (!np.dg.coff) m1_drop_hint(np.win);
     return RET_OK;
 }
@@ -2624,10 +2955,12 @@ static void np_start(void *win) {
         np.shadow = widget_lookup(win, "img_np_shadow", 1);
         np_corner_init();
         widget_on(art, EVT_AFTER_PAINT, np_on_art_paint, (void *)0);
-        np.fsave = 256, np.fkey = np.ft0 = 0, np.fton = 0;
+        np.fsave = 256, np.fkey = np.ft0 = np.fpend = 0, np.fton = 0;
         widget_on(art, EVT_BEFORE_PAINT, np_on_art_before, (void *)0);
         m1_bind(win, "btn_play", np_on_play, (void *)0); /* before stock's handler: np_play_check sees its change */
     }
+    np.tintw = widget_lookup(win, "img_np_tint", 1);
+    if (np.tintw) widget_on(np.tintw, EVT_BEFORE_PAINT, np_on_tint_before, (void *)0);
     m1_bind(win, "btn_queue", np_on_queue, (void *)0);
     m1_bind(win, "btn_return", np_on_return,
             (void *)0); /* before stock's on_back_onclick (the emitter runs the newest first) */
@@ -2655,6 +2988,7 @@ static void np_start(void *win) {
         widget_on(np.sv, EVT_POINTER_ABORT, np_on_sv_touch, (void *)0);
     }
     ly_start(win);
+    lh_start(win, np.art, np.shadow, np.sv);
     np.si.w = np.iw[NI_SCROLL];
     if (np.irow && np.ihead) np_scroll_listen(np.si.w); /* the content's touch and fades */
     if (np.nok) {
@@ -2687,8 +3021,12 @@ int m1plus_playing_init(void *win, void *ctx) {
     int ret = stock_playing_init_trampoline(win, ctx);
     if (ret == RET_OK && win) {
         np_start(win);
-        m1_rise_in(
-            win); /* the init runs right after stock's window_open_and_close (0x4d0460), before the idle open builds the animation */
+        if (cg_opening()) { /* the mini player's cover flew into the page's cover (patch/cardgrow.c): it is just there, no rise */
+            widget_set_prop_str(win, "open_anim_hint", "");
+            cg_opened(win, (void (*)(void))0);
+        } else
+            m1_rise_in(
+                win); /* the init runs right after stock's window_open_and_close (0x4d0460), before the idle open builds the animation */
     }
     return ret;
 }

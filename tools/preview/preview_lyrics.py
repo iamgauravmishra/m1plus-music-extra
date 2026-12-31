@@ -2,11 +2,12 @@
 """Preview of the Now Playing lyrics page: the bold face, white at falling opacity, edge fade, the interlude dots and the three
 Lyrics Text Sizes, over cover-tone windows with the lyrics scrim. docs/modules/lyrics.md.
 
-  preview_lyrics.py OUT.png [--mode size|intro] [--tree RAW_TREE_ROOT] [--bold FILE.ttf]
+  preview_lyrics.py OUT.png [--mode size|intro|words] [--tree RAW_TREE_ROOT] [--bold FILE.ttf]
 
 --mode size (the default) writes OUT_small.png, OUT_medium.png and OUT_large.png (Settings > Now Playing > Lyrics Text Size: 22, 26 and 30 px),
 each with a long Latin line, a CJK line and the intro dots, over a warm cover tone; --mode intro shows the interlude dots at four moments
-of a 12 s intro, the first line waiting under them, over a bright and a warm cover.
+of a 12 s intro, the first line waiting under them, over a bright and a warm cover; --mode words shows a word-timed current line at four moments
+of its sweep (patch/lyrics.c ly_on_done: the line at LY_UNSUNG, what has been sung again at full, a LY_SOFT px edge at half), over a warm and a dark cover.
 
 The layout is the page's own: the line geometry of patch/offsets.inc (LY_*), a line's rows from a greedy word wrap with the text model of the
 build (awtk_text.StbText on the real font files: default.ttf of the tree, the lyric face from tools/mod_font.lyric_face), the anchor,
@@ -16,7 +17,7 @@ the opacities and the edge factor of patch/lyrics.c; glyphs rasterised the stb_t
 import argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 import paths, mod_font
 from awtk_text import Ttf, StbText
 from stb_raster import StbFont
@@ -174,10 +175,50 @@ def size_sheets(a, fonts):
         for c, im in enumerate(ims): sheet.paste(im, (c * 324, 0))
         sheet.convert('RGB').save(f'{stem}_{name}{ext}'); print(os.path.abspath(f'{stem}_{name}{ext}'))
 
+WORDS = ['Be what you want to be', 'A head full of dreams and a heart wide open', 'And we run, run, run', 'With a head full of stars']
+
+def sung_mask(text, st, top, frac, p=NEW):
+    """The alpha mask (W x VIEW_H, 0..255) of the sung part of a line at `top` when frac of its words are sung (each word an equal time, filled evenly):
+    the rows above the sung point whole, the sung row up to the point, a LY_SOFT px edge at half (patch/lyrics.c ly_sung / ly_on_done)."""
+    adv = lambda s: sum((st.advance(c) or 4) + 1 for c in s)
+    rows = wrap_text(text, st)
+    words = [(r, k) for r, row in enumerate(rows) for k, _ in enumerate(row.split(' '))]
+    t = frac * len(words); n = int(t)
+    mask = Image.new('L', (W, VIEW_H), 0); d = ImageDraw.Draw(mask)
+    if t <= 0: row, x = 0, 0
+    else:
+        r, k = words[min(n, len(words) - 1)]
+        ws = rows[r].split(' '); x0 = adv(' '.join(ws[:k]) + (' ' if k else '')); x1 = x0 + adv(ws[k])
+        row, x = r, (x1 if n >= len(words) else x0 + int((x1 - x0) * (t - n)))
+    lh = p['line_h']
+    if row: d.rectangle([0, top, W - 1, top + row * lh - 1], fill=255)
+    if x: d.rectangle([0, top + row * lh, x - 1, top + (row + 1) * lh - 1], fill=255)
+    d.rectangle([x, top + row * lh, x + O['LY_SOFT'] - 1, top + (row + 1) * lh - 1], fill=128)
+    return mask
+
+def words_sheet(a, fonts):
+    """--mode words: a word-timed current line (two rows) at 0, 30, 65 and 100 % of its words, over a warm and a dark cover."""
+    cur = 1
+    dim = dict(NEW, op=(NEW['op'][0] * O['LY_UNSUNG'] // 255,) + NEW['op'][1:])
+    full = dict(NEW, op=(255, 0, 0, 0, 0))
+    bold = latin_only(WORDS[cur]); st = StbText(fonts['bold' if bold else 'default'][1], NEW['font'])
+    top = anchor(wrap_rows(WORDS[cur], st))
+    sheet = Image.new('RGBA', (4 * 324, 2 * 304), (40, 40, 40, 255))
+    for r, (name, rows) in enumerate((('warm cover', tone_rows((230, 150, 60))), ('dark cover', tone_rows((40, 50, 70))))):
+        bg = scrimed(rows)
+        for c, frac in enumerate((0.0, 0.3, 0.65, 1.0)):
+            layer = render(bg, WORDS, cur, dim, fonts)
+            hi = render(bg, WORDS, cur, full, fonts)
+            m = sung_mask(WORDS[cur], st, top, frac)
+            hi.putalpha(ImageChops.multiply(hi.getchannel('A'), m))
+            layer.alpha_composite(hi)
+            sheet.paste(panel(bg, layer, f'words: {int(frac * 100)} % sung, {name}'), (c * 324, r * 304))
+    sheet.convert('RGB').save(a.out); print(os.path.abspath(a.out))
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out')
-    ap.add_argument('--mode', choices=('intro', 'size'), default='size', help='size: the three text sizes; intro: interlude dots')
+    ap.add_argument('--mode', choices=('intro', 'size', 'words'), default='size', help='size: the three text sizes; intro: interlude dots; words: the word sweep')
     ap.add_argument('--tree', help='the raw tree with fonts/default.ttf (default: the release tree in work/)')
     ap.add_argument('--bold', help='the lyric face file (default: mod_font.lyric_face of the committed subset)')
     a = ap.parse_args()
@@ -187,6 +228,7 @@ def main():
     bpath = a.bold or os.path.join(tree, 'fonts', 'lyrics.ttf')
     fonts = {'default': (StbFont(dpath), Ttf(dpath)), 'bold': (StbFont(bpath), Ttf(bpath))}
     if a.mode == 'size': return size_sheets(a, fonts)
+    if a.mode == 'words': return words_sheet(a, fonts)
     return intro_sheet(a, fonts)
 
 if __name__ == '__main__': main()

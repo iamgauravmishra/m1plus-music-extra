@@ -3021,7 +3021,7 @@ static void ip_pc_play(int at) {
     ip_push(K_NOW);
 }
 
-/* previous / next: the stock functions the Now Playing buttons and the hardware keys call (a click within a second of the last is ignored by stock). */
+/* previous / next: the stock functions the Now Playing buttons and the hardware keys call (a click within 250 ms of the last is ignored by stock). */
 static void ip_skip(int next, void *e) {
     unsigned ev[4];
     if (!e) {

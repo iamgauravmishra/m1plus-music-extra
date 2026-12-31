@@ -68,7 +68,7 @@ Out still goes off. Nothing brings Line Out back but its warning's hold, the Out
 **The warning.** Then a full-screen red page (`m1plus_lowarn_page`, no navbar; one view painted in code) opens over whatever is in front, the screen lit first if it was dark: "Very loud", "Can damage your
 hearing" in a dark band, "Never use with earphones. Is an amplifier connected?", a white **Use Headphones** button and a round **Line Out** button with a 72-dot ring. Use Headphones closes it (Line Out
 stays off). Holding the round button `LG_HOLD_MS` (3 s) fills the ring and turns Line Out on as the tile does (hook 53's body, the byte, the saved OUTPUTWAY, `set_devicevolume`: the chosen level, its rise),
-still paused. Letting go early, sliding more than `LG_HOLD_HIT` from its centre, a pointer abort or the plug coming out cancels. With both jacks empty the button is dark, the caption says "Plug in the
+paused: music playing when the hold ends (Play or Resume while the page was up) is paused first, as the trip pauses (`lg_pause_playing`). Letting go early, sliding more than `LG_HOLD_HIT` from its centre, a pointer abort or the plug coming out cancels. With both jacks empty the button is dark, the caption says "Plug in the
 amplifier first" and a hold does nothing (the pins are read every 300 ms while the page is up). Back or Home closes it as Use Headphones does. Play works at the headphone level while it is up.
 The page opens through `pd_open_page` (rooted) at the next idle pass, at most every 500 ms while a dialog is in front, and is raised again for `LG_RAISE_MS` (10 s) if something covers it; after that the
 warning stays owed until the next boot. At boot it waits `LG_SHOW_DELAY_MS` (1.5 s) after the first idle pass.

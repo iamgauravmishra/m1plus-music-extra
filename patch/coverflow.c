@@ -1201,6 +1201,10 @@ static int cf_grow(int index) {
     cgw.index = index, cgw.land = cf.land, cgw.key = key_at((unsigned)index), cgw.win = cf.win, cgw.albums = cf.albums;
     if (!cg_grow(cf.input, rect, albums_grow_rgb(cf.win, cgw.key), cf_grow_open)) return 0;
     cg_still(cf_grow_still);
+    if (!g->rot && fx.frame)
+        cg_fly(fx.frame, rect[0], rect[1], g->art,
+               0); /* the centre cover, as the frame shows it, flies into the album page's header */
+    cg_fly_page(albums_page_tone(cf.win, cgw.key)); /* (the page's own background behind the flight) */
     return 1;
 }
 
@@ -2254,4 +2258,6 @@ int coverflow_reopen(void *artist_row, unsigned scope) {
     }
     return m1_reopen(&re, d, scope);
 }
+/* win is Cover Flow's window, shown landscape (patch/keyripple.c: no key effects on a page turned a quarter). */
+int cf_landscape(void *win) { return win && win == cf.win && cf.land; }
 #endif /* CF_HOST */

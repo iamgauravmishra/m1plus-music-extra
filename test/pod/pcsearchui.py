@@ -25,10 +25,16 @@ WSJ = PCN.feed_bytes('wsj-3items.xml')
 PQ = {k: v for k, v in O.items() if k.startswith('PQ_')}
 
 
+def one_show(m):
+    """page_card's Alpha Show alone (two files, no feed)."""
+    m.put(f'{RP}/Alpha Show/ep1.mp3', b'', 1); m.put(f'{RP}/Alpha Show/ep2.mp3', b'', 2)
+    m.load_image = 0
+
+
 def card_for(imp=False, subs=True, setting=None):
     def card(m):
         if setting is not None: m.put('/mnt/data/m1plus/podcast-online-search', setting)
-        (PCS.card if subs else PCP.page_card)(m)   # (subs: the card has subscriptions, so the "..." always has the Subscriptions row)
+        (PCS.card if subs else one_show)(m)   # (subs: the card has subscriptions, so the "..." always has the Subscriptions row; one show: nothing to sort, so no "..." without an import)
         if imp: m.put(f'{RP}/subscriptions.txt', b'https://x.example/rss\n')
     return card
 

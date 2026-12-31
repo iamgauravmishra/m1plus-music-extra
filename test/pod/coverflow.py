@@ -379,8 +379,8 @@ def gesture_tests(ctx):
     jumps = [a - b for a, b in zip(offs, offs[1:])]
     expect(max(jumps) <= h // dpx + 1, f'a pixel of finger is at most a pixel\'s worth of shelf, no jump at the threshold ({max(jumps)})')
     m = page()
-    m.touch('down', cx, t=1000); m.touch('move', cx - (start + 3), t=1030); m.touch('up', cx - (start + 3), t=1300); m.settle()
-    expect(start + 3 <= slop and not opened(m) and xoff(m) == 0,
+    m.touch('down', cx, t=1000); m.touch('move', cx - (start + 1), t=1030); m.touch('up', cx - (start + 1), t=1300); m.settle()
+    expect(start + 1 <= slop and not opened(m) and xoff(m) == 0,
            'once a drag has started the release opens nothing, though still within the tap tolerance; it settles back')
 
     # G2. A release far from the press with no MOVE in between is a drag, not a tap.
@@ -410,6 +410,15 @@ def gesture_tests(ctx):
     m = page()
     m.touch('down', cx, 150, t=1000); m.touch('up', cx, 150 + slop + 1, t=1060)
     expect(not opened(m), 'a release just past the tolerance (across) is not a tap')
+    for dx in (9, -9):   # a finger's sideways wobble (Android's touch slop, 8 dp: 10 px at 206 dpi) is a tap
+        m = page()
+        m.touch('down', cx, 150, t=1000); m.touch('move', cx + dx, 150, t=1030); m.touch('up', cx + dx // 2, 150, t=1060)
+        expect(opened(m), f'a tap that wobbles {dx} px sideways opens the centre album')
+    m = page()   # a slow, short swipe still moves the shelf: 30 px over 600 ms, from 10 px on and with no jump there
+    m.touch('down', 200, 150, t=1000); offs = []
+    for i in range(1, 31): m.touch('move', 200 - i, 150, t=1000 + 20 * i); offs.append(xoff(m))
+    expect(offs[8] == 0 and offs[-1] < 0 and max(a - b for a, b in zip(offs, offs[1:])) <= h // dpx + 1 and not opened(m),
+           f'a slow 30 px swipe moves the shelf from the drag\'s start, a pixel\'s worth a pixel ({offs[8]}, {offs[-1]})')
 
     # G6. Interrupt and tap: a press during the snap stops the shelf where it is and the release settles it on the
     #     nearest cover (no album opens from a moving shelf); a nonzero offset never stays without its timer.
@@ -477,7 +486,7 @@ def gesture_tests(ctx):
         x0 = 100 if sign > 0 else 260
         m.touch('down', x0, t=1000)
         seen = []
-        for i, dx in enumerate((10, 30, 60, 110, 180, 260)):   # the finger goes on and on in the same direction
+        for i, dx in enumerate((start + 5, 30, 60, 110, 180, 260)):   # the finger goes on and on in the same direction
             m.touch('move', x0 + sign * dx, t=1020 + 20 * i); seen.append(sign * xoff(m))
         raw = lambda dx: (dx - start) * h // dpx
         expect(all(a < b for a, b in zip(seen, seen[1:])) and seen[0] > 0 and max(seen) <= cap and seen[-1] > cap // 2
@@ -810,14 +819,14 @@ def landscape_tests(ctx, asset):
     put_value(m, 1)
     lt(m, 'down', 300, 150, 1000); lt(m, 'move', 300 - drag // 2, 150, 1300)
     mid = struct.unpack('<i', struct.pack('<I', shelf_off(m) & 0xffffffff))[0]
-    lt(m, 'move', 300 - drag - 10, 150, 1600); lt(m, 'up', 300 - drag - 10, 150, 1900); m.settle()
+    lt(m, 'move', 300 - drag - 20, 150, 1600); lt(m, 'up', 300 - drag - 20, 150, 1900); m.settle()
     want = -((drag // 2 - O['DRAG_START']) * O['CF_VIEW_H'] // drag)
     expect(abs(mid - want) <= 1, f'finger travel along the long side past the drag threshold moves the shelf by as much (xoffset {mid}, want {want})')
     expect(('set_value', 2) in m.calls and 'navigator_to_with_context' not in m.names(),
            'a leftward drag on the long side moves on to the next album, and opens nothing')
     put_value(m, 1)
-    lt(m, 'down', 100, 150, 3000); lt(m, 'move', 100 + drag // 2, 150, 3300); lt(m, 'move', 100 + drag + 10, 150, 3600)
-    lt(m, 'up', 100 + drag + 10, 150, 3900); m.settle()
+    lt(m, 'down', 100, 150, 3000); lt(m, 'move', 100 + drag // 2, 150, 3300); lt(m, 'move', 100 + drag + 20, 150, 3600)
+    lt(m, 'up', 100 + drag + 20, 150, 3900); m.settle()
     expect(('set_value', 0) in m.calls, 'a drag to the right goes back an album')
     put_value(m, 1)
     lt(m, 'down', LCX, 60, 5000); lt(m, 'move', LCX, 160, 5200); lt(m, 'move', LCX, 260, 5400); lt(m, 'up', LCX, 260, 5600); m.settle()
@@ -1528,7 +1537,7 @@ def grow_machine(saved=None):
     return m
 
 
-def grow_timers(m): return [(i, v) for i, v in m.wtimers.items() if v[1] == PSYMS['cg_on_tick']]
+def grow_timers(m): return [(i, v) for i, v in m.wtimers.items() if v[1] in (PSYMS['cg_on_tick'], PSYMS['cg_on_leave_tick'])]
 
 
 def grow_tick(m, ms):
@@ -1572,14 +1581,55 @@ def grow_tests(ctx):
         grow_tick(m, 0)
         band = [f for f in grow_frame(m) if f[0] & 0xffffff == 0 and f[3] < 320 and f[4] > 100]   # the dimming left and right of the pressed cover
         side = O['ART_SIZE'] * 97 // 100
-        expect(len(band) == 2 and abs(band[0][3] - x0) <= 4 and abs(band[0][2] - y0) <= 4 and side - 4 <= band[0][4] <= O['ART_SIZE'] and band[1][1] - band[0][3] == band[0][4],
-               f'{what}: the first frame darkens the window around the centre cover at ({x0}, {y0}), {O["ART_SIZE"]} px pressed in ({band})')
+        if land:
+            expect(len(band) == 2 and abs(band[0][3] - x0) <= 4 and abs(band[0][2] - y0) <= 4 and side - 4 <= band[0][4] <= O['ART_SIZE'] and band[1][1] - band[0][3] == band[0][4],
+                   f'{what}: the first frame darkens the window around the centre cover at ({x0}, {y0}), {O["ART_SIZE"]} px pressed in ({band})')
+        else:   # portrait: the centre cover flies into the album page's header (cg_fly from the frame): the colour fades in over the whole window, no rectangle
+            whole = [f for f in grow_frame(m) if f[1:3] == (0, 0) and f[3] >= 320]
+            expect(not band and whole, f'{what}: the cover flies: the first frame fills the whole window, nothing grows from the cover ({grow_frame(m)[:4]})')
+            # the album page's own background behind the cover (cg_fly_page): its tone under the gradient, row by row, no flat colour and no dim; at the end the page's own rows
+            tone = 0x30507a; m.call(PSYMS['cg_fly_page'], a0=tone, count=4000000)
+            def shade(y):   # (patch/common.c m1_shade, m1_alpha: the asset's ramp)
+                rows, top, bot = O['AH_TINT_ROWS'], O['AH_TINT_A_TOP'], O['AH_TINT_A_BOT']
+                keep = 255 - (bot if y >= rows - 1 else top + ((bot - top) * y + (rows - 1) // 2) // (rows - 1))
+                return sum((tone >> s & 255) * keep // 255 << s for s in (0, 8, 16))
+            fr = grow_frame(m)
+            rows = {f[2]: f[0] & 0xffffff for f in fr if f[1] == 0 and f[3] == 320 and f[4] == 1}
+            expect(len(rows) == CLIENT_H and rows[0] == shade(0) and rows[200] == shade(200) and rows[CLIENT_H - 1] == shade(CLIENT_H - 1) and not [f for f in fr if f[0] & 0xffffff == 0 and f[4] > 1],
+                   f'{what}: the album page\'s background fades in behind the flight, its gradient row by row ({len(rows)} rows, row 0 {rows.get(0, 0):#08x} vs {shade(0):#08x})')
+            # every frame (no lcd behind the canvas, as on the player whose lcd is not the 565 memory one): the cover drawn as a picture, moving, landing at the header
+            A = O['AH_ART']; tk = m.clock; t0 = m.word(PSYMS['cg'] + 68); places = []   # (cg.t0: the flight's start)
+            for dt in range(0, O['CG_OPEN_MS'] + 1, O['CG_OPEN_MS'] // 12):
+                m.clock = t0 + dt; m.blits.clear(); fr = grow_frame(m)
+                cov = [b[2] for b in m.blits if b[1] == (0, 0, A, A)]
+                expect(cov and fr, f'{what}: {dt} ms: the background and the cover both drawn ({cov})')
+                places += cov[:1]
+            expect(len(set(places)) >= 9 and places[0] == tuple(m.s32(PSYMS['cg'] + 24 + 4 * k) for k in range(4)) and places[-1] == (O['AH_ART_X'], O['AH_ART_Y'], A, A),
+                   f'{what}: the centre cover moves in every frame from its place to the header ({places[0]} .. {places[-1]}, {len(set(places))} places, r {[m.s32(PSYMS['cg'] + 24 + 4 * k) for k in range(4)]})')
+            m.clock = tk
         log = grow_tick(m, O['CG_OPEN_MS'])
         expect(opened(log) and 'navigator_to_with_context' not in [c[0] for c in log] and not grow_timers(m),
                f'{what}: at the grow\'s end our album page opens (not the stock one), the timer ends ({[c for c in log if c[0] in ("window_open", "navigator_to_with_context", "navigator_back")]})')
         calls = grow_back(m)
-        expect(('navigator_back',) not in calls and [c for c in calls if c[0] == 'window_close'] and grow_timers(m),
-               f'{what}: Back closes the page at once and the shelf shrinks it into the cover')
+        if land:
+            expect(('navigator_back',) not in calls and [c for c in calls if c[0] == 'window_close'] and grow_timers(m),
+                   f'{what}: Back closes the page at once and the shelf shrinks it into the cover')
+        else:   # the cover flew: the page's title, buttons and rows fade out first (CG_LEAVE_MS), then it closes and the cover flies home
+            expect(('navigator_back',) not in calls and not [c for c in calls if c[0] == 'window_close'] and [v[1] for _, v in grow_timers(m)] == [PSYMS['cg_on_leave_tick']],
+                   f'{what}: Back first fades the page\'s content, the page still open ({[c for c in calls if c[0] == "window_close"]})')
+            a0 = m.call(PSYMS['cg_alpha'], a0=0xffffffff, a1=0, count=200000)
+            m.clock += O['CG_LEAVE_MS'] // 2; a1 = m.call(PSYMS['cg_alpha'], a0=0xffffffff, a1=0, count=200000)
+            expect(a0 == 255 and 0 < a1 < 255, f'{what}: the rows past the cascade fade too, from whole ({a0}, {a1})')
+            m.clock -= O['CG_LEAVE_MS'] // 2
+            log = grow_tick(m, O['CG_LEAVE_MS'])
+            expect([c for c in log if c[0] == 'window_close'] and [v[1] for _, v in grow_timers(m)] == [PSYMS['cg_on_tick']],
+                   f'{what}: after CG_LEAVE_MS the page closes and the cover flies home ({[v[1] for _, v in grow_timers(m)]})')
+            t0 = m.word(PSYMS['cg'] + 68); places = []   # (cg.t0: the shrink's start)
+            for dt in range(0, O['CG_BACK_MS'] + 1, O['CG_BACK_MS'] // 12):
+                m.clock = t0 + dt; m.blits.clear(); grow_frame(m)
+                places += [b[2] for b in m.blits if b[1] == (0, 0, O['AH_ART'], O['AH_ART'])][:1]
+            expect(len(set(places)) >= 9 and places[0][:2] == (O['AH_ART_X'], O['AH_ART_Y']) and places[-1] == tuple(m.s32(PSYMS['cg'] + 24 + 4 * k) for k in range(4)),
+                   f'{what}: Back: the cover flies home in every frame, from the header to the centre cover ({places[:1]} .. {places[-1:]}, {len(set(places))} places)')
         grow_tick(m, O['CG_BACK_MS'] + 40)
         expect(not grow_timers(m), f'{what}: then the shrink ends')
 

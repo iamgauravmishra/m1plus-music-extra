@@ -45,13 +45,19 @@ int search_open_src_in(const lib_src_t *src, int scope);
     48 /* the chip row: a view SE_CHIPS_H high holding the selected pill and painting the other pills and the texts; the pills are 6 px under the field and 6 px over the line */
 #define SE_CHIPS_H 30
 #define SE_FADE_W 24 /* the fade at an edge the chips run past (patch/search.c se_chips_fade) */
-#define SE_CHIP_Y 2 /* a chip's pill inside the row */
-#define SE_CHIP_H 26
 #define SE_CHIP_X 12 /* the first chip's left edge */
 #define SE_CHIP_PAD 12 /* the padding either side of a chip's text */
 #define SE_CHIP_GAP 6
 #define SE_CHIP_PX 16
-#define SE_CHIP_R 13
+/* The Search page's chips sit in one rounded bar (the segmented control's look, docs/modules/ui-rules.md; upstream M1+ Music 1.14's chip rail, patch/lvgl lvu_put_rail, MIT, imfing):
+ * the track SEG_TRACK, SE_RAIL_X from the left, as long as the chips need and at most SE_RAIL_MAX, fully rounded, clipping the chips (the scroll_view se_chips_box); the selected chip a
+ * SEG_THUMB pill SEG_PAD inside it. The chip row sits at x -SE_RAIL_X in the box: its coordinates are the screen's. (The Find Cover & Lyrics page uses the same bar.) */
+#define SE_RAIL_X 12
+#define SE_RAIL_MAX 296
+#define SE_RAIL_IN 15 /* the first chip's left edge: SE_RAIL_X + SEG_PAD */
+#define SE_THUMB_Y 3 /* SEG_PAD */
+#define SE_THUMB_H 24 /* SE_CHIPS_H - 2 x SEG_PAD */
+#define SE_THUMB_R 12
 #define SE_SEP_Y 82 /* the line under the chips */
 #define SE_LIST_Y 84 /* the results list: to the window's bottom (the keyboard covers its lower part) */
 #define SE_LIST_H 366

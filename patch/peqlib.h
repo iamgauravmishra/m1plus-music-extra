@@ -24,7 +24,8 @@ void peqlib_opened(void *win);
 /* patch/m1plus.c open_page: the New Preset page (Empty Preset, Copy 10-Band EQ) is up. */
 void peqnew_opened(void *win);
 
-/* patch/peq_ui.c: the Equalizer page's switch, 10-Band EQ and presets. */
+/* patch/peq_ui.c: the Equalizer page (the switch, the curve that plays, Presets, Edit 10-Band EQ) and its Presets page (10-Band EQ and the presets used last). */
 void peq_opened(void *win);
+void peqpick_opened(void *win);
 /* The preset the record plays, as the page names it, or the 10-Band EQ's curve key. */
 int peq_playing_name(char *buf, unsigned size);

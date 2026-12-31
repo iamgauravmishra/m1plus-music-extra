@@ -70,6 +70,7 @@
 #include "i18n.h"
 #include "viewsort.h"
 #include "search.h"
+#include "pullsearch.h"
 #include "songops.h"
 #include "libsrc.h"
 #include "albums.h"
@@ -189,6 +190,7 @@ static struct {
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): asks again and turns the cover spinners while a tile's cover is on its way */
     int grow; /* the album whose tile grows into its page (al_grow_open) */
     ls_es_t es; /* the empty-state block (patch/libsrc.h ls_es_state): the page with no albums */
+    pull_t pull; /* Pull for Search (patch/pullsearch.c): only on a page whose card has Search Albums */
     grid_t
         g; /* the tile ring (heap), the placeholder, the cell geometry (cols, pitch, ...), the mode's cover size (g.side): patch/grid.c; LAST (test/pod/albums.py reads the fields above by index) */
 } al __attribute__((section(".scratch")));
@@ -593,12 +595,24 @@ static int al_on_load(const void *unused) {
     return RET_OK;
 }
 
+/* The card's Search Albums (and Pull for Search): the Search page scoped to albums. */
+static void al_search(void) {
+    if (al.src)
+        search_open_src_in(al.src, SEARCH_ALBUMS); /* the server's search, not the card's */
+    else if (search_open_in(SEARCH_ALBUMS) < 0)
+        search_open();
+}
+
 /* The scroll_view's EVT_SCROLL (every change of its offset: the drag, the fling, a scroll_to) and its scroll end: the direction is read and the
- * loader armed. */
+ * loader armed; a pull let go past its mark opens Search (patch/pullsearch.c). */
 static int al_on_scroll(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     if (!al.view) return RET_OK;
+    if (pull_scroll(&al.pull)) {
+        al_search();
+        return RET_OK;
+    }
     al_fade();
     grid_dir(al_off(), &al.seen, &al.dir);
     al_kick();
@@ -907,7 +921,11 @@ static int al_grow_open(void) {
 
 /* The grid tile of album a: its cover's square in the content view (al.view); 0 in the list. */
 static int al_tile_rect(int a, int *r) {
-    if (al.list || a < 0 || a >= (int)al.count) return 0;
+    if (a < 0 || a >= (int)al.count) return 0;
+    if (al.list) { /* the row's cover */
+        r[0] = LIST_ART_X, r[1] = al_cell_y(a) + LIST_ART_Y, r[2] = r[3] = LIST_ART;
+        return 1;
+    }
     r[0] = al.g.margin + (al_gsec() ? a - al_g_first(al_g_row(a)) : a % COLS) * al.g.colp;
     r[1] = al_cell_y(a), r[2] = r[3] = al.g.side;
     return 1;
@@ -916,7 +934,8 @@ static int al_tile_rect(int a, int *r) {
 /* The album page's colour before it opens, for the grow: the album's tone, shaded as the page's tint is halfway down its header; black without one. The tone is the tone
  * cache's, else the cover file's average (the album page's own decode, ab_tint_cover, done here first and remembered, so a first open grows in the cover's colour
  * and the page then finds the tone in the cache). */
-static unsigned al_tone_rgb(void *win, const lib_src_t *src, void *rec, unsigned key) {
+/* The album page's tone for key as the page will show it (pal_tone, 0x..BBGGRR; the tone cache, else the cover's average, remembered), 0 when there is none. */
+static unsigned al_tone(void *win, const lib_src_t *src, void *rec, unsigned key) {
     unsigned tone, px;
     char url[80];
     if (key && !m1_tone_get(key, &tone)) {
@@ -925,9 +944,13 @@ static unsigned al_tone_rgb(void *win, const lib_src_t *src, void *rec, unsigned
             cc_decode(win, url, 1, 1, 1, &px))
             m1_tone_put(key, m1_tone(px & 255, px >> 8 & 255, px >> 16 & 255));
     }
-    if (!key || !m1_tone_get(key, &tone)) return pal_map(0xff000000u);
-    return 0xff000000u |
-           m1_shade(pal_tone(tone) & 0xffffff, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
+    return key && m1_tone_get(key, &tone) ? pal_tone(tone) & 0xffffff : 0;
+}
+
+static unsigned al_tone_rgb(void *win, const lib_src_t *src, void *rec, unsigned key) {
+    unsigned tone = al_tone(win, src, rec, key);
+    if (!tone) return pal_map(0xff000000u);
+    return 0xff000000u | m1_shade(tone, AH_TINT_ROWS / 2, AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
 }
 
 static unsigned al_grow_rgb(int a) {
@@ -938,6 +961,18 @@ static unsigned al_grow_rgb(int a) {
 }
 
 unsigned albums_grow_rgb(void *win, unsigned key) { return al_tone_rgb(win, (const lib_src_t *)0, (void *)0, key); }
+unsigned albums_page_tone(void *win, unsigned key) { return al_tone(win, (const lib_src_t *)0, (void *)0, key); }
+
+/* The album a's cover file into url as "file://..." (a source's own, else the cover cache's); 0 when it has none. */
+static int al_cover_url(int a, char *url, unsigned n) {
+    unsigned row = al.order ? al.order[a] : (unsigned)a, key;
+    void *rec = deque_at(al.albums, row);
+    if (!rec || al_is_card(rec) || n < 16) return 0;
+    key = al.keys ? al.keys[row] : cc_album_key(rec);
+    if (!key) return 0;
+    memcpy(url, "file://", 8);
+    return al.src ? al.src->cover(al.src, rec, key, url + 7, n - 7) == 1 : cc_url(url, key) != (const char *)0;
+}
 
 static int al_on_up(void *ctx, void *e) {
     int a = al.down - 1, r[4];
@@ -949,7 +984,23 @@ static int al_on_up(void *ctx, void *e) {
     if (m1_tap_near(&al.tap, e) && al_item_of(e) == a) {
         if (cg_busy()) return RET_OK; /* a tile is growing into its page already: this tap opens nothing more */
         al.grow = a; /* the grid's tile grows into the page (patch/cardgrow.c), else the page opens at once */
-        if (!al_tile_rect(a, r) || !cg_grow(al.view, r, al_grow_rgb(a), al_grow_open)) al_open_item(a);
+        if (!al_tile_rect(a, r) || !cg_grow(al.view, r, al_grow_rgb(a), al_grow_open))
+            al_open_item(a);
+        else { /* an album's cover flies into the page's header (a card or a mosaic grows) */
+            tile_t *t = al_find(a);
+            void *rec = deque_at(al.albums, al.order ? al.order[a] : (unsigned)a);
+            char url[NP_COVER_URL];
+            int side = al.list ? LIST_ART : al.g.side, round = al.list ? LIST_R : al.g.round;
+            if (t && t->art == 1 && t->bmp && !t->nq && rec && !al_is_card(rec))
+                cg_fly(t->bmp, 0, 0, side, round);
+            else if (rec && !al_is_card(rec) && al_cover_url(a, url, sizeof url))
+                cg_fly_url(al.win, url,
+                           round); /* (its tile not decoded yet: the file, so the cover flies all the same) */
+            if (rec && !al_is_card(rec)) {
+                unsigned row = al.order ? al.order[a] : (unsigned)a;
+                cg_fly_page(al_tone(al.win, al.src, rec, al.keys ? al.keys[row] : cc_album_key(rec)));
+            }
+        }
     }
     return RET_OK;
 }
@@ -1290,10 +1341,7 @@ static int al_on_item(void *ctx, void *e) {
             pins_pin_artist(name);
         al_pin_row();
     } else if (k == VS_SEARCH) {
-        if (al.src)
-            search_open_src_in(al.src, SEARCH_ALBUMS); /* the server's search, not the card's */
-        else if (search_open_in(SEARCH_ALBUMS) < 0)
-            search_open();
+        al_search();
     } else if (k == VS_SORTS || k == VS_SORTS + 1) {
         int list = k == VS_SORTS + 1, cols = al.cols;
         if (list == al.list && list) return RET_OK;
@@ -1577,6 +1625,9 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
             image_base_set_image(al.vs.glyph[VS_SEARCH - VS_SORTS], "pod_ic_vsphoto");
         al_pin_row(); /* (Select's slot: Pin Artist) */
     }
+    memset(&al.pull, 0, sizeof al.pull);
+    if (!artist_row && (al.vs.sorts & VS_WITH_SEARCH))
+        pull_bind(&al.pull, al.sv, al.st_title); /* (one artist's page has no Search Albums) */
     al.sort = artist_row ? cc_scoped_sort() : cc_sort_mode();
     al.rev = cc_sort_rev();
     vs_view(&al.vs, list);

@@ -347,6 +347,47 @@ void az_paint_heads(az_t *az, void *canvas) {
  */
 static void az_redraw_rail(const az_t *az) { widget_invalidate_force(az->rail, (void *)0); }
 
+/* The bend (after upstream M1+ Music 1.14, MIT, imfing): under the finger the drawn letters move up to AZ_BEND_PX left, tapering to none AZ_BEND_SPAN letters away; after the release
+ * they ease back in AZ_BEND_BACK_MS. One rail eases at a time (the page's az_t, cleared by az_free). */
+static az_t *az_easing __attribute__((section(".scratch")));
+
+static int az_bend_x(const az_t *az, int yc, int step) { /* how far left an item centred at yc (the rail's y) goes */
+    int d = yc > az->fy ? yc - az->fy : az->fy - yc, span = AZ_BEND_SPAN * step * SG_RAIL_PITCH;
+    if (!az->bend || d >= span) return 0;
+    return (AZ_BEND_PX * (span - d) * az->bend + span * 128) / (span * 256);
+}
+
+static void az_bend_stop(az_t *az) {
+    if (az->btimer) widget_remove_timer(az->rail, az->btimer);
+    az->btimer = 0;
+    if (az_easing == az) az_easing = (az_t *)0;
+}
+
+static int az_bend_tick(const void *info) {
+    az_t *az = az_easing;
+    unsigned t;
+    (void)info;
+    if (!az) return RET_REMOVE;
+    t = time_now_ms() - az->bt0;
+    if (t >= AZ_BEND_BACK_MS) {
+        az->bend = 0, az->btimer = 0, az_easing = (az_t *)0;
+        az_redraw_rail(az);
+        return RET_REMOVE;
+    }
+    t = AZ_BEND_BACK_MS - t; /* an ease out: (1 - p)^2 of the bend is left */
+    az->bend = (int)(256u * t / AZ_BEND_BACK_MS * t / AZ_BEND_BACK_MS);
+    az_redraw_rail(az);
+    return RET_REPEAT;
+}
+
+/* The bubble beside the finger: left of the rail, centred on it, inside the list. */
+static void az_bubble_at(
+    az_t *az,
+    int rail_y) { /* rail_y: the finger in the rail's coordinates (az_rail_fit placed the rail at az->rail_y in the window) */
+    int y = az->rail_y + rail_y - SG_BUBBLE / 2, top = SG_LIST_Y, bottom = SG_LIST_Y + GRID_VIEW_H - SG_BUBBLE;
+    widget_move(az->bubble, SG_RAIL_X - AZ_BUBBLE_GAP - SG_BUBBLE, y < top ? top : y > bottom ? bottom : y);
+}
+
 /* The rail's plan (the stock page's index shows A F K P U Z with two dots between: an image, search_icon.png): the letters it draws, as section numbers in sec[],
  * and how many (the return). At most SG_RAIL_ITEMS items fit: the sections' own letters when there are that few, else every k-th section (k from 2 up, until the
  * letters with a dot between each pair fit) with the first and the last always there (a multiple of k within half a step of the last gives way to it). A rail with
@@ -383,7 +424,8 @@ void az_rail_fit(az_t *az, int rail_h) {
     int sec[SG_MAX_SEC], span;
     if (az->nsec > 0) {
         span = az_rail_span(az, az_rail_plan(az, sec));
-        widget_move(az->rail, SG_RAIL_X, SG_LIST_Y + az->rail_top + (rail_h - az->rail_top - span) / 2 - SG_RAIL_PAD);
+        az->rail_y = SG_LIST_Y + az->rail_top + (rail_h - az->rail_top - span) / 2 - SG_RAIL_PAD;
+        widget_move(az->rail, SG_RAIL_X, az->rail_y);
         widget_resize(az->rail, SG_RAIL_W, span + 2 * SG_RAIL_PAD);
     }
     m1_show(az->rail, az_rail_on(az) && az->count);
@@ -438,6 +480,15 @@ void az_rail_end(az_t *az) {
     if (!az->grab) return;
     az->grab = az->rail_on = 0;
     widget_ungrab(az->win, az->rail);
+    az_bend_stop(az);
+    if (az->bend) { /* the letters ease back */
+        az->bt0 = time_now_ms();
+        az->btimer = widget_add_timer(az->rail, az_bend_tick, AZ_BEND_FRAME_MS);
+        if (az->btimer)
+            az_easing = az;
+        else
+            az->bend = 0;
+    }
     az_bubble(az, -1);
     az_redraw_rail(az);
 }
@@ -458,6 +509,10 @@ void az_rail_event(az_t *az, void *e) {
         return;
     pt[0] = I(e, PE_X), pt[1] = I(e, PE_Y);
     widget_to_local(az->rail, pt);
+    az_bubble_at(az, pt[1]);
+    if (type == EVT_POINTER_DOWN) az_bend_stop(az);
+    az->fy = pt[1], az->bend = 256;
+    az_redraw_rail(az); /* (the bend follows the finger between letters too) */
     l = az_rail_plan(
         az,
         sec); /* the drawn span, however many letters it shows, is split into the sections: every one is reachable */
@@ -507,20 +562,21 @@ void az_rail_paint(az_t *az, void *e) {
         int x = SG_RAIL_CX - SG_RAIL_X - SG_RAIL_DOT / 2;
         ui_fill_color(canvas, SG_RAIL_DOT_RGB);
         for (j = 0; j + 1 < l; ++j) { /* a dot of four pixels: the cross of two bars cuts its corners */
-            int y = y0 + (step * j + 1) * SG_RAIL_PITCH + SG_RAIL_DOT_Y;
-            canvas_fill_rect(canvas, x, y + 1, SG_RAIL_DOT, SG_RAIL_DOT - 2);
-            canvas_fill_rect(canvas, x + 1, y, SG_RAIL_DOT - 2, SG_RAIL_DOT);
+            int y = y0 + (step * j + 1) * SG_RAIL_PITCH + SG_RAIL_DOT_Y,
+                bx = x - az_bend_x(az, y0 + (step * j + 1) * SG_RAIL_PITCH + SG_RAIL_PITCH / 2, step);
+            canvas_fill_rect(canvas, bx, y + 1, SG_RAIL_DOT, SG_RAIL_DOT - 2);
+            canvas_fill_rect(canvas, bx + 1, y, SG_RAIL_DOT - 2, SG_RAIL_DOT);
         }
     }
     if (az->rail_on && az->disc) {
         for (j = 0; j < l; ++j) {
             if (sec[j] == az->rail_i) {
-                int src[4], dst[4];
+                int src[4], dst[4], bx = az_bend_x(az, y0 + step * j * SG_RAIL_PITCH + SG_RAIL_PITCH / 2, step);
                 src[0] = src[1] = 0, src[2] = src[3] = SG_RAIL_DISC;
-                dst[0] = SG_RAIL_CX - SG_RAIL_X - SG_RAIL_DISC / 2,
+                dst[0] = SG_RAIL_CX - SG_RAIL_X - SG_RAIL_DISC / 2 - bx,
                 dst[1] = y0 + step * j * SG_RAIL_PITCH + SG_RAIL_DISC_Y, dst[2] = dst[3] = SG_RAIL_DISC;
                 if (az->years) { /* the disc stretched to a pill behind the four digits: its two halves, the middle column between them */
-                    int pw = az_rail_label_w(az, j), h = SG_RAIL_DISC / 2, x0 = SG_RAIL_W / 2 - pw / 2;
+                    int pw = az_rail_label_w(az, j), h = SG_RAIL_DISC / 2, x0 = SG_RAIL_W / 2 - pw / 2 - bx;
                     src[2] = h, dst[0] = x0, dst[2] = h;
                     canvas_draw_image(canvas, az->disc, src, dst);
                     src[0] = h, src[2] = h, dst[0] = x0 + pw - h;
@@ -538,13 +594,15 @@ void az_rail_paint(az_t *az, void *e) {
         for (j = 0; j < l; ++j) {
             if ((sec[j] == az->rail_i && az->rail_on) != pass) continue;
             if (az->years) { /* the decade's four digits centred in the touch column (SG_RAIL_W): the rows have left it (SG_RAIL_INSET) */
-                rect[0] = 0, rect[1] = y0 + j * SG_RAIL_PITCH, rect[2] = SG_RAIL_W, rect[3] = SG_RAIL_PITCH;
+                rect[0] = -az_bend_x(az, y0 + j * SG_RAIL_PITCH + SG_RAIL_PITCH / 2, 1),
+                rect[1] = y0 + j * SG_RAIL_PITCH, rect[2] = SG_RAIL_W, rect[3] = SG_RAIL_PITCH;
                 canvas_draw_text_in_rect(canvas, w, az_year_wide(az->rail_label[j], w), rect);
                 continue;
             }
             w[0] = az->sec_letter[sec[j]], w[1] = 0;
             k = w[0] >= 'A' && w[0] <= 'Z' ? (int)w[0] - 'A' + 1 : 0;
-            rect[0] = SG_RAIL_CX - SG_RAIL_X - SG_RAIL_TEXT_W / 2 + az_rail_dx[k],
+            rect[0] = SG_RAIL_CX - SG_RAIL_X - SG_RAIL_TEXT_W / 2 + az_rail_dx[k] -
+                      az_bend_x(az, y0 + step * j * SG_RAIL_PITCH + SG_RAIL_PITCH / 2, step),
             rect[1] = y0 + step * j * SG_RAIL_PITCH, rect[2] = SG_RAIL_TEXT_W, rect[3] = SG_RAIL_PITCH;
             canvas_draw_text_in_rect(canvas, w, 1, rect);
         }
@@ -577,6 +635,8 @@ void az_make_disc(az_t *az) {
 }
 
 void az_free(az_t *az) {
+    az->btimer = 0; /* (the timer goes with the rail; with no rail easing it ends itself) */
+    if (az_easing == az) az_easing = (az_t *)0;
     if (az->disc) bitmap_destroy(az->disc);
     az->disc = (void *)0;
 }

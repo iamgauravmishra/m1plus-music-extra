@@ -26,6 +26,7 @@
 #include "covercache.h"
 #include "entries.h"
 #include "scrobble.h"
+#include "libsrc.h"
 
 #define FRAME_W 320 /* the frame is TP_H wide (columns) and TP_W tall (rows) */
 
@@ -90,6 +91,11 @@ static struct {
     void *win, *view, *st_font;
     int theme; /* the theme shown (0 .. 2): the saved one when the page opened, or the playing track's when that is TP_THEME_AUTO */
     int automatic; /* the saved theme was TP_THEME_AUTO: the theme follows the track */
+    int cover,
+        cpic; /* the saved theme was TP_THEME_COVER (Normal's pictures dressed by the album: tp_dress); cpic: the label shows the cover (no big A) */
+    unsigned ckey; /* the album (or the track) the tape was dressed for, 0 none */
+    unsigned cink[4]; /* the dressed label's inks (C_INK .. C_PRINT), dark or light by the label's light */
+    void *ct; /* the track tp_dress dresses for */
     void *frame, *base, *top, *hubs, *marks, *screw,
         *sticker; /* RGBA8888 bitmaps in the frame's orientation (the images are made turned); sticker (tape_badge) may be missing: then no sticker is shown */
     unsigned short *lut; /* sqrt(d2h) * 8 for d2h < TP_LUT_N: a distance in 1/16 px */
@@ -439,7 +445,8 @@ static void tp_field(unsigned *f, const unsigned *base, void *font, int id, cons
                     int gx = pen + g.x + c, gy = y + g.y + ascent + r;
                     if (a && gx >= fd->x0 && gx < fd->x1 && gy >= fd->y0 && gy < fd->y1) {
                         unsigned *p = tp_pix(f, FRAME_W, gx, gy);
-                        *p = m1_mix(*p, theme_rgb[tp.theme][fd->rgb], a);
+                        *p = m1_mix(*p, tp.cpic && fd->rgb < C_BADGE ? tp.cink[fd->rgb] : theme_rgb[tp.theme][fd->rgb],
+                                    a);
                     }
                 }
         }
@@ -503,7 +510,8 @@ static int tp_on_paint(void *ctx, void *e) {
                     tp_field(f, base, font, i, tp.times, fields[i].px);
                     break;
                 case F_BIG:
-                    tp_field(f, base, font, i, "A", fields[i].px);
+                    tp_field(f, base, font, i, tp.cpic ? "" : "A",
+                             fields[i].px); /* (the Cover theme's picture is there instead) */
                     break;
                 case F_MODEL:
                     tp_field(f, base, font, i, theme_model[tp.theme], fields[i].px);
@@ -652,6 +660,222 @@ static void tp_quality(void *t, int look, struct tp_q *q) {
         snprintf(q->fmt, sizeof q->fmt, "%s", name);
 }
 
+/* The Cover theme (docs/modules/tape.md "Themes and assets"): Normal's shell b (RGBA, the frame's layout) dressed by the album's cover as a custom-printed tape: the label paper is the
+ * cover blurred and washed (lighter under dark ink, darker under light ink, the paper's own grain and ruled lines kept), the band across the reels a sharp strip through the
+ * cover's middle (the panel and the reels over it), a small stamp of the cover where the big A is, and the shell outside the label in the cover's main hue (each pixel weighted
+ * by its saturation, so a mosaic or a small bright shape still gives a colour and a grey cover a neutral shell), its light and texture kept. The text inks follow the label's light.
+ * The cover is the server's file of a server track, else the album's cache file. Without a cover the shell is Normal's and the A stays (cpic 0).
+ * The look follows upstream M1+ Music 1.14's cover cassette (MIT, imfing); the code is written anew. */
+static unsigned tp_track_key(void *t);
+static unsigned tp_ckey(void *t) {
+    if (!t) return 0;
+    return *cc_str(t, REC_ALBUM) ? cc_album_key(t) | 1 : tp_track_key(t);
+}
+
+static unsigned tp_luma(unsigned c) { return ((c & 255) * 77 + (c >> 8 & 255) * 150 + (c >> 16 & 255) * 29) >> 8; }
+
+/* c times m / 256 per channel, clamped (m may exceed 256) */
+static unsigned tp_scale(unsigned c, unsigned m) {
+    unsigned k, o = 0;
+    for (k = 0; k < 24; k += 8) {
+        unsigned v = (c >> k & 255) * m >> 8;
+        o |= (v > 255 ? 255 : v) << k;
+    }
+    return o;
+}
+
+/* The blurred cover at a label point: bilinear in the TP_CV_BLUR grid. */
+static unsigned tp_blur_at(const unsigned *bl, int x, int y) {
+    int n = TP_CV_BLUR, u = (x - TP_LBL_X0) * (n - 1) * 256 / (TP_LBL_X1 - TP_LBL_X0 - 1),
+        v = (y - TP_LBL_Y0) * (n - 1) * 256 / (TP_LBL_Y1 - TP_LBL_Y0 - 1), x0, y0, fx, fy;
+    if (u < 0) u = 0;
+    if (v < 0) v = 0;
+    x0 = u >> 8, y0 = v >> 8, fx = u & 255, fy = v & 255;
+    if (x0 >= n - 1) x0 = n - 2, fx = 255;
+    if (y0 >= n - 1) y0 = n - 2, fy = 255;
+    return m1_mix(m1_mix(bl[y0 * n + x0], bl[y0 * n + x0 + 1], (unsigned)fx),
+                  m1_mix(bl[(y0 + 1) * n + x0], bl[(y0 + 1) * n + x0 + 1], (unsigned)fx), (unsigned)fy) &
+           0xffffffu;
+}
+
+/* The sharp cover at a source point in 1/256 px (bilinear). */
+static unsigned tp_cover_at(const unsigned *cv, int u, int v) {
+    int s = TP_CV_SRC, x0, y0, fx, fy;
+    if (u < 0) u = 0;
+    if (v < 0) v = 0;
+    x0 = u >> 8, y0 = v >> 8, fx = u & 255, fy = v & 255;
+    if (x0 >= s - 1) x0 = s - 2, fx = 255;
+    if (y0 >= s - 1) y0 = s - 2, fy = 255;
+    return m1_mix(m1_mix(cv[y0 * s + x0], cv[y0 * s + x0 + 1], (unsigned)fx),
+                  m1_mix(cv[(y0 + 1) * s + x0], cv[(y0 + 1) * s + x0 + 1], (unsigned)fx), (unsigned)fy) &
+           0xffffffu;
+}
+
+/* Inside the rectangle (x0, y0, x1, y1 exclusive) with round corners of radius r. */
+static int tp_in_rr(int x, int y, int x0, int y0, int x1, int y1, int r) {
+    int dx = x < x0 + r    ? x0 + r - x
+             : x >= x1 - r ? x - (x1 - r - 1)
+                           : 0,
+        dy = y < y0 + r    ? y0 + r - y
+             : y >= y1 - r ? y - (y1 - r - 1)
+                           : 0;
+    return x >= x0 && x < x1 && y >= y0 && y < y1 && (!dx || !dy || (dx - 1) * (dx - 1) + (dy - 1) * (dy - 1) < r * r);
+}
+
+/* A small deterministic grain, -TP_GRAIN .. TP_GRAIN, by place. */
+static int tp_grain(int x, int y) {
+    unsigned h = (unsigned)x * 73856093u ^ (unsigned)y * 19349663u;
+    h ^= h >> 13, h *= 0x5bd1e995u, h ^= h >> 15;
+    return (int)(h % (2 * TP_GRAIN + 1)) - TP_GRAIN;
+}
+
+static unsigned tp_add(unsigned c, int d) {
+    unsigned k, o = 0;
+    for (k = 0; k < 24; k += 8) {
+        int v = (int)(c >> k & 255) + d;
+        o |= (unsigned)(v < 0 ? 0 : v > 255 ? 255 : v) << k;
+    }
+    return o;
+}
+
+static void tp_dress(void *b) {
+    char url[80], srv[NP_COVER_URL];
+    const char *file = (const char *)0;
+    void *t = tp.ct;
+    unsigned album = t && *cc_str(t, REC_ALBUM) ? cc_album_key(t) : 0, *px, *cv, bl[TP_CV_BLUR * TP_CV_BLUR],
+             tmp[TP_CV_BLUR * TP_CV_BLUR];
+    int server = 0, sc = t ? ls_rec_cover(t, srv, sizeof srv, &server) : -1, x, y, i, k;
+    tp.cpic = 0, tp.ckey = tp_ckey(t);
+    if (sc == 1)
+        file = srv;
+    else if (sc != 0 && !server && album)
+        file = cc_url(url, album);
+    if (!file) return;
+    cv = (unsigned *)calloc(TP_CV_SRC * TP_CV_SRC, 4);
+    if (!cv) return;
+    px = cc_decode(tp.win, file, 1, TP_CV_SRC, 1, cv) ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
+    if (px) {
+        unsigned sw = 0, ws[3] = {0, 0, 0}, ms, tone, lt, dark, wash, n = TP_CV_BLUR, cell = TP_CV_SRC / TP_CV_BLUR;
+        for (i = 0; i < TP_CV_SRC * TP_CV_SRC; ++i) { /* the main hue: each pixel by its saturation */
+            unsigned c = cv[i], r = c & 255, g = c >> 8 & 255, bb = c >> 16 & 255, hi = r > g ? r : g,
+                     lo = r < g ? r : g, s;
+            if (bb > hi) hi = bb;
+            if (bb < lo) lo = bb;
+            s = hi - lo;
+            sw += s, ws[0] += r * s >> 4, ws[1] += g * s >> 4, ws[2] += bb * s >> 4;
+        }
+        ms = sw / (TP_CV_SRC * TP_CV_SRC);
+        if (sw >> 4) {
+            unsigned w[3], l, hi = 0, lo = 255, ch, cm = ms * 3 / 2 > TP_TINT_CMAX ? TP_TINT_CMAX : ms * 3 / 2;
+            for (k = 0; k < 3; ++k) w[k] = ws[k] / (sw >> 4);
+            l = tp_luma(w[0] | w[1] << 8 | w[2] << 16);
+            for (k = 0; k < 3; ++k) {
+                w[k] = l ? w[k] * 128 / l : 128;
+                if (w[k] > 255) w[k] = 255;
+                hi = w[k] > hi ? w[k] : hi, lo = w[k] < lo ? w[k] : lo;
+            }
+            ch = hi - lo;
+            for (tone = 0, k = 0; k < 3; ++k) {
+                int v = 128 + ((int)w[k] - 128) * (int)(ch ? cm * 256 / ch : 0) / 256;
+                tone |= (unsigned)(v < 0 ? 0 : v > 255 ? 255 : v) << (k * 8);
+            }
+        } else
+            tone = 0x808080u; /* (a grey cover: a neutral shell) */
+        for (y = 0; y < (int)n; ++y) /* the blur: cell averages, then two 3 x 3 box passes */
+            for (x = 0; x < (int)n; ++x) {
+                unsigned s[3] = {0, 0, 0}, u, v;
+                for (v = 0; v < cell; ++v)
+                    for (u = 0; u < cell; ++u) {
+                        unsigned c = cv[(y * cell + v) * TP_CV_SRC + x * cell + u];
+                        s[0] += c & 255, s[1] += c >> 8 & 255, s[2] += c >> 16 & 255;
+                    }
+                bl[y * n + x] = s[0] / (cell * cell) | s[1] / (cell * cell) << 8 | s[2] / (cell * cell) << 16;
+            }
+        for (k = 0; k < 2; ++k) {
+            for (y = 0; y < (int)n; ++y)
+                for (x = 0; x < (int)n; ++x) {
+                    unsigned s[3] = {0, 0, 0}, c = 0;
+                    int dx, dy;
+                    for (dy = -1; dy <= 1; ++dy)
+                        for (dx = -1; dx <= 1; ++dx) {
+                            int xx = x + dx < 0         ? 0
+                                     : x + dx >= (int)n ? (int)n - 1
+                                                        : x + dx,
+                                yy = y + dy < 0         ? 0
+                                     : y + dy >= (int)n ? (int)n - 1
+                                                        : y + dy;
+                            unsigned q = bl[yy * n + xx];
+                            s[0] += q & 255, s[1] += q >> 8 & 255, s[2] += q >> 16 & 255, ++c;
+                        }
+                    tmp[y * n + x] = s[0] / c | s[1] / c << 8 | s[2] / c << 16;
+                }
+            memcpy(bl, tmp, sizeof bl);
+        }
+        for (lt = 0, i = 0; i < (int)(n * n); ++i) lt += tp_luma(bl[i]);
+        lt /= n * n;
+        dark = lt >=
+               TP_INK_SPLIT; /* dark ink on a light label (washed lighter), light ink on a dark one (washed darker) */
+        wash = dark ? 0xffffffu : 0x000000u;
+        for (x = 0; x < TP_W; ++x)
+            for (y = 0; y < TP_H; ++y) {
+                unsigned *p = tp_pix(px, FRAME_W, x, y), o = *p, c;
+                if (!(x >= TP_LABEL_X0 && x < TP_LABEL_X1 && y >= TP_LABEL_Y0 &&
+                      y < TP_LABEL_Y1)) { /* the shell: its light kept, its colour the album's hue */
+                    unsigned l = tp_luma(o);
+                    for (c = 0, k = 0; k < 24; k += 8) {
+                        unsigned v = l * ((tone >> k & 255) + TP_COV_LIFT) / TP_COV_GREY;
+                        c |= (v > 255 ? 255 : v) << k;
+                    }
+                    *p = m1_mix(o, 0xff000000u | c, TP_COV_TINT);
+                    continue;
+                }
+                if (!tp_in_rr(x, y, TP_LBL_X0, TP_LBL_Y0, TP_LBL_X1, TP_LBL_Y1, TP_LBL_R) ||
+                    tp_in_rr(x, y, TP_PNL_X0, TP_PNL_Y0, TP_PNL_X1, TP_PNL_Y1, TP_PNL_R))
+                    continue; /* (the frame round the label; the panel and its reels) */
+                if (y >= TP_BAND_Y0 &&
+                    y < TP_BAND_Y1) { /* the band: a sharp strip through the cover's middle, at the label's scale */
+                    int sc_ = TP_CV_SRC * 256 / (TP_LBL_X1 - TP_LBL_X0);
+                    c = tp_cover_at(cv, (x - TP_LBL_X0) * sc_,
+                                    TP_CV_SRC * 128 + (y - (TP_BAND_Y0 + TP_BAND_Y1) / 2) * sc_);
+                    c = tp_scale(
+                        c,
+                        x >= TP_PNL_X1
+                            ? TP_MARKS_DIM
+                            : TP_BAND_DIM); /* (a little darker than the cover: printed; the marks stay white over it) */
+                    if (y == TP_BAND_Y0 || y == TP_BAND_Y1 - 1) c = tp_scale(c, 192);
+                    *p = 0xff000000u | tp_add(c, tp_grain(x, y));
+                } else { /* the paper: the cover blurred and washed, times the paper's own light (its grain and ruled lines) */
+                    if ((o >> 16 & 255) > (o & 255) + 60) { /* (the printed blue arrow: the label's print ink) */
+                        *p = 0xff000000u | (dark ? 0x3a3a3au : 0xe0e0e0u);
+                        continue;
+                    }
+                    c = m1_mix(tp_blur_at(bl, x, y), wash, TP_WASH) & 0xffffffu;
+                    *p = 0xff000000u | tp_scale(c, tp_luma(o) * 256 / TP_PAPER_L);
+                }
+            }
+        for (y = -TP_STAMP_B; y < TP_STAMP + TP_STAMP_B;
+             ++y) /* the stamp: the cover small and sharp in a white perforated border, a soft shadow */
+            for (x = -TP_STAMP_B; x < TP_STAMP + TP_STAMP_B; ++x) {
+                int X = TP_STAMP_X + x, Y = TP_STAMP_Y + y,
+                    edge = x == -TP_STAMP_B || y == -TP_STAMP_B || x == TP_STAMP + TP_STAMP_B - 1 ||
+                           y == TP_STAMP + TP_STAMP_B - 1;
+                unsigned *p = tp_pix(px, FRAME_W, X, Y), *sh = tp_pix(px, FRAME_W, X + 1, Y + 1);
+                if (edge && ((x + y) & 3) < 2) continue; /* (the perforation) */
+                if (edge) *sh = 0xff000000u | tp_scale(*sh, 150);
+                if (x < 0 || y < 0 || x >= TP_STAMP || y >= TP_STAMP)
+                    *p = 0xffeef2f4u; /* (r | g << 8 | b << 16: a warm white) */
+                else
+                    *p = 0xff000000u | tp_cover_at(cv, (x * 2 + 1) * TP_CV_SRC * 128 / TP_STAMP,
+                                                   (y * 2 + 1) * TP_CV_SRC * 128 / TP_STAMP);
+            }
+        tp.cink[C_INK] = dark ? 0x1c1c1cu : 0xf4f4f4u, tp.cink[C_SUB] = dark ? 0x4a4a4au : 0xd0d0d0u;
+        tp.cink[C_BAND] = 0xffffffu, tp.cink[C_PRINT] = dark ? 0x3a3a3au : 0xe0e0e0u;
+        bitmap_unlock_buffer(b);
+        tp.cpic = 1;
+    }
+    free(cv);
+}
+
 /* The theme's three pictures (the shell with its grain and knurl, the hubs, the marks) in place of the ones shown, and the shell copied into the frame: 1, or 0 with nothing
  * changed (a picture missing or of another size, no memory). The page then draws everything again. */
 static int tp_theme_load(int theme) {
@@ -668,6 +892,7 @@ static int tp_theme_load(int theme) {
     b[2] = m1_asset_rgba(tp.win, name, TP_MARK_PX, TP_MARK_PX * 3, 0);
     if (b[0] && b[1] && b[2] && tp.frame) {
         tp_finish(b[0]);
+        if (tp.cover) tp_dress(b[0]);
         f = (unsigned *)bitmap_lock_buffer_for_write(tp.frame);
         s = f ? (const unsigned *)bitmap_lock_buffer_for_read(b[0]) : s;
         if (s) memcpy(f, s, (unsigned)TP_H * TP_W * 4), bitmap_unlock_buffer(b[0]);
@@ -716,6 +941,11 @@ static int tp_look(void *t, unsigned now, int hold) {
     }
     if (!look) return 0;
     if (q.badge != tp.badge) tp.badge = q.badge, tp.pending |= 1u << F_BADGE;
+    if (tp.cover && t && tp_ckey(t) != tp.ckey) { /* another album: the tape dressed again */
+        tp.ct = t;
+        if (tp_theme_load(0)) return 1;
+        tp.ckey = tp_ckey(t); /* (no memory, a picture gone: the tape shown stays for this album) */
+    }
     if (tp.automatic && t && q.theme != tp.theme && q.theme != tp.tried) {
         if (tp_theme_load(q.theme)) return 1;
         tp.tried = q.theme; /* no memory, a picture gone: the tape shown stays for this track */
@@ -811,7 +1041,7 @@ static void tp_update(int force) {
         tp.rs = rs, tp.rt = rt, all = 1;
     if (playing)
         for (k = 0; k < 2; ++k) {
-            unsigned r = (unsigned)(k ? tp.rt : tp.rs), step = dt * 1229u / (r ? r : 1),
+            unsigned r = (unsigned)(k ? tp.rt : tp.rs), step = dt * ((TP_SPIN * 16u + 500u) / 1000u) / (r ? r : 1),
                      a = tp.ang[k] + 1920u * 2 -
                          step % 1920u; /* 1920 sixteenths: the 120 degree cycle of the 3-spoke drive */
             tp.ang[k] = a % 1920u;
@@ -956,15 +1186,18 @@ static int tp_on_touch(void *ctx, void *e) {
  */
 int tape_theme(void) {
     int c = set_read(TAPETHEME_FILE, 0);
-    return c >= '0' && c <= '0' + TP_THEME_AUTO ? c - '0' : TP_THEME_AUTO;
+    return c >= '0' && c <= '0' + TP_THEME_COVER ? c - '0' : TP_THEME_AUTO;
 }
 
-/* Choose the theme (0 Normal, 1 Chrome, 2 Metal, 3 by the track), saved atomically; the theme, or -1 (an unknown theme, or one that could not be saved: the saved one is unchanged). */
-int tape_theme_set(int theme) { return home_set_digit(TAPETHEME_FILE, theme, TP_THEME_AUTO); }
+/* Choose the theme (0 Normal, 1 Chrome, 2 Metal, 3 by the track, 4 Cover), saved atomically; the theme, or -1 (an unknown theme, or one that could not be saved: the saved one is unchanged). */
+int tape_theme_set(int theme) { return home_set_digit(TAPETHEME_FILE, theme, TP_THEME_COVER); }
 
 /* ---------------------------------------------------------------------------
  * Open: the More dialog's Cassette Mode row. 0 once the page is up (or already open); -1 when it could not open (nothing is left of it).
  */
+/* win is the cassette's window (landscape: patch/keyripple.c shows no key effects on it). */
+int tape_window(void *win) { return win && win == tp.win; }
+
 int tape_open(void) {
     if (tp.win) return 0;
     memset(&tp, 0, sizeof tp);
@@ -980,6 +1213,8 @@ int tape_open(void) {
         unsigned d2;
         int theme = tape_theme(); /* read once: a change in Settings shows the next time the page opens */
         tp.automatic = theme == TP_THEME_AUTO;
+        tp.cover = theme == TP_THEME_COVER;
+        if (tp.cover) theme = 0, tp.ct = cc_playing(); /* Normal's pictures, dressed by the playing album */
         if (tp.automatic) { /* the playing track's tape at once (nothing playing: Normal), so the open loads one shell */
             struct tp_q q;
             void *t = cc_playing();

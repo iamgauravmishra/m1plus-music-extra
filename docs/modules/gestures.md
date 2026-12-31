@@ -1,6 +1,6 @@
 # Gestures
 
-**Sources:** `patch/scroll.c`, `patch/edgeback.c`, `tools/pod.py` (`patch_scroll`, the Home swipe
+**Sources:** `patch/scroll.c`, `patch/edgeback.c`, `patch/keyspower.c` (`kp_home_*`), `tools/pod.py` (`patch_scroll`, the Home swipe
 edits), `SCROLL_PINS` and `HOMESWIPE_EDITS` / `HOMESWIPE_PINS` in `tools/pod_pins.py`.
 
 Three gestures reach every page: the swipe up to Home (stock's, retuned), the left-edge Back (ours)
@@ -30,6 +30,26 @@ does not go Home (as stock does after going Home, @`0x4cd970`): Cover Flow's scr
 ([keyboard](keyboard.md)), and any press on the Volume drawer ([volume](volume.md)), whose grabber
 sits in the zone, so a push up there closes the drawer only.
 
+**Swipe Up for Home** (Settings > Buttons & Power, on by default; `/mnt/data/m1plus/home-swipe`, "0"
+off; after imfing/m1plus-music 97e39839). `kp_home_boot` (from `home_boot`, after `eb_boot`) binds
+`kp_home_drag` once on the window manager for `EVT_POINTER_MOVE_BEFORE` and `_UP_BEFORE`. The
+emitter calls the last handler added first (`emitter_on_with_tag`, pinned in `HOMESWIPE_PINS` with
+`home_page_init`'s two binds), so it runs before stock's. While the switch is off it clears a word of
+460 or more, so the press is the page's: its moves come and its lift does not go Home. The file is
+read once; the switch writes it and applies at once. No hook; with the kill switch nothing is bound
+and the swipe is stock's (with our zone and travel). Left-edge Back and the list glide keep their
+own state and never read the word.
+
+## Next and Previous
+
+Stock's `next_quick_click` and `prev_quick_click` (the Now Playing buttons, the double tap, the side
+keys, the lock screen, the mini player, Control Center, iPod and the other pages' skip
+columns) take no click within a set time of the last one either took, timed by the click's
+`e->time` against `last_changekey_time` (`0xa0a160`, read and written by these two alone). Stock's
+1000 ms ate a second tap: 250 ms lets each tap count (`SKIPLOCK_EDITS`, the two `slti` immediates,
+pinned with their neighbours in `SKIPLOCK_PINS`; `demo_diff` allows exactly these words).
+Play / pause has no such test and is unchanged.
+
 ## Left-edge Back
 
 A press within 24 px of the screen's left edge (`EB_EDGE_PX`) that moves to the right is the page's
@@ -53,7 +73,9 @@ Back (`patch/edgeback.c`).
 - **The page follows the finger** from the claim (no jump): the window's children move right
   (at most `EB_KIDS`) and the strip they leave shows the page beneath, the picture every slide
   takes of it (`window_manager_snap_prev_window`, as Now Playing's close drag), painted after the
-  window's children. The picture is held only during the gesture (one screen, 600 KB). No picture
+  window's children. It comes back in with the page a third as fast (parallax, after upstream M1+ Music
+  1.14): while the page is x right, the picture lags `(SCREEN_W - x) / EB_PAR_DIV` to the left of its
+  place, so it is in place when the page reaches the edge. The picture is held only during the gesture (one screen, 600 KB). No picture
   or too many children: the page stays put, as before.
 - **The release.** A claimed release `EB_BACK_PX` (56) or more to the right, and no further up or
   down than right, sends `btn_return` the click AWTK's button sends (`EVT_CLICK`, the button as
@@ -63,8 +85,8 @@ Back (`patch/edgeback.c`).
   (`window_animator_prepare` > `window_manager_check_and_layout`), which puts the moved children
   back, so its picture of the page would show it a second time. Only for that click and that
   window: its `close_anim_hint` is `""` while the click runs, and `eb_closing(win)` answers 1 then,
-  so `m1_close_as` (our pages' slides, fades and drops) and `cg_back` (the shrink into a card) set
-  none of their own. A Back that leaves the page open (select mode, a level up, a confirm) gets its
+  so `m1_close_as` (our pages' slides, fades and drops), `m1_drop_hint` (Now Playing's drop) and
+  `cg_back` (the shrink into a card, the cover's flight into the mini player) set none of their own. A Back that leaves the page open (select mode, a level up, a confirm) gets its
   own hint back (at most `EB_HINT` bytes) and eases back. A shorter release eases it back (`EB_HOME_MS`) and does
   nothing else; a press while it eases waits. A release after another page came to the front does
   nothing either.
@@ -136,8 +158,37 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
   The list's pressed and dragged bytes are cleared with it, so its UP or abort only ungrabs: the row
   gives `yslidable` back in its own UP handler, before the list's, and the list would otherwise
   take that release as its own (stock's fling, the glide's lift point).
-- MOVE, key and wheel events: three compares and out. Only slidable axes count, so a horizontal drag
+- MOVE, key and wheel events: a few compares and out (a dragged list's MOVE also goes past the
+  soft ends' check, below). Only slidable axes count, so a horizontal drag
   in a vertical list (a slider in a settings row) is not aborted.
+
+### Soft ends
+
+Past an end a dragged vertical list follows the finger a third as far (`sc_resist`,
+`SC_RESIST_DIV`, after M1+ Music 1.14, MIT, imfing), in both scrolling modes. Stock's MOVE sets the
+offset to `yoffset_save - (e->y - down_y)` with no clamp, and its UP springs a list past an end
+back with its fling's `scroll_to`. The hook moves the event's y on a dragged list's MOVE and UP,
+after the glide took its sample and before the list and its rows see it, so stock computes the
+resisted offset and its velocity reads the same motion. Inside the ends nothing changes, nor for a
+list pressed while past an end, a sideways or page-snapping list, a running animation or a lifted
+row. A fling still stops at the end (stock's, or the glide's clamp): it does not bounce.
+
+### Pull for Search
+
+On the Albums and Artists pages (`patch/pullsearch.c`, after M1+ Music 1.14, MIT, imfing) a list
+pulled down past its top shows the `search` glyph and "Search" centred in the strip it leaves, once
+that strip is `PULL_HINT_H` (24) high. The hint is dim (`PULL_DIM_A`) until the pull reaches
+`PULL_SEARCH_PX` (48; the list's offset, so 144 px of finger travel with the soft ends), then
+white. A finger let go there opens the page's Search, as its "..." card's Search row does
+(`al_search`, `ar_search`). Only where that row is: not on one artist's albums, Genres or
+Composers.
+
+- **No hook.** The page calls `pull_scroll` from its own `EVT_SCROLL` and scroll-end handler. The
+  scroll_view's pressed byte tells the finger's moves from the spring back: a pull past the mark
+  with the finger down arms it, and the first offset change with the finger up while armed is the
+  release. A pull taken back under the mark before the release disarms it.
+- **Paint.** The hint is the scroll_view's own `EVT_AFTER_PAINT`, drawn in the scroll_view's clip
+  over the strip above the content, wherever the content view's own bounds end.
 
 ### The glide
 
@@ -163,17 +214,14 @@ press position to where the claim happened: the list follows the finger with no 
 - **The touch time.** Stock stamps a pointer event in `emitter_dispatch` when its time is 0, which
   for the panel's samples means when the main loop gets to them: a frame that held samples back
   (a cover decode, a heavy paint) gave them all one time. Hook 45 (`kp_ts_dispatch`,
-  [keyspower](keyspower.md)) now stamps each sample with `time_now_ms` on the input thread as the
-  panel gives it; the glide, Cover Flow's shelf and Now Playing's close drag read that time.
-- **The speed** is the slope of the least-squares line through the samples of the last
-  `SC_GLIDE_WIN_MS` (60 ms) up to the release, so one sample early or late moves it little;
-  capped at `SC_GLIDE_MAX_PPS`. When the samples of the last `SC_GLIDE_TAIL_MS` give under 3/4 of
-  it (a finger slowing before it lifts), that speed. A finger that stood `SC_GLIDE_STAND_MS` (50 ms)
-  or more before it lifted gives no glide. A release at the last move's place within
-  `SC_GLIDE_LIFT_MS` is the panel repeating that move as the finger lifts: the window ends at that
-  move. Samples read in a burst share a time: each counts `SC_GLIDE_DT_MS` after the one before.
-  With no other sample in the window, the last step counts when it moved `SC_DRAG_PX` (moves a full
-  queue dropped).
+  [keyspower](keyspower.md)) stamps each sample with `time_now_ms` on the input thread as the
+  panel gives it; the glide's stand test, Cover Flow's shelf and the close drags read that time.
+- **The speed** is the slope of the least-squares line through the last `SC_GLIDE_SAMPLES` (12)
+  samples, each counted `SC_GLIDE_DT_MS` (8 ms) after the one before whatever the panel's rate: px a
+  sample times 125, the speed every glide had through 1.30.0 (every sample then kept the first
+  touch's time); capped at `SC_GLIDE_MAX_PPS`. A finger that stood `SC_GLIDE_STAND_MS` (50 ms) or
+  more before it lifted, by the touch times, gives no glide. A release at the last move's place is
+  the panel repeating that move as the finger lifts: the line ends at that move.
 - **The lift point.** Stock's UP keeps the offset of the last MOVE; the hook first moves the list
   by the release's own step, so it ends where the finger lifted, glide or not. A list pulled past
   an end keeps its pull, which stock springs back.

@@ -136,8 +136,8 @@ def pieces(items):
 
 
 def peq_pieces(n):
-    """The card pieces of the Equalizer page's picker card (10-Band EQ, then n presets), in row order: what patch/peq_ui.c sets."""
-    return pieces(pod_pages.peq_items(n))[1:-2]   # (the first row is the switch's card, the last two the bottom card's: 10-Band EQ and Presets links)
+    """The card pieces of the Presets page's picker card (10-Band EQ, then n presets), in row order: what patch/peq_ui.c sets."""
+    return pieces(pod_pages.peqpick_items(n))[:-1]   # (the last row is All Presets' own card)
 
 
 def peqp_pieces(n):

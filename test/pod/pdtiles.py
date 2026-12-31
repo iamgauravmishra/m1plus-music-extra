@@ -5,7 +5,7 @@ and the tiles' clicks are bound by stock code, which the hook never touches); th
 (ui/dialog/dropdown_dialog.bin). The page is the Main Menu page's twin and is tested the way menu.py tests that one."""
 import os, random, struct
 from unicorn import UC_HOOK_MEM_WRITE, UC_HOOK_CODE
-from unicorn.mips_const import UC_MIPS_REG_S0
+from unicorn.mips_const import UC_MIPS_REG_S0, UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_V0, UC_MIPS_REG_PC, UC_MIPS_REG_RA
 import palette
 import cdefs
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
@@ -128,6 +128,13 @@ def hook_tests(ctx):
     cards = awtk_ui.parse(open(os.path.join(WORK, UI), 'rb').read()); v = cards.find('view_switchs'); grab = cards.find('pod_grabber')
     expect(cards.find('pod_card') is None and not [c for c in v.children if c.name.startswith('pod_card')], 'no card under the tiles: the discs sit on the panel')
     expect(cards.children[-1] is grab and (grab.x, grab.y, grab.w, grab.h) == (142, 328, 36, 5) and grab.get('sensitive') == 'false' and grab.type == 'image' and grab.get('image') == 'drop_grabber' and grab.get('style:normal:bg_color') is None, 'the grabber is the dialog\'s last child, an image of the baked pill (drop_grabber, 36 x 5) at the bottom centre, insensitive')
+    def touched(n, ox=0, oy=0):   # every widget a touch can reach (shown and sensitive, as are its parents), with its place in the dialog
+        for c in n.children:
+            if c.get('sensitive') == 'false' or c.get('visible') == 'false': continue
+            x, y = ox + (c.x or 0), oy + (c.y or 0)
+            yield c, x, y; yield from touched(c, x, y)
+    over = [(c.name, y, c.h) for c, x, y in touched(cards) if y + (c.h or 0) > 318]
+    expect(not over, f'the grabber\'s tap strip (dialog y 318 on, patch/pulldown.c PD_GRAB_TOP, the whole width) covers no widget a touch reaches on either page: all end above it ({over})')
     bl = cards.find('view_backlight')
     expect((bl.x, bl.y, bl.w, bl.h) == (10, 265, 300, 52) and cards.get('style:normal:bg_color') == '#000000EB' and (cards.w, cards.h) == (320, 340) and 40 + max(g[LAB[t]][1] for t in range(NT)) + 2 + 16 + 2 + 16 <= bl.y - 17 and bl.y + bl.h + 8 <= grab.y,
            'the panel is black at 92 % (#000000EB), 340 high; the brightness card is 300 x 52 at y 265 .. 317 with room above (the last row of a two-row caption ends 17 px or more over it: top margin 2, rows 16 + 2 + 16) and below (the grabber at 328)')
@@ -796,8 +803,8 @@ def own_tests(ctx):
     expect(asset_image('drop_sleepopen').size == (56, 56) and 'drop_sleepopen' in palette.ACCENT_DISC and 'drop_sleep' not in palette.ACCENT_DISC,
            'drop_sleepopen.png is a 56 x 56 disc image and takes the accent disc like the other lit tiles')
     a = asset_image('drop_sleepopen').convert('RGBA'); b = asset_image('drop_sleep').convert('RGBA')
-    expect(a.getpixel((28, 4))[:3] == (255, 255, 255) and a.getpixel((28, 4))[3] == 255 and b.getpixel((28, 4))[:3] == (0x3A, 0x3A, 0x3C) and b.getpixel((28, 4))[3] == 255,
-           'drop_sleepopen: flat white disc; drop_sleep: flat #3A3A3C disc')
+    expect(a.getpixel((28, 4))[:3] == (255, 255, 255) and a.getpixel((28, 4))[3] == 255 and b.getpixel((28, 4)) == (255, 255, 255, 0x3A),
+           'drop_sleepopen: flat white disc; drop_sleep: a flat white disc at 0x3A (#3A3A3A over black, lighter than the panel over glass)')
     for flag, secs, want_pic in ((0, 0, 'drop_sleep'), (1, 0, 'drop_sleep'), (0, 900, 'drop_sleep'), (1, 900, 'drop_sleepopen')):
         m = PT([H]); m.u.mem_write(pod.DATA['SLEEP_FLAG'][0], bytes([flag])); m.setword(pod.DATA['SLEEP_TIME'][0], secs)
         m.swipe(b'8\n')
@@ -925,7 +932,7 @@ def own_tests(ctx):
         expect(asset_image(off).size == (56, 56) and asset_image(on).size == (56, 56) and on in palette.ACCENT_DISC and off not in palette.ACCENT_DISC,
                f'{off}.png and {on}.png are 56 x 56 disc images; the lit one takes the accent disc like the stock lit tiles')
         a = asset_image(on).convert('RGBA'); b = asset_image(off).convert('RGBA')
-        expect(a.getpixel((28, 4))[:3] == (255, 255, 255) and a.getpixel((28, 4))[3] == 255 and b.getpixel((28, 4))[:3] == (0x3A, 0x3A, 0x3C) and b.getpixel((28, 4))[3] == 255 and b.getpixel((0, 0))[3] == 0, f'{on}: a flat white disc, {off} a flat #3A3A3C disc (no ring)')
+        expect(a.getpixel((28, 4))[:3] == (255, 255, 255) and a.getpixel((28, 4))[3] == 255 and b.getpixel((28, 4)) == (255, 255, 255, 0x3A) and b.getpixel((0, 0))[3] == 0, f'{on}: a flat white disc, {off} a flat white disc at 0x3A (no ring)')
         addr = pod.DATA[flag][0]
         for byte in (0, 1):
             m = PT([H]); m.u.mem_write(addr, bytes([byte])); m.swipe(P.PULLDOWN_CHARS[tid].encode() + b'\n')
@@ -1848,6 +1855,26 @@ def pages_tests(ctx):
         expect(STOP not in r and state(m) == P1, f'{name}: stock keeps the whole gesture ({r})')
     m = opened(); r = gesture(m, [(160, 100), (162, 130), (260, 135), (330, 135)])
     expect(STOP not in r and state(m) == P1, 'a gesture that went vertical first stays stock\'s, whatever it does after')
+    # a tap on the grabber's strip (y 318 .. 340, the whole width): the release reaches stock's up handler at y 0x155 (stock closes the panel for a tap there: its own slide up, as a swipe ends)
+    def tap_y(m, path, dlg_y=0):
+        m.props[(m.dlg, 'y')] = dlg_y
+        ev(m, DOWN, *path[0])
+        for p in path[1:]: ev(m, MOVE, *p)
+        fn, ctx_ = m.bound[(m.dlg, UP)]
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, UP); m.setword(e + 0x18, path[-1][0]); m.setword(e + 0x1c, path[-1][1])
+        r = m.call(fn, a0=ctx_, a1=e, count=2000000)
+        return r, m.word(e + 0x1c)
+    for name, path in (('on the pill', [(160, 330)]), ('at the strip\'s top, far left', [(12, 318)]), ('at its bottom, far right', [(310, 340)]), ('with a small wobble', [(160, 330), (166, 334), (163, 329)])):
+        m = opened(); r, y = tap_y(m, path)
+        expect(r == OK and y == 0x155 and state(m) == P1, f'a tap {name}: stock\'s up handler sees y 0x155 and closes the panel ({r}, {y})')
+    # reproducer: stock's move handler (0x475bf8) starts its drag on any move up from y >= 0x118 (state 1, then 2), and its release in that state only slides the panel back, so a tap
+    # that wobbled 1 px up did nothing. The moves of a tap are kept from it; a move past the slop goes on to it, and its later moves too
+    m = opened(); m.props[(m.dlg, 'y')] = 0; ev(m, DOWN, 160, 330)
+    r = [ev(m, MOVE, 160, 329), ev(m, MOVE, 168, 322), ev(m, MOVE, 160, 310), ev(m, MOVE, 160, 290)]
+    expect(r == [STOP, STOP, OK, OK], f'a press on the grabber: moves within PD_TAP_SLOP are kept from stock\'s drag, a longer one is stock\'s ({r})')
+    for name, path, dy in (('a drag up from the grabber', [(160, 330), (160, 300)], 0), ('on the brightness card\'s edge', [(160, 317)], 0), ('while stock drags the panel', [(160, 330)], -20)):
+        m = opened(); r, y = tap_y(m, path, dy)
+        expect(r == OK and y == path[-1][1], f'{name}: the release as it was ({y})')
     m = opened(); r = gesture(m, [(250, 279), (150, 279)])
     expect(r[-2:] == [STOP, STOP] and state(m) == P2, 'a press at y 279 is still watched')
 
@@ -1889,7 +1916,7 @@ def pages_tests(ctx):
     m = opened(); m.timer_fail = True; gesture(m, [(250, 100), (225, 100), (150, 100)], up=False); ev(m, UP, 150, 100)
     expect(state(m) == P2 and places(m) == at(m, -320), 'no frame timer: the pages land at once')
     m = opened(); gesture(m, [(250, 100), (225, 100), (150, 100)], up=False); ev(m, UP, 150, 100)
-    fn, c = m.bound[(m.dlg, O['EVT_DESTROY'])]; m.calls = []; m.call(fn, a0=c, a1=0, count=2000000)
+    m.calls = []; destroyed(m)
     expect(('timer_remove', 0x777) in m.calls and m.call(PSYMS['pd_slide_frame'], a0=0, count=2000000) == OK and not [x for x in m.calls if x[0] == 'widget_move'], 'the dialog\'s destroy stops the slide: no frame after it')
 
     # a swipe that starts on a tile does not click or hold it: its moves never reach the tile, and the hold timer of the Wi-Fi tile stops
@@ -1943,11 +1970,12 @@ def pages_tests(ctx):
         fn, c = m.bound[(m.widgets[n], kind)]
         e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, kind); m.setword(e + 0x18, x); m.setword(e + 0x1c, y)
         return m.call(fn, a0=c, a1=e, count=2000000)
-    def painted(m, n):
-        """The rows the pressed look paints over widget n (x, y, w, h), and the global alpha it paints at; [] when it paints nothing."""
+    def painted(m, n, ga=0xff):
+        """The rows the pressed look paints over widget n (x, y, w, h), and the global alpha it paints at; [] when it paints nothing. ga: the canvas's global alpha before (a fading parent's)."""
         m.props[(m.widgets[n], 'w')] = m.props[(m.widgets[n], 'h')] = 56
         fn, c = m.bound[(m.widgets[n], PAINT)]
-        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, PAINT); m.setword(e + O['EVENT_PAINT_CANVAS'], m.alloc(0x40))
+        cv = m.alloc(0x40); m.u.mem_write(cv, bytes(0x40)); m.u.mem_write(cv + O['CANVAS_ALPHA'], bytes([ga]))
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e, PAINT); m.setword(e + O['EVENT_PAINT_CANVAS'], cv)
         m.fills = []; m.call(fn, a0=c, a1=e, count=2000000)
         alpha = [a for k, _, a in (x for x in m.calls if x[0] == 'canvas_set_global_alpha')]
         return [(x, y, w, h) for col, x, y, w, h in m.fills if col == 0xffffffff], alpha
@@ -1961,6 +1989,8 @@ def pages_tests(ctx):
     widths = [w for _, _, w, _ in rows]
     expect((m.widgets[TILE], None) in m.inval and len(rows) > 40 and all(h == 1 and 0 < x and x + w < 56 for x, _, w, h in rows) and widths[0] < max(widths) == widths[len(widths) // 2]
            and alpha == [26, 0xff], f'a press repaints the tile, which paints a translucent white disc inside its own (rows {len(rows)}, alpha {alpha})')
+    m.calls = []; alpha = painted(m, TILE, 0x80)[1]
+    expect(alpha == [26 * 0x80 // 255, 0x80], f'under a fading parent (the canvas at alpha 0x80) the disc is at its alpha times the fade, and the canvas\'s alpha is put back, never left solid ({alpha})')
     m.inval = []; tile_ev(m, TILE, PD_UP)
     expect((m.widgets[TILE], None) in m.inval and painted(m, TILE)[0] == [], 'the release repaints it without the look')
     ev(m, UP, 160, 100)
@@ -2064,6 +2094,13 @@ class CC(PT):
     def ctimers(self): return [c for c in self.calls if c[0] in ('timer_add', 'timer_remove') and c[1:] != (PSYMS['pd_slide_frame'], O['NP_FRAME_MS'])]   # (not the slide's frame timer)
 
 
+def destroyed(m):
+    """The dialog's EVT_DESTROY as the emitter runs it: every handler bound to it, in order (the pull-down's own and the glass's, patch/ccfrost.c)."""
+    acc = []
+    for fn, c in m.bound_all.get((m.dlg, O['EVT_DESTROY']), []): m.call(fn, a0=c, a1=0, count=2000000); acc += m.calls
+    m.calls = acc
+
+
 def card_tests(ctx):
     """Page 2's Now Playing card (patch/pulldown.c "page 2's Now Playing card", docs/modules/pulldown.md): the asset, what each player state shows, the stock calls the buttons make, the timer's life."""
     expect = ctx.expect
@@ -2108,9 +2145,9 @@ def card_tests(ctx):
     expect(m.ctimers() == [('timer_remove', 0x777)], f'page 1: the timer stops ({m.ctimers()})')
     m.calls = []; m.swipe_to(1)
     expect(m.ctimers() == [('timer_add', PSYMS['cc2_tick'], 500)], 'page 2 again: one timer')
-    m.calls = []; fn, c = m.bound[(m.dlg, O['EVT_DESTROY'])]; m.call(fn, a0=c, a1=0, count=2000000)
+    m.calls = []; destroyed(m)
     expect(m.ctimers() == [('timer_remove', 0x777)], 'the dialog\'s destroy stops the timer')
-    m.calls = []; m.call(fn, a0=c, a1=0, count=2000000)
+    m.calls = []; destroyed(m)
     expect(not m.ctimers(), 'a second destroy has nothing left to stop')
     m = CC(); m.open(); page2(m); m.calls = []
     m.dialog_ret = 0; ret, calls = m.modal()
@@ -2392,4 +2429,191 @@ def radio_tests(ctx):
            f'the station ends: back to the greyed music layout, Equalizer again ({m.ctext("pod_cc2_title")}, {m.ctext("pod_cc2_eqtitle")})')
 
 
-SECTIONS = [hook_tests, pages_tests, card_tests, radio_tests, page_tests, labels_tests, files_tests, own_tests, hold_tests, flags_tests, playtile_tests, stockopen_tests, gate_tests, close_tests]
+CF = cdefs.defines(os.path.join(ROOT, 'patch', 'ccfrost.h'))
+
+
+class FrostPD(PD):
+    """PD with the window manager's dialog highlighter: its picture a bitmap_t whose line length (at 8) is its own."""
+    def _hook(self, u, address, size, _):
+        if self.handlers.get(address) == 'bitmap_get_line_length' and getattr(self, 'hl_img', 0) and u.reg_read(UC_MIPS_REG_A0) == self.hl_img:
+            self.calls.append(('bitmap_get_line_length',))
+            u.reg_write(UC_MIPS_REG_V0, self.word(self.hl_img + 8)); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        super()._hook(u, address, size, _)
+
+
+class OwnPD(FrostPD):
+    """FrostPD whose window_manager_snap_prev_window gives the player's own picture (as its log reads the panel: 32 bit BGRA, BITMAP_FMT 3, 320 x 480, line 1280): the page white
+    left of x 160, black right of it, a red band in rows 200 .. 239."""
+    def _hook(self, u, address, size, _):
+        if self.handlers.get(address) == 'window_manager_snap_prev_window':
+            a1, a2 = u.reg_read(UC_MIPS_REG_A1), u.reg_read(UC_MIPS_REG_A2)
+            self.calls.append(('snap', a1))
+            data = self.alloc(320 * 480 * 4)
+            row = lambda y: (b'\x00\x00\xff\xff' * 320) if 200 <= y < 240 else (b'\xff\xff\xff\xff' * 160 + b'\x00\x00\x00\xff' * 160)
+            self.u.mem_write(data, b''.join(row(y) for y in range(480)))
+            self.setword(a2, 320); self.setword(a2 + 4, 480); self.setword(a2 + 8, 1280); self.setword(a2 + CF['BITMAP_DATA'], data)
+            self.u.mem_write(a2 + O['BITMAP_FORMAT'], struct.pack('<H', 3))
+            self.bitmaps[a2] = (data, 320, 480); self.own = (a2, data)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        if self.handlers.get(address) == 'bitmap_get_line_length' and getattr(self, 'own', None) and u.reg_read(UC_MIPS_REG_A0) == self.own[0]:
+            u.reg_write(UC_MIPS_REG_V0, 1280); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
+        super()._hook(u, address, size, _)
+
+
+def own_glass_tests(ctx):
+    """The Control Center's glass when stock's dialog picture is not there (no highlighter) or not usable: our own picture of the window under the dialog, taken once outside the
+    paint (a one-shot timer), blurred in place, drawn by the dialog under its panel only, at the rows it covers on the screen, so it grows with the pull; freed with the dialog.
+    The picture is the player's own kind (BGRA8888, 320 x 480, line 1280)."""
+    expect = ctx.expect
+    m = OwnPD(pages=True)
+    page = m.alloc(0x80); m.types[page] = 'window'; m.children[m.wm] = [page, m.dlg]
+    m.setword(m.wm + CF['WM_HIGHLIGHTER'], 0); m.open()
+    fn = m.bound.get((m.dlg, O['EVT_BEFORE_PAINT']))
+    cv = m.alloc(0x80); m.u.mem_write(cv, bytes(0x80)); m.u.mem_write(cv + O['CANVAS_ALPHA'], b'\xff')
+    ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv)
+    def paint(y):
+        m.setword(m.dlg + 4, y); m.setword(m.dlg + 0xc, 340); m.calls = []; m.blits = []
+        m.call(fn[0], a0=fn[1], a1=ev, count=200000000)
+        return [c for c in m.calls if c[0] == 'canvas_draw_image'], [b for b in m.blits]
+    d, _ = paint(-340)
+    once = [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['ccf_own_take']]
+    expect(not d and once and not [c for c in m.calls if c[0] == 'snap'], f'no highlighter: the first paint draws nothing and asks for our picture outside the paint ({once})')
+    m.calls = []; m.call(PSYMS['ccf_own_take'], a0=0, count=300000000)
+    snaps = [c for c in m.calls if c[0] == 'snap']
+    a2, data = m.own
+    left, right = tuple(m.u.mem_read(data + (60 * 320 + 20) * 4, 3)), tuple(m.u.mem_read(data + (60 * 320 + 300) * 4, 3))
+    expect(snaps == [('snap', page)] and ('widget_invalidate_force', m.dlg) in m.calls and left[0] < 200 and right[0] < 20,
+           f'our picture of the page under the dialog, blurred and dimmed in place, the dialog repainted ({snaps}, {left}, {right})')
+    for y, rows in ((-340, 0), (-255, 85), (-170, 170), (-85, 255), (0, 340)):   # (pulled 0, 25, 50, 75 and 100 %)
+        d, bl = paint(y)
+        mine = [b for b in bl if b[0] == a2]
+        expect((mine == [(a2, (0, 0, 320, rows), (0, -y, 320, rows))]) if rows else not mine,
+               f'pulled to y {y}: the glass under the panel only, its {rows} rows on the screen at the panel\'s place ({mine})')
+    m.call(PSYMS['ccf_on_destroy'], a0=m.dlg, a1=0)
+    expect(('bitmap_destroy', a2) in [c[:2] for c in m.calls], 'the picture freed with the dialog')
+
+
+def frost_tests(ctx):
+    """The frosted backdrop (patch/ccfrost.c): the highlighter's picture of the page under the panel, blurred once in place on any of the lcd's formats, the screen repainted; any
+    other picture left sharp."""
+    expect = ctx.expect
+    W, H = 320, 480
+    def world(fmt=None, bpp=2, w=W, h=H, picture=True, **kw):
+        m = FrostPD(pages=True, **kw)
+        hl = m.alloc(0x80); m.u.mem_write(hl, bytes(0x80)); m.setword(m.wm + CF['WM_HIGHLIGHTER'], hl)
+        img = hl + CF['HL_IMG']; m.hl_img = img
+        if picture:
+            data = m.alloc(w * h * bpp)
+            px = []
+            for y in range(h):   # the page: white left of x 160, black right of it; a red band in rows 200 .. 239
+                for x in range(w):
+                    rgb = (255, 0, 0) if 200 <= y < 240 else (255, 255, 255) if x < 160 else (0, 0, 0)
+                    px.append(rgb)
+            if bpp == 2: raw = b''.join(struct.pack('<H', (b >> 3) << 11 | (g >> 2) << 5 | r >> 3) for r, g, b in px)
+            else: raw = b''.join(bytes((r, g, b, 0xff)) for r, g, b in px)
+            m.u.mem_write(data, raw)
+            m.setword(img, w); m.setword(img + 4, h); m.setword(img + 8, w * bpp); m.setword(img + CF['BITMAP_DATA'], data)
+            m.u.mem_write(img + O['BITMAP_FORMAT'], struct.pack('<H', fmt if fmt is not None else O['BITMAP_BGR565']))
+            m.data, m.bpp = data, bpp
+        m.open()
+        return m
+    def paint(m):
+        fn = m.bound.get((m.dlg, O['EVT_BEFORE_PAINT']))
+        if not fn: return None
+        m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000000); return m.calls
+    def pix(m, x, y):
+        if m.bpp == 2:
+            v = struct.unpack('<H', bytes(m.u.mem_read(m.data + (y * W + x) * 2, 2)))[0]
+            return ((v & 31) << 3, (v >> 5 & 63) << 2, (v >> 11) << 3)
+        return tuple(m.u.mem_read(m.data + (y * W + x) * 4, 3))
+    m = world(); m.count()
+    calls = paint(m); n = m._icount
+    expect(n < 16000000, f'the blur of 320 x 480 BGR565: {n / 1e6:.1f} M instructions, once per opening')
+    al = [c[2] for c in calls if c[0] == 'calloc']; fr = [c[1] for c in calls if c[0] == 'free']
+    expect(len(al) == 2 and all(al) and sorted(al) == sorted(fr), f'its two work buffers are freed before the paint returns: nothing kept per opening ({al}, {fr})')
+    expect(calls is not None and ('widget_invalidate_force', m.wm) in calls and ('bitmap_unlock_buffer',) in calls,
+           f'the first paint blurs the picture in place and repaints the whole screen ({[c[0] for c in calls or []][:12]})')
+    far_l, far_r, edge, band, above = pix(m, 20, 60), pix(m, 300, 60), pix(m, 160, 60), pix(m, 80, 220), pix(m, 80, 120)
+    expect(far_l[0] >= 240 and far_r[0] <= 16 and 60 < edge[0] < 200 and abs(edge[0] - edge[1]) <= 8,
+           f'BGR565: far from the edge the page keeps its colour, at the edge the two sides mix ({far_l}, {far_r}, {edge})')
+    expect(band[0] >= 200 and band[1] < 120 and above[0] >= 240 and above[1] >= 220,
+           f'a 40 px band stays its colour in its middle, the rows 80 px above it are unchanged ({band}, {above})')
+    def spread(m):   # the width of the edge's ramp (columns between 10 % and 90 %)
+        vals = [pix(m, x, 60)[0] for x in range(100, 220)]
+        return sum(1 for v in vals if 0.1 * 255 < v < 0.9 * 255)
+    s = spread(m)
+    expect(16 <= s <= 48, f'(spread {s}) the blur is upstream\'s (a 4 x downsample, three 7-tap boxes per axis): the edge spreads over {s} px')
+    before = bytes(m.u.mem_read(m.data, W * H * 2)); calls = paint(m)
+    expect(bytes(m.u.mem_read(m.data, W * H * 2)) == before and not any(c[0] == 'widget_invalidate_force' for c in calls), 'later paints: nothing blurred again, nothing repainted')
+    for fmt in (O['BITMAP_RGBA8888'], 3):
+        m = world(fmt, 4); paint(m)
+        expect(pix(m, 20, 60)[0] >= 250 and 60 < pix(m, 160, 60)[0] < 200 and struct.unpack('<I', bytes(m.u.mem_read(m.data + (60 * W + 160) * 4, 4)))[0] >> 24 == 0xff,
+               f'format {fmt} (32-bit, alpha last): blurred, the alpha kept ({pix(m, 160, 60)})')
+    for what, kw in (('ABGR8888 (alpha first)', dict(fmt=2, bpp=4)), ('BGR888', dict(fmt=7, bpp=4)), ('another size', dict(w=318, h=480))):
+        m = world(**kw); raw = bytes(m.u.mem_read(m.data, 64)); calls = paint(m)
+        expect(bytes(m.u.mem_read(m.data, 64)) == raw and not any(c[0] == 'widget_invalidate_force' for c in calls), f'{what}: left sharp, nothing repainted')
+    m = world(); m.calloc_fail = True; raw = bytes(m.u.mem_read(m.data + 160 * 2 + 60 * W * 2, 8)); calls = paint(m)
+    expect(bytes(m.u.mem_read(m.data + 160 * 2 + 60 * W * 2, 8)) == raw and not any(c[0] == 'widget_invalidate_force' for c in calls), 'no memory: left sharp')
+    m = world(picture=False); calls = paint(m)
+    expect(calls is not None and not any(c[0] == 'widget_invalidate_force' for c in calls), 'no picture yet: nothing (the next paints look again)')
+    m = FrostPD(pages=True); m.open()
+    expect(paint(m) is not None, 'no highlighter: the paint does nothing (stock\'s look)')
+    m = FrostPD(pages=True); m.present.add(KILL_SD_); m.open()
+    expect((m.dlg, O['EVT_BEFORE_PAINT']) not in m.bound, 'the kill switch: not bound')
+
+    # the glass (the default highlighter's: its draw becomes ours): a sharp copy kept, the picture blurred and dimmed in place, the panel lighter, the glass drawn at the panel's open part
+    CFK = cdefs.defines(os.path.join(ROOT, 'patch', 'ccfrost.h'))
+    def glass(fmt=3, **kw):
+        m = world(fmt, 4, **kw); hl = m.word(m.wm + CF['WM_HIGHLIGHTER'])
+        m.setword(hl + CFK['HL_VT'], CFK['HL_VT_DEFAULT']); canvas = m.alloc(0x80); m.u.mem_write(canvas, bytes(0x80)); m.u.mem_write(canvas + O['CANVAS_ALPHA'], b'\xff')
+        m.setword(hl + CFK['HL_CANVAS'], canvas); m.setword(m.dlg + 0xc, 340); m.setword(m.dlg + 4, 0)
+        return m, hl, canvas
+    def hl_draw(m, hl, y, percent=0x3f800000):
+        m.setword(m.dlg + 4, y); vt = m.word(hl + CFK['HL_VT'])
+        m.calls = []; m.blits = []; m.call(m.word(vt + 4 * CFK['HL_VT_DRAW']), a0=hl, a1=percent, count=2000000)
+        return [c for c in m.calls if c[0] in ('canvas_draw_image', 'canvas_set_global_alpha', 'window_manager_paint_system_bar', 'canvas_fill_rect')]
+    m, hl, canvas = glass(); calls = paint(m)
+    made = [c for c in calls if c[0] == 'bitmap_create_ex']; vt = m.word(hl + CFK['HL_VT'])
+    styles = [c for c in getattr(m, 'styled', []) if c[1] == 'normal:bg_color']
+    expect(made == [('bitmap_create_ex', W, H)] and vt != CFK['HL_VT_DEFAULT'] and m.word(vt + 4 * CFK['HL_VT_DRAW']) == PSYMS['ccf_draw'] and [m.word(vt + 4 * i) for i in range(8) if i != CFK['HL_VT_DRAW']] == [m.word(CFK['HL_VT_DEFAULT'] + 4 * i) for i in range(8) if i != CFK['HL_VT_DRAW']],
+           f'the default highlighter: a sharp copy made, its own vtable copy with our draw, the rest of stock\'s words kept ({made}, {vt:#x})')
+    expect(styles == [(m.dlg, 'normal:bg_color', CFK['CCF_PANEL'] & 0xffffffff)], f'the panel lighter over the glass (its bg_color set) ({styles})')
+    far_l = pix(m, 20, 60)
+    expect(CFK['CCF_VMAX'] - 8 <= far_l[0] <= CFK['CCF_VMAX'] + 4, f'a white page: dimmed only as far as the captions need (its brightest point {far_l[0]}, at most CCF_VMAX {CFK["CCF_VMAX"]})')
+    sharp = made and m.bitmaps and next(iter(m.bitmaps))
+    # Light Auto switched by the clock while the panel is open: the sharp copy blurred again toward the paper
+    lm, lhl, _ = glass(); lm.fs['/mnt/data/m1plus/appearance-background'] = b'3\n'; lm.wall = 1800000000 - 9 * 3600; lm.call(PSYMS['pal_load'], count=4000000)
+    paint(lm); night = pix(lm, 20, 60)
+    lm.wall = 1800000000; lm.call(PSYMS['pal_refresh'], count=4000000); calls = paint(lm); day = pix(lm, 20, 60)
+    expect(night[0] <= CFK['CCF_VMAX'] + 4 and day[0] >= 200 and ('widget_invalidate_force', lm.wm) in calls and lm.word(lhl + CFK['HL_VT']) != CFK['HL_VT_DEFAULT'],
+           f'Light Auto turns on while the panel is open: the glass made again from the sharp copy, toward the paper, the screen repainted (a white page {night} -> {day})')
+    calls = paint(lm)
+    expect(not any(c[0] == 'widget_invalidate_force' for c in calls), 'then nothing again')
+    m.fills = []; d = hl_draw(m, hl, 0)
+    expect([c[0] for c in d] == ['canvas_draw_image', 'window_manager_paint_system_bar'] and d[0][1] == hl + CF['HL_IMG'] and len(m.fills) == 1 and m.fills[0][1:] == (0, 0, 320, 30) and 100 <= m.fills[0][0] >> 24 <= 130,
+           f'open: the glass alone, then the live status bar, dimmed as the glass ({d}, {[(hex(f[0]),) + tuple(f[1:]) for f in m.fills]})')
+    d = hl_draw(m, hl, -170)
+    al = [c[2] for c in d if c[0] == 'canvas_set_global_alpha']
+    expect([c[1] for c in d if c[0] == 'canvas_draw_image'] == [sharp, hl + CF['HL_IMG']] and al[:1] and 120 <= al[0] <= 135 and al[-1] == 255,
+           f'half pulled: the sharp page, the glass over it at half alpha, the alpha put back ({d})')
+    d = hl_draw(m, hl, -340)
+    m.fills = []; d = hl_draw(m, hl, -340)
+    expect([c[1] for c in d if c[0] == 'canvas_draw_image'] == [sharp] and not m.fills, f'out of view: the sharp page alone, no dim ({d})')
+    d = hl_draw(m, hl, 0, 0x3f000000)
+    al = [c[2] for c in d if c[0] == 'canvas_set_global_alpha']
+    expect(al[:1] and 125 <= al[0] <= 128, f'an animation at 0.5: the glass at half alpha too ({al})')
+    fn = m.bound.get((m.dlg, CFK['EVT_MOVE_DONE']))
+    m.setword(m.dlg + 4, -100); m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000)
+    expect(fn and ('widget_invalidate_force', m.wm) in m.calls, 'a move of the panel that changes the glass repaints the whole screen')
+    hl_draw(m, hl, -100); m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000)
+    expect(('widget_invalidate_force', m.wm) not in m.calls, 'and one that does not, nothing')
+    fn = m.bound.get((m.dlg, O['EVT_DESTROY'])); m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000)
+    expect(('bitmap_destroy', sharp) in m.calls and not hl_draw(m, hl, 0), 'the panel destroyed: the sharp copy freed, our draw draws nothing more')
+    m, hl, canvas = glass(); m.bitmap_ok = False; calls = paint(m)
+    expect(m.word(hl + CFK['HL_VT']) == CFK['HL_VT_DEFAULT'] and pix(m, 20, 60)[0] >= 240 and not getattr(m, 'styled', []) and ('widget_invalidate_force', m.wm) in calls,
+           'no memory for the sharp copy: the picture blurred alone under stock\'s draw, the panel as the asset has it (as before)')
+    m, hl, canvas = glass(w=318); calls = paint(m)
+    expect(m.word(hl + CFK['HL_VT']) == CFK['HL_VT_DEFAULT'] and not [c for c in calls if c[0] == 'bitmap_create_ex'] and not getattr(m, 'styled', []), 'a picture the blur does not take: no copy, stock\'s draw')
+
+
+SECTIONS = [own_glass_tests, hook_tests, pages_tests, card_tests, radio_tests, page_tests, labels_tests, files_tests, own_tests, hold_tests, flags_tests, playtile_tests, stockopen_tests, gate_tests, close_tests, frost_tests]

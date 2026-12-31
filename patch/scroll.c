@@ -84,47 +84,31 @@ static void sc_sample(int y, unsigned t) {
 #define SY(j) sg.y[(j) % SC_GLIDE_SAMPLES]
 #define ST(j) sg.t[(j) % SC_GLIDE_SAMPLES]
 
-/* The least-squares slope (px/s) through the samples old .. hi, the times from the oldest and a burst spread SC_GLIDE_DT_MS apart; 0 with no spread. */
+/* The least-squares slope (px/s) through the samples old .. hi, each counted SC_GLIDE_DT_MS after the one before; 0 with fewer than two. */
 static int sc_slope(int old, int hi) {
-    float t = 0, st = 0, sy = 0, stt = 0, sty = 0, d;
+    float t, st = 0, sy = 0, stt = 0, sty = 0, d;
     int j, k;
     for (j = old, k = 0; j <= hi; ++j, ++k) {
-        float u = (float)(int)(ST(j) - ST(old));
-        if (k && u < t + SC_GLIDE_DT_MS) u = t + SC_GLIDE_DT_MS;
-        t = u;
+        t = (float)(k * SC_GLIDE_DT_MS);
         st += t, sy += (float)SY(j), stt += t * t, sty += t * (float)SY(j);
     }
     d = (float)k * stt - st * st;
     return d > 0.0f ? (int)(((float)k * sty - st * sy) / d * 1000.0f) : 0;
 }
 
-/* The finger's speed in px/s along y (screen down positive) at the release, from the touch times (patch/keyspower.c kp_ts_dispatch stamps each sample as the
- * panel gives it). A finger that stood SC_GLIDE_STAND_MS or more before it lifted (no new place since) gives 0: no glide. Otherwise the slope of the
- * least-squares line through the samples of the last SC_GLIDE_WIN_MS up to the release, so one sample early or late moves it little. A release at the last
- * move's place within SC_GLIDE_LIFT_MS is the panel repeating that move as the finger lifts: the window ends at that move. Samples read in a burst share a
- * time: each is taken SC_GLIDE_DT_MS after the one before at least. No other sample in the window: the last step, when it moved SC_DRAG_PX (moves the queue
- * dropped). The speed of the moves of the last SC_GLIDE_TAIL_MS instead when it is under 3/4 of that: a finger slowing before it lifts. */
+/* The finger's speed in px/s along y (screen down positive) at the release. A finger that stood SC_GLIDE_STAND_MS or more before it lifted (no new place
+ * since, by the touch times: patch/keyspower.c kp_ts_dispatch stamps each sample as the panel gives it) gives 0: no glide. Otherwise the slope of the
+ * least-squares line through the last SC_GLIDE_SAMPLES samples, each counted SC_GLIDE_DT_MS after the one before whatever the panel's rate: the speed
+ * every glide had through 1.30.0, when every sample kept one time. A release at the last move's place is the panel repeating that move as the finger
+ * lifts: the line ends at that move. */
 static int sc_speed(void) {
-    int hi = sg.n - 1, lo = sg.n > SC_GLIDE_SAMPLES ? sg.n - SC_GLIDE_SAMPLES : 0, j, old, moved, k, v;
+    int hi = sg.n - 1, lo = sg.n > SC_GLIDE_SAMPLES ? sg.n - SC_GLIDE_SAMPLES : 0, moved, v;
     if (hi <= lo) return 0;
     for (moved = hi; moved > lo && SY(moved) == SY(moved - 1); --moved) {
     }
     if ((int)(ST(hi) - ST(moved)) >= SC_GLIDE_STAND_MS) return 0; /* (it stood) */
-    if (hi - 1 > lo && SY(hi) == SY(hi - 1) && (int)(ST(hi) - ST(hi - 1)) <= SC_GLIDE_LIFT_MS) --hi;
-    for (old = hi, j = hi - 1; j >= lo && (int)(ST(hi) - ST(j)) <= SC_GLIDE_WIN_MS; --j) old = j;
-    if (old == hi) {
-        int dy = SY(hi) - SY(hi - 1);
-        if (dy < SC_DRAG_PX && dy > -SC_DRAG_PX) return 0;
-        old = hi - 1;
-    }
-    v = sc_slope(old, hi);
-    for (j = hi; j > old && (int)(ST(hi) - ST(j - 1)) <= SC_GLIDE_TAIL_MS; --j) {
-    }
-    if (hi - j >= 2) { /* a finger slowing before the lift: the speed of its last moves when that is less */
-        k = sc_slope(j, hi);
-        if ((k > 0) == (v > 0) && 4 * (k < 0 ? -k : k) < 3 * (v < 0 ? -v : v))
-            v = k; /* (clearly less: not one late sample) */
-    }
+    if (hi - 1 > lo && SY(hi) == SY(hi - 1)) --hi;
+    v = sc_slope(lo, hi);
     if (v > SC_GLIDE_MAX_PPS) v = SC_GLIDE_MAX_PPS;
     if (v < -SC_GLIDE_MAX_PPS) v = -SC_GLIDE_MAX_PPS;
     return v;
@@ -381,6 +365,25 @@ __attribute__((noinline)) static int sc_up(void *w, void *e) {
 
 /* g_scroll_view_vtable.on_event_before_children (tools/pod.py patch_scroll): widget_on_event_before_children passes the
  * widget and the event, both non-null. Anything but a pointer DOWN or UP is stock. */
+/* The soft end (docs/modules/gestures.md "Soft ends", after upstream M1+ Music 1.14): a dragged vertical list pulled past an end follows the finger SC_RESIST_DIV-th as far past it.
+ * Stock's MOVE sets the offset to yoffset_save - (e->y - down_y) with no clamp (@0x614d80..0x614d88), and its UP springs a list past an end back with its fling's
+ * scroll_to: the event's y is moved here, before the list and its rows see it, so the offset stock computes is the resisted one, and its velocity reads the same
+ * motion. Inside the ends nothing changes, nor for a list pressed while it was past one, a sideways or page-snapping list, a running animation, or a lifted row. */
+static void sc_resist(void *w, void *e) {
+    int save = I(w, SC_YSAVE), max = I(w, SC_VIRT_H) - I(w, W_H), o, r;
+    if (!B(w, SC_YSLIDE) || B(w, SC_XSLIDE) || B(w, SC_SNAP) || P(w, SC_WA) || w == m1_lift_sv) return;
+    if (max < 0) max = 0;
+    if (save < 0 || save > max) return;
+    o = save - (I(e, PE_Y) - I(w, SC_DOWN_Y));
+    if (o < 0)
+        r = -(-o / SC_RESIST_DIV);
+    else if (o > max)
+        r = max + (o - max) / SC_RESIST_DIV;
+    else
+        return;
+    I(e, PE_Y) = I(w, SC_DOWN_Y) + save - r;
+}
+
 int m1plus_scroll_event(void *w, void *e) {
     unsigned type = *(unsigned *)e & 0xffff;
     if (w == m1_lift_sv) {
@@ -396,12 +399,15 @@ int m1plus_scroll_event(void *w, void *e) {
             sc_stamp(e); /* (read at the DOWN: 0 under the kill switch) */
         else if (w == sg.sv && B(w, SC_PRESSED))
             sc_move(w, e);
+        if (B(w, SC_DRAGGED) && sc_orig_state)
+            sc_resist(w, e); /* (after the glide's sample: it keeps the finger's own y) */
         return RET_OK;
     }
     if (type == EVT_POINTER_DOWN) return sc_down(w, e);
     if (type == EVT_POINTER_UP) {
         if (sc_orig_state == 1) sc_stamp(e);
         if (w == sg.sv && B(w, SC_PRESSED)) sc_sample(I(e, PE_Y), *(unsigned *)((char *)e + PE_TIME));
+        if (B(w, SC_DRAGGED) && sc_orig_state) sc_resist(w, e);
         return sc_up(w, e);
     }
     return RET_OK;

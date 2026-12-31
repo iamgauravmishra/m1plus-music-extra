@@ -25,6 +25,12 @@ typedef struct {
         gsub; /* the Grid row's grey line (vs_sub4, the Albums asset only; NULL elsewhere): "N Columns" while the grid is the view and the page set cols */
     int cols; /* the grid's size the page told (vs_cols): 0 none */
     int gshow; /* the Grid row shows its line now (the card is open, cols set, grid ticked) */
+    unsigned g_t0; /* the grow in or out (VS_GROW_*): its start (| 1), 0 none; on says which way */
+    int g_timer, g_k, g_w, g_x,
+        g_y; /* its timer runs; the glass's rows now; the card's width and place (where it ends) */
+    int b_on, b_x, b_y, b_w,
+        b_h; /* the "..." button's rectangle in the card's parent (b_on: found), where the card grows from and goes back into */
+    void *more; /* the navbar's btn_more, or NULL */
 } vs_t;
 
 /* Finds and binds the widgets of the page `win`: a click on sort row i calls item(ctx = (void *)i), the Grid row item(ctx = (void *)VS_SORTS), the List row item(ctx = (void *)(VS_SORTS + 1)), the Search row item(ctx = (void *)VS_SEARCH), the Select row item(ctx = (void *)VS_SELECT), the

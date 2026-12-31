@@ -158,7 +158,7 @@ int kp_tp_power(int on) {
 }
 
 /* Hook 45: tslib_run (0x63b84c) input_dispatch_to_main_loop call (runs on the tslib input thread).
- * Every event gets its touch time (one clock read) unless it has one. While the screen is lit, events then pass straight through with no I/O or timer calls; kp_lit_down tracks an active lit press so screen-off (or the first dark event) queues EVT_POINTER_ABORT before dark touches
+ * Every event gets its touch time (one clock read). While the screen is lit, events then pass straight through with no I/O or timer calls; kp_lit_down tracks an active lit press so screen-off (or the first dark event) queues EVT_POINTER_ABORT before dark touches
  * are swallowed. While dark with kp_tp_kept (or waiting for a just-posted wake to light the screen), all pointer events are swallowed; two short stationary taps within DTAP_GAP_MS and DTAP_DIST_PX post a
  * synthetic KEY_POWER press. */
 static struct {
@@ -180,9 +180,9 @@ int kp_ts_dispatch(void *ctx, void *req, const char *tag) {
     if (!req) return input_dispatch_to_main_loop(ctx, req, tag);
     const unsigned *ev = (const unsigned *)req;
     unsigned type = ev[0];
-    if (!ev[2] &&
-        !ev[3]) { /* the touch time, here as the panel gives the sample: unstamped, stock's emitter_dispatch stamps it when the main loop gets to it,
-                               so the samples a busy frame held back share one time (patch/scroll.c measures the finger's speed from these) */
+    { /* the touch time, here as the panel gives the sample (patch/scroll.c measures the finger's speed from these). Always: tslib_run sends every sample
+       * from one request on its stack and never writes its time, so the time written for one sample is still there at the next (stock's
+       * emitter_dispatch stamps only a time of 0, when the main loop gets to it, so the samples a busy frame held back would share one) */
         unsigned long long now = (unsigned long long)time_now_ms();
         memcpy((char *)req + PE_TIME, &now, sizeof now);
     }
@@ -375,7 +375,7 @@ int kp_key_swapped(void) { return kp_map == 2; }
 static int kp_seek_state __attribute__((section(".scratch")));
 static int kp_seek_bound __attribute__((section(".scratch")));
 static unsigned char kp_pocket_down __attribute__((section(".scratch")));
-/* The side keys down (bit 0 play/pause, 1 previous, 2 next, by code): a ripple at each key's first down, none at its repeats (patch/keyripple.c). */
+/* The side keys down (bit 0 play/pause, 1 previous, 2 next, by code): the Symbol tab at each key's first down, none at its repeats (patch/keyripple.c). */
 static unsigned char kp_rip_held __attribute__((section(".scratch")));
 
 static unsigned kp_rip_bit(unsigned key) {
@@ -586,4 +586,39 @@ void kp_seek_boot(void) {
     widget_on(wm, EVT_KEY_DOWN_BEFORE, kp_seek_key_down, (void *)0);
     widget_on(wm, EVT_KEY_LONG_PRESS, kp_seek_key_long, (void *)0);
     widget_on(wm, EVT_KEY_UP_BEFORE, kp_seek_key_up, (void *)0);
+}
+
+/* Swipe Up for Home (HOMESWIPE_FILE; after imfing/m1plus-music 97e39839, MIT). Stock's before-children handlers on the window manager keep a press's y in BEFORE_PRESS_Y: from
+ * KP_HOME_Y down (HOMESWIPE_EDITS' zone) they hold back the moves and go Home on a lift far enough above. Off, that word is cleared before they read it, so the press is the page's like
+ * any other. The emitter calls the last handler added first (HOMESWIPE_PINS), so ours, added after home_page_init's, run before stock's. */
+#define KP_HOME_Y 460
+
+static int kp_home_state __attribute__((section(".scratch"))); /* 0 not read yet, 1 off, 2 on */
+static int kp_home_bound __attribute__((section(".scratch")));
+
+int kp_home_on(void) {
+    if (!kp_home_state) kp_home_state = set_read(HOMESWIPE_FILE, '1') == '0' ? 1 : 2;
+    return kp_home_state == 2;
+}
+
+int kp_home_toggle(void) {
+    int v = home_set_digit(HOMESWIPE_FILE, !kp_home_on(), 1);
+    if (v >= 0) kp_home_state = v ? 2 : 1;
+    return v;
+}
+
+static int kp_home_drag(void *ctx, void *e) {
+    volatile int *y = (volatile int *)BEFORE_PRESS_Y;
+    (void)ctx;
+    (void)e;
+    if (*y >= KP_HOME_Y && !kp_home_on()) *y = 0;
+    return RET_OK;
+}
+
+void kp_home_boot(void) {
+    void *wm = window_manager();
+    if (kp_home_bound || !wm) return;
+    kp_home_bound = 1;
+    widget_on(wm, EVT_POINTER_MOVE_BEFORE, kp_home_drag, (void *)0);
+    widget_on(wm, EVT_POINTER_UP_BEFORE, kp_home_drag, (void *)0);
 }

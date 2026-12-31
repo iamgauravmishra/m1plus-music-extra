@@ -53,6 +53,7 @@
 #include "rowmenu.h"
 #include "songops.h"
 #include "pins.h"
+#include "pullsearch.h"
 
 #define AR_ROW \
     52 /* tools/pod_ui.py ROW_H: the menu's rows (the Artists rows were 52 px before the page took the Songs page's structure) */
@@ -118,6 +119,7 @@ static struct {
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c): a source's picture on its way is asked for again, its spinner turned */
     ls_es_t es; /* the empty-state block (patch/libsrc.h ls_es_state): the page with no artists */
+    pull_t pull; /* Pull for Search (patch/pullsearch.c): only on a page whose card has Search Artists */
 } ar __attribute__((section(".scratch")));
 
 static void ar_redraw(void) { grid_sv_redraw(ar.sv); }
@@ -612,10 +614,24 @@ static int ar_on_rail_paint(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The card's Search Artists (and Pull for Search): the Search page scoped to artists (the library search where that will not open). */
+static void ar_search(void) {
+    if (ar.src)
+        search_open_src_in(ar.src, SEARCH_ARTISTS); /* the server's search */
+    else if (search_open_in(SEARCH_ARTISTS) < 0)
+        search_open();
+}
+
+/* The scroll_view's EVT_SCROLL and scroll end: the title and the loader; a pull let go past its mark opens Search (patch/pullsearch.c). */
 static int ar_on_scroll(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (ar.view) ar_title_update(), ar_kick();
+    if (!ar.view) return RET_OK;
+    if (pull_scroll(&ar.pull)) {
+        ar_search();
+        return RET_OK;
+    }
+    ar_title_update(), ar_kick();
     return RET_OK;
 }
 
@@ -833,10 +849,7 @@ static int ar_on_item(void *ctx, void *e) {
     if (!ar.view) return RET_OK;
     ar_card(0);
     if (k == VS_SEARCH) {
-        if (ar.src)
-            search_open_src_in(ar.src, SEARCH_ARTISTS); /* the server's search */
-        else if (search_open_in(SEARCH_ARTISTS) < 0)
-            search_open();
+        ar_search();
     } else if (k == VS_SORTS || k == VS_SORTS + 1) {
         ar_set_type(k == VS_SORTS + 1);
     } else if (k == 0) {
@@ -941,6 +954,8 @@ static int ar_open_page(int home, const lib_src_t *src) {
     az_make_disc(&ar.al);
     ar.chev = m1_make_chevron();
     ar.noscroll = grid_scroll_bind(ar.sv, ar_on_scroll, ar.title, &ar.title_on);
+    memset(&ar.pull, 0, sizeof ar.pull);
+    if (ar.vs.sorts & VS_WITH_SEARCH) pull_bind(&ar.pull, ar.sv, ar.st_title);
     widget_on(ar.win, EVT_WINDOW_TO_BG, ar_on_bg, (void *)0);
     ar.epoch = ap_epoch();
     widget_on(ar.win, EVT_WINDOW_TO_FG, ar_on_fg, (void *)0);

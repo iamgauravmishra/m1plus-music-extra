@@ -18,8 +18,8 @@
  * returns RET_STOP. If our handler cannot be bound, stock's is not bound either. The dialog's own timer, 0x12c / 0x12d and pointer-up handlers are never bound.
  *
  * The bar: vol_slider is stock's and invisible (it keeps the touch and the drag); over it pod_volbar, an insensitive view, is painted in its own EVT_BEFORE_PAINT from four baked images (a capsule track, a capsule fill
- * blitted up to the value so its edge is a straight cut, the speaker glyph in white and in black, split at the edge) and a Max tick. Every refresh invalidates it. Under the card, three rows (Max Volume, Equalizer, Volume &
- * Sound) are the generic Settings rows (patch/m1plus.c); volpage_go opens their pages without a second window.
+ * blitted up to the value so its edge is a straight cut, the speaker glyph in white and in black, split at the edge) and a Max tick. Every refresh invalidates it. Under the card, four rows (Max Volume, Channel Balance,
+ * Volume & Sound, Output) are the generic Settings rows (patch/m1plus.c); volpage_go opens their pages without a second window. The page is a drawer on glass (vd_*, below).
  */
 #include "offsets.inc"
 #include "stock.h"
@@ -30,6 +30,7 @@
 #include "entries.h"
 #include "tenband.h"
 #include "palette.h"
+#include "ccfrost.h" /* gl_*: the glass */
 
 #define volume_word (*(volatile int *)G_VOLUME)
 #define bt_volume (*(volatile int *)BT_VOLUME)
@@ -39,20 +40,25 @@
 #define VOLP_WINDOW "m1plus_volume_page" /* the page's window (the asset's root name) */
 #define VOLP_BLUETOOTH 2 /* headset_output: stock's Bluetooth output */
 
+const char *vol_out_key(void) {
+    int out = peqout_current();
+    return headset_output == VOLP_BLUETOOTH ? "Bluetooth"
+           : out == PO_LINEOUT              ? "Line Out"
+           : out == PO_USB                  ? "USB DAC"
+                                            : "Headphones";
+}
+
 /* The number and the grey line: "Headphones", or "Headphones · Max 80" while Max Volume is below 100 (stock does not apply Max Volume on Bluetooth, so no Max there). */
 static void vp_text(void *win) {
     void *num = widget_lookup(win, "pod_volnum", 1), *info = widget_lookup(win, "pod_volinfo", 1);
     char buf[80];
-    int bt = headset_output == VOLP_BLUETOOTH, out, n;
-    const char *name;
+    int bt = headset_output == VOLP_BLUETOOTH, n;
     if (num) {
         snprintf(buf, sizeof buf, "%d", bt ? bt_volume : volume_word);
         widget_set_text_utf8(num, buf);
     }
     if (!info) return;
-    out = peqout_current();
-    name = bt ? TR("Bluetooth") : out == PO_LINEOUT ? TR("Line Out") : out == PO_USB ? TR("USB DAC") : TR("Headphones");
-    n = snprintf(buf, sizeof buf, "%s", name);
+    n = snprintf(buf, sizeof buf, "%s", TR(vol_out_key()));
     if (n > 0 && (unsigned)n < sizeof buf && !bt && max_volume < 100)
         snprintf(buf + n, sizeof buf - (unsigned)n, " \xc2\xb7 %s %d", TR("Max"), max_volume);
     widget_set_text_utf8(info, buf);
@@ -166,29 +172,209 @@ static void vp_bind(void *w, int evt, unsigned stock, void *win) {
     if (w && widget_on(w, evt, (void *)vp_after, win)) widget_on(w, evt, (void *)stock, win);
 }
 
-/* The drawer: the grabber, its touch (a press, then an upward swipe or a tap below the panel) and its look. */
+/* The drawer (docs/modules/volume.md "Page"): the panel on glass over the page beneath (a sharp picture of that page and the glass made from it, patch/ccfrost.c gl_*), its slide in and out
+ * (the content moved by off, the glass's alpha with it, as the Control Center's grows with its pull), the drag up that follows the finger, the grabber, and the taps below the last row that
+ * close it. With no glass (no picture, no memory, a format the blur does not take) the page is as before: black, stock's slide (M1_PULL), no drag. */
 static struct {
-    void *win, *grab;
-    int x0, y0, wy, on; /* on: 1 pressed, 2 swiping up (the moves are ours) */
+    void *win, *grab, *list, *below, *glass;
+    unsigned ubmp
+        [2]
+        [BITMAP_T_SIZE /
+         4]; /* the page beneath, sharp (window_manager_snap_prev_window fills it): the one shown, ubmp[cur], and the one a new picture is taken into */
+    int cur, under; /* under: 1 while ubmp[cur] holds a picture */
+    int x0, y0, wy,
+        on; /* on: 1 pressed, 2 dragging up (the moves are ours), 3 a press during a slide (swallowed to its release), 4 a press on the volume bar */
+    int off, to, closing, ly,
+        py; /* the content's offset (0 in place, -VD_TRAVEL out of view); where the slide goes; the last two moves' y for the flick */
+    int shown; /* 1 once a frame showed the slide (it moves from then: its first frame is its start) */
+    unsigned g0, timer, lt, pt,
+        tint; /* when the slide was asked for (it moves by VD_SHOW_WAIT_MS even unshown: a window over ours); its timer; the last two moves' times; the glass's tint */
+    unsigned retake, tries; /* the timer that makes the glass again once nothing slides (vd_fg), and its tries left */
+    int self; /* 1 while our own EVT_POINTER_ABORT goes down the window (vd_cancel_press) */
 } vd __attribute__((section(".scratch")));
 
 static int vd_abs(int v) { return v < 0 ? -v : v; }
+
+static void vd_glass_free(void) {
+    if (vd.glass) bitmap_destroy(vd.glass);
+    if (vd.under) bitmap_destroy(vd.ubmp[vd.cur]);
+    vd.glass = (void *)0, vd.under = 0, vd.below = (void *)0;
+    memset(vd.ubmp[vd.cur], 0, sizeof vd.ubmp[0]);
+}
+
+/* The window's own colour in each of its states: clear under the glass, the page's black without it. */
+static void vd_bg(unsigned c) {
+    static const char *const st[] = {"normal:bg_color", "focused:bg_color", "disable:bg_color"};
+    unsigned v[4], i; /* value_t */
+    for (i = 0; i < sizeof st / sizeof st[0]; ++i) {
+        memset(v, 0, sizeof v);
+        value_set_uint32(v, c);
+        widget_set_style(vd.win, st[i], v);
+    }
+}
+
+/* The nearest window under ours that shows, as a slide picks it (none: ours is not the top window, or nothing shows under it). */
+static void *vd_below(void) {
+    void *wm = window_manager(), *w;
+    unsigned n = wm ? widget_count_children(wm) : 0;
+    if (!n || widget_get_child(wm, --n) != vd.win) return (void *)0;
+    while (n--) {
+        w = widget_get_child(wm, n);
+        if (widget_is_normal_window(w) && widget_get_visible(w)) return w;
+    }
+    return (void *)0;
+}
+
+/* The glass: a picture of the page beneath (the whole screen, that page at its place) and the glass made from a copy of it, strongest VG_KMAX and less over a bright page (the texts' rows).
+ * 1 made (any glass before it freed); 0 not tried (ours not the top window, a slide on the way, a highlighter: the glass before it kept); -1 refused (no picture, no memory, a format the blur
+ * does not take: none kept). */
+static int vd_glass_make(void) {
+    void *wm = window_manager(), *w = vd_below(), *g;
+    unsigned *b = vd.ubmp[vd.cur ^ 1], t;
+    if (!w || m1_sliding() || *(void **)((char *)wm + WM_HIGHLIGHTER)) return 0;
+    memset(b, 0, sizeof vd.ubmp[0]);
+    window_manager_snap_prev_window(wm, w, b);
+    if (b[0] != SCREEN_W || b[1] != SCREEN_H || vd.wy < 0 || vd.wy + VD_WIN_H > SCREEN_H) {
+        bitmap_destroy(b);
+        memset(b, 0, sizeof vd.ubmp[0]);
+        vd_glass_free();
+        return -1;
+    }
+    t = ui_ink(0xff000000u) & 255u;
+    g = gl_copy(b);
+    if (!g || !gl_frost(g, vd.wy, vd.wy + VD_PANEL_H, t, VG_KMAX, VG_VMAX)) {
+        if (g) bitmap_destroy(g);
+        bitmap_destroy(b);
+        memset(b, 0, sizeof vd.ubmp[0]);
+        vd_glass_free();
+        return -1;
+    }
+    vd_glass_free(); /* the old picture and glass, in ubmp[cur] */
+    vd.cur ^= 1;
+    vd.glass = g, vd.under = 1, vd.below = w, vd.tint = t;
+    return 1;
+}
+
+/* The sharp picture taken again (the glass kept), as the content starts to leave: the page beneath as it is now (a playing page's progress, the clock), so the window's close shows no jump.
+ * Kept as it was when the picture cannot be taken. */
+static void vd_sharp_again(void) {
+    void *wm = window_manager();
+    unsigned *b = vd.ubmp[vd.cur ^ 1];
+    if (!vd.glass || !vd.under || vd_below() != vd.below || m1_sliding() || *(void **)((char *)wm + WM_HIGHLIGHTER))
+        return;
+    memset(b, 0, sizeof vd.ubmp[0]);
+    window_manager_snap_prev_window(wm, vd.below, b);
+    if (b[0] != SCREEN_W || b[1] != SCREEN_H) {
+        bitmap_destroy(b);
+        memset(b, 0, sizeof vd.ubmp[0]);
+        return;
+    }
+    bitmap_destroy(vd.ubmp[vd.cur]);
+    memset(vd.ubmp[vd.cur], 0, sizeof vd.ubmp[0]);
+    vd.cur ^= 1;
+}
+
+/* The glass's alpha: 0 with the content out of view, 255 in place. */
+static unsigned vd_alpha(void) { return (unsigned)(VD_TRAVEL + vd.off) * 255u / VD_TRAVEL; }
+
+static void vd_set_off(int off) {
+    off = off > 0 ? 0 : off < -VD_TRAVEL ? -VD_TRAVEL : off;
+    if (off == vd.off) return;
+    vd.off = off;
+    if (vd.list) widget_move(vd.list, widget_get_prop_int(vd.list, "x", 0), off);
+    widget_invalidate_force(vd.win, (void *)0); /* (the glass changes over the whole window) */
+}
+
+static int vd_frame(const void *timer);
+
+/* The content slides to `to` as the Control Center's panel does (stock's slide timer 0x47596c: VD_STEP px a tick of a VD_FRAME_MS timer, at an even speed); closing: then the window
+ * closes, as it is (nothing slides again). It moves from the next frame shown. */
+static void vd_go(int to, int closing) {
+    vd.to = to, vd.closing = closing, vd.shown = 0, vd.g0 = time_now_ms();
+    if (!vd.timer) vd.timer = timer_add(vd_frame, (void *)0, VD_FRAME_MS);
+    if (!vd.timer) { /* (no timer: there at once) */
+        vd_set_off(to);
+        if (closing) m1_close_still(vd.win);
+        return;
+    }
+    widget_invalidate_force(vd.win, (void *)0);
+}
+
+static int vd_frame(const void *timer) {
+    int d;
+    (void)timer;
+    if (!vd.win) return RET_REMOVE;
+    if (!vd.shown && (int)(time_now_ms() - vd.g0) < VD_SHOW_WAIT_MS) return RET_REPEAT; /* (not shown yet) */
+    d = vd.to - vd.off;
+    vd_set_off(d > VD_STEP ? vd.off + VD_STEP : d < -VD_STEP ? vd.off - VD_STEP : vd.to);
+    if (vd.off != vd.to) return RET_REPEAT;
+    vd.timer = 0;
+    if (vd.closing) m1_close_still(vd.win);
+    return RET_REMOVE;
+}
+
+static void vd_retake_start(void);
+
+/* The window's EVT_BEFORE_PAINT: the page beneath, the glass over it at the content's alpha (the window's own colour is clear while there is glass). Another tint than the glass's (Light Mode
+ * switched by the clock while the drawer is open) makes the glass again, from a timer (never inside a paint). */
+static int vd_paint_bg(void *win, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    if (!canvas || win != vd.win || !vd.glass) return RET_OK;
+    if (vd.timer) vd.shown = 1; /* (a slide moves from the frame that shows it) */
+    if (!vd.retake && (ui_ink(0xff000000u) & 255u) != vd.tint) vd_retake_start();
+    gl_draw(canvas, vd.ubmp, vd.glass, vd_alpha(), vd.wy, 0, SCREEN_W, VD_WIN_H);
+    return RET_OK;
+}
 
 static int vd_paint(void *win, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     if (canvas && win == vd.win && vd.grab)
         vp_blit(canvas, vd.grab, 0, VD_GRAB_W, VD_GRAB_H, (widget_get_prop_int(win, "w", 320) - VD_GRAB_W) / 2,
-                VD_GRAB_Y);
+                VD_GRAB_Y + vd.off);
     return RET_OK;
+}
+
+/* The press under the finger cancelled as a scroll_view cancels one (the pointer event, 0x30 bytes, as EVT_POINTER_ABORT down the window's target chain): no click, no pressed row left
+ * when the drag gives the drawer back (patch/edgeback.c eb_abort). */
+static void vd_cancel_press(void *e) {
+    unsigned ev[12];
+    int i;
+    for (i = 0; i < 12; i++) ev[i] = ((unsigned *)e)[i];
+    ev[0] = EVT_POINTER_ABORT;
+    vd.self = 1;
+    widget_dispatch_event_to_target_recursive(vd.win, ev);
+    vd.self = 0;
 }
 
 static int vd_up_swipe(int dx, int dy) { return -dy >= VD_SWIPE_PX && -dy >= 2 * vd_abs(dx); }
 
+/* 1: window y is on the volume bar (stock's slider: a drag there is the volume's). */
+static int vd_on_bar(int y) {
+    void *s = widget_lookup(vd.win, "vol_slider", 1), *p;
+    int top = 0;
+    if (!s) return 0;
+    for (p = s; p && p != vd.win; p = *(void **)((char *)p + W_PARENT)) top += I(p, 4);
+    return p == vd.win && y >= top && y < top + I(s, 0xc);
+}
+
+/* Closes the drawer: on glass the content slides up from where it is (sharp: the picture of the page beneath taken again first, as a drag's claim does), else stock's
+ * slide back up. */
+static void vd_close(int sharp) {
+    if (!vd.glass) {
+        m1_close_up(vd.win);
+        return;
+    }
+    if (sharp) vd_sharp_again();
+    vd_go(-VD_TRAVEL, 1);
+}
+
 static int vd_touch(void *win, void *e) {
     int type = e ? *(int *)e : 0, x, y, dx, dy, on = vd.on;
-    if (!e || win != vd.win) return RET_OK;
+    unsigned now = time_now_ms();
+    if (!e || win != vd.win || vd.self) return RET_OK;
     if (type == EVT_POINTER_ABORT) {
         vd.on = 0;
+        if (on == 2) vd_go(0, 0); /* (a drag taken away: back in place) */
         return RET_OK;
     }
     x = *(int *)((char *)e + PE_X);
@@ -198,22 +384,85 @@ static int vd_touch(void *win, void *e) {
          * first): a press on the drawer is never a Home swipe, so a push-up from the grabber closes the drawer only
          * (patch/coverflow.c on_scrub). */
         *(volatile int *)BEFORE_PRESS_Y = 0;
-        vd.on = 1, vd.x0 = x, vd.y0 = y;
+        if (vd.timer) { /* the content on its way: the press is nobody's */
+            vd.on = 3;
+            return RET_STOP;
+        }
+        vd.on = 1, vd.x0 = x, vd.y0 = y, vd.ly = vd.py = y, vd.lt = vd.pt = now;
+        if (vd_on_bar(y)) vd.on = 4; /* (the volume's drag: never the drawer's) */
         return RET_OK;
     }
-    if (!on) return RET_OK;
+    if (on == 3) {
+        if (type == EVT_POINTER_UP_BEFORE) vd.on = 0;
+        return RET_STOP;
+    }
+    if (!on || on == 4) {
+        if (type == EVT_POINTER_UP_BEFORE) vd.on = 0;
+        return RET_OK;
+    }
     dx = x - vd.x0, dy = y - vd.y0;
     if (type == EVT_POINTER_MOVE_BEFORE) {
-        if (on == 1 && vd_up_swipe(dx, dy))
-            vd.on = on = 2; /* from here the moves are the drawer's: the bar under the finger stops following */
-        return on == 2 ? RET_STOP : RET_OK;
+        if (on == 1 && vd_up_swipe(dx, dy)) {
+            vd.on = on = 2; /* from here the moves are the drawer's: the row under the finger lets go */
+            vd_cancel_press(e);
+            vd_sharp_again();
+        }
+        if (on != 2) return RET_OK;
+        vd.py = vd.ly, vd.pt = vd.lt, vd.ly = y, vd.lt = now;
+        if (vd.glass)
+            vd_set_off(dy + VD_SWIPE_PX); /* (the content follows the finger from where the drag was taken: no jump) */
+        return RET_STOP;
     }
     if (type != EVT_POINTER_UP_BEFORE) return RET_OK;
     vd.on = 0;
-    if (on == 2 || vd_up_swipe(dx, dy) || (vd.y0 >= VD_PANEL_H && vd_abs(dx) <= VD_TAP_PX && vd_abs(dy) <= VD_TAP_PX)) {
-        m1_close_up(win);
+    if (on == 2 && vd.glass) { /* a drag: far enough, or a flick up, closes; else back in place */
+        unsigned dt = now - vd.pt;
+        int v = dt ? (vd.py - y) * 1000 / (int)dt : 0;
+        if (-vd.off >= VD_CLOSE_PX || (v >= VD_FLICK_V && -vd.off >= VD_FLICK_PX))
+            vd_close(0);
+        else
+            vd_go(0, 0);
         return RET_STOP;
     }
+    if (on == 2 || vd_up_swipe(dx, dy) || (vd.y0 >= VD_PANEL_H && vd_abs(dx) <= VD_TAP_PX && vd_abs(dy) <= VD_TAP_PX)) {
+        vd_close(on != 2);
+        return RET_STOP;
+    }
+    return RET_OK;
+}
+
+/* The glass made again (vd_fg): tried at once, then every VD_RETAKE_MS while anything slides or is over the page, VD_RETAKE_TRIES times at most (the glass before it shown meanwhile). A refusal
+ * leaves the page's black: a picture of the page that was beneath is never shown over another. */
+static int vd_retake_try(void) {
+    int r = vd_glass_make();
+    if (!r) return 0;
+    if (r < 0) vd_bg(0xff000000u);
+    widget_invalidate_force(vd.win, (void *)0);
+    return 1;
+}
+
+/* 1: the glass is of the page beneath, in the tint of now. */
+static int vd_fresh(void) { return vd_below() == vd.below && (ui_ink(0xff000000u) & 255u) == vd.tint; }
+
+static int vd_retake_tick(const void *timer) {
+    (void)timer;
+    if (!vd.win || !vd.glass || vd_fresh() || vd_retake_try() || !--vd.tries) {
+        vd.retake = 0;
+        return RET_REMOVE;
+    }
+    return RET_REPEAT;
+}
+
+static void vd_retake_start(void) {
+    vd.tries = VD_RETAKE_TRIES;
+    vd.retake = timer_add(vd_retake_tick, (void *)0, VD_RETAKE_MS);
+}
+
+/* Back in front (a page it opened closed, or it was restacked over another page): another page beneath, or another tint (Light Mode by the clock), makes the glass again. */
+static int vd_fg(void *win, void *e) {
+    (void)e;
+    if (win != vd.win || !vd.glass || vd.retake || vd_fresh()) return RET_OK;
+    if (!vd_retake_try()) vd_retake_start();
     return RET_OK;
 }
 
@@ -221,12 +470,15 @@ static int vd_gone(void *win, void *e) {
     (void)e;
     if (win != vd.win) return RET_OK;
     if (vd.grab) bitmap_destroy(vd.grab);
+    m1_timer_stop(&vd.timer);
+    m1_timer_stop(&vd.retake);
+    vd_glass_free();
     memset(&vd, 0, sizeof vd);
     return RET_OK;
 }
 
-/* The page as a drawer under the status bar: no navbar (hidden, insensitive: names kept), the list at the window's top down to VD_LIST_H, the grabber in the strip under it, the swipe up and the tap below to close. Its open is M1_PULL
- * (patch/m1plus.c open_page). DOWN last: a listener that cannot be bound leaves no gesture half bound. */
+/* The page as a drawer under the status bar: no navbar (hidden, insensitive: names kept), the list at the window's top down to VD_LIST_H, the grabber under it, the glass under all of it with the
+ * content sliding in (else stock's slide, M1_PULL, patch/m1plus.c open_page), the drag up and the tap below to close. DOWN last: a listener that cannot be bound leaves no gesture half bound. */
 static void vd_start(void *win) {
     void *nav = widget_lookup(win, "navigationbar_view", 1), *list = widget_lookup(win, "pod_listview", 1);
     if (vd.win) vd_gone(vd.win, (void *)0);
@@ -234,12 +486,24 @@ static void vd_start(void *win) {
     m1_show(nav, 0);
     widget_move(list, widget_get_prop_int(list, "x", 0), 0);
     widget_resize(list, widget_get_prop_int(list, "w", 320),
-                  VD_LIST_H); /* the rows stop above the grabber's strip (they scroll) */
-    vd.win = win;
+                  VD_LIST_H); /* the rows end above the grabber (the list holds all of them) */
+    vd.win = win, vd.list = list;
     vd.wy = widget_get_prop_int(win, "y", 0);
     vd.grab = m1_asset_rgba(win, "drop_grabber", VD_GRAB_W, VD_GRAB_H, 0);
-    widget_on(win, EVT_DESTROY, (void *)vd_gone, win);
+    if (!widget_on(win, EVT_DESTROY, (void *)vd_gone, win)) {
+        memset(&vd, 0, sizeof vd);
+        return;
+    }
     widget_on(win, EVT_AFTER_PAINT, (void *)vd_paint, win);
+    if (vd_glass_make() > 0 && widget_on(win, EVT_BEFORE_PAINT, (void *)vd_paint_bg, win)) {
+        vd_bg(0); /* the window's own colour clear: the glass is under everything */
+        widget_set_prop_str(win, "open_anim_hint", ""); /* (the content slides in over the glass instead) */
+        vd.off = 0;
+        vd_set_off(-VD_TRAVEL);
+        vd_go(0, 0);
+        widget_on(win, EVT_WINDOW_TO_FG, (void *)vd_fg, win);
+    } else
+        vd_glass_free();
     if (widget_on(win, EVT_POINTER_MOVE_BEFORE, (void *)vd_touch, win) &&
         widget_on(win, EVT_POINTER_UP_BEFORE, (void *)vd_touch, win) &&
         widget_on(win, EVT_POINTER_ABORT, (void *)vd_touch, win))
@@ -269,17 +533,16 @@ void volpage_opened(void *win) {
     widget_on(win, EVT_WINDOW_TO_FG, (void *)vp_fg, win);
 }
 
-/* The second card's rows (k: 0 Gain, 1 Max Volume, 2 Channel Balance, 3 Equalizer, 4 Volume & Sound; the generic row handler of patch/m1plus.c calls this for the Volume page's rows): the target page by its window, as the
+/* The second card's rows (k: 0 Max Volume, 1 Channel Balance, 2 Volume & Sound, 3 Output; the generic row handler of patch/m1plus.c calls this for the Volume page's rows): the target page by its window, as the
  * pull-down's tiles do: in the stack, its sub-pages are closed and it is restacked; else it is opened. */
 void volpage_go(int k) {
     static const struct {
         const char *win;
         int (*open)(void);
-    } go[] = {{"m1plus_psgain_page", pod_open_psgain},
-              {"m1plus_psmaxvol_page", pod_open_psmaxvol},
+    } go[] = {{"m1plus_psmaxvol_page", pod_open_psmaxvol},
               {"m1plus_psbal_page", pod_open_psbal},
-              {"m1plus_peq_page", pod_open_peq},
-              {"m1plus_psvolume_page", pod_open_psvolume}};
+              {"m1plus_psvolume_page", pod_open_psvolume},
+              {"m1plus_psoutput_page", pod_open_psoutput}};
     if (k >= 0 && k < (int)(sizeof go / sizeof go[0])) pd_open_page(go[k].win, go[k].open, 0);
 }
 
@@ -537,7 +800,7 @@ int vol_key_open(void *event, int ctx) {
     }
     vh_number();
     widget_invalidate_force(vh.view, (void *)0);
-    kr_wheel(key == KEY_VOL_UP); /* the wheel's ripple at the screen's other edge (patch/keyripple.c) */
+    kr_wheel(key == KEY_VOL_UP); /* the wheel's notches at the screen's other edge (patch/keyripple.c) */
     if (vh.timer) widget_remove_timer(vh.view, vh.timer);
     vh.timer = widget_add_timer(vh.view, vh_tick, VH_MS);
     if (!vh.timer) widget_set_visible(vh.view, 0, 0); /* (nothing would hide it) */

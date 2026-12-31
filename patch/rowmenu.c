@@ -12,6 +12,7 @@
 #include "home.h"
 #include "common.h"
 #include "covercache.h"
+#include "entries.h"
 #include "i18n.h"
 #include "upnext.h"
 #include "songinfo.h"
@@ -83,6 +84,62 @@ void *rowmenu_make_glyph(void *win, const char *image, unsigned rgb) {
     return rowmenu_make_bmp(win, image, RM_DOTS_PX, rgb);
 }
 
+/* The bottom sheet's slide frames (a widget timer of the card's; the rowmenu_t is the card's prop rm_sl): up into place (eased out), or down out of the window (eased in), then hidden. */
+static int rm_slide_tick(const void *timer) {
+    void *card = *(void *const *)((const char *)timer + TIMER_CTX);
+    rowmenu_t *rm = (rowmenu_t *)widget_get_prop_int(card, "rm_sl", 0);
+    unsigned dt, e;
+    int h, x;
+    if (!rm || rm->card != card) return RET_REMOVE;
+    if (!rm->sl_t0) {
+        rm->sl_timer = 0;
+        return RET_REMOVE;
+    }
+    dt = time_now_ms() - rm->sl_t0;
+    if ((int)dt < 0) dt = 0;
+    h = widget_get_prop_int(card, "h", 0), x = widget_get_prop_int(card, "x", 0);
+    if (rm->sl_in) {
+        e = m1_ease(dt, RM_SLIDE_IN_MS);
+        widget_move(card, x, rm->sl_y + rm->sl_off * (int)(256 - e) / 256);
+    } else {
+        e = dt >= RM_SLIDE_OUT_MS ? 256 : dt * 256 / RM_SLIDE_OUT_MS;
+        e = e * e / 256; /* (eased in) */
+        widget_move(card, x, rm->sl_y + rm->sl_off + (h - rm->sl_off) * (int)e / 256);
+    }
+    if (e < 256) return RET_REPEAT;
+    if (!rm->sl_in) {
+        m1_show(card, 0);
+        widget_move(card, x, rm->sl_y);
+    }
+    rm->sl_t0 = 0, rm->sl_timer = 0;
+    return RET_REMOVE;
+}
+
+/* The sheet slides (in: 1 up into place; 0 down out): 1, or 0 with no timer, a dark screen or the popup (the caller fades the card as before). The resting y is the card's at the start (rm_layout put it). */
+static int rm_slide(rowmenu_t *rm, int in) {
+    if (rm->popup || !m1_screen_lit()) return 0;
+    if (!rm->sl_t0) rm->sl_y = widget_get_prop_int(rm->card, "y", 0);
+    if (!rm->sl_timer) {
+        widget_set_prop_int(rm->card, "rm_sl", (int)rm);
+        if (!widget_add_timer(rm->card, rm_slide_tick, M1_FADE_MS)) return 0;
+        rm->sl_timer = 1;
+    }
+    rm->sl_in = in, rm->sl_t0 = time_now_ms() | 1, rm->sl_off = in ? widget_get_prop_int(rm->card, "h", 0) : 0;
+    if (in)
+        widget_move(rm->card, widget_get_prop_int(rm->card, "x", 0),
+                    rm->sl_y + widget_get_prop_int(rm->card, "h", 0)); /* (under the foot before its first paint) */
+    return 1;
+}
+
+/* The card shown: it slides up into place, or fades in. */
+static void rm_card_up(rowmenu_t *rm) {
+    if (rm->sl_t0) /* (a slide down that runs: the card back at its place first) */
+        rm->sl_t0 = 0, widget_move(rm->card, widget_get_prop_int(rm->card, "x", 0), rm->sl_y);
+    m1_show(rm->card, 1);
+    widget_set_opacity(rm->card, 255);
+    if (!rm_slide(rm, 1)) m1_card_in(rm->card);
+}
+
 void rowmenu_close(rowmenu_t *rm) {
     rowmenu_hold_stop();
     rm->open = 0;
@@ -91,7 +148,13 @@ void rowmenu_close(rowmenu_t *rm) {
     if (rm->rows) deque_destroy(rm->rows);
     rm->rows = (void *)0;
     m1_scrim(rm->scrim, 0);
-    m1_card_out(rm->card); /* (fades out, insensitive at once) */
+    if (!widget_get_visible(rm->card))
+        m1_show(rm->card, 0);
+    else if (!rm->sl_t0 || rm->sl_in) {
+        widget_set_sensitive(rm->card, 0); /* (taps go through to nothing at once) */
+        if (rm->sl_t0) rm->sl_t0 = 0, widget_move(rm->card, widget_get_prop_int(rm->card, "x", 0), rm->sl_y);
+        if (!rm_slide(rm, 0)) m1_card_out(rm->card); /* (slides down, or fades out) */
+    }
     rm->src = (const lib_src_t *)0;
 }
 
@@ -277,6 +340,9 @@ static void *rm_widget(const rowmenu_t *rm, const char *what, int k) {
     return widget_lookup(rm->win, name, 1);
 }
 
+static int rm_on_paint(void *ctx, void *e);
+static int rm_on_pull(void *ctx, void *e);
+
 static int rm_bind(rowmenu_t *rm, void *win, int rows, int popup) {
     int i, ok;
     memset(rm, 0, sizeof *rm);
@@ -307,6 +373,20 @@ static int rm_bind(rowmenu_t *rm, void *win, int rows, int popup) {
         rm->dl_icon = widget_lookup(win, "rm_icon2", 1);
         rm->pin_label = widget_lookup(win, "rm_label5", 1);
         rm->pin_icon = widget_lookup(win, "rm_icon5", 1);
+        rm->head = widget_lookup(win, "rm_head", 1);
+        rm->htitle = widget_lookup(win, "rm_htitle", 1);
+        rm->hsub = widget_lookup(win, "rm_hsub", 1);
+    }
+    if (rm->card) {
+        rm->grab = m1_asset_rgba(win, "drop_grabber", VD_GRAB_W, VD_GRAB_H, 0);
+        if (!widget_on(rm->card, EVT_AFTER_PAINT, rm_on_paint, rm)) {
+            rm->head = (void *)0; /* (the cover could not be painted: no head) */
+            if (rm->grab) bitmap_destroy(rm->grab), rm->grab = (void *)0;
+        }
+        if (widget_on(rm->card, EVT_POINTER_MOVE_BEFORE, rm_on_pull, rm) &&
+            widget_on(rm->card, EVT_POINTER_UP_BEFORE, rm_on_pull, rm) &&
+            widget_on(rm->card, EVT_POINTER_ABORT, rm_on_pull, rm))
+            widget_on(rm->card, EVT_POINTER_DOWN_BEFORE, rm_on_pull, rm); /* (DOWN last: no gesture half bound) */
     }
     m1_scrim(rm->scrim, 0);
     m1_show(rm->card, 0);
@@ -356,9 +436,12 @@ static void rm_popup_fit(rowmenu_t *rm, const signed char *seq, int len, int h, 
 }
 
 static void rm_layout(rowmenu_t *rm, const signed char *seq, int len) {
-    static const char *const glass[] = {"",          "pc_sheet1", "pc_sheet2", "pc_sheet3",
-                                        "pc_sheet4", "pc_sheet5", "pc_sheet6", "pc_sheet7"};
-    int i, y = 0, n = 0, h = 0, brk = 0;
+    static const char *const glass[] = {"",          "pc_sheet1", "pc_sheet2", "pc_sheet3", "pc_sheet4",
+                                        "pc_sheet5", "pc_sheet6", "pc_sheet7", "pc_sheet8"};
+    int i, y = 0, n = 0, h = 0, brk = 0, head = rm->head_on && !rm->popup;
+    if (rm->head) m1_show(rm->head, 0), widget_set_sensitive(rm->head, 0);
+    if (head)
+        widget_set_visible(rm->head, 1, 0), y = PM_ROW_H, n = 1; /* (the head: one row over the rows, insensitive) */
     for (i = 0; i < rm->nitems; ++i) m1_show(rm->item[i], 0);
     for (i = 0; i < RM_HAIRS; ++i)
         if (rm->hair[i]) widget_set_visible(rm->hair[i], 0, 0);
@@ -401,14 +484,14 @@ static void rm_words(rowmenu_t *rm, int k, const char *text, const char *glyph) 
 static void rm_show(rowmenu_t *rm, int row, rowmenu_queue_fn fn) {
     rm->row = row, rm->queue = fn, rm->open = 1;
     m1_scrim(rm->scrim, 1);
-    m1_show(rm->card, 1);
-    m1_card_in(rm->card);
+    rm_card_up(rm);
 }
 
 int rowmenu_open_rows(rowmenu_t *rm, int row, const rowmenu_row_t *rows, int n, rowmenu_queue_fn fn) {
     signed char seq[2 * RM_ROWS];
     int i, k = 0, len = 0;
     if (!rm->on || rm->open || !fn) return 0;
+    rm->head_on = 0; /* (the head is the track sheet's) */
     for (i = 0; i < n && len < (int)sizeof seq; ++i) {
         if (!rows[i].text) {
             seq[len++] = RM_BREAK;
@@ -472,6 +555,7 @@ int rowmenu_open_queue(rowmenu_t *rm, int row, rowmenu_queue_fn fn) {
     int i;
     if (!rm->on || !rm->queued || rm->open || !fn) return 0;
     for (i = 0; i < rm->nitems; ++i) rm->act[i] = (signed char)i;
+    rm->head_on = 0;
     rm_layout(rm, seq, (int)sizeof seq);
     rm->alt = 0;
     rm_show(rm, row, fn);
@@ -480,8 +564,10 @@ int rowmenu_open_queue(rowmenu_t *rm, int row, rowmenu_queue_fn fn) {
 
 void rowmenu_free(rowmenu_t *rm) {
     rowmenu_hold_stop();
+    mb_art_free(&rm->art);
     if (rm->rows) deque_destroy(rm->rows);
     if (rm->dots) bitmap_destroy(rm->dots);
+    if (rm->grab) bitmap_destroy(rm->grab);
     memset(rm, 0, sizeof *rm);
 }
 
@@ -553,6 +639,165 @@ static void rm_track_rows(rowmenu_t *rm, void *rec) {
 
 void rowmenu_set_remove(rowmenu_t *rm, rowmenu_remove_fn fn) { rm->remove = fn; }
 
+/* The head for the song rec (the asset has it): its title (the file name without one) and artist, its cover decoded once now (the server's file, else the album's cache file, else the
+ * placeholder; never the /tmp picture of the track playing). Nothing is decoded in paint. */
+static void rm_head_set(rowmenu_t *rm, void *rec) {
+    char url[NP_COVER_URL];
+    const char *title = cc_str(rec, REC_TITLE), *file = (const char *)0;
+    unsigned *px, i;
+    int server = 0, sc;
+    rm->head_on = rm->head && rm->htitle && rm->hsub;
+    if (!rm->head_on) return;
+    if (!*title) title = cc_str(rec, REC_NAME);
+    widget_set_text_utf8(rm->htitle, title);
+    widget_set_text_utf8(rm->hsub, cc_str(rec, REC_ARTIST));
+    if (!rm->art.size) mb_art_size(&rm->art, RM_HEAD_ART, RM_HEAD_ART_R);
+    px = mb_art_begin(&rm->art);
+    if (!px) return; /* (no memory: the head without its cover) */
+    sc = ls_rec_cover(rec, url, sizeof url, &server);
+    if (sc == 1)
+        file = url;
+    else if (!server && *cc_str(rec, REC_ALBUM))
+        file = cc_url(url, cc_album_key(rec));
+    if (!file || !cc_decode(rm->win, file, 1, RM_HEAD_ART, 1, px)) {
+        for (i = 0; i < RM_HEAD_ART * RM_HEAD_ART; ++i) px[i] = MB_GREY;
+        cc_decode(rm->win, "p_default", 0, RM_HEAD_ART, 1, px);
+    }
+    mb_art_end(&rm->art, px);
+}
+
+/* The card's EVT_AFTER_PAINT, in the card's coordinates: the head's cover while the head shows, the grabber on the card's top. */
+static int rm_on_paint(void *ctx, void *e) {
+    rowmenu_t *rm = (rowmenu_t *)ctx;
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    if (!canvas) return RET_OK;
+    if (rm->head_on && rm->art.bmp && rm->head && widget_get_visible(rm->head))
+        mb_art_paint_at(&rm->art, canvas, RM_HEAD_ART_X, (PM_ROW_H - RM_HEAD_ART) / 2);
+    if (rm->grab) {
+        int s[4] = {0, 0, VD_GRAB_W, VD_GRAB_H}, d[4];
+        d[0] = (widget_get_prop_int(rm->card, "w", PM_DIALOG_W) - VD_GRAB_W) / 2, d[1] = RM_GRAB_Y, d[2] = VD_GRAB_W,
+        d[3] = VD_GRAB_H;
+        canvas_draw_image(canvas, rm->grab, s, d);
+    }
+    return RET_OK;
+}
+
+/* The pull-down's end: from where the finger let the card go, on out of the window (closed), or back up into place. */
+static void rm_pull_end(rowmenu_t *rm, int close) {
+    int h = widget_get_prop_int(rm->card, "h", 0), x = widget_get_prop_int(rm->card, "x", 0), off = rm->pdy,
+        rest = rm->sl_y;
+    rm->pd = 0;
+    if (off < 0) off = 0;
+    if (off > h) off = h;
+    widget_move(rm->card, x, rest); /* (the slides take their resting y from the card) */
+    if (close) {
+        rowmenu_close(rm); /* slides down, from where the finger let it go */
+        if (rm->sl_t0 && !rm->sl_in) rm->sl_off = off, widget_move(rm->card, x, rest + off);
+        return;
+    }
+    if (off && rm_slide(rm, 1)) rm->sl_off = off, widget_move(rm->card, x, rest + off); /* springs back from there */
+}
+
+/* The card's pointer events before its rows: the pull-down. The press is the rows' until it is claimed; then the moves and the release are ours (RET_STOP). */
+static int rm_on_pull(void *ctx, void *e) {
+    rowmenu_t *rm = (rowmenu_t *)ctx;
+    int type = e ? *(int *)e : 0, x = e ? *(int *)((char *)e + PE_X) : 0, y = e ? *(int *)((char *)e + PE_Y) : 0, dy;
+    unsigned now = time_now_ms();
+    if (!e || rm->popup) return RET_OK;
+    if (type == EVT_POINTER_DOWN_BEFORE) {
+        rm->pd = rm->open && !rm->sl_t0 && widget_get_prop_int(rm->card, "sensitive", 1);
+        rm->px0 = x, rm->py0 = y, rm->pdy = 0, rm->pt0 = rm->pvt = now, rm->pvy = y;
+        if (rm->pd) rm->sl_y = widget_get_prop_int(rm->card, "y", 0); /* (its resting y) */
+        { /* (the card is the window's child: its place on the screen is the window's plus its own) */
+            int lx = x - widget_get_prop_int(rm->win, "x", 0) - widget_get_prop_int(rm->card, "x", 0),
+                ly = y - widget_get_prop_int(rm->win, "y", 0) - rm->sl_y;
+            rm->pgrab = rm->pd && rm->head_on && rm->head && widget_get_visible(rm->head) && ly >= 0 &&
+                        ly < RM_GRAB_TAP_H &&
+                        m1_abs(2 * lx - widget_get_prop_int(rm->card, "w", PM_DIALOG_W)) <= RM_GRAB_TAP_W;
+        }
+        return RET_OK;
+    }
+    if (!rm->pd) return RET_OK;
+    dy = y - rm->py0;
+    if (type == EVT_POINTER_MOVE_BEFORE) {
+        if (rm->pd == 1) {
+            if (dy < -NPI_TAP_PX || (m1_abs(x - rm->px0) >= NPI_TAP_PX && m1_abs(x - rm->px0) >= dy)) {
+                rm->pd = 0; /* (up or sideways: the rows' for good) */
+                return RET_OK;
+            }
+            if (dy < NPI_TAP_PX || dy <= m1_abs(x - rm->px0)) return RET_OK;
+            {
+                unsigned ev[12];
+                int i;
+                for (i = 0; i < 12; i++) ev[i] = ((unsigned *)e)[i];
+                ev[0] = EVT_POINTER_ABORT;
+                widget_dispatch_event_to_target_recursive(rm->card,
+                                                          ev); /* (the row under the finger: no click, no press look) */
+            }
+            rm->pd = 2, rm->py0 += NPI_TAP_PX, dy -= NPI_TAP_PX; /* (the card moves on from the claim: no jump) */
+        }
+        rm->pdy = dy < 0 ? 0 : dy;
+        if (now - rm->pvt >= NP_FLICK_MS) rm->pvt = now, rm->pvy = y; /* (the flick's window) */
+        widget_move(rm->card, widget_get_prop_int(rm->card, "x", 0), rm->sl_y + rm->pdy);
+        return RET_STOP;
+    }
+    if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) {
+        int claimed = rm->pd == 2, h = widget_get_prop_int(rm->card, "h", 0), dt = (int)(now - rm->pvt),
+            fl = y - rm->pvy;
+        if (!claimed) {
+            int tap = rm->pgrab && type == EVT_POINTER_UP_BEFORE && m1_abs(x - rm->px0) < NPI_TAP_PX &&
+                      m1_abs(y - rm->py0) < NPI_TAP_PX;
+            rm->pd = rm->pgrab = 0;
+            if (!tap) return RET_OK;
+            rowmenu_close(rm); /* (the grabber tapped: the sheet slides down) */
+            return RET_STOP;
+        }
+        rm->pdy = dy < 0 ? 0 : dy;
+        rm_pull_end(rm, type == EVT_POINTER_UP_BEFORE &&
+                            (rm->pdy * 3 > h ||
+                             (rm->pdy >= NP_FLICK_PX && fl > 0 && fl * 1000 >= NP_FLICK_V * (dt > 0 ? dt : 1))));
+        return RET_STOP;
+    }
+    return RET_OK;
+}
+
+int rowmenu_fav_of(void *rec, const lib_src_t *src) {
+    ls_row_t x;
+    if (src == &lib_stock) src = (const lib_src_t *)0;
+    if (!rec) return 0;
+    if (!src) return checkFavExist(rec) != 0;
+    memset(&x, 0, sizeof x);
+    if (src->row) src->row(src, rec, &x);
+    return x.fav != 0;
+}
+
+int rowmenu_swipe(rowmenu_t *rm, void *rec, const lib_src_t *src, int fav) {
+    void *d;
+    int r;
+    if (src == &lib_stock) src = (const lib_src_t *)0;
+    if (!rm->on || rm->open || !rec) return 0;
+    d = so_row_deque(rec); /* a copy, as the sheet's */
+    if (!d) return 0;
+    if (deque_size(d) != 1) {
+        deque_destroy(d);
+        return 0;
+    }
+    rm->src = src, rm->rows = d;
+    if (fav) {
+        rm->fav = rowmenu_fav_of(rec, src);
+        rm_favorite(rm); /* (it closes the sheet that never opened: nothing to hide) */
+    } else if (src)
+        rm_queue_src(rm, 0);
+    else {
+        rm->rows = (void *)0;
+        r = upnext_add(d, 0);
+        deque_destroy(d);
+        rowmenu_close(rm);
+        rowmenu_upnext_toast(r, 0);
+    }
+    return 1;
+}
+
 int rowmenu_open_src(rowmenu_t *rm, int row, void *rec, rowmenu_add_fn add, const lib_src_t *src) {
     void *d;
     ls_row_t x;
@@ -577,10 +822,10 @@ int rowmenu_open_src(rowmenu_t *rm, int row, void *rec, rowmenu_add_fn add, cons
     rm_third(rm, &x);
     if (rm->fav_label) widget_set_tr_text(rm->fav_label, rm->fav ? "Undo Favorite" : "Favorite");
     if (rm->fav_icon) widget_set_prop_str(rm->fav_icon, "image", rm->fav ? "rm_ic_unfav" : "rm_ic_fav");
+    rm_head_set(rm, rec);
     rm_track_rows(rm, rec);
     rm->rows = d, rm->row = row, rm->add = add, rm->open = 1;
     m1_scrim(rm->scrim, 1);
-    m1_show(rm->card, 1);
-    m1_card_in(rm->card);
+    rm_card_up(rm);
     return 1;
 }

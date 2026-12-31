@@ -529,7 +529,16 @@ static void rc_tap(int i) {
     if (cg_busy()) return; /* a cover is growing into its page already */
     r[0] = grid_cell_x(i), r[1] = grid_cell_y(i, SH_TOP), r[2] = r[3] = GRID_COVER;
     rc.grow = i;
-    if (!e || !cg_grow(rc.shelf, r, albums_grow_rgb(rc.win, e->ckey), rc_grow_open)) rc_open(i);
+    if (!e || !cg_grow(rc.shelf, r, albums_grow_rgb(rc.win, e->ckey), rc_grow_open))
+        rc_open(i);
+    else if (rc.g.tiles && rc.g.tiles[i].art == 1 &&
+             rc.g.tiles[i].bmp) /* its cover flies into the album page's header */
+        cg_fly(rc.g.tiles[i].bmp, 0, 0, rc.g.side, rc.g.round);
+    else if (e->ckey) { /* (its tile not decoded yet: from the cover file) */
+        char url[80];
+        if (cc_url(url, e->ckey)) cg_fly_url(rc.win, url, rc.g.round);
+    }
+    if (e) cg_fly_page(albums_page_tone(rc.win, e->ckey)); /* (the page's own background behind the flight) */
 }
 
 /* The cover key from the stock album row: the Cover Flow cache files are named by the album ROW's key (the artist of the album's first

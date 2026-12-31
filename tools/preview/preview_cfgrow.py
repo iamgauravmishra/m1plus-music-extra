@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""PIL mock-up of Cover Flow's grow (docs/modules/coverflow.md "Album open"): the centre cover growing into its album
-page and, on Back, shrinking into it again, portrait and landscape. The page under it is preview_cover.py's (the
+"""PIL mock-up of Cover Flow's album open (docs/modules/coverflow.md "Album open"): portrait, the centre cover flying
+into the album page's header while the page's colour fades in (cg_fly), and back on Back; landscape, the cover growing
+into its album page and shrinking into it again. The page under it is preview_cover.py's (the
 tree's own page, the real depth renderer); the grow over it follows patch/cardgrow.c's cg_frame and cg_paint with the
 CG_* constants the payload is built with: black at the dimming around the rectangle, the page's colour at the fill
 inside it, the corners rounded. Approximate, not AWTK; sample data, and a sample page colour.
@@ -36,9 +37,13 @@ def lin(dt, n, a, b):
 def mix(a, b, e): return a + (b - a) * e // 256
 
 
-def frame(card, dt, back):
+def frame(card, dt, back, fly=False):
     """cg_frame: the rectangle, its radius, the dimming and the fill at dt ms."""
     full = (0, 0, WW, WH)
+    if fly:
+        e = ease(dt, C['CG_BACK_MS'] if back else C['CG_OPEN_MS'])
+        if back: e = 256 - e
+        return list(full), 0, e * C['CG_DIM'] // 256, e * 255 // 256
     if not back:
         press, dx, dy = C['CG_OPEN_MS'] * C['CG_PRESS_PCT'] // 100, card[2] * C['CG_PRESS_INSET'] // 200, card[3] * C['CG_PRESS_INSET'] // 200
         k = (card[0] + dx, card[1] + dy, card[2] - 2 * dx, card[3] - 2 * dy)
@@ -55,9 +60,16 @@ def frame(card, dt, back):
     return r, min(rad, r[2] // 2, r[3] // 2), dim, fill
 
 
-def paint(im, card, dt, back):
+def cover_at(card, dt, back):
+    """cg_cover: the flying cover's square (x, y, side) and corner radius at dt ms (from the card to the header, AH_ART at AH_ART_X, AH_ART_Y)."""
+    e = ease(dt, C['CG_BACK_MS'] if back else C['CG_OPEN_MS'])
+    if back: e = 256 - e
+    return mix(card[0], C['AH_ART_X'], e), mix(card[1], C['AH_ART_Y'], e), mix(card[2], C['AH_ART'], e), mix(0, C['AH_CORNER'], e)
+
+
+def paint(im, card, dt, back, fly=False):
     """cg_paint over the window part of the 320 x 480 screen im (RGBA)."""
-    r, rad, dim, fill = frame(card, dt, back)
+    r, rad, dim, fill = frame(card, dt, back, fly)
     over = Image.new('RGBA', (WW, WH), (0, 0, 0, 0))
     d = ImageDraw.Draw(over)
     d.rectangle((0, 0, WW, WH), fill=(0, 0, 0, dim))
@@ -75,6 +87,12 @@ def paint(im, card, dt, back):
         ImageDraw.Draw(m).rounded_rectangle((r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1), radius=rad, fill=fill)
         tint.putalpha(m)
         win.alpha_composite(tint)
+    if fly:   # the cover, nearest-neighbour from the screen's picture of it, its corners left out
+        pic = im.crop((card[0], SB + card[1], card[0] + card[2], SB + card[1] + card[3]))
+        x, y, o, rr = cover_at(card, dt, back)
+        c = pic.resize((o, o), Image.NEAREST)
+        m = Image.new('L', (o, o), 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, o - 1, o - 1), radius=min(rr, o // 2), fill=255)
+        win.paste(c, (x, y), m)
     out.paste(win, (0, SB))
     return out
 
@@ -92,6 +110,8 @@ def main():
     o, b = C['CG_OPEN_MS'], C['CG_BACK_MS']
     times = [('tap', 0, 0), ('press', o * C['CG_PRESS_PCT'] // 100, 0), ('growing', o * 35 // 100, 0), ('nearly full', o * 70 // 100, 0),
              ('Back: shrinking', b * 40 // 100, 1), ('Back: into the cover', b * 85 // 100, 1)]
+    ftimes = [('tap', 0, 0), ('flying', o * 20 // 100, 0), ('flying', o * 45 // 100, 0), ('landing', o - 1, 0),
+              ('Back: flying home', b * 40 // 100, 1), ('Back: into the tile', b * 85 // 100, 1)]
     rows = [('portrait', port, pcard, False), ('landscape (as held)', land, lcard, True)]
     W, H, pad, top = 320, 480, 12, 20
     LW, LH = 480, 320
@@ -99,8 +119,8 @@ def main():
     d = ImageDraw.Draw(out)
     y = pad
     for name, base, card, turned in rows:
-        for i, (cap, dt, back) in enumerate(times):
-            im = paint(base, card, dt, back)
+        for i, (cap, dt, back) in enumerate(ftimes if not turned else times):
+            im = paint(base, card, dt, back, fly=not turned)
             if turned: im = im.transpose(Image.ROTATE_90)
             x = pad + i * (max(W, LW) + pad)
             out.paste(im.convert('RGB'), (x, y + top))

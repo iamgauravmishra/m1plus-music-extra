@@ -705,10 +705,31 @@ def rail_tests(ctx):
     blits, texts, styles = rail_paint(m)
     disc = [b for b in blits if b[2][2] == O['SG_RAIL_DISC']]
     ink2 = rail_metrics_of()[0]
-    expect(len(disc) == 1 and disc[0][2][1] == RAIL_PAD + k * pitch + (ink2 - RAIL_DISC) // 2 and disc[0][2][0] == 310 - RAIL_X - RAIL_DISC // 2, f'the touched letter sits on the {RAIL_DISC} px disc')
+    BEND = O['AZ_BEND_PX']
+    expect(len(disc) == 1 and disc[0][2][1] == RAIL_PAD + k * pitch + (ink2 - RAIL_DISC) // 2 and disc[0][2][0] == 310 - RAIL_X - RAIL_DISC // 2 - BEND, f'the touched letter sits on the {RAIL_DISC} px disc, bent {BEND} px left under the finger')
+    held = {t: r[0] for t, r in texts}
+    span = O['AZ_BEND_SPAN'] * pitch
+    def bent(i): d = abs(i - k) * pitch; return 0 if d >= span else (BEND * (span - d) * 256 + span * 128) // (span * 256)
+    bx, by = m.props.get((m.widgets['sg_bubble'], 'x')), m.props.get((m.widgets['sg_bubble'], 'y'))
+    fy = 50 + y0 + int((k + 0.5) * pitch)   # the finger in the window (the list starts at y 50; the window at screen y 30)
+    expect(bx == RAIL_X - O['AZ_BUBBLE_GAP'] - O['SG_BUBBLE'] and by == max(50, min(fy - O['SG_BUBBLE'] // 2, 50 + 400 - O['SG_BUBBLE'])), f'the bubble follows the finger, left of the rail ({bx}, {by})')
     expect([(t, s) for (t, _), s in zip(texts, styles) if s == 'label_rail_on'] == [(lay.secs[k][1], 'label_rail_on')] and len(texts) == n, 'the touched letter is black, the others stay')
     px = pixel(m, disc[0][0], RAIL_DISC // 2, RAIL_DISC // 2), pixel(m, disc[0][0], 0, 0), pixel(m, disc[0][0], RAIL_DISC // 2, 0)
     expect(px[0] == 0xffeceeee and px[1] >> 24 == 0 and px[2] >> 24 > 100, f'the disc is #EEEEEC with its corners cut ({[hex(p) for p in px]})')
+    rail_touch('up', k)
+    _, texts_r, _ = rail_paint(m)
+    expect({t: r[0] for t, r in texts_r} == held and any(v[1] == PSYMS['az_bend_tick'] for v in m.wtimers.values()), 'at the release they are still bent; a timer eases them back')
+    m.run_wtimers(100, PSYMS['az_bend_tick'])
+    _, texts_m, _ = rail_paint(m)
+    mid = {t: r[0] for t, r in texts_m}
+    m.run_wtimers(400, PSYMS['az_bend_tick'])
+    _, texts_r, _ = rail_paint(m)
+    rest = {t: r[0] for t, r in texts_r}
+    L = [lay.secs[i][1] for i in range(n)]
+    expect(all(held[L[i]] == rest[L[i]] - bent(i) for i in range(n)) and [bent(k + d) for d in range(5)] == [14, 11, 7, 4, 0] and not any(v[1] == PSYMS['az_bend_tick'] for v in m.wtimers.values()),
+           f'the letters bent left under the finger, 14 px tapering to none {O["AZ_BEND_SPAN"]} letters away; back in their column {O["AZ_BEND_BACK_MS"]} ms after the release ({held} / {rest})')
+    expect(held[L[k]] < mid[L[k]] < rest[L[k]], f'easing back in between ({held[L[k]]}, {mid[L[k]]}, {rest[L[k]]})')
+    rail_touch('down', k)
     # an accent: the same disc is the accent (made when the page opens), the letter on it stays black; the other letters and a Neutral page are as above
     mt = songs_machine(TITLES); mt.fs['/mnt/data/m1plus/appearance-accent'] = b'4\n'; open_page(mt); settle(mt)
     pitch_t = RAIL_P
@@ -1219,6 +1240,22 @@ def collapse_and_select_tests(ctx):
     expect(('navigator_back',) in calls, 'Back outside select mode goes back')
     pick(m, 'select')
     expect(m.wtext[m.widgets['label_title']] == 'Select Items', 'select mode starts with nothing marked')
+    # with the screen lit the mode slides (upstream 1.14's select mode): the covers move SG_SEL_COL right and the bar rises from the screen's bottom, SEL_SLIDE_MS, eased out
+    lm = songs_machine(TITLES); lm.page_window = lm.window; open_page(lm); settle(lm)   # (the page's window: the slide's repaints)
+    bar = lm.widgets['sg_bar']; rest = lm.props.get((bar, 'y'), 0)
+    def art_xs(mm): return sorted({b[2][0] for b in paint(mm)[0] if b[2][2:4] == (O['LIST_ART'], O['LIST_ART'])})
+    lm.click('btn_more', count=900000000); lm.screen(1); lm.click(f'vs_item{ROW_OF["select"]}', count=900000000)   # (the card opens dark: at once)
+    y0 = lm.props.get((bar, 'y')); x_start = art_xs(lm)
+    lm.run_wtimers(80, PSYMS['sm_tick']); y1 = lm.props.get((bar, 'y')); x_mid = art_xs(lm)
+    lm.run_wtimers(400, PSYMS['sm_tick']); y2 = lm.props.get((bar, 'y')); x_end = art_xs(lm)
+    expect(vis(lm, 'sg_bar') == (1, 1) and y0 >= 480 - 1 and rest < y1 < y0 and y2 == rest, f'the bar rises from under the screen to its place ({y0}, {y1}, {y2}, rest {rest})')
+    expect(x_start == [O['LIST_ART_X']] and x_mid and O['LIST_ART_X'] < x_mid[0] < O['LIST_ART_X'] + O['SG_SEL_COL'] and x_end == [O['LIST_ART_X'] + O['SG_SEL_COL']],
+           f'the covers slide SG_SEL_COL right ({x_start}, {x_mid}, {x_end})')
+    expect(not any(v[1] == PSYMS['sm_tick'] for v in lm.wtimers.values()), 'and the slide\'s timer ends')
+    click(lm, 'btn_return')
+    expect(vis(lm, 'sg_bar')[0] == 1 and lm.props.get((bar, 'sensitive')) in (0, False, None) or vis(lm, 'sg_bar') == (1, 0), f'the x: the bar sinks, insensitive at once ({vis(lm, "sg_bar")})')
+    lm.run_wtimers(400, PSYMS['sm_tick'])
+    expect(vis(lm, 'sg_bar') == (0, 0) and lm.props.get((bar, 'y')) == rest and art_xs(lm) == [O['LIST_ART_X']], f'then it is hidden back at its place, the covers where they were ({vis(lm, "sg_bar")})')
     # the rail stays in select mode, centred on the shorter list
     p2, sel_h = RAIL_P, VIEW_H - O['SG_BAR_H']
     expect(rail_geometry(m) == (RAIL_X, 50 + PT + (sel_h - PT - n * p2) // 2 - RAIL_PAD, RAIL_W, n * p2 + 2 * RAIL_PAD) and 50 + PT + (sel_h - PT - n * p2) // 2 + n * p2 + RAIL_PAD <= 50 + sel_h,
@@ -3590,7 +3627,7 @@ def bars_tests(ctx):
     art, side = O['LIST_ART'], min(O['LIST_ART'] * 2 // 5, O['GB_COVER_MAX'])
 
     def scrims(fills): return [f for f in fills if (f[0] & 0xffffff) == 0 and f[3] == art - 2 * O['GB_COVER_R'] and f[4] == art]
-    def bars(fills, sc): return [f for f in fills if sc and (f[0] & 0xffffff) != 0 and f[1] >= sc[0][1] - O['GB_COVER_R'] and f[1] + f[3] <= sc[0][1] - O['GB_COVER_R'] + art and f[3] == side // 5]
+    def bars(fills, sc): return [f for f in fills if sc and (f[0] & 0xffffff) != 0 and f[1] >= sc[0][1] - O['GB_COVER_R'] and f[1] + f[3] <= sc[0][1] - O['GB_COVER_R'] + art and f[3] == (side // 7 if side >= 14 else 2)]
     def gb(m): return [v for v in m.wtimers.values() if v[1] == PSYMS['gb_tick']]
 
     def page(at=1, saver=False, lit=True, status=2):

@@ -203,7 +203,10 @@ def asset_tests(ctx):
     kids = [c.name for c in root.children]
     expect(root.name == 'm1plus_queue_page' == pod_pages.QUEUE_PAGE.name == O.get('QP_WINDOW', 'm1plus_queue_page') and pod_pages.QUEUE_PAGE in pod_pages.PAGES and pod_pages.QUEUE_PAGE.key == 'm1plus_queue',
            'the page is m1plus_queue (window m1plus_queue_page)')
-    expect(kids[0] == 'queue_listview' and kids[-4:] == ['label_title', 'btn_return', 'rm_scrim', 'rm_card'] and 'btn_backtoplayer' not in kids, f'the list is the window\'s first child, the glass Back and the "..." sheet (hidden: the sheet\'s scrim and card) its last, no Now Playing: {kids}')
+    local = f('view_local'); inner = [c.name for c in local.children] if local else []
+    expect(kids[0] == 'view_local' and kids[-2:] == ['rm_scrim', 'rm_card'] and 'btn_backtoplayer' not in kids and inner[0] == 'queue_listview' and inner[-2:] == ['label_title', 'btn_return']
+           and (local.x, local.y, local.w, local.h) == (0, 0, 320, WIN_H) and local.get('style:normal:bg_color') == '#00000000',
+           f'the sheet\'s content is one clear view the pull-down moves (view_local, the window\'s first child: the list, then the grabber), the "..." sheet (hidden: its scrim and card) the window\'s last, no Now Playing: {kids}, {inner}')
     lv, sv, view = f('queue_listview'), f('queue_scrollview'), f('view_queue')
     expect((lv.x, lv.y, lv.w, lv.h) == (0, 0, 320, WIN_H) and (sv.y, sv.w, sv.h) == (0, 310, WIN_H) and f('scroll_bar_m') is not None and (view.x, view.y, view.w, view.h) == (0, 0, 320, WIN_H),
            'the list is the whole window (y 0, 450 high), its scroll_view 310 wide with the stock scroll bar, the content view in it')
@@ -232,11 +235,11 @@ def asset_tests(ctx):
         w = f(name)
         expect(w.get('visible') == 'false' and w.get('sensitive') == 'false' and w.get('style:normal:font_size') == str(px) and w.get('style:normal:text_color') == colour,
                f'{name}: the hidden {px} px {colour} text style of the rows (the Songs page\'s)')
-    k = {c.name: c for c in root.children}
+    k = {c.name: c for c in root.children + (local.children if local else [])}
     xx = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
     b = k['btn_return']
-    expect((b.x, b.y, b.w, b.h) == (7, 0, 44, 50) and b.get('style') == 'img_btn_style' and b.get('style:normal:icon') == 'ah_nav_back' and b.get('style:pressed:icon') == 'ah_nav_back_down'
-           and os.path.exists(os.path.join(xx, 'ah_nav_back.png')), 'btn_return: the glass ah_nav_back disc at x 7 (44 wide), pressed ah_nav_back_down: the only control, to leave')
+    expect((b.x, b.y, b.w, b.h) == (100, 0, 120, O['QP_GRAB_H']) and os.path.exists(os.path.join(xx, 'np_grabber.png')) and 'np_grabber' in str(b.props),
+           f'btn_return: Now Playing\'s grabber (np_grabber), 120 x {O["QP_GRAB_H"]} at the top\'s middle: the only control, to leave ({(b.x, b.y, b.w, b.h)})')
     expect('navigationbar_view' not in k and k['label_title'].get('visible') == 'false', 'the control is a child of the window itself (no bar view); the section line is the page\'s title')
     for img in ('sg_shuffle', 'sg_repeat', 'sg_repeat1', 'sg_shuffle_on', 'sg_repeat_on', 'sg_repeat1_on'): expect(os.path.exists(os.path.join(xx, img + '.png')), f'{img}.png is in the build')
     expect(not [n.name for n in root.walk() if (n.name or '').startswith('qp_shuf')] and not os.path.exists(os.path.join(xx, 'sg_shuffle_big.png')), 'the Shuffle placeholder (widgets and glyph) is gone: Up Next always shows the queue')
@@ -259,8 +262,8 @@ def asset_tests(ctx):
     tree = asset_tree(UI)
     node(tree, 'view_queue').h = 3000
     top = lambda x, y: stock_target(m, tree, x, y)[-1]
-    expect(top(29, 25) == 'btn_return' and top(8, 6) == 'btn_return' and top(290, 25) == 'view_queue' and top(160, 25) == 'view_queue' and top(160, 300) == 'view_queue',
-           f'Back is hit at the glass\'s centre and corner, everything else on the band is the list ({[top(29, 25), top(290, 25), top(160, 25)]})')
+    expect(top(160, 20) == 'btn_return' and top(101, 1) == 'btn_return' and top(290, 25) == 'view_queue' and top(29, 25) == 'view_queue' and top(160, 300) == 'view_queue',
+           f'the grabber is hit across its 120 px, everything else on the band is the list ({[top(160, 20), top(290, 25), top(29, 25)]})')
     expect(top(80, O['QP_PILL_Y'] + 20) == 'btn_shuffle' and top(230, O['QP_PILL_Y'] + 20) == 'btn_repeat' and top(160, O['QP_PILL_Y'] + 20) == 'view_queue', 'the buttons are hit, the 10 px between them is the list')
     import pod_i18n
     for key in ("Queue", "No upcoming songs"):
@@ -2114,4 +2117,45 @@ def tint_tests(ctx):
     destroy(m)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, tint_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, motion_tests, folder_tests, history_tests, fav_star_tests, undo_tests, audition_tests]   # tools/check.py runs each as its own task
+def sheet_tests(ctx):
+    """The Queue is a sheet over Now Playing (patch/queuepage.c qp_on_swipe, docs/modules/queue.md "Our page"): it rises as it opens, its grabber's tap drops it, and a pull down from the
+    grabber's band (or the header, the list at its top) drags it with Now Playing showing above, closing it or easing it back; a row's press is never taken."""
+    expect = ctx.expect
+    def sheet(**kw):
+        m = queue_machine(**kw); m.widget('view_local'); m.top_main = m.window
+        r, calls = open_queue(m)
+        assert r == 0, calls[:12]
+        return m
+    def ev(m, kind, x, y, t):
+        e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30))
+        m.setword(e, {'down': O['EVT_POINTER_DOWN_BEFORE'], 'move': O['EVT_POINTER_MOVE_BEFORE'], 'up': O['EVT_POINTER_UP_BEFORE']}[kind])
+        m.setword(e + 8, t); m.setword(e + 0x18, x); m.setword(e + 0x1c, SY0 + y)
+        r = m.call(PSYMS['qp_on_swipe'], a0=0, a1=e, count=4000000); m.swlog += m.calls
+        return r
+    def pull(m, path, dt=16):
+        m.calls.clear(); m.swlog = []; rets = [ev(m, 'down', path[0][0], path[0][1], 1000)]
+        for i, (x, y) in enumerate(path[1:-1], 1): rets.append(ev(m, 'move', x, y, 1000 + i * dt))
+        rets.append(ev(m, 'up', path[-1][0], path[-1][1], 1000 + (len(path) - 1) * dt))
+        return rets, [c[0] for c in m.swlog]
+    m = sheet()
+    expect(m.props.get((m.window, 'open_anim_hint')) in (None, 'bottom_to_top(duration=250,easing=cubic_out)') and not [c for c in m.calls if c[:2] == ('widget_set_prop_str', 'slide')],
+           'it opens as a sheet: the rise, not the slide from the right')
+    moved = lambda m: [c for c in m.swlog if c[0] == 'widget_move' and c[1] == m.widgets['view_local']]
+    rets, calls = pull(m, [(160, 10 + 20 * i) for i in range(8)])
+    expect(moved(m) and rets[3] == O['RET_STOP'] and rets[-1] == O['RET_STOP'] and 'widget_dispatch_event_to_target_recursive' in calls,
+           f'a quick pull down from the grabber: the sheet follows the finger, the press under it cancelled, the moves and the release stopped there ({rets})')
+    m = sheet()
+    rets, calls = pull(m, [(160, row_y(0) + 10 + 20 * i) for i in range(8)])
+    expect(not moved(m) and O['RET_STOP'] not in rets, 'a pull down on a row: the list\'s (never the sheet\'s)')
+    m = sheet()
+    rets, calls = pull(m, [(160, O['QP_TITLE_Y'] + 20 * i) for i in range(8)])
+    expect(moved(m), 'on the header with the list at its top: the sheet\'s')
+    m = sheet(); scroll_to(m, 40)
+    rets, calls = pull(m, [(160, O['QP_TITLE_Y'] + 20 * i) for i in range(8)])
+    expect(not moved(m), 'the list scrolled: the header\'s press is the list\'s')
+    m = sheet()
+    rets, calls = pull(m, [(160 + 20 * i, 10) for i in range(6)])
+    expect(not moved(m) and O['RET_STOP'] not in rets, 'sideways first: left to the page')
+
+
+SECTIONS = [sheet_tests, asset_tests, open_tests, header_tests, tint_tests, rows_tests, loader_tests, episode_tests, book_tests, collab_tests, server_tests, cmap_tests, scroll_tests, play_tests, mode_tests, tick_tests, shuffle_tests, clear_tests, rowedit_tests, motion_tests, folder_tests, history_tests, fav_star_tests, undo_tests, audition_tests]   # tools/check.py runs each as its own task

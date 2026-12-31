@@ -2966,4 +2966,12 @@ def initials_tests(ctx):
     expect(not [c for c in new if c[0] == 'widget_move'] and [t for t, r in m.texts if t == 'MD'] and not bands(m), 'a photo removed: the initials again, no wash, nothing moves')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, initials_tests, reread_tests, find_photo_tests, split_tests, gsplit_tests, split_lookup_tests, hold_tests, src_hold_tests]
+def pull_tests(ctx):
+    """Pull for Search on the Artists page (patch/pullsearch.c, patch/artists.c ar_search); Genres and Composers (no Search Artists) have none."""
+    expect = ctx.expect
+    AL = sibling('albums')
+    m = artists_machine(); m.call(PSYMS['artists_open'], count=5000000)
+    AL.pull_checks(expect, m, m.sv, PSYMS['ar_on_scroll'], 'Artists', 'm1plus_search')
+
+
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, initials_tests, reread_tests, find_photo_tests, split_tests, gsplit_tests, split_lookup_tests, hold_tests, src_hold_tests, pull_tests]

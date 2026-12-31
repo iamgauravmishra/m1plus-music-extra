@@ -1410,7 +1410,7 @@ static int vp_on_touch(void *ctx, void *e) {
             playpause_quick_click();
         else if (down == K_NEXT)
             next_quick_click(
-                e, 0); /* the click's own event: stock reads its time and ignores a click within 1 s of the last */
+                e, 0); /* the click's own event: stock reads its time and ignores a click within 250 ms of the last */
         else if (down == K_PREV)
             prev_quick_click(e, 0);
         else
@@ -1541,6 +1541,9 @@ int vupage_open(void) {
 
 /* The page is open and in front (patch/volume.c: no Volume panel from the status bar tap over it, where its top keys are). */
 int vupage_front(void) { return vu.win && vu.fg; }
+
+/* win is the VU page's window in its landscape view (patch/keyripple.c: no key effects on a page turned a quarter). */
+int vupage_landscape(void *win) { return win && win == vu.win && vu.land; }
 
 /* Open for Now Playing's idle timer: as vupage_open, and a tap on the page then closes it like the chevron. A page that is already open is left as it is, flag included. */
 int vupage_open_idle(void) {

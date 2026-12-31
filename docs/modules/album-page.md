@@ -14,7 +14,12 @@ restored before each query/play operation.
 
 The page slides in from the right; opened from an Albums grid tile it is simply there at the
 tile's grow's end (`cg_opening`, `cg_opened`), and its Back (`ab_on_back`) then shrinks it into the
-tile with `cg_back` instead of the slide ([Albums](albums.md#input), `patch/cardgrow.c`).
+tile with `cg_back` instead of the slide ([Albums](albums.md#input), `patch/cardgrow.c`). When the
+tile's cover flew into the header (`cg_flown`), the header's widgets and the rows on the screen
+arrive in the cascade (`ab_grow_tick`, `ab_ga`, `ab_row_item`: title, artist lines, Shuffle and
+Play, rows 0..2), and Back first gives the header's scrolled y (`cg_fly_head`). The header shows
+the flown cover until its own picture is decoded (`cg_flown_paint`). The Albums list view's rows fly
+from their `LIST_ART` cover as the grid's tiles do.
 
 An already-open page or missing window/assets falls back to
 `albuminfo_page`. Cover Flow's All albums card opens the artist's Songs page;

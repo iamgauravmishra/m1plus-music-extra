@@ -29,7 +29,6 @@ int ap_lib_save(void);
 void ap_lib_drop(void);
 /* ---- showing a photo (UI thread; docs/modules/artists.md "Artist photos") */
 #define AP_ROW_D 40 /* the Artists rows' circle */
-#define AP_HEAD_D 88 /* the artist page's circle (AL_PHOTO_D), box-reduced from the -168 file at decode */
 #define AP_CARD \
     0x333333u /* the placeholder's colour, the album no-cover tile's (tools/mod_icons.py: the stock tile); the artist page's initials disc */
 #define AP_GLYPH "pod_ic_ar_art" /* the placeholder's mic-vocal glyph (#8C8C8C on transparent, tools/mod_icons.py) */

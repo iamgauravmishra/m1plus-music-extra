@@ -44,6 +44,7 @@
 #include "podcasts.h"
 #include "favset.h"
 #include "lift.h"
+#include "ccfrost.h"
 
 #define PD_N 17 /* every tile: the eight stock ones, then ours (ids '8', '9', 'a' ... 'g') */
 #define PD_STOCK 8 /* ids 0-7 are the stock tiles: the default shows them in this order */
@@ -266,13 +267,14 @@ static int pd_on_press(void *ctx, void *e) {
 static int pd_on_press_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int d, r, i, k, s;
+    unsigned was;
     if (!canvas || !ctx || ctx != pd_press_on) return RET_OK;
     d = widget_get_prop_int(ctx, "w", 0);
     i = widget_get_prop_int(ctx, "h", 0);
     if (i < d) d = i;
     r = d - 2; /* the overlay's diameter */
     if (r <= 0) return RET_OK;
-    canvas_set_global_alpha(canvas, PD_PRESS_A);
+    was = m1_alpha_mul(canvas, PD_PRESS_A);
     canvas_set_fill_color(canvas, 0xffffffffu);
     for (i = 0; i < d; i++) { /* row i's centre is k / 2 px from the disc's; its chord is sqrt(r^2 - k^2) */
         k = 2 * i + 1 - d;
@@ -280,7 +282,7 @@ static int pd_on_press_paint(void *ctx, void *e) {
         s = (int)m1_isqrt((unsigned)(r * r - k * k));
         if (s > 0) canvas_fill_rect(canvas, (d - s) / 2, i, s, 1);
     }
-    canvas_set_global_alpha(canvas, 0xff);
+    canvas_set_global_alpha(canvas, (unsigned char)was);
     return RET_OK;
 }
 
@@ -827,7 +829,7 @@ static void pd_clock(void *dlg) {
  *                        the bar and the times from get_playtimeandlength. A server track (sba_rec_track) has no star here: stock's star would write its stream record, whose address carries the login token,
  *                        into the local favourites (Now Playing sends it to the server; this card leaves it)
  *   a radio station      (mb_radio_active) the station and its line as the Home bar shows them, a grey cover, play / stop by the bar's rule (mb_radio_play_click), no skip, no star, no bar
- * The buttons are the stock calls of the Home bar: playpause_quick_click, next_quick_click / prev_quick_click with a synthesized click event (stock ignores a click within a second of the last), the star's
+ * The buttons are the stock calls of the Home bar: playpause_quick_click, next_quick_click / prev_quick_click with a synthesized click event (stock ignores a click within 250 ms of the last), the star's
  * checkFavExist / deleteMusicFromFav / addMyFav (what Now Playing's star does for a local track). A tap on the card elsewhere quits the dialog (as a tile does) and pd_run opens Now Playing. */
 #define CC2_COVER 96
 #define CC2_COVER_R 8
@@ -1366,6 +1368,13 @@ static int cc2_start(void *dlg) {
  * stopped when the swipe is recognised (the tile does not see the move that decided it). Fails soft: any lookup or bind that fails leaves the dialog as it was (the dots stay hidden, page 2 never shows). */
 #define PD_SWIPE_PX 20 /* the horizontal travel that makes a page swipe */
 #define PD_SWIPE_YMAX 280 /* a press from here down is stock's drag-to-close zone (0x118, stock's move handler) */
+/* A tap on the grabber's strip closes the panel: the strip under the brightness card (dialog y PD_GRAB_TOP .. its bottom, 340), the whole width. Stock's up handler (0x475900) starts its own close
+ * slide (the 10 ms timer, 60 px a frame up, then dialog_quit: what a swipe up ends in) for a release in state 0 at y >= PD_TAP_CLOSE_Y, the screen under the panel; a tap in the strip is given that
+ * y, so the close is stock's own. Stock's move handler (0x475bf8) starts its drag on any move up from y >= 0x118, so the moves of a tap (within PD_TAP_SLOP) are kept from it: it stays in
+ * state 0. Not for a press that moved further, nor while the dialog is off its place (stock's drag owns it). */
+#define PD_GRAB_TOP 318 /* (the brightness card ends at 317) */
+#define PD_TAP_CLOSE_Y 0x155 /* stock's: slti v0, y, 0x155 */
+#define PD_TAP_SLOP 12 /* px a tap may wander */
 #define PD_PAGE_W 320 /* a page's travel: the screen's width (page 2 sits this far right of page 1) */
 #define PD_SLIDE_MS \
     300 /* a whole page's slide after the release; a shorter way takes its share, at least PD_SLIDE_MIN_MS */
@@ -1377,7 +1386,7 @@ static struct {
     void *pg[3], *dot[2]; /* view_switchs and view_backlight (page 1), pod_cc2 (page 2); the dots */
     int px[3], py[3]; /* the three containers' places in the asset */
     int page; /* 0 = tiles, 1 = page 2: the page shown, or the one a slide goes to */
-    int mode; /* 0 not watched, 1 undecided, 2 page swipe (swallowed), 3 vertical (stock's) */
+    int mode; /* 0 not watched, 1 undecided, 2 page swipe (swallowed), 3 vertical (stock's), 4 a press on the grabber's strip */
     int x0, y0, x; /* the press and the latest finger x */
     int off, off0,
         vis; /* page 1's offset (0 page 1 in place, -PD_PAGE_W page 2 in place), the offset at the press; the pages shown (bit 0 page 1, bit 1 page 2) */
@@ -1502,11 +1511,14 @@ static void pd_swipe_begin(void) {
     if (!cc2.timer) cc2_arm(); /* page 2 comes into view: its card up to date */
 }
 
-static int pd_on_swipe(void *ctx, void *e) {
+static int pd_on_swipe(void *ctx, void *e) { /* (ctx: the dialog) */
     int type = e ? *(int *)e : 0, dx, dy;
-    (void)ctx;
     if (type == EVT_POINTER_DOWN_BEFORE) {
         pd_pg.mode = 0;
+        if (e && *(int *)((char *)e + PE_Y) >= PD_GRAB_TOP && *(int *)((char *)e + PE_Y) < PD_TAP_CLOSE_Y) {
+            pd_pg.mode = 4, pd_pg.x0 = *(int *)((char *)e + PE_X), pd_pg.y0 = *(int *)((char *)e + PE_Y);
+            return RET_OK;
+        }
         if (!e || *(int *)((char *)e + PE_Y) >= PD_SWIPE_YMAX) return RET_OK;
         pd_pg.x0 = pd_pg.x = *(int *)((char *)e + PE_X);
         pd_pg.y0 = *(int *)((char *)e + PE_Y);
@@ -1520,6 +1532,14 @@ static int pd_on_swipe(void *ctx, void *e) {
         }
         pd_pg.mode = 1;
     } else if (type == EVT_POINTER_MOVE_BEFORE) {
+        if (e && pd_pg.mode == 4) {
+            dx = *(int *)((char *)e + PE_X) - pd_pg.x0, dy = *(int *)((char *)e + PE_Y) - pd_pg.y0;
+            if (dx > PD_TAP_SLOP || dx < -PD_TAP_SLOP || dy > PD_TAP_SLOP || dy < -PD_TAP_SLOP) {
+                pd_pg.mode = 3;
+                return RET_OK; /* stock's drag, as before (its first move puts the panel where the finger is) */
+            }
+            return RET_STOP; /* a tap's wobble: stock's move handler would start its drag on any move up (state 1, then 2), and its release in that state only slides back */
+        }
         if (!e || pd_pg.mode == 0 || pd_pg.mode == 3) return RET_OK;
         pd_pg.x = *(int *)((char *)e + PE_X);
         if (pd_pg.mode == 1) {
@@ -1539,6 +1559,9 @@ static int pd_on_swipe(void *ctx, void *e) {
         return RET_STOP;
     } else if (type == EVT_POINTER_UP_BEFORE || type == EVT_POINTER_ABORT) {
         int swipe = pd_pg.mode == 2;
+        if (pd_pg.mode == 4 && type == EVT_POINTER_UP_BEFORE && e && ctx && widget_get_prop_int(ctx, "y", 0) == 0)
+            *(int *)((char *)e + PE_Y) =
+                PD_TAP_CLOSE_Y; /* the grabber tapped: stock's up handler closes the panel its own way */
         pd_pg.mode = 0;
         if (type == EVT_POINTER_ABORT) pd_press_set((void *)0);
         if (!swipe) return RET_OK;
@@ -1559,10 +1582,10 @@ static void pd_pages_start(void *dlg) {
     pd_pg.dot[1] = widget_lookup(dlg, "pod_cc2_dot1", 1);
     if (!pd_pg.pg[0] || !pd_pg.pg[1] || !pd_pg.pg[2] || !pd_pg.dot[0] || !pd_pg.dot[1] || !cc2_start(dlg)) return;
     /* DOWN last: if an earlier listener cannot be bound, no gesture starts. */
-    if (!widget_on(dlg, EVT_POINTER_MOVE_BEFORE, pd_on_swipe, (void *)0) ||
-        !widget_on(dlg, EVT_POINTER_UP_BEFORE, pd_on_swipe, (void *)0) ||
-        !widget_on(dlg, EVT_POINTER_ABORT, pd_on_swipe, (void *)0) ||
-        !widget_on(dlg, EVT_POINTER_DOWN_BEFORE, pd_on_swipe, (void *)0)) {
+    if (!widget_on(dlg, EVT_POINTER_MOVE_BEFORE, pd_on_swipe, dlg) ||
+        !widget_on(dlg, EVT_POINTER_UP_BEFORE, pd_on_swipe, dlg) ||
+        !widget_on(dlg, EVT_POINTER_ABORT, pd_on_swipe, dlg) ||
+        !widget_on(dlg, EVT_POINTER_DOWN_BEFORE, pd_on_swipe, dlg)) {
         cc2_stop(); /* page 2 never shows: the card's handlers find no dialog of ours */
         return;
     }
@@ -1604,6 +1627,7 @@ int m1plus_pulldown_init(void *dlg, void *ctx) {
             pd_clock(dlg);
             pd_pages_start(dlg);
             pd_press_start();
+            cc_frost_bind(dlg); /* (patch/ccfrost.c: the page under the panel blurred once) */
         }
     }
     return ret;

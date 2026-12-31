@@ -142,21 +142,41 @@ def head_shift(s, title):
     return O['AH_TITLE_LH'] if len(wrap2(s, title, 22, O['PH_NAME_W'])) > 1 else 0
 
 
-def playing_cover(im, x, y, side, phase=(0.62, 0.95, 0.48)):
+def bar_heights(beat):
+    """patch/grid.c gb_level: the three bars' heights (of the side) at a beat: a triangle GB_T* beats long, started GB_S* beats in, between GB_LOW % and full."""
+    out = []
+    for t, s0 in ((O['GB_T0'], O['GB_S0']), (O['GB_T1'], O['GB_S1']), (O['GB_T2'], O['GB_S2'])):
+        lv = abs(2 * ((beat + s0) % t) - t) * 256 // t
+        out.append((O['GB_LOW'] + (100 - O['GB_LOW']) * lv // 256) / 100)
+    return tuple(out)
+
+
+def playing_cover(im, x, y, side, phase=None):
     """patch/grid.c grid_bars_cover: the playing row's cover darkened (GB_SCRIM_A of black, the GB_COVER_R corners left out) and the three bars in its middle (2/5 of the side, at
-    most GB_COVER_MAX; bar width side / 5), in the accent's fill (Neutral #EEEEEC); phase: each bar's height of the side, a moment of their motion."""
+    most GB_COVER_MAX; bar width side / 7 from 14 px, else 2, the gaps as wide), in the accent's fill (Neutral #EEEEEC); phase: each bar's height of the side (default: beat 3)."""
+    phase = phase or bar_heights(3)
     r, a = O['GB_COVER_R'], O['GB_SCRIM_A']
     over = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(over)
     for box in ((x + r, y, x + side - r - 1, y + side - 1), (x, y + r, x + r - 1, y + side - r - 1), (x + side - r, y + r, x + side - 1, y + side - r - 1)):
         d.rectangle(box, fill=(0, 0, 0, a))
     im.alpha_composite(over)
-    bs = min(side * 2 // 5, O['GB_COVER_MAX']); bw = bs // 5; gap = (bs - 3 * bw) // 2
+    bs = min(side * 2 // 5, O['GB_COVER_MAX']); bw = bs // 7 if bs >= 14 else 2; gap = bw
     bx, by = x + (side - bs) // 2 + (bs - 3 * bw - 2 * gap) // 2, y + (side - bs) // 2
     ink = ACC or (0xEE, 0xEE, 0xEC)
     d = ImageDraw.Draw(im)
     for i, ph in enumerate(phase):
         h = max(1, round(bs * ph))
         d.rectangle((bx + i * (bw + gap), by + bs - h, bx + i * (bw + gap) + bw - 1, by + bs - 1), fill=ink)
+
+
+def bars_beats():
+    """The playing cover's bars over eight beats (GB_MS apart), 3x: a grey cover of the rows' side, darkened, the bars at each beat."""
+    im = Image.new('RGBA', (320, 450), (0, 0, 0, 255)); d = ImageDraw.Draw(im)
+    for n in range(8):
+        cell = Image.new('RGBA', (ART, ART), (0x6A, 0x5A, 0x48, 255)); playing_cover(cell, 0, 0, ART, bar_heights(n))
+        big = cell.resize((ART * 2, ART * 2), Image.NEAREST); x, y = 8 + (n % 2) * 155, 10 + (n // 2) * 110
+        im.alpha_composite(big, (x, y)); d.text((x + ART * 2 + 4, y + ART - 8), f"{n * O['GB_MS']} ms", fill=(0xAA,) * 3, font=PI.ANN)
+    return im
 
 
 def content(s, covers_on=True, select=None, title=None, head=False, edit=False, pick=None, playing=None):
@@ -238,19 +258,26 @@ def rail(s, im, letters, touched=None, view=WIN - NAV):
     step = 2 if dots else 1; span = (2 * len(secs) - 1 if dots else len(secs)) * RAIL_PITCH; y0 = (view - span) // 2
     ink2, dxs = pod_ui.rail_metrics(os.path.join(s.tree, RAW, 'fonts/default.ttf'))   # as the payload gets them (stock.h)
     dot_y, disc_y = (ink2 - RAIL_DOT) // 2, -((DISC - ink2 + 1) // 2)
+    fy = next((NAV + y0 + step * j * RAIL_PITCH + RAIL_PITCH // 2 for j, sec in enumerate(secs) if letters[sec] == touched), None)
+    span_b = O['AZ_BEND_SPAN'] * step * RAIL_PITCH
+    def bend(yc):   # patch/azlist.c az_bend_x: the letters near the finger move left, tapering off AZ_BEND_SPAN letters away
+        d = abs(yc - fy) if fy is not None else span_b
+        return 0 if d >= span_b else (O['AZ_BEND_PX'] * (span_b - d) * 256 + span_b * 128) // (span_b * 256)
     for j, sec in enumerate(secs):
         c, top = letters[sec], NAV + y0 + step * j * RAIL_PITCH
+        bx = bend(top + RAIL_PITCH // 2)
         if j and dots:
-            dy = top - RAIL_PITCH + dot_y; dx = RAIL_CX - RAIL_DOT // 2
+            dy = top - RAIL_PITCH + dot_y; dx = RAIL_CX - RAIL_DOT // 2 - bend(top - RAIL_PITCH + RAIL_PITCH // 2)
             d.rectangle((dx, dy + 1, dx + RAIL_DOT - 1, dy + RAIL_DOT - 2), fill=DOT_RGB); d.rectangle((dx + 1, dy, dx + RAIL_DOT - 2, dy + RAIL_DOT - 1), fill=DOT_RGB)
         on = c == touched
         if on:
             k = 4; r = DISC // 2
             disc = Image.new('L', (2 * r * k, 2 * r * k), 0); ImageDraw.Draw(disc).ellipse((0, 0, 2 * r * k - 1, 2 * r * k - 1), fill=255)
-            im.paste(Image.new('RGBA', (2 * r, 2 * r), (ACC or ACCENT) + (255,)), (RAIL_CX - r, top + disc_y), disc.resize((2 * r, 2 * r), Image.LANCZOS))
+            im.paste(Image.new('RGBA', (2 * r, 2 * r), (ACC or ACCENT) + (255,)), (RAIL_CX - r - bx, top + disc_y), disc.resize((2 * r, 2 * r), Image.LANCZOS))
         # canvas_draw_text_in_rect: the rect (SG_RAIL_TEXT_W wide, centred on the dots' x, moved by the letter's SG_RAIL_DX), the text at rect.x + (rect.w - lw) / 2, its box (13 - 12) / 2 down
-        tw = O['SG_RAIL_TEXT_W']; rx = RAIL_CX - tw // 2 + dxs[0 if c == '#' else ord(c) - 64]
+        tw = O['SG_RAIL_TEXT_W']; rx = RAIL_CX - tw // 2 + dxs[0 if c == '#' else ord(c) - 64] - bx
         s.font.draw(im, rx + (tw - s.font.width(c, 12)) // 2, top + (RAIL_PITCH - 12) // 2, c, 12, ((0, 0, 0) if on else ACCENT) + (255,))
+    return fy
 
 
 def tick(im, x, y, size, rgb):
@@ -321,14 +348,25 @@ def sheet_group(key): return next((i for i, g in enumerate(SHEET_GROUPS) if key 
 
 
 def row_menu(s, im, keys=('Pin Song', 'Add to Playlist', 'Favorite', 'Get Info', 'Play Next', 'Play After'), fav_on=False,
-             glyphs=('rm_ic_pin', 'rm_ic_add', 'rm_ic_fav', 'rm_ic_info', 'rm_ic_next', 'rm_ic_after')):
+             glyphs=('rm_ic_pin', 'rm_ic_add', 'rm_ic_fav', 'rm_ic_info', 'rm_ic_next', 'rm_ic_after'), head=None):
     """The rows' menu (patch/rowmenu.c rm_layout, tools/pod_ui.py row_menu): the scrim's dim, then the sheet at the window's foot: the pc_sheet<n> pane (320 x 50 n, top corners only),
     50 px rows, a 24 px glyph at x 14, the 18 px label from x 48; the rows in groups (SHEET_GROUPS) with the 13 % white hairline on the top edge of every group's first row but the sheet's
     first, none inside a group; the destructive rows' labels red (pod_ui.RM_RED_KEYS)."""
     import pod_ui
     im.alpha_composite(Image.new('RGBA', im.size, (0, 0, 0, 0x82)))
-    rh = O['PM_ROW_H']; h = len(keys) * rh; y = im.height - h
-    im.alpha_composite(s.img('pc_sheet%d' % len(keys)), (0, y))
+    rh = O['PM_ROW_H']; top = rh if head else 0; h = len(keys) * rh + top; y = im.height - h
+    im.alpha_composite(s.img('pc_sheet%d' % (len(keys) + (1 if head else 0))), (0, y))
+    if head:   # (title, artist, cover rgb): the track sheet's head (patch/rowmenu.c rm_head_set / rm_on_paint): the cover, the 17 px title, the 15 px grey artist, a hairline under it
+        title, artist, rgb = head
+        a = O['RM_HEAD_ART']; art = PI.sample_cover(rgb, a)
+        k = 4; mask = Image.new('L', (a * k, a * k), 0); ImageDraw.Draw(mask).rounded_rectangle((0, 0, a * k - 1, a * k - 1), radius=O['RM_HEAD_ART_R'] * k, fill=255)
+        art.putalpha(mask.resize((a, a), Image.LANCZOS)); im.alpha_composite(art, (O['RM_HEAD_ART_X'], y + (rh - a) // 2))
+        tx = O['RM_HEAD_TX']
+        s.text(im, tx, y + O['RM_HEAD_TITLE_Y'] + 11, s.clip(title, 17, W - tx - pod_ui.RM_TEXT_R), 17)
+        s.text(im, tx, y + O['RM_HEAD_SUB_Y'] + 9.5, s.clip(artist, 15, W - tx - pod_ui.RM_TEXT_R), 15, (0xAA, 0xAA, 0xAA))
+        im.alpha_composite(Image.new('RGBA', (W, 1), (255, 255, 255, 0x22)), (0, y + rh - 1))
+    sheet_y = y
+    y += top
     for i, (key, name) in enumerate(zip(keys, glyphs)):
         ry = y + i * rh
         if i and sheet_group(key) != sheet_group(keys[i - 1]): im.alpha_composite(Image.new('RGBA', (W, 1), (255, 255, 255, 0x22)), (0, ry))
@@ -337,7 +375,8 @@ def row_menu(s, im, keys=('Pin Song', 'Add to Playlist', 'Favorite', 'Get Info',
         g = s.img(name); im.alpha_composite(g, (pod_ui.RM_ICON_X, ry + (rh - g.height) // 2))
         s.text(im, pod_ui.RM_TEXT_X, ry + rh / 2, s.clip(tr(s, key), pod_ui.RM_LABEL_PX, W - pod_ui.RM_TEXT_X - pod_ui.RM_TEXT_R), pod_ui.RM_LABEL_PX,
                tuple(int(pod_ui.RED_RGB[k:k + 2], 16) for k in (1, 3, 5)) if key in pod_ui.RM_RED_KEYS else (255, 255, 255))
-    return 0, y, W, h
+    g = s.img('drop_grabber'); im.alpha_composite(g, ((W - g.width) // 2, sheet_y + O['RM_GRAB_Y']))   # the grabber on the card's top (rm_on_paint), over the first row
+    return 0, y - top, W, h
 
 
 def head_tint(s):
@@ -350,7 +389,7 @@ def head_tint(s):
     return win
 
 
-def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=None, letters=None, title=None, head=False, row_menu_at=False, artist=False, search=True, direct=False, edit=False, pick=None, playing=None):
+def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=None, letters=None, title=None, head=False, row_menu_at=False, artist=False, search=True, direct=False, edit=False, pick=None, playing=None, swipe=None):
     tsh = head_shift(s, title) if head else 0
     items, heads, end = build_items(title is None, O['PH_TOP'] + tsh - (O['PH_EDIT_UP'] if edit else 0) if head else 0 if pick is not None else TOP)
     tall, _ = content(s, covers, select, title, head, edit, pick[0] if pick else None, playing)
@@ -358,6 +397,17 @@ def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=
     pad = BAR_H if select is not None else 0
     scroll = max(0, min(scroll, end + O['SG_FOOT_H'] + pad - (WIN - NAV)))       # the list ends with the song count at the window's foot (the bar's room added in select mode)
     im.alpha_composite(tall.crop((0, scroll, W, min(tall.height, scroll + WIN - NAV))), (0, NAV))
+    if swipe:   # (song, dx): the row swiped (patch/songs.c sg_sw_band): moved dx, the band of its act in the strip it left, the label grey or (past SG_SW_ACT_PX) white
+        song, dx = swipe
+        ry = NAV + next(y for k, t, y in items if k == 'r' and t == song) - scroll
+        w = abs(dx); row = im.crop((0, ry, W, ry + ROW_H - 1))
+        rgb = O['SG_SW_NEXT_RGB' if dx > 0 else 'SG_SW_FAV_RGB'] & 0xffffff; rgb = (rgb & 255, rgb >> 8 & 255, rgb >> 16)
+        strip = Image.new('RGBA', (W, ROW_H - 1), (0, 0, 0, 255)); strip.alpha_composite(row, (dx, 0))
+        strip.paste(Image.new('RGBA', (w, ROW_H - 1), rgb + (255,)), (0 if dx > 0 else W - w, 0))
+        key = 'Play Next' if dx > 0 else 'Favorite'; lab = tr(s, key); tw = s.font.width(lab, 21); lx, end = O['SG_SW_LABEL_X'], RAIL_X
+        x = min(lx, w - lx - tw) if dx > 0 else max(end - lx - tw, W - w + lx)
+        s.text(strip, x, (ROW_H - 1) / 2, lab, 21, (255, 255, 255) if w >= O['SG_SW_ACT_PX'] else (0x8C, 0x8C, 0x8E))
+        im.alpha_composite(strip, (0, ry))
     hs = sorted((y, c) for c, y in heads.items())
     cur = max((h for h in hs if h[0] <= scroll), default=None)   # the pinned header: the section the top is in, pushed up by the next as it arrives
     if cur:
@@ -368,7 +418,7 @@ def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=
             ImageDraw.Draw(band).rectangle((0, 0, 60, HDR_H - 1), fill=(0, 0, 0))
         im.alpha_composite(band.crop((0, -push, W, HDR_H)), (0, NAV))
     navbar(s, im, scroll - (O['PH_COLLAPSE'] + tsh - O['SG_COLLAPSE'] if head else 0), select, title, artist, search, direct, edit, pick)   # (a playlist's header collapses the title at PH_COLLAPSE)
-    if title is None: rail(s, im, letters or [h[1] for h in items if h[0] == 'h'], touched, WIN - NAV - pad)   # (a list has no rail)
+    fy = rail(s, im, letters or [h[1] for h in items if h[0] == 'h'], touched, WIN - NAV - pad) if title is None else None   # (a list has no rail)
     if select is not None:    # the bar: Add to Playlist, Delete (the stock multi-select's add and delete), flat pills
         if edit:   # a playlist's Edit: Delete (dim until a row is marked) | + (patch/songs.c sg_bar_edit)
             f = M.selbar_images(); x = (W - 2 * M.SELBAR_SLOT) // 2; y = WIN - BAR_H + (BAR_H - M.GLASS_H) // 2
@@ -377,7 +427,8 @@ def page(s, covers=True, scroll=0, touched=None, select=None, menu=False, order=
     if menu: sort_card(s, im, *(order or (0, False)), kind='library' if menu is True else menu)
     if row_menu_at: row_menu(s, im, fav_on=row_menu_at == 'fav')
     if touched:
-        x, y = (W - BUBBLE) // 2, NAV + (WIN - NAV - BUBBLE) // 2
+        x, y = RAIL_X - O['AZ_BUBBLE_GAP'] - BUBBLE, NAV + (WIN - NAV - BUBBLE) // 2   # beside the finger (patch/azlist.c az_bubble_at)
+        if fy is not None: y = max(NAV, min(fy - BUBBLE // 2, NAV + 400 - BUBBLE))
         r = 4
         mask = Image.new('L', (BUBBLE * r, BUBBLE * r), 0); ImageDraw.Draw(mask).rounded_rectangle((0, 0, BUBBLE * r - 1, BUBBLE * r - 1), radius=14 * r, fill=255)
         inner = Image.new('L', (BUBBLE * r, BUBBLE * r), 0)
@@ -415,8 +466,13 @@ def main():
     assert asset.find('sg_rail') is not None and (asset.find('sg_rail').x, asset.find('sg_rail').w) == (RAIL_X, RAIL_W), 'not the Songs asset'
     _, heads, _ = build_items()
     panels = [('The song that plays: the bars over its cover', page(s, scroll=heads['C'] - 8, playing='Creep')),
+              ('The bars, beat by beat (2x)', bars_beats()),
               ('Top (a library with all 27 letters: the collapsed index)', page(s, letters=ALL_LETTERS)),
               ('Finger on M (no drawn letter): bubble', page(s, scroll=heads['M'], touched='M', letters=ALL_LETTERS)),
+              ('A row swiped right 70 px (Play Next, not yet)', page(s, letters=ALL_LETTERS, swipe=(SONGS[2], 70))),
+              ('Swiped right 130 px: the release plays it next', page(s, letters=ALL_LETTERS, swipe=(SONGS[2], 130))),
+              ('Swiped left 140 px: the release makes it a favourite', page(s, letters=ALL_LETTERS, swipe=(SONGS[3], -140))),
+              ('Finger on L: the letters bend, the bubble beside it', page(s, scroll=heads['L'] if 'L' in heads else heads['M'], touched='L', letters=ALL_LETTERS)),
               ('"...": the card (Select, the order: Title, A–Z); Search | ... | Now Playing', page(s, menu=True)),
               ('Sort card: Recently Added, Oldest First', page(s, menu=True, order=(3, True))),
               ('Select button: marks, Add to Playlist / Delete', page(s, scroll=heads['C'] - 8, select={'Creep', '春よ、来い'})),

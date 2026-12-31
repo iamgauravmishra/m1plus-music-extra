@@ -1417,7 +1417,7 @@ def library_tests(ctx, on_row):
     # generic: the page table carries a bit per wrapping note (Note.lines > 1), never one for a one-line note, and open_page wraps exactly those
     notes = [x for x in C.layout if isinstance(x, P.Note)]
     expect(C.wrap_notes() == sum(1 << n for n, x in enumerate(notes) if x.lines > 1) and C.wrap_notes() == 0b10
-           and P.PEQ_PAGE.wrap_notes() == 0b10 and P.PEQP_PAGE.wrap_notes() == 1 and P.TENPREAMP_PAGE.wrap_notes() == 1, 'every Note with lines > 1 is a wrap bit of its page: Library note 1 (Listening Stats, after the List Navigation note), the Equalizer hint, the skipped-lines note, the Preamp note')
+           and P.PEQ_PAGE.wrap_notes() == 0 and P.PEQPICK_PAGE.wrap_notes() == 1 and P.PEQP_PAGE.wrap_notes() == 1 and P.TENPREAMP_PAGE.wrap_notes() == 1, 'every Note with lines > 1 is a wrap bit of its page: Library note 1 (Listening Stats, after the List Navigation note), the Equalizer hint, the skipped-lines note, the Preamp note')
     expect([c[1] for c in m.calls if c[0] == 'label_set_line_wrap'] == [m.widgets['pod_note1_t']], 'only the wrapping note is wrapped when the Library page opens')
     m = open_lib()
     expect(('image_base_set_image', m.widgets[vsw], 'sset_off') in m.calls, 'Volume Buttons is off with nothing saved')

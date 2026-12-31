@@ -291,7 +291,11 @@ def lyr_vmargin(spacer): return min(LYR_DEFAULT_MARGIN, spacer // 2)
 LYR_GAPS = {'': 12, '_m': 10, '_s': 9}   # the gap between lines (patch/lyrics.c ly_sizes: about 0.4 of the font; Large is LY_GAP)
 LYR_BOLD_SIZES = ('', '_m')      # the sizes whose Latin lines use the bold face; Small (22 px) draws them in the default font like every other line
 LYRIC_SIZE_STYLES = {n + suf: (face if suf in LYR_BOLD_SIZES else None, *LYR_SIZES[suf]) for suf in LYR_SIZES for n, face in (('np_lyric_style', LYR_FACE), ('np_lyric_cjk_style', None))}
-LYR_Y, LYR_H = 28, 308           # our lyrics box (np_lyrics, from just under the grabber's pill; its top LY_FADE rows fade the lines out)
+# The lyrics page's head (patch/lyrhead.c, docs/modules/lyrics.md "Head"; upstream M1+ Music 1.14's lyrics side, MIT, imfing): the cover small at the cover's top left corner with the
+# title and the artist beside it, the lines under them. The cover page's cover shrinks into it on the way to the lyrics.
+LH_ART, LH_ART_R, LH_X, LH_Y = 44, 6, 28, 28          # the small cover (patch/offsets.inc LH_*): side, corner radius, its place (the big cover's top left corner)
+LH_TEXT_X, LH_TITLE_H, LH_TITLE_PX, LH_ARTIST_H, LH_ARTIST_PX = 84, 24, 18, 20, 15   # the title and the artist beside it, to the page's right edge
+LYR_Y, LYR_H = 28, 308           # our lyrics box (np_lyrics, from just under the grabber's pill; its top LY_FADE rows fade the lines out). With the head the payload moves its top under it (LH_CUT)
 FIND_Y, FIND_H, FIND_PX, FIND_PAD, FIND_LINE_Y = 196, 36, 16, 16, 28   # the Find Lyrics link under "No lyrics" (patch/offsets.inc LY_FIND_*): the row, its text, the touch padding beside the text, the underline (2 px under the 16 px text)
 STOCK_LRC = (44, W - 2 * M, 292)  # y, w, h of stock's list (view_lrc); the info lines end at 336 too, just above the progress bar
 
@@ -577,6 +581,14 @@ def apply_ui(root):
     # payload fills it with a pool of labels and hides view_lrc. Without the payload the stock list shows and this box is empty.
     assert lrc in lyr.children and root.find('np_lyrics') is None
     lyr.children.insert(lyr.children.index(lrc) + 1, awtk_ui.Widget('scroll_view', M, LYR_Y, W - 2 * M, LYR_H, [('name', 'np_lyrics'), ('floating', 'false')]))
+    # the head (patch/lyrhead.c): the small cover (a clear view the payload paints) and two labels beside it, after np_lyrics, all hidden and insensitive in the asset (the payload shows them)
+    assert root.find('np_lh_art') is None
+    head = [awtk_ui.Widget('view', LH_X, LH_Y, LH_ART, LH_ART, [('name', 'np_lh_art'), ('visible', 'false'), ('sensitive', 'false')])]
+    each(head[0], STATES, 'bg_color', '#00000000')
+    for name, y, h, px, rgb in (('np_lh_title', LH_Y, LH_TITLE_H, LH_TITLE_PX, TITLE_RGB), ('np_lh_artist', LH_Y + LH_TITLE_H, LH_ARTIST_H, LH_ARTIST_PX, GREY)):
+        lab = awtk_ui.Widget('label', LH_TEXT_X, y, W - M - LH_TEXT_X, h, [('name', name), ('text', ''), ('ellipses', 'true'), ('visible', 'false'), ('sensitive', 'false')])
+        text_style(lab, px, rgb, 'left'); each(lab, STATES, 'text_align_v', 'middle'); each(lab, STATES, 'margin_left', '0'); head.append(lab)
+    for k, wd in enumerate(head): lyr.children.insert(lyr.children.index(root.find('np_lyrics')) + 1 + k, wd)
     # the full-screen button (patch/lyrics.c): where the cover page's More sits, over the lines for touch (right after np_lyrics: np_n_scroll stays the last child); hidden and insensitive in the asset, the payload shows it while the track has lyric rows
     full = awtk_ui.Widget('button', MORE_X, BTN_Y, BTN, BTN, [('name', 'np_lyrics_full'), ('visible', 'false'), ('sensitive', 'false')]); img_button(full, 'np_lyrfull', 'np_lyrfull_down')
     lyr.children.insert(lyr.children.index(root.find('np_lyrics')) + 1, full)
@@ -679,7 +691,7 @@ def apply_ui(root):
     for n in ('img_repeata', 'img_repeatb'): w = find(root, n); move(w, SLIDER[0], SLIDER[1] + SLIDER[3] // 2 + 7, w.w, w.h)
 
     after = [w.name for w in root.walk() if w.name]
-    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_lyrics', 'np_lyrics_full', 'np_lyrics_find', 'np_lyrics_find_text', 'np_lyrics_find_line', 'np_i_scroll', 'np_tip', 'img_np_tip', 'np_tip_text', 'np_center', 'label_qcodec'} - set(N_NAMES) - {w.name for w in own}), 'a widget name was lost'
+    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_lyrics', 'np_lyrics_full', 'np_lyrics_find', 'np_lyrics_find_text', 'np_lyrics_find_line', 'np_lh_art', 'np_lh_title', 'np_lh_artist', 'np_i_scroll', 'np_tip', 'img_np_tip', 'np_tip_text', 'np_center', 'label_qcodec'} - set(N_NAMES) - {w.name for w in own}), 'a widget name was lost'
     assert album in find(root, 'np_i_scroll').children
     return root
 

@@ -224,7 +224,7 @@ def run(ctx):
     m = machine(True, [('d', 100, 300, 0), ('m', 100, 280), ('m', 100, 260), ('u', 100, 250)])
     start = m.yoff(); fast0 = m.call(PSYMS['m1_glide_fast'], a0=m.sv)
     ys = m.glide()
-    want = start + round(law(1062)[0])   # the least-squares slope of 300, 280, 260, 250 at 16 ms apart: 1.0625 px/ms
+    want = start + round(law(2125)[0])   # the least-squares slope of 300, 280, 260, 250, each sample counted SC_GLIDE_DT_MS (8 ms) on: 2.125 px/ms
     steps = [b - a for a, b in zip([start] + ys, ys)]
     expect(start == 30 and abs(ys[-1] - want) <= 1 and not m.gliding(), f'a short flick glides to its target, the fling law\'s distance for its speed ({start} -> {ys[-1]}, want {want})')
     expect(all(d >= 0 for d in steps) and all(steps[i + 1] <= steps[i] + 1 for i in range(len(steps) - 1)), f'it slows down all the way ({steps[:6]} ... {steps[-4:]})')
@@ -262,8 +262,10 @@ def run(ctx):
         for moves in (2, 3, 4):
             ds = [dist(swipe(v, hz, moves))[0] for v in (800, 1600, 3200)]
             print(f'  glide at {hz} Hz, {moves} moves, 800 / 1600 / 3200 px/s: {ds} px')
-            expect(0 < ds[0] < ds[1] < ds[2] and all(abs(d - law(v)[0]) <= law(v)[0] / 4 for d, v in zip(ds, (800, 1600, 3200))),
-                   f'{hz} Hz, {moves} moves: the glide grows with the finger\'s speed, about the fling law\'s distance ({ds})')
+            # the speed counts each sample SC_GLIDE_DT_MS after the one before, whatever the rate (the glide through 1.30.0): px per sample x 125
+            vs = [min((v * (1000 // hz) // 1000) * 1000 // O['SC_GLIDE_DT_MS'], O['SC_GLIDE_MAX_PPS']) for v in (800, 1600, 3200)]
+            expect(0 < ds[0] < ds[1] <= ds[2] and all(abs(d - law(v)[0]) <= law(v)[0] / 4 for d, v in zip(ds, vs)),
+                   f'{hz} Hz, {moves} moves: the glide grows with the px a sample, the fling law\'s distance for them at 8 ms a sample ({ds}, {vs} px/s)')
     # the fling law (Android's OverScroller): distance and time both grow with the speed, so a slow release goes a little way briefly; one swipe is capped at
     # SC_GLIDE_MAX_PPS (19 rows of 64 px). The coordinator's table: 300 px/s 20 px 0.19 s ... 3200 px/s 1216 px 1.09 s
     frame = O['M1_FADE_MS']
@@ -276,13 +278,15 @@ def run(ctx):
         expect(abs(d - want) <= max(4, want * 0.15) and n * frame <= ms_ + 2 * frame and not m.gliding(),
                f'{v} px/s: the law\'s {want:.0f} px within 15 % ({d}) and still by its {ms_:.0f} ms ({n * frame} ms)')
     # a slight scroll: a slow short drag stays put, a slow longer one glides a little and ends within 0.2 s
-    nudge = [('d', 100, 300, 0)] + [('m', 100, 300 - 4 * i, 16) for i in range(1, 5)] + [('u', 100, 282, 16)]
-    expect(dist(nudge)[0] == 0, f'a nudge of 18 px at 250 px/s: no glide ({dist(nudge)[0]})')
-    slight = [('d', 100, 300, 0)] + [('m', 100, 300 - 5 * i, 16) for i in range(1, 9)] + [('u', 100, 255, 16)]
+    nudge = [('d', 100, 300, 0)] + [('m', 100, 300 - 2 * i, 8) for i in range(1, 5)] + [('u', 100, 291, 8)]
+    expect(dist(nudge)[0] == 0, f'a nudge of 9 px at 250 px/s: no glide ({dist(nudge)[0]})')
+    slight = [('d', 100, 300, 0)] + [('m', 100, 300 - 2 * i, 8) for i in range(1, 17)] + [('u', 100, 266, 8)]
     m = long_list(); m.play(slight); start = m.yoff(); n = len(m.glide(8000)); d = m.yoff() - start
     expect(0 <= d <= 30 and n * frame <= 200 + frame, f'a slight scroll at about 300 px/s: at most a few px more, still within 0.2 s ({d} px, {n * frame} ms)')
-    slow = [('d', 100, 300, 0)] + [('m', 100, 300 - 2 * i, 16) for i in range(1, 30)] + [('u', 100, 240, 16)]
+    slow = [('d', 100, 300, 0)] + [('m', 100, 300 - i, 8) for i in range(1, 60)] + [('u', 100, 240, 8)]
     expect(dist(slow)[0] == 0, f'a slow drag of 60 px at 125 px/s: no glide ({dist(slow)[0]})')
+    late = [('d', 100, 300, 0)] + [('m', 100, 300 - 20 * i, 16) for i in range(1, 5)] + [('u', 100, 220, 210)]
+    expect(dist(late)[0] == 0, f'a swipe whose finger stood still 210 ms at the place it lifted: no glide, by the touch times ({dist(late)[0]})')
     end = law(O['SC_GLIDE_MAX_PPS'])[1]
     for rh, n_rows in ((50, 12), (52, 12), (64, 9)):   # a short page (Settings, a small album): the glide stops at the end, and no later
         m = SM(True); m.build(virt=rh * n_rows); m.play(swipe(2600, 120, 3)); n = len(m.glide(8000))
@@ -380,7 +384,7 @@ def run(ctx):
     for kind in ('m', 'd', 'u'):
         c.setword(e, POINTER_EVT[kind]); c.call(PSYMS['m1plus_scroll_event'], a0=c.sv, a1=e, count=1000); cost[kind] = c.icount
         expect(c.calls == [], f'an idle {kind} event: the hook calls nothing')
-    expect(cost['m'] <= 42 and cost['d'] <= 110 and cost['u'] <= 50, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
+    expect(cost['m'] <= 48 and cost['d'] <= 110 and cost['u'] <= 56, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
     print(f'  hook cost per event (instructions, incl. call/return): MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
 
     # -- 5. Settings > Developer > Original Scrolling: on by default (no file) every list keeps stock's fling, exactly as 1.27.0, and nothing of the glide runs; off, the glide.
@@ -414,6 +418,25 @@ def run(ctx):
     expect(o.call(PSYMS['scroll_orig_toggle']) & 0xffffffff == 0xffffffff and ORIG not in o.fs, 'a file that cannot be written: -1, the setting stays')
     o.fail.discard(('rename', ORIG)); o.play(FLICK)
     expect(not o.gliding() and o.wa() != 0, 'and the lists keep stock\'s fling')
+
+    # -- 5b. Soft ends (sc_resist): past an end a dragged list follows the finger a third as far, in both modes; inside the ends stock's offset exactly; the release springs it back
+    PULL = [('d', 100, 100, 0), ('m', 100, 115), ('m', 100, 160), ('m', 100, 190)]
+    o, s_ = orig(PULL), machine(False, PULL)
+    expect(s_.yoff() == -90 and o.yoff() == -90 // O['SC_RESIST_DIV'], f'original: pulled 90 px down past the top, the list moves a third as far (stock {s_.yoff()}, ours {o.yoff()})')
+    o.play([('u', 100, 190)])
+    expect(o.wa() != 0 and o.clicks() == [], f'and the release springs it back with stock\'s fling ({o.wa():#x})')
+    g = machine(True, PULL)
+    expect(g.yoff() == -75 // O['SC_RESIST_DIV'], f'the glide too, from where it claimed the drag ({g.yoff()})')
+    bottom = ROWS * ROW_H - SV_H
+    o = orig(); o.setword(o.sv + 0x84, bottom); o.play([('d', 100, 400, 0), ('m', 100, 385), ('m', 100, 340), ('m', 100, 280)])
+    expect(o.yoff() == bottom + 120 // O['SC_RESIST_DIV'], f'past the bottom: a third of the 120 px ({o.yoff() - bottom})')
+    o = orig(); o.setword(o.sv + 0x84, 200); o.play([('d', 100, 300, 0), ('m', 100, 315), ('m', 100, 360), ('m', 100, 400)])
+    s_ = machine(False); s_.setword(s_.sv + 0x84, 200); s_.play([('d', 100, 300, 0), ('m', 100, 315), ('m', 100, 360), ('m', 100, 400)])
+    expect(o.yoff() == s_.yoff() == 100, f'inside the ends: stock\'s offset exactly ({o.yoff()}, {s_.yoff()})')
+    o = orig(PULL[:2] + [('m', 100, 140)])
+    expect(o.yoff() == -40 // O['SC_RESIST_DIV'] + (1 if -40 % O['SC_RESIST_DIV'] else 0) or o.yoff() == -13, f'a short pull: rounded towards the end ({o.yoff()})')
+    o = orig(PULL, snap=1)
+    expect(o.yoff() != -30, 'a page-snapping list is stock\'s')
 
     # -- 6. Original Scrolling on is 1.27.0's list, touch times included. The touch thread (hook 45) now stamps each sample when the panel gives it; 1.27.0's
     # stock emitter_dispatch stamped it when the main loop got to it, so the samples a busy frame held back shared one time. Each track: (kind, y, the touch
@@ -450,7 +473,7 @@ def run(ctx):
     o = SM(True, glide=False).count(); o.build(); o.play([('d', 100, 200, 0), ('u', 100, 200, 60)])
     e = o.alloc(0x30); o.u.mem_write(e, bytes(0x30)); o.setword(e, POINTER_EVT['m']); o.clock = 4321
     o.call(PSYMS['m1plus_scroll_event'], a0=o.sv, a1=e, count=1000)
-    expect(o.word(e + 8) == 4321 and o.word(e + 12) == 0 and o.icount <= 70, f'original: a MOVE gets the main loop\'s time, in {o.icount} instructions')
+    expect(o.word(e + 8) == 4321 and o.word(e + 12) == 0 and o.icount <= 74, f'original: a MOVE gets the main loop\'s time, in {o.icount} instructions')
 
     # -- 7. A sideways row in a list (Your Mixes, Continue, Your Months, the Home pins pages: patch/mixrow.c, contplaces.c, months.c, pins.c) claims a sideways swipe
     # past its 8 px, more than up or down: it holds the list's sliding (yslidable 0, m1_lift_sv) and gives it back in its own UP or abort handler, which runs

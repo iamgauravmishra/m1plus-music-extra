@@ -3,7 +3,8 @@
 [User guide](guide.md) · [Settings](settings-guide.md) · [Features](features-guide.md)
 
 **Settings → Playback → Equalizer** opens the Equalizer. Its switch turns the EQ on or off; when off,
-the EQ does not alter playback. The EQ works at every sample rate and on every output; DSD plays
+the EQ does not alter playback. Under it is the curve you hear (dimmed while the EQ is off); tap the
+curve to edit it. **Presets** shows what plays and opens the list to choose from. The EQ works at every sample rate and on every output; DSD plays
 without it.
 While the switch is on, the status bar shows **EQ** after the volume.
 
@@ -14,12 +15,12 @@ are setting.
 ## Get started
 
 1. Connect the output you want to adjust and open **Settings → Playback → Equalizer**.
-2. Turn the EQ on and choose **10-Band EQ** or a preset.
-3. To adjust the bands, open **Edit 10-Band EQ**. For a headphone correction, connect to Wi-Fi and open **All Presets → Get from AutoEq**.
+2. Turn the EQ on, open **Presets** and choose **10-Band EQ** or a preset.
+3. To adjust the bands, open **Edit 10-Band EQ**. For a headphone correction, connect to Wi-Fi and open **Presets → All Presets → Get from AutoEq**.
 
 ## Edit and manage presets
 
-Below the preset list:
+On the Equalizer page, and on the Presets page under the preset list:
 
 - **Edit 10-Band EQ:** drag anywhere in a band's column to set it (±12 dB in 0.5 dB steps); the
   graph and the sound follow. **Curve** picks Flat, a genre curve or Custom (moving a slider on a

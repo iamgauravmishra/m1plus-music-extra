@@ -35,6 +35,8 @@
     "/mnt/data/m1plus/playlists-sort" /* the Playlists page's order (its "..." card): "0" Title, "1" Date Added, "2" Last Played, "3" Updated, or "a" .. "d" for the same order reversed (Z-A, Oldest First); missing or anything else Title A-Z (patch/playlists.c) */
 #define PLAYLISTS_META_FILE \
     "/mnt/data/m1plus/playlists-meta" /* when each playlist was added, updated and played, keyed by stock id and name (patch/plmeta.c): the dates behind the Playlists page's three date orders */
+#define PCSORT_FILE \
+    "/mnt/data/m1plus/podcasts-sort" /* the order of the podcast shows (the Shows page's "..." card): "0" Latest Episode, "1" Title, "2" Last Refreshed, or "a" .. "c" for the same order reversed; missing or anything else Latest Episode, newest first (patch/pcmodel.c) */
 #define RECENTADD_VIEW_FILE \
     "/mnt/data/m1plus/recently-added-view" /* Recently Added on the Songs page: "1" the albums grid, anything else (missing too) the songs (docs/modules/recent-albums.md) */
 #define LANDSCAPE_FILE \
@@ -74,6 +76,8 @@
     "/mnt/data/m1plus/list-scroll-original" /* "0" = lists glide on after a swipe (patch/scroll.c, the fling law), anything else or missing: stock's fling (the default); docs/modules/gestures.md */
 #define TAPWAKE_FILE \
     "/mnt/data/m1plus/double-tap-wake" /* "1" = software Double Tap to Wake while screen is off (stock DOUBLEWAKE stays 0), anything else or missing off; docs/modules/keyspower.md */
+#define HOMESWIPE_FILE \
+    "/mnt/data/m1plus/home-swipe" /* "0" = a swipe up from the bottom edge does not go Home, anything else or missing on (the default); docs/modules/gestures.md */
 #define VOLTAP_FILE \
     "/mnt/data/m1plus/volume-tap" /* "0" = the status bar tap does not open the Volume page, anything else or missing on (the default); docs/modules/volume.md */
 #define VINYLREC_FILE \
@@ -336,6 +340,7 @@ extern void pod_page_refresh(int index); /* patch/m1plus.c: the page's values ar
 extern int pod_open_lock(void); /* patch/m1plus.c */
 extern int pod_open_settings(void); /* patch/m1plus.c: open_page(POD_SETTINGS_PAGE); 0 once its window is up */
 extern int pod_open_peq(void); /* patch/m1plus.c: open_page(POD_PEQ_PAGE) */
+extern int pod_open_peqpick(void); /* patch/m1plus.c: open_page(POD_PEQPICK_PAGE), the Equalizer's Presets page */
 extern int
 pod_open_lowarn(void); /* patch/m1plus.c: open_page(POD_LOWARN_PAGE), the Line Out warning (patch/loguard.c) */
 extern int pod_open_lolevel(
@@ -348,6 +353,8 @@ extern int pod_open_psbal(
     void); /* patch/m1plus.c: open_page(POD_PSBAL_PAGE), the Channel Balance slider page; 0 once its window is up */
 extern int
 pod_open_psvolume(void); /* patch/m1plus.c: open_page(POD_PSVOLUME_PAGE), Volume & Sound; 0 once its window is up */
+extern int pod_open_psoutput(
+    void); /* patch/m1plus.c: open_page(POD_PSOUTPUT_PAGE), Playback Settings > Output; 0 once its window is up */
 extern int
 pod_open_plcover(void); /* patch/m1plus.c: open_page(POD_PLCOVER_PAGE) (patch/plcpage.c); 0 once its window is up */
 extern int pod_open_volume(void); /* patch/m1plus.c: open_page(POD_VOLUME_PAGE); 0 once its window is up */

@@ -173,7 +173,7 @@ status bar.
 ### Cover and lyrics lookup
 
 **Cover & Lyrics** (Now Playing → … → More → Cover & Lyrics, needs Wi-Fi) looks up the playing
-album's covers (iTunes, then Deezer) and its lyrics (LRCLIB). It is not offered for podcast episodes or audiobooks. Tap a cover to use it for the album
+album's covers (iTunes, Deezer, NetEase Cloud Music and Kugou) and its lyrics (LRCLIB; when that has none that fit, NetEase Cloud Music and Kugou). It is not offered for podcast episodes or audiobooks. Tap a cover to use it for the album
 everywhere; Save Lyrics writes `<song>.lrc` next to the song (Replace Lyrics when one is there).
 The playing song shows saved lyrics at once.
 
@@ -203,8 +203,8 @@ Open **Extras → Pod** for a virtual iPod.
 ## Podcasts
 
 Play local episodes from `Podcasts/<Show>/` on the card, or subscribe to shows over Wi-Fi.
-The library supports up to 100 shows. The main page shows the 10 most recently updated;
-**See All (N)** opens the rest.
+The library supports up to 100 shows. The main page shows the first 10 in your chosen order;
+**See All (N)** opens the full list.
 
 ### Start listening or subscribe
 
@@ -218,12 +218,16 @@ The Podcasts page's globe opens online search directly. Discovery, search direct
 are set under **Settings → Library → Podcasts**; the region defaults to Automatic.
 Discover is hidden when **Podcast Discover** is off.
 
-### Refresh and import shows
+### Sort, refresh and import shows
 
 Open the Podcasts page's **…** menu:
 
 - **Refresh All** checks shows with feeds for new episodes. It appears when at least one show has a feed.
 - **Import from Card** appears when a subscriptions or OPML file is on the card.
+- **Sort Shows** (with two or more shows): tap to choose **Latest Episode** (the default),
+  **Title** or **Last Refreshed** (for shows with feeds). **Show Order** reverses it. The order is
+  kept for the grid, **All Shows**, **Subscriptions** and the iPod view; shows without a date come
+  last either way.
 
 The grey line under the page title shows the last refresh age or progress, such as **Refreshing 2/5…**.
 If a show fails to refresh, the reason appears briefly; its previous **Updated …** date stays.

@@ -100,13 +100,16 @@ class Page:
         self.p.text(layer, r, self.tr(s), wd)
         win.alpha_composite(layer)
 
-    def chips(self, d, tab):
-        x = PS.SE_CHIP_X
+    def chips(self, d, tab):   # Search's bar (patch/onlineart.c oa_on_chips_before): one track, the selected chip on its grey thumb
+        y0 = PS.SE_CHIPS_Y + pod_ui.OA_DY
+        ws = [self.p.stb(16).layout(self.tr(k))[1] + 2 * PS.SE_CHIP_PAD for k in ('Covers', 'Lyrics')]
+        right = PS.SE_RAIL_IN + sum(ws) + PS.SE_CHIP_GAP
+        d.rounded_rectangle([PS.SE_RAIL_X, y0, right + PS.SE_RAIL_IN - PS.SE_RAIL_X - 1, y0 + PS.SE_CHIPS_H - 1], radius=PS.SE_CHIPS_H // 2, fill=PS.RAIL_RGB)
+        x = PS.SE_RAIL_IN
         for i, k in enumerate(('Covers', 'Lyrics')):
-            t = self.tr(k); w = self.p.stb(16).layout(t)[1] + 2 * PS.SE_CHIP_PAD
-            y = PS.SE_CHIPS_Y + pod_ui.OA_DY + PS.SE_CHIP_Y
-            d.rounded_rectangle([x, y, x + w - 1, y + PS.SE_CHIP_H - 1], radius=PS.SE_CHIP_R, fill=PS.CHIP_ON_RGB if i == tab else PS.CHIP_RGB)
-            self.text(d, x, y, w, PS.SE_CHIP_H, t, 16, PS.CHIP_ON_INK if i == tab else PS.CHIP_INK, 'center')
+            w, y = ws[i], y0 + PS.SE_THUMB_Y
+            if i == tab: d.rounded_rectangle([x, y, x + w - 1, y + PS.SE_THUMB_H - 1], radius=PS.SE_THUMB_R, fill=PS.THUMB_ON_RGB)
+            self.text(d, x, y, w, PS.SE_THUMB_H, self.tr(k), 16, PS.THUMB_ON_INK if i == tab else PS.CHIP_INK, 'center')
             x += w + PS.SE_CHIP_GAP
 
     def badge(self, d, right, y, s, on):

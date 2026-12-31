@@ -120,7 +120,7 @@ that began on the arm. What a touch began on decides; a tap must end on the same
 | --- | --- |
 | the chevron, (0, 0)..(52, 44) | `navigator_back()` |
 | the play key's column (x 223..269, y 420..480) | `playpause_quick_click()` |
-| the previous / next column (170..223 / 269..318) | `prev_quick_click(e, 0)` / `next_quick_click(e, 0)` with the UP event (stock ignores a click within 1 s of the last) |
+| the previous / next column (170..223 / 269..318) | `prev_quick_click(e, 0)` / `next_quick_click(e, 0)` with the UP event (stock ignores a click within 250 ms of the last) |
 | the record (radius 162, above the band), moving under 14 px, opened from the More sheet | `playpause_quick_click()` |
 | the same tap, page opened by Now Playing's timer (`vinyl_open_idle`) | `navigator_back()`, like the chevron |
 | the arm's outer half (`VN_ARM_R0` 140 .. `VN_ARM_R1` 300 px from the pivot, within `VN_ARM_GRAB` 6 degrees of its turn), a local song with a length | a drag (below) |

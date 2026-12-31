@@ -175,6 +175,14 @@ def corner_coverage(r):
     return out
 
 
+def slid(m, ms=400):
+    """The mini player's label slide (patch/minibar.c mb_sl_tick) for ms, a frame at a time; the calls of every frame (each frame's call clears m.calls)."""
+    got = list(m.calls)
+    for _ in range(ms // O['M1_FADE_MS']):
+        m.calls = []; m.run_wtimers(O['M1_FADE_MS'], PSYMS['mb_sl_tick']); got += m.calls
+    return got
+
+
 def centre_rgb(m):
     """The colour of the middle pixel of the cover bitmap."""
     _, w, h, px = m.pixels()
@@ -220,8 +228,12 @@ def run(ctx):
     bar = ui.find('pod_minibar')
     expect((bar.x, bar.y, bar.w, bar.h) == (O['MB_X'], O['MB_Y'], O['MB_W'], O['MB_H']) and bar.get('visible') == 'false' and bar.get('sensitive') == 'false',
            'pod_minibar is the card rectangle, hidden and insensitive in the asset')
-    expect([c.name for c in bar.children] == ['pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next'],
-           'card first (below), then the labels and the buttons')
+    expect([c.name for c in bar.children] == ['pod_mb_card', 'pod_mb_text', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next'],
+           'card first (below), then the labels\' box and the buttons')
+    box = bar.children[1]
+    expect(box.type == 'scroll_view' and (box.x, box.y, box.w, box.h) == (O['MB_TEXT_X'], 0, O['MB_TEXT_W'], O['MB_H']) and box.get('sensitive') == 'false'
+           and box.get('xslidable') == box.get('yslidable') == 'false' and [c.name for c in box.children] == ['pod_mb_title', 'pod_mb_artist'],
+           'the labels are in a clipping box of their own (an insensitive scroll_view that never scrolls), so a slide is cut at the text area')
     card, title, artist, play, pause, nxt = (ui.find(n) for n in pod_ui.MB_NAMES[1:])
     states = ('normal', 'pressed', 'over', 'focused', 'disable', 'selected')
     expect(card.type == 'button' and (card.x, card.y, card.w, card.h) == (0, 0, O['MB_W'], O['MB_H']) and card.get('visible') is None and card.get('sensitive') is None
@@ -259,8 +271,8 @@ def run(ctx):
     expect(title.type == artist.type == 'hscroll_label' and title.get('only_parent_focus') == 'true' and artist.get('only_parent_focus') == 'true'
            and title.get('ellipses') == 'true' and artist.get('ellipses') == 'true' and title.get('sensitive') == 'false' and artist.get('sensitive') == 'false',
            'title and artist are insensitive hscroll_labels that never scroll (their parent is never focused) and end in an ellipsis')
-    expect((title.x, title.y, title.w, title.h) == (O['MB_TEXT_X'], O['MB_TITLE_Y'], O['MB_TEXT_W'], O['MB_TITLE_H'])
-           and (artist.x, artist.y, artist.w, artist.h) == (O['MB_TEXT_X'], O['MB_ARTIST_Y'], O['MB_TEXT_W'], O['MB_ARTIST_H']), 'text boxes as the constants')
+    expect((title.x, title.y, title.w, title.h) == (0, O['MB_TITLE_Y'], O['MB_TEXT_W'], O['MB_TITLE_H'])
+           and (artist.x, artist.y, artist.w, artist.h) == (0, O['MB_ARTIST_Y'], O['MB_TEXT_W'], O['MB_ARTIST_H']), 'text boxes as the constants (in the box at MB_TEXT_X)')
     expect(title.get('style:normal:font_size') == '17' and title.get('style:normal:text_color') == '#FFFFFF' and artist.get('style:normal:font_size') == '16'
            and artist.get('style:normal:text_color') == pod_ui.MB_ARTIST_RGB, 'title 17 px white, artist 16 px light grey')
     expect((play.x, play.w, play.h) == (O['MB_PLAY_X'], O['MB_BTN_W'], O['MB_H']) and (pause.x, pause.w) == (play.x, play.w) and (nxt.x, nxt.w) == (O['MB_NEXT_X'], O['MB_BTN_W'])
@@ -395,10 +407,22 @@ def run(ctx):
     # the track changes: labels, cover and colour again
     m.track(title='So What', artist='Miles Davis', album='Kind of Blue', path='/mnt/mmc/a/2.flac', name='2.flac')
     m.calls = []; m.tick()
-    expect(m.texts_set() == [(m.widgets['pod_mb_title'], 'So What'), (m.widgets['pod_mb_artist'], 'Miles Davis')], 'a new track: new labels')
+    T, A, slide = m.widgets['pod_mb_title'], m.widgets['pod_mb_artist'], PSYMS['mb_sl_tick']
+    x0 = m.props.get((T, 'x'), 0)
+    expect(not m.texts_set() and any(v[0] == m.widgets['pod_mb_card'] and v[1] == slide for v in m.wtimers.values()),
+           'a new track: the old labels stay for the slide, on a timer of the card\'s')
     expect(len(m.bitmaps) == 2 and m.names().count('bitmap_create_ex') == 1, 'the one cover bitmap is reused; the picture before is kept in a second one for the cross-fade')
-    expect({('widget_set_opacity', m.widgets['pod_mb_title'], 0), ('widget_set_opacity', m.widgets['pod_mb_artist'], 0)} <= set(c for c in m.calls if c[0] == 'widget_set_opacity')
-           and any(v[0] == m.widgets['pod_mb_card'] for v in m.wtimers.values()), 'the new title and artist fade in, on a timer of the card\'s that repaints it whole (the pause glyph\'s, still running)')
+    # the slide (upstream 1.14's mini player): the old pair goes left and fades over 90 ms, then the new pair comes in from the right
+    def frames(ms): return slid(m, ms)
+    sx = lambda v: v - (1 << 32) if v >= 1 << 31 else v
+    got = frames(64)
+    xs = [sx(c[2]) for c in got if c[0] == 'widget_move' and c[1] == T]
+    expect(xs and xs[-1] < x0 and not [c for c in got if c[0] == 'widget_set_text_utf8'], f'the old title on its way out to the left ({xs})')
+    got = frames(48)
+    expect([(c[1], c[2]) for c in got if c[0] == 'widget_set_text_utf8'] == [(T, 'So What'), (A, 'Miles Davis')], 'then the swap: the new labels')
+    got = frames(400)
+    xs = [sx(c[2]) for c in got if c[0] == 'widget_move' and c[1] == T]; ops = [c[2] for c in got if c[0] == 'widget_set_opacity' and c[1] == T]
+    expect(xs and xs[-1] == x0 and ops[-1] == 255 and not any(v[1] == slide for v in m.wtimers.values()), f'the new title comes in and rests where it was, opaque; the timer ends ({xs[-3:]}, {ops[-1:]})')
     # another album: its cover
     m.track(title='Roygbiv', artist='Boards of Canada', album='Music Has the Right', path='/mnt/mmc/b/1.flac', name='1.flac')
     m.cover('Boards of Canada', 'Music Has the Right', rgb=(40, 200, 90))
@@ -409,8 +433,8 @@ def run(ctx):
     expect(len(draws) == 2 and draws[0][1] != draws[1][1] and alphas[:1] == [0] and alphas[-1] == 255, f'as it begins, the cover before is drawn and the new one over it, clear ({draws}, {alphas})')
     # an untitled track: the file name; an artist-less one: an empty line
     m.track(title='', artist='', album='', path='/mnt/mmc/c/x.flac', name='x.flac')
-    m.calls = []; m.tick()
-    expect(m.texts_set() == [(m.widgets['pod_mb_title'], 'x.flac'), (m.widgets['pod_mb_artist'], '')], f'no tag title: the file name; no artist: empty ({m.texts_set()})')
+    m.calls = []; m.tick(); got = slid(m)
+    expect([(c[1], c[2]) for c in got if c[0] == 'widget_set_text_utf8'] == [(m.widgets['pod_mb_title'], 'x.flac'), (m.widgets['pod_mb_artist'], '')], 'no tag title: the file name; no artist: empty')
 
     # ------------------------------------------------------------------ the /tmp picture of a track without a cache file
     m = BM(); m.placeholder(); m.status = 2
@@ -538,7 +562,7 @@ def run(ctx):
     m = BM(); m.status = 2; m.track(); m.start(); m.first()
     dlg = 0x25000000; m.types[dlg] = 'dialog'; m.top_window = dlg; m.fire(EVT_BG)
     m.track('Another'); m.calls = []
-    expect(m.tick() == O['RET_REPEAT'] and (m.widgets['pod_mb_title'], 'Another') in m.texts_set(), f'under a dialog: the tick goes on and the next track shows ({m.texts_set()})')
+    expect(m.tick() == O['RET_REPEAT'] and ('widget_set_text_utf8', m.widgets['pod_mb_title'], 'Another') in [c[:3] for c in slid(m)], 'under a dialog: the tick goes on and the next track shows')
     m.timers = []; m.fire(EVT_FG)
     expect(not m.timers, 'the dialog closed: the running tick is kept, no second one-shot')
     m.top_window = 0x25000100; m.types[0x25000100] = 'window'; m.fire(EVT_BG)
@@ -566,7 +590,7 @@ def run(ctx):
     m.clock = 4242; m.cmds = []; m.click('pod_mb_next')
     expect(m.cmds == [('next', 4242, 0, 0)], 'without an event it hands stock one made from the clock')
     m.calls = []; m.click('pod_mb_card')
-    expect(m.names() == ['on_backtoplayer_onclick'] and not m.cmds[1:], 'a tap on the card opens Now Playing as the menu row does')
+    expect(m.names()[-1:] == ['on_backtoplayer_onclick'] and m.names().count('on_backtoplayer_onclick') == 1 and not m.cmds[1:], f'a tap on the card opens Now Playing as the menu row does ({m.names()})')
     expect(O['COVER_SRC_BUSY'] == 1, 'sanity')
 
     # ------------------------------------------------------------------ the radio owns the output: the bar shows the station (patch/minibar.c mb_radio)
@@ -624,7 +648,7 @@ def run(ctx):
     # back to local: the track, next visible again
     radio(m, ST_['STOPPED'], at=1); m.status = 1; m.hs = 0; m.calls = []; m.tick()
     expect(texts(m) == ('Beta', 'Stopped') and nxt(m) == 'grey', f'the radio stopped by its Stop: the station stays, grey next ({texts(m)})')
-    radio(m, ST_['STOPPED'], at=1, own=0); m.tick()   # a local track started: the mclStartPlayer hook cleared rd.owns
+    radio(m, ST_['STOPPED'], at=1, own=0); m.tick(); m.calls = slid(m)   # a local track started: the mclStartPlayer hook cleared rd.owns
     expect(texts(m) == ('Stale Song', 'Artist') and nxt(m) == 'live' and pic(m) == ('mb_pause', 'mb_pause', 'mb_pause_down'), f'a local track started: the track and the next button come back, white and sensitive ({nxt(m)}), the pause button its bars again ({pic(m)})')
     # the cover: the glyph without a logo (card grey), the logo when cached
     m = started(); radio(m, ST_['PLAYING'], text='#EXTM3U\n#EXTINF:-1,Plain\nhttp://p.example/a\n'); m.images['pod_ic_rd_art'] = (16, 16, bytes((255, 255, 255, 255)) * 256); m.tick()
@@ -954,6 +978,7 @@ def run(ctx):
         e, fb, raw = blur_world(m); paint_before(m, e)
         expect(readfb(m, fb, len(raw)) == raw and m.shown('pod_minibar'), f'{ev} refused: the bar works, the pixels are untouched')
     fade_tests(test_ctx)
+    fly_tests(test_ctx)
 
 
 def fade_tests(ctx):
@@ -977,3 +1002,35 @@ def fade_tests(ctx):
     m.run_wtimers(400, PSYMS['mb_unpad'])
     expect(not m.visible('pod_pad'), 'and then the bottom room goes')
     expect(not m.paint(), 'hidden: nothing painted')
+
+
+def fly_tests(ctx):
+    """A tap on the card: the track's cover, when it has one, flies from the bar into Now Playing's cover (patch/cardgrow.c cg_fly_file, docs/modules/minibar.md "Touch"), at the size
+    Now Playing shows it; without a cover Now Playing opens at once and rises as before."""
+    expect = ctx.expect
+    CGF = PSYMS['cgf']
+    def machine(status=2, cover=True):
+        m = BM(); m.placeholder(); m.status = status
+        m.track(title='Blue in Green', artist='Miles Davis', album='Kind of Blue')
+        if cover: m.cover('Miles Davis', 'Kind of Blue', rgb=(200, 40, 40))
+        m.start(); m.timers = []; m.first()
+        card, root, win = m.widgets['pod_mb_card'], m.alloc(0x80), m.alloc(0x80)   # (the card in a window under the window manager: where cg_grow finds it)
+        m.u.mem_write(root, bytes(0x80)); m.u.mem_write(win, bytes(0x80))
+        for off, v in ((0, 8), (4, 380), (8, 304), (0xc, 56), (0x44, win)): m.setword(card + off, v)
+        for off, v in ((8, 320), (0xc, 450), (0x44, root)): m.setword(win + off, v)
+        m.grow, m.clock = True, 100000
+        return m
+    flying = lambda m: [v for v in m.wtimers.values() if v[1] == PSYMS['cg_on_tick']]
+    m = machine()
+    m.calls = []; m.click('pod_mb_card')
+    expect(flying(m) and 'on_backtoplayer_onclick' not in m.names(), f'playing, a cover: the flight runs on the page\'s window, Now Playing not open yet ({m.names()})')
+    got = [m.s32(CGF + o) for o in (4, 16, 20, 24, 28)]
+    expect(got == [1, O['NP_ART'], O['NP_ART_X'], O['NP_ART_Y'], O['NP_ART_R']], f'to Now Playing\'s cover, {O["NP_ART"]} px at ({O["NP_ART_X"]}, {O["NP_ART_Y"]}) ({got})')
+    m = machine(status=3)
+    m.calls = []; m.click('pod_mb_card')
+    s = O['NP_ART_SMALL']; d = (O['NP_ART'] - s) // 2
+    got = [m.s32(CGF + o) for o in (16, 20, 24)]
+    expect(flying(m) and got == [s, O['NP_ART_X'] + d, O['NP_ART_Y'] + d], f'paused (Shrink on Pause on): to the small cover ({got})')
+    m = machine(cover=False)
+    m.calls = []; m.click('pod_mb_card')
+    expect(not flying(m) and m.names().count('on_backtoplayer_onclick') == 1, f'no cover: Now Playing opens at once, as before ({m.names()[-3:]})')

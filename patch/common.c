@@ -238,6 +238,13 @@ unsigned m1_url_decode(char *out, unsigned size, const char *in, unsigned n) {
 
 int m1_screen_lit(void) { return *(volatile unsigned char *)BACKLIGHT_STATUS != 0; }
 
+/* The canvas's alpha times a / 255 (a translucent layer over a page that is itself drawn translucent keeps both); the alpha it had is returned, to put back. */
+unsigned m1_alpha_mul(void *canvas, unsigned a) {
+    unsigned was = *((unsigned char *)canvas + CANVAS_ALPHA);
+    canvas_set_global_alpha(canvas, (unsigned char)(was * a / 255));
+    return was;
+}
+
 /* Whether the card is mounted: its mount point is another file system than the one it is in (an unmounted /mnt/mmc is a plain directory on the internal flash). */
 int m1_card_mounted(void) {
     unsigned a[32], b[32];
@@ -345,7 +352,7 @@ static int m1_own(void *win) {
 int m1_slide_in(void *win) {
     if (!m1_own(win) || !m1_slide_free(window_manager()) || cg_opening())
         return 0; /* (a card grown into its page: the page is simply there, patch/cardgrow.c) */
-    widget_set_prop_str(win, "open_anim_hint", M1_SLIDE);
+    widget_set_prop_str(win, "open_anim_hint", pp_ready() ? M1_PUSH : M1_SLIDE);
     return 1;
 }
 
@@ -379,7 +386,7 @@ static void m1_close_as(void *win, const char *anim) {
         }
 }
 
-void m1_back(void) { m1_close_as((void *)0, M1_SLIDE); }
+void m1_back(void) { m1_close_as((void *)0, pp_ready() ? M1_PUSH : M1_SLIDE); }
 void m1_back_fade(void) { m1_close_as((void *)0, M1_FADE_WIN); }
 
 int m1_fade_in(void *win) {
@@ -391,6 +398,10 @@ void m1_back_down(void) { m1_close_as((void *)0, M1_DROP); }
 void m1_back_still(void) { m1_close_as((void *)0, ""); }
 void m1_close_up(void *win) {
     if (win) m1_close_as(win, M1_PULL);
+}
+
+void m1_close_still(void *win) {
+    if (win) m1_close_as(win, "");
 }
 
 void m1_pull_in(void *win) {
@@ -407,7 +418,8 @@ static int m1_drop_tick(const void *timer) {
 }
 
 void m1_drop_hint(void *win) {
-    if (!win || !m1_slide_free(window_manager()) || !widget_add_timer(win, m1_drop_tick, 0)) return;
+    if (!win || eb_closing(win) || !m1_slide_free(window_manager()) || !widget_add_timer(win, m1_drop_tick, 0))
+        return; /* (a page that followed a Left-edge Back to the edge closes with no slide: patch/edgeback.c) */
     widget_set_prop_str(win, "close_anim_hint", M1_DROP);
 }
 
@@ -1073,6 +1085,23 @@ static void *bar_find(void) {
 
 void *m1_status_bar(void) { return bar_find(); }
 
+/* A picture under the bar's glyphs instead of its colour (Now Playing's blurred cover, so the page's background goes on behind the bar with no edge): while its window owns the
+ * bar, the bar's colour has no alpha (nothing filled) and the bar's own EVT_BEFORE_PAINT draws the bitmap, w x h at the bar's origin, 1:1. */
+static struct {
+    void *win, *bmp, *bar; /* the window it is for, the picture (0 none), the bar listened to */
+} bp __attribute__((section(".scratch")));
+
+static int bar_pic_paint(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    (void)ctx;
+    if (canvas && bp.bmp && bp.win && bar_owner == bp.win && bp.bar) {
+        int r[4];
+        r[0] = r[1] = 0, r[2] = *(int *)((char *)bp.bar + W_W), r[3] = *(int *)((char *)bp.bar + W_H);
+        canvas_draw_image(canvas, bp.bmp, r, r);
+    }
+    return RET_OK;
+}
+
 static int bar_put(void *bar, unsigned color) {
     unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
     memset(v, 0, sizeof v);
@@ -1105,6 +1134,12 @@ static int bar_ease_tick(const void *timer) {
 static int bar_set(unsigned color) {
     void *bar = bar_find();
     if (!bar) return 0;
+    if (!(color >> 24)) { /* (no fill: a picture is drawn instead, at once) */
+        if (!bar_put(bar, color)) return 0;
+        if (be.timer && be.bar == bar) widget_remove_timer(bar, be.timer);
+        be.bar = bar, be.cur = be.to = color, be.timer = 0;
+        return 1;
+    }
     if (be.bar == bar && be.timer && color == be.to) return 1; /* (on its way there) */
     if (be.bar != bar || color == be.cur) {
         if (!bar_put(bar, color)) return 0;
@@ -1121,14 +1156,39 @@ static int bar_set(unsigned color) {
 }
 
 __attribute__((noinline)) int m1_bar_tint(void *win, unsigned color) {
-    if (!win || !bar_set(m1_bar_color(color))) return 0; /* a failed call keeps what the bar has (and owes) */
+    unsigned c;
+    if (!win) return 0;
+    if (bp.win != win) bp.win = bp.bmp = (void *)0; /* (another page's bar: its colour) */
+    c = m1_bar_color(color);
+    if (bp.bmp) c &= 0xffffffu;
+    if (!bar_set(c)) return 0; /* a failed call keeps what the bar has (and owes) */
     bar_owner = win;
     return 1;
 }
 
+__attribute__((noinline)) int m1_bar_picture(void *win, void *bmp, unsigned color) {
+    void *bar = bar_find();
+    if (!win || !bar) return 0;
+    if (bmp && bar != bp.bar) {
+        if (!widget_on(bar, EVT_BEFORE_PAINT, bar_pic_paint, (void *)0))
+            bmp = (void *)0;
+        else
+            bp.bar = bar;
+    }
+    bp.win = bmp ? win : (void *)0, bp.bmp = bmp;
+    if (!m1_bar_tint(win, color)) {
+        bp.win = bp.bmp = (void *)0;
+        return 0;
+    }
+    widget_invalidate_force(bar, (void *)0);
+    return 1;
+}
+
+int m1_bar_owned(void) { return bar_owner != (void *)0; }
+
 __attribute__((noinline)) void m1_bar_black(void *win) {
     if (!win || bar_owner != win) return;
-    bar_owner = (void *)0;
+    bar_owner = (void *)0, bp.win = bp.bmp = (void *)0;
     bar_set(NP_BAR_STOCK);
 }
 
@@ -1409,8 +1469,12 @@ static void m1_edge_px(unsigned *p, unsigned e) {
 }
 
 __attribute__((noinline)) void m1_cover_edge(unsigned *px, unsigned side, unsigned r) {
+    m1_cover_edge_at(px, side, side, r, M1_EDGE_A);
+}
+
+__attribute__((noinline)) void m1_cover_edge_at(unsigned *px, unsigned side, unsigned stride, unsigned r, unsigned a) {
     unsigned i, k, x, y;
-    if (!px || side < 4) return;
+    if (!px || side < 4 || !a) return;
     if (r * 2 > side) r = side / 2;
     if (r > M1_EDGE_MAX_R) r = 0; /* (no table for its arc: the straight parts run to the ends) */
     if (r &&
@@ -1431,19 +1495,18 @@ __attribute__((noinline)) void m1_cover_edge(unsigned *px, unsigned side, unsign
     }
     for (i = r; i < side - r;
          ++i) { /* the straight parts: the top and bottom rows whole when square, the columns between */
-        m1_edge_px(px + i, M1_EDGE_A);
-        m1_edge_px(px + (side - 1) * side + i, M1_EDGE_A);
+        m1_edge_px(px + i, a);
+        m1_edge_px(px + (side - 1) * stride + i, a);
         if (!r && (i == 0 || i == side - 1)) continue;
-        m1_edge_px(px + i * side, M1_EDGE_A);
-        m1_edge_px(px + i * side + side - 1, M1_EDGE_A);
+        m1_edge_px(px + i * stride, a);
+        m1_edge_px(px + i * stride + side - 1, a);
     }
     for (k = 0; r && k < 4; ++k)
         for (y = 0; y < r; ++y)
             for (x = 0; x < r; ++x) {
                 unsigned cov = m1_ring[y * r + x];
                 if (cov)
-                    m1_edge_px(px + (k & 2 ? side - 1 - y : y) * side + (k & 1 ? side - 1 - x : x),
-                               M1_EDGE_A * cov / 255);
+                    m1_edge_px(px + (k & 2 ? side - 1 - y : y) * stride + (k & 1 ? side - 1 - x : x), a * cov / 255);
             }
 }
 
@@ -1939,9 +2002,56 @@ int m1_dialog_waits(void *dialog) {
  * opened over the toast (the Control Center, for one) that quits the dialog on top's loop instead, or does nothing when the toast isn't opened, and the toast
  * stays for good. Ours closes the toast only when m1_dialog_waits says it can; otherwise it asks again after the same interval. The timer is the toast's
  * widget timer, so it ends with the toast. */
+/* The banner's motion (a compact toast, docs/modules/overlays.md "Compact message"): props m1_bn_t (the start, | 1), m1_bn_o (1 going out) and m1_bn_tm (1 while this
+ * timer runs). In: from MSG_BN_HIDE px above the screen to MSG_BN_Y, opacity with it. Out: back up, fading, then dialog_quit once m1_dialog_waits lets it. */
+int m1_msginfo_tick(const void *timer);
+static int m1_banner_tick(const void *timer) {
+    void *d = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned dt = time_now_ms() - (unsigned)widget_get_prop_int(d, "m1_bn_t", 0), e;
+    int hid = -widget_get_prop_int(d, "h", 0) - MSG_BN_HIDE, x = (SCREEN_W - MSG_W) / 2;
+    if ((int)dt < 0) dt = 0;
+    if (!widget_get_prop_int(d, "m1_bn_o", 0)) {
+        e = m1_ease_out(dt, MSG_BN_IN_MS);
+        widget_set_opacity(d, e >= 256 ? 255 : e * 255 / 256);
+        widget_move(d, x, hid + (MSG_BN_Y - hid) * (int)e / 256);
+        if (e < 256) return RET_REPEAT;
+        widget_set_prop_int(d, "m1_bn_tm", 0);
+        return RET_REMOVE;
+    }
+    if (dt >= MSG_BN_OUT_MS) {
+        widget_set_opacity(d, 0);
+        widget_move(d, x, hid);
+        if (m1_dialog_waits(
+                d)) { /* (a dialog over it, the Control Center: up and gone, the close asked again at MSG_BN_WAIT_MS, not every frame) */
+            widget_set_prop_int(d, "m1_bn", 0);
+            if (!widget_add_timer(d, m1_msginfo_tick, MSG_BN_WAIT_MS)) return RET_REPEAT;
+            widget_set_prop_int(d, "m1_bn_tm", 0);
+            return RET_REMOVE;
+        }
+        widget_set_prop_int(d, "m1_bn_tm", 0);
+        dialog_quit(d, 0);
+        return RET_REMOVE;
+    }
+    e = dt * 256 / MSG_BN_OUT_MS, e = e * e / 256; /* ease in */
+    widget_set_opacity(d, (256 - e) * 255 / 256);
+    widget_move(d, x, MSG_BN_Y + (hid - MSG_BN_Y) * (int)e / 256);
+    return RET_REPEAT;
+}
+
+static int m1_banner_go(void *d, int out) {
+    widget_set_prop_int(d, "m1_bn_o", out);
+    widget_set_prop_int(d, "m1_bn_t", (int)(time_now_ms() | 1));
+    if (widget_get_prop_int(d, "m1_bn_tm", 0)) return 1;
+    if (!widget_add_timer(d, m1_banner_tick, M1_FADE_MS)) return 0;
+    widget_set_prop_int(d, "m1_bn_tm", 1);
+    return 1;
+}
+
 __attribute__((noinline)) int m1_msginfo_tick(const void *timer) {
     void *dialog = *(void *const *)((const char *)timer + TIMER_CTX);
     if (m1_dialog_waits(dialog)) return RET_REPEAT;
+    if (widget_get_prop_int(dialog, "m1_bn", 0) && m1_banner_go(dialog, 1))
+        return RET_REMOVE; /* the banner goes up first; its tick quits */
     dialog_quit(dialog, 0);
     return RET_REMOVE;
 }
@@ -1953,7 +2063,7 @@ static int m1_msg_line(void *w, int y) {
            widget_get_prop_int(w, "w", 0) == MSG_W;
 }
 
-__attribute__((noinline)) void m1_msginfo_compact(void *dialog) {
+__attribute__((noinline)) int m1_msginfo_compact(void *dialog) {
     static const char *const prop[3] = {"style:normal:bg_image", "style:disable:bg_image", "style:focused:bg_image"};
     unsigned n = widget_count_children(dialog), i;
     void *a = n ? widget_get_child(dialog, 0) : (void *)0, *b = n == 2 ? widget_get_child(dialog, 1) : (void *)0;
@@ -1963,18 +2073,26 @@ __attribute__((noinline)) void m1_msginfo_compact(void *dialog) {
     else if (n == 2 && m1_msg_line(a, MSG_Y2A) && m1_msg_line(b, MSG_Y2B))
         h = MSG_H2;
     else
-        return;
+        return 0;
     widget_move(a, 0, MSG_PAD);
     if (b) widget_move(b, 0, MSG_PAD + MSG_LINE_H + MSG_GAP);
     for (i = 0; i < 3; ++i) widget_set_prop_str(dialog, prop[i], h == MSG_H1 ? "pod_msg_card1" : "pod_msg_card2");
     widget_set_prop_str(dialog, "self_layout", h == MSG_H1 ? MSG_LAYOUT1 : MSG_LAYOUT2);
     widget_resize(dialog, MSG_W, h);
-    widget_move(dialog, (SCREEN_W - MSG_W) / 2, (SCREEN_H - h) / 2);
+    widget_move(dialog, (SCREEN_W - MSG_W) / 2, -h - MSG_BN_HIDE); /* above the screen: the banner drops in */
+    return 1;
 }
 
 unsigned m1_msginfo_timer(void *dialog, int (*stock_cb)(const void *), unsigned ms) {
     (void)stock_cb; /* always 0x478a68, stock's close (MSGINFO_PINS) */
-    m1_msginfo_compact(dialog);
-    m1_card_in(dialog); /* it fades in (before its first paint: the init runs before the toast's loop) */
+    if (m1_msginfo_compact(
+            dialog)) { /* a banner: it drops in from the top (before its first paint: the init runs before the toast's loop) */
+        widget_set_opacity(dialog, 0);
+        widget_set_prop_int(dialog, "m1_bn", 1);
+        if (!m1_banner_go(dialog, 0))
+            widget_set_opacity(dialog, 255),
+                widget_move(dialog, (SCREEN_W - MSG_W) / 2, MSG_BN_Y); /* no timer: in place at once */
+    } else
+        m1_card_in(dialog); /* stock's box fades in as a card */
     return widget_add_timer(dialog, m1_msginfo_tick, ms);
 }

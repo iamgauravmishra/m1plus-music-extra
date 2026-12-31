@@ -1,6 +1,6 @@
 /* Find Cover & Lyrics: our page over Now Playing (docs/modules/onlineart.md).
  *
- * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
+ * Copyright (c) 2026 Xin. MIT licence (see LICENSE). NetEase and Kugou as sources here follow imfing/m1plus-music 2c95e288.
  *
  * Opened from the More sheet's page 2 (patch/playmore.c): the playing track's album and title are looked up online by ONE worker thread (patch/pcnet.c "Find Cover & Lyrics": the iTunes Search
  * API, then Deezer, the thumbnails one by one, then LRCLIB). The page never calls into the network: it asks pn_art / pn_art_fetch / pn_art_pick (UI thread: the guards, then the thread) and
@@ -159,15 +159,19 @@ static grid_tile_t *oa_tile(int i) {
 static void oa_clock(char *out, unsigned size, unsigned secs) { snprintf(out, size, "%u:%02u", secs / 60, secs % 60); }
 
 /* The grey line of a candidate: "Artist · Album · 3:45" (parts that are empty left out). */
-static void oa_lyr_sub(char *out, unsigned size, const pn_lyr_t *c) {
+static void oa_lyr_sub(char *out, unsigned size, const pn_lyr_t *c, int with_src) {
     char clk[16];
     unsigned o = 0;
-    const char *part[3];
+    const char *part[4];
     int p;
     oa_clock(clk, sizeof clk, c->secs);
     part[0] = c->artist, part[1] = c->album, part[2] = c->secs ? clk : "";
+    part[3] = !with_src                  ? ""
+              : c->src == PN_SRC_NETEASE ? TR("NetEase")
+              : c->src == PN_SRC_KUGOU   ? TR("Kugou")
+                                         : ""; /* the preview names NetEase or Kugou; LRCLIB and the rows name none */
     out[0] = 0;
-    for (p = 0; p < 3; ++p) {
+    for (p = 0; p < 4; ++p) {
         if (!part[p][0]) continue;
         o += (unsigned)snprintf(out + o, o < size ? size - o : 0, "%s%s", o ? " \xc2\xb7 " : "", part[p]);
         if (o >= size) break;
@@ -182,7 +186,7 @@ static grid_tile_t *oa_ltile(int r) {
         const pn_lyr_t *c = pn_lyr_get(r);
         char sub[200];
         sub[0] = 0;
-        if (c) oa_lyr_sub(sub, sizeof sub, c);
+        if (c) oa_lyr_sub(sub, sizeof sub, c, 0);
         grid_set(t, c ? c->title : "", sub, 0);
     }
     return t;
@@ -243,7 +247,7 @@ static void oa_es_fail(oa_es_t *s, int code, int lyr) {
         s->title = lyr ? TR("Lyrics Service Busy") : oa.ar ? TR("Photo Service Busy") : TR("Cover Service Busy");
         s->text = lyr     ? TR("LRCLIB is under heavy load. Try again in a moment.")
                   : oa.ar ? TR("The photo service is busy. Try again in a moment.")
-                          : TR("iTunes and Deezer are busy. Try again in a moment.");
+                          : TR("The cover services are busy. Try again in a moment.");
         break;
     case PN_NOWIFI:
         s->glyph = "pod_es_wifi", s->title = TR("No Wi-Fi"), s->text = TR("Turn on Wi-Fi to search online.");
@@ -302,7 +306,7 @@ static int oa_es_state(oa_es_t *s) {
         }
         if (pn_art_count() > 0) return 0;
         s->glyph = "pod_es_image", s->title = oa.ar ? TR("No Photos Found") : TR("No Covers Found"),
-        s->text = oa.ar ? TR("No photos online for this artist.") : TR("Nothing on iTunes or Deezer for this album.");
+        s->text = oa.ar ? TR("No photos online for this artist.") : TR("No covers online for this album.");
         return 1;
     }
     if ((oa.want & PN_PART_LYRICS) || pn_lyr_state() == 0) {
@@ -313,8 +317,7 @@ static int oa_es_state(oa_es_t *s) {
     code = pn_lyr_code();
     if (code == PN_OK || code == PN_CANCELLED) return 0;
     if (code == PN_NOLYRICS) {
-        s->glyph = "pod_es_music", s->title = TR("No Lyrics Found"),
-        s->text = TR("LRCLIB has no lyrics for this song.");
+        s->glyph = "pod_es_music", s->title = TR("No Lyrics Found"), s->text = TR("No lyrics online for this song.");
         return 1;
     }
     oa_es_fail(s, code, 1);
@@ -548,6 +551,8 @@ static void oa_cover_open(int i) {
     widget_set_text_utf8(oa.l_artist, artist);
     if (pn_art_source(i) == PN_SRC_NETEASE)
         widget_set_tr_text(oa.l_source, "NetEase");
+    else if (pn_art_source(i) == PN_SRC_KUGOU)
+        widget_set_tr_text(oa.l_source, "Kugou");
     else
         widget_set_text_utf8(oa.l_source, pn_art_source(i) == PN_SRC_DEEZER ? "Deezer" : "iTunes");
     m1_show(oa.pill, 0);
@@ -665,7 +670,7 @@ static void oa_lyrics_open(int r) {
     oa.save_failed = 0;
     oa.exists = oa_lrc_exists();
     widget_set_text_utf8(oa.l_head, c->title);
-    oa_lyr_sub(sub, sizeof sub, c);
+    oa_lyr_sub(sub, sizeof sub, c, 1);
     widget_set_text_utf8(oa.l_sub, sub);
     text = pn_lyr_text(r, &n);
     if (text) text[lt_unmark(text, n)] = 0; /* (shown so; the file saved keeps its word marks) */
@@ -755,15 +760,25 @@ static int oa_tick(const void *timer) {
 }
 
 /* ---------------------------------------------------------------------------
- * The chips (the Search page's: a pill behind the selected chip, the other chip's pill and the texts painted here, the selected one in the dark style)
+ * The chips (the Search page's bar: oa_on_chips_before paints the SEG_TRACK track from SE_RAIL_X to SEG_PAD past the last chip, the selected chip's SEG_THUMB thumb is a view over it
+ * (oa.chl), the texts are painted here; two chips always fit, so the bar neither scrolls nor fades)
  */
 static int oa_chip_w(int i) { return oa.chip_x[i + 1] - oa.chip_x[i] - SE_CHIP_GAP; }
 
 static void oa_chip_fx(void) {
-    widget_move(oa.chl, oa.chip_x[oa.chip], SE_CHIP_Y);
-    widget_resize(oa.chl, oa_chip_w(oa.chip), SE_CHIP_H);
+    widget_move(oa.chl, oa.chip_x[oa.chip], SE_THUMB_Y);
+    widget_resize(oa.chl, oa_chip_w(oa.chip), SE_THUMB_H);
     widget_set_visible(oa.chl, 1, 0);
     widget_invalidate_force(oa.chips, (void *)0);
+}
+
+static int oa_on_chips_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    (void)ctx;
+    if (canvas && oa.chips && !oa.ar)
+        m1_capsule(canvas, SE_CHIPS_H, SE_RAIL_X, 0, oa.chip_x[2] - SE_CHIP_GAP + SE_RAIL_IN - 2 * SE_RAIL_X,
+                   SE_CHIPS_H, SE_CHIPS_H / 2, SEG_TRACK);
+    return RET_OK;
 }
 
 static int oa_on_chips_paint(void *ctx, void *e) {
@@ -771,15 +786,12 @@ static int oa_on_chips_paint(void *ctx, void *e) {
     int i, pass;
     (void)ctx;
     if (!canvas || !oa.chips) return RET_OK;
-    for (i = 0; i < 2; ++i) /* the pill of the chip that is not selected */
-        if (i != oa.chip)
-            m1_capsule(canvas, SE_CHIPS_H, oa.chip_x[i], SE_CHIP_Y, oa_chip_w(i), SE_CHIP_H, SE_CHIP_R, SE_CHIP_RGB);
     for (pass = 0; pass < 2; ++pass) {
         widget_prepare_text_style(pass ? oa.st_chip_on : oa.st_chip, canvas);
         for (i = 0; i < 2; ++i) {
             int rect[4];
             if ((i == oa.chip) != pass) continue;
-            rect[0] = oa.chip_x[i], rect[1] = SE_CHIP_Y, rect[2] = oa_chip_w(i), rect[3] = SE_CHIP_H;
+            rect[0] = oa.chip_x[i], rect[1] = SE_THUMB_Y, rect[2] = oa_chip_w(i), rect[3] = SE_THUMB_H;
             canvas_draw_text_in_rect(canvas, oa.chip_text[i], (unsigned)oa.chip_len[i], rect);
         }
     }
@@ -789,7 +801,7 @@ static int oa_on_chips_paint(void *ctx, void *e) {
 /* The chips' places from the texts' widths in the chip font (the page's language). */
 static void oa_chips_setup(void) {
     static const char *const key[2] = {"Covers", "Lyrics"};
-    int i, x = SE_CHIP_X;
+    int i, x = SE_RAIL_IN;
     for (i = 0; i < 2; ++i) {
         const char *s = TR(key[i]);
         unsigned n = 0;
@@ -1234,6 +1246,7 @@ static int oa_open(void) {
     widget_on(oa.view, EVT_POINTER_ABORT, oa_on_abort, (void *)0);
     widget_on(oa.view, EVT_AFTER_PAINT, oa_on_paint, (void *)0);
     widget_on(oa.dc_art, EVT_AFTER_PAINT, oa_on_dc_paint, (void *)0);
+    widget_on(oa.chips, EVT_BEFORE_PAINT, oa_on_chips_before, (void *)0);
     widget_on(oa.chips, EVT_AFTER_PAINT, oa_on_chips_paint, (void *)0);
     widget_on(oa.chips, EVT_POINTER_DOWN, oa_on_chips, (void *)0);
     widget_on(oa.chips, EVT_POINTER_UP, oa_on_chips, (void *)0);

@@ -61,6 +61,16 @@ const char *np_book_cover(void);
 unsigned np_file_key(const char *path); /* a hash of the picture file, 0 if unreadable */
 void np_relight(void);
 void *np_window(void); /* Now Playing's window, 0 when it has none (patch/idlelyrics.c) */
+/* the cover's kept picture (patch/lyrhead.c draws it on the way to the lyrics): the bitmap of the cover as last painted whole, its corners in its alpha, at the widget's side; 0 while none is
+ * kept for the cover shown now or a turn runs */
+void *np_cover_pic(void);
+int np_cover_pic_r(void);
+/* patch/lyrhead.c: the lyrics page's head (docs/modules/lyrics.md "Head") */
+void lh_start(void *win, void *art, void *shadow, void *sv); /* from np_start, after ly_start */
+void lh_header(void *t, const char *title, const char *artist, int changed,
+               int spoken); /* from np_header: the texts, the cover (changed: another track) */
+void lh_settle(void *t); /* from np_header: one tick of the cover file's watch */
+void lh_stop(void); /* from np_stop */
 /* An episode's or a part's skip and speed buttons (the Control Center's page 2 uses them too): np_spoken_seek(fwd) seeks 30 s on / 15 s back as Now Playing's buttons do (1 when the player had a length to seek in); np_speed_step()
  * saves and applies the show's or the book's next speed (the player restarts at its place as stock's Multiple Speed handlers do), 0 when it could not be saved (the toast is shown) */
 int np_spoken_seek(int fwd);
@@ -124,6 +134,9 @@ int dr_tag(const char *path); /* a file's DR tag, 0 .. 99 (DYNAMIC RANGE, else A
 int vupage_open(void); /* the VU Meter page: 0 once it is up (or already open), -1 when it could not open */
 int vupage_open_idle(void); /* the same for Now Playing's idle timer */
 int vupage_front(void); /* 1 while the VU page is the window in front (the status bar's Volume tap leaves it alone) */
+int vupage_landscape(void *win); /* win is the VU page's window in its landscape view */
+int tape_window(void *win); /* win is the cassette's window (always landscape) */
+int cf_landscape(void *win); /* win is Cover Flow's window, shown landscape */
 void vupage_on_dark(void);
 void vupage_on_wake(void);
 void vu_lamp_close(void);
@@ -280,7 +293,9 @@ void pd_note_opener(void *win, void *from);
 /* patch/volume.c */
 void volpage_opened(void *win); /* the Volume page's window is up: stock's volume handlers bound to its widgets */
 void volpage_go(
-    int k); /* the Volume page's second card: row k (0 Max Volume, 1 Equalizer, 2 Volume & Sound) opens its page without a second window */
+    int k); /* the Volume page's second card: row k (0 Max Volume, 1 Channel Balance, 2 Volume & Sound, 3 Output) opens its page without a second window */
+const char *vol_out_key(
+    void); /* the output now as a text key: Headphones, Line Out, USB DAC or Bluetooth (the Volume page's line and Output row) */
 int vol_tap_open(const char *name, int ctx); /* payload hook 33: the status bar tap's open of the volume dialog */
 int vol_key_open(void *event, int ctx); /* payload hook 46: a volume key's open of the volume dialog (the Key HUD) */
 void *ly_lrc_open(const char *path, const char *mode); /* payload hook 43: the stock local .lrc reader's fopen */
@@ -304,7 +319,6 @@ int lg_volume_call(
 void lowarn_opened(void *win); /* open_page's branch for the warning page (patch/m1plus.c) */
 int lg_setting(void); /* Settings > Output > Line Out: stock's Line Out byte */
 int lg_toggle(void); /* its switch: off as the Output tile, on after the tile's question; the new state */
-int lg_page_up(void); /* the warning page is open */
 
 /* patch/power.c */
 void *pwr_shutdown_image(void *win, const char *name,
@@ -363,6 +377,12 @@ int kp_pocket_on(void); /* Hold Play to favorite local music while the screen is
 int kp_pocket_toggle(void);
 int kp_seek_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 void kp_seek_boot(void); /* home_boot: binds the global prev/next hold-to-seek handlers on window_manager once */
+int kp_home_on(void); /* Swipe Up for Home, ours (HOMESWIPE_FILE): 1 on (the default), 0 off */
+int kp_home_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+void kp_home_boot(void); /* home_boot: binds the swipe's two handlers on window_manager once, after stock's */
+void pp_boot(
+    void); /* home_boot: registers the "m1_push" window animator once, our pages' parallax slide (patch/pagepush.c) */
+int pp_ready(void); /* 1 when it is registered: our pages' hints name M1_PUSH, else M1_SLIDE */
 void eb_boot(void); /* home_boot: binds Left-edge Back's touch handlers on window_manager once (patch/edgeback.c) */
 int eb_closing(
     void *
@@ -407,6 +427,23 @@ int cg_back(void *page);
 void cg_still(int (*still)(
     void)); /* right after a cg_grow that runs: Back shrinks into the card only while still() answers 1 (else the slide) */
 unsigned cg_alpha(int k, int *dy);
+/* An album's cover flies from the card to the album page's header instead of the card growing (call right after a cg_grow that runs): the square side px at (sx, sy) of
+ * bmp (RGBA8888), corners round px; cg_flown() whether the open (and its page's Back) flies; cg_fly_head(y) the header's y in the window before cg_back. */
+void cg_fly(void *bmp, int sx, int sy, int side, int round);
+/* cg_grow with the cover decoded from url (to[2] px, by win's image loader) flying from the card's square (corners round px) to to: x, y, side, corners in the window; 0 when it
+ * cannot run (no picture: nothing runs, the caller opens the page as before). */
+int cg_fly_file(void *card, const int *rect, unsigned rgb, int (*open)(void), void *win, const char *url, int round,
+                const int *to);
+int cg_flown(void);
+/* cg_fly from the cover file url when the card's picture is not decoded yet (round: the card's corners); cg_flown_paint(canvas, x, y) draws the flown cover at the header's place (x, y in the
+ * canvas) until the page's own picture is ready, 0 when there is none. */
+void cg_fly_url(void *win, const char *url, int round);
+int cg_flown_paint(void *canvas, int x, int y);
+int np_shrink_setting(void); /* patch/nowplaying.c: Shrink on Pause */
+void cg_fly_head(int y);
+void cg_fly_page(
+    unsigned
+        tone); /* the flight's page is an album page of this tone (0 unknown): its own background fades in behind the cover */
 void eb_cancel(
     void); /* a page surface that drags sideways takes this press: no Left-edge Back from it (its EVT_POINTER_DOWN) */
 int kp_key_map(
@@ -416,8 +453,8 @@ int kp_key_swapped(
     void); /* 1 while the held previous / next keys are mapped swapped (patch/keyripple.c finds the physical key) */
 void kr_key(
     int key,
-    int swapped); /* patch/keyripple.c: a side key's ripple, from its edge level with the key (lit screen only) */
-void kr_wheel(int up); /* ... a volume wheel step's, drifting up (1) or down */
+    int swapped); /* patch/keyripple.c: a side key's Symbol tab, from its edge level with the key (lit screen only) */
+void kr_wheel(int up); /* ... a volume wheel step: the notches roll up (1) or down */
 
 /* patch/undotoast.c: the Undo toast of a deferred delete (docs/modules/ui-rules.md "Confirm dialog"). ut_offer shows "Deleted “name”" with Undo on the top main window win and keeps a copy of
  * key (n bytes, at most UT_KEY); 0 (nothing shown, nothing kept) under the kill switch or when the toast cannot be made: the caller asks its confirm as before. The pending delete before it is
@@ -430,7 +467,6 @@ void ut_flush(
     void); /* the pending delete committed now (the power-off page, a page's own edit that needs the disk current) */
 void ut_closing(
     void *win); /* patch/common.c m1_close_as: win closes; the toast's delete is committed when the toast is on it */
-int ut_pending(void); /* a delete waits for its toast's end */
 
 /* patch/sleeptimer.c: the Sleep Timer page, stock's byte sleepflag and word sleep_time */
 int st_choice(void); /* the row to check: 0 Off, 1 .. 6 a time, 7 End of Track, 8 End of Album, -1 none of them */
@@ -480,6 +516,7 @@ void lu_songs_text(char *buf, unsigned n); /* the songtable's row count with a c
 void lu_when_text(
     char *buf,
     unsigned n); /* the last completed scan (Today 09:41, Yesterday, Nov 14, a date); empty when none is recorded */
+int lu_scan_path(void *label, const char *text); /* the scan dialog's folder line, in two lines (payload hook 34) */
 int lu_scan_finish(void *win, int done); /* the hook at the scan dialog's finish branch (payload hook 34) */
 unsigned lu_scan_timer(void *dialog, int (*stock_cb)(const void *),
                        unsigned ms); /* payload hook 52: the scan dialog's close timer (widget_add_timer) */

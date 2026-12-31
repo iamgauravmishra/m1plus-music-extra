@@ -14,17 +14,42 @@ the fallback. The hardware volume keys show a live copy of stock's strip ([Key H
 
 ## Page
 
-- **Drawer**: the page opens as a drawer under the status bar. `open_page` gives it `M1_PULL`
-  (`top_to_bottom`, 250 ms, `cubic_out`; `m1_pull_in`) instead of the side slide. `vd_start` hides the
-  navbar (`navigationbar_view`, names kept, insensitive), moves `pod_listview` to y 0, cuts it at
-  `VD_LIST_H` (440: the card and the five rows end at 430, so all of it shows) and paints the grabber
-  (`drop_grabber`, 36 x 5, the pull-down's) centred in the strip under it, at y `VD_GRAB_Y`, in the
-  window's `EVT_AFTER_PAINT`. The window's `EVT_POINTER_*_BEFORE` handler (`vd_touch`) closes it upward
-  (`m1_close_up`, the same hint played back) on a swipe up of `VD_SWIPE_PX` at least twice as tall as
-  wide (from the first such move the moves are the drawer's, so the bar under the finger stops) or a
-  tap at or below `VD_PANEL_H` (the grabber's strip). The panel does not follow the finger: painting the
-  screen under the drawer for that took stock's `window_manager_snap_prev_window`. The rest of the window
-  is the page's black (a normal window is opaque, so nothing shows through).
+- **Drawer**: the page opens as a drawer under the status bar. `vd_start` hides the navbar
+  (`navigationbar_view`, names kept, insensitive), moves `pod_listview` to y 0 and cuts it at
+  `VD_LIST_H` (388: the card and the four rows end at 378, so all of it shows), and paints the grabber
+  (`drop_grabber`, 36 x 5, the pull-down's) centred at y `VD_GRAB_Y` (435, 1 mm above where it was) in
+  the window's `EVT_AFTER_PAINT`.
+- **Glass**: as it opens, `vd_glass_make` takes stock's picture of the page beneath
+  (`window_manager_snap_prev_window`, the whole screen, as a slide takes it; only while our window is
+  the top one, nothing slides and no dialog highlighter is up) and makes the glass from a copy
+  (`patch/ccfrost.c` `gl_copy`, `gl_frost`: the Control Center's blur, keeping at most `VG_KMAX` / 256
+  of its distance from the tint and less over a bright page, so the brightest point under the rows
+  stays within `VG_VMAX` of the tint: the greys keep 4.5:1 over the glass card). The window's own colour is then clear in every state and its
+  `EVT_BEFORE_PAINT` (`vd_paint_bg`) draws the sharp picture and the glass over it at the content's
+  alpha (`gl_draw`). The page is drawn for the glass (`tools/pod_ui.py` `glass_page`): the card
+  pieces `pod_cdg_*` (the first card one picture of all of it, `pod_cdg_volcard`: one layer, no seam; white at 0x1C, pressed 0x38: over black they are the `#1C1C1C` card; the
+  accent tints a pressed one as a glyph, Light Mode flips them as the other pieces), the greys
+  `#C8C8C8`, white hairlines at 0x1A and the lighter chevron `pod_chev_g`. Back in front
+  (`EVT_WINDOW_TO_FG`) with another page beneath or another tint, the glass is made again, at once or
+  every `VD_RETAKE_MS` while anything slides (the glass before it shown meanwhile). A paint in another
+  tint than the glass's (Light Auto switched by the clock while the drawer is open) does the same.
+- **Motion on glass**: stock's slide is off (`open_anim_hint` ""): the content (the list and the
+  grabber) slides in from `VD_TRAVEL` above as the Control Center's panel does: `VD_STEP` (60) px a
+  tick of a `VD_FRAME_MS` (10 ms) timer, an even speed (stock's slide timer `0x47596c`), moving from
+  the first frame shown (or after `VD_SHOW_WAIT_MS`), the glass's alpha with it.
+  The window's `EVT_POINTER_*_BEFORE` handler (`vd_touch`) takes a swipe up of `VD_SWIPE_PX` at least
+  twice as tall as wide (from that move the moves are the drawer's, so the bar under the finger
+  stops, and the press under the finger is cancelled, `vd_cancel_press`, so no row stays pressed);
+  from there the content follows the finger. A release `VD_CLOSE_PX` or more up, or
+  `VD_FLICK_PX` up at `VD_FLICK_V` px/s or faster, slides it on out the same way, then the window closes with no slide
+  (`m1_close_still`); a shorter one slides it back. A tap at or below `VD_PANEL_H` (under the last row: the grabber and the space
+  round it) slides it out the same way. As the content starts to leave (a drag's claim, a tap's
+  close) the sharp picture is taken again (`vd_sharp_again`, the glass kept), so the page beneath shows
+  as it is now (a playing page's progress) and the close has no jump. A press while the content
+  slides is swallowed; a press on the volume bar is never a drawer drag.
+- **No glass** (no picture, no memory, a format the blur does not take, a slide on the way): the
+  page's black, `M1_PULL` from `open_page` (`m1_pull_in`), and a swipe up or the tap below closes it
+  with the same hint played back (`m1_close_up`); the panel does not follow the finger.
 - **Volume card** (card pieces stacked, 150 px with 12 px padding at the sides and under the bar, and a 10 px gap under it in the same list
   item): the number `pod_volnum` (60 px, the bold face) at the left of the first row with the round
   minus and plus buttons (`btn_dec`, `btn_add`) at the right; under it the grey line `pod_volinfo`,
@@ -48,21 +73,21 @@ the fallback. The hardware volume keys show a live copy of stock's strip ([Key H
     px from the bar's left end, split at the fill's edge: dark over the fill, white over the track.
   - The value is `volume`, or `btsource_volume` on Bluetooth. Every refresh invalidates the bar.
   - A failed decode leaves the bar unpainted (nothing leaks).
-- **Second card** (10 px under the first): the generic Settings rows Gain (value: Low / High;
-  dimmed and inert while Line Out is on, as in Settings), Max Volume (value: the number; opens the
-  Max Volume slider page), Channel Balance (value: the balance; opens its slider page), Equalizer
-  (value: the current EQ name, Off) and Volume & Sound (no value). Their values refresh on `EVT_WINDOW_TO_FG`
+- **Second card** (10 px under the first): the generic Settings rows Max Volume (value: the number;
+  opens the Max Volume slider page), Channel Balance (value: the balance; opens its slider page),
+  Volume & Sound (no value) and Output (value: Headphones, Line Out, USB DAC or Bluetooth, `vol_out_key`;
+  opens Settings > Playback Settings > Output, `pod_open_psoutput`). Their values refresh on `EVT_WINDOW_TO_FG`
   (`page_refresh`). A tap runs `volpage_go` (from `on_row`, `patch/m1plus.c`), which opens the
   target through `pd_open_page` (`patch/pulldown.c`): in front, left alone; in the stack, the windows
   it opened are closed and it is restacked; else it is opened. A page of ours keeps one window.
-  The Settings rows for Gain, Max Volume, Channel Balance, Equalizer and Volume & Sound (`open_shared`, `patch/m1plus.c`), the
+  The Settings rows for Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound and Output (`open_shared`, `patch/m1plus.c`), the
   Control Center Equalizer tile and the status bar tap take the same helper, so a picker opened
   from any route is never doubled. What a page "opened" is recorded, not inferred from the stack
   (opener table, [pulldown](pulldown.md)): a window above or below it that another route opened is
   never closed, so Back returns to where the user came from.
 - **Entry:** a tap on the top 42 px of any page (stock's window-manager pointer-up handler, x 80 ..
   269) calls `vol_tap_open` (hook 33, tap only, never reads the kill switch). Our page in front: left
-  alone; in the stack: the windows it opened (its Max Volume / Equalizer / Volume & Sound pages and their
+  alone; in the stack: the windows it opened (its Max Volume / Channel Balance / Volume & Sound / Output pages and their
   pickers) are closed and it is restacked, whatever else is above it; else opened (rooted: no
   opener). Stock's
   `navigator_to_with_context` runs when ours will not open, and when stock's own volume dialog is the
@@ -133,8 +158,8 @@ With `/mnt/mmc/m1plus-off` present it makes stock's call at once: no strip, no s
 - **Under a dim:** the bar's sheet dim (`bar_scrim_paint`, patch/common.c) leaves out the strip's
   rectangle while it shows or slides on that bar (`vol_hud_rect`), so a key pressed while a sheet
   dims the page shows the whole strip.
-- **Wheel ripple:** after each step the hook calls `kr_wheel`, a ring at the screen's right edge
-  level with the wheel, drifting the way it turned ([keyripple](keyripple.md)).
+- **Wheel notches:** after each step the hook calls `kr_wheel`, which rolls the notches at the
+  screen's right edge level with the wheel one notch ([keyripple](keyripple.md)).
 
 ## Interfaces
 
@@ -143,7 +168,8 @@ Stock state read or written only by stock's handlers: `volume` `0x98119c`, `btso
 `headset_output` `0xa0a130`, `dacoff_time` `0x98116c`; saves `PLAYSET VOLUME` / `BTVOLUME`. The
 page's only own write is `volume_showpage` `0x980e20`. The bar's constants are `VB_*` in
 `patch/offsets.inc` (checked against `tools/mod_icons.py`); the second card's rows are
-`POD_PAGES[POD_VOLUME_PAGE].rows` (Gain, Max Volume, Channel Balance, Equalizer, Volume & Sound).
+`POD_PAGES[POD_VOLUME_PAGE].rows` (Max Volume, Channel Balance, Volume & Sound, Output). The drawer's
+constants are `VD_*` and `VG_*` in `patch/offsets.inc`; the glass is `patch/ccfrost.c` `gl_*`.
 
 ## Constraints
 
@@ -199,6 +225,5 @@ is saved on close.
 
 **Output and value texts** (our existing code): `peqout_current()` (`patch/peqout.c`) names the
 output (`mclGetOutputWay() == 2` USB DAC; way 0 with `LINEOUT_FLAG` `0xa0a1c7` Line Out; else
-Headphones); Bluetooth is `headset_output == 2`. Gain: `ps_value_key(PS_CTL_GAIN)` and
-`ps_gain_locked()`; Equalizer: `value_text(label, VK_EQ)`; pages `m1plus_psgain`, `m1plus_peq`,
-`m1plus_psvolume`.
+Headphones); Bluetooth is `headset_output == 2` (`vol_out_key`, the line and the Output row's value);
+pages `m1plus_psmaxvol`, `m1plus_psbal`, `m1plus_psvolume`, `m1plus_psoutput`.

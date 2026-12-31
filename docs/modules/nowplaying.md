@@ -32,7 +32,8 @@ The window is 320 x 450 px. `tools/mod_nowplaying.py` defines widget geometry an
 `tools/mod_icons.py` supplies the transport, mode, queue and favourite glyphs. The 264 px cover
 has 12 px corners. Existing widget names are kept.
 
-- Art page: `np_tint.png`, a black gradient with alpha 38..235 over the window tone.
+- Art page: `np_tint.png`, a black gradient with alpha 38..235 over the blurred cover (see
+  "Background"), or over the window tone where there is none.
 - Info page: `np_scrim.png`, 320 x 364 at y 8, alpha 128 in the centre, 36-row linear edges.
 - Lyrics page: `np_scrim_lyrics.png`, 320 x 378 at y 0, alpha 68, 42-row smoothstep edges.
 - Notes page: `img_np_scrim_notes` (the info scrim again) and `np_n_scroll` in `view_lyrics`, both hidden and
@@ -183,6 +184,24 @@ page 3 is the [information page](#information-page), which differs for spoken au
 - The hardware keys, the mini player, the lock screen and the other display modes still change
   track.
 
+## Background
+
+The cover fills the window behind everything, blurred (`np_bg_*`; upstream M1+ Music 1.14's
+ambient page, MIT, imfing). It is made once a picture, in the tick, never in a paint: the cover
+decoded at `NP_BG_SRC` (32) px with area averages (the album's 168 px cache file first, else the
+cover file; the same decode gives the tone, from its mean), two 3 x 3 box passes, then bilinear up
+to a 320 x 450 BGR565 bitmap (288 KB, made on first use, freed with the page): the square 450 px
+high, `NP_BG_CROP` (65) px cut off each side, dimmed to `NP_BG_DIM` / 256 so the white text keeps
+its contrast under the gradient. `img_np_tint`'s `EVT_BEFORE_PAINT` draws it 1:1 (the lcd's own
+format: a copy), and the gradient goes over it. The next track of an album reuses it (keyed by the
+album, an untagged track by the file). A new picture is put at once, a later picture of the same track too (no full-page fade);
+another track's with its tone ("Track change"). Each row's mean colour (`bgrow`) colours the
+information page's edge fades and the status bar. No picture, Light Mode, or no memory: the tone
+shows as before.
+
+The cover's corners over it are painted pixel by pixel in `bg`'s colour there under the gradient,
+by coverage outside the arc (`np_corners_bg`; the shadow not in them). Without it: the tone (`m1_corners`).
+
 ## Cover tone and corners
 
 Stock's `parseplaycover_thd` writes `/tmp/coverpic.jpg` or `/tmp/externpic.jpg`. A playing
@@ -253,11 +272,33 @@ tip, once.
 
 The page rises from the bottom when it opens (`m1_rise_in` from the init hook,
 [boot](boot.md#m1-page-slides)), from every entry: the Home bar, the Now Playing buttons, a play.
+Opened by the mini player's flying cover (`cg_opening`, [minibar](minibar.md)) it is just there
+(an empty open hint, `cg_opened`), the cover landing on its own. Its grabber then flies the cover
+back into the bar (`np_on_return`: `cg_back`, answering `RET_STOP` so stock's handler does not go
+back again) while the art page shows, at rest; a drag or the Back key drops
+the page as before.
 A new album's cover fades in (`np_on_art_before`, the cover's `EVT_BEFORE_PAINT`): the key is the album
 (`cc_album_key`, an untagged track its record id), taken only while stock is not making the picture
 (`COVER_SRC` not busy), so the next track of an album does not fade and the fade starts with the new
 picture. The cover is drawn at `grid_alpha_since` over `GRID_FADE_MS` and the alpha is put back
 before the corners; a widget timer on the cover repaints it meanwhile.
+
+## Track change
+
+Another track changes the page in place, as 1.30.0 did: the title and artist fade in (`GRID_FADE_MS`),
+and another album's cover fades in ("Close slide"). Its first paint holds (the new picture undrawn, the
+kept picture of the old cover in its place) and a one-shot (`np_cover_once`, outside the paint) puts
+the new tone, status bar and blurred background, then starts the fade, so page and cover change in one
+frame. A picture not ready is looked at every `NP_CHG_POLL_MS` for at most `NP_CHG_WAIT_MS` (300).
+A page tick before that first paint waits, once. Another album mid-fade goes on from the alpha shown.
+An unchanged colour sets nothing (the next track of an album repaints no page). Previous, the double
+tap and the side keys change nothing of the look.
+
+Each whole paint of the cover (its after-paint, the art page seen, nothing fading or moving) whose
+picture changed asks for a picture of it: `NP_KEEP_MS` later, outside the paint, `np_keep_once` has
+`widget_take_snapshot_rect` paint the cover widget offscreen (RGBA8888, 113 KB; its hooks draw the
+picture alone while `pk_snap` is set), corners cut in the alpha. It is the lyrics swipe's picture
+(`np_cover_pic`, [lyrics](lyrics.md)), freed with the page.
 
 A tap on the grabber (`btn_return`, or `dlnabtn_return` on the DLNA view) drops the page down out
 of view: `np_on_return`, bound after stock's handler and so run before it, calls `m1_drop_hint`
@@ -322,10 +363,15 @@ starts a new pair; a third tap starts a new pair too. Only on the cover page.
 
 `m1_bar_tint` and `m1_bar_black` in `patch/common.c` share one owner between Now Playing and the
 album page. Only the owning window can restore black. The bar uses the page's top-row tone,
-darkened until white text keeps at least 4.5:1 contrast. It is found by the `system_bar` type; no
-widget pointer is cached. A new colour eases in over `M1_BAR_EASE_MS` (200) from the one shown,
-on one widget timer of the bar (`bar_ease_tick`), so the bar follows a page's slide instead of
-changing in one step; the first colour, the same colour again, or no timer is at once.
+darkened until white text keeps 4.5:1. It is found by the `system_bar` type. A new colour eases
+in over `M1_BAR_EASE_MS` (200) on one timer of the bar (`bar_ease_tick`); the first colour, the
+same colour again, or no timer is at once.
+
+Over the blurred background the bar shows it (`m1_bar_picture`, `np_bar_build`): a 320 x
+`NP_BAR_ROWS` 565 bitmap, each column's first page row, darkened over the glyphs' rows by
+`m1_bar_color`'s ratio and easing back over the last `NP_BAR_EASE_ROWS`, so it meets the page with
+no edge. The bar's colour then has no alpha and its `EVT_BEFORE_PAINT` (`bar_pic_paint`) draws the
+bitmap under the glyphs. Another page's tint, black or Light Mode: the colour.
 
 Background and foreground listeners restore black or apply the tint. A top-window check in the
 timer covers missed events. Foreground work refreshes page data before retinting. Missing bars,

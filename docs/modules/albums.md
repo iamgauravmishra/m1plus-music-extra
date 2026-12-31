@@ -225,6 +225,18 @@ The card is as wide as its widest label from its own x plus 20 px (`VS_TEXT_SLAC
 measured again at every open. Strings: `Search Albums`, `Title`, `Grid`, `List`, `A–Z`, `Z–A`,
 `Newest First`, `Oldest First` (13 languages in `tools/pod_i18n.py`).
 
+**Open and close** (upstream M1+ Music 1.14's menu, `patch/lvgl/lvmenu.c`, MIT, imfing): the card
+grows out of the navbar's `btn_more`: from the button's own place and size (its rectangle summed
+up its parents to the card's, `vs_from`) to the card's, every edge moving, over `VS_GROW_IN_MS`
+260 (eased out), opaque after the first `VS_GROW_FADE` (48 of 256) of the way. A close takes it
+back into the button over `VS_GROW_OUT_MS` 180 (eased in, insensitive at once), clearing only in
+that last stretch, before it hides, whole again. No button under the card's parent: from half its
+height, its top staying, fading in over the way. The card is a
+`scroll_view` that never scrolls, so it clips the rows under its edge; its glass is the one of
+the rows its height reaches (`vs_glass<k>`, drawn at the height). One widget timer of the card's
+(`vs_grow_tick`, the `vs_t` in the card's prop `vs_g`). A dark screen or no timer: the
+card's fade (`m1_card_in` / `m1_card_out`).
+
 **Order and direction.** A sort row saves `albums-sort` (`cc_sort_mode_set(mode, rev)`, **atomic; a
 failed save changes nothing**), rebuilds `al.order` and restarts the list at the top. Cover Flow's
 card saves the same file; a page under it follows when it is in front again (`al_on_fg` compares

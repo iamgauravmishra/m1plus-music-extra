@@ -48,14 +48,18 @@ typedef struct {
     char category[PC_CAT]; /* the show file's category= (the first itunes:category), "" = none */
     char desc[PC_DESC]; /* the show file's desc= (the channel's itunes:summary, else description, as plain text) */
     unsigned
-        newest; /* the newest episode's date, remote or local: the largest p= of the .episodes entries, else (no .episodes) the newest audio file's date; 0 = none: the Shows page's order */
+        newest; /* the newest episode's date, remote or local: the largest p= of the .episodes entries, else (no .episodes) the newest audio file's date; 0 = none */
     unsigned
         modified; /* the show file's modified=: the server's Last-Modified (seconds since 1970) of the feed we hold, 0 = none */
 } pc_show_t;
 
 /* The folder: out (PC_FILE + 20 bytes) is "/mnt/mmc/<Podcasts as the card spells it>"; 1 when it exists, else 0 (out then holds the default spelling). */
 int pc_root(char *out);
-/* The shows: the folders in it (those with an episode file or a metadata file), the most recently updated first (newest episode, remote or local; ties by title, a leading "The " aside); at most max. Returns the count. */
+/* The order of the shows (PCSORT_FILE), one for every list of them (after imfing/m1plus-music f231447c). Latest Episode and Last Refreshed are newest first, Title A-Z (a leading "The " aside);
+ * rev turns it round. pc_sort_write: 0 saved. */
+enum { PC_SORT_LATEST, PC_SORT_TITLE, PC_SORT_REFRESHED };
+int pc_sort_read(int *rev), pc_sort_write(int sort, int rev);
+/* The shows: the folders in it (those with an episode file or a metadata file), in the saved order; at most max. Returns the count. */
 int pc_scan_shows(pc_show_t *out, int max);
 /* The show whose folder has pc_hash `hash` (pc_show_t.hash), summarised into *out as pc_scan_shows does; 1 when it is there, else 0. One directory read, no other show is summarised. */
 int pc_show_find(unsigned hash, pc_show_t *out);

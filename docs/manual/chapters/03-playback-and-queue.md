@@ -24,7 +24,7 @@ Swipe left across the album cover to open **Lyrics** (or episode/book notes for 
 - **Find Lyrics:** When a song has no lyrics and Wi-Fi is connected, an underlined **Find Lyrics** appears under "No lyrics". Tap it to open **Cover & Lyrics** on its Lyrics tab.
 - **Lyrics Text Size:** Choose **Small**, **Medium** or **Large** (default) under **Settings → Now Playing → Lyrics Text Size**.
 - **Track Details:** Displays format, sample rate, bit depth, bitrate, duration, file size and full path on the card. Drag to scroll; the page resets to the top the next time you open it.
-- **Online Cover & Lyrics lookup:** With Wi-Fi connected, open **Now Playing → … → More → Cover & Lyrics** to search for album artwork (iTunes, then [Deezer](https://www.deezer.com)) and synchronized or plain lyrics ([LRCLIB](https://lrclib.net)). Tap a cover to apply it everywhere for that album; tap **Save Lyrics** (or **Replace Lyrics**) to write `<song>.lrc` next to the audio file and show it immediately. (Not offered for podcasts or audiobooks.)
+- **Online Cover & Lyrics lookup:** With Wi-Fi connected, open **Now Playing → … → More → Cover & Lyrics** to search for album artwork (iTunes, [Deezer](https://www.deezer.com), [NetEase Cloud Music](https://music.163.com) and [Kugou](https://www.kugou.com)) and synchronized or plain lyrics ([LRCLIB](https://lrclib.net), or NetEase Cloud Music and Kugou when it has none that fit). Tap a cover to apply it everywhere for that album; tap **Save Lyrics** (or **Replace Lyrics**) to write `<song>.lrc` next to the audio file and show it immediately. (Not offered for podcasts or audiobooks.)
 
 ## Volume and output controls
 
@@ -32,13 +32,13 @@ M1+ Music gives you both a dedicated **Volume** page and a non-intrusive hardwar
 
 <!-- shots: volume-page:Volume Page & Shortcuts | Tap the status bar from any screen to open Volume with Max Volume, Equalizer and Volume & Sound shortcuts. -->
 
-- **Volume page:** Tap the status bar at the top of any page to open **Volume**. Use **−** and **+**, drag the slider, or press the hardware volume keys. A small mark on the slider shows your **Max Volume** limit. Shortcuts underneath jump straight to **Max Volume**, **Equalizer** and **Volume & Sound**. If you trigger it accidentally, turn off **Tap for Volume** in **Settings → Buttons & Power**.
+- **Volume page:** Tap the status bar at the top of any page to open **Volume**. Use **−** and **+**, drag the slider, or press the hardware volume keys. It slides down from the top and follows your finger; swipe it up to close it. A small mark on the slider shows your **Max Volume** limit. Rows underneath jump straight to **Max Volume**, **Channel Balance**, **Volume & Sound** and **Output** (which shows where the sound goes). If you trigger it accidentally, turn off **Tap for Volume** in **Settings → Buttons & Power**.
 - **Volume strip:** Pressing the hardware volume keys changes the volume immediately and shows the stock volume strip over the status bar for about 1.5 seconds: a speaker, a thin bar in your accent colour (orange with Neutral) and the volume number. It never pauses or freezes the page below, which keeps taking touches.
 - **Bluetooth Sync Volume:** With a Bluetooth headset that reports its volume, the keys and slider control the headset's own volume directly (**Settings → Bluetooth → Sync Volume**, on by default).
 
 ## Queue
 
-Tap the **Queue** button at the bottom right of Now Playing to open the Queue page: **Up Next** below the playing track (what plays next, even with Shuffle on) and **History** above it (what you already heard).
+Tap the **Queue** button at the bottom right of Now Playing to open the Queue as a sheet over Now Playing (pull it down by its grabber, or tap the grabber, to close it): **Up Next** below the playing track (what plays next, even with Shuffle on) and **History** above it (what you already heard).
 
 <!-- shots: queue, queue-history:History (pull down) | From left: Up Next below the playing track, and History revealed by pulling the page down. -->
 

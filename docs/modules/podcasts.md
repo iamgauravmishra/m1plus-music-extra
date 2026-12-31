@@ -25,11 +25,20 @@ uses demo's libcurl. Shared request and download layer facts are in [network](ne
   `pg_hint_off` hides the hint and the block together when a level has rows.
 - **Refresh line:** a status, not a control: "Updated 1h ago", "Never refreshed" or "Refreshing
   2/5…". **Refresh All** is the first row of the Shows "..." sheet (then Import from Card while the
-  card has something to import). Cancel is the refresh dialog's Cancel pill.
+  card has something to import, then the order). Cancel is the refresh dialog's Cancel pill.
 - **Captions** under a show's cover: "N new" after a refresh that found episodes; else "Updated
   today / 2d ago"; a never-refreshed subscription shows the failure of this session (No Wi-Fi,
   Feed not found ...); "12 episodes" for a show with no feed.
-- Shows sort by newest episode. The grid shows the first 10; with more, **See All (N)** opens the
+- **Order** (after imfing/m1plus-music f231447c): with two or more shows the Shows "..." sheet
+  (shown for that alone too) ends with **Sort Shows** (a tap cycles Latest Episode, Title, Last
+  Refreshed, the last only while a show has a feed) and **Show Order** (the Show sheet's Episode
+  Order row relabelled: Newest First / Oldest First, A–Z / Z–A for Title; a tap turns it round).
+  Each tap saves `podcasts-sort` (`pc_sort_write`) and reads the Shows level again at the same place
+  (`pg_sort_tap`; `pg.resort` keeps the sheet open). `pc_scan_shows` applies it (`pc_sort_read`), so
+  the grid, All Shows, Subscriptions, the iPod level and the Home pins agree. A show without the
+  date is last both ways; ties go by newest episode, then title; all shows of one refresh get its
+  start time as `checked=`. Captions stay the refresh's ("Updated 2d ago").
+- The grid shows the first 10; with more, **See All (N)** opens the
   All Shows page (the Subscriptions rows, every show).
 - **Show page:** artwork, metadata, Latest Episode pill (always the newest episode) and the first
   20 episodes in the show's Episode Order, then a **See All** row. A body tap opens episode

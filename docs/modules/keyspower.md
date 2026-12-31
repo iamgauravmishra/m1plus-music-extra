@@ -22,6 +22,7 @@ calls in the same order.
 | Swap Prev / Next | ours: `/mnt/data/m1plus/buttons-swap` | none | switch row |
 | Hold to Seek | ours: `/mnt/data/m1plus/buttons-seek` (default on) | none | switch row |
 | Tap for Volume | ours: `/mnt/data/m1plus/volume-tap` (default on) | none | switch row ([volume](volume.md) "Entry") |
+| Swipe Up for Home | ours: `/mnt/data/m1plus/home-swipe` (default on) | none | switch row ([gestures](gestures.md) "Swipe up to Home") |
 
 ## Behaviour rules
 
@@ -52,7 +53,7 @@ first). The stock rows are not in key order (choice 1 = Volume, 2 = Buttons, 3 =
     Because `DOUBLEWAKE` is 0, entering deep standby (`into_standby`) still lets `goodix_ts_suspend` power the
     touch IC off (and `goodix_ts_resume` powers and resets it on wake).
   - **Hook 45** (`kp_ts_dispatch`, replacing `jalr t9` at `0x63b84c` in `tslib_run`, the `/dev/input/event3` thread):
-    every pointer event first gets its touch time (`time_now_ms` into the event's time, unless it has one; stock's
+    every pointer event first gets its touch time (`time_now_ms` into the event's time, always: `tslib_run` sends every sample from one request on its stack and never writes its time; stock's
     `emitter_dispatch` would stamp it only when the main loop gets to it, [gestures](gestures.md) "The glide"; a list with
     Original Scrolling on puts the main loop's time back).
     While `backlight_status != 0`, touches then pass straight through to `input_dispatch_to_main_loop` with no file
@@ -168,6 +169,8 @@ KEYSPOWER_PAGE_INDEX)`, glyph `power`). Three groups under headers, one short no
 | Screen | Tap to Wake | value row (Off, Single, Double) opening picker `m1plus_tapwake` | `ACT_TAPWAKE` |
 | | Tap for Volume | switch | `ACT_VOLTAP` |
 | | "Tapping the top of the screen opens the Volume page" | note, two lines | |
+| | Swipe Up for Home | switch | `ACT_HOMESWIPE` |
+| | "Swiping up from the bottom of the screen goes to Home" | note, two lines | |
 | Power | Auto-Standby | switch | `ACT_STANDBY` |
 | | Auto-Shutdown | value row opening picker `m1plus_shutdown` | `ACT_SHUTDOWN` |
 | | "Only one of Auto-Standby and Auto-Shutdown is on at a time" | note, two lines | |

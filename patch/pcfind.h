@@ -13,8 +13,7 @@ int pcfind_reopen(void);
 /* The kept text and scroll are dropped (the episode page was left some other way, the show was left). */
 void pcfind_forget(void);
 
-#define PF_FIELD_X \
-    12 /* the field, its magnifier, text and clear button are the Search page's (patch/search.h SE_FIELD_*, SE_TEXT_*) */
+/* the field, its magnifier, text and clear button are the Search page's (patch/search.h SE_FIELD_*, SE_TEXT_*) */
 /* the results list: under the field, to the window's bottom (the keyboard covers its lower part) */
 #define PF_LIST_Y 52
 #define PF_LIST_H 398

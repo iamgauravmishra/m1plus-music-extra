@@ -54,8 +54,8 @@ class SL(pulldown.SM):
 def layout_tests(ctx):
     """Every cards page under demo's own layouter, plus the asset against the model."""
     expect, P = ctx.expect, pod_pages
-    pages = [p for p in P.PAGES if p.kind in ('cards', 'peq')]   # (the Equalizer page is a cards page its payload binds itself: its layout is the asset's, every row shown)
-    expect([p.key for p in pages] == ['m1plus_settings', 'm1plus_library', 'm1plus_homeset', 'm1plus_developer', 'm1plus_npset', 'm1plus_keyboards', 'm1plus_tapetheme', 'm1plus_about', 'm1plus_vinylrec', 'm1plus_vinyltheme', 'm1plus_cache', 'm1plus_files', 'm1plus_background', 'm1plus_accent', 'm1plus_appearance', 'm1plus_podcastregion', 'm1plus_peq', 'm1plus_battery', 'm1plus_chargelimit', 'm1plus_batthist', 'm1plus_idleview', 'm1plus_lockscreen', 'm1plus_lockstyle', 'm1plus_nextalbum', 'm1plus_display', 'm1plus_lighttime', 'm1plus_ledlight', 'm1plus_keyspower', 'm1plus_keylock', 'm1plus_shutdown', 'm1plus_listenbrainz', 'm1plus_lastfm', 'm1plus_scrobbling', 'm1plus_playset', 'm1plus_psmode', 'm1plus_psmem', 'm1plus_psgain', 'm1plus_psrg', 'm1plus_psfilter', 'm1plus_psdsd', 'm1plus_psusb', 'm1plus_psmaxvol', 'm1plus_psbootvol', 'm1plus_psbal', 'm1plus_lyrsize', 'm1plus_podcastsettings', 'm1plus_podcastdirectory', 'm1plus_rgbtheme', 'm1plus_artistsplit', 'm1plus_psxfeed', 'm1plus_language', 'm1plus_datetime', 'm1plus_timezone', 'm1plus_dtdate', 'm1plus_dttime', 'm1plus_dtyear', 'm1plus_dtmonth', 'm1plus_dtday', 'm1plus_dthour', 'm1plus_dtminute', 'm1plus_sleeptimer', 'm1plus_general', 'm1plus_netservice', 'm1plus_wifitransfer', 'm1plus_btcodec', 'm1plus_psvolume', 'm1plus_psoutput', 'm1plus_volume', 'm1plus_libupdate', 'm1plus_genresplit', 'm1plus_cardrun', 'm1plus_psxfade', 'm1plus_plcover', 'm1plus_cfstart', 'm1plus_tapwake', 'm1plus_dispmode', 'm1plus_npcentre', 'm1plus_vulightstyle', 'm1plus_savedviews', 'm1plus_cfset', 'm1plus_listens', 'm1plus_lsrank', 'm1plus_pslolevel', 'm1plus_saverauto', 'm1plus_lowarn'],
+    pages = [p for p in P.PAGES if p.kind == 'cards']   # (the Equalizer page and its Presets page, cards pages whose rows keep fixed numbers: test/pod/peq.py asset_tests)
+    expect([p.key for p in pages] == ['m1plus_settings', 'm1plus_library', 'm1plus_homeset', 'm1plus_developer', 'm1plus_npset', 'm1plus_keyboards', 'm1plus_tapetheme', 'm1plus_about', 'm1plus_vinylrec', 'm1plus_vinyltheme', 'm1plus_cache', 'm1plus_files', 'm1plus_background', 'm1plus_accent', 'm1plus_appearance', 'm1plus_podcastregion', 'm1plus_battery', 'm1plus_chargelimit', 'm1plus_batthist', 'm1plus_idleview', 'm1plus_lockscreen', 'm1plus_lockstyle', 'm1plus_nextalbum', 'm1plus_display', 'm1plus_lighttime', 'm1plus_ledlight', 'm1plus_keyspower', 'm1plus_keylock', 'm1plus_shutdown', 'm1plus_listenbrainz', 'm1plus_lastfm', 'm1plus_scrobbling', 'm1plus_playset', 'm1plus_psmode', 'm1plus_psmem', 'm1plus_psgain', 'm1plus_psrg', 'm1plus_psfilter', 'm1plus_psdsd', 'm1plus_psusb', 'm1plus_psmaxvol', 'm1plus_psbootvol', 'm1plus_psbal', 'm1plus_lyrsize', 'm1plus_podcastsettings', 'm1plus_podcastdirectory', 'm1plus_rgbtheme', 'm1plus_artistsplit', 'm1plus_psxfeed', 'm1plus_language', 'm1plus_datetime', 'm1plus_timezone', 'm1plus_dtdate', 'm1plus_dttime', 'm1plus_dtyear', 'm1plus_dtmonth', 'm1plus_dtday', 'm1plus_dthour', 'm1plus_dtminute', 'm1plus_sleeptimer', 'm1plus_general', 'm1plus_netservice', 'm1plus_wifitransfer', 'm1plus_btcodec', 'm1plus_psvolume', 'm1plus_psoutput', 'm1plus_volume', 'm1plus_libupdate', 'm1plus_genresplit', 'm1plus_cardrun', 'm1plus_psxfade', 'm1plus_plcover', 'm1plus_cfstart', 'm1plus_tapwake', 'm1plus_dispmode', 'm1plus_npcentre', 'm1plus_vulightstyle', 'm1plus_savedviews', 'm1plus_cfset', 'm1plus_listens', 'm1plus_lsrank', 'm1plus_pslolevel', 'm1plus_saverauto', 'm1plus_lowarn'],
            'the one place that lists every cards page, in order: Settings, Library, Home Screen, Developer, Now Playing, Keyboards, the three pickers, About, Cache, Settings Files, the Background picker, the Accent picker, Appearance and the Podcast Region picker, Equalizer, Battery, the Charge Limit picker, the Idle Display picker, the Lock Screen page, the Player Style picker, the Continue Playing picker, the Display page and its Screen Timeout and LED Light pickers, the Buttons & Power page and its Button Lock and Auto-Shutdown pickers, the ListenBrainz, Last.fm and Scrobbling pages, and the Playback Settings page, its seven pickers and the three loudness pages, then the Lyrics Text Size picker, then the Podcasts page and the Podcast Directory picker, then the Theme picker and the Crossfeed picker, then the Language picker, then the Date & Time pages and their pickers, then the Sleep Timer page the General page, then the Network Services and Wi-Fi Transfer pages, then the Audio Codec picker, the two Playback Settings sub-pages, the Volume page, the Update Library page, Split Genres, the Card Script page, then the Cover Flow page of Library, then the Listening Stats page and its Most Played ranking, then the Line Out Level picker, then Battery Saver\'s Auto Turn-On picker, then the Line Out warning (no rows: painted in code)')
     expect(mod_icons.CARD_PIECE == {'ROW_W': ST.ROW_W, 'ROW_H': ST.ROW_H, 'CARD_X': ST.CM, 'CARD_W': ST.CARD_W, 'CARD_R': ST.CARD_R, 'FILL': (0x1C, 0x1C, 0x1E), 'LIT': (0x2C, 0x2C, 0x2E)}
            and ST.CARD_RGB == '#1C1C1E' and ST.PRESSED_RGB == '#2C2C2E', 'the pieces\' geometry in tools/mod_icons.py is the layout model\'s')
@@ -115,16 +115,18 @@ def layout_tests(ctx):
         # the rows, their pieces, glyphs, accessories, hairlines; the headers and notes
         rows = [c for c in sv.children if c.type == 'list_item']
         expect(len(rows) == len(prows) and [c.name for c in rows] == [f'pod_row{i}' for i in range(len(rows))], f'{page.key}: one list_item per row, pod_row0 ..')
+        glass = page is P.VOLUME_PAGE   # (the Volume page is drawn for its glass: tools/pod_ui.py glass_page)
         for n, it in enumerate(prows):
             r, kind = rows[n], P.row_kind(it)
             last = kinds[n] in ('single', 'bot')
             swatch = it.action in (P.ACT_ACCENTSET, P.ACT_LEDSET)   # the Accent and LED Light pickers' rows: a round swatch where a glyph goes (pod_swatch)
-            has_icon = swatch or (kind not in ('check', 'info', 'preset', 'theme', 'delete', 'plain') and it.action not in (P.ACT_CCLIST, P.ACT_SFOLD, P.ACT_REGION, P.ACT_PCDIR, P.ACT_RGBROW, P.ACT_LEDFOLLOW, P.ACT_RGBVOLUME, P.ACT_RGBREMINDERS, P.ACT_RGBVU, *P.ASSEP_ACTIONS, *P.GSSEP_ACTIONS, *P.NOGLYPH_ACTIONS, P.ACT_PEQ_PRESETS, P.ACT_PEQ_TENBAND))
+            has_icon = swatch or (kind not in ('check', 'info', 'preset', 'theme', 'delete', 'plain') and it.action not in (P.ACT_CCLIST, P.ACT_SFOLD, P.ACT_REGION, P.ACT_PCDIR, P.ACT_RGBROW, P.ACT_LEDFOLLOW, P.ACT_RGBVOLUME, P.ACT_RGBREMINDERS, P.ACT_RGBVU, *P.ASSEP_ACTIONS, *P.GSSEP_ACTIONS, *P.NOGLYPH_ACTIONS, P.ACT_PEQ_PRESETS, P.ACT_PEQ_TENBAND, P.ACT_PEQ_PICKS))
             lab = next(c for c in r.children if c.name == f'pod_label{n}')
             lx, lw = ST.label_box(kind, has_icon)
             if kind == 'theme': lw = pod_ui.RGB_STRIP_X - pod_ui.RGB_STRIP_GAP - lx   # the LED Themes page: the title ends before the theme's strip
             if it.action == P.ACT_PEQ_PICK and it.label: lw = ST.curve_box()[0] - ST.VALUE_LABEL_GAP - lx   # the 10-Band EQ row's grey curve name
             normal, down = ST.piece_images(kinds[n], ST.row_h(it) != ST.ROW_H)
+            if glass: normal, down = (i.replace('pod_cd_', 'pod_cdg_') for i in (normal, down))
             expect((r.x, r.h) == (0, ST.row_h(it)) and r.get('style') == 'list_item_style' and (lab.x, lab.w) == (lx, lw) and lab.get('style') == 'srlabel_leftwhite21_style'
                    and r.get('style:normal:bg_image') == normal and r.get('style:pressed:bg_image') == down and r.get('style:normal:bg_image_draw_type') == 'default'
                    and r.get('style:normal:bg_color') == '#00000000', f'{page.key}:{it.label}: the {kinds[n]} piece of its card (lit when pressed), the label box from x {lx} to {lx + lw}')
@@ -134,7 +136,7 @@ def layout_tests(ctx):
                                                          and ic[0].get('image') == ((mod_icons.LED_SWATCHES[it.arg] if it.action == P.ACT_LEDSET else f'pod_sw{it.arg}') if swatch else mod_icons.card_name(mod_icons.CARD_GLYPHS[it.label])))), f'{page.key}:{it.label}: the 20 px glyph (or the swatch) in its 24 px image, or none on a picker row')
             hair = [c for c in r.children if c.name == 'pod_hair']
             expect(bool(hair) == (not last) and (not hair or ((hair[0].x, hair[0].y, hair[0].w, hair[0].h) == (lx, ST.row_h(it) - 1, ST.CM + ST.CARD_W - lx, 1) and hair[0].get('sensitive') == 'false'
-                                                              and hair[0].get('style:normal:bg_color') == ST.CARD_HAIR_RGB)), f'{page.key}:{it.label}: a hairline from the label to the card\'s edge, none on the last row')
+                                                              and hair[0].get('style:normal:bg_color') == (pod_ui.GLASS_LINE if glass else ST.CARD_HAIR_RGB))), f'{page.key}:{it.label}: a hairline from the label to the card\'s edge, none on the last row')
             chev = [c for c in r.children if c.name == 'pod_chevron']
             expect(bool(chev) == (kind in ('link', 'value')) and (not chev or (chev[0].x, chev[0].y, chev[0].w, chev[0].h) == ST.accessory('chevron')), f'{page.key}:{it.label}: the chevron on links and values')
             sw = [c for c in r.children if c.name == f'pod_switch{n}']
@@ -144,7 +146,7 @@ def layout_tests(ctx):
                    f'{page.key}:{it.label}: a hidden insensitive check on picker rows (a preset row\'s left of its chevron)')
             vl = [c for c in r.children if c.name == f'pod_value{n}']
             pick = it.action == P.ACT_PEQ_PICK and bool(it.label)   # the Equalizer page's 10-Band EQ row: a curve name before the check
-            expect(bool(vl) == (kind in ('value', 'info') or pick) and (not vl or ((vl[0].x, vl[0].w) == (ST.info_box() if kind == 'info' else ST.curve_box() if pick else ST.value_box()) and vl[0].get('sensitive') == 'false' and vl[0].get('style:normal:text_color') == ST.GREY
+            expect(bool(vl) == (kind in ('value', 'info') or pick) and (not vl or ((vl[0].x, vl[0].w) == (ST.info_box() if kind == 'info' else ST.curve_box() if pick else ST.value_box()) and vl[0].get('sensitive') == 'false' and vl[0].get('style:normal:text_color') == (pod_ui.GLASS_SUB_RGB if glass else ST.GREY)
                                                                  and vl[0].get('style:normal:text_align_h') == 'right')), f'{page.key}:{it.label}: a grey right aligned insensitive value on value and info rows')
             expect(kind != 'info' or ((r.get('sensitive') == 'false') == (it.action != P.ACT_SFDEL) and not chev), f'{page.key}:{it.label}: an info row takes no touch (a Settings Files row is sensitive at build, the payload sets it per file) and has no chevron')
         # a card's pieces: a run of rows is top, mid.., bot; a lone row is single
@@ -384,7 +386,7 @@ def general_tests(ctx):
     expect([(x.label, x.action, x.arg) for x in G.rows] == [('About', P.ACT_PAGE, P.ABOUT_PAGE_INDEX), ('Software Update', P.ACT_UPDATE, 0), ('Date & Time', P.ACT_PAGE, P.DATETIME_PAGE_INDEX),
                                                               ('Language', P.ACT_LANG, P.LANGUAGE_PAGE_INDEX), ('Back Up Settings', P.ACT_SETTINGS_BACKUP, 0),
                                                               ('Restore Settings', P.ACT_SETTINGS_BACKUP, 1)]
-           and [P.row_kind(x) for x in G.rows] == ['link', 'link', 'link', 'value', 'action', 'action'] and G.layout[2] is P.GAP and G.layout[5] is P.GAP
+           and [P.row_kind(x) for x in G.rows] == ['link', 'link', 'link', 'value', 'action', 'action'] and G.layout[2] is P.GAP and isinstance(G.layout[5], P.Note) and G.layout[6] is P.GAP
            and not any(x.label in ('USB Mode', 'SyncLink', 'Firmware Update', 'Regulatory', 'Format Storage', 'Reset', 'All System Settings') for x in G.rows),
            'the General page puts the backup and restore actions in a separate card; stock settings remain on the Settings root')
     m = settings_page_machine(G)
@@ -407,7 +409,7 @@ def backup_tests(ctx):
     m.confirm_yes = True
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB7') and ('rename', backup + '.tmp', backup) in m.calls
+    expect(saved.startswith(b'M1SB8') and ('rename', backup + '.tmp', backup) in m.calls
            and toasts(m) == ['Settings backup saved to the card'], 'backup commits atomically through the General row')
     m.fs.update({background: b'0\n', accent: b'2\n', albums: b'0\n', mono: b'0\n', password: b'new password'})
     m.fs[backup] = saved[:-1]
@@ -459,7 +461,7 @@ def backup_led_tests(ctx):
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
     body = saved[5:5 + 42]   # (format 4's records; format 5's follow)
-    expect(saved.startswith(b'M1SB7') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to the card']
+    expect(saved.startswith(b'M1SB8') and len(saved) > 5 + 42 + 4 and toasts(m) == ['Settings backup saved to the card']
            and list(body[33:38]) == [4, 255, 0b101, 12, ord('0')],
            'format 2 saves the theme, no custom mode, the options (an old two-digit record reads VU Light on), the VU style and the lamp byte')
     expect(list(body[38:41]) == [3, ord('0'), 255], 'format 3 saves the sections\' order by its index, the Listening Stats card and an absent Auto-Delete Played')
@@ -524,13 +526,13 @@ def backup_v5_tests(ctx):
     m = settings_page_machine(pod_pages.GENERAL_PAGE)
     m.confirm_yes = True
     backup, d = '/mnt/mmc/.m1plus/settings-backup', '/mnt/data/m1plus/'
-    ins = {'playback-crossfade': b'g\n', 'playback-crossfeed': b'2\n', 'keyboard-french': b'1\n', 'nowplaying-idle': b'4\n', 'scrobble-server': b'0\n', 'double-tap-wake': b'1\n', 'list-scroll-original': b'0\n',
+    ins = {'playback-crossfade': b'g\n', 'playback-crossfeed': b'2\n', 'keyboard-french': b'1\n', 'nowplaying-idle': b'4\n', 'scrobble-server': b'0\n', 'double-tap-wake': b'1\n', 'list-scroll-original': b'0\n', 'home-swipe': b'0\n', 'podcasts-sort': b'b\n',
            'home-menu': b'0123-45\n', 'pulldown-tiles': b'0123\n', 'podcast-region': b'GB\n', 'library-artist-split': b'm37\n', 'library-genre-split': b'1\n'}
     keep_out = {'battery-saver': b'1\n', 'battery-charge-limit': b'1\n', 'playback-line-out-level': b'2\n', 'bluetooth-sync-volume': b'1\n'}
     for k, v in {**ins, **keep_out}.items(): m.fs[d + k] = v
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB7') and toasts(m) in (['Settings backup saved to the card'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
+    expect(saved.startswith(b'M1SB8') and toasts(m) in (['Settings backup saved to the card'], ['Backup saved. Some settings could not be read and were skipped.']), f'saved ({toasts(m)})')
     for k, v in ins.items(): expect(v.rstrip(b'\n') in saved[5:], f'{k} is in the backup')
     for k in ins: m.fs[d + k] = b'0\n' if k != 'home-menu' else b'01\n'
     for k in ('pulldown-tiles', 'podcast-region'): m.fs.pop(d + k)
@@ -544,13 +546,19 @@ def backup_v5_tests(ctx):
         h = 2166136261
         for c in data: h = ((h ^ c) * 16777619) & 0xffffffff
         return data + struct.pack('<I', h)
-    m.click('pod_row4'); saved7 = m.fs[backup]
-    m.fs[backup] = sign6(b'M1SB6' + saved7[5:5 + 64] + saved7[5 + 65:-4])
-    m.fs[d + 'list-scroll-original'] = b'1\n'; m.fs[d + 'double-tap-wake'] = b'0\n'
+    m.click('pod_row4'); saved8 = m.fs[backup]
+    m.fs[backup] = sign6(b'M1SB6' + saved8[5:5 + 64] + saved8[5 + 67:-4])
+    m.fs[d + 'list-scroll-original'] = b'1\n'; m.fs[d + 'double-tap-wake'] = b'0\n'; m.fs[d + 'home-swipe'] = b'1\n'
     m.click('pod_row5')
-    expect(m.fs[d + 'double-tap-wake'] == b'1\n' and m.fs[d + 'list-scroll-original'] == b'1\n' and toasts(m) == ['Settings restored. Restart to apply.'],
-           f'a format 6 (1.28.0) backup still restores, Original Scrolling left as it is ({toasts(m)})')
-    m.fs[d + 'list-scroll-original'] = b'0\n'
+    expect(m.fs[d + 'double-tap-wake'] == b'1\n' and m.fs[d + 'list-scroll-original'] == b'1\n' and m.fs[d + 'home-swipe'] == b'1\n' and toasts(m) == ['Settings restored. Restart to apply.'],
+           f'a format 6 (1.28.0) backup still restores, Original Scrolling and Swipe Up for Home left as they are ({toasts(m)})')
+    # a format 7 (1.29.0 to 1.30.0) backup: format 8 without Swipe Up for Home's record
+    m.fs[backup] = sign6(b'M1SB7' + saved8[5:5 + 65] + saved8[5 + 67:-4])
+    m.fs[d + 'list-scroll-original'] = b'1\n'; m.fs[d + 'double-tap-wake'] = b'0\n'; m.fs[d + 'home-swipe'] = b'1\n'; m.fs[d + 'podcasts-sort'] = b'a\n'
+    m.click('pod_row5')
+    expect(m.fs[d + 'double-tap-wake'] == b'1\n' and m.fs[d + 'list-scroll-original'] == b'0\n' and m.fs[d + 'home-swipe'] == b'1\n' and m.fs[d + 'podcasts-sort'] == b'a\n' and toasts(m) == ['Settings restored. Restart to apply.'],
+           f'a format 7 (1.30.0) backup still restores, Swipe Up for Home and the podcast order left as they are ({toasts(m)})')
+    m.fs[d + 'list-scroll-original'] = b'0\n'; m.fs[d + 'home-swipe'] = b'0\n'
     # a text its reader would not take: not saved; one changed in the backup to something its reader would not take: left out on restore, the rest restored
     m.fs[d + 'podcast-region'] = b'XYZ\n'
     m.click('pod_row4')
@@ -579,7 +587,7 @@ def backup_v5_tests(ctx):
     on = m.call(PSYMS['saver_setting'], count=200000)
     m.click('pod_row4'); saved = m.fs.get(backup, b'')
     m.click('pod_row5')
-    expect(on == 1 and saved.startswith(b'M1SB7') and not any(k in m.fs for k in (d + 'battery-saver', d + 'battery-saver-auto')) and toasts(m)[-1] == 'Settings restored. Restart to apply.',
+    expect(on == 1 and saved.startswith(b'M1SB8') and not any(k in m.fs for k in (d + 'battery-saver', d + 'battery-saver-auto')) and toasts(m)[-1] == 'Settings restored. Restart to apply.',
            'a backup made with the saver on by itself: the saver\'s files are neither saved nor written back')
 
 
@@ -595,7 +603,7 @@ def backup_v6_tests(ctx):
     m.fs[p1], m.fs[p2] = f1, f2
     m.click('pod_row4')
     saved = m.fs.get(backup, b'')
-    expect(saved.startswith(b'M1SB7') and f1 in saved and f2 in saved, 'both pins files are in the backup')
+    expect(saved.startswith(b'M1SB8') and f1 in saved and f2 in saved, 'both pins files are in the backup')
     m.fs[p1] = H.dump(pins[:2]); m.fs.pop(p2)
     m.click('pod_row5')
     expect(m.fs.get(p1) == f1 and m.fs.get(p2) == f2 and toasts(m)[-1] == 'Settings restored. Restart to apply.' and p1 + '.bk' not in m.fs, 'restored: both files as they were saved')
@@ -699,4 +707,50 @@ def switch_glide_tests(ctx):
         expect(shown == ['sset_on'] and not timers(m) and not drawn, f'{what}: the final image at once, no timer, nothing drawn over it')
 
 
-SECTIONS = [layout_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests, backup_v5_tests, backup_v6_tests, switch_glide_tests]
+def piece_tests(ctx):
+    """Every glass card (pod_cdg_* pieces, white at a low alpha: two layers add up into a lighter band, none leaves a hole) on any cards page, the items stacked as demo's layouter
+    stacks them: each pixel inside a card's outline less its rounded corners is painted by exactly one piece, every pixel of the column by one at most. The pieces are drawn at their size
+    from their view's left and top (bg_image_draw_type default; scale: to the view) and not cut at the view's edges (the strictest reading)."""
+    from PIL import Image
+    expect, R, X0, X1 = ctx.expect, ST.CARD_R, ST.CM, ST.CM + ST.CARD_W
+    def same(p):   # the same card outline: the pressed one's faint edge pixels only where the normal one's coverage rounded to 0
+        a, b = asset_image(f'pod_cdg_{p}').getchannel('A'), asset_image(f'pod_cdg_{p}_down').getchannel('A')
+        return all(not u or v for u, v in zip(a.tobytes(), b.tobytes())) and all(u or v <= 1 for u, v in zip(a.tobytes(), b.tobytes()))
+    expect(all(same(p) for p in mod_icons.CARD_PIECES), 'a pressed glass piece has its normal one\'s outline (a pressed row stays one layer, in its place)')
+    for page in [p for p in pod_pages.PAGES if p.kind == 'cards']:
+        sv = next(w for w in page_tree(page).walk() if w.type == 'list_view').children[0]
+        items, y, h_all = [], 0, 0
+        for it in sv.children:
+            if it.get('visible') == 'false': continue
+            items.append((it, y)); y += it.h
+        h_all = y
+        layers = []
+        def walk(c, x, y):   # (a row's piece is its own background; the Volume card's are views in it)
+            if c.get('visible') == 'false': return
+            n = str(c.get('style:normal:bg_image') or '')
+            if n.startswith('pod_cdg'): layers.append((n, x, y, c.w, c.h, c.get('style:normal:bg_image_draw_type')))
+            for k in c.children: walk(k, x + k.x, y + k.y)
+        for it, iy in items: walk(it, 0, iy)
+        if not layers: continue
+        count = [[0] * 320 for _ in range(h_all + 60)]
+        for n, x, y, w, h, draw in layers:
+            im = asset_image(n)
+            if draw == 'scale': im = im.resize((w, h), Image.BILINEAR)
+            al = im.getchannel('A').load()
+            for j in range(im.height):
+                for i in range(im.width):
+                    if al[i, j] and 0 <= x + i < 320: count[y + j][x + i] += 1
+        over = [(x, y) for y in range(len(count)) for x in range(320) if count[y][x] > 1]
+        rows = [y for y in range(len(count)) if count[y][160]]
+        spans, holes = [], []
+        for y in rows:
+            if spans and spans[-1][1] == y: spans[-1][1] = y + 1
+            else: spans.append([y, y + 1])
+        for t, b in spans:
+            for y in range(t, b):
+                lo, hi = (X0 + R, X1 - R) if y < t + R or y >= b - R else (X0, X1)
+                holes += [(x, y) for x in range(lo, hi) if count[y][x] != 1]
+        expect(not over and not holes and len(spans) == (2 if page.key == 'm1plus_volume' else len(spans)), f'{page.key}: every glass card one layer: no overlap ({over[:4]}...{len(over)}), no hole ({holes[:4]}...{len(holes)}), cards at rows {spans}')
+
+
+SECTIONS = [layout_tests, piece_tests, stock_tests, about_tests, general_tests, backup_tests, backup_led_tests, backup_v5_tests, backup_v6_tests, switch_glide_tests]

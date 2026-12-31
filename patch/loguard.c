@@ -87,6 +87,15 @@ static void lg_lo_on(void) {
 
 static void lg_want_show(int boot) { lg.show = 1, lg.boot = boot, lg.since = 0, lg.last_try = 0; }
 
+/* Pause when playing, as stock's unplug pauses (set_hs_po_output): the player and every listener told. */
+static void lg_pause_playing(void) {
+    if (mclGetPlayStatus() != LG_PLAYING) return;
+    mclSetPause();
+    notifyPlayStatus();
+    dmrNotifyPlayStatus();
+    sendBtHeadsetPlayStatus();
+}
+
 /* The trip: 1 when the sound was muted here (the caller turns it back on after stock's own check). */
 static int lg_trip(int how) {
     int jacks = mclGetOutputWay() == 0 && *(volatile int *)HEADSET_OUTPUT != 2, muted = 0;
@@ -94,12 +103,7 @@ static int lg_trip(int how) {
         mclSetMute(1);
         muted = 1;
     }
-    if (how != LG_BOOT && jacks && mclGetPlayStatus() == LG_PLAYING) { /* as stock's unplug pauses (set_hs_po_output) */
-        mclSetPause();
-        notifyPlayStatus();
-        dmrNotifyPlayStatus();
-        sendBtHeadsetPlayStatus();
-    }
+    if (how != LG_BOOT && jacks) lg_pause_playing();
     lg_lo_off(1, how == LG_BOOT);
     lg_owe(1);
     lg_want_show(how == LG_BOOT);
@@ -326,6 +330,7 @@ static int lg_hold_tick(const void *timer) {
     }
     if ((unsigned)time_now_ms() - lg.t0 >= LG_HOLD_MS) {
         lg.timer = 0, lg.down = 0;
+        lg_pause_playing(); /* music started while the page was up (Play, Resume) waits for Play, never rising to Line Out's level */
         lg_lo_on();
         lg_close();
         return RET_REMOVE;
@@ -460,5 +465,3 @@ void lowarn_opened(void *win) {
     widget_on(v, EVT_POINTER_ABORT, lg_on_abort, v);
     lg.pins_timer = widget_add_timer(v, lg_pins_tick, 300);
 }
-
-int lg_page_up(void) { return lg.win != (void *)0; }

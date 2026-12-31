@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of the Now Playing page (ui/playing_page.bin + its page theme); not pixel-exact AWTK.
 
+  preview_nowplaying.py OUT.png change=RAW_DIR   (another album's frames: patch/nowplaying.c np_on_art_before)
+  preview_nowplaying.py OUT.png open=RAW_DIR     (the open from the mini player's cover: patch/cardgrow.c cg_fly_file)
   preview_nowplaying.py OUT.png LABEL=RAW_DIR[,page=N][,info=cd|hires|dsd|mp3|long][,out=HZ][,key1=LABEL][,scroll=PX][,full][,cover=FILE][,tint=RRGGBB][,playing][,paused|,art=PX][,skip][,scrub][,tip[,lang=ge_DE]][,find[,lang=ge_DE]] ...
 
 RAW_DIR is a tree's rootfs/release/assets/default/raw. Each panel draws a 30 px status bar and the 450 px
@@ -142,6 +144,20 @@ class Painter:
             box = (max(0, r[0]), max(0, r[1]), min(layer.width, r[0] + r[2]), min(layer.height, r[1] + r[3]))
             if box[0] < box[2] and box[1] < box[3]: out.alpha_composite(layer.crop(box), box[:2])
     cover_img = None      # a PIL image drawn as the cover (cover=FILE), else the synthetic one
+    blur = True           # patch/nowplaying.c np_bg_build: the cover blurred over the window (off with tint=, which gives the tone alone)
+    bg_from = None        # the picture the background is made from (default: the cover)
+
+    @staticmethod
+    def background(cover):
+        """np_bg_build: the cover at NP_BG_SRC px (area averages), two 3 x 3 box passes, bilinear up to the window (the square NP_WIN_H px high, NP_BG_CROP cut off each side),
+        dimmed to NP_BG_DIM / 256. An RGBA image W x H."""
+        from PIL import ImageFilter
+        D = cdefs.defines(os.path.join(ROOT, 'patch', 'offsets.inc'), ['NP_BG_SRC', 'NP_BG_DIM', 'NP_BG_CROP'])
+        n = D['NP_BG_SRC']; src = cover.convert('RGB').resize((n, n), Image.BOX)
+        k = ImageFilter.Kernel((3, 3), [1, 2, 1, 2, 4, 2, 1, 2, 1], 16)
+        src = src.filter(k).filter(k)
+        big = src.resize((H, H), Image.BILINEAR).crop((D['NP_BG_CROP'], 0, D['NP_BG_CROP'] + W, H))
+        return big.point(lambda v: v * D['NP_BG_DIM'] >> 8).convert('RGBA')
     tint = None           # the window colour of the cover; None: the asset's neutral tone
 
     def cover(self, w, h):
@@ -176,6 +192,7 @@ class Painter:
         if rgb is None and self.cover_img:       # patch/nowplaying.c: the box average of the file, toned
             rgb = tone(*self.cover_img.convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0)))
         win = Image.new('RGBA', (W, H), ('#%02X%02X%02X' % tuple(rgb)) if rgb else root.get('style:normal:bg_color', BG))
+        if self.blur and self.tint is None: win.paste(self.background(self.bg_from or self.cover(256, 256)), (0, 0))
         self.walk(win, root, 0, 0, (0, 0, W, H), page, root)
         if page == 2 or page == 1 and self.notes:
             tall = self.notes_page(win) if page == 1 else self.info_page(win)
@@ -322,6 +339,70 @@ class Painter:
         sub = c if t in ('scroll_view', 'slide_view', 'list_view') else clip    # only these clip children in AWTK
         for ch in kids: self.walk(im, ch, r[0], r[1], sub, page, root)
 
+def change_frames(raw, times=(0, 50, 100, 200)):
+    """patch/nowplaying.c np_on_art_before / np_cover_once: Next to another album's (green) cover, at `times` ms: the page's tone and blurred background are the new album's at
+    once, its cover fades in over them (grid_alpha_since: GRID_FADE_MS, ease-out) in its place. [(label, 320 x 480 image)]."""
+    D = cdefs.defines(os.path.join(ROOT, 'patch', 'offsets.inc'), ['GRID_FADE_MS', 'NP_ART_X', 'NP_ART_Y', 'NP_ART'])
+    root = awtk_ui.parse(open(os.path.join(raw, 'ui', 'playing_page.bin'), 'rb').read())
+    green = Image.new('RGBA', (300, 300)); gd = ImageDraw.Draw(green)
+    for y in range(300): gd.line([(0, y), (300, y)], fill=(30 + y // 6, 150 - y // 5, 60 + y // 8))
+    gd.rectangle([70, 70, 230, 230], outline=(240, 240, 220), width=8)
+    def page(cover=None, hide=False, bg=None):
+        p = Painter(raw); p.playing = True
+        if cover is not None: p.cover_img = cover
+        if hide: p.cover_img = Image.new('RGBA', (8, 8), (0, 0, 0, 0)); p.bg_from = bg
+        return p.render(root, 0).convert('RGBA')
+    new = page(cover=green)
+    x, y, s = D['NP_ART_X'], BAR + D['NP_ART_Y'], D['NP_ART']
+    nc = new.crop((x, y, x + s, y + s))
+    out = [('Before Next', page())]
+    for t in times:
+        left = max(0, D['GRID_FADE_MS'] - t); a = 255 - left * left * 255 // (D['GRID_FADE_MS'] ** 2)
+        im = page(hide=True, bg=green)
+        lay = Image.new('RGBA', im.size, (0, 0, 0, 0)); c = nc.copy(); c.putalpha(c.getchannel('A').point(lambda v: v * a // 255)); lay.paste(c, (x, y))
+        im.alpha_composite(lay)
+        out.append((f'Next, {t} ms', im))
+    return out
+
+
+def open_frames(raw, times=(0, 100, 220, 339)):
+    """patch/cardgrow.c cg_fly_file from patch/minibar.c mb_np_fly: the mini player's cover (MB_ART at MB_ART_X, MB_ART_Y in a bar at the window's foot) flies to Now Playing's
+    cover over CG_OPEN_MS while the page's colour (sample) fades in over a dark list; the last panel is the page that opens under it. [(label, 320 x 480 image)]."""
+    D = cdefs.defines(os.path.join(ROOT, 'patch', 'offsets.inc'), ['CG_OPEN_MS', 'CG_DIM', 'NP_ART_X', 'NP_ART_Y', 'NP_ART', 'NP_ART_R', 'MB_ART', 'MB_ART_X', 'MB_ART_Y', 'MB_ART_R'])
+    root = awtk_ui.parse(open(os.path.join(raw, 'ui', 'playing_page.bin'), 'rb').read())
+    p = Painter(raw); p.playing = True
+    final = p.render(root, 0).convert('RGBA')
+    cover = p.cover(256, 256).convert('RGBA')
+    base = Image.new('RGBA', (W, BAR + H), (0, 0, 0, 255)); d = ImageDraw.Draw(base)
+    for i in range(7):   # a list of rows, and the mini player's pill at the foot
+        d.rectangle([12, BAR + 60 + i * 52 + 14, 220, BAR + 60 + i * 52 + 30], fill=(58, 58, 60))
+    by = BAR + H - 70
+    d.rounded_rectangle([8, by, W - 8, by + 56], radius=16, fill=(44, 44, 46))
+    d.rectangle([62, by + 12, 200, by + 24], fill=(200, 200, 200)); d.rectangle([62, by + 32, 150, by + 42], fill=(120, 120, 120))
+    card = (8 + D['MB_ART_X'], by + D['MB_ART_Y'], D['MB_ART'])
+    small = cover.resize((D['MB_ART'],) * 2, Image.BOX)
+    mm = Image.new('L', small.size, 0); ImageDraw.Draw(mm).rounded_rectangle((0, 0, small.width - 1, small.height - 1), radius=D['MB_ART_R'], fill=255)
+    base.paste(small, card[:2], mm)
+    D2 = cdefs.defines(os.path.join(ROOT, 'patch', 'offsets.inc'), ['NP_BG_DIM', 'NP_ALPHA_TOP', 'NP_ALPHA_BOTTOM', 'NP_WIN_H'])
+    a_mid = D2['NP_ALPHA_TOP'] + (D2['NP_ALPHA_BOTTOM'] - D2['NP_ALPHA_TOP']) * (D['NP_ART_Y'] + D['NP_ART'] // 2) // (D2['NP_WIN_H'] - 1)
+    rgb = tuple((v * D2['NP_BG_DIM'] >> 8) * (255 - a_mid) // 255 for v in tone(*cover.convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0))))   # mb_np_rgb: the dimmed tone under the gradient's row at the cover's middle
+    big = cover.resize((D['NP_ART'],) * 2, Image.BOX)
+    ease = lambda t, L: 0 if t <= 0 else 256 if t >= L else 256 - ((L - t) * 256 // L) ** 3 // 65536
+    out = []
+    for t in times:
+        e = ease(t, D['CG_OPEN_MS']); im = base.copy()
+        win = Image.new('RGBA', (W, H), (0, 0, 0, e * D['CG_DIM'] // 256)); im.alpha_composite(win, (0, BAR))
+        im.alpha_composite(Image.new('RGBA', (W, H), rgb + (e * 255 // 256,)), (0, BAR))
+        mix = lambda a, b: a + (b - a) * e // 256
+        x, y, o = mix(card[0], D['NP_ART_X']), mix(card[1], BAR + D['NP_ART_Y']), mix(card[2], D['NP_ART'])
+        r = mix(D['MB_ART_R'], D['NP_ART_R'])
+        c = big.resize((o, o), Image.NEAREST); m = Image.new('L', (o, o), 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, o - 1, o - 1), radius=min(r, o // 2), fill=255)
+        im.paste(c, (x, y), m)
+        out.append((f'open, {t} ms', im))
+    out.append(('then the page', final))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out'); ap.add_argument('panels', nargs='+')
@@ -329,6 +410,10 @@ def main():
     shots = []
     for spec in a.panels:
         label, rest = spec.split('=', 1); raw, *opts = rest.split(',')
+        if label == 'change':   # change=RAW_DIR: another album's frames (change_frames)
+            shots += change_frames(raw); continue
+        if label == 'open':   # open=RAW_DIR: the open from the mini player's cover (open_frames)
+            shots += open_frames(raw); continue
         page = next((int(o[5:]) for o in opts if o.startswith('page=')), 0)
         root = awtk_ui.parse(open(os.path.join(raw, 'ui', 'playing_page.bin'), 'rb').read())
         p = Painter(raw)

@@ -434,7 +434,7 @@ def chips_tests(ctx):
     expect(end > 320, f'the row is wider than the screen and scrolls ({end})')
     hl = m.widgets['se_chip_hl']
     geo = lambda: tuple(m.props[(hl, k)] for k in 'xywh')
-    expect(geo()[0] == lay[0][0] and geo()[2] == lay[0][1] and geo()[1] == D['SE_CHIP_Y'] and geo()[3] == D['SE_CHIP_H'], f'the pill is under Top Results ({geo()})')
+    expect(geo()[0] == lay[0][0] and geo()[2] == lay[0][1] and geo()[1] == D['SE_THUMB_Y'] and geo()[3] == D['SE_THUMB_H'], f'the thumb is under Top Results ({geo()})')
     # a tap on a chip selects it (the chip row's own touch handler)
     def chips_touch(kind, x, t=1000):
         e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30))
@@ -459,25 +459,28 @@ def chips_tests(ctx):
     m.call(m.bound[(m.widgets['se_chips'], O['EVT_AFTER_PAINT'])][0], a0=0, a1=ev, count=2000000)
     on = [t for t, s in zip(m.texts, m.text_styles) if s == 'label_chip_on']
     expect([t[0] for t in on] == ['Albums'] and len(m.texts) >= 4, f'the selected chip is painted in the dark style ({[t[0] for t in m.texts]})')
-    # every other chip has a pill of its own in the field's grey, where its text is
+    # one bar: its track under the thumb (the row's EVT_BEFORE_PAINT), the texts and the fades after
     import pod_show
-    fset, grey = set(m.fills), O['SE_CHIP_RGB']
-    pills = {i: pod_show.capsule(x, D['SE_CHIP_Y'], w, D['SE_CHIP_H'], D['SE_CHIP_R'], grey) for i, (x, w) in enumerate(lay)}
-    expect(grey == 0xff000000 | int(PS.CHIP_RGB[5:7] + PS.CHIP_RGB[3:5] + PS.CHIP_RGB[1:3], 16) and PS.CHIP_RGB == PS.FIELD_RGB and PS.CHIP_RGB != PS.CHIP_ON_RGB, 'the pill\'s grey is the field\'s (SE_CHIP_RGB is tools/pod_search.py CHIP_RGB as a colour word)')
+    track = O['SEG_TRACK']; rw = PS.rail_w(lay)
+    m.fills.clear(); m.call(m.bound[(m.widgets['se_chips'], O['EVT_BEFORE_PAINT'])][0], a0=0, a1=ev, count=2000000)
+    expect(rw == D['SE_RAIL_MAX'] and set(pod_show.capsule(D['SE_RAIL_X'], 0, rw, D['SE_CHIPS_H'], D['SE_CHIPS_H'] // 2, track)) == set(m.fills),
+           f'before the thumb: one capsule {rw} x {D["SE_CHIPS_H"]} at x {D["SE_RAIL_X"]} in the track colour (SEG_TRACK), nothing else')
+    expect(track == 0xff000000 | int(PS.RAIL_RGB[5:7] + PS.RAIL_RGB[3:5] + PS.RAIL_RGB[1:3], 16) and O['SEG_THUMB'] == 0xff000000 | int(PS.THUMB_ON_RGB[5:7] + PS.THUMB_ON_RGB[3:5] + PS.THUMB_ON_RGB[1:3], 16),
+           'the track and the thumb are the segmented control\'s colours (tools/pod_search.py RAIL_RGB, THUMB_ON_RGB)')
+    m.fills.clear(); m.texts.clear(); m.call(m.bound[(m.widgets['se_chips'], O['EVT_AFTER_PAINT'])][0], a0=0, a1=ev, count=2000000)
+    fset = set(m.fills); fade = list(fset)
     vis = [i for i in range(5) if lay[i][0] < 320]
-    expect(vis == [0, 1, 2, 3] and all(f in fset for i in (0, 1, 3) for f in pills[i]) and len(pills[1]) > 30, f'Top Results, Artists and Songs are painted as capsules {D["SE_CHIP_H"]} px high ({len(fset)} fills)')
-    fade = [f for f in fset if f[0] & 0xffffff == 0]   # the right edge's fade (se_chips_fade): black strips, clear to opaque, over the last SE_FADE_W px
-    pill_fills = fset - set(fade)
-    expect(not [f for f in pill_fills if f[1] < lay[2][0] + lay[2][1] and f[1] + f[3] > lay[2][0]] and {f[0] & 0xffffff for f in pill_fills} == {grey & 0xffffff}, 'none under the selected chip (its pill is the light view), and nothing else is filled')
-    expect(fade and all(f[1] >= 320 - D['SE_FADE_W'] and f[1] + f[2] <= 320 for f in fade) and sorted(f[0] >> 24 for f in fade) == sorted({f[0] >> 24 for f in fade}),
-           f'chips run past the right edge: it fades to black over the last {D["SE_FADE_W"]} px, the left one does not (not scrolled) ({sorted(fade)[:3]})')
-    expect(all(dict((t[0], t[1]) for t in m.texts)[PS.CHIPS[i]][:4] == (lay[i][0], D['SE_CHIP_Y'], lay[i][1], D['SE_CHIP_H']) for i in vis) and not [f for f in fset if f[1] >= lay[4][0]], 'each text is centred in its pill\'s box; Playlists, off the screen, is not painted')
+    expect(fade and all(f[0] & 0xffffff == track & 0xffffff for f in fade) and all(D['SE_RAIL_X'] + rw - D['SE_FADE_W'] <= f[1] and f[1] + f[3] <= D['SE_RAIL_X'] + rw for f in fade)
+           and all(f[2] >= D['SE_CHIPS_H'] // 2 - D['SE_CHIPS_H'] // 2 and f[2] + f[4] <= D['SE_CHIPS_H'] for f in fade) and min(f[4] for f in fade) < D['SE_CHIPS_H'] and max(f[4] for f in fade) == D['SE_CHIPS_H'],
+           f'chips run past the bar\'s right end: it fades to the track over the last {D["SE_FADE_W"]} px, each column as high as the capsule there; the left one does not ({sorted(fade)[:3]})')
+    expect(all(dict((t[0], t[1]) for t in m.texts)[PS.CHIPS[i]][:4] == (lay[i][0], D['SE_THUMB_Y'], lay[i][1], D['SE_THUMB_H']) for i in vis) and PS.CHIPS[4] not in [t[0] for t in m.texts],
+           'each text is centred in its chip\'s box; Playlists, off the screen, is not painted')
     chips_touch('down', 250); chips_touch('move', 250 - 400, 1030); chips_touch('up', 250 - 400, 1090)
-    sx = state(m, 'chip_sx'); m.fills.clear()
+    sx = state(m, 'chip_sx'); m.fills.clear(); m.texts.clear()
     m.call(m.bound[(m.widgets['se_chips'], O['EVT_AFTER_PAINT'])][0], a0=0, a1=ev, count=2000000)
-    fset = set(m.fills)
-    expect(sx == end - 320 and all(f in fset for f in pod_show.capsule(lay[4][0] - sx, D['SE_CHIP_Y'], lay[4][1], D['SE_CHIP_H'], D['SE_CHIP_R'], grey)) and not [f for f in fset if f[1] + f[3] <= 0],
-           'scrolled, the pills move with the texts and one wholly off the screen is not painted')
+    lefts = [f for f in m.fills if f[1] < D['SE_RAIL_X'] + D['SE_FADE_W']]
+    expect(sx == end - 320 and dict((t[0], t[1]) for t in m.texts)[PS.CHIPS[4]][0] == lay[4][0] - sx and lefts and not [f for f in m.fills if f[1] > 160],
+           'scrolled to the end: the texts move, the left end fades and the right one not')
     chips_touch('down', 100); chips_touch('move', 100 + 900, 1030); chips_touch('up', 100 + 900, 1090)
     # selecting a chip does not read the library again
     m.calls = []
@@ -498,9 +501,12 @@ def scope_tests(ctx):
     widths = [width(PS.CHIPS[i], D['SE_CHIP_PX']) for i in range(5)]
     lay = PS.chip_layout(widths)
     xs = [state(m, 'chip_x', i) for i in range(6)]
-    expect(xs[CH_ALBUMS] == D['SE_CHIP_X'] and xs[CH_ALBUMS + 1] - D['SE_CHIP_GAP'] - xs[CH_ALBUMS] == lay[CH_ALBUMS][1], f'the one chip is at the row\'s first place, its own width ({xs})')
+    expect(xs[CH_ALBUMS] == D['SE_RAIL_IN'] and xs[CH_ALBUMS + 1] - D['SE_CHIP_GAP'] - xs[CH_ALBUMS] == lay[CH_ALBUMS][1], f'the one chip is at the row\'s first place, its own width ({xs})')
     hl = m.widgets['se_chip_hl']
-    expect(tuple(m.props[(hl, k)] for k in 'xywh') == (D['SE_CHIP_X'], D['SE_CHIP_Y'], lay[CH_ALBUMS][1], D['SE_CHIP_H']), 'the pill is under it')
+    expect(tuple(m.props[(hl, k)] for k in 'xywh') == (D['SE_RAIL_IN'], D['SE_THUMB_Y'], lay[CH_ALBUMS][1], D['SE_THUMB_H']), 'the thumb is under it')
+    box = m.widgets.get('se_chips_box')
+    expect(box is None or (m.props.get((box, 'w')), m.props.get((box, 'h'))) == (lay[CH_ALBUMS][1] + 2 * (D['SE_RAIL_IN'] - D['SE_RAIL_X']), D['SE_CHIPS_H']),
+           'the bar is as long as its one chip and SEG_PAD either side')
     typed(m, 'love')
     expect(titles(m) == ['Love'] and all(k == ALBUM for k, _ in rows(m)), f'only album rows appear ({rows(m)})')
     expect(state(m, 'nc', ARTIST) == 0 and state(m, 'nc', SONG) == 0 and state(m, 'nc', PLAYLIST) == 0 and state(m, 'nc', ALBUM) == 1, 'only the scope\'s type is matched')
@@ -1033,8 +1039,12 @@ def asset_tests(ctx):
         expect(im.size == (spec[4], spec[4]) and tot > 10 and abs(cx - im.width / 2) <= 0.25 and abs(cy - im.height / 2) <= 0.25,
                f'{n}: the x is concentric with its disc: ink centre ({cx:.2f}, {cy:.2f}) against ({im.width / 2}, {im.height / 2})')
     ch = by['se_chips']
-    expect((ch.y, ch.h, ch.w) == (D['SE_CHIPS_Y'], D['SE_CHIPS_H'], 320) and ch.get('sensitive') != 'false' and by['se_chip_hl'].get('sensitive') == 'false' and by['se_chip_hl'].get('style:normal:bg_color') == PS.CHIP_ON_RGB,
-           'the chip row takes the touches; its pill is behind and insensitive, light grey')
+    bx = by['se_chips_box']
+    expect((ch.x, ch.y, ch.h, ch.w) == (-D['SE_RAIL_X'], 0, D['SE_CHIPS_H'], 320) and ch.get('sensitive') != 'false' and by['se_chip_hl'].get('sensitive') == 'false' and by['se_chip_hl'].get('style:normal:bg_color') == PS.THUMB_ON_RGB
+           and by['se_chip_hl'].get('style:normal:round_radius') == str(D['SE_THUMB_R']) and ch.get('style:normal:bg_color') is None,
+           'the chip row takes the touches, clear (the bar is painted under it); its thumb is behind and insensitive, grey')
+    expect((bx.type, bx.x, bx.y, bx.w, bx.h) == ('scroll_view', D['SE_RAIL_X'], D['SE_CHIPS_Y'], D['SE_RAIL_MAX'], D['SE_CHIPS_H']) and bx.get('xslidable') == bx.get('yslidable') == 'false' and bx.children == [ch],
+           'the bar\'s box: a scroll_view that clips the row and never slides')
     expect(by['se_sep'].y == D['SE_SEP_Y'] and by['se_sep'].h == 1 and by['se_sep'].y < D['SE_LIST_Y'], 'the line under the chips')
     lv = by['se_listview']
     expect((lv.y, lv.h, by['view_grid'].h) == (D['SE_LIST_Y'], D['SE_LIST_H'], D['SE_LIST_H']) and lv.y + lv.h == 450, 'the list runs from under the chips to the window\'s bottom (the keyboard covers its lower part)')
@@ -1042,7 +1052,7 @@ def asset_tests(ctx):
     expect(names.index('se_listview') < names.index('kb_pad') and names[-4:] == ['kb_pad', 'kb_strip', 'kb_stem', 'kb_pop'][:0] + names[-4:] and names.index('kb_pad') > names.index('kb_field'), 'the pad is painted over the list')
     for n in ('label_status', 'label_title', 'label_row_title', 'label_row_sub', 'label_chip', 'label_chip_on'):
         expect(by[n].get('visible') == 'false' and by[n].get('sensitive') == 'false', f'{n} starts hidden and out of the hit test')
-    expect(by['label_chip_on'].get('style:normal:text_color') == PS.CHIP_ON_INK and by['label_chip_on'].get('style:normal:bg_color') == PS.CHIP_ON_RGB, 'the selected chip\'s text is dark, on the pill\'s grey')
+    expect(by['label_chip_on'].get('style:normal:text_color') == PS.THUMB_ON_INK == PS.INK_RGB and by['label_chip_on'].get('style:normal:bg_color') == PS.THUMB_ON_RGB, 'the selected chip\'s text is white, on the thumb\'s grey')
     cols = [v for w in t.walk() if w.name != 'rm_label6' for k, v in w.props if isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6,8}', v) and 'color' in k]   # (the sheet's Remove from Playlist row is red and never shown here)
     def neutral(c):
         c = c.lstrip('#'); r, g, b = (int(c[i:i + 2], 16) for i in (0, 2, 4)); return max(r, g, b) - min(r, g, b) <= 12

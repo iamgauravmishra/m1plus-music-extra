@@ -1798,7 +1798,7 @@ static void dpx_clear(void) {
 /* The card's tap: the card grows into the page's colour and the page opens over it (patch/cardgrow.c), else the page at once. (A tap that cannot open it does nothing; with
  * no song of the mix left on the card, the usual message.) */
 static void dm_open(void) {
-    if (dp_up()) return;
+    if (dp_up() || cg_busy()) return; /* (a card is growing into its page already: this tap opens nothing more) */
     dpx_clear();
     if (dm.have && !cg_grow(dm.card, (const int *)0, dp_grow_rgb(), dp_open)) dp_open();
 }
@@ -1807,7 +1807,7 @@ int dailymix_open_mix(void *card, const int *rect, const char *title, const char
                       unsigned ntone, unsigned seed, const char *const *paths, unsigned np) {
     unsigned i, len = 0;
     char *o;
-    if (dp_up() || !np) return -1;
+    if (dp_up() || !np || cg_busy()) return -1; /* (cg_busy: a card is growing into its page already) */
     dpx_clear();
     if (np > MIX_SONGS) np = MIX_SONGS;
     for (i = 0; i < np; ++i) len += strlen(paths[i]) + 1;

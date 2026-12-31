@@ -34,7 +34,8 @@ The window is 450 px tall. Geometry is card-local unless noted.
 - **Cover** corners are rounded in the bitmap's alpha (`m1_corner_fill`), so they show the pill in
   any state.
 - `pod_mb_title` / `pod_mb_artist` are `hscroll_label`s that never scroll (their parent is never
-  focused) and take no touch. Contrast behind the glass over pure white: title 7.4:1, artist 4.8:1;
+  focused) and take no touch. They sit in `pod_mb_text`, an insensitive `scroll_view` that never
+  scrolls, over the text area (`MB_TEXT_X`, `MB_TEXT_W`): it clips them during the label slide. Contrast behind the glass over pure white: title 7.4:1, artist 4.8:1;
   the test asks 7:1 and 4.5:1.
 - `pod_mb_play` / `pod_mb_pause` (one shows) and `pod_mb_next` are `img_btn_style` buttons with bare
   white glyphs (pressed 55 % white) drawn by `tools/mod_icons.py`, not rescaled at paint time.
@@ -98,11 +99,21 @@ nothing, so the menu's first paint at boot is unchanged.
 - **Cross-fade** (`MB_XFADE_MS` 220, eased out; shared with the lock screen's mini player): with
   `mb_art_t.view` set (the card) and `xf` on (the owner says the card showed a picture), a new picture
   keeps the one before in a second bitmap (`old`, made once) and paint draws it, then the new one over
-  it at the fade's alpha (`grid_alpha_push`). `mb_art_fade_in` fades widgets in from clear (the new
-  title and artist; on the lock screen also the play / pause button). One widget timer of the card's
+  it at the fade's alpha (`grid_alpha_push`). `mb_art_fade_in` fades widgets in from clear (the lock
+  screen's new title and artist and its play / pause button; the Home bar's glyph). One widget timer of the card's
   (`mb_xf_tick`, the `mb_art_t` in the card's prop `mb_xf`) sets their opacity and repaints the whole
   card each frame, so the blur never sees a partial frame. Only while the screen is lit; no timer:
   no fade. The first track after the bar shows comes with the pill's own fade.
+- **Label slide** (`MB_SL_*`, upstream M1+ Music 1.14's mini player, `patch/lvgl/lvhom.c`
+  `BAR_MS`, MIT, imfing): at a track change on a bar that shows, the old title and artist slide
+  `MB_SL_PX` (65) away from the change's side as they fade out over `MB_SL_OUT_MS` (90); then the
+  new pair (kept in `mb.sl`, up to `MB_SL_TXT` bytes) is put in and comes in from that side over
+  `MB_SL_IN_MS` (180, eased out) as it fades in, and rests where the labels were. The way is
+  forward unless the queue position went back (`mb.lpos`; the last song after the first is
+  back, the first after the last forward). One widget timer of the card's (`mb_sl_tick`),
+  repainting the whole card. A dark screen or no timer puts the labels in at once; the radio, a
+  hide or a change that can't slide stops a slide that runs (`mb_sl_stop`). The lock screen's
+  mini player keeps the fade.
 - **Show and hide:** the pill fades in as it rises into place (`m1_card_in`) and fades out when
   the queue empties (`m1_card_out`: insensitive at once, hidden when the fade ends). `mb.going`
   keeps the cover and the blur painting until then (`mb_painted`). The blur writes its pixels with
@@ -114,9 +125,14 @@ nothing, so the menu's first paint at boot is unchanged.
 - **Server track:** the cover is the server's file, the one Now Playing draws (`sba_rec_cover`),
   never the library's album cache file. While it is fetched the card shows the placeholder and
   `mb_art_settle` keeps asking ([subsonic](subsonic.md)).
-- **Touch:** the card opens Now Playing; play / pause calls `playpause_quick_click()` and rereads
+- **Touch:** the card opens Now Playing. With the track's cover in the bar (the server's file or
+  the album's cache file), `mb_np_fly` flies it into Now Playing's cover first (`cg_fly_file`,
+  [dailymix](dailymix.md#opening-from-the-card)): decoded at the size the page shows it
+  (`NP_ART`, or `NP_ART_SMALL` paused with Shrink on Pause) to its place, over the page's colour
+  (`mb_np_rgb`: the tone dimmed by `NP_BG_DIM` under the gradient's row at the cover's middle);
+  without a cover, or a radio station, the page opens and rises as before. Play / pause calls `playpause_quick_click()` and rereads
   the glyph; next calls `next_quick_click(e, 0)` with the click's own event (stock ignores a click
-  within 1 s of the last one) and then `mb_work`.
+  within 250 ms of the last one, [nowplaying](gestures.md#next-and-previous)) and then `mb_work`.
 - **Recording and the shelf:** `mb_work` calls `recent_note(track)` ([recent](recent.md)) before the
   labels. When the album changed it records it in `/mnt/mmc/.m1plus/recently-played` and refreshes
   the Recently Played shelf at the foot of the list. The spacer follows the shelf; both add to
@@ -149,7 +165,7 @@ starts); Idle, and Stopped after a local track, use the local logic.
 | Function | Use |
 |---|---|
 | `playpause_quick_click()` | the same entry as the lock screen, Now Playing and the hardware key; it checks the play type, toggles pause and toasts for a non-song list itself |
-| `next_quick_click(e, flag)` | reads `e->time` and does nothing within 1000 ms of the last click; `flag` != 0 only sets refresh flags |
+| `next_quick_click(e, flag)` | reads `e->time` and does nothing within 250 ms of the last click; `flag` != 0 only sets refresh flags |
 | `mclGetPlayStatus()` | 2 = playing, 3 = paused |
 
 Addresses: the `FUNCTIONS` table in `tools/pod.py`.

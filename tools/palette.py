@@ -84,6 +84,9 @@ NEUTRAL_FILL = (0xEE, 0xEE, 0xEC)   # what the swatch of Neutral shows: today's 
 ACCENT_FILL = ('vol_progress', 'volume_fg', 'drop_fg', 'eq_plan', 'other_progress', 'cdprogress_bar', 'datetime_back', 'pod_check', 'np_row_playing')
 ACCENT_SWITCH = ('sset_on',)
 ACCENT_PRESS = tuple(f'pod_cd_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cdl_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cdn_{p}_down' for p in ('single', 'top', 'mid', 'bot')) + tuple(f'pod_cds_{p}_down' for p in ('single', 'top', 'bot'))
+# The Volume page's pressed glass pieces, pod_cdg_*_down (white over the glass, tools/mod_icons.py CARD_GLASS_IMAGES): the same rule's names, tinted as a glyph (every colour the accent, alpha kept), so a pressed
+# glass row is the accent over the glass, never the dark card mixed with it.
+ACCENT_GLASS_PRESS = tuple(f'pod_cdg_{p}_down' for p in ('single', 'top', 'mid', 'bot'))
 # DISC: the pull-down's ON tiles, a filled white disc with a #141414 glyph (or a glyph cut out of the disc): white to the accent, the dark glyph stays dark (ACC_KNOB_R), a pixel between moves by its lightness.
 ACCENT_DISC = ('drop_wifiopen', 'drop_btopen', 'drop_keylockopen', 'drop_eqopen', 'drop_usbaudio', 'drop_usbdac', 'drop_usbstorage', 'drop_playsetdown', 'drop_syssetdown', 'drop_highgain', 'drop_lo', 'drop_sleepopen', 'drop_equalizeropen', 'drop_airplayopen', 'drop_dlnaopen',
                'drop_cc_pm_one', 'drop_cc_pm_shuffle', 'drop_cc_pm_all', 'drop_cc_eq_on', 'drop_cc_sleep_on', 'drop_cc_speed_on', 'drop_cc_station_on')
@@ -110,7 +113,7 @@ ACCENT_SHUFDOWN = ('ah_shuffle_down',)
 ACCENT_GLYPH_NOT = ACCENT_TILE + ('pod_ic_rd_art', 'pod_ic_ar_art', 'pod_ic_trash_red', 'pod_ic_remove_red', 'pod_ic_vstrash')
 # The navbar's glass buttons (ah_nav_*, pod_nav_*: Back, Now Playing, "...") keep their white glyphs: no accent.
 NAV_BUTTONS = ('ah_nav_', 'pod_nav_')
-ACCENT_ALL = ACCENT_FILL + ACCENT_SWITCH + ACCENT_PRESS + ACCENT_DISC + ACCENT_TILE + ACCENT_SHUFDOWN
+ACCENT_ALL = ACCENT_FILL + ACCENT_SWITCH + ACCENT_PRESS + ACCENT_GLASS_PRESS + ACCENT_DISC + ACCENT_TILE + ACCENT_SHUFDOWN
 
 
 def mix_tint(base, acc):
@@ -250,7 +253,7 @@ def accent_kind(name):
     if not plain(name): return None
     if name in ACCENT_TILE: return 'tile'
     if name in ACCENT_SHUFDOWN: return 'shufdown'
-    if (name.startswith(ACCENT_GLYPH) and name not in ACCENT_GLYPH_NOT) or name in ACCENT_GLYPH_STOCK: return 'glyph'
+    if (name.startswith(ACCENT_GLYPH) and name not in ACCENT_GLYPH_NOT) or name in ACCENT_GLYPH_STOCK or name in ACCENT_GLASS_PRESS: return 'glyph'
     return 'fill' if name in ACCENT_FILL else 'switch' if name in ACCENT_SWITCH else 'press' if name in ACCENT_PRESS else 'disc' if name in ACCENT_DISC else None
 
 

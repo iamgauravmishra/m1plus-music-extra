@@ -71,13 +71,13 @@ def entry_tests(ctx):
     expect = ctx.expect
     m = page()
     PCP.click(m, 'btn_more')
-    expect(flags(m, 'btn_more') == (1, 1) and flags(m, 'btn_globe') == (1, 1) and m.props[(m.widgets['btn_backtoplayer'], 'style:normal:icon')] == 'ah_nav_play' and sheet_rows(m) == ['refresh']
-           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet1', 'with subscriptions and nothing to import the "..." opens a sheet of Refresh All alone ([Globe | ... | Now Playing])')
+    expect(flags(m, 'btn_more') == (1, 1) and flags(m, 'btn_globe') == (1, 1) and m.props[(m.widgets['btn_backtoplayer'], 'style:normal:icon')] == 'ah_nav_play' and sorted(sheet_rows(m)) == ['order', 'refresh', 'sort']
+           and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet3', 'with subscriptions and nothing to import the "..." opens a sheet of Refresh All and the shows\' order ([Globe | ... | Now Playing])')
     expect('subs' not in PCP.SHEET_ROWS, 'the sheet has no Subscriptions row any more')
     # a card with an OPML file in its root: Import from Card in the "..."
     m = page(lambda mm: mm.put('/mnt/mmc/podcasts.opml', b'<opml><body><outline xmlUrl="https://n.example/rss" text="N"/></body></opml>'))
     PCP.click(m, 'btn_more')
-    expect(flags(m, 'btn_more') == (1, 1) and sorted(sheet_rows(m)) == ['import', 'refresh'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet2', f'an *.opml in the card\'s root adds Import from Card under Refresh All ({sheet_rows(m)})')
+    expect(flags(m, 'btn_more') == (1, 1) and sorted(sheet_rows(m)) == ['import', 'order', 'refresh', 'sort'] and m.props.get((m.widgets['pg_sh_card'], 'style:normal:bg_image')) == 'pc_sheet4', f'an *.opml in the card\'s root adds Import from Card under Refresh All ({sheet_rows(m)})')
     PCP.click(m, 'pg_sh_scrim')
     # the level
     m = page()
@@ -231,7 +231,7 @@ def unsub_tests(ctx):
     expect(flags(m, 'btn_more') == (0, 0) and m.props[(m.widgets['btn_backtoplayer'], 'style:normal:icon')] == 'ah_nav_np', 'with nothing to select or export the "..." is gone, Now Playing is the disc')
     expect(not toasts_fixed(m), 'no toast')
     PCP.click(m, 'btn_return')
-    expect(title(m) == 'Podcasts' and shows_on_card(m) == ['Alpha Show', 'bravo'] and flags(m, 'btn_more') == (0, 0), f'the Shows level: the local shows (a folder with only the user\'s note is no show), no "..." (nothing to import, no subscription) ({shows_on_card(m)})')
+    expect(title(m) == 'Podcasts' and shows_on_card(m) == ['Alpha Show', 'bravo'] and flags(m, 'btn_more') == (1, 1), f'the Shows level: the local shows (a folder with only the user\'s note is no show); the "..." holds only their order (nothing to import, no subscription) ({shows_on_card(m)})')
     # one marked: the others stay subscribed; the queued downloads of the show go
     m = page()
     DL.poke_slot(m, 0, 'Sub One', 'a.mp3', 1, seq=1)
@@ -309,7 +309,7 @@ def import_tests(ctx):
         mm.put('/mnt/mmc/more.opml', b'<opml><body><outline type="rss" text="Four" xmlUrl="https://f.example/four"/><outline xmlUrl="https://f.example/one"/></body></opml>')
     m = page(extra)
     PCP.click(m, 'btn_more')
-    expect(sorted(sheet_rows(m)) == ['import', 'refresh'], 'subscriptions.txt and an OPML file: Import from Card')
+    expect(sorted(sheet_rows(m)) == ['import', 'order', 'refresh', 'sort'], 'subscriptions.txt and an OPML file: Import from Card')
     m.curl_site = lambda url, o: {'body': WSJ}
     m.thread = None; m.calls = []
     PCP.click(m, 'pg_sh_import')
@@ -318,7 +318,7 @@ def import_tests(ctx):
     m.call(m.thread[0], a0=m.thread[1], count=1 << 40)
     m.call(PSYMS['pg_dlg_tick'], a0=0, count=40000000)
     PCP.click(m, 'btn_more')
-    expect(sorted(sheet_rows(m)) == ['import', 'refresh'], 'subscriptions.txt is still there: Import from Card stays (it has nothing new)')
+    expect(sorted(sheet_rows(m)) == ['import', 'order', 'refresh', 'sort'], 'subscriptions.txt is still there: Import from Card stays (it has nothing new)')
     m.thread = None; m.calls = []
     PCP.click(m, 'pg_sh_import')
     expect(toasts_fixed(m) == ['Nothing new to import'] and m.thread is None, 'importing again: nothing new')

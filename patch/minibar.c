@@ -79,6 +79,13 @@ static struct {
     unsigned rkey; /* the station the cover was made for (a hash of its address), 0 none */
     int rlogo; /* the station's logo is not cached yet: look again on the next ticks */
     int going; /* hidden, fading out: it paints until the fade hides it (mb_painted) */
+    int lpos; /* the queue position the labels were made for, -1 none: the slide's way */
+    struct
+    { /* the labels' slide at a track change (MB_SL_*): its start (| 1, 0 none), its way, the new pair (put in at the swap), the labels' resting x */
+        unsigned t0;
+        int dir, swapped, timer, xt, xa;
+        char t[MB_SL_TXT], a[MB_SL_TXT];
+    } sl;
 } mb __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -130,10 +137,14 @@ static int mb_unpad(const void *timer) {
     return RET_REMOVE;
 }
 
+static void mb_sl_stop(void);
+
 static void mb_hide(void) {
     if (!mb.shown) return;
+    mb_sl_stop();
     mb.shown = 0;
     mb.key = 0;
+    mb.lpos = -1;
     mb.art.fkey = 0;
     mb.rkey = 0;
     mb.rlogo = 0;
@@ -168,6 +179,84 @@ static void mb_labels(void *t) {
     widget_set_text_utf8(mb.title, title);
     widget_set_text_utf8(mb.artist, cc_str(t, REC_ARTIST));
     widget_invalidate_force(mb.card, (void *)0); /* the whole pill, not the labels' rectangles (see the blur) */
+}
+
+static void mb_sl_put(int dx, unsigned opa) {
+    widget_move(mb.title, mb.sl.xt + dx, widget_get_prop_int(mb.title, "y", 0));
+    widget_move(mb.artist, mb.sl.xa + dx, widget_get_prop_int(mb.artist, "y", 0));
+    widget_set_opacity(mb.title, opa);
+    widget_set_opacity(mb.artist, opa);
+    widget_invalidate_force(mb.card, (void *)0);
+}
+
+/* The slide's frames (a widget timer of the card): the old pair out the other way, the swap, the new pair in from the change's side; at the end the labels rest where they were. */
+static int mb_sl_tick(const void *timer) {
+    void *v = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned dt, e;
+    if (v != mb.card) return RET_REMOVE;
+    if (!mb.sl.t0) {
+        mb.sl.timer = 0;
+        return RET_REMOVE;
+    }
+    dt = time_now_ms() - mb.sl.t0;
+    if ((int)dt < 0) dt = 0;
+    if (dt < MB_SL_OUT_MS) {
+        e = dt * 256 / MB_SL_OUT_MS;
+        mb_sl_put(-mb.sl.dir * MB_SL_PX * (int)e / 256, (256 - e) * 255 / 256);
+        return RET_REPEAT;
+    }
+    if (!mb.sl.swapped) {
+        mb.sl.swapped = 1;
+        widget_set_text_utf8(mb.title, mb.sl.t);
+        widget_set_text_utf8(mb.artist, mb.sl.a);
+    }
+    e = m1_ease(dt - MB_SL_OUT_MS, MB_SL_IN_MS);
+    mb_sl_put(mb.sl.dir * MB_SL_PX * (int)(256 - e) / 256, e >= 256 ? 255 : e * 255 / 256);
+    if (e < 256) return RET_REPEAT;
+    mb.sl.t0 = 0, mb.sl.timer = 0;
+    return RET_REMOVE;
+}
+
+/* A slide that runs stops: the labels rest where they were, opaque (the caller puts the text in). Its timer ends at its next tick. */
+static void mb_sl_stop(void) {
+    if (!mb.sl.t0) return;
+    mb.sl.t0 = 0;
+    mb_sl_put(0, 255);
+}
+
+static void mb_sl_copy(char *d, const char *s) {
+    unsigned i = 0;
+    while (s[i] && i < MB_SL_TXT - 1) d[i] = s[i], ++i;
+    while (i && (d[i] & 0xc0) == 0x80 && i < MB_SL_TXT - 1 && s[i]) --i; /* (cut at a whole character) */
+    d[i] = 0;
+}
+
+/* A new track on a bar that shows: the labels slide (1), or 0 when they cannot (dark screen, no timer): the caller puts the new ones in at once. dir: 1 forward, -1 back. */
+static int mb_sl_start(void *t, int dir) {
+    const char *title = cc_str(t, REC_TITLE);
+    if (!*title) title = cc_str(t, REC_NAME);
+    if (!m1_screen_lit()) return 0;
+    if (!mb.sl.timer) {
+        if (!widget_add_timer(mb.card, mb_sl_tick, M1_FADE_MS)) return 0;
+        mb.sl.timer = 1;
+        mb.sl.xt = widget_get_prop_int(mb.title, "x", 0), mb.sl.xa = widget_get_prop_int(mb.artist, "x", 0);
+    }
+    mb_sl_copy(mb.sl.t, title);
+    mb_sl_copy(mb.sl.a, cc_str(t, REC_ARTIST));
+    mb.sl.dir = dir, mb.sl.swapped = 0, mb.sl.t0 = time_now_ms() | 1;
+    return 1;
+}
+
+/* The change's way: forward unless the queue position went back (the first song after the last is forward, the last after the first is back). */
+static int mb_sl_dir(void) {
+    int pos = mclGetPlayPos(), last = mb.lpos, n;
+    void *q = *(void **)PLAY_QUEUE;
+    mb.lpos = pos;
+    if (last < 0 || pos < 0 || pos == last) return 1;
+    n = q ? (int)deque_size(q) : 0;
+    if (n > 2 && last == n - 1 && pos == 0) return 1;
+    if (n > 2 && last == 0 && pos == n - 1) return -1;
+    return pos > last ? 1 : -1;
 }
 
 /* The four corners' alpha: 255 less the coverage outside the arc (the colour channels are left as they are). */
@@ -665,6 +754,7 @@ static void mb_work_radio(void) {
     unsigned skey = l->n && at < l->n ? cc_fnv(FNV_SEED, rd_url(l, at)) : 0, key;
     char fav[RD_FAV_MAX + 1], path[48];
     skey |= !skey;
+    mb_sl_stop(); /* (the radio's labels are put in at once) */
     key = cc_fnv(((skey ^ (unsigned)rd_state()) * MB_HASH_PRIME) ^ rd_meta_serial(), rd_error());
     key |= !key;
     if (!mb.radio) { /* from local to radio: nothing of the track stays */
@@ -729,9 +819,13 @@ static void mb_work(void) {
         mb.key = key;
         mb.art.view = mb.card;
         mb.art.xf =
-            mb.shown; /* (a bar that shows: the new track fades in over the last; the first one is just there) */
-        mb_labels(t);
-        if (mb.shown) mb_art_fade_in(&mb.art, mb.title, mb.artist);
+            mb.shown; /* (a bar that shows: the new cover fades in over the last; the first one is just there) */
+        {
+            int dir = mb_sl_dir();
+            if (!mb.shown || !mb_sl_start(t, dir))
+                mb_sl_stop(), mb_labels(t); /* (the labels slide, or are put in at once) */
+        }
+        if (mb.shown) mb_xf_arm(&mb.art);
         mb_cover(t, 1);
     } else if (mb.art.settle > 0) {
         mb_settle(t);
@@ -800,6 +894,7 @@ static void mb_stop(void) {
     mb_art_free(&mb.art);
     mb_blur_free(&mb.bl);
     memset(&mb, 0, sizeof mb);
+    mb.lpos = -1;
 }
 
 static int mb_on_destroy(void *ctx, void *e) {
@@ -841,12 +936,51 @@ static int mb_on_play(void *ctx, void *e) {
 }
 
 /* The card: radio Now Playing while the bar shows the radio (also in Error, which stock's entry hook does not take), else Now Playing as the menu's row opens it. */
+/* Now Playing's colour behind its cover, for the flight: the album's tone dimmed as the background is (NP_BG_DIM) under the gradient's row at the cover's middle; the page's
+ * black without a tone. */
+static unsigned mb_np_rgb(unsigned album) {
+    unsigned tone, c, s, out = 0;
+    if (!album || !m1_tone_get(album, &tone)) return pal_map(0xff000000u);
+    c = pal_tone(tone) & 0xffffff;
+    for (s = 0; s < 24; s += 8) out |= ((c >> s & 255) * NP_BG_DIM >> 8) << s;
+    return 0xff000000u | m1_shade(out, NP_ART_Y + NP_ART / 2, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H);
+}
+
+static int mb_np_open(void) {
+    m1_open_now_playing();
+    return 0;
+}
+
+/* The track's cover, when the bar shows it, flies from the bar into Now Playing's cover (patch/cardgrow.c cg_fly_file: the server's file or the album's cache file at the size
+ * Now Playing shows it, small while paused with Shrink on Pause); 0 when it cannot (no cover: the page rises as before). */
+static int mb_np_fly(void) {
+    char url[80], tmp[NP_COVER_URL];
+    void *t = cc_playing();
+    const char *file = (const char *)0;
+    int server, sc, st, to[4], r[4];
+    unsigned album;
+    if (!t || !mb.art.bmp || cg_busy()) return 0;
+    sc = ls_rec_cover(t, tmp, sizeof tmp, &server);
+    album = *cc_str(t, REC_ALBUM) ? cc_album_key(t) : 0;
+    if (sc == 1)
+        file = tmp;
+    else if (sc != 0 && !server && album)
+        file = cc_url(url, album);
+    if (!file) return 0;
+    st = mclGetPlayStatus();
+    to[2] = np_shrink_setting() && (st == NP_PAUSED || st == NP_STOPPED) ? NP_ART_SMALL : NP_ART;
+    to[0] = NP_ART_X + (NP_ART - to[2]) / 2, to[1] = NP_ART_Y + (NP_ART - to[2]) / 2, to[3] = NP_ART_R * to[2] / NP_ART;
+    r[0] = MB_ART_X, r[1] = MB_ART_Y, r[2] = r[3] = MBS(&mb.art);
+    return cg_fly_file(mb.card, r, mb_np_rgb(album), mb_np_open, mb.win, file, mb.art.r ? mb.art.r : MB_ART_R, to);
+}
+
 static int mb_on_card(void *ctx, void *e) {
     if (mb.radio && rn_open() == 0) return RET_OK;
+    if (!mb.radio && mb_np_fly()) return RET_OK;
     return m1_on_player(ctx, e);
 }
 
-/* next_quick_click reads the event's time (it ignores a click within a second of the last); the click's own event is
+/* next_quick_click reads the event's time (it ignores a click within 250 ms of the last); the click's own event is
  * what the stock handlers pass. */
 static int mb_on_next(void *ctx, void *e) {
     unsigned ev[4];

@@ -63,11 +63,11 @@ def dots_pixels():
     return b''.join(struct.pack('<4B', c, c, c, 255) for y in range(DOTS) for x in range(DOTS) for c in [(x * 11 + y * 7) % 250 + 3])
 
 
-def with_menu(m, cls, texts=EN):
-    """The machine gets the asset's widgets of the menu and the "..." image; cls is Trap's class on top of the machine's own."""
+def with_menu(m, cls, texts=EN, head=False):
+    """The machine gets the asset's widgets of the menu and the "..." image; cls is Trap's class on top of the machine's own. head: the track sheet's head too (rm_head and its labels)."""
     m.__class__ = type('RM' + type(m).__name__, (Trap, type(m)), {})
     m.trap_setup()
-    for n in WIDGETS: Machine.widget(m, n)
+    for n in WIDGETS + (('rm_head', 'rm_htitle', 'rm_hsub') if head else ()): Machine.widget(m, n)
     m.images['rm_dots'] = (DOTS, DOTS, dots_pixels())
     for i, t in enumerate(texts): m.wtext[m.widgets[f'rm_label{i}']] = t.encode('utf-8').decode('latin-1')
     return m
@@ -77,10 +77,11 @@ def with_menu(m, cls, texts=EN):
 LETTERS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet']
 
 
-def songs(menu=True, plain=False, titles=LETTERS):
+def songs(menu=True, plain=False, titles=LETTERS, head=False):
     """The Songs page (the library in title order: sections, the A-Z rail) or, plain, the Favourites list (no sections, no rail), with the menu's widgets."""
     m = SG.list_machine(titles, O['CLASS_FAV']) if plain else SG.songs_machine(titles)
-    if menu: with_menu(m, 0)
+    m.images['drop_grabber'] = (O['VD_GRAB_W'], O['VD_GRAB_H'], b'\xff' * (4 * O['VD_GRAB_W'] * O['VD_GRAB_H']))   # (Control Center's grabber, as the built tree has it)
+    if menu: with_menu(m, 0, head=head)
     if plain: m.call(PSYMS['songs_open_list'], a0=O['HOME_FAV'], count=900000000)
     else: SG.open_page(m)
     SG.settle(m)
@@ -133,10 +134,17 @@ def asset_tests(ctx):
         expect([(i.type, i.x, i.y, i.h, i.w) for i in items] == [('button', 0, k * PLROW, PLROW, 320) for k in range(ASSET_ROWS)]
                and all(i.get(f'style:{st}:bg_color') == ('#FFFFFD10' if st == 'pressed' else '#00000000') and i.get(f'style:{st}:text_color') == '#FFFFFF' for i in items for st in pod_ui.STATES)
                and all(i.get(f'style:{st}:border') == 'none' and i.get(f'style:{st}:border_width') == '0' for i in items for st in pod_ui.STATES)
-               and [c.name for c in card.children][-2:] == ['rm_hair0', 'rm_hair1'] and len(card.children) == ASSET_ROWS + 2
+               and [c.name for c in card.children][-3:] == ['rm_hair0', 'rm_hair1', 'rm_head'] and len(card.children) == ASSET_ROWS + 3
                and all((h.type, h.x, h.y, h.w, h.h) == ('view', 0, 0, 320, 1) and h.get('visible') == 'false' and h.get('sensitive') == 'false'
                        and all(h.get(f'style:{st}:bg_color') == '#FFFFFF22' for st in pod_ui.STATES) for h in (tree.find('rm_hair0'), tree.find('rm_hair1'))),
-               f'{name}: seven transparent full-width 50 px rows without a border, pressed 6 % white; two hidden insensitive 320 x 1 hairlines (13 % white) last in the card, placed by the payload')
+               f'{name}: seven transparent full-width 50 px rows without a border, pressed 6 % white; two hidden insensitive 320 x 1 hairlines (13 % white), then the head, last in the card, placed by the payload')
+        head = tree.find('rm_head'); hl = [c for c in head.children]
+        expect((head.type, head.x, head.y, head.w, head.h) == ('view', 0, 0, 320, PLROW) and head.get('visible') == 'false' and head.get('sensitive') == 'false'
+               and all(head.get(f'style:{st}:border') == 'bottom' and head.get(f'style:{st}:border_color') == '#FFFFFF22' for st in pod_ui.STATES)
+               and [(c.name, c.type, c.x, c.y, c.get('style:normal:font_size')) for c in hl] == [('rm_htitle', 'hscroll_label', O['RM_HEAD_TX'], O['RM_HEAD_TITLE_Y'], '17'),
+                                                                                                ('rm_hsub', 'hscroll_label', O['RM_HEAD_TX'], O['RM_HEAD_SUB_Y'], '15')]
+               and all(c.get('sensitive') == 'false' and c.get('ellipses') == 'true' for c in hl),
+               f'{name}: the head, one row high, hidden and insensitive, a hairline under it, the 17 px title and 15 px artist from x {O["RM_HEAD_TX"]} (the card paints the cover)')
         expect([ic.get('image') for ic in icons] == ['rm_ic_next', 'rm_ic_after', 'rm_ic_add', 'rm_ic_fav', 'rm_ic_info', 'rm_ic_pin', 'pod_ic_remove_red'] == [n for n, _ in mod_icons.RM_MENU_ICONS + (mod_icons.RM_REMOVE,)] and mod_icons.RM_FAV_ON == ('rm_ic_unfav', 'star')
                and mod_icons.RM_REMOVE == ('pod_ic_remove_red', 'list-x')
                and [g for _, g in mod_icons.RM_MENU_ICONS] == ['list-start', 'list-end', 'list-plus', 'star', 'info', 'pin']
@@ -878,4 +886,197 @@ def star_tests(ctx):
         expect(nq(m) == 3, f'{page}: painting again reads nothing')
 
 
-SECTIONS = [asset_tests, paint_tests, touch_tests, hold_tests, menu_tests, fav_info_tests, source_tests, queue_tests, pin_row_tests, mix_row_tests, star_tests]
+def head_tests(ctx):
+    """9. The track sheet's head (patch/rowmenu.c rm_head_set / rm_on_paint): one row over the rows with the song's title, artist and cover, the glass one row higher; the bottom sheets
+    slide up from the window's foot and back down (rm_slide_tick)."""
+    expect = ctx.expect
+    m = songs(plain=True, head=True)
+    lay = lay_of(m, True)
+    card = m.widgets['rm_card']
+    SG.tap(m, 288, lay.row_y(2) + 30)
+    ys, cd = where(m, [c for c in m.calls if c[0] in ('widget_move', 'widget_resize')])
+    expect(vis(m, 'rm_head')[0] == 1 and vis(m, 'rm_head')[1] == 0 and m.wtext[m.widgets['rm_htitle']] == LETTERS[2]
+           and m.props.get((card, 'style:normal:bg_image')) == 'pc_sheet7' and ys.get('rm_item5') == PLROW,
+           f'the head shows (insensitive) with the song\'s title, the rows one row lower, the glass of the rows and the head ({ys}, {m.props.get((card, "style:normal:bg_image"))})')
+    fn, ctx_ = m.bound[(card, O['EVT_AFTER_PAINT'])]
+    m.blits.clear(); m.call(fn, a0=ctx_, a1=m.paint_event(), count=4000000)
+    art = [b for b in m.blits if b[2] == (O['RM_HEAD_ART_X'], (PLROW - O['RM_HEAD_ART']) // 2, O['RM_HEAD_ART'], O['RM_HEAD_ART'])]
+    expect(len(art) == 1, f'the card paints the cover, {O["RM_HEAD_ART"]} px at x {O["RM_HEAD_ART_X"]}, centred in the head ({m.blits})')
+    SG.click(m, 'rm_scrim')
+    expect(vis(m, 'rm_card') == (0, 0), 'closed (dark: at once)')
+    # the slide, lit and with the motion on
+    m.motion = True; m.screen(1)
+    SG.tap(m, 288, lay.row_y(2) + 30)
+    rest = 450 - 7 * PLROW
+    y0 = m.props.get((card, 'y'))
+    tick = PSYMS['rm_slide_tick']
+    m.run_wtimers(48, tick); y1 = m.props.get((card, 'y'))
+    m.run_wtimers(400, tick); y2 = m.props.get((card, 'y'))
+    expect(y0 == rest + 7 * PLROW and rest < y1 < y0 and y2 == rest and vis(m, 'rm_card') == (1, 1), f'the sheet slides up from under the foot to its place ({y0}, {y1}, {y2})')
+    SG.click(m, 'rm_scrim')
+    expect(vis(m, 'rm_card') == (1, 0), 'closing: insensitive at once, still shown')
+    m.run_wtimers(400, tick)
+    expect(vis(m, 'rm_card') == (0, 0) and m.props.get((card, 'y')) == rest and not any(v[1] == tick for v in m.wtimers.values()), 'then it slides down, hides, and rests at its place again')
+    # the grabber on the card's top (Control Center's), and the pull-down: the card follows the finger; past a third or a flick closes it, less springs back
+    SG.tap(m, 288, lay.row_y(2) + 30); m.run_wtimers(400, tick)
+    fn, ctx_ = m.bound[(card, O['EVT_AFTER_PAINT'])]
+    m.blits.clear(); m.call(fn, a0=ctx_, a1=m.paint_event(), count=4000000)
+    w = m.props.get((card, 'w'), O['PM_DIALOG_W'])
+    expect([b for b in m.blits if b[2] == ((w - O['VD_GRAB_W']) // 2, O['RM_GRAB_Y'], O['VD_GRAB_W'], O['VD_GRAB_H'])], f'the grabber: centred on the card\'s top, {O["VD_GRAB_W"]} x {O["VD_GRAB_H"]} at y {O["RM_GRAB_Y"]} ({m.blits})')
+    def pe(kind, x, y):
+        e = m.alloc(0x40); m.u.mem_write(e, bytes(0x40)); m.setword(e, O[kind]); m.setword(e + O['PE_X'], x); m.setword(e + O['PE_Y'], y)
+        f, c = m.bound[(card, O[kind])]
+        return m.call(f, a0=c, a1=e, count=4000000)
+    H = 7 * PLROW; Y = 30 + rest + 80
+    pe('EVT_POINTER_DOWN_BEFORE', 160, Y)
+    expect(pe('EVT_POINTER_MOVE_BEFORE', 162, Y + 5) == O['RET_OK'] and m.props.get((card, 'y')) == rest, 'a press that has moved 5 px: still the row\'s')
+    m.clock += 50; m.calls = []
+    r = pe('EVT_POINTER_MOVE_BEFORE', 163, Y + 40)
+    aborts = [c for c in m.calls if c[0] == 'widget_dispatch_event_to_target_recursive' and c[2] == O['EVT_POINTER_ABORT']]
+    expect(r == O['RET_STOP'] and aborts and m.props.get((card, 'y')) == rest + 40 - O['NPI_TAP_PX'], f'40 px down: claimed, the row\'s press cancelled, the card follows the finger ({m.props.get((card, "y"))})')
+    m.clock += 400; pe('EVT_POINTER_MOVE_BEFORE', 163, Y + 50); m.clock += 300
+    pe('EVT_POINTER_UP_BEFORE', 163, Y + 50); y1 = m.props.get((card, 'y'))
+    m.run_wtimers(400, tick)
+    expect(y1 == rest + 40 and m.props.get((card, 'y')) == rest and vis(m, 'rm_card') == (1, 1), f'a slow release short of a third: it springs back up from there ({y1} to {m.props.get((card, "y"))})')
+    pe('EVT_POINTER_DOWN_BEFORE', 160, Y); pe('EVT_POINTER_MOVE_BEFORE', 160, Y + 20); m.clock += 400
+    pe('EVT_POINTER_MOVE_BEFORE', 160, Y + 20 + H // 3 + 20); m.clock += 300; pe('EVT_POINTER_UP_BEFORE', 160, Y + 20 + H // 3 + 20); y2 = m.props.get((card, 'y'))
+    m.run_wtimers(400, tick)
+    expect(y2 > rest + H // 3 and vis(m, 'rm_card') == (0, 0) and m.props.get((card, 'y')) == rest, f'past a third: it closes, going on down from there ({y2}), and rests at its place again')
+    SG.tap(m, 288, lay.row_y(2) + 30); m.run_wtimers(400, tick)
+    pe('EVT_POINTER_DOWN_BEFORE', 160, Y); m.clock += 20; pe('EVT_POINTER_MOVE_BEFORE', 160, Y + 15); m.clock += 40; pe('EVT_POINTER_UP_BEFORE', 160, Y + 50)
+    m.run_wtimers(400, tick)
+    expect(vis(m, 'rm_card') == (0, 0), 'a quick flick down (50 px in 60 ms): it closes')
+    SG.tap(m, 288, lay.row_y(2) + 30); m.run_wtimers(400, tick)
+    pe('EVT_POINTER_DOWN_BEFORE', 160, Y); pe('EVT_POINTER_MOVE_BEFORE', 160, Y - 20)
+    expect(pe('EVT_POINTER_MOVE_BEFORE', 160, Y + 60) == O['RET_OK'] and m.props.get((card, 'y')) == rest, 'a press that went up first stays the rows\' (no pull)')
+    pe('EVT_POINTER_UP_BEFORE', 160, Y + 60)
+    # a tap on the head sheet's grabber closes it (the window 30 px down the screen, under the status bar); a tap on the head beside it, or a press that moved, does not
+    m.props[(m.window, 'y')] = 30
+    top = 30 + rest
+    for name, (x, y), shut in (('on the pill', (160, top + 4), True), ('at the band\'s corner', (112, top + 22), True), ('on the head\'s cover', (30, top + 20), False),
+                               ('under the band (the title)', (160, top + 26), False)):
+        if vis(m, 'rm_card') != (1, 1): SG.tap(m, 288, lay.row_y(2) + 30); m.run_wtimers(400, tick)
+        pe('EVT_POINTER_DOWN_BEFORE', x, y); r = pe('EVT_POINTER_UP_BEFORE', x + 2, y + 1); m.run_wtimers(400, tick)
+        expect((r == O['RET_STOP'] and vis(m, 'rm_card') == (0, 0)) if shut else (r == O['RET_OK'] and vis(m, 'rm_card') == (1, 1)),
+               f'a tap {name}: ' + ('the sheet slides down' if shut else 'the sheet stays') + f' ({r}, {vis(m, "rm_card")})')
+    if vis(m, 'rm_card') != (1, 1): SG.tap(m, 288, lay.row_y(2) + 30); m.run_wtimers(400, tick)
+    pe('EVT_POINTER_DOWN_BEFORE', 160, top + 4); pe('EVT_POINTER_MOVE_BEFORE', 175, top + 4); r = pe('EVT_POINTER_UP_BEFORE', 175, top + 4)
+    expect(r == O['RET_OK'] and vis(m, 'rm_card') == (1, 1), 'a press on the grabber that moved sideways: no close')
+    # the grabber clear of the head's text: its rows end above the title's box top plus the room the 17 px face leaves over its tallest ink (an accented capital: 2 px under the box top)
+    expect(O['RM_GRAB_Y'] + O['VD_GRAB_H'] < O['RM_HEAD_TITLE_Y'] and O['RM_HEAD_TITLE_Y'] + 22 <= O['RM_HEAD_SUB_Y'] + 1 and O['RM_HEAD_SUB_Y'] + 19 <= PLROW,
+           'the grabber (rows 2 .. 6) ends above the head\'s title box; the title and artist boxes fit the head row')
+
+
+def swipe_tests(ctx):
+    """14. Row swipe (patch/songs.c sg_sw_*, patch/rowmenu.c rowmenu_swipe): right Play Next, left Favorite / Undo Favorite; the band, its label, the row moved; the list held still while claimed;
+    a short swipe, a vertical start, the left edge, the "..." zone, select mode and an abort do nothing; the row eases back."""
+    expect = ctx.expect
+    CLAIM, ACT, MAX, BACK = O['SG_SW_CLAIM_PX'], O['SG_SW_ACT_PX'], O['SG_SW_MAX_PX'], O['SG_SW_BACK_MS']
+    NEXT, FAV = O['SG_SW_NEXT_RGB'], O['SG_SW_FAV_RGB']
+    slide = lambda m: m.props.get((m.sv, 'yslidable'))
+    lifted = lambda m: m.word(PSYMS['m1_lift_sv'])
+    sw = lambda m: len([f for f in frame(m)[0] if f[0] in (NEXT, FAV)])   # a band painted: the row is moved
+
+    def frame(m):
+        """(fills, [(text, rect, style, canvas x)]) of one paint."""
+        drawn = []
+        m.on_text = lambda t: drawn.append(m.word(m.canvas + O['CANVAS_OX']))
+        _, texts, styles, fills = SG.paint(m)
+        m.on_text = None
+        return fills, [(t, r, st, ox) for (t, r), st, ox in zip(texts, styles, drawn)]
+
+    def press(m, x, y): SG.touch(m, 'down', x, SG.SCREEN_Y0 + y, 'sg_on_down')
+    def move(m, x, y, t=1040): SG.touch(m, 'move', x, SG.SCREEN_Y0 + y, 'sg_on_move', t)
+    def release(m, x, y): SG.touch(m, 'up', x, SG.SCREEN_Y0 + y, 'sg_on_up', 1100)
+    def ease(m, ms=BACK + 40):
+        e = m.alloc(0x60); m.u.mem_write(e, bytes(0x60)); m.setword(e + O['TIMER_CTX'], m.window)
+        for _ in range(ms // 16):
+            m.clock += 16
+            if m.call(PSYMS['sg_sw_tick'], a0=e, count=40000000) == O['RET_REMOVE']: return True
+        return False
+
+    m = songs()
+    lay = lay_of(m, False)
+    i = 2; y = lay.row_y(i) + 30; ry = lay.row_y(i)
+    title = LETTERS[i]
+    calm, _ = frame(m)
+    _, base = frame(m)
+    ox0 = next(ox for t, _, _, ox in base if t == title)
+    press(m, 150, y); move(m, 150 + CLAIM - 1, y)
+    expect(slide(m) != 0 and lifted(m) != m.sv, f'{CLAIM - 1} px sideways: not claimed, the list scrolls as ever')
+    move(m, 150 + 60, y)
+    fills, texts = frame(m)
+    band = [f for f in fills if f[0] == NEXT]
+    lab = [(t, r, st) for t, r, st, _ in texts if t == 'Playing Next' or t == 'Play Next']
+    row_ox = next(ox for t, _, _, ox in texts if t == title)
+    expect(slide(m) == 0 and lifted(m) == m.sv, 'claimed: yslidable off and the scroll hook\'s list set (the list stays still)')
+    expect(band and band[0][1:4] == (0, ry, 60) and row_ox - ox0 == 60, f'60 px right: the green band fills x 0..60 of the row, the row is drawn 60 px right ({band}, {row_ox - ox0})')
+    expect(lab and lab[0][0] == 'Play Next' and lab[0][2] == 'label_row_sub' and lab[0][1][0] + lab[0][1][2] - 1 <= 60 - O['SG_SW_LABEL_X'], f'its label "Play Next" is grey and comes in with the row\'s edge ({lab})')
+    move(m, 150 + MAX + 50, y)
+    fills, texts = frame(m)
+    lab = [(t, r, st) for t, r, st, _ in texts if t == 'Play Next']
+    expect([f for f in fills if f[0] == NEXT][0][3] == MAX and lab[0][2] == 'label_row_title' and lab[0][1][0] == O['SG_SW_LABEL_X'], f'past {ACT} px the label is white, at x {O["SG_SW_LABEL_X"]}; the row stops at {MAX} px ({lab})')
+    m.calls = []
+    release(m, 150 + MAX + 50, y)
+    calls = list(m.calls)
+    expect(len(m.up_calls) == 1 and m.up_calls[0][1] == 0 and len(m.up_calls[0][0]) == 1 and toasts_in(calls) == ['Playing Next'] and vis(m, 'rm_card') == (0, 0)
+           and not any(c[:2] == ('navigator_to_with_context', 'playing_page') for c in calls), f'the release: Play Next of the row (upnext_add, one row, after 0), "Playing Next"; no sheet, nothing plays ({m.up_calls}, {toasts_in(calls)})')
+    expect(slide(m) != 0 and lifted(m) != m.sv, 'the list scrolls again')
+    expect(ease(m) and sw(m) == 0, 'the row eases back and the timer goes')
+    fills, texts = frame(m)
+    expect(not [f for f in fills if f[0] in (NEXT, FAV)] and next(ox for t, _, _, ox in texts if t == title) == ox0, 'eased back: no band, the row in its place')
+    # a short swipe: nothing
+    m.up_calls.clear(); m.calls = []
+    press(m, 150, y); move(m, 150 + ACT - 1, y); release(m, 150 + ACT - 1, y)
+    expect(not m.up_calls and not toasts_in(m.calls) and not any(c[0] == 'navigator_to_with_context' for c in m.calls), f'{ACT - 1} px: nothing is done, nothing plays')
+    ease(m)
+    # left: Favorite, then Undo Favorite
+    m.calls = []
+    press(m, 200, y); move(m, 200 - 140, y)
+    fills, texts = frame(m)
+    band = [f for f in fills if f[0] == FAV]
+    lab = [(t, r, st) for t, r, st, _ in texts if t in ('Favorite', 'Undo Favorite')]
+    end = O['SG_RAIL_X'] - O['SG_SW_LABEL_X']
+    expect(band and band[0][1:4] == (320 - 140, ry, 140) and lab and lab[0][0] == 'Favorite' and lab[0][2] == 'label_row_title' and lab[0][1][0] + lab[0][1][2] - 1 == end,
+           f'140 px left: the red band on the right, "Favorite" white, ending left of the rail ({band}, {lab})')
+    release(m, 200 - 140, y)
+    expect(m.fav_rows and m.fav_rows[0][2] == title and toasts_in(m.calls) == ['Added to Favorites'], f'the release adds the row to the favourites ({m.fav_rows}, {toasts_in(m.calls)})')
+    ease(m); m.calls = []
+    press(m, 200, y); move(m, 200 - 120, y)
+    _, texts = frame(m)
+    expect([t for t, _, _, _ in texts if t in ('Favorite', 'Undo Favorite')] == ['Undo Favorite'], 'the same row now reads "Undo Favorite"')
+    release(m, 200 - 120, y)
+    expect(not m.fav_rows and toasts_in(m.calls) == ['Removed from Favorites'], f'and the release removes it ({toasts_in(m.calls)})')
+    ease(m)
+    # what never claims
+    def unclaimed(what, x0, path, setup=None):
+        mm = songs()
+        if setup: setup(mm)
+        mm.calls = []
+        press(mm, x0, y)
+        for dx, dy in path: move(mm, x0 + dx, y + dy)
+        claimed = slide(mm) == 0 or sw(mm) != 0
+        release(mm, x0 + path[-1][0], y + path[-1][1])
+        expect(not claimed and not mm.up_calls and not mm.fav_rows, f'{what}: no swipe')
+        return mm
+    unclaimed('up or down first (then sideways)', 150, [(0, CLAIM), (120, CLAIM)])
+    unclaimed('a diagonal (as far down as sideways)', 150, [(30, 20), (120, 70)])
+    unclaimed('a press at the left edge (the edge Back\'s)', O['EB_EDGE_PX'] - 1, [(120, 0)])
+    unclaimed('a press on the "..."', 252, [(-120, 0)])
+    unclaimed('select mode', 150, [(120, 0)], lambda mm: SG.pick(mm, 'select'))
+    # an abort: no act, the list scrolls again
+    m = songs(); m.calls = []
+    press(m, 150, y); move(m, 150 + 120, y)
+    SG.touch(m, 'abort', 150 + 120, SG.SCREEN_Y0 + y, 'sg_on_abort')
+    expect(not m.up_calls and slide(m) != 0 and lifted(m) != m.sv and ease(m) and sw(m) == 0, 'an abort: nothing is done, the list scrolls again, the row eases back')
+    # the Favourites list (no rail): the label ends SG_SW_LABEL_X from the right edge
+    m = songs(plain=True)
+    y2 = SG.TOP + 3 * ROW + 30
+    press(m, 200, y2); move(m, 200 - 130, y2)
+    _, texts = frame(m)
+    lab = [(t, r) for t, r, _, _ in texts if t in ('Favorite', 'Undo Favorite')]
+    expect(lab and lab[0][1][0] + lab[0][1][2] - 1 == 320 - O['SG_SW_LABEL_X'], f'no rail: the label ends {O["SG_SW_LABEL_X"]} px from the right edge ({lab})')
+    SG.touch(m, 'abort', 70, SG.SCREEN_Y0 + y2, 'sg_on_abort')
+
+
+SECTIONS = [asset_tests, paint_tests, touch_tests, hold_tests, menu_tests, fav_info_tests, source_tests, queue_tests, pin_row_tests, mix_row_tests, star_tests, head_tests, swipe_tests]

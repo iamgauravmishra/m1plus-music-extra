@@ -353,7 +353,7 @@ static int rp_now(const char *url, int r) {
 /* The stations in the list mode: the Albums list's rows (grid_list_paint), the first one rp_top() down the content. In Edit a mark and a handle on every row; a lifted (or landing) row's
  * slot stays empty (the rows either side of it are painted as two runs, row by row while they slide) and the row floats over them. */
 static void rp_paint_list(void *canvas) {
-    int r0, r1, p, co = rp_off() - rp_top(), shift = rp.select ? SG_SEL_COL : 0, press = rp.select ? 0 : rp.press,
+    int r0, r1, p, co = rp_off() - rp_top(), shift = m1_sel_col(&rp.ms), press = rp.select ? 0 : rp.press,
                    s = rp.lift.on ? rp.lift.slot : m1_lift_fl(&rp.lift) - 1;
     rp_span(&r0, &r1);
     if (r1 < r0) return;

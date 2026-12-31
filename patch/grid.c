@@ -677,19 +677,19 @@ int grid_bars_start(void *win) {
     return gb.timer != 0;
 }
 
-/* A bar's height in 0 .. 256 of its range: a triangle over its period, smoothed (eased in and out at both ends). */
-static int gb_level(unsigned now, unsigned period) {
-    unsigned s = now % period, t = s * 2 < period ? s * 512 / period : (period - s) * 512 / period;
-    return (int)(t * t * (768 - 2 * t) >> 16);
+/* A bar's height in 0 .. 256 of its range at beat n: a triangle t beats long, in steps. */
+static int gb_level(unsigned n, unsigned t) {
+    int s = (int)(n % t), at = 2 * s - (int)t;
+    return (at < 0 ? -at : at) * 256 / (int)t;
 }
 
 /* The bars in their square; live: moving while the player plays and the square joins the timer's repaint, else at rest and nothing kept. */
 static void gb_bars(void *canvas, int x, int y, int side, int live) {
-    static const unsigned short period[3] = {GB_P0, GB_P1, GB_P2};
+    static const unsigned char beats[3] = {GB_T0, GB_T1, GB_T2}, start[3] = {GB_S0, GB_S1, GB_S2};
     static const unsigned char rest[3] = {GB_REST0, GB_REST1, GB_REST2};
-    int bw = side / 5, gap = (side - 3 * bw) / 2, x0 = x + (side - 3 * bw - 2 * gap) / 2, i;
+    int bw = side >= 14 ? side / 7 : 2, gap = bw, x0 = x + (side - 3 * bw - 2 * gap) / 2, i;
     int moving = live && gb_playing();
-    unsigned now = time_now_ms();
+    unsigned beat = time_now_ms() / GB_MS;
     if (!canvas || bw < 1) return;
     if (live && m1_screen_lit() && gb.win) {
         int r[4];
@@ -709,7 +709,7 @@ static void gb_bars(void *canvas, int x, int y, int side, int live) {
     }
     canvas_set_fill_color(canvas, ui_ink(pal_fill()) | 0xffu << 24);
     for (i = 0; i < 3; ++i) {
-        int pct = moving ? GB_LOW + (100 - GB_LOW) * gb_level(now, period[i]) / 256 : rest[i];
+        int pct = moving ? GB_LOW + (100 - GB_LOW) * gb_level(beat + start[i], beats[i]) / 256 : rest[i];
         int h = (side * pct + 50) / 100;
         if (h < 1) h = 1;
         canvas_fill_rect(canvas, x0 + i * (bw + gap), y + side - h, bw, h);

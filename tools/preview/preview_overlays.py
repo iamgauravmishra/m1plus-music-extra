@@ -41,7 +41,18 @@ def dialogs(tree):
                 im.alpha_composite(Image.new('RGBA', (1, 48), (255, 255, 255, 0x22)), (x + 129, y + 131)); d = ImageDraw.Draw(im)
                 d.text((x + 65, y + 155), 'No', font=font, fill='white', anchor='mm'); d.text((x + 195, y + 155), 'Yes', font=font, fill='white', anchor='mm')
         return f
-    return [page(tree, body(True)), page(tree, body(False))]
+    def banner(lines):   # the compact message (patch/common.c m1_msginfo_compact): a 260 px pill resting 8 px from the top, the lines 12 px down, 22 px apart
+        def f(im, d, font):
+            for y in range(0, H, 48):
+                d.rectangle((24, y + 14, 24 + 120 + (y * 7) % 90, y + 24), fill=(150, 150, 150, 255))
+            im.alpha_composite(Image.new('RGBA', (W, H), (0, 0, 0, SCRIM[False])))
+            card = load(tree, 'pod_msg_card1' if len(lines) == 1 else 'pod_msg_card2')
+            x, y = (W - 260) // 2, 8
+            im.alpha_composite(card, (x, y)); d = ImageDraw.Draw(im)
+            for i, (t, c) in enumerate(lines): d.text((W // 2, y + 12 + 22 * i + 10), t, font=font, fill=c, anchor='mm')
+        return f
+    return [page(tree, body(True)), page(tree, body(False)), page(tree, banner([('Network Disconnected', 'white')])),
+            page(tree, banner([('Saved to the card', 'white'), ('Settings Backup', (160, 160, 160))]))]
 
 
 def main():

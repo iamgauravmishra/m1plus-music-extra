@@ -1,6 +1,6 @@
 # Lyrics page
 
-**Sources:** `patch/lyrics.c`, `patch/lyrics.h`, `patch/lyrtag.c`, `patch/lyrtag.h`, `patch/nowplaying.c`, `tools/mod_nowplaying.py`,
+**Sources:** `patch/lyrics.c`, `patch/lyrics.h`, `patch/lyrhead.c`, `patch/lyrtag.c`, `patch/lyrtag.h`, `patch/nowplaying.c`, `tools/mod_nowplaying.py`,
 `tools/mod_font.py`, `tools/font_inter.py`, `tools/pod_pages.py`. `LYRICS_PINS` in `tools/pod.py`.
 
 Now Playing shows synchronized lyrics with a highlighted current line, staggered spring scrolling,
@@ -32,6 +32,46 @@ calls `ly_start`, the 500 ms `np_work` tick calls `ly_tick`, `np_stop` calls `ly
 - Leading blanks are dropped (`ly_lead`: space, tab, U+00A0, U+2000..U+200B, U+202F, U+3000,
   U+FEFF) because stock keeps everything after the time stamp's `]`, so LRCLIB's `[00:12.34] text`
   indented the first row. Blanks inside and at the end stay.
+
+## Head
+
+`patch/lyrhead.c` (after upstream M1+ Music 1.14's lyrics side, MIT, imfing; written anew on stock's
+slide view) puts the cover and the track above the lines: `np_lh_art`, a clear `LH_ART` (44) px view
+at `LH_X`, `LH_Y` (28, 28: the big cover's top left corner) holding the cover as a resident picture
+(`mb_art`, `LH_ART_R` corners), and the labels `np_lh_title` (18 px, white) and `np_lh_artist` (15 px,
+grey) beside it to the page's right margin, ellipsized. All three are hidden and insensitive in the
+asset (`tools/mod_nowplaying.py` `LH_*`).
+
+- **Start** (`lh_start`, from `np_start` after `ly_start`): with the three widgets and the engine on
+  Now Playing's box, `ly_view_top(LH_CUT)` moves `np_lyrics` `LH_CUT` (50) px down and makes it as
+  much shorter (258 px, ending at 336 as before) with the anchor 50 less (68), so the current line
+  stays at window y 146; then the head shows. A missing widget or no engine (stock's list): nothing.
+- **Texts and cover** (`lh_header`, `lh_settle`, from `np_header`): the title and artist the info
+  header gets, the cover by `mb_art_cover` on another track and the same `/tmp` file watch. Spoken
+  audio (the notes page in this slot) hides the head and turns the shrink off.
+- **The shrink.** No gesture of its own: the slide view's page swipe, its drag and its settle to the
+  nearer page, as before, so the close drag, the left-edge Back, the double tap and the lines'
+  direction lock are unchanged. Each paint of `slide_view` reads its `value` and `xoffset` (a swipe
+  to the next page is a negative offset) for how far it is from the cover page to this one (0..256).
+  Between them (`lh_on_before`) the cover widget and its shadow are skipped for that paint (opacity
+  byte 0, under widget_paint's 9) and put back after it (`lh_on_after`), which draws the cover's kept
+  picture (`np_cover_pic`: the cover as last painted whole, taken offscreen outside the paint, its
+  corners in its alpha, only for the cover shown now, at the widget's side) from the widget's place
+  and side to the head's, through the canvas. Each frame makes it at the size it is drawn (`lh_frame`,
+  into one bitmap of the kept picture's side, freed with the page): each pixel the mean of the kept
+  pixels it covers, the corners cut at a radius going evenly from the kept picture's (`np_cover_pic_r`)
+  to `LH_ART_R`, and the covers' faint inside edge (`m1_cover_edge_at`) coming in at `M1_EDGE_A` as far
+  as the swipe has gone. So the way starts as the big cover (its radius, no edge) and its last frame is
+  the small cover's picture (`LH_ART_R` corners, the edge). About the kept picture's pixel count of reads
+  a frame, no scaling in the canvas. The head's own small cover is not drawn meanwhile. The
+  slide view repaints itself whole while it moves, so nothing more is invalidated. The rectangles are
+  the slide view's own (`canvas_draw_image` adds the canvas' origin). A before-paint puts back a hiding
+  whose after-paint never came. A track with no picture of its own shows the kept picture (stock's
+  placeholder) made at the small cover's size, as the way's end.
+- **Fallbacks:** no kept picture yet or a picture of another side: the cover slides
+  with its page, as before. With the kill switch none of Now Playing's payload runs.
+
+Preview: `tools/preview/preview_lyrhead.py`.
 
 ## Full screen button
 
@@ -229,16 +269,37 @@ tag: a line without `[` is skipped (`0x5d3dec`). Plain lyrics (LRCLIB's `plainLy
 ## Word-timed lyrics
 
 "Enhanced" `.lrc` files time every word: `[00:12.34]<00:12.34>One <00:12.90>word`; some tools write
-`[00:12.90]` between the words instead. Stock would show the `<…>` marks as text, or only a line's
-last word. `lt_unmark` (`patch/lyrtag.c`) takes the marks out in place: `<mm:ss.xx>` anywhere,
-`[mm:ss.xx]` once the line has had its time tag and some text, and one of the two blanks round a
-mark. The tags a line starts with stay, so the lines show as those of any timed file.
+`[00:12.90]` between the words instead. The page sweeps such a line word by word; a line without
+marks shows as before. After M1+ Music 1.14's word lyrics (fac5e7d6, MIT, imfing): its mark parser
+(`ly_tag`, `ly_words`) and clock, redrawn on this page's labels.
 
-- Hook 43 (`ly_lrc_open`) hands the reader a copy without the marks (`/tmp/m1plus-plain.lrc`, as for
-  plain lyrics; `ly_plain_n` stays 0) when the file has any, else the file itself. Embedded and server
-  lyrics pass through it too. A file with marks and no line tag is plain lyrics without them.
-- The Pod lyrics view (`ip_lyr_parse`) and Cover & Lyrics' preview (`oa_lyrics_open`) call it on
-  their own text; a saved or downloaded file keeps its marks.
+- Hook 43 (`ly_lrc_open`): a timed file keeps its `<…>` marks, so the reader keeps them in the row
+  text (it keeps what follows a line's last `]`). One with `[…]` word marks is handed over as a copy
+  with them turned into `<…>` (`lt_wordmarks`, the same length). Plain lyrics lose their marks
+  (`lt_unmark`): `<mm:ss.xx>` anywhere, `[mm:ss.xx]` once the line has had its tag and some text,
+  and one of the two blanks round a mark. Embedded and server lyrics pass through the hook too.
+- `ly_text` reads a row in `LY_RAW_BUF` bytes and takes the marks out (`ly_words`), so breaks,
+  heights and the label text are those of the clean line. A line with marks sets `anyw`.
+- When a word-timed line becomes current, `ly_wprep` measures its timed pieces once with the probe:
+  row and x range from the line's breaks, widths added as `ly_break` adds them. A piece broken over
+  two rows ends at its row's end; pieces past a cut line are dropped. Text before the first mark
+  starts at the line's time; a last piece with no end mark lasts `LY_WORD_MS`.
+- The current line's label is drawn in parts side by side, each pixel once, so the letters keep
+  their weight. Its own paint, at `LY_UNSUNG` of its opacity, is cut to the rows under the sung one
+  (`ly_on_before`, `EVT_BEFORE_PAINT`; `ly_on_after` puts the clip back). Its `EVT_PAINT_DONE` listener
+  (`ly_on_done`) paints the rest with `widget_paint`, each part clipped: the rows above the sung point
+  and the sung row up to the point at the full opacity, a `LY_SOFT` px edge at half, the rest of the
+  row at `LY_UNSUNG`. The clip and the opacity byte are put back. A flag stops the replay from nesting.
+  Bound after-paint before before-paint: a refused bind leaves the own paint whole (the sung part over it).
+- `ly_clock` gives the position in ms. A new second can be seen up to `LY_LATE_MS` late, so the
+  first second seen after a start or a jump sets the clock to its start, and a later one moves it
+  only when it comes earlier than the clock says. It never steps back. A tap's seek starts the clock
+  at the line's second (`ly_clock_at`).
+- `ly_wframe` (`LY_FRAME_MS`) moves the sung point while the lyrics have marks, the player plays and
+  the lines are seen (`ly_seen`: screen lit, the window in front, and inside a slide view the
+  lyrics page shown). It ends itself otherwise; the page tick starts it again.
+- The Pod lyrics view (`ip_lyr_parse`) and Cover & Lyrics' preview (`oa_lyrics_open`) call
+  `lt_unmark` on their own text; a saved or downloaded file keeps its marks.
 
 ## Embedded lyrics
 
@@ -297,5 +358,6 @@ the stock list; animation failures snap. Destroy removes timers and ignores stra
 
 ## Limits
 
-Blur, line translation, per-word fill and a larger current line are not implemented. Dots between
+Blur, line translation and a larger current line are not implemented. The word sweep fills each
+word evenly over its time, with no per-glyph timing. Dots between
 lyric lines are not enabled.

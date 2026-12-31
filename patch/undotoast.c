@@ -30,8 +30,6 @@ static struct {
     int down;
 } ut __attribute__((section(".scratch")));
 
-int ut_pending(void) { return ut.commit != 0; }
-
 static void ut_style(void *w, const char *prop, unsigned val) {
     static const char *const state[3] = {"normal", "disable", "focused"};
     unsigned v[4];

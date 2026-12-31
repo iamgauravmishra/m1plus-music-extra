@@ -496,3 +496,25 @@ unsigned lt_unmark(char *s, unsigned n) {
     }
     return (unsigned)(o - s);
 }
+
+unsigned lt_wordmarks(char *s, unsigned n) {
+    char *p = s, *end = s + n;
+    int tag = 0, text = 0; /* this line: a time tag; text came after it */
+    unsigned k, changed = 0;
+    while (p < end) {
+        k = lt_mark(p, end);
+        if (k && *p == '[' && tag && text) {
+            p[0] = '<', p[k - 1] = '>', ++changed;
+        } else if (k && *p == '[') {
+            tag = 1, text = 0;
+        } else if (!k) {
+            k = 1;
+            if (*p == '\n' || *p == '\r')
+                tag = text = 0;
+            else if (*p != ' ' && *p != '\t')
+                text = 1;
+        }
+        p += k;
+    }
+    return changed;
+}

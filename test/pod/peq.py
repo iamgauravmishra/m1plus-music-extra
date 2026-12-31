@@ -571,7 +571,7 @@ SORTED = ['akg k371.TXT', 'broken.txt', 'Sennheiser HD 600.txt']   # page_tests'
 def recent(m): return [l for l in m.fs.get(RECENT, b'').decode().split('\n') if l]
 
 
-def page(files=(), flag=0, state=None, card=True, hist=None):
+def eq_machine(files=(), flag=0, state=None, card=True, hist=None):
     m = demo_machine()
     m.card_mounted = card
     m.u.mem_write(pod.DATA['EQ_FLAG'][0], bytes([flag]))
@@ -580,18 +580,34 @@ def page(files=(), flag=0, state=None, card=True, hist=None):
     for name, data in files: m.put(f'{EQ_DIR}/{name}', data)
     if state is not None: m.fs[STATE] = state
     if hist is not None: m.fs[RECENT] = ''.join(n + '\n' for n in hist).encode()
-    for i in range(ROWS):
-        for base in ('pod_row', 'pod_label', 'pod_check'):
-            if base != 'pod_check' or i: m.widget(f'{base}{i}')
-        if 0 < i < ROWS - 1: m.lookups[(m.widgets[f'pod_row{i}'], 'pod_hair')] = m.alloc(0x80)   # a hairline on every row but the card's last (the asset's)
-    for n in ('pod_switch0', 'pod_scrollview', 'pod_note0_t', 'pod_note1', 'pod_gap0', 'pod_value1', f'pod_row{ROWS}', f'pod_value{ROWS}', f'pod_row{ROWS + 1}', f'pod_value{ROWS + 1}'): m.widget(n)
-    m.lookups[(m.widgets['pod_note1'], 'pod_note1_t')] = m.alloc(0x80)
+    return m
+
+
+def page(files=(), flag=0, state=None, card=True, hist=None):
+    """The Presets page (patch/peq_ui.c peqpick_opened): 10-Band EQ, the preset rows, the hint, All Presets."""
+    m = eq_machine(files, flag, state, card, hist)
+    for i in range(1, ROWS):
+        for base in ('pod_row', 'pod_label', 'pod_check'): m.widget(f'{base}{i}')
+        if i < ROWS - 1: m.lookups[(m.widgets[f'pod_row{i}'], 'pod_hair')] = m.alloc(0x80)   # a hairline on every row but the card's last (the asset's)
+    for n in ('pod_scrollview', 'pod_note0', 'pod_gap0', 'pod_value1', f'pod_row{ROWS + 1}', f'pod_value{ROWS + 1}'): m.widget(n)
+    m.lookups[(m.widgets['pod_note0'], 'pod_note0_t')] = m.alloc(0x80)
+    m.call(PSYMS['peqpick_opened'], m.window, count=1 << 30)
+    return m
+
+
+PICKS = ROWS + 2   # the Equalizer page's Presets row (pod_row<PQ_N + 2>, its value pod_value<PQ_N + 2>)
+
+
+def front(files=(), flag=0, state=None, card=True, hist=None):
+    """The Equalizer page (patch/peq_ui.c peq_opened): the switch, the output line, the graph card, Presets, Edit 10-Band EQ."""
+    m = eq_machine(files, flag, state, card, hist)
+    for n in ('pod_row0', 'pod_label0', 'pod_switch0', 'pod_note0_t', 'pod_graph', 'pod_gr_top', 'pod_gr_bot', f'pod_row{PICKS}', f'pod_value{PICKS}', f'pod_row{ROWS}', f'pod_value{ROWS}'): m.widget(n)
     m.call(PSYMS['peq_opened'], m.window, count=1 << 30)
     return m
 
 
 def shown(m): return [i for i in range(O['PQ_FIRST'], ROWS) if m.props.get((m.widgets[f'pod_row{i}'], 'visible'))]
-def labels(m): return {m.widgets[f'pod_label{i}']: i for i in range(ROWS)}
+def labels(m): return {m.widgets[f'pod_label{i}']: i for i in range(1, ROWS)}
 def texts(m): return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] in labels(m)]
 def marks(m): return [i for i in range(1, ROWS) if m.props.get((m.widgets[f'pod_check{i}'], 'visible'))]
 def piece(m, i, state='normal'): return m.props.get((m.widgets[f'pod_row{i}'], f'style:{state}:bg_image'))
@@ -609,20 +625,20 @@ def page_tests(ctx):
     files = [('Sennheiser HD 600.txt', AUTOEQ), ('akg k371.TXT', b'Filter: ON PK Fc 3000 Hz Gain -2 dB Q 2\n'), ('notes.md', b'x'), ('.hidden.txt', AUTOEQ),
              ('broken.txt', b'Filter: ON PK Fc 1000 Hz Gain 3 dB\n')]
     m = page(files)
-    expect(shown(m) == [] and m.props.get((m.widgets['pod_note1'], 'visible')) == 0 and m.props.get((m.widgets['pod_gap0'], 'visible')) == 1
-           and m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peq_items(0, 3))[1],
-           'no history: 10-Band EQ alone in the picker, no hint (the card has presets), the gap before the bottom card')
+    expect(shown(m) == [] and m.props.get((m.widgets['pod_note0'], 'visible')) == 0 and m.props.get((m.widgets['pod_gap0'], 'visible')) == 1
+           and m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peqpick_items(0, 3))[1],
+           'no history: 10-Band EQ alone in the picker, no hint (the card has presets), the gap before All Presets\' card')
     m = page(files, hist=['Sennheiser HD 600.txt', 'notes.md', 'gone.txt', '.hidden.txt', 'akg k371.TXT', 'Sennheiser HD 600.txt', 'broken.txt'])
     expect(texts(m) == ['Sennheiser HD 600', 'akg k371', 'broken'] and shown(m) == [2, 3, 4],
            f'the history\'s presets that are on the card, in its order, once each, no other files, shown without the extension ({texts(m)})')
     m = page(files, hist=SORTED)
     expect(texts(m) == ['akg k371', 'broken', 'Sennheiser HD 600'] and shown(m) == [2, 3, 4], f'the history\'s order ({texts(m)})')
-    expect(m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peq_items(3))[1], 'the list is as tall as the layouter makes the column (the model\'s)')
-    expect(marks(m) == [1] and switch(m) == ['sset_off'], 'no record: the check is on 10-Band EQ; the switch shows stock\'s flag (off)')
-    expect(ptext(m, 'pod_value1') == ['Flat'] and ptext(m, f'pod_value{ROWS}') == ['Flat'], 'no record: the picker row and the bottom card\'s 10-Band EQ link show the curve name, Flat')
+    expect(m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peqpick_items(3))[1], 'the list is as tall as the layouter makes the column (the model\'s)')
+    expect(marks(m) == [1], 'no record: the check is on 10-Band EQ')
+    expect(ptext(m, 'pod_value1') == ['Flat'], 'no record: the picker row shows the curve name, Flat')
     for curve, name in ((2, 'Rock'), (9, 'Custom')):
         m2 = page(files, state=pack_state(0, pack_preset([]), b'', curve, -1, CURVES[curve]))
-        expect(ptext(m2, 'pod_value1') == [name] and ptext(m2, f'pod_value{ROWS}') == [name], f'a {name} record: its name in grey on the picker row and the link row')
+        expect(ptext(m2, 'pod_value1') == [name], f'a {name} record: its name in grey on the picker row')
     m2 = page(files, flag=1, state=pack_state(1, pack_preset(AUTOEQ_BANDS), b'Sennheiser HD 600.txt', 2, -1, CURVES[2]), hist=SORTED)
     expect(marks(m2) == [4] and ptext(m2, 'pod_value1') == ['Rock'], 'a preset plays: its row is checked, the 10-Band row still names its curve (Rock) without a check')
     m3 = page(files, flag=1, state=pack_state(1, pack_preset(AUTOEQ_BANDS), b'Sennheiser HD 600.txt'), hist=['broken.txt'])
@@ -633,7 +649,7 @@ def page_tests(ctx):
     expect(marks(m2) == [4] and ptext(m2, 'pod_value1') == ['Rock'], 'an M1PEQ02 record (1.8.1): the same preset checked and the same curve named')
     m2 = page(files, state=state_02(pack_state(0, pack_preset([]), b'', 9, 3, [2.0] * 10, [2.0] * 10)))
     expect(marks(m2) == [1] and ptext(m2, 'pod_value1') == ['Custom'], 'an M1PEQ02 10-Band record keeps its Custom curve')
-    expect(m.props.get((m.widgets['pod_note1'], 'visible')) == 0 and m.props.get((m.widgets['pod_gap0'], 'visible')) == 1, 'no hint when there are presets: the gap before the bottom card shows instead')
+    expect(m.props.get((m.widgets['pod_note0'], 'visible')) == 0 and m.props.get((m.widgets['pod_gap0'], 'visible')) == 1, 'no hint when there are presets: the gap before All Presets\' card shows instead')
     expect(ptext(m, f'pod_value{ROWS + 1}') == ['3'], f'the All Presets row\'s grey count is the number of .txt files ({ptext(m, f"pod_value{ROWS + 1}")})')
     expect(not any(c[0] in ('widget_move', 'widget_restack') for c in m.calls), 'the rows are not moved: the stock layouter stacks the visible ones in order')
 
@@ -646,7 +662,7 @@ def page_tests(ctx):
     expect(p['count'] == 4 and abs(p['preamp'] + 6.2) < 1e-9, 'the record holds the parsed preset')
     seq = [c for c in m.calls if c[0] in ('write_int_config', 'set_equalizer_value')]
     expect(seq == [('write_int_config', 1, 'PLAYSET', 'EQFLAG'), ('set_equalizer_value', 4, 1)], f'the switch was off: on, saved, then mcl-seteq with the mode ({seq})')
-    expect(marks(m) == [4] and switch(m) == ['sset_on'], 'the preset is marked, the switch on')
+    expect(marks(m) == [4] and m.u.mem_read(pod.DATA['EQ_FLAG'][0], 1)[0] == 1, 'the preset is marked, the switch on')
     expect(recent(m) == ['Sennheiser HD 600.txt', 'akg k371.TXT', 'broken.txt'], f'the preset heads the history ({recent(m)})')
     expect(not texts(m), 'the rows keep their places while the page is up (the next return to the front reorders them)')
     m.calls = []
@@ -665,16 +681,6 @@ def page_tests(ctx):
     m.calls = []
     tap(m, 1)
     expect(struct.unpack_from('<i', m.fs[STATE], 8)[0] == 0 and marks(m) == [1] and ('set_equalizer_value', 4, 1) in m.calls and recent(m)[0] == 'akg k371.TXT', '10-Band EQ: mode 0 saved, the gains sent, the history as it was')
-    m.calls = []
-    switch_glide_ready(m)
-    tap(m, 0)
-    expect(m.u.mem_read(pod.DATA['EQ_FLAG'][0], 1)[0] == 0 and [c for c in m.calls if c[0] in ('write_int_config', 'set_equalizer_value')]
-           == [('write_int_config', 0, 'PLAYSET', 'EQFLAG'), ('set_equalizer_value', 4, 0)] and switch(m) == ['sset_off'],
-           'the switch row is stock\'s switch: flag off, saved, and set_equalizer_value closes the equalizer')
-    expect(switch_gliding(m, m.widgets['pod_switch0']) and m.props.get((m.widgets['pod_switch0'], 'm1_sw_t')), 'and the tapped switch glides (patch/common.c m1_switch)')
-    tap(m, 2)
-    expect(switch(m) == ['sset_on'] and m.props.get((m.widgets['pod_switch0'], 'm1_sw_t')) == 0, 'a preset\'s tap that turns the switch on sets it at once (only a tap on the switch glides)')
-    tap(m, 0)
 
     # the All Presets row opens its page (patch/peqlib.c) and changes nothing else; the Get from AutoEq row is on that page (presets_page_tests)
     m.calls = []
@@ -683,11 +689,6 @@ def page_tests(ctx):
     expect(('window_open', 'm1plus_peqlib') in m.calls and ('window_open', 'm1plus_autoeq') not in m.calls and not [x for x in m.calls if x[0] in ('rename', 'set_equalizer_value')],
            'the All Presets row opens its window and changes nothing else')
 
-    # the 10-Band EQ link row opens the editor (patch/tenband.c; its own tests are tenband_drag_tests to tenband_preamp_tests) and changes nothing
-    m.calls = []; before = dict(m.fs)
-    expect((m.widgets[f'pod_row{ROWS}'], O['EVT_CLICK']) in m.bound, 'the bottom card\'s 10-Band EQ link row is bound')
-    tap(m, ROWS)
-    expect(('window_open', 'm1plus_tenband') in m.calls and not [c for c in m.calls if c[0] in ('rename', 'set_equalizer_value', 'write_int_config', 'toast')] and m.fs == before, 'the 10-Band EQ link row opens the editor\'s window and changes nothing')
 
     # a preset row has no chevron zone: a tap at any x selects the preset and opens no page
     m = page(files, hist=SORTED)
@@ -709,7 +710,7 @@ def page_tests(ctx):
 
     # a record from before: its file is marked; a failed save keeps it
     m = page(files, flag=1, state=pack_state(1, pack_preset(AUTOEQ_BANDS), b'Sennheiser HD 600.txt'), hist=SORTED)
-    expect(marks(m) == [4] and switch(m) == ['sset_on'], 'the saved preset\'s row is marked')
+    expect(marks(m) == [4], 'the saved preset\'s row is marked')
     m.fail.add(('rename', STATE)); m.calls = []
     tap(m, 2)
     expect([c[1] for c in m.calls if c[0] == 'toast'] == ['Not saved'] and marks(m) == [4] and not [c for c in m.calls if c[0] == 'set_equalizer_value'],
@@ -720,10 +721,10 @@ def page_tests(ctx):
     # no presets, the card out, too many files
     for what, kw in (('an empty folder', {'hist': SORTED}), ('the card out', {'files': files, 'card': False, 'hist': SORTED})):
         m = page(**kw)
-        expect(shown(m) == [] and m.props.get((m.widgets['pod_note1'], 'visible')) == 1 and piece(m, 1) == 'pod_cd_single' and hair(m, 1) == 0 and marks(m) == [1]
-               and m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peq_items(0))[1],
+        expect(shown(m) == [] and m.props.get((m.widgets['pod_note0'], 'visible')) == 1 and piece(m, 1) == 'pod_cd_single' and hair(m, 1) == 0 and marks(m) == [1]
+               and m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peqpick_items(0))[1],
                f'{what}: no preset rows, 10-Band EQ a single card with no hairline, the hint under it, the column as the model says')
-        expect(m.props.get((m.widgets['pod_gap0'], 'visible')) == 0, f'{what}: no gap between the hint and the bottom card (the note is the space)')
+        expect(m.props.get((m.widgets['pod_gap0'], 'visible')) == 0, f'{what}: no gap between the hint and All Presets\' card (the note is the space)')
     # the picker card's pieces: the card is 10-Band EQ and the shown rows; its first row is a top piece, its last a bottom piece with no hairline (the lit twin when pressed)
     for k in (1, 2, 3, O['PQ_RECENT']):
         m = page([(f'p{i:02d}.txt', AUTOEQ) for i in range(k)], hist=[f'p{i:02d}.txt' for i in range(k)])
@@ -734,7 +735,7 @@ def page_tests(ctx):
                f'{k} presets: every state has the row\'s piece, the pressed one its lit twin')
         expect([hair(m, i) for i in range(1, 2 + k)] == [1] * k + [0] if k < O['PQ_RECENT'] else [hair(m, i) for i in range(1, 2 + k)] == [1] * k + [None],
                f'{k} presets: a hairline under every row of the card but the last')
-        expect(m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peq_items(k))[1] and m.props.get((m.widgets['pod_note1'], 'visible')) == 0, f'{k} presets: the column\'s height, no hint')
+        expect(m.props[(m.widgets['pod_scrollview'], 'virtual_h')] == ST.layout(pod_pages.peqpick_items(k))[1] and m.props.get((m.widgets['pod_note0'], 'visible')) == 0, f'{k} presets: the column\'s height, no hint')
     # a preset added while the page is away: the card is re-pieced when it is back (the last row was a bottom piece with no hairline, now a middle one with)
     m = page(files[:1], hist=['Sennheiser HD 600.txt'])
     expect(piece(m, 2) == 'pod_cd_bot' and hair(m, 2) == 0, 'one preset: its row closes the card')
@@ -782,7 +783,57 @@ def page_tests(ctx):
     m = demo_machine()
     for n in ('pod_row0', 'pod_switch0'): m.widget(n)
     m.call(PSYMS['peq_opened'], m.window, count=1 << 30)
+    m.call(PSYMS['peqpick_opened'], m.window, count=1 << 30)
     expect(not [b for b in m.bound if b[1] == O['EVT_CLICK']], 'a page without the rows binds nothing')
+
+
+def front_tests(ctx):
+    """The Equalizer page (patch/peq_ui.c peq_opened): the switch, the curve that plays, what plays on the Presets row, Edit 10-Band EQ."""
+    expect = ctx.expect
+    files = [('Sennheiser HD 600.txt', AUTOEQ)]
+    def gpaints(m): return [c for c in m.calls if c[0] == 'bitmap_create_ex']
+    m = front(files)
+    expect(switch(m) == ['sset_off'] and m.props.get((m.widgets['pod_graph'], 'opacity')) == 110, 'no record, the switch off: stock\'s flag on the switch, the curve dimmed')
+    expect(ptext(m, f'pod_value{PICKS}') == ['Flat'] and ptext(m, f'pod_value{ROWS}') == ['Flat'], 'no record: the Presets row and the 10-Band EQ link both name the curve, Flat')
+    expect(ptext(m, 'pod_gr_top') == ['+12'] and ptext(m, 'pod_gr_bot') == ['\u221212'] and gpaints(m) and (m.widgets['pod_graph'], O['EVT_BEFORE_PAINT']) in m.bound,
+           'the graph card is drawn (Flat: the +-12 dB scale) and painted from its view\'s before-paint')
+    m = front(files, flag=1, state=pack_state(0, pack_preset([]), b'', 2, -1, CURVES[2]))
+    expect(switch(m) == ['sset_on'] and m.props.get((m.widgets['pod_graph'], 'opacity')) == 255 and ptext(m, f'pod_value{PICKS}') == ['Rock'] and ptext(m, f'pod_value{ROWS}') == ['Rock'],
+           'a Rock record with the switch on: Rock on both rows, the curve at full opacity')
+    m = front(files, flag=1, state=pack_state(1, pack_preset(AUTOEQ_BANDS), b'Sennheiser HD 600.txt', 2, -1, CURVES[2]))
+    expect(ptext(m, f'pod_value{PICKS}') == ['Sennheiser HD 600'] and ptext(m, f'pod_value{ROWS}') == ['Rock'], f'a preset plays: its name on the Presets row, the 10-Band EQ link still names its curve ({ptext(m, f"pod_value{PICKS}")})')
+    # the switch: stock's switch, glides when tapped; the curve dims with it
+    m.calls = []
+    switch_glide_ready(m)
+    tap(m, 0)
+    expect(m.u.mem_read(pod.DATA['EQ_FLAG'][0], 1)[0] == 0 and [c for c in m.calls if c[0] in ('write_int_config', 'set_equalizer_value')]
+           == [('write_int_config', 0, 'PLAYSET', 'EQFLAG'), ('set_equalizer_value', 4, 0)] and switch(m) == ['sset_off'] and m.props.get((m.widgets['pod_graph'], 'opacity')) == 110,
+           'the switch row is stock\'s switch: flag off, saved, set_equalizer_value closes the equalizer; the curve dims')
+    expect(switch_gliding(m, m.widgets['pod_switch0']) and m.props.get((m.widgets['pod_switch0'], 'm1_sw_t')), 'and the tapped switch glides (patch/common.c m1_switch)')
+    # the Presets row opens the Presets page; the curve opens what plays' editor; Edit 10-Band EQ the editor; none changes anything
+    for what, row, want in (('the Presets row', PICKS, 'm1plus_peqpick'), ('Edit 10-Band EQ', ROWS, 'm1plus_tenband')):
+        m = front(files, flag=1); m.calls = []; before = dict(m.fs)
+        tap(m, row)
+        expect(('window_open', want) in m.calls and not [c for c in m.calls if c[0] in ('rename', 'set_equalizer_value', 'write_int_config', 'toast')] and m.fs == before, f'{what} opens {want} and changes nothing')
+    m = front(files, flag=1); m.calls = []
+    g = m.widgets['pod_graph']
+    expect((g, O['EVT_CLICK']) not in m.bound, 'the curve, a plain view, takes no EVT_CLICK (a view never sends one): its press and release are the tap')
+    pev(m, g, 'EVT_POINTER_DOWN', 100, 60, 1000); pev(m, g, 'EVT_POINTER_UP', 100, 140, 1200)
+    expect(('window_open', 'm1plus_tenband') not in m.calls, 'a drag over the curve (the list scrolling) opens nothing')
+    pev(m, g, 'EVT_POINTER_DOWN', 100, 60, 2000); pev(m, g, 'EVT_POINTER_UP', 102, 62, 2080)
+    expect(('window_open', 'm1plus_tenband') in m.calls, 'a tap on the curve of the 10-Band EQ opens its editor')
+    m = front(files, flag=1, state=pack_state(1, pack_preset(AUTOEQ_BANDS), b'Sennheiser HD 600.txt')); register_peqpage(m); m.calls = []
+    pev(m, m.widgets['pod_graph'], 'EVT_POINTER_DOWN', 100, 60, 1000); pev(m, m.widgets['pod_graph'], 'EVT_POINTER_UP', 100, 60, 1050)
+    expect(('window_open', 'm1plus_peqpage') in m.calls, 'a tap on a preset\'s curve opens its Preset page')
+    # back in front: what the Presets page chose shows
+    m = front(files, flag=1)
+    m.fs[STATE] = pack_state(1, pack_preset(AUTOEQ_BANDS), b'Sennheiser HD 600.txt'); m.calls = []
+    fn, c = m.bound[(m.window, O['EVT_WINDOW_TO_FG'])]; m.call(fn, a0=c, count=1 << 30)
+    expect(ptext(m, f'pod_value{PICKS}') == ['Sennheiser HD 600'] and gpaints(m) == [] and any(c[0] == 'widget_invalidate_force' and c[1] == m.widgets['pod_graph'] for c in m.calls),
+           'back in front: the new choice on the Presets row, its curve drawn again into the same bitmap')
+    fn, c = m.bound[(m.window, O['EVT_DESTROY'])]; m.call(fn, a0=c, count=1 << 30); m.calls = []
+    fn, c = m.bound[(m.window, O['EVT_WINDOW_TO_FG'])]; m.call(fn, a0=c, count=1 << 30)
+    expect(not [x for x in m.calls if x[0] in ('widget_set_tr_text', 'widget_set_text_utf8')], 'after the destroy the page state is gone: nothing runs')
 
 
 # ---- demo writes, hciplayer plays
@@ -806,55 +857,60 @@ def cross_tests(ctx):
 
 
 def asset_tests(ctx):
-    """ui/m1plus_peq.bin: stock rows, the payload's names, hidden preset rows that take no touch, insensitive marks, and the texts fitting in every language."""
+    """ui/m1plus_peq.bin (the Equalizer page) and ui/m1plus_peqpick.bin (its Presets page): stock rows, the payload's names, hidden preset rows that take no touch, insensitive marks, the graph card, and
+    the texts fitting in every language."""
     import awtk_style
     from awtk_text import Ttf, StbText
     expect = ctx.expect
     raw = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw')
-    tree = awtk_ui.parse(open(os.path.join(raw, 'ui', pod_pages.PEQ_PAGE.key + '.bin'), 'rb').read())
-    rows = [tree.find(f'pod_row{i}') for i in range(ROWS)]
-    tbr, lib = tree.find(f'pod_row{ROWS}'), tree.find(f'pod_row{ROWS + 1}')
-    expect(all(r is not None and r.type == 'list_item' and r.get('style') == 'list_item_style' for r in rows) and tree.find(f'pod_row{ROWS + 2}') is None
-           and lib is not None and lib.type == 'list_item' and lib.get('style') == 'list_item_style' and tbr is not None and tbr.type == 'list_item' and tbr.get('style') == 'list_item_style',
-           f'{ROWS} stock list_item rows and the two link rows (10-Band EQ, All Presets) after them, no more')
-    for r_, what, label_, piece_ in ((tbr, 'Edit 10-Band EQ', ROWS, 'top'), (lib, 'All Presets', ROWS + 1, 'bot')):
-        kids = {w_.name: w_ for w_ in r_.walk()}
-        expect(r_.get('visible') != 'false' and r_.get('sensitive') != 'false' and pod_i18n.shown_english(tree.find(f'pod_label{label_}')) == what
-               and 'pod_chevron' in kids and f'pod_value{label_}' in kids and 'pod_icon' not in kids and (r_.get('style:normal:bg_image'), r_.get('style:pressed:bg_image')) == (f'pod_cd_{piece_}', f'pod_cd_{piece_}_down'),
-               f'the {what} row is a link of the bottom card ({piece_} piece) with its label, a grey value and a chevron, no glyph, shown and tappable')
-        expect(tree.find(f'pod_value{label_}').get('text') in (None, '') and tree.find(f'pod_value{label_}').get('sensitive') == 'false', f'the {what} value starts empty (the payload sets it) and takes no touch')
-    gap1 = tree.find('pod_gap0')
-    dsd = tree.find('pod_note2')   # the grey DSD note at the page's end, under the bottom card (always shown; note 0 is the output line, note 1 the hint)
-    outl = tree.find('pod_note0')
-    expect(outl is not None and outl.get('visible') != 'false' and tree.find('pod_gap1') is None and pod_i18n.shown_english(tree.find('pod_note0_t')) == 'For Headphones' and outl.y >= tree.find('pod_row0').y + ST.ROW_H
-           and outl.y + outl.h <= rows[1].y, 'the grey output line "For Headphones" sits between the switch card and the picker card, shown')
-    expect(gap1 is not None and gap1.get('visible') != 'false' and ST.item_h(pod_pages.GAP) == gap1.h and dsd is not None and dsd.get('visible') != 'false' and dsd.get('sensitive') == 'false'
-           and pod_i18n.shown_english(tree.find('pod_note2_t')) == 'EQ is not applied to DSD.' and dsd.y >= lib.y + lib.h and tree.find('pod_note3') is None, 'the gap before the bottom card is there; the DSD note ends the page, shown')
-    expect(all(r.get('visible') == 'false' and r.get('sensitive') == 'false' for r in rows[O['PQ_FIRST']:ROWS]) and all(r.get('visible') != 'false' for r in rows[:O['PQ_FIRST']]),
-           'the preset rows start hidden and insensitive (a hidden row still takes touches); the switch and 10-Band EQ rows show')
-    chev_ok = [[c for c in rows[i].children if c.name == 'pod_chevron'] for i in range(ROWS)]
-    expect(all(not c_ for c_ in chev_ok), 'no row of the picker (the switch, 10-Band EQ, a preset) has a chevron: a preset row only selects')
-    pchecks = [tree.find(f'pod_check{i}') for i in range(O['PQ_FIRST'], ROWS)]
-    gcheck = tree.find('pod_check1')
-    expect((gcheck.x, gcheck.y) == ST.accessory('check')[:2] and all((c_.x, c_.y, c_.w, c_.h) == ST.accessory('check') for c_ in pchecks),
-           'every check, a preset\'s too, sits at the right edge where the chevron used to be')
+    load = lambda page: awtk_ui.parse(open(os.path.join(raw, 'ui', page.key + '.bin'), 'rb').read())
+    # the Equalizer page
+    ft = load(pod_pages.PEQ_PAGE)
+    sv = ft.find('pod_scrollview')
+    kids = [c.name for c in sv.children]
+    expect(kids == ['pod_top', 'pod_row0', 'pod_note0', 'pod_graph', 'pod_gap0', f'pod_row{PICKS}', f'pod_row{ROWS}', 'pod_note1', 'pod_end'], f'the Equalizer page\'s column: the switch card, the output line, the graph card, a gap, Presets and Edit 10-Band EQ in one card, the DSD note ({kids})')
+    sw_row, picks, tbr, g = ft.find('pod_row0'), ft.find(f'pod_row{PICKS}'), ft.find(f'pod_row{ROWS}'), ft.find('pod_graph')
+    sw = ft.find('pod_switch0')
+    expect(sw is not None and sw.get('sensitive') == 'false' and sw.get('image') == 'sset_off' and pod_i18n.shown_english(ft.find('pod_label0')) == 'Equalizer'
+           and (sw_row.get('style:normal:bg_image'), sw_row.get('style:pressed:bg_image')) == ('pod_cd_single', 'pod_cd_single_down'), 'the switch row: Equalizer, a card of its own, the switch image insensitive')
+    expect(pod_i18n.shown_english(ft.find('pod_note0_t')) == 'For Headphones' and ft.find('pod_note0').get('visible') != 'false', 'the grey output line "For Headphones" under the switch card, shown')
+    expect(g is not None and g.get('sensitive') != 'false' and g.h == ST.GRAPH_H and all(ft.find(n).get('sensitive') == 'false' for n in ('pod_gr_top', 'pod_gr_bot', 'pod_gr_mid')),
+           'the graph card takes the tap (it opens the editor); its labels take none')
+    for r_, what, label_, piece_ in ((picks, 'Presets', PICKS, 'top'), (tbr, 'Edit 10-Band EQ', ROWS, 'bot')):
+        rk = {w_.name: w_ for w_ in r_.walk()}
+        expect(r_.get('visible') != 'false' and r_.get('sensitive') != 'false' and pod_i18n.shown_english(ft.find(f'pod_label{label_}')) == what
+               and 'pod_chevron' in rk and f'pod_value{label_}' in rk and 'pod_icon' not in rk and (r_.get('style:normal:bg_image'), r_.get('style:pressed:bg_image')) == (f'pod_cd_{piece_}', f'pod_cd_{piece_}_down'),
+               f'the {what} row is a link of the card under the graph ({piece_} piece) with its label, a grey value and a chevron, no glyph, shown and tappable')
+        expect(ft.find(f'pod_value{label_}').get('text') in (None, '') and ft.find(f'pod_value{label_}').get('sensitive') == 'false', f'the {what} value starts empty (the payload sets it) and takes no touch')
+    expect(pod_i18n.shown_english(ft.find('pod_note1_t')) == 'EQ is not applied to DSD.', 'the DSD note ends the page')
+    # the Presets page
+    tree = load(pod_pages.PEQPICK_PAGE)
+    rows = [None] + [tree.find(f'pod_row{i}') for i in range(1, ROWS)]
+    lib = tree.find(f'pod_row{ROWS + 1}')
+    kids = [c.name for c in tree.find('pod_scrollview').children]
+    expect(kids == ['pod_top'] + [f'pod_row{i}' for i in range(1, ROWS)] + ['pod_note0', 'pod_gap0', f'pod_row{ROWS + 1}', 'pod_end'] and tree.find('pod_row0') is None,
+           f'the Presets page\'s column: 10-Band EQ and the preset rows, the hint, a gap, All Presets ({kids})')
+    expect(all(r is not None and r.type == 'list_item' and r.get('style') == 'list_item_style' for r in rows[1:] + [lib]), 'stock list_item rows')
+    rk = {w_.name: w_ for w_ in lib.walk()}
+    expect(lib.get('visible') != 'false' and pod_i18n.shown_english(tree.find(f'pod_label{ROWS + 1}')) == 'All Presets' and 'pod_chevron' in rk and f'pod_value{ROWS + 1}' in rk and 'pod_icon' not in rk
+           and (lib.get('style:normal:bg_image'), lib.get('style:pressed:bg_image')) == ('pod_cd_single', 'pod_cd_single_down'), 'All Presets is a link card of its own: a grey count and a chevron, no glyph')
+    expect(all(r.get('visible') == 'false' and r.get('sensitive') == 'false' for r in rows[O['PQ_FIRST']:ROWS]) and rows[1].get('visible') != 'false',
+           'the preset rows start hidden and insensitive (a hidden row still takes touches); 10-Band EQ shows')
+    expect(all(not [c for c in rows[i].children if c.name == 'pod_chevron'] for i in range(1, ROWS)), 'no row of the picker (10-Band EQ, a preset) has a chevron: a preset row only selects')
     checks = [tree.find(f'pod_check{i}') for i in range(1, ROWS)]
-    expect(tree.find('pod_check0') is None and all(c_ is not None and c_.get('sensitive') == 'false' and c_.get('visible') == 'false' for c_ in checks),
-           'every row but the switch has the picker check, hidden and insensitive (the row takes the tap)')
-    sw = tree.find('pod_switch0')
-    expect(sw is not None and sw.get('sensitive') == 'false' and sw.get('image') == 'sset_off', 'the switch image is insensitive')
-    labs = [tree.find(f'pod_label{i}') for i in range(ROWS)]
-    expect(pod_i18n.shown_english(labs[0]) == 'Equalizer' and pod_i18n.shown_english(labs[1]) == '10-Band EQ'
-           and all(lab_.get('text') == '' and lab_.get('tr_text') is None for lab_ in labs[O['PQ_FIRST']:]), 'the two fixed rows are translated; the preset rows carry no text')
-    expect(all(lab_.x + lab_.w <= c_.x for lab_, c_ in zip(labs[1:], checks)) and labs[0].x + labs[0].w <= sw.x, 'no label runs under its check or the switch')
+    expect(all(c_ is not None and c_.get('sensitive') == 'false' and c_.get('visible') == 'false' and (c_.x, c_.y, c_.w, c_.h) == ST.accessory('check') for c_ in checks),
+           'every picker row has the check at the right edge, hidden and insensitive (the row takes the tap)')
+    labs = [None] + [tree.find(f'pod_label{i}') for i in range(1, ROWS)]
+    expect(pod_i18n.shown_english(labs[1]) == '10-Band EQ' and all(lab_.get('text') == '' and lab_.get('tr_text') is None for lab_ in labs[O['PQ_FIRST']:]), '10-Band EQ is translated; the preset rows carry no text')
+    expect(all(lab_.x + lab_.w <= c_.x for lab_, c_ in zip(labs[1:], checks)), 'no label runs under its check')
     cv = tree.find('pod_value1')
     expect(cv is not None and cv.get('sensitive') == 'false' and cv.get('text') in (None, '') and (cv.x, cv.w) == ST.curve_box() and labs[1].x + labs[1].w + ST.VALUE_LABEL_GAP <= cv.x and cv.x + cv.w <= checks[0].x
-           and cv.get('visible') != 'false' and not [i for i in range(2, ROWS) if tree.find(f'pod_value{i}') is not None], 'the 10-Band EQ picker row has a grey curve name (a box of its own) between its label and the check; no other picker row has one')
-    note, hint = tree.find('pod_note1'), tree.find('pod_note1_t')
+           and not [i for i in range(2, ROWS) if tree.find(f'pod_value{i}') is not None], 'the 10-Band EQ picker row has a grey curve name (a box of its own) between its label and the check; no other picker row has one')
+    note, hint = tree.find('pod_note0'), tree.find('pod_note0_t')
     expect(note is not None and note.get('visible') == 'false' and note.get('sensitive') == 'false' and hint is not None and hint.type == 'label' and hint.get('sensitive') == 'false'
            and note.h == ST.item_h(pod_pages.PEQ_HINT) and hint.h == ST.NOTE_LABEL_H + 2 * ST.WRAP_LINE, 'the hint is a note starting hidden and insensitive: a wrapping label three lines tall')
-    expect([ (r.get('style:normal:bg_image'), r.get('style:pressed:bg_image')) for r in (rows[0], rows[1], rows[2], rows[-1])] ==
-           [('pod_cd_single', 'pod_cd_single_down'), ('pod_cd_top', 'pod_cd_top_down'), ('pod_cd_mid', 'pod_cd_mid_down'), ('pod_cd_bot', 'pod_cd_bot_down')],
+    expect([(r.get('style:normal:bg_image'), r.get('style:pressed:bg_image')) for r in (rows[1], rows[2], rows[-1])] ==
+           [('pod_cd_top', 'pod_cd_top_down'), ('pod_cd_mid', 'pod_cd_mid_down'), ('pod_cd_bot', 'pod_cd_bot_down')],
            'the asset\'s pieces are those of the full card (the payload sets the shown rows\' own)')
     font = Ttf(os.path.join(raw, 'fonts', 'default.ttf'))
     th = awtk_style.parse(open(os.path.join(raw, 'styles', 'default.bin'), 'rb').read())
@@ -862,22 +918,19 @@ def asset_tests(ctx):
     width = lambda text, px: StbText(font, px).layout(text)[1]
     over = []
     for loc in pod_i18n.LOCALES:
-        for i in (0, 1):
-            t = pod_i18n.TEXT[pod_i18n.shown_english(labs[i])][loc]
-            if width(t, row_px) > labs[i].w: over.append((loc, t, width(t, row_px), labs[i].w))
+        for t_, lab_ in ((ft, ft.find('pod_label0')), (tree, labs[1]), (ft, ft.find(f'pod_label{PICKS}')), (ft, ft.find(f'pod_label{ROWS}')), (tree, tree.find(f'pod_label{ROWS + 1}'))):
+            t = pod_i18n.TEXT[pod_i18n.shown_english(lab_)][loc]
+            if width(t, row_px) > lab_.w: over.append((loc, t, width(t, row_px), lab_.w))
         t = pod_i18n.TEXT[pod_pages.PEQ_HINT.text][loc]
         lines, line = 1, ''   # greedy wrap at the label's width (the text starts 2 px in): by words, by characters in a text with no spaces
         for tok in re.findall(r'\S+\s*', t) if ' ' in t else list(t):
             if line and width(line + tok.rstrip(), ST.NOTE_PX) > hint.w - 4: lines, line = lines + 1, tok
             else: line += tok
         if lines > 3: over.append((loc, 'hint', lines, width(t, ST.NOTE_PX)))
-        for key, row_i in (('Edit 10-Band EQ', ROWS), ('All Presets', ROWS + 1)):
-            t = pod_i18n.TEXT[key][loc]
-            if width(t, row_px) > tree.find(f'pod_label{row_i}').w: over.append((loc, t, width(t, row_px), tree.find(f'pod_label{row_i}').w))
-        for key in ('Flat', 'Pop', 'Rock', 'Dance', 'Blues', 'Metal', 'Vocal', 'Classical', 'Jazz', 'Custom'):   # the grey curve name: in its picker box, and in the link row's value box
+        for key in ('Flat', 'Pop', 'Rock', 'Dance', 'Blues', 'Metal', 'Vocal', 'Classical', 'Jazz', 'Custom'):   # the grey curve name: in its picker box, and in the link rows' value boxes
             t = pod_i18n.TEXT[key][loc]
             if width(t, ST.VALUE_PX) > min(ST.curve_box()[1], ST.value_box()[1]): over.append((loc, t, width(t, ST.VALUE_PX), ST.curve_box()[1]))
-    expect(not over, f'Equalizer, 10-Band EQ, the hint, the link rows and the curve names fit in all 13 languages ({over[:3]})')
+    expect(not over, f'Equalizer, 10-Band EQ, Presets, the hint, the link rows and the curve names fit in all 13 languages ({over[:3]})')
 
 # ---- the preset page (patch/peqpage.c, tools/peq_graph.py)
 PLONG = b"""Device: Sennheiser HD 800
@@ -3088,7 +3141,7 @@ def layout_tenband_tests(ctx):
     sv = t.find('pod_scrollview')
     dsd = t.find('pod_note0')   # the grey one-line note at the end, after the Preamp / Reset card
     expect(page.layout[-1] is P.DSD_NOTE and dsd is not None and dsd.get('visible') != 'false' and pod_i18n.shown_english(t.find('pod_note0_t')) == 'EQ is not applied to DSD.' and dsd.y >= t.find('pod_row2').y + ST.ROW_H
-           and P.PEQ_PAGE.layout[-1] is P.DSD_NOTE and P.peq_items(0)[-1] is P.DSD_NOTE and P.peq_items(2)[-1] is P.DSD_NOTE, 'the editor and the Equalizer page end with the grey note "EQ is not applied to DSD."')
+           and P.PEQ_PAGE.layout[-1] is P.DSD_NOTE, 'the editor and the Equalizer page end with the grey note "EQ is not applied to DSD."')
     kids = [c.name for c in sv.children]
     expect(kids == names, f'the asset\'s column ({kids})')
     rg = sv.children[4].children
@@ -3267,26 +3320,29 @@ def output_tests(ctx):
     expect(m.fs[STATE] == pop and out_rec(m)[0][0] == 1, 'save_start_player (an output changed under a track): the new output\'s EQ is in place before stock restarts the track')
 
     # the page: the grey line says which output it edits and follows a change when the page is back in front
-    pg = page([('HD 600.txt', AUTOEQ)], flag=1, state=rock)
+    pg = front([('HD 600.txt', AUTOEQ)], flag=1, state=rock)
     lines = ptext(pg, 'pod_note0_t')
     expect(lines == ['For Headphones'], f'the Equalizer page says "For Headphones" under the switch ({lines})')
     for way, lo, want in ((0, 1, 'For Line Out'), (2, 0, 'For USB DAC'), (1, 0, 'For Headphones')):
-        pg = page([('HD 600.txt', AUTOEQ)], flag=1, state=rock); out_set(pg, way, lo); pg.calls = []
+        pg = front([('HD 600.txt', AUTOEQ)], flag=1, state=rock); out_set(pg, way, lo); pg.calls = []
         fn, c = pg.bound[(pg.window, O['EVT_WINDOW_TO_FG'])]
         pg.call(fn, a0=c, count=1 << 30)
         expect(ptext(pg, 'pod_note0_t')[-1:] == [want], f'back in front with way {way}, Line Out {lo}: "{want}"')
 
     # an Equalizer page left open across an output change edits the output playing now, never the old output's copy
-    pg = page([('HD 600.txt', AUTOEQ)], flag=1, state=rock); pg.fs[SLOT[2]] = pop; out_set(pg, 2, 0); pg.calls = []
+    pg = front([('HD 600.txt', AUTOEQ)], flag=1, state=rock); pg.fs[SLOT[2]] = pop; out_set(pg, 2, 0); pg.calls = []
     pg.call(PSYMS['peqout_sync'], 1, count=1 << 30)
-    expect(ptext(pg, 'pod_note0_t')[-1:] == ['For USB DAC'] and pg.fs[STATE] == pop, f'an open page follows a notified output change: the grey line says USB DAC ({ptext(pg, "pod_note0_t")})')
+    expect(ptext(pg, 'pod_note0_t')[-1:] == ['For USB DAC'] and ptext(pg, f'pod_value{PICKS}')[-1:] == ['Pop'] and pg.fs[STATE] == pop,
+           f'an open Equalizer page follows a notified output change: the grey line says USB DAC, the Presets row its Pop ({ptext(pg, "pod_note0_t")})')
+    pg = page([('HD 600.txt', AUTOEQ)], flag=1, state=rock); pg.fs[SLOT[2]] = pop; out_set(pg, 2, 0)
+    pg.call(PSYMS['peqout_sync'], 1, count=1 << 30)
     tap(pg, 1)
     expect(pg.fs[STATE] == pop and pg.fs[SLOT[0]] == rock, '10-Band EQ tapped on the stale-looking page: USB keeps its Pop curve, the headphone slot keeps Rock')
     # the same with no notify reaching the page (the player thread's call switched the record under it)
     pg = page([('HD 600.txt', AUTOEQ)], flag=1, state=rock); pg.fs[SLOT[2]] = pop; out_set(pg, 2, 0)
     pg.call(PSYMS['peqout_sync'], 0, count=1 << 30); tap(pg, 1)
     expect(pg.fs[STATE] == pop, '10-Band EQ tapped after a switch the page was never told of: the record of the output playing now is kept')
-    pg = page([('HD 600.txt', AUTOEQ)], flag=1, state=rock); pg.fs[SLOT[2]] = pop; out_set(pg, 2, 0)
+    pg = front([('HD 600.txt', AUTOEQ)], flag=1, state=rock); pg.fs[SLOT[2]] = pop; out_set(pg, 2, 0)
     pg.calls = []; pg.call(PSYMS['peqout_sync'], 0, count=1 << 30)
     expect(ptext(pg, 'pod_note0_t') == [] and pg.fs[STATE] == pop, 'a switch without notify (the player thread) swaps the record but leaves the page to the UI thread')
     pg.call(PSYMS['peqout_sync'], 1, count=1 << 30)
@@ -3622,4 +3678,4 @@ def warn_tests(ctx):
     expect(note(m) is None, 'past the largest cut nothing more is offered')
 
 
-SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_morph_tests, tenband_curve_tests, tenband_preamp_tests, compare_tests, warn_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]
+SECTIONS = [player_tests, carry_tests, parser_tests, page_tests, front_tests, cross_tests, asset_tests, preset_page_tests, presets_page_tests, layout_peqp_tests, edit_band_tests, edit_select_tests, edit_dialog_tests, edit_revert_tests, edit_saveas_tests, edit_rename_tests, edit_channels_tests, layout_peqlib_tests, tenband_drag_tests, tenband_pick_tests, accent_tests, tenband_edit_tests, tenband_switch_tests, tenband_replace_tests, tenband_rows_tests, tenband_reopen_tests, tenband_memory_tests, tenband_reset_tests, tenband_morph_tests, tenband_curve_tests, tenband_preamp_tests, compare_tests, warn_tests, save_preset_tests, layout_tenband_tests, widths_tests, output_tests, output_edit_tests, retire_tests]

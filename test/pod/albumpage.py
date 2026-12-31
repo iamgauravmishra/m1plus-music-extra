@@ -1665,6 +1665,9 @@ def ripple_tests(ctx):
     expect(got[:3] == [1] * 3 and got[3:] == [2] * 3, f'two steps more: two more rows done ({got})')
     m.clock += O['SEL_RIPPLE_ROWS'] * O['SEL_RIPPLE_STEP_MS']
     expect(per_row() == [1] * 6, f'the ripple over: one mark per row ({per_row()})')
+    # the fade's timer (the window's: its context is the window, the m1_sel_t its prop m1_sel) repaints the window, then ends, and a later fade adds it again
+    tick = PSYMS['sm_tick']
+    expect(m.run_wtimers(400, tick) >= 1 and not any(v[1] == tick for v in m.wtimers.values()), 'the fade\'s timer ends once the ripple is over (it does not run on)')
     # Deselect All: the ticks fade out, rippling up from the bottom row in view (the top row is the last)
     click(m, 'btn_selall')
     expect(per_row() == [2] * 6, f'just after Deselect All: each row draws the ring and the fading tick ({per_row()})')
@@ -1758,4 +1761,54 @@ def tint_fade_tests(ctx):
     expect([c[2] for c in m2.styled if c[0] == w2] == [0xff305070], 'no timer: at once, as before')
 
 
-SECTIONS = [tint_fade_tests, bar_ease_tests, scrim_fade_tests, asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, ripple_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task
+def fly_tests(ctx):
+    """The page opened from a cover that flew into its header (patch/cardgrow.c cg_fly, docs/modules/album-page.md "Opening and fallback"): the title, the artist lines, Shuffle and Play and
+    the rows on the screen rise in one by one (cg_alpha, the Home cascade's rhythm); the cover is there at once. Back flies it from where the header is now."""
+    expect = ctx.expect
+    def ease(dt, n):
+        if dt <= 0: return 0
+        if dt >= n: return 256
+        left = (n - dt) * 256 // n
+        return 256 - left * left // 256 * left // 256
+    def rise(k, t):
+        e = ease(t - O['HCA_STEP_MS'] * k, O['HCA_ROW_MS'])
+        return (256 - e) * (O['HCA_RISE_PX'] if k else O['CG_HEAD_RISE_PX']) // 256, e * 255 // 256
+    m = opened()
+    W = {n: m.widgets[n] for n in ('ab_title', 'ab_artist', 'ab_meta', 'btn_play', 'btn_shuffle', 'ab_glyph')}
+    base = {n: m.s32(w + 4) for n, w in W.items()}
+    CG = PSYMS['cg']; t0 = m.clock
+    m.setword(CG + 64, 1); m.setword(CG + 72, t0); m.setword(CG + 80, 1)   # cg.casc, cg.tc: the cascade starts now; cg.cpainted: the page's first frame is on the screen
+    m.call(PSYMS['ab_grow_tick'], count=4000000)
+    k_of = {'ab_title': 0, 'ab_artist': 1, 'ab_meta': 1, 'btn_play': 2, 'btn_shuffle': 2, 'ab_glyph': 2}
+    got = {n: (m.props.get((w, 'opacity')), m.s32(w + 4) - base[n]) for n, w in W.items()}
+    expect(got == {n: (0, rise(k, 0)[0]) for n, k in k_of.items()}, f'the first frame: the title, the artist lines and the buttons hidden, each lower by its rise ({got})')
+    t = O['HCA_STEP_MS'] * 3 + O['HCA_ROW_MS'] // 2
+    m.clock = t0 + t; m.call(PSYMS['ab_grow_tick'], count=4000000)
+    got = {n: (m.props.get((w, 'opacity')), m.s32(w + 4) - base[n]) for n, w in W.items()}
+    expect(got == {n: (rise(k, t)[1], rise(k, t)[0]) for n, k in k_of.items()}, f'{t} ms in: each item at its own step of the cascade, moved by the change of its rise ({got})')
+    blits, texts, fills = paint(m)
+    ttl = [r for (tx, r), st in texts if st == 'label_row_title']
+    alphas = [c[2] for c in m.calls if c[0] == 'canvas_set_global_alpha']
+    expect([r[1] for r in ttl] == [row_y(i) + O['AB_TEXT_Y'] + rise(3 + i, t)[0] for i in range(2)] and rise(3, t)[1] in alphas and rise(4, t)[1] in alphas,
+           f'the rows on the screen: their own step, lower by their rise ({[r[1] for r in ttl]} against {[row_y(i) + O["AB_TEXT_Y"] + rise(3 + i, t)[0] for i in range(2)]}, {sorted(set(alphas))})')
+    m.clock = t0 + O['HCA_STEP_MS'] * O['CG_ITEMS'] + O['HCA_ROW_MS']; m.setword(CG + 64, 0)   # (the cascade over: cg_on_page_tick clears casc before its last frame)
+    m.call(PSYMS['ab_grow_tick'], count=4000000)
+    got = {n: (m.props.get((w, 'opacity')), m.s32(w + 4) - base[n]) for n, w in W.items()}
+    expect(got == {n: (255, 0) for n in W}, f'the end: all at full opacity, in their places ({got})')
+    blits, texts, fills = paint(m)
+    expect([r[1] for (tx, r), st in texts if st == 'label_row_title'] == [row_y(i) + O['AB_TEXT_Y'] for i in range(2)], 'and the rows in theirs')
+    scroll_to(m, 40); m.call(PSYMS['ab_on_back'], count=2000000)
+    expect(m.s32(PSYMS['cgf'] + 12) == O['AH_ART_Y'] - 40, 'Back: the cover would fly back from the header where it is now (scrolled 40 px: 40 px higher)')
+    # a page that took long to build (its list read on the device): the content stays hidden until its first frame is on the screen, and the cascade starts at that frame
+    m = opened(); CG = PSYMS['cg']; t0 = m.clock; win = m.s32(PSYMS['ab'])
+    m.setword(CG + 4, win); m.setword(CG + 64, 1); m.setword(CG + 72, t0); m.setword(CG + 80, 0)   # cg.page, cg.casc, cg.tc, cg.cpainted
+    m.clock = t0 + 600; m.call(PSYMS['ab_grow_tick'], count=4000000)
+    got = {n: m.props.get((m.widgets[n], 'opacity')) for n in ('ab_title', 'btn_play')}
+    expect(got == {'ab_title': 0, 'btn_play': 0}, f'600 ms after the open, before the first frame: the title and the buttons still hidden, not already in ({got})')
+    m.call(PSYMS['cg_on_page_paint'], a0=win, count=4000000)
+    expect(m.word(CG + 72) == t0 + 600 and m.word(CG + 80) == 1, 'the first frame: the cascade starts from it')
+    m.clock = t0 + 600 + O['HCA_ROW_MS']; m.call(PSYMS['ab_grow_tick'], count=4000000)
+    expect(m.props.get((m.widgets['ab_title'], 'opacity')) == 255 and m.props.get((m.widgets['btn_play'], 'opacity')) < 255, 'and goes on from there: the title in, the buttons still rising')
+
+
+SECTIONS = [fly_tests, tint_fade_tests, bar_ease_tests, scrim_fade_tests, asset_tests, open_tests, header_tests, title_tests, cover_tests, rows_tests, disc_tests, play_tests, select_tests, ripple_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, bar_scrim_tests, pin_tests, fav_star_tests]   # tools/check.py runs each as its own task

@@ -5,6 +5,7 @@ which test/pod/palette.py compares with the C of patch/palette.c) (row glyphs ti
 
   out/preview/accent-black.png    rows = the accents, columns = the screens: Settings (Library pressed), the M1+ Music menu (glyphs in the accent, Albums pressed), a song list (a row pressed, the playing wave),
                                   a card with switches, a picker row and a slider, Now Playing's progress bar
+  out/preview/accent-xfade.png    an accent change's crossfade at 0, 40, 80 and 220 ms (the picker, Neutral to Red)
   out/preview/accent-picker.png   the Appearance page and the Accent picker (Settings > Appearance > Accent) with each accent chosen, and the pressed row of the picker
   out/preview/accent-tinted.png   Background Tinted x each accent: the M1+ Music menu, Settings, the Appearance page (Background row), a song list, the pull-down, Now Playing (its cover background untouched)
   out/preview/accent-tints.png    the images the accent tints, one row per accent (the mixed track / fill pixels of other_progress and datetime_back zoomed)
@@ -369,6 +370,21 @@ def uic2(s, work, out):
     panels('accent-podring.png', 'Rings', lambda sd, ac: ring_panel(s, ac))
 
 
+def xfade_sheet(picker_png, path):
+    """The accent change's crossfade (patch/common.c m1_xfade_begin, M1_XFADE_MS 220, eased out): the picker with Neutral chosen fading into the picker with Red chosen, at 0, 40, 80 and 220 ms
+    (panels cut from accent-picker.png: its second and third screens)."""
+    from preview_icons import offsets
+    L = offsets()['M1_XFADE_MS']
+    im = Image.open(picker_png).convert('RGB')
+    old, new = im.crop((348, 44, 668, 494)), im.crop((682, 44, 1002, 494))
+    ts = (0, 40, 80, L)
+    sheet_ = Image.new('RGB', (len(ts) * 330 + 10, 470), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet_)
+    for i, t in enumerate(ts):
+        e = 1 - ((L - t) / L) ** 3 if t < L else 1
+        d.text((10 + i * 330, 2), f'{t} ms', fill=(0xAA,) * 3); sheet_.paste(Image.blend(old, new, e), (10 + i * 330, 18))
+    sheet_.save(path)
+
+
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     work = sys.argv[1]
@@ -378,6 +394,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     sheet(s, raw, 'black', os.path.join(out, 'accent-black.png'))
     picker_sheet(s, 'black', os.path.join(out, 'accent-picker.png'))
+    xfade_sheet(os.path.join(out, 'accent-picker.png'), os.path.join(out, 'accent-xfade.png'))
     tinted_sheet(s, raw, work, os.path.join(out, 'accent-tinted.png'))
     tints_sheet(s, 'black', os.path.join(out, 'accent-tints.png'))
     uic2(s, work, os.path.join(out, 'uic2'))

@@ -953,7 +953,7 @@ static int vn_on_touch(void *ctx, void *e) {
             playpause_quick_click();
         else if (down == K_NEXT)
             next_quick_click(
-                e, 0); /* the click's own event: stock reads its time and ignores a click within 1 s of the last */
+                e, 0); /* the click's own event: stock reads its time and ignores a click within 250 ms of the last */
         else if (down == K_PREV)
             prev_quick_click(e, 0);
         else

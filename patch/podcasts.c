@@ -65,7 +65,7 @@ enum { PG_ES_PODCAST, PG_ES_BOOKMARK, PG_ES_DOWNLOAD, PG_ES_CHECK, PG_ES_SEARCH,
 #define PG_TEXT_MAX 232 /* wide chars of a cell's description (at most PC_DESC_CUT bytes) and room for the ellipsis */
 #define PG_TITLE_MAX 100 /* wide chars of a title (95 bytes at most) */
 #define PG_PILL_MAX 48 /* wide chars of a pill's label */
-#define PG_SHEET_ROWS 23 /* the sheets' fixed rows (tools/pod_ui.py PS_SHEET_ROWS) */
+#define PG_SHEET_ROWS 24 /* the sheets' fixed rows (tools/pod_ui.py PS_SHEET_ROWS) */
 #define PG_AWAKE_MS 1000 /* the downloads' timer */
 
 enum {
@@ -173,7 +173,8 @@ enum {
     SR_PLAY,
     SR_GOSHOW,
     SR_PLAYLATEST,
-    SR_PIN
+    SR_PIN,
+    SR_SORT
 }; /* the sheets' rows, tools/pod_ui.py PS_SHEET_ROWS */
 enum {
     PG_F_ALL = 0,
@@ -236,7 +237,7 @@ static struct {
     void *tint_img; /* img_ah_tint: the album page's gradient, shown on the Show level while the page is tinted */
     void *sh_scrim, *sh_card, *sh_row[PG_SHEET_ROWS], *sh_tx[PG_SHEET_ROWS], *sh_hr[PG_SHEET_ROWS],
         *sh_vl
-            [4]; /* the sheets (widgets of the asset): scrim, card, and per row the button, its label, its hairline; the value labels of Playback Speed, Refresh Feed, Episode Order and Filter */
+            [5]; /* the sheets (widgets of the asset): scrim, card, and per row the button, its label, its hairline; the value labels of Playback Speed, Refresh Feed, Episode Order (Show Order on the Shows level), Filter and Sort Shows */
     void *sh_pic; /* the glyph of the Pin Show / Unpin Show row */
     int sheet, sh_ep; /* SH_NONE / SH_SHOW / SH_CELL / SH_HOME; the episode of a cell's sheet */
     unsigned
@@ -305,6 +306,7 @@ static struct {
     unsigned dtot_n, dtot_kb, dfree_kb;
     /* The Shows level's totals (the Downloads row's grey line): a light scan of the folders, one show a tick; the figures of the last complete scan stay until the next one ends */
     int tscan, tscan_on, tot_ok;
+    int resort; /* the Shows level read again for a new order (pg_sort_tap): its sheet stays */
     unsigned ta_kb, ta_parts, tot_kb, tot_parts, tot_gen;
     int from_dls,
         dls_off; /* the Show level (the episode page) was opened from the Downloads page: Back returns there, to this offset */
@@ -1437,7 +1439,7 @@ static unsigned pg_now_hash(void) {
 }
 
 static void pg_paint_eps(void *canvas) {
-    int r0, r1, r, k, off = pg_off(), sx = pg.select ? SG_SEL_COL : 0, hy = pg_top(), played[PG_SEEN], datex[PG_SEEN];
+    int r0, r1, r, k, off = pg_off(), sx = m1_sel_col(&pg.msel), hy = pg_top(), played[PG_SEEN], datex[PG_SEEN];
     unsigned nowh = pg_now_hash();
     pg_hdr_t *h = pg.hdr;
     pg_pill_t pill[PG_SEEN], lp;
@@ -1887,7 +1889,7 @@ static int pg_played_row(int a) {
 /* The Downloads level: the storage line and the section headers, then the rows (the list rows of the stock Albums list mode, painted here: a played Downloaded row has the check before its grey line, as the Show page's cells have).
  * In select mode a mark column opens left of the covers. */
 static void pg_paint_dls(void *canvas) {
-    int r0, r1, r, pass, off = pg_off(), shift = pg.select ? SG_SEL_COL : 0;
+    int r0, r1, r, pass, off = pg_off(), shift = m1_sel_col(&pg.msel);
     unsigned nowh = pg.saved ? 0 : pg_now_hash(); /* (the Saved page's rows are not files) */
     pg_atlas(); /* (the played check) */
     if (!pg.subs && !pg.saved) {
@@ -2448,7 +2450,7 @@ static void pg_leave_show(void) {
     rowmenu_hold_stop(); /* (every other level's loader: a pending long press names a row of a list that is replaced) */
     pcfind_forget();
     pg_det_drop();
-    pg_sheet_close();
+    if (!pg.resort) pg_sheet_close();
     pg_tint_clear();
     pg.collapsed = 0;
 }
@@ -2458,10 +2460,10 @@ static void pg_leave_show(void) {
  * The large title is the Shows level's (a child of the content view); the navbar's small one: see pg_title_show. */
 static void pg_head(void);
 static void pg_nav(void) {
-    int more =
-            !pg.select && pg.btn_more &&
-            ((pg.level == L_EPS && !pg.preview && !pg.det) || (pg.level == L_SHOWS && (pg.has_import || pg.has_line)) ||
-             (pg.level == L_DLS && pg.nrows && !pg.saved && !pg.allsh)),
+    int more = !pg.select && pg.btn_more &&
+               ((pg.level == L_EPS && !pg.preview && !pg.det) ||
+                (pg.level == L_SHOWS && (pg.has_import || pg.has_line || pg.nshows > 1)) ||
+                (pg.level == L_DLS && pg.nrows && !pg.saved && !pg.allsh)),
         find =
             pg.find && (pg.level == L_DISC ||
                         (pg.level == L_EPS && !pg.preview && !pg.det && !pg.select &&
@@ -4818,7 +4820,7 @@ static const char *const pg_speed_name[PC_SPEEDS] = {"1\xc3\x97", "1.25\xc3\x97"
 static const char *const pg_row_id[PG_SHEET_ROWS] = {
     "speed",    "refresh", "select",    "markall", "unsub",  "dl",         "rm",     "mark",
     "unmark",   "import",  "delplayed", "export",  "save",   "order",      "filter", "dlpause",
-    "dlresume", "dlretry", "dlcancel",  "play",    "goshow", "playlatest", "pin"};
+    "dlresume", "dlretry", "dlcancel",  "play",    "goshow", "playlatest", "pin",    "sort"};
 
 static void pg_sheet_close(void) {
     if (!pg.sheet) return;
@@ -5027,6 +5029,32 @@ static void pg_tile_open(int si) {
     pg_sheet_rows(rows, n);
 }
 
+/* The Shows level's order rows: Sort Shows' value (Latest Episode, Title, Last Refreshed) and Show Order's (Newest First / Oldest First, A-Z / Z-A for Title). */
+static void pg_sort_values(int by, int rev) {
+    static const char *const word[3] = {"Latest Episode", "Title", "Last Refreshed"};
+    pg_sheet_value(SR_SORT, 4, TR(word[by]));
+    pg_sheet_value(SR_ORDER, 2, by == PC_SORT_TITLE ? TR(rev ? "Z–A" : "A–Z") : pg_order_name(rev));
+}
+
+/* A tap on Sort Shows (next) or Show Order (turned round): saved, the shows read again in that order at the same place; the sheet stays. Last Refreshed is offered while a show has a feed. */
+static void pg_sort_tap(int next) {
+    int rev, by = pc_sort_read(&rev);
+    if (next) {
+        by = (by + 1) % 3;
+        if (by == PC_SORT_REFRESHED && !pg.has_line) by = PC_SORT_LATEST;
+        rev = 0;
+    } else
+        rev = !rev;
+    if (pc_sort_write(by, rev)) {
+        pod_toast(TR("Storage unavailable"));
+        return;
+    }
+    pg.resort = 1;
+    pg_load_shows(1);
+    pg.resort = 0;
+    pg_sort_values(by, rev);
+}
+
 /* The sheet of the show (SH_SHOW) or of episode ep (SH_CELL). */
 static void pg_sheet_open(int kind, int ep) {
     int rows[PG_SHEET_ROWS], n = 0, k;
@@ -5063,6 +5091,15 @@ static void pg_sheet_open(int kind, int ep) {
             pg_sheet_value(SR_REFRESH, 1, text);
         }
         if (pg.has_import) rows[n++] = SR_IMPORT;
+        if (pg.nshows >
+            1) { /* the shows' order, for every list of them (patch/pcmodel.c pc_sort_read): Sort Shows cycles, Show Order turns it round */
+            int rev, by = pc_sort_read(&rev);
+            rows[n++] = SR_SORT;
+            rows[n++] = SR_ORDER;
+            widget_set_text_utf8(pg.sh_tx[SR_ORDER],
+                                 TR("Show Order")); /* (the row is shared with the Show sheet's Episode Order) */
+            pg_sort_values(by, rev);
+        }
         if (!n) {
             pg.sheet = SH_NONE;
             return;
@@ -5095,6 +5132,7 @@ static void pg_sheet_open(int kind, int ep) {
         rows[n++] = SR_SPEED;
         pg_sheet_value(SR_SPEED, 0, pg_speed_name[pc_speed_get(s->hash)]);
         rows[n++] = SR_ORDER;
+        widget_set_text_utf8(pg.sh_tx[SR_ORDER], TR("Episode Order"));
         pg_sheet_value(SR_ORDER, 2, pg_order_name(pc_order_get(s->hash)));
         if (pg.neps > 0 ||
             pg.filt) { /* (Filter: the row after Episode Order, its value All / Unplayed / Downloaded; the sheet is seven rows high at most) */
@@ -5444,6 +5482,10 @@ static int pg_on_sheet_row(void *ctx, void *e) {
     if (!pg.win || !pg.sheet || id < 0 || id >= PG_SHEET_ROWS) return RET_OK;
     if (id == SR_SPEED) { /* a tap cycles; the sheet stays */
         pg_speed_cycle();
+        return RET_OK;
+    }
+    if (id == SR_SORT || (id == SR_ORDER && kind == SH_HOME)) { /* the shows' order; the sheet stays */
+        pg_sort_tap(id == SR_SORT);
         return RET_OK;
     }
     if (id == SR_ORDER) { /* a tap picks the other value; the sheet stays */
@@ -6010,6 +6052,7 @@ static void pg_sheet_bind(void) {
     pg.sh_vl[1] = widget_lookup(pg.win, "pg_sh_refresh_vl", 1);
     pg.sh_vl[2] = widget_lookup(pg.win, "pg_sh_order_vl", 1);
     pg.sh_vl[3] = widget_lookup(pg.win, "pg_sh_filter_vl", 1);
+    pg.sh_vl[4] = widget_lookup(pg.win, "pg_sh_sort_vl", 1);
     if (!ok || !pg.sh_scrim || !pg.sh_card || !pg.sh_vl[0] || !pg.sh_vl[1] || !pg.sh_vl[2]) pg.sh_card = (void *)0;
 }
 

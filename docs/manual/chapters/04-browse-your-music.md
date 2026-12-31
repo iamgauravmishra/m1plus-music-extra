@@ -57,7 +57,7 @@ Your chosen online photo is kept until you pick another; rebuilding photos or ad
 
 ## Songs, Recently Added and Composers
 
-- **Songs:** Lists every track on your card with an **A–Z** jump rail on the right. Favourite songs show a subtle grey star right after their title. Tap **…** to change the sort order or enter multi-select mode.
+- **Songs:** Lists every track on your card with an **A–Z** jump rail on the right. Favourite songs show a subtle grey star right after their title. Swipe a song row right for **Play Next** or left to favourite it. Tap **…** to change the sort order or enter multi-select mode. On **Albums** and **Artists**, pull the list down to open Search.
 - **Recently Added:** Lists your newest tracks so freshly copied music is easy to find; tap **…** to switch to the **Recently Added** album grid.
 - **Composers:** Available under **Extras** for classical and soundtrack libraries.
 
@@ -85,6 +85,7 @@ M1+ Music includes a full on-screen keyboard used across Library Search, Podcast
 
 - **Layouts:** Enable **English**, **French (AZERTY)** and **Chinese (Pinyin)** under **Settings → General → Keyboards**. At least one layout must stay on (enabling French alone gives an AZERTY-only keyboard). With multiple layouts enabled, tap the language key next to `123` to cycle; the keyboard remembers your last layout even after a restart.
 - **Accents:** On English and French layouts, touch and hold a letter such as `e`, `a`, `c`, `u`, `i`, `o`, `y` or `n` for half a second, slide to the accented character and lift.
+- **Caps lock:** Double-tap **shift** to keep typing capitals, for example for a Wi-Fi password (the arrow is underlined); tap it again to unlock.
 - **Chinese Pinyin:** Candidate characters appear above the keys; swipe sideways to browse or tap **space** to pick the first candidate.
 - **Cursor control:** To fix a typo, touch and hold **space** and slide left or right to move the cursor, or tap directly in the text field.
 

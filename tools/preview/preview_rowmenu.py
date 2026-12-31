@@ -83,6 +83,13 @@ def grouped(s, rows):
     return im
 
 
+def head_sheet(s, scroll):
+    """The track sheet with its head (patch/rowmenu.c rm_head_set): the song's cover, title and artist one row over the rows."""
+    im = PS.page(s, scroll=scroll).convert('RGBA')
+    PS.row_menu(s, im, head=('Blue in Green', 'Miles Davis', (70, 110, 190)))
+    return im
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('workdir'); ap.add_argument('out'); ap.add_argument('--lang', default='en_US')
@@ -96,6 +103,7 @@ def main():
     fav = PS.tr(s, 'Favorites')
     panels = [('Songs: the "..." left of the A-Z rail', PS.page(s, scroll=scroll)),
               ('Songs: the menu (a bottom sheet)', PS.page(s, scroll=scroll, row_menu_at=True)),
+              ('Holding a song: the sheet with its head', head_sheet(s, scroll)),
               ('A list: no rail, the menu', PS.page(s, title=fav, row_menu_at=True, direct=True)),
               ('A favourite: Undo Favorite', PS.page(s, title=fav, row_menu_at='fav', direct=True)),
               ('Album page: the "..." on every track', album(s)),

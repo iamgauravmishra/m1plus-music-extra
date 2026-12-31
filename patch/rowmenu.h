@@ -9,6 +9,7 @@
 #include "offsets.inc"
 #include "libsrc.h"
 #include "common.h"
+#include "minibar.h"
 
 typedef struct rowmenu rowmenu_t;
 
@@ -82,6 +83,19 @@ struct rowmenu {
     int no_next; /* set by the page before each rowmenu_open_src: the track sheet leaves out Play Next and Play After and the break before them (the Folders page when upnext_add would refuse) */
     int dl; /* the third row's action for a source: LS_ACT_DOWNLOAD / LS_ACT_CANCEL_DL / LS_ACT_DELETE_DL */
     int mix; /* the open menu's sixth row is Instant Mix (a source with LS_CAP_MIX; the Pin Song row's place) */
+    /* The track sheet's head (rm_head: the song's cover, title and artist over the rows; NULL: an asset without it), shown by the open track sheet only (head_on); its cover the card paints. */
+    void *head, *htitle, *hsub;
+    int head_on;
+    mb_art_t art; /* the head's cover (RM_HEAD_ART px, made at the first open, kept for the page's life) */
+    /* The bottom sheet's slide (RM_SLIDE_*): its start (| 1, 0 none), the way (1 up into place, 0 down out), the card's resting y; one widget timer of the card's while it runs. */
+    unsigned sl_t0;
+    int sl_in, sl_y, sl_timer,
+        sl_off; /* sl_off: where the slide starts, px under the resting y (in: the card's height; out: 0, or where a pull let it go) */
+    /* The pull-down (RM_GRAB_*): the grabber's picture; the press (0 none, 1 pressed, 2 claimed: the card follows the finger), its point and time, the last moves for the flick; pgrab: the
+     * press landed on the head sheet's grabber (a tap there closes the sheet). */
+    void *grab;
+    int pd, px0, py0, pdy, pvy, pgrab;
+    unsigned pt0, pvt;
 };
 
 /* Looks up and binds the widgets of the page's window and makes the "..." bitmap. 1 when the "..." can be shown (assets found, M1+ Music not switched off), else 0
@@ -150,6 +164,11 @@ void *rowmenu_make_bmp(void *win, const char *image, unsigned size, unsigned rgb
  * 1 when the menu is open, 0 when it cannot be (no "...", no memory). The five rows: Play Next, Play After (the source's queue record through upnext_add; an undownloaded DSD row asks
  * "Download to Play?" first), Download / Cancel Download / Remove Download by the row's state, Favorite / Undo Favorite (the source's star), Get Info (the page for the source's data). */
 int rowmenu_open_src(rowmenu_t *rm, int row, void *rec, rowmenu_add_fn add, const lib_src_t *src);
+/* A row swiped (patch/songs.c, docs/modules/rowmenu.md "Row swipe"): the sheet's Play Next (fav 0) or Favorite / Undo Favorite (fav 1) on a copy of rec, without the sheet, with the same
+ * toasts. 0 when the menu is off or open, or rec is 0. */
+int rowmenu_swipe(rowmenu_t *rm, void *rec, const lib_src_t *src, int fav);
+/* rec is a favourite (the source's row, else stock's myfav): the swipe's label says Favorite or Undo Favorite. */
+int rowmenu_fav_of(void *rec, const lib_src_t *src);
 
 /* Closes the menu and drops the row copy. */
 void rowmenu_close(rowmenu_t *rm);

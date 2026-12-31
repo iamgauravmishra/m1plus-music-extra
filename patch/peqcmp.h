@@ -10,7 +10,6 @@ void peq_cmp_bind(void *win, void *graph, void *label, void (*shown)(int on), co
 void peq_cmp_left(void *win);
 void peq_cmp_gone(void *win);
 /* 1 while the flat record plays. */
-int peq_cmp_on(void);
 /* patch/peqout.c, an output switch while comparing: the EQ's own record (the copy) into out, the compare ended without putting it back; 0 when none is held. */
 int peq_cmp_take(peq_state *out);
 /* The distortion warning (the 10-Band editor's region line, a Preset page's note): the cut in whole dB, up to PEQ_CMP_CUT_MAX, that keeps p's boosts from clipping at

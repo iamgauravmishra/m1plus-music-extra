@@ -1,6 +1,6 @@
 # Pull-down
 
-**Sources:** `tools/mod_pulldown.py`, `tools/mod_icons.py` (look), `patch/pulldown.c`,
+**Sources:** `tools/mod_pulldown.py`, `tools/mod_icons.py` (look), `patch/pulldown.c`, `patch/ccfrost.c`,
 `tools/pod.py` (`PULLDOWN_*`), `tools/pod_pages.py` (tile order and page), `PULLDOWN_PINS`,
 `PULLDOWN_FLAG_PINS`, `TSDOWN_PINS` in `tools/pod_pins.py`.
 
@@ -15,8 +15,8 @@ dialog's init and one on touch down ([payload](payload.md)).
 - The status bar (`view_sysbar`) is laid out from the same table as the real bar
   ([theme](theme.md) "Status bar"), so the two are identical in 12 h and 24 h mode.
 - **Panel:** the dialog's background is black at 92 % opacity (`mod_pulldown.PANEL_ALPHA`, stock
-  `#141414`), so the page below shows faintly through its own dimming. The status bar copy keeps
-  the real bar's opaque black. Cards and discs are opaque.
+  `#141414`); over the glass ("Backdrop") it is black at 50 % (`CCF_PANEL`), so the blurred page shows
+  through. The status bar copy keeps the real bar's opaque black. Cards and discs are opaque.
 - **Brightness card:** stock's `view_backlight` (its black pill image `backlight_bg` and corner styles
   removed), a flat `#1C1C1E` card, radius 26, 300 x 52 at x 10 .. 310, y 265 .. 317 (stock 300 x 50 at
   266). It holds stock's own `image0`, `image1` and `slider_backlight` by name (range, value and
@@ -37,7 +37,9 @@ dialog's init and one on touch down ([payload](payload.md)).
   lines, in English or Chinese; a few long captions in other languages overflow, clipped as in stock.
 - **Tile art:** every tile image is one flat 56 x 56 disc, 26 px glyph, no ring. Off is a `#3A3A3C`
   disc with a white glyph, on a white disc with a `#141414` glyph, disabled a `#2C2C2E` disc with a
-  `#636366` glyph (lighter than the `#1C1C1E` cards for the panel). Gain has custom 2- and 5-bar glyphs, Output the text "PO" / "LO" in Inter Medium
+  `#636366` glyph (lighter than the `#1C1C1E` cards for the panel). On page 1 the off and disabled
+  discs are white at `0x3A` / `0x2C` instead (the same over black, and lighter than the panel over a
+  bright page's glass, where a dark disc vanished). Gain has custom 2- and 5-bar glyphs, Output the text "PO" / "LO" in Inter Medium
   20 px. With an accent the ON disc is the accent ([accent](accent.md)).
 - **Pressed look:** while a finger is down on a shown tile, or on one of page 2's four clickable
   discs (Play Mode, Up Next, Go to Artist, Go to Album), white at alpha 26 is painted over its disc
@@ -49,6 +51,48 @@ dialog's init and one on touch down ([payload](payload.md)).
   before the long press's and only with the kill switch off. The disc does not shrink.
 - **Grabber:** `pod_grabber`, an image widget showing `drop_grabber` (a baked, antialiased 36 x 5 pill) at
   (142, 328) in the dialog, white at alpha 110 like Now Playing's grabber (`mod_icons.GRABBER`, the `ghost` tone), insensitive.
+  A tap on its strip (dialog y `PD_GRAB_TOP` 318 to the bottom, the whole width; `pd_on_swipe`, moved
+  under `PD_TAP_SLOP`) closes the panel with stock's own close slide: stock's up handler (`0x475900`)
+  starts it for a tap at y `0x155` and below, so the release is given that y. The tap's moves answer
+  `RET_STOP`: stock's move handler (`0x475bf8`) starts its drag on any move up from y 280, and a release
+  in that state only slides the panel back, so a 1 px wobble would undo the tap. A move past the slop
+  is stock's drag, as before.
+
+## Backdrop
+
+Stock's dialog has `highlight` `default(alpha=100)`: as it opens, the window manager takes one
+picture of the windows below (`window_manager_default_snap_prev_window`, an offline canvas in
+the lcd's own format) and draws it under the dialog, dimmed by alpha 100, on every frame.
+`patch/ccfrost.c` turns it into glass in the dialog's first paints (`ccf_on_paint`, at most
+`CCF_TRIES`; the highlighter at `WM_HIGHLIGHTER`, its `bitmap_t` at `HL_IMG`):
+
+- A sharp copy is kept (`gl_copy`), then the picture is blurred in place: upstream M1+ Music
+  1.14's recipe (`lvcc_blur_rect`, MIT, imfing), 4 x 4 block means, three passes of a 7-tap box per
+  axis (`CCF_R` 3), a bilinear upsample.
+- Before the upsample it is moved toward the tint (black, or Light Mode's paper: `ui_ink`): it keeps
+  at most `CCF_KMAX` / 256 of its distance, less where the page is bright, so the brightest point of
+  the panel's rows stays within `CCF_VMAX` of the tint (`gl_frost`). Under the 50 % panel the
+  captions (`#B0B0B0`) keep 4.5:1 over a white page.
+- The highlighter's draw becomes ours (its own copy of the vtable, word `HL_VT_DRAW`; only the
+  default draw, `HL_VT_DEFAULT`): the sharp page, the glass over it at the panel's open part (the
+  dialog's y, as stock's drag and slide move it, times the window manager's percent), then the live
+  status bar dimmed as the glass. A move of the dialog (`EVT_MOVE` after it) repaints the screen.
+  The sharp copy is freed with the dialog. A paint in another tint than the glass's (Light Auto
+  switched by the clock while the panel is open) copies the sharp page back and blurs it again.
+- BGR565 and the 32-bit formats with alpha last are taken. No memory for the sharp copy: the
+  picture blurred alone under stock's draw. Any other format or size, no memory for the two 38 KB
+  work buffers (freed at once): stock's sharp dimmed page and the 92 % panel. No lcd buffer is
+  read or written, and no other highlighter is touched.
+- **Our own picture.** No highlighter at the dialog's first paint, a picture in a format the blur
+  does not take, or none in its first `CCF_TRIES` paints: a one-shot timer (outside the paint,
+  `ccf_own_take`) has `window_manager_snap_prev_window` paint the window under the dialog into a
+  picture of ours, as the Volume page's glass does, and blurs it in place. The dialog's own
+  `EVT_BEFORE_PAINT` draws its rows under the panel only (the screen rows the dialog covers, at its
+  place), so the glass grows with the pull; the page below the panel is as stock leaves it. Another
+  size or format, or no memory: stock's look. Freed with the dialog.
+
+The Volume page uses the same glass over its own picture of the page beneath ([volume](volume.md)
+"Page").
 
 ## Tiles: hide, show and reorder
 

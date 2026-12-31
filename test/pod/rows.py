@@ -279,6 +279,7 @@ def rows_tests(expect):
     allowed.add(pod.fileoff(built, pod.VOLUME_SITE))                                                   # on_wm_tsup_fun's navigator_to_with_context call (patch/volume.c vol_tap_open)
     allowed.add(pod.fileoff(built, pod.LIBUPDATE_BATCH_SITE))                                              # toolsInsertDbTable's batch COMMIT call (patch/libupdate.c lu_batch_exec)
     allowed.update(pod.fileoff(built, a) for a in pod.LIBUPDATE_COMMIT_SITES)                              # both scan functions' toolsDatabaseCommit call (patch/libupdate.c lu_commit)
+    allowed.add(pod.fileoff(built, pod.LIBUPDATE_PATH_SITE))                                           # the scan dialog refresh's folder line call (patch/libupdate.c lu_scan_path)
     allowed.add(pod.fileoff(built, pod.LIBUPDATE_SITE))                                                # the scan dialog timer's finish refresh call (patch/libupdate.c lu_scan_finish)
     allowed.add(pod.fileoff(built, pod.BTHUB_SITE))                                                    # the All System Settings Bluetooth row's navigator_to call (patch/btpage.c bt_hub_open)
     allowed.add(pod.fileoff(built, pod.FORMAT_LAMP_SITE))                                                # on_wm_idle_status's mclGetPlayStatus call (patch/tracklamp.c tl_play_status)
@@ -298,6 +299,7 @@ def rows_tests(expect):
     import mod_lockscreen
     allowed |= {pod.fileoff(built, a) + k & ~3 for _, addrs, olds, _ in mod_lockscreen.DATE_NAMES for a, old in zip(addrs, olds) for k in range(len(old))}   # and its shortened weekday and month names
     allowed |= {pod.fileoff(built, a) for a, *_ in pod.HOMESWIPE_EDITS}                                  # the swipe up to Home's zone and travel (docs/modules/gestures.md)
+    allowed |= {pod.fileoff(built, a) for a, *_ in pod.SKIPLOCK_EDITS}                                   # Next / Previous: 250 ms between taken taps (docs/modules/gestures.md)
     allowed.add(pod.fileoff(built, mod_lockscreen.HOUR12_VA))                                            # the 12-hour hour without a leading zero (mod_lockscreen.HOUR12_VA)
     allowed |= {pod.fileoff(built, mod_lockscreen.DATE_W_VA + 16 + 4 * k) for k in range(6)}             # the lock date's weekday takes the month's path in wstr_format_date_time (mod_lockscreen.patch_date_names)
     # the lock screen also sets the cover file size in four `addiu a3/a2, zero, 0xfe` words

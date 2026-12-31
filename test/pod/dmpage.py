@@ -61,7 +61,7 @@ class PG(dm_t.DM):
         self.page = {}
         tree = tree or awtk_ui.parse(open(os.path.join(WORK, ASSET), 'rb').read())
         self.build_page(tree)
-        self.canvas = self.alloc(0x80)
+        self.canvas = self.alloc(0x80); self.u.mem_write(self.canvas, bytes(0x80)); self.u.mem_write(self.canvas + O['CANVAS_ALPHA'], b'\xff')   # (a canvas at rest: solid)
         self.window_home = self.window
 
     # ---- the page's widgets: every widget of the asset as a struct, the list as the stock structure
@@ -1002,6 +1002,9 @@ def grow_tests(ctx):
            f'a tap on the card: Home\'s own window paints the grow, one {O["M1_FADE_MS"]} ms timer on it, the page not open yet ({timers})')
     expect(not [c for c in t.log if c[0] in ('snap', 'canvas_offline_create')], 'no picture of the screen is taken')
     expect(hpaint(t) == [], 'at the tap Home is as it was')
+    t.tap(*t.card_xy(60, 30)); t.log += t.calls_all   # a second tap while it grows (a quick double tap): it opens nothing more
+    expect(not [c for c in t.log if c[0] == 'window_open'] and len([v for v in t.wtimers.values() if v[1] == PSYMS['cg_on_tick']]) == 1,
+           f'a second tap during the grow opens nothing: the page opens once, at the grow\'s end ({[c for c in t.log if c[0] == "window_open"]})')
     wtick(t, OPEN // 2, t.window_home)
     fills = hpaint(t)
     dim = [f for f in fills if f[0] == 0xff000000]
@@ -1009,6 +1012,11 @@ def grow_tests(ctx):
     rgb = tint[0][0] if tint else 0
     big = max((f[3] * f[4] for f in tint), default=0)
     expect(dim and tint and all(f[0] == rgb for f in tint) and big > card[2] * card[3], f'halfway: Home darkens around a rectangle of the page\'s colour larger than the card ({rgb:#x}, {big} px against {card[2] * card[3]})')
+    t.calls = []; hpaint(t); al = [c[2] for c in t.calls if c[0] == 'canvas_set_global_alpha']
+    t.calls = []; t.u.mem_write(t.canvas + O['CANVAS_ALPHA'], b'\x80'); hpaint(t); t.u.mem_write(t.canvas + O['CANVAS_ALPHA'], b'\xff')
+    al2 = [c[2] for c in t.calls if c[0] == 'canvas_set_global_alpha']
+    expect(al and al[-1] == 0xff and al2[-1] == 0x80 and al2[:-1] == [a * 0x80 // 255 for a in al[:-1]],
+           f'the grow\'s fills are at their opacity times the canvas\'s alpha, and that alpha is put back after them, never left solid ({al[:3]}... {al2[:3]}... last {al[-1:]}, {al2[-1:]})')
     wtick(t, OPEN // 2 + 40, t.window_home)
     opened = [c for c in t.log if c[0] == 'window_open']
     expect(opened == [('window_open', 'm1plus_dailymix')] and t.props.get((t.pwin, 'open_anim_hint')) in (None, ''),
@@ -1033,6 +1041,9 @@ def grow_tests(ctx):
            and [v for v in t.wtimers.values() if v[0] == t.window_home and v[1] == PSYMS['cg_on_tick']], f'Back closes the page at once, no slide, from its click; Home starts the shrink ({closed})')
     act(t, t.fire_page, 'btn_return', EVT_CLICK)
     expect(len([c for c in t.log[n:] if c[0] in ('window_close', 'navigator_back')]) == 1, 'a second Back meanwhile changes nothing')
+    t.clock += 200   # the device busy closing the page: the shrink's first frame comes 200 ms late
+    fills = hpaint(t)
+    expect(max([f[3] * f[4] for f in fills if f[0] == rgb] or [0]) >= 320 * 440, 'a late first frame of the shrink: it starts there, the whole window, not 200 ms on (CG_LATE_MS)')
     wtick(t, BACK // 2, t.window_home)
     fills = hpaint(t)
     tint = [f for f in fills if f[0] == rgb]

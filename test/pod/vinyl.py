@@ -439,7 +439,8 @@ def number_tests(ctx):
                      ((246, 449), K_PLAY), ((292, 449), K_NEXT), ((171, 479), K_PREV), ((317, 421), K_NEXT), ((100, 449), K_NONE), ((96, 419), K_NONE)):
         expect(m.call(PSYMS['vn_hit'], a0=pt[0], a1=pt[1], count=10000) == want, f'a touch at {pt} is {want}')
     d = built_demo_bytes(); image = bytearray(d)
-    expect(all(struct.unpack_from('<I', d, pod.fileoff(image, a))[0] == old for a, old, _ in pod.TAPE_PINS + pod.IPOD_PINS), 'the stock words the page relies on (the Tape page\'s invalidate, the Pod\'s quick clicks and timer) are as pinned')
+    lock = {a: new for a, _, new, _ in pod.SKIPLOCK_EDITS}   # (the Pod's quick clicks' 1 s guard is 250 ms: tools/pod_pins.py SKIPLOCK_EDITS)
+    expect(all(struct.unpack_from('<I', d, pod.fileoff(image, a))[0] == lock.get(a, old) for a, old, _ in pod.TAPE_PINS + pod.IPOD_PINS), 'the stock words the page relies on (the Tape page\'s invalidate, the Pod\'s quick clicks and timer) are as pinned')
 
 
 def asset_tests(ctx):

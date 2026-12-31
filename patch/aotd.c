@@ -374,8 +374,14 @@ static int ad_on_up(void *ctx, void *e) {
         row = cc_find_album(adc.album);
         r[0] = r[1] = AD_PAD, r[2] = r[3] = AD_ART;
         ad.grow = row;
-        if (row < 0 || (!cg_grow(ad.card, r, albums_grow_rgb(ad.win, adc.ckey), ad_grow_open) &&
-                        cc_open_album((void *)0, 0, row) < 0))
+        if (row < 0) {
+            pod_toast(TR("Not found"));
+        } else if (cg_grow(ad.card, r, albums_grow_rgb(ad.win, adc.ckey),
+                           ad_grow_open)) { /* its cover flies into the album page's header */
+            char url[80];
+            if (adc.ckey && cc_url(url, adc.ckey)) cg_fly_url(ad.win, url, AD_ART_R);
+            cg_fly_page(albums_page_tone(ad.win, adc.ckey));
+        } else if (cc_open_album((void *)0, 0, row) < 0)
             pod_toast(TR("Not found"));
     }
     return RET_OK;

@@ -83,8 +83,10 @@ makes the stock call, then hides `img_icon` for any name but `icon_playing` and 
 ## The playing bars
 
 While the player plays, the playing marker is three bars in the accent's fill (`pal_fill`, Neutral's
-`#EEEEEC`, through `ui_ink`) instead of the wave. Each eases between `GB_LOW` (40 %) and full height
-over its own period (`GB_P0..2`: 700, 900, 1100 ms; a smoothed triangle). Paused, they stand still at
+`#EEEEEC`, through `ui_ink`) instead of the wave, thin (a seventh of the square, at least 2 px, the
+gaps as wide) as upstream M1+ Music 1.14's equalizer bars (`lvu_put_bars`, MIT, imfing). Each steps
+once a beat (`GB_MS`, 80 ms) along a triangle between `GB_LOW` (33 %) and full height, `GB_T0..2`
+(7, 5, 9) beats long and starting `GB_S0..2` (2, 4, 0) beats in. Paused, they stand still at
 `GB_REST0..2` (55, 90, 70 %). The code is `grid_bars_*` in `patch/grid.c`; the constants are in
 `offsets.inc`.
 
@@ -107,13 +109,13 @@ over its own period (`GB_P0..2`: 700, 900, 1100 ms; a smoothed triangle). Paused
   stopped, a refused timer.
 - **One timer:** a paint that draws the bars puts the timer on its window. `gb` holds that window,
   the timer and the square in window coordinates. A paint on another window moves the timer there
-  (the old one is removed). A frame (`GB_MS`, 90 ms) invalidates only that square (the union if two
+  (the old one is removed). A frame (`GB_MS`, 80 ms) invalidates only that square (the union if two
   were painted). Paused, the frame timer becomes a poll (`GB_IDLE_MS`, 500 ms) that repaints nothing
   until play resumes. The timer goes when a frame painted no bars (the row scrolled away or is cut at
   the list's edge, a page in front), when the screen goes dark (the wake repaint starts it again),
   when Battery Saver comes on or the player stops (one repaint shows the wave), and with its window
   (`EVT_DESTROY` clears `gb`).
-- **Cost:** while a playing row is on the lit screen, 11 small repaints a second (a 20 px or 12 px
+- **Cost:** while a playing row is on the lit screen, 12 or 13 small repaints a second (a 20 px or 12 px
   square, three `canvas_fill_rect`s plus whatever sits under the square); while paused there, 2 polls
   a second that paint nothing. Nothing when the row is off screen, the screen is dark or Battery Saver
   is on.

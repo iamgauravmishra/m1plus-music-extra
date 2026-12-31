@@ -473,8 +473,7 @@ static int pl_on_paint(void *ctx, void *e) {
         for (a = r0; pl.select && a <= r1; ++a) /* (the fill and the mark, under the cover and text) */
             m1_sel_paint(&pl.sel, canvas, a, a * LIST_ROW_H - co, LIST_ROW_H, 320, SG_MARK_X, GRID_VIEW_H);
         grid_list_paint(canvas, &pl.g, pl.st_ltitle, pl.st_lsub, r0, r1, pl.g.az ? off : co, GRID_VIEW_H,
-                        pl.select ? 0 : pl.press, pl.select ? SG_SEL_COL : 0, !pl.select && !pl_v(), pl_tile_of,
-                        (void *)0);
+                        pl.select ? 0 : pl.press, m1_sel_col(&pl.sel), !pl.select && !pl_v(), pl_tile_of, (void *)0);
         if (pl_v() && r0 == 0) pl_plus(canvas, LIST_ART_Y - co);
         if (pl_v() && r0 <= 1 && r1 >= 1) pl_star(canvas, LIST_ROW_H + LIST_ART_Y - co);
         for (a = r0; pick.on && a <= r1; ++a) /* the picker's right-side checkbox once scanned (or pending) */

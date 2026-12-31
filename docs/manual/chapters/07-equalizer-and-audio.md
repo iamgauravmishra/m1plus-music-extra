@@ -14,7 +14,7 @@ Open **Settings → Playback → Equalizer** (or use the Equalizer shortcut in C
 ## 10-Band EQ
 
 1. Connect the output you want to tune and open **Settings → Playback → Equalizer**.
-2. Turn the EQ switch on, select **10-Band EQ**, then open **Edit 10-Band EQ**.
+2. Turn the EQ switch on, open **Presets** and select **10-Band EQ**, then go back and open **Edit 10-Band EQ** (or tap the curve).
 3. Drag vertically anywhere inside a band's column to adjust it from **−12 dB to +12 dB** in 0.5 dB steps; the response curve and audio update live.
 
 - **Curve:** Choose **Flat**, a genre curve or **Custom** (adjusting any slider on a genre curve copies it into Custom).
@@ -30,7 +30,7 @@ M1+ Music supports full parametric EQ (PEQ) presets in [Equalizer APO](https://s
 
 ### Download headphone corrections from AutoEq
 
-1. Connect to Wi-Fi and open **Settings → Playback → Equalizer → All Presets → Get from AutoEq**.
+1. Connect to Wi-Fi and open **Settings → Playback → Equalizer → Presets → All Presets → Get from AutoEq**.
 2. Search the AutoEq database by headphone or IEM model name.
 3. Tap a result to save its correction to the card, then tap it again to activate it.
 

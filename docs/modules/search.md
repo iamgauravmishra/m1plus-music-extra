@@ -22,13 +22,18 @@ Window 320 x 450 (numbers in `patch/search.h`).
   own page. Placeholder `Search`. A tap on the field shows the keyboard.
 - **X** (`btn_return`, x 270): a flat 36 px disc in the field's grey with a white x, drawn about the disc's own centre (`clear_disc`, as the field's clear button). Back, as the
   hardware Back key.
-- **Chips** (row y 48, 30 high; pills 26 high, 6 px under the field and 6 px over the line): each as
-  wide as its text plus 12 px a side, 6 px apart, measured at open. Five English chips are wider
-  than the screen, so the row scrolls sideways (drag of 6 px; a tap selects). Every chip is a
-  pill: `#1C1C1E` (the field's grey, `SE_CHIP_RGB`) with white text, painted by `m1_capsule` in
-  the row's paint; the selected one light grey (`se_chip_hl`, a view) with dark text. No accent
-  colour. An edge the chips run past fades to the page's black over `SE_FADE_W` (24 px):
-  the right one while chips are beyond it, the left one once scrolled (`se_chips_fade`). The Find Cover & Lyrics page's chips are the same ([onlineart](onlineart.md)).
+- **Chips** (row y 48, 30 high, 6 px under the field and 4 px over the line): one rounded bar, the
+  segmented control's look ([ui-rules](ui-rules.md); upstream M1+ Music 1.14's chip rail, MIT,
+  imfing). The track (`SEG_TRACK`, `#1C1C1E`) starts at x 12 and is as long as the chips need, at
+  most 296 px (`SE_RAIL_*`); the row's `EVT_BEFORE_PAINT` paints it under the thumb. Each chip is as
+  wide as its text plus 12 px a side, 6 px apart, the first at x 15; the texts are white. The
+  selected one sits on the thumb (`se_chip_hl`, a view, `SEG_THUMB` `#636366`, 3 px inside the
+  track). Five English chips are longer than the bar, so the row scrolls sideways (drag of 6 px; a
+  tap selects) inside it: the row is a child of the scroll_view `se_chips_box` (never slides), which
+  clips it to the bar and is resized to it at open. An end the chips run past fades to the track
+  over `SE_FADE_W` (24 px), each column as high as the capsule there: the right one while chips are
+  beyond it, the left one once scrolled (`se_chips_fade`). No accent colour. The Find Cover &
+  Lyrics page uses the same bar for its two chips ([onlineart](onlineart.md)).
 - **List** (y 84 down, under a `#2C2C2E` line): a stock `list_view` with one content view that
   paints the rows itself. With the keyboard up the content is padded by the pad's height.
 - **Rows** (60 px, no headers): 44 px thumbnail at x 12 (round for an artist, 4 px corners

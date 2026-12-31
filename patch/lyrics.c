@@ -120,6 +120,17 @@ static struct {
         [LY_LINES_MAX]; /* a wrapped line's break offsets in its text and, last, the offset it is cut at (ly_break) */
     unsigned char miss, redo,
         skip; /* page ticks whose layout could not measure a line (since the lyrics loaded); whether the layout must run again for that; a measure failed in this layout */
+    /* Word-timed lines (ly_wprep): the lyrics have word marks (seen by ly_text); the line the table is for (-1 none), its timed pieces (row, x from, x to, ms from, ms to),
+     * (wline: the line + 1, 0 none) the sung point last drawn (row, -1 none, and x), the full opacity of the current line's label (drawn at LY_UNSUNG of it), the sweep's
+     * timer, its replay in progress, the clock's sure flag (ly_clock) */
+    int anyw, wline, wn, wsr, wsx, wpaint, ck_sure;
+    int wclip,
+        wkeep
+            [4]; /* the current line's own paint cut to its rows under the sung point (ly_on_before), and the clip put back after it (ly_on_after) */
+    unsigned char wrow[LY_WORDS], wfop;
+    short wx0[LY_WORDS], wx1[LY_WORDS];
+    int wt0[LY_WORDS], wt1[LY_WORDS];
+    unsigned wtimer;
 } ly __attribute__((section(".scratch")));
 
 /* Replacement lyrics are on the way (ly_reload) and stock has not rebuilt its rows yet. Kept outside ly: ly_release and ly_retarget clear ly, the mark stays. */
@@ -134,8 +145,9 @@ static unsigned short ly_plain_n __attribute__((section(".scratch")));
  * seconds (the unit of lrc_time), so the keys are distinct and the reader's sort keeps the order. ly_tick sees those times and shows the lines unsynced (ly.plain).
  * The copy lives in /tmp (tmpfs), unlinked as soon as it is open: the reader's fclose frees it. The text after the last ']' is the reader's line (0x5d3df8), so '[' and ']'
  * in a line become '(' and ')'; a blank line stays a blank row (the reader's " ", 0x5d4094; runs of them are one).
- * Word-timed lyrics (<00:12.34> before every word) would show their marks, or only a line's last word where the marks are [00:12.34]: a file with such marks is handed over as a copy without them
- * (lt_unmark), else as it is, so its lines show as those of any timed file. Any failure, a file over LY_LRC_CAP or a timed one without marks: stock fopen on the path, as before; so is the kill switch. */
+ * Word-timed lyrics (<00:12.34> before every word; some tools write [00:12.34] between the words, which the reader would read as the line's last tag): a timed file
+ * keeps its <> marks (the page takes them out of the text and sweeps the words, ly_words) and one whose words are marked [ ] is handed over as a copy with them as <>
+ * (lt_wordmarks); plain lyrics lose their marks (lt_unmark). Any failure, a file over LY_LRC_CAP, a timed one with no [ ] word marks: stock fopen on the path, as before; so is the kill switch. */
 #define LY_LRC_CAP 65536
 /* The bytes of a line kept (cut at a character): far more than LY_LINES_MAX rows, well inside the reader's 0x600 buffer. */
 #define LY_LRC_LINE 1000
@@ -197,7 +209,7 @@ static unsigned ly_lrc_copy(void *f, const char *p, const char *end) {
 }
 
 static void *ly_lrc_file(const char *path, const char *mode) {
-    unsigned n = 0, i, b = 0, k = 0, text = 0, all, timed;
+    unsigned n = 0, i, b = 0, k = 0, text = 0, all = 1, timed;
     char *src;
     void *f;
     ly_plain_n = 0;
@@ -206,14 +218,16 @@ static void *ly_lrc_file(const char *path, const char *mode) {
     if (!src) return fopen(path, mode);
     if (n >= 3 && (unsigned char)src[0] == 0xef && (unsigned char)src[1] == 0xbb && (unsigned char)src[2] == 0xbf)
         b = 3;
-    all = n;
-    if (n - b <= LY_LRC_CAP) n = lt_unmark(src, n);
-    for (i = b; i < n && n - b <= LY_LRC_CAP; ++i) {
+    for (i = b; i < n && n - b <= LY_LRC_CAP; ++i)
         if (src[i] == '[' && ly_lrc_tag(src + i, src + n)) break;
-        text |= src[i] != ' ' && src[i] != '\t' && src[i] != '\r' && src[i] != '\n';
-    }
     timed = i < n;
-    if (n - b > LY_LRC_CAP || (timed ? n == all : !text) || !(f = fopen(LY_LRC_TMP, "w"))) {
+    /* word marks: kept as <mm:ss.xx> in timed lines (the word sweep reads them), taken out of plain lyrics */
+    if (n - b <= LY_LRC_CAP && timed) all = !lt_wordmarks(src, n);
+    if (n - b <= LY_LRC_CAP && !timed) {
+        n = lt_unmark(src, n);
+        for (i = b; i < n; ++i) text |= src[i] != ' ' && src[i] != '\t' && src[i] != '\r' && src[i] != '\n';
+    }
+    if (n - b > LY_LRC_CAP || (timed ? all : !text) || !(f = fopen(LY_LRC_TMP, "w"))) {
         free(src);
         return fopen(path, mode);
     }
@@ -331,19 +345,76 @@ static int ly_lead(const char *s) {
     }
 }
 
-/* The text of stock row i into buf (LY_BUF bytes), without its leading blanks (ly_lead); 0 when the row or its text is missing. Stock's loader keeps everything after
- * the time stamp's ']' (0x5d3e28), so a file written "[00:12.34] text" gave every line a space: its first row was indented and the rows we break were not. */
+/* A word mark at s: <m:ss>, with .f or :f to six digits. Its length, 0 none; *ms its time. (ly_tag and ly_words after M1+ Music 1.14, MIT, imfing.) */
+static int ly_tag(const char *s, int *ms) {
+    const char *p = s + 1;
+    int m = 0, sec = 0, frac = 0, unit = 100, d;
+    if (*s != '<') return 0;
+    for (d = 0; d < 3 && *p >= '0' && *p <= '9'; ++d) m = m * 10 + (*p++ - '0');
+    if (!d || *p++ != ':') return 0;
+    for (d = 0; d < 2 && *p >= '0' && *p <= '9'; ++d) sec = sec * 10 + (*p++ - '0');
+    if (!d || sec > 59) return 0;
+    if (*p == '.' || *p == ':') {
+        ++p;
+        for (d = 0; d < 6 && *p >= '0' && *p <= '9'; ++d) frac += (*p++ - '0') * unit, unit /= 10;
+        if (!d) return 0;
+    }
+    if (*p != '>') return 0;
+    *ms = (m * 60 + sec) * 1000 + frac;
+    return (int)(p + 1 - s);
+}
+
+typedef struct {
+    unsigned short at, end; /* the piece's text in the line's text (bytes, without its blanks) */
+    int t0, t1; /* when it is sung: -1 t0 for text before the first mark, -1 t1 for a last piece without an end mark */
+} ly_word_t;
+
+/* The line raw without its leading blanks and its word marks into out (cap bytes; out may be raw: it is never longer), and up to max timed pieces into w. A mark between two
+ * blanks leaves one, the blanks round a piece belong to none. Returns the pieces' number (max > 0), else whether raw had a mark. */
+static int ly_words(const char *raw, char *out, int cap, ly_word_t *w, int max) {
+    int o = 0, n = 0, from = 0, t = -1, ms = 0, seen = 0, full = 0, k;
+    raw += ly_lead(raw);
+    for (;;) {
+        k = ly_tag(raw, &ms);
+        if (k || !*raw) { /* a piece ends */
+            int a = from, b = o;
+            while (a < b && out[a] == ' ') ++a;
+            while (b > a && out[b - 1] == ' ') --b;
+            if (b > a && (k || seen) && max > 0) {
+                if (n < max) w[n].at = (unsigned short)a, w[n].t0 = t, ++n;
+                w[n - 1].end = (unsigned short)b, w[n - 1].t1 = k ? ms : -1;
+            }
+            if (!k) break;
+            raw += k, seen = 1, t = ms, from = o;
+            if (!o)
+                raw += ly_lead(raw);
+            else if (out[o - 1] == ' ')
+                while (*raw == ' ') ++raw;
+            continue;
+        }
+        for (k = 1; ((unsigned char)raw[k] & 0xc0) == 0x80;) ++k;
+        if (o + k >= cap) full = 1;
+        if (full)
+            raw += k;
+        else
+            while (k--) out[o++] = *raw++;
+    }
+    if (seen)
+        while (o && out[o - 1] == ' ') --o;
+    out[o] = 0;
+    return max > 0 ? n : seen;
+}
+
+/* The text of stock row i into buf (LY_BUF bytes), without its leading blanks (ly_lead) and its word marks (ly_words; a line with them sets ly.anyw); 0 when the row or its
+ * text is missing. Stock's loader keeps everything after the time stamp's ']' (0x5d3e28), so a file written "[00:12.34] text" gave every line a space: its first row was
+ * indented and the rows we break were not. */
 static int ly_text(int i, char *buf) {
     void *c = widget_get_child(ly.src, (unsigned)i);
-    int p, k = 0;
+    char raw[LY_RAW_BUF];
     buf[0] = 0;
     /* (a line over LY_BUF - 1 bytes is cut: at most LY_LINES_MAX rows of it are drawn anyway) */
-    if (!c || m1_text_utf8(c, buf, LY_BUF) < 0) {
-        buf[0] = 0;
-        return 0;
-    }
-    if ((p = ly_lead(buf)) != 0)
-        while ((buf[k] = buf[p + k]) != 0) ++k;
+    if (!c || m1_text_utf8(c, raw, LY_RAW_BUF) < 0) return 0;
+    if (ly_words(raw, buf, LY_BUF, (ly_word_t *)0, 0)) ly.anyw = 1;
     return 1;
 }
 
@@ -611,20 +682,35 @@ static int ly_gap_len(void) {
 
 static int ly_want_pad(void) { return ly_gap_len() ? (LYH + LYG) : 0; }
 
-/* The player's position in ms from get_playtime's whole seconds: a first read or a seek is taken as the middle of the second; a second that has just turned is its
- * start; between turns the monotonic clock adds the time that passed while playing (not across a pause), never past the end of the second. */
+static inline int ly_max(int a, int b) { return a > b ? a : b; }
+
+/* The player's position in ms from get_playtime's whole seconds (after M1+ Music 1.14, MIT, imfing): a first read or a jump is taken as the middle of the second; between
+ * reads the monotonic clock adds the time that passed while playing (not across a pause). A new second is seen up to LY_LATE_MS after it began, so the earliest look at one
+ * is the best: the first one seen after a start or a jump sets the clock to its start, and later ones move it only when they come earlier than it says (ck_sure: a second
+ * was seen to begin since). It stays inside the second read (LY_LATE_MS past it when sure) and never steps back. */
 static void ly_clock(int pos, unsigned now, int playing) {
-    int dt = (int)(now - ly.ck_t);
+    int dt = (int)(now - ly.ck_t), at = pos * 1000, lim, was = ly.est;
     ly.ck_t = now;
-    if (!ly.ck_ok || pos < ly.ck_pos || pos > ly.ck_pos + 1)
-        ly.est = pos * 1000 + 500;
-    else if (pos == ly.ck_pos + 1)
-        ly.est = pos * 1000;
-    else if (playing && ly.ck_pl && dt > 0) {
-        ly.est += dt;
-        if (ly.est > pos * 1000 + 999) ly.est = pos * 1000 + 999;
+    if (!ly.ck_ok || pos < ly.ck_pos || pos > ly.ck_pos + 1) {
+        ly.est = at + 500, ly.ck_sure = 0;
+    } else {
+        if (playing && ly.ck_pl && dt > 0) ly.est += dt;
+        if (playing && !ly.ck_pl) ly.ck_sure = 0;
+        if (pos > ly.ck_pos) {
+            if (!ly.ck_sure || ly.est < at)
+                ly.est = ly_max(at, was), ly.ck_sure = playing;
+            else
+                ly.ck_sure = playing && ly.est <= at + LY_LATE_MS;
+        }
+        lim = at + 999 + (ly.ck_sure ? LY_LATE_MS : 0);
+        if (ly.est > lim) ly.est = ly_max(lim, was);
     }
     ly.ck_ok = 1, ly.ck_pos = pos, ly.ck_pl = playing;
+}
+
+/* A seek to the second pos: the clock starts at its beginning. */
+static void ly_clock_at(int pos, unsigned now) {
+    ly.ck_ok = 1, ly.ck_pos = pos, ly.est = pos * 1000, ly.ck_t = now, ly.ck_sure = 0;
 }
 
 /* The dots of the gap, riding with line 0 (whose top is at d0): hidden when no gap is on, line 0 is not laid out, or the opacity is 0. */
@@ -673,6 +759,8 @@ static void ly_hide(int slot) {
     }
 }
 
+static int ly_wcur(void);
+
 /* Line i at y in the box: the label of its slot takes the text, style, size, opacity and place it needs. */
 static void ly_place(int i, int y) {
     int slot = i % LY_POOL, rows = ly_rows(i), face = ly.fc[i];
@@ -707,6 +795,11 @@ static void ly_place(int i, int y) {
     if (ly.sel[slot] != face) {
         widget_use_style(w, LYSTYLE(face));
         ly.sel[slot] = (unsigned char)face;
+    }
+    if (i == ly.cur && ly_wcur()) { /* word-timed: drawn dim, the sung part again at op (ly_on_done) */
+        if (ly.wfop != op) ly.wfop = (unsigned char)op, widget_invalidate_force(w, (void *)0);
+        op = op * LY_UNSUNG / 255;
+        if (op < 9) op = 9; /* (widget_paint skips a widget under 9) */
     }
     if (ly.op[slot] != op) {
         widget_set_opacity(w, (int)op);
@@ -880,7 +973,229 @@ static int ly_find(int pos) {
     return ly_time(i) <= pos ? i : -1;
 }
 
+/* ---- Word-timed lines (docs/modules/lyrics.md "Word-timed lyrics"; after M1+ Music 1.14, MIT, imfing): the current line's timed pieces as rows and x ranges of its label,
+ * measured once when it becomes current (widths add up, as ly_break's: a measure a piece and one of the text between two). A piece broken over two rows ends at its row's end;
+ * pieces past a cut line's mark are dropped. Text before the first mark is sung from the line's time; a last piece without an end mark lasts LY_WORD_MS. */
+
+/* The row of line i's byte p (its text buf, rows rows) and where that row starts. */
+static int ly_row_of(int i, const char *buf, int rows, int p, int *start) {
+    const unsigned char *bk = ly.brk[i];
+    int r = 0;
+    while (r < rows - 1 && p >= bk[r]) ++r;
+    *start = r ? bk[r - 1] + (buf[bk[r - 1]] == ' ') : 0;
+    return r;
+}
+
+/* The width of bytes a..b of s, 0 for none; -1 when it could not be measured. */
+static int ly_width(const char *s, int a, int b) {
+    int w;
+    if (b <= a) return 0;
+    w = ly_span(s + a, b - a);
+    return w ? w : -1;
+}
+
+static void ly_wprep(int i) {
+    char raw[LY_RAW_BUF], buf[LY_BUF];
+    ly_word_t w[LY_WORDS];
+    void *c;
+    int n, k, rows, cut, len, pr = -1, pend = 0, px = 0;
+    ly.wline = i + 1, ly.wn = 0, ly.wsr = -1;
+    if (i < 0 || i >= ly.n || ly.plain || !ly.probe || !(c = widget_get_child(ly.src, (unsigned)i)) ||
+        m1_text_utf8(c, raw, LY_RAW_BUF) < 0)
+        return;
+    n = ly_words(raw, buf, LY_BUF, w, LY_WORDS);
+    if (n <= 0) return;
+    ly.anyw = 1;
+    rows = ly_rows(i);
+    if (!ly.ht[i] || !ly_probe_face(ly.fc[i])) { /* not measured yet: the tick tries again */
+        if (ly.miss < LY_MISS_MAX) ly.wline = 0;
+        return;
+    }
+    cut = rows > 1 ? ly.brk[i][LY_LINES_MAX - 1] : 0;
+    for (len = 0; buf[len]; ++len) {
+    }
+    if (cut) len = cut;
+    for (k = 0; k < n; ++k) {
+        int at = w[k].at, end = w[k].end, rs, re, r, r1, g, tw, x0, x1, t0, t1;
+        if (at >= len) break; /* (cut off with the line) */
+        if (end > len) end = len;
+        r = ly_row_of(i, buf, rows, at, &rs);
+        r1 = ly_row_of(i, buf, rows, end - 1, &re);
+        g = r == pr ? ly_width(buf, pend, at)
+                    : ly_width(buf, rs, at); /* from the last piece, or from the row's start */
+        if (r1 != r) end = r < rows - 1 ? ly.brk[i][r] : len; /* broken over rows: to the end of its own row */
+        tw = ly_width(buf, at, end);
+        x0 = (r == pr ? px : 0) + g, x1 = x0 + tw;
+        if (g < 0 || tw < 0) { /* a measure failed */
+            if (ly.miss < LY_MISS_MAX) ly.wline = 0;
+            return;
+        }
+        t1 = w[k].t1, t0 = w[k].t0 >= 0 ? w[k].t0 : ly_time(i) * 1000;
+        if (t1 < 0) t1 = t0 + LY_WORD_MS;
+        if (t1 <= t0) t1 = t0 + 1;
+        ly.wrow[k] = (unsigned char)r, ly.wx0[k] = (short)x0, ly.wx1[k] = (short)x1, ly.wt0[k] = t0, ly.wt1[k] = t1;
+        pr = r, pend = end, px = x1;
+        (void)re;
+    }
+    ly.wn = k;
+    if (k) ly.dirty = 1; /* (the label's opacity changes: ly_place) */
+}
+
+/* The current line is word-timed and its pieces are measured. */
+static int ly_wcur(void) { return ly.cur >= 0 && ly.wline == ly.cur + 1 && ly.wn > 0 && !ly.plain; }
+
+/* The sung point of the current line at ly.est: its row (-1: nothing sung yet) and x in the label. */
+static int ly_sung(int *row) {
+    int k, t = ly.est, x = 0;
+    *row = -1;
+    for (k = 0; k < ly.wn && t >= ly.wt0[k]; ++k) {
+        *row = ly.wrow[k];
+        x = t >= ly.wt1[k] ? ly.wx1[k]
+                           : ly.wx0[k] + (ly.wx1[k] - ly.wx0[k]) * (t - ly.wt0[k]) / (ly.wt1[k] - ly.wt0[k]);
+    }
+    return x;
+}
+
+/* The current line's label, 0 when it is not shown. */
+static void *ly_cur_label(void) {
+    int s = ly.cur >= 0 ? ly.cur % LY_POOL : 0;
+    return ly.cur >= 0 && ly.line[s] == ly.cur && ly.vis[s] ? ly.lab[s] : (void *)0;
+}
+
+/* The sung point moved: the current line's label is painted again. */
+static void ly_wdraw(void) {
+    int row = -1, x = 0;
+    void *w;
+    if (ly_wcur()) x = ly_sung(&row);
+    if (row == ly.wsr && (row < 0 || x == ly.wsx)) return;
+    ly.wsr = row, ly.wsx = x;
+    if ((w = ly_cur_label()) != 0) widget_invalidate_force(w, (void *)0);
+}
+
+/* r (x, y, w, h) cut to the clip c (x, y, w, h); 0 when nothing is left. */
+static int ly_cut(int *r, const int *c) {
+    int x0 = r[0] > c[0] ? r[0] : c[0], y0 = r[1] > c[1] ? r[1] : c[1],
+        x1 = r[0] + r[2] < c[0] + c[2] ? r[0] + r[2] : c[0] + c[2],
+        y1 = r[1] + r[3] < c[1] + c[3] ? r[1] + r[3] : c[1] + c[3];
+    if (x1 <= x0 || y1 <= y0) return 0;
+    r[0] = x0, r[1] = y0, r[2] = x1 - x0, r[3] = y1 - y0;
+    return 1;
+}
+
+/* The label painted once more inside r (canvas coordinates), at opacity op. */
+static void ly_replay(void *w, void *canvas, int *r, const int *keep, unsigned op) {
+    if (!ly_cut(r, keep)) return;
+    canvas_set_clip_rect(canvas, r);
+    B(w, WIDGET_OPACITY) = (unsigned char)op;
+    widget_paint(w, canvas);
+}
+
+/* The current word-timed line's label, painted with the sung point at row ly.wsr (and x ly.wsx): every pixel drawn once, at its own opacity (no two layers, so the letters keep their weight). */
+static int ly_wsplit(void *w, int slot) {
+    return !ly.wpaint && w && slot >= 0 && slot < LY_POOL && w == ly.lab[slot] && ly.line[slot] == ly.cur &&
+           ly_wcur() && ly.wsr >= 0;
+}
+
+/* EVT_BEFORE_PAINT of a pool label (the canvas at the label): the current word-timed line's own paint, at LY_UNSUNG of its opacity, is cut to its rows under the sung point;
+ * ly_on_done draws the rest. Its clip is kept for ly_on_after. */
+static int ly_on_before(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0,
+         *w = e ? *(void **)((char *)e + EVENT_TARGET) : (void *)0;
+    int r[4];
+    if (ly.wpaint) return RET_OK; /* (a replay of ly_on_done: its own clip) */
+    ly.wclip = 0;
+    if (!canvas || !ly_wsplit(w, (int)(long)ctx)) return RET_OK;
+    canvas_get_clip_rect(canvas, ly.wkeep);
+    ly.wclip = 1;
+    r[0] = I(canvas, CANVAS_OX), r[1] = I(canvas, CANVAS_OY) + (ly.wsr + 1) * LYH, r[2] = LY_W,
+    r[3] = (ly.rows[(int)(long)ctx] - ly.wsr - 1) * LYH;
+    if (!ly_cut(r, ly.wkeep)) r[2] = r[3] = 0; /* (nothing under the sung row: the own paint draws nothing) */
+    canvas_set_clip_rect(canvas, r);
+    return RET_OK;
+}
+
+/* EVT_AFTER_PAINT of a pool label: the clip ly_on_before cut is put back. */
+static int ly_on_after(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    (void)ctx;
+    if (ly.wpaint || !ly.wclip || !canvas) return RET_OK;
+    canvas_set_clip_rect(canvas, ly.wkeep);
+    return RET_OK;
+}
+
+/* EVT_PAINT_DONE of a pool label (after its own paint, the canvas back at the box): the current word-timed line gets the rest of its rows painted, each part once, side by side:
+ * the rows above the sung point and the row being sung up to the point at the line's full opacity, a LY_SOFT px edge at half way, the rest of that row at LY_UNSUNG of it (the rows
+ * under it were the label's own paint, cut by ly_on_before). The clip and the opacity are put back. Without ly_on_before (its bind refused) the own paint was the whole line. */
+static int ly_on_done(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0,
+         *w = e ? *(void **)((char *)e + EVENT_TARGET) : (void *)0;
+    int slot = (int)(long)ctx, keep[4], r[4], ox, oy, row = ly.wsr, x = ly.wsx, dim, cut = ly.wclip;
+    unsigned char op;
+    ly.wclip = 0;
+    if (!canvas || !ly_wsplit(w, slot)) return RET_OK;
+    ox = I(canvas, CANVAS_OX),
+    oy = I(canvas, CANVAS_OY) + ly.y[slot]; /* (every label is at x 0 in the box: ly_place) */
+    canvas_get_clip_rect(canvas, keep);
+    ly.wpaint = 1, op = B(w, WIDGET_OPACITY), dim = ly.op[slot];
+    if (row > 0) r[0] = ox, r[1] = oy, r[2] = LY_W, r[3] = row * LYH, ly_replay(w, canvas, r, keep, ly.wfop);
+    r[0] = ox, r[1] = oy + row * LYH, r[2] = x, r[3] = LYH, ly_replay(w, canvas, r, keep, ly.wfop);
+    r[0] = ox + x, r[1] = oy + row * LYH, r[2] = LY_SOFT, r[3] = LYH,
+    ly_replay(w, canvas, r, keep, (unsigned)(dim + (ly.wfop - dim) / 2));
+    if (cut)
+        r[0] = ox + x + LY_SOFT, r[1] = oy + row * LYH, r[2] = LY_W - x - LY_SOFT, r[3] = LYH,
+        ly_replay(w, canvas, r, keep, (unsigned)dim);
+    B(w, WIDGET_OPACITY) = op;
+    canvas_set_clip_rect(canvas, keep);
+    ly.wpaint = 0;
+    return RET_OK;
+}
+
 static void ly_poll(unsigned now);
+
+/* The sweep's frame (LY_FRAME_MS): the page tick's poll, so the current line and the clock are fresh, then the sung point. It ends itself when the screen is dark, the player
+ * does not play or the lyrics have no word marks (the page tick starts it again). */
+/* The lines can be seen: the screen is lit, the engine's window is in front and, inside a slide view (Now Playing), the page holding the box is the one shown. */
+static int ly_seen(void) {
+    void *w = ly.box, *p;
+    int d, k;
+    if (!w || !ly.win || !m1_screen_lit() || !m1_is_top(ly.win)) return 0;
+    for (d = 0; d < 4 && (p = *(void **)((char *)w + W_PARENT)) != 0; ++d, w = p) {
+        const char *t = widget_get_type(p);
+        if (t && !strcmp(t, "slide_view")) {
+            for (k = 0; widget_get_child(p, (unsigned)k) && widget_get_child(p, (unsigned)k) != w; ++k) {
+            }
+            return widget_get_prop_int(p, "value", -1) == k;
+        }
+    }
+    return 1;
+}
+
+/* The sweep can run: word marks, synced lines, playing, seen. */
+static int ly_wwant(void) { return ly.anyw && !ly.plain && ly.n > 0 && mclGetPlayStatus() == MB_PLAYING && ly_seen(); }
+
+/* The current line is word-timed but its pieces are not measured yet: they are (after a layout, which measures the current line), and the label's opacity follows. */
+static void ly_wsync(void) {
+    if (ly.cur >= 0 && ly.wline != ly.cur + 1) ly_wprep(ly.cur);
+}
+
+static int ly_wframe(const void *timer) {
+    (void)timer;
+    if (!ly.box || !ly_wwant()) {
+        ly.wtimer = 0;
+        return RET_OK;
+    }
+    ly_poll(time_now_ms());
+    ly_wsync();
+    if (ly.dirty) ly_layout();
+    ly_wsync();
+    if (ly.dirty) ly_layout();
+    ly_wdraw();
+    return RET_REPEAT;
+}
+
+static void ly_wkick(void) {
+    if (!ly.wtimer && ly_wwant()) ly.wtimer = timer_add(ly_wframe, (void *)0, LY_FRAME_MS);
+}
 
 /* The dots' frame (LY_DOT_MS): the same poll as the page tick, so the position, the current line and the dots agree, then the layout. It ends itself when the dots
  * are gone, the player is not playing or the screen is dark (frozen dots stay as they are; the page tick starts it again). */
@@ -969,6 +1284,7 @@ void ly_tick(void) {
             ly.n = 0, ly.cur = -1, ly.base = 0, ly.man = 0, ly.browse = ly.hold = 0, ly.sig = 0, ly.dirty = 1,
             ly.plain = 0, ly.ct = 0;
             ly.pad = ly.fresh = ly.ck_ok = 0, memset(ly.dop, 0, sizeof ly.dop);
+            ly.anyw = ly.wline = ly.wn = 0;
             memset(ly.line, 0xff, sizeof ly.line);
             memset(ly.mv, 0xff, sizeof ly.mv);
         }
@@ -980,6 +1296,7 @@ void ly_tick(void) {
         ly.dirty = 1, ly.ct = 0; /* (no highlight eases from the old lyrics' lines) */
         ly.plain = ly_is_plain(n);
         ly.pad = ly.ck_ok = 0, ly.fresh = 1, memset(ly.dop, 0, sizeof ly.dop);
+        ly.anyw = ly.wline = ly.wn = 0;
     }
     if (ly.n > 0) {
         /* a measure that failed in the last layout is tried again by this tick's move as well (its distance is the lines' measured heights) */
@@ -993,11 +1310,18 @@ void ly_tick(void) {
             if (!ly.plain) ly_follow();
         }
     }
+    if (ly.n > 0) ly_wsync();
     if (ly.dirty) {
         ly_layout();
         if (ly.skip && ly.miss < LY_MISS_MAX) ly.miss++; /* a tick whose layout could not measure */
     }
+    if (ly.n > 0) { /* (the current line is measured by now) */
+        ly_wsync();
+        if (ly.dirty) ly_layout();
+        ly_wdraw();
+    }
     ly_dkick();
+    ly_wkick();
 }
 
 /* A tap on line `line`: the player seeks to its time (the stock seek_time: the call the Now Playing slider makes; a stopped player does nothing) and the lines
@@ -1008,6 +1332,7 @@ static void ly_goto(int line) {
     t = ly_time(line);
     if (t == 0x7fffffff) return;
     seek_time(t);
+    ly_clock_at(t, time_now_ms());
     ly.browse = 0;
     ly.cur = line, ly.ct = 0; /* (a tapped line is current at once: no ease from a line the last change left) */
     ly.hold = 1, ly.hold_until = time_now_ms() + LY_HOLD_MS;
@@ -1109,6 +1434,13 @@ static int ly_make(void *box, void **lab, void **probe, void **dot) {
         lab[i] = label_create(box, 0, 0, LY_W, LYH);
         if (!lab[i]) return -1;
         ly_label(lab[i]);
+        if (widget_on(lab[i], EVT_PAINT_DONE, ly_on_done,
+                      (void *)(long)i) && /* (a refusal: that label shows its line without the sweep) */
+            widget_on(lab[i], EVT_AFTER_PAINT, ly_on_after, (void *)(long)i))
+            widget_on(
+                lab[i], EVT_BEFORE_PAINT, ly_on_before,
+                (void *)(long)
+                    i); /* (the cut last: it is put back by both; a refusal: the own paint whole, the sung part over it) */
     }
     *probe = label_create(box, 0, 0, LY_W, LYH);
     if (!*probe) return -1;
@@ -1251,6 +1583,7 @@ void ly_stop(void) {
     ly_reloading = 0;
     m1_timer_stop(&ly.timer);
     m1_timer_stop(&ly.dtimer);
+    m1_timer_stop(&ly.wtimer);
     memset(&ly, 0, sizeof ly);
     memset(&lyp, 0, sizeof lyp); /* (Now Playing is over: its parked widgets go with it) */
 }
@@ -1293,6 +1626,18 @@ fail: /* nothing of ours is shown; the stock list stays */
     memset(&ly, 0, sizeof ly);
 }
 
+/* Now Playing's lyrics head (patch/lyrhead.c) takes the top px of np_lyrics: the box starts px lower and is px shorter, and the anchor is px less, so the current line stays where it was on the
+ * screen. Only on Now Playing's own box at its asset geometry (once); 0, or -1 with nothing changed. */
+int ly_view_top(int px) {
+    if (!ly.box || lyp.box || ly.vh != LY_VIEW_H || ly.anc != LY_ANCHOR || px <= 0 || LY_ANCHOR - px < LY_ANCHOR_MIN ||
+        LY_VIEW_H - px < 3 * LY_LINE_H)
+        return -1;
+    widget_move(ly.box, LY_BOX_X, LY_BOX_Y + px);
+    widget_resize(ly.box, LY_W, LY_VIEW_H - px);
+    ly.vh = LY_VIEW_H - px, ly.anc = LY_ANCHOR - px;
+    return 0;
+}
+
 /* The engine's current view (0 when it is stopped): the idle page asks whether it still has it. */
 void *ly_target(void) { return ly.box; }
 
@@ -1318,6 +1663,7 @@ int ly_retarget(void *win, void *box, int h) {
     for (i = 0; i < 3; ++i) lyp.dot[i] = ly.dot[i];
     m1_timer_stop(&ly.timer);
     m1_timer_stop(&ly.dtimer);
+    m1_timer_stop(&ly.wtimer);
     memset(&ly, 0, sizeof ly);
     ly.src = src, ly.view = view;
     ly.sz = sz; /* (the setting cannot change while the page is up) */
@@ -1339,6 +1685,7 @@ void ly_release(void) {
     if (!lyp.box) return;
     m1_timer_stop(&ly.timer);
     m1_timer_stop(&ly.dtimer);
+    m1_timer_stop(&ly.wtimer);
     src = ly.src, view = ly.view;
     memset(&ly, 0, sizeof ly);
     ly.src = src, ly.view = view;

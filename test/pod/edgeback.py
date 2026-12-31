@@ -179,7 +179,7 @@ def follow_tests(ctx):
     def paint(m):
         fn, c = m.bound[(m.win, O['EVT_AFTER_PAINT'])]
         e = m.alloc(0x30); m.u.mem_write(e, bytes(0x30)); m.setword(e + O['EVENT_PAINT_CANVAS'], m.alloc(0x40))
-        m.calls = []; m.call(fn, a0=c, a1=e, count=400000)
+        m.calls = []; m.blits = []; m.call(fn, a0=c, a1=e, count=400000)
         return [c for c in m.calls if c[0] == 'canvas_draw_image']
 
     m = follow_setup()
@@ -188,6 +188,8 @@ def follow_tests(ctx):
     expect(snaps == [('snap', m.wm, m.below)] and home(m), f'the claim takes the picture of the nearest shown page beneath; the page is still in its place ({snaps}, {xs(m)})')
     expect(touch(m, MOVE, 6 + CLAIM + 30, 202) == STOP and xs(m) == [30 + 10 * i for i in range(3)], f'the page follows the finger from the claim, no jump ({xs(m)})')
     expect(len(paint(m)) == 1, 'the strip it leaves shows the page beneath')
+    (_, src, dst), = m.blits
+    expect(src[0] == (W - 30) // O['EB_PAR_DIV'] and src[2] == dst[2] == 30 and dst[0] == 0, f'parallax: its picture lags a third of the way the page has still to go ({src}, {dst})')
     expect(touch(m, MOVE, 6 + CLAIM - 20, 202) == STOP and home(m), f'never left of its place ({xs(m)})')
     touch(m, MOVE, 6 + CLAIM + 20, 202)
     m.calls = []
@@ -220,7 +222,7 @@ def follow_tests(ctx):
     m.calls = []; m.run_wtimers(400, TICK)
     clicks = [c for c in m.calls if c[0] == 'click']
     expect(xs(m)[0] == W and [(c[1], c[2]) for c in clicks] == [(m.btn, O['EVT_CLICK'])], f'at the edge the page\'s own Back runs ({xs(m)}, {clicks})')
-    expect(not timers(m) and len(paint(m)) == 1, 'it slides out: the page stays at the edge, the picture covering the window')
+    expect(not timers(m) and len(paint(m)) == 1 and m.blits[0][1][0] == 0 and m.blits[0][1][2] == W, 'it slides out: the page stays at the edge, the picture covering the window in its place')
     fn, c = m.bound[(m.win, O['EVT_DESTROY'])]
     m.calls = []; m.call(fn, a0=c, a1=0, count=400000)
     expect(any(c[0] == 'bitmap_destroy' for c in m.calls), 'the window goes: the picture with it')
@@ -242,6 +244,14 @@ def follow_tests(ctx):
     swipe(m, RIGHT)
     expect(seen == ['htranslate'], f'no follow (no picture): the page\'s own slide, as before ({seen})')
     expect(m.call(PSYMS['eb_closing'], a0=m.win, count=400000) == 0, 'eb_closing answers 0 outside that click')
+    # Now Playing's Back handler asks for its drop (m1_drop_hint): during that click it would set the drop again, the page at the edge then falling out of view a second time
+    quiet = PSYMS['eb'] + 24 + 8 * O['EB_KIDS'] + 20 + O['BITMAP_T_SIZE'] + 4
+    m = follow_setup(); m.props[(m.win, 'close_anim_hint')] = ''; m.handlers.pop(PSYMS['m1_drop_hint'])   # (the harness stubs it)
+    m.setword(quiet, m.win); expect(m.call(PSYMS['eb_closing'], a0=m.win, count=400000) == 1, '(the click\'s window, as eb_click_quiet sets it)')
+    m.call(PSYMS['m1_drop_hint'], a0=m.win, count=400000)
+    expect(m.props.get((m.win, 'close_anim_hint')) == '', f'during that click Now Playing\'s drop is not set: one movement ({m.props.get((m.win, "close_anim_hint"))!r})')
+    m.setword(quiet, 0); m.call(PSYMS['m1_drop_hint'], a0=m.win, count=400000)
+    expect(m.props.get((m.win, 'close_anim_hint')) == 'bottom_to_top(duration=250,easing=cubic_out)', 'outside it the drop as before (M1_DROP)')
 
     # a Back that leaves the page open (select mode): it comes back
     m = follow_setup()

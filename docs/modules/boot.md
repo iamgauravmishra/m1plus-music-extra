@@ -96,7 +96,9 @@ pull-down to settings slides in while the finger is down.
 
 ## M1+ page slides
 
-Our pages slide like the settings windows (`M1_SLIDE`, the same hint), but no `m1plus_*` asset
+Our pages slide like the settings windows, with the page beneath drifting left a third as far
+(the parallax push, after M1+ Music 1.14, MIT, imfing): `M1_PUSH` while `patch/pagepush.c`'s
+animator is registered, else `M1_SLIDE` (the settings windows' own hint). No `m1plus_*` asset
 carries a hint (`TEST=shared` checks the assets). `patch/common.c` sets it at the moment of use:
 
 - `m1_slide_in(win)` right after a page's `window_open` (the pod pages in `open_page`, but not the
@@ -127,6 +129,16 @@ carries a hint (`TEST=shared` checks the assets). `patch/common.c` sets it at th
   (Cassette, Vinyl, VU Meter, Signal Path, Lyrics) give the page they opened the rise too
   (`pm_rise`, the top main window), before the sheet closes in the same turn, so the idle open
   finds the page on top of Now Playing; a VU page brought back to the front does not rise.
+
+The push (`patch/pagepush.c`, no hook): `pp_boot` (from `home_boot`, not with the kill switch)
+registers the window animator `m1_push` with stock's factory (`window_animator_factory_register`).
+Its creator makes stock's `slide_left` (the same timing, the same page coming in, the same end) and
+gives it a copy of slide_left's vtable whose `draw_prev` draws the page beneath as stock's overlap
+draw does (its picture onto the lcd), `percent x w / PP_PAR_DIV` (3) to the left. The percent rises
+0 .. 1 on an open and falls 1 .. 0 on a close, so the page beneath is in place whenever the page is
+out of view. Our code runs only in slides whose hint names `m1_push`, our pages' own; the settings
+windows keep stock's slide (their hint is in their assets), and so does a slide_left of another
+vtable. Pinned: `PAGEPUSH_PINS` (the factory, the create, the vtable, the animator's fields).
 
 Why it is safe: a hint set this way lives only on a window that is opening or that our Back is
 closing. A stock pop loop starts from a tap, and the window manager drops input while a window

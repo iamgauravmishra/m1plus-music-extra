@@ -1190,11 +1190,13 @@ def run(ctx):
         m.init(); return m
     BLACK = O['NP_BAR_STOCK']
     word_of = lambda rgb: 0xff000000 | rgb[0] | rgb[1] << 8 | rgb[2] << 16
+    pic = lambda rgb: word_of(rgb) & 0xffffff   # over a background the bar's colour has no alpha: its picture (m1_bar_picture) is drawn instead
+    bgc = lambda *rgb: tuple(v * O['NP_BG_DIM'] >> 8 for v in rgb)   # a one-colour cover's background (patch/nowplaying.c np_bg_build): the colour dimmed
     m = tinted(bytes([40, 30, 20, 255]))
     t = mn.tone(40, 30, 20)
-    expect(m.bar_styles[-1] == (m.bar, 'normal:bg_color', word_of(bar_model(t))) and ('widget_invalidate_force', m.bar) in m.calls,
+    expect(m.bar_styles[-1] == (m.bar, 'normal:bg_color', pic(bar_model(bgc(40, 30, 20)))) and ('widget_invalidate_force', m.bar) in m.calls,
            f'a dark cover: the bar gets the colour of the page\'s first row ({[hex(s[2]) for s in m.bar_styles]}) and is repainted')
-    expect(bar_model(t) == tuple(v * 217 // 255 for v in t), 'which is the tone under the gradient\'s first row, alpha 38')
+    expect(bar_model(t) == tuple(v * 217 // 255 for v in t), 'which is the background (the dimmed cover) under the gradient\'s first row, alpha 38')
     expect(all(s[0] == m.bar and s[1] == 'normal:bg_color' for s in m.bar_styles) and m.styles == [(WIN, 'normal:bg_color', word_of(t))],
            'the window\'s own colour is still set once, to the plain tone')
     n = len(m.bar_styles); m.tick(); m.tick()
@@ -1203,6 +1205,34 @@ def run(ctx):
     m = tinted(bytes([250, 250, 250, 255]))
     expect(contrast((255, 255, 255), tuple(m.bar_color() >> s & 255 for s in (0, 8, 16))) >= 4.5 and m.bar_color() != word_of(tuple(v * 217 // 255 for v in mn.tone(250, 250, 250))),
            'a bright cover: the bar is darker than the page\'s first row, so the white glyphs stay readable')
+    # the background goes on behind the bar: its picture, drawn at the bar's before-paint under the glyphs; its last row is the page's first row (no edge), its upper rows
+    # (the glyphs') darkened as the colour is
+    def bar_rows(m):
+        fn = m.bound.get((m.bar, O['EVT_BEFORE_PAINT']))
+        if not fn or fn[0] != PSYMS['bar_pic_paint']: return None
+        m.setword(m.bar + O['W_W'], 320); m.setword(m.bar + O['W_H'], O['NP_BAR_ROWS'])
+        ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], 0x7000a000)
+        m.call(fn[0], a0=fn[1], a1=ev, count=200000)
+        d = [c[1] for c in m.calls if c[0] == 'canvas_draw_image']
+        if not d: return None
+        data = m.word(d[0] + 0x14)
+        px = lambda x, y: struct.unpack('<H', bytes(m.u.mem_read(data + (y * 320 + x) * 2, 2)))[0]
+        rgb = lambda p: ((p & 31) * 255 // 31, (p >> 5 & 63) * 255 // 63, (p >> 11) * 255 // 31)
+        return [rgb(px(160, y)) for y in range(O['NP_BAR_ROWS'])]
+    def q565(c):   # the background's 565 pixel under the gradient's first row, as the lcd blends it, read back
+        e = [(v >> 3) * 255 // 31 if i != 1 else (v >> 2) * 255 // 63 for i, v in enumerate(c)]
+        e = [v * 217 // 255 for v in e]
+        return tuple((v >> 3) * 255 // 31 if i != 1 else (v >> 2) * 255 // 63 for i, v in enumerate(e))
+    m = tinted(bytes([40, 30, 20, 255])); rows = bar_rows(m)
+    page0 = q565(bgc(40, 30, 20))
+    expect(rows and all(abs(a - b) <= 9 for a, b in zip(rows[-1], page0)) and rows[0] == rows[-1],
+           f'a dark cover: the bar shows the background\'s first row under the gradient, the same down to the page ({rows and rows[0]}, {rows and rows[-1]}, page {page0})')
+    m = tinted(bytes([250, 250, 250, 255])); rows = bar_rows(m)
+    page0 = q565(bgc(250, 250, 250))
+    expect(rows and contrast((255, 255, 255), rows[0]) >= 4.3 and all(abs(a - b) <= 9 for a, b in zip(rows[-1], page0)) and sum(rows[0]) < sum(rows[-1]),
+           f'a bright cover: the glyphs\' rows darker (white {rows and contrast((255, 255, 255), rows[0]):.2f}:1), easing to the page\'s first row at the bottom ({rows and rows[-1]}, page {page0})')
+    m.call(PSYMS['m1_bar_tint'], a0=WIN + 0x100, a1=0x00112233)
+    expect(m.bar_color() >> 24 == 0xff and bar_rows(m) is None or not [c for c in m.calls if c[0] == 'canvas_draw_image'], 'another page takes the bar: its own colour, opaque, no picture')
     # the bar is found by type: the navbar is the first child and is never touched; no status bar, nothing to do
     m = tinted()
     expect(all(c[1] == m.bar for c in m.calls if c[0] == 'widget_set_style' and c[1] != WIN) and m.children[m.wm][0] not in [c[1] for c in m.calls if c[0] == 'widget_set_style'],
@@ -1224,11 +1254,11 @@ def run(ctx):
     expect(m.bar_styles == [(m.bar, 'normal:bg_color', BLACK)] and len(m.styles) == 2 and [c for c in m.calls if c[0] == 'get_playtimeandlength'],
            'under a dialog the page is still seen: a new cover recolours the page (not the bar) and the time goes on')
     m.fire(O['EVT_WINDOW_TO_FG'])
-    expect(m.bar_color() == word_of(bar_model(mn.tone(20, 200, 20))) and len(m.bar_styles) == 2 and len(m.styles) == 2,
+    expect(m.bar_color() == pic(bar_model(bgc(20, 200, 20))) and len(m.bar_styles) == 2 and len(m.styles) == 2,
            'EVT_WINDOW_TO_FOREGROUND: the bar takes the current cover\'s colour with one style call')
     expect(('np_mode_button', WIN) in m.calls, 'back in front the mode button\'s picture is set again from the play mode (stock sets it only in its own click handler; the Queue page changes the mode)')
     n = len(m.bar_styles); m.fire(O['EVT_WINDOW_TO_FG'])
-    expect(len(m.bar_styles) == n + 1 and m.bar_color() == word_of(bar_model(mn.tone(20, 200, 20))), 'a repeated foreground event only sets the same colour again')
+    expect(len(m.bar_styles) == n + 1 and m.bar_color() == pic(bar_model(bgc(20, 200, 20))), 'a repeated foreground event only sets the same colour again')
     n = len(m.bar_styles); m.tick(); m.tick()
     expect(len(m.bar_styles) == n, 'then ticks leave it (no loop)')
     # another page on top: the tick does nothing but the bar check; foreground catches up in the event
@@ -1237,7 +1267,7 @@ def run(ctx):
     expect(len(m.styles) == k and not [c for c in m.calls if c[0] in ('fopen', 'get_playtimeandlength', 'widget_get_text')],
            'a page on top: a tick reads no cover, asks no player time and reads no info label')
     m.top_main = WIN; m.fire(O['EVT_WINDOW_TO_FG'])
-    expect(m.styles[-1][2] == word_of(mn.tone(20, 20, 200)) and m.bar_color() == word_of(bar_model(mn.tone(20, 20, 200))),
+    expect(m.styles[-1][2] == word_of(mn.tone(20, 20, 200)) and m.bar_color() == pic(bar_model(bgc(20, 20, 200))),
            'back on top: the foreground event applies the cover that changed meanwhile, page and bar')
     # a handler for another page's window does nothing
     m.fire(O['EVT_WINDOW_TO_BG']); k = len(m.bar_styles)
@@ -1279,8 +1309,12 @@ def run(ctx):
     expect(not m.bar_styles, 'ticks while the album page owns the bar do not take it back (the page is not the top window)')
     m = tinted(); m.fire(O['EVT_WINDOW_TO_BG']); m.bar_styles.clear()
     m.call(PSYMS['m1_bar_tint'], a0=ALBUM, a1=0x00112233); m.fire(O['EVT_WINDOW_TO_FG'])
-    expect(len(m.bar_styles) == 2 and m.bar_color() == word_of(bar_model(mn.tone(200, 40, 40))), 'and Now Playing takes it back when it comes to the front again')
+    expect(len(m.bar_styles) == 2 and m.bar_color() == pic(bar_model(bgc(200, 40, 40))), 'and Now Playing takes it back when it comes to the front again')
 
+    # opened from the mini player's cover (patch/cardgrow.c cg_fly_file): the page is just there, no rise
+    m = NowMachine(); m.page(); m.src(0); m.setword(PSYMS['cg'] + 60, 1); m.init()   # (cg.opening: the flight's end opens the page)
+    expect(m.props.get((WIN, 'open_anim_hint')) == '', 'opened by the mini player\'s flying cover: no rise, the cover lands on the page\'s own')
+    m.setword(PSYMS['cg'] + 60, 0)
     # the tone cache (patch/common.c): a changed cover of a known album is not decoded again
     def tone_run(album='Kind of Blue', playing=True):
         m = NowMachine(); m.page(); m.src(2)
@@ -1292,9 +1326,9 @@ def run(ctx):
         return [c for c in m.tick() if c[0] == 'widget_load_image']
     m = tone_run(); first = [s[2] for s in m.styles]
     expect(first == [word_of(mn.tone(200, 40, 40))], 'a new album: decoded as before, the tone set')
-    expect(next_cover(m, (20, 200, 20), b'cover two' * 31) == [] and [s[2] for s in m.styles] == first * 2,
-           'another cover file (a new hash) of the same album: the cached tone is used, nothing is decoded')
-    m.tick(); expect(len(m.styles) == 2, 'and then ticks leave it')
+    expect(next_cover(m, (20, 200, 20), b'cover two' * 31) == [] and [s[2] for s in m.styles] == first,
+           'another cover file (a new hash) of the same album: the cached tone is used, nothing is decoded, the same colour repaints nothing')
+    m.tick(); expect(len(m.styles) == 1, 'and then ticks leave it')
     m.play([m.record(album='Other', artist='Miles Davis')], 0)
     expect(len(next_cover(m, (20, 200, 20), b'cover three' * 30)) == 1 and m.styles[-1][2] == word_of(mn.tone(20, 200, 20)),
            'another album: decoded, and its own tone set')
@@ -1303,7 +1337,8 @@ def run(ctx):
     expect(len(next_cover(m, (20, 200, 20), b'cover two' * 31)) == 1 and m.styles[-1][2] == word_of(mn.tone(20, 200, 20)), 'no track in the queue: no key, every new cover is decoded')
     m = tone_run(album='')
     expect(len(next_cover(m, (20, 200, 20), b'cover two' * 31)) == 1 and m.styles[-1][2] == word_of(mn.tone(20, 200, 20)), 'an untagged track has no album key: no cache')
-    expect(not [c for c in m.calls if (c[0] == 'fopen' and any(x in c[2] for x in 'wa+')) or c[0] in ('fwrite', 'write', 'open')], 'no card writes')
+    writes = [c for c in m.calls if ((c[0] == 'fopen' and any(x in c[2] for x in 'wa+')) or c[0] in ('fwrite', 'write') or (c[0] == 'open' and c[2] & 3))]
+    expect(not writes, f'no card writes ({writes})')
     # the album's 168 px cache file is decoded before the embedded picture (the tone cache is RAM only, empty after a boot)
     def cache_run(cached=True, size=(2, 2)):
         m = NowMachine(); m.page(); m.src(2)
@@ -1315,7 +1350,7 @@ def run(ctx):
     loads = [c[1] for c in m.calls if c[0] == 'widget_load_image']
     expect(loads == ['file://' + art_file(album_key('Miles Davis', 'Kind of Blue'))] and [s[2] for s in m.styles] == [word_of(mn.tone(20, 200, 20))],
            f'a cache file of the album: it is decoded and not /tmp/coverpic.jpg, the tone from it ({loads})')
-    expect(next_cover(m, (30, 30, 200), b'cover two' * 31) == [] and len(m.styles) == 2, 'and the tone is cached for the album as before')
+    expect(next_cover(m, (30, 30, 200), b'cover two' * 31) == [] and len(m.styles) == 1, 'and the tone is cached for the album as before (the same colour: nothing set again)')
     m = cache_run(cached=False)
     loads = [c[1] for c in m.calls if c[0] == 'widget_load_image']
     expect(loads == ['file:///tmp/coverpic.jpg'] and [s[2] for s in m.styles] == [word_of(mn.tone(200, 40, 40))], f'no cache file: the playing cover is decoded as before ({loads})')
@@ -1346,16 +1381,16 @@ def run(ctx):
     expect(not [c for c in m.calls if c[0] == 'fread'], 'same track, same length, same source: the cheap look says unchanged (no hash)')
     m.play([m.record(album='Kind of Blue', artist='Miles Davis', path='/mnt/mmc/a/2.flac')], 0)
     m.tick(count=50000000)
-    expect(not [c for c in m.calls if c[0] in ('fread', 'widget_load_image')] and len(m.styles) == n + 1,
-           'another track of an album whose tone is cached: the colour is set again from the cache, the file is neither hashed nor decoded')
+    expect(not [c for c in m.calls if c[0] in ('fread', 'widget_load_image')] and len(m.styles) == n,
+           'another track of an album whose tone is cached: the colour comes from the cache (the same: nothing repainted), the file is neither hashed nor decoded')
     m.tick(count=50000000)
     expect(not [c for c in m.calls if c[0] == 'fread'], 'and then not again')
     m.blobs['/tmp/coverpic.jpg'] = bytes(range(256)) * 255
     n = len(m.styles); m.tick(count=50000000)
-    expect(len(m.styles) == n + 1 and not [c for c in m.calls if c[0] == 'fread'], 'another length: looked at again (the cached tone, no hash)')
+    expect(len(m.styles) == n and not [c for c in m.calls if c[0] == 'fread'], 'another length: looked at again (the cached tone, no hash; the same colour, nothing repainted)')
     m.src(3); m.blobs['/tmp/externpic.jpg'] = m.blobs['/tmp/coverpic.jpg']; m.present.add('/tmp/externpic.jpg')
     m.tick(count=50000000)
-    expect(len(m.styles) == n + 2 and not [c for c in m.calls if c[0] == 'fread'], 'another source type: looked at again')
+    expect(len(m.styles) == n and not [c for c in m.calls if c[0] == 'fread'], 'another source type: looked at again (the cached tone)')
     m.play([m.record(album='Other', artist='Miles Davis', path='/mnt/mmc/a/3.flac')], 0)
     m.tick(count=50000000)
     expect([c for c in m.calls if c[0] == 'fread'], 'another album with no cached tone: hashed')
@@ -1408,7 +1443,7 @@ def run(ctx):
     expect(len(m.styles) == 2 and m.styles[1][2] & 0xffffff == (lambda t: t[0] | t[1] << 8 | t[2] << 16)(mn.tone(0, 200, 0)), 'a changed file tints again')
     m.src(3); m.jpeg(P3, data=b'folder' * 20, pix=bytes([90, 90, 90, 255]) * 4, size=(2, 2)); m.tick()
     expect(len(m.styles) == 3 and 'file://' + P3 in m.loads, 'source type 3 reads /tmp/externpic.jpg')
-    m.src(5); m.blobs[P3] = b'cached' * 20; m.tick()
+    m.src(5); m.blobs[P3] = b'cached' * 20; m.images['file://' + P3] = (2, 2, bytes([200, 90, 30, 255]) * 4); m.tick()
     expect(len(m.styles) == 4, 'source type 5 does too')
     m.src(1); m.blobs[P3] = b'being written'; n = len(m.styles); m.tick()
     expect(len(m.styles) == n and not any(c[0] == 'fopen' for c in m.calls), 'type 1 (demo is replacing the file): the colour stays, nothing is read')
@@ -1450,10 +1485,162 @@ def run(ctx):
     expect(bound and bound[0][3] == PSYMS['np_on_art_before'] and frame() == [], 'the cover binds a before-paint; the first picture shows at once')
     m.play(recs, 1); expect(frame() == [], 'the next track of the same album: no fade')
     m.play(recs, 2); m.src(1); expect(frame() == [], 'another album while stock is still making the picture: no fade yet')
-    m.src(2); f = frame(); m.clock += 100; f2 = frame()
+    m.src(2); f = frame(); m.call(PSYMS['np_cover_once'], a0=0, count=40000000); m.clock += 100; f2 = frame()
     expect(f == [0, 255] and len(f2) == 2 and 0 < f2[0] < 255 and f2[1] == 255 and any(w == m.widgets['img_playcover'] and ms == O['GRID_FADE_TICK'] for w, _, ms in m.wtimers.values()),
            f'its picture there: drawn from nothing, then fuller, the alpha put back before the corners, a repaint timer on the cover ({f}, {f2})')
     m.clock += O['GRID_FADE_MS']; expect(frame() == [], 'the fade over: drawn at full alpha')
+
+    # ------------------------------------------------------------------ another track: 1.30.0's soft change (no slide). The cover is never moved through the canvas, nothing
+    # repaints the window frame by frame, Previous and the side keys change nothing of the look; another album's tone and background come at once, at the start of its cover's fade
+    S = O['NP_ART']
+    def chg_world(m):
+        lcd = m.alloc(0x200); m.u.mem_write(lcd, bytes(0x200))
+        for off, v in ((O['LCD_BEGIN'], 0x6a0000), (O['LCD_W'], 320), (O['LCD_H'], 480)): m.setword(lcd + off, v)
+        art = m.widgets['img_playcover']; m.setword(art + 8, S); m.setword(art + 0xc, S)
+        cv = m.alloc(0x80); m.u.mem_write(cv, bytes(0x80)); m.u.mem_write(cv + O['CANVAS_ALPHA'], b'\xff')
+        x, y = O['NP_ART_X'], 30 + O['NP_ART_Y']
+        for off, v in ((O['CANVAS_OX'], x), (O['CANVAS_OY'], y), (O['CANVAS_LCD'], lcd), (O['CANVAS_CLIP'], 0), (O['CANVAS_CLIP'] + 4, 0), (O['CANVAS_CLIP'] + 8, 319), (O['CANVAS_CLIP'] + 12, 479)): m.setword(cv + off, v)
+        ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv)
+        return cv, ev, x
+    def keep(m):   # the one-shot timer np_keep asked for (outside the paint)
+        m.call(PSYMS['np_keep_once'], a0=0, count=40000000)
+    def chg_frame(m, cv, ev):
+        m.call(PSYMS['np_on_art_before'], a0=0, a1=ev, count=2000000); dx = m.word(cv + O['CANVAS_OX']); got = list(m.calls)
+        m.call(PSYMS['np_on_art_paint'], a0=0, a1=ev, count=20000000); got += m.calls
+        return dx, m.word(cv + O['CANVAS_OX']), got
+    frame_timers = lambda m: [v for v in m.wtimers.values() if v[0] == WIN]
+    m = NowMachine(); m.motion = True; m.page(); m.widget('btn_prev'); m.widget('img_np_shadow'); m.src(2); m.jpeg(P2, data=b'cover one' * 30, pix=bytes([200, 40, 40, 255]) * 16, size=(4, 4)); m.screen(1)
+    recs = [m.record(title='One', album='A', rid=1), m.record(title='Two', album='A', rid=2), m.record(title='Three', album='B', rid=3)]
+    m.play(recs, 0); m.init(); m.clock = 5000; m.tick()
+    expect(not m.bound.get((WIN, O['EVT_KEY_DOWN'])) and not m.bound.get((m.widgets['img_np_shadow'], O['EVT_BEFORE_PAINT'])), 'no key-down on the window and no shadow paint hook (the slide\'s)')
+    cv, ev, x = chg_world(m)
+    expect(chg_frame(m, cv, ev)[:2] == (x, x), 'the first track: the cover in its place')
+    keep(m)
+    snaps = [c for c in m.calls if c[0] == 'widget_take_snapshot_rect']
+    kept = m.call(PSYMS['np_cover_pic'])
+    expect(snaps == [('widget_take_snapshot_rect', m.widgets['img_playcover'])] and kept and m.word(kept) == S,
+           f'its whole paint: the cover painted offscreen once, outside the paint, and np_cover_pic (the lyrics swipe, patch/lyrhead.c) answers it at the cover\'s side ({snaps}, {kept:#x})')
+    m.play(recs, 1)
+    dx, after, got = chg_frame(m, cv, ev)
+    expect((dx, after) == (x, x) and not [c for c in got if c[0] == 'canvas_set_global_alpha'] and not frame_timers(m),
+           'Previous to the next track of the same album: the cover in place, no fade, no frame timer on the window')
+    m.calls = []; m.styles.clear(); m.tick()
+    expect(not m.styles and ('widget_invalidate_force', WIN) not in m.calls, 'and its tick: the same colour, the page not repainted')
+    expect(m.call(PSYMS['np_cover_pic'], count=200000) == 0, 'np_cover_pic: none until the new track\'s cover is kept')
+    keep(m); expect(m.call(PSYMS['np_cover_pic'], count=200000) != 0, 'and kept again after its whole paint')
+    m.play(recs, 2); m.jpeg(P2, data=b'another cover' * 30, pix=bytes([20, 60, 200, 255]) * 16, size=(4, 4)); m.styles.clear()
+    dx, after, got = chg_frame(m, cv, ev)
+    once = [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['np_cover_once']] or [c for c in got if c[0] == 'timer_add' and c[1] == PSYMS['np_cover_once']]
+    expect((dx, after) == (x, x) and [c[2] for c in got if c[0] == 'canvas_set_global_alpha'][:1] == [0] and once and not frame_timers(m) and not m.styles,
+           f'another album: its cover drawn from nothing in its place, a one-shot for its tone, no frame timer on the window ({once})')
+    m.calls = []; m.call(PSYMS['np_cover_once'], a0=0, count=40000000)
+    snaps = [c for c in m.calls if c[0] == 'widget_take_snapshot_rect']
+    expect(m.styles and m.styles[-1][2] == word_of(mn.tone(20, 60, 200)) and not snaps,
+           f'the one-shot: the new tone and background at once, while the cover is still clear (no crossfade picture of the window) ({m.styles}, {snaps})')
+    m.clock += 100; _, _, got = chg_frame(m, cv, ev); a = [c[2] for c in got if c[0] == 'canvas_set_global_alpha']
+    m.clock += O['GRID_FADE_MS']; _, _, got2 = chg_frame(m, cv, ev)
+    expect(len(a) == 2 and 0 < a[0] < 255 and not [c for c in got2 if c[0] == 'canvas_set_global_alpha'], f'the cover fades in over the new page, then is drawn whole ({a})')
+    n = len(m.styles); m.tick(); m.tick()
+    expect(len(m.styles) == n, 'the next ticks find nothing to do')
+    # both screen buffers (harness.two_buffers): the fade's frames, each its timer's invalidate then the cover's paint; after its end and two more frames no faded pixel in either
+    def fade_frames(m, cv, ev, n_):
+        art = m.widgets['img_playcover']; box = (O['NP_ART_X'], 30 + O['NP_ART_Y'], S, S); out = []
+        for _ in range(n_):
+            m.clock += O['GRID_FADE_TICK']; inval = []
+            for t_id, (w, cb, _) in [(t_id, v) for t_id, v in m.wtimers.items() if v[1] == PSYMS['np_fade_tick']]:
+                e = m.alloc(0x60); m.u.mem_write(e, bytes(0x60)); m.setword(e + O['TIMER_CTX'], w)
+                if m.call(cb, a0=e, count=400000) == O['RET_REMOVE']: m.wtimers.pop(t_id, None)
+                inval += [box for c in m.calls if c[0] == 'widget_invalidate_force' and c[1] == art]
+            _, _, got = chg_frame(m, cv, ev)
+            faded = any(c[0] == 'canvas_set_global_alpha' and c[2] < 255 for c in got)
+            out.append((inval, [box] if faded else []))
+        return out
+    mf = NowMachine(); mf.motion = True; mf.page(); mf.widget('btn_prev'); mf.widget('img_np_shadow'); mf.src(2); mf.jpeg(P2, data=b'cover one' * 30, pix=bytes([200, 40, 40, 255]) * 16, size=(4, 4)); mf.screen(1)
+    rf = [mf.record(title='One', album='A', rid=1), mf.record(title='Two', album='A', rid=2), mf.record(title='Three', album='B', rid=3)]
+    mf.play(rf, 0); mf.init(); mf.clock = 5000; mf.tick(); cvf, evf, _ = chg_world(mf); chg_frame(mf, cvf, evf)
+    mf.play(rf, 2); mf.jpeg(P2, data=b'cover once more' * 30, pix=bytes([90, 40, 160, 255]) * 16, size=(4, 4))
+    chg_frame(mf, cvf, evf); mf.call(PSYMS['np_cover_once'], a0=0, count=40000000)
+    f = fade_frames(mf, cvf, evf, (O['GRID_FADE_MS'] // O['GRID_FADE_TICK']) + 8)
+    left = two_buffers(f)
+    expect(sum(1 for _, d in f if d) >= 3 and left == [0, 0] and not [v for v in mf.wtimers.values() if v[1] == PSYMS['np_fade_tick']],
+           f'the fade played, then not a faded pixel left in either screen buffer, its timer gone ({left}, {[(len(i), len(d)) for i, d in f]})')
+    # a tick between stock's new picture and its first paint leaves the page to the cover's fade (once), so the page and the cover change in the same frame
+    m.play(recs, 0); m.jpeg(P2, data=b'cover again' * 30, pix=bytes([200, 40, 40, 255]) * 16, size=(4, 4)); m.styles.clear(); m.calls = []; m.tick()
+    expect(not m.styles and not [c for c in m.calls if c[0] == 'widget_load_image'], f'a tick before the new album\'s first paint: its page waits for the cover ({m.styles})')
+    m.calls = []; dx, after, got = chg_frame(m, cv, ev); held = [c[2] for c in got if c[0] == 'canvas_set_global_alpha']
+    expect(held[:1] == [0] and any(c[0] == 'canvas_draw_image' for c in got) and not m.styles,
+           f'the held frame: the new picture not drawn, the old cover\'s kept picture in its place, the page as it was ({held})')
+    m.call(PSYMS['np_cover_once'], a0=0, count=40000000)
+    expect(len(m.styles) == 1 and m.styles[-1][2] == word_of(mn.tone(200, 40, 40)), 'then the one-shot puts the page, and the fade starts')
+    m.clock += O['GRID_FADE_MS'] // 2; _, _, got = chg_frame(m, cv, ev); mid = [c[2] for c in got if c[0] == 'canvas_set_global_alpha'][0]
+    # quick taps: another album during the fade starts its fade from what is on the screen, never back from nothing
+    m.play(recs, 2); m.jpeg(P2, data=b'third cover' * 33, pix=bytes([20, 160, 90, 255]) * 16, size=(4, 4)); m.styles.clear()
+    _, _, got = chg_frame(m, cv, ev); a1 = [c[2] for c in got if c[0] == 'canvas_set_global_alpha'][0]
+    m.call(PSYMS['np_cover_once'], a0=0, count=40000000)
+    _, _, got = chg_frame(m, cv, ev); a2 = [c[2] for c in got if c[0] == 'canvas_set_global_alpha'][0]
+    expect(0 < mid < 255 and abs(a1 - mid) <= 3 and abs(a2 - mid) <= 3 and len(m.styles) == 1,
+           f'another album mid-fade: held at the alpha it showed, then on from there over its own page ({mid}, {a1}, {a2})')
+    # a picture not ready at the one-shot: looked at again every NP_CHG_POLL_MS, the fade waits at most NP_CHG_WAIT_MS
+    recs += [m.record(title='Four', album='C', rid=4), m.record(title='Five', album='D', rid=5)]   # (albums with no tone known yet)
+    m.clock += 1000; chg_frame(m, cv, ev)
+    m.play(recs, 3); m.jpeg(P2, data=b'cover late' * 35, pix=bytes([90, 30, 160, 255]) * 16, size=(4, 4)); m.styles.clear(); chg_frame(m, cv, ev)
+    m.src(1); m.calls = []; m.call(PSYMS['np_cover_once'], a0=0, count=40000000)
+    again = [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['np_cover_once']]
+    _, _, got = chg_frame(m, cv, ev)
+    expect(again and again[0][2] == O['NP_CHG_POLL_MS'] and not m.styles and [c[2] for c in got if c[0] == 'canvas_set_global_alpha'][:1] == [0],
+           f'stock still busy at the one-shot: asked again in NP_CHG_POLL_MS, the cover still held ({again})')
+    m.src(2); m.call(PSYMS['np_cover_once'], a0=0, count=40000000)
+    expect(len(m.styles) == 1 and m.styles[-1][2] == word_of(mn.tone(90, 30, 160)), 'ready: the page and the fade together')
+    m.clock += 1000; chg_frame(m, cv, ev)
+    m.play(recs, 4); m.jpeg(P2, data=b'never ready' * 37, pix=bytes([90, 90, 30, 255]) * 16, size=(4, 4)); m.styles.clear(); chg_frame(m, cv, ev)
+    m.src(1); m.call(PSYMS['np_cover_once'], a0=0, count=40000000); m.clock += O['NP_CHG_WAIT_MS'] + 1; m.calls = []; m.call(PSYMS['np_cover_once'], a0=0, count=40000000)
+    m.clock += 50; _, _, got = chg_frame(m, cv, ev); a = [c[2] for c in got if c[0] == 'canvas_set_global_alpha']
+    expect(O['NP_CHG_WAIT_MS'] == 300 and not [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['np_cover_once']] and a and 0 < a[0] < 255,
+           f'still not ready after NP_CHG_WAIT_MS: the fade starts over the page it has, no more one-shots ({a})')
+    m.src(2)
+    m.call(PSYMS['np_on_destroy'], a0=WIN, a1=0, count=6000000)
+    expect(not [v for v in m.wtimers.values() if v[0] == WIN] and any(c[0] == 'bitmap_destroy' for c in m.calls), 'the page closed: the kept picture freed, no timer left')
+    # the background: the cover blurred over the window, made once a cover, drawn under the gradient (img_np_tint's before-paint)
+    def bg_page(rgb, light=False):
+        m = NowMachine(); m.page(); tint = m.widget('img_np_tint'); m.src(2)
+        if light: m.fs['/mnt/data/m1plus/appearance-background'] = b'2'
+        m.play([m.record(album='Kind of Blue', artist='Miles Davis')], 0)
+        m.jpeg('/tmp/coverpic.jpg', data=b'cover one' * 30, pix=bytes(rgb + (255,)) * 4, size=(2, 2)); m.init()
+        return m, tint
+    def bg_draw(m, tint):
+        fn = m.bound.get((tint, O['EVT_BEFORE_PAINT']))
+        if not fn: return None
+        ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], 0x7000a000)
+        m.call(fn[0], a0=fn[1], a1=ev, count=200000)
+        return [c[1] for c in m.calls if c[0] == 'canvas_draw_image']
+    m, tint = bg_page((200, 40, 40)); d = bg_draw(m, tint)
+    bmp = d[0] if d else 0
+    fmt = struct.unpack('<H', bytes(m.u.mem_read(bmp + O['BITMAP_FORMAT'], 2)))[0] if bmp else None
+    data = m.word(bmp + 0x14) if bmp else 0
+    px = struct.unpack('<4H', bytes(m.u.mem_read(data, 8))) if data else ()
+    r, g, b = (v * O['NP_BG_DIM'] >> 8 for v in (200, 40, 40))
+    want = (b >> 3) << 11 | (g >> 2) << 5 | r >> 3
+    expect(d and len(d) == 1 and fmt == O['BITMAP_BGR565'] and (m.word(bmp), m.word(bmp + 4)) == (320, 450) and px == (want,) * 4,
+           f'the page draws one 320 x 450 BGR565 picture under the gradient: the cover dimmed to NP_BG_DIM ({d}, {fmt}, {px} against {want:#06x})')
+    m.calls = []; m.tick(); m.tick()
+    expect(not [c for c in m.calls if c[0] in ('widget_load_image', 'bitmap_create_ex')], 'ticks with the same cover make nothing again')
+    m.play([m.record(album='Kind of Blue', artist='Miles Davis', title='Two')], 0); m.blobs['/tmp/coverpic.jpg'] = b'cover two' * 31; m.calls = []; m.tick()
+    expect(not [c for c in m.calls if c[0] == 'widget_load_image'], 'the next track of the album (its tone known): the background stays, nothing decoded')
+    m.src(4); m.calls = []; m.tick(); m.calls = []
+    expect(bg_draw(m, tint) == [], 'no picture (the neutral tone): no background, the tone shows as before')
+    m, tint = bg_page((200, 40, 40), light=True)
+    expect(bg_draw(m, tint) == [], 'Light Mode: no background (the neutral page)')
+    m, tint = bg_page((200, 40, 40)); m.call(PSYMS['np_on_destroy'], a0=WIN, a1=0)
+    expect(any(c[0] == 'bitmap_destroy' for c in m.calls), 'the picture is freed with the page')
+
+    # 1.30.0's colour: another album's tone is put at once, with or without the background (no colour frames repainting the whole page)
+    for nomem in (False, True):
+        m = NowMachine(); m.bitmap_ok = not nomem; m.page(); m.src(2); m.play([m.record(album='Kind of Blue', artist='Miles Davis')], 0)
+        m.jpeg('/tmp/coverpic.jpg', data=b'cover one' * 30, pix=bytes([200, 40, 40, 255]) * 4, size=(2, 2)); m.init()
+        m.motion = True; m.screen(1); m.styles.clear()
+        m.play([m.record(album='Other', artist='Miles Davis')], 0); next_cover(m, (20, 200, 20), b'cover three' * 30)
+        expect(len(m.styles) == 1 and m.styles[-1][2] == word_of(mn.tone(20, 200, 20)) and not [v for v in m.wtimers.values() if v[0] == WIN],
+               f'another album, {"no memory for the background" if nomem else "the background up"}: the new tone at once, no frame timer ({len(m.styles)})')
 
     # ------------------------------------------------------------------ the title and the artist fade in when their text changes (the first text and a marquee's repaint do not)
     m = NowMachine(); m.page(); m.src(2)
@@ -1481,24 +1668,41 @@ def run(ctx):
     m = NowMachine(); m.page(); m.src(2); m.jpeg(P2, pix=half, size=(4, 4)); m.init()
     ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); canvas = 0x7000a000; m.setword(ev + O['EVENT_PAINT_CANVAS'], canvas)
     m.fills = []; m.call(PSYMS['np_on_art_paint'], a0=0, a1=ev, count=2000000)
-    t = mn.tone(*avg); color = t[0] | t[1] << 8 | t[2] << 16
-    want = {}
     A = mn.ART
-    for k in range(4):
-        for y in range(mn.ART_R):
-            ly = A - 1 - y if k & 2 else y
-            keep = 255 - mn.tint_alpha(mn.ART_Y + ly)
-            shade = (t[0] * keep // 255) | (t[1] * keep // 255) << 8 | (t[2] * keep // 255) << 16
-            for x in range(mn.ART_R):
-                a = cov[y * mn.ART_R + x]
-                if a: want[(A - 1 - x if k & 1 else x, ly)] = shade | a << 24
+    bgs = [(b, d) for b, (d, w, h) in m.bitmaps.items() if (w, h) == (320, O['NP_WIN_H'])]
+    def corners_want(under):   # under(x, y): the colour under the cover's pixel (x, y), before the gradient
+        want = {}
+        for k in range(4):
+            for y in range(mn.ART_R):
+                ly = A - 1 - y if k & 2 else y
+                keep = 255 - mn.tint_alpha(mn.ART_Y + ly)
+                for x in range(mn.ART_R):
+                    a = cov[y * mn.ART_R + x]
+                    lx = A - 1 - x if k & 1 else x
+                    if a:
+                        c = under(lx, ly)
+                        want[(lx, ly)] = ((c & 255) * keep // 255) | ((c >> 8 & 255) * keep // 255) << 8 | ((c >> 16 & 255) * keep // 255) << 16 | a << 24
+        return want
+    def bg_rgb(lx, ly):   # the background bitmap's BGR565 word (red in the low bits) under the cover's pixel, in 8 bits
+        p = struct.unpack('<H', bytes(m.u.mem_read(bgs[0][1] + ((mn.ART_Y + ly) * 320 + mn.ART_X + lx) * 2, 2)))[0]
+        r, g, b = p & 31, p >> 5 & 63, p >> 11
+        return (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16
     got = {(f[1], f[2]): f[0] for f in m.fills if (f[3], f[4]) == (1, 1)}
-    expect(got == want and len(m.fills) == len(want), f'the four corners are painted pixel by pixel in the window\'s colour under the gradient ({len(m.fills)} pixels)')
+    want = corners_want(bg_rgb) if len(bgs) == 1 else {}
+    expect(len(bgs) == 1 and got == want and len(m.fills) == len(want),
+           f'over the blurred background the four corners are painted pixel by pixel in the background\'s own colour there, under the gradient, through the canvas (any lcd) ({len(m.fills)} pixels)')
+    m = NowMachine(); m.page(); m.src(4); m.init()   # no picture file: no background, the neutral tone
+    ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], canvas)
+    m.fills = []; m.call(PSYMS['np_on_art_paint'], a0=0, a1=ev, count=2000000)
+    got = {(f[1], f[2]): f[0] for f in m.fills if (f[3], f[4]) == (1, 1)}
+    nt = O['NP_NEUTRAL'] & 0xffffff
+    want = corners_want(lambda x, y: nt)
+    expect(got == want and len(m.fills) == len(want), f'with no background: in the window\'s colour under the gradient ({len(m.fills)} pixels)')
     m.fills = []; m.call(PSYMS['np_on_art_paint'], a0=0, a1=0, count=100000)
     expect(not m.fills, 'no canvas: nothing')
 
     # the colour the corners use is the one the style call set
-    expect(m.styles[-1][2] & 0xffffff == color, 'the corners use the colour of the last style call')
+    expect(m.styles[-1][2] & 0xffffff == nt, 'the corners use the colour of the last style call')
 
     # ------------------------------------------------------------------ paused, the cover shrinks (a spring) and springs back on play
     import math
@@ -1670,9 +1874,9 @@ def run(ctx):
         for y in mn.fade_rows(off, ih):
             k = min(y, vh - 1 - y); out[y] = (mn.fade_color(rgb, y) | mn.fade_alpha(k) << 24, 0, y, 320, 1)
         return out
-    for tint_rgb, name in (((0x20, 0x20, 0x20), 'the neutral tone'), (mn.tone(*avg), 'a cover\'s tone')):
+    for tint_rgb, name in (((0x20, 0x20, 0x20), 'the neutral tone'), (tuple(v * O['NP_BG_DIM'] >> 8 for v in avg), 'a cover\'s background')):
         m = NowMachine(); m.page(); m.src(0 if name[4] == 'n' else 2)
-        if name[4] != 'n': m.jpeg(P2, pix=half, size=(4, 4))
+        if name[4] != 'n': m.jpeg(P2, pix=bytes(avg + (255,)) * 16, size=(4, 4))   # (one colour: the background's rows are that colour dimmed)
         m.info_page(stock_en); m.play([m.record(**REC)], 0); m.init()
         for _ in range(mn.I_RELAY): m.tick()
         ih = vhigh(m); top = ih - 300

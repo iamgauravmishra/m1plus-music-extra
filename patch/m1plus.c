@@ -85,6 +85,7 @@ enum {
     VK_RGBTHEME, /* the LED Light page's Theme row: the Dynamic lamp's theme's name */
     VK_XFEED, /* the Playback Settings Crossfeed row: Off, Low, Medium or High */
     VK_LOLEVEL, /* the Playback Settings Line Out Level row: Full, or the trim */
+    VK_OUTVAL, /* the Volume page's Output row: the output now (patch/volume.c vol_out_key) */
     VK_XFADE, /* the Playback Settings Crossfade row: Off, or N s */
     VK_SAVERAUTO, /* the Battery page's Auto Turn-On row: the level Battery Saver comes on at, or Off */
     VK_LANG, /* the Language row: the loaded language's own name (stock's key lan_*) */
@@ -381,6 +382,8 @@ static const struct pick_def {
     {ACT_BALANCE, VK_PSBAL, 0, (int (*)(void))0, (int (*)(int))0},
     {ACT_XFEED, VK_XFEED, ACT_XFEEDSET, stereo_crossfeed, stereo_crossfeed_set},
     {ACT_LOLEVEL, VK_LOLEVEL, ACT_LOLEVELSET, lo_level, lo_level_set},
+    {ACT_OUTVAL, VK_OUTVAL, 0, (int (*)(void))0,
+     (int (*)(int))0}, /* the Volume page's Output row opens the Output page: no picker */
     {ACT_XFADE, VK_XFADE, 0, (int (*)(void))0, (int (*)(int))0}, /* the Crossfade row opens its own page: no picker */
     {ACT_LANG, VK_LANG, ACT_LANGSET, lang_get, lang_set},
     {ACT_DTZONE, VK_DTZONE, ACT_DTZONESET, dt_zone, dt_zone_set}, /* Date & Time (patch/datetime.c) */
@@ -423,6 +426,8 @@ static int open_shared(int page) {
         pd_open_page("m1plus_peq_page", pod_open_peq, 0);
     else if (page == POD_PSVOLUME_PAGE)
         pd_open_page("m1plus_psvolume_page", pod_open_psvolume, 0);
+    else if (page == POD_PSOUTPUT_PAGE)
+        pd_open_page("m1plus_psoutput_page", pod_open_psoutput, 0);
     else
         return 0;
     return 1;
@@ -466,7 +471,7 @@ static int on_row(void *ctx, void *e) {
         ACT_DTAPPLY) { /* Set Date / Set Time: stock's set_systime, then back to Date & Time, as stock's confirm does */
         if (dt_apply(row->arg) == 0) m1_on_back((void *)0, (void *)0);
     } else if (row->action == ACT_PAGE || pick_value_of(row->action)) { /* the value rows open their picker page */
-        /* Gain, Equalizer and Volume & Sound are also opened by the Volume page's rows: one window each, restacked when it is in the stack (patch/volume.c) */
+        /* the shared pages (Max Volume, Channel Balance, Volume & Sound and Output are also the Volume page's rows; Gain and the Equalizer other routes'): one window each, restacked when it is in the stack (patch/volume.c, patch/pulldown.c) */
         if (!open_shared(row->arg)) open_page(row->arg, 0);
     } else if (row->action == ACT_PLAYER)
         m1_open_now_playing();
@@ -662,6 +667,7 @@ static const struct pod_switch {
     {ACT_SEEKKEYS, kp_seek_on, kp_seek_toggle},
     {ACT_POCKET_FAV, kp_pocket_on, kp_pocket_toggle},
     {ACT_VOLTAP, vol_tap_on, vol_tap_toggle},
+    {ACT_HOMESWIPE, kp_home_on, kp_home_toggle},
     {ACT_PDLABELS, pd_labels_setting, pd_labels_toggle},
     {ACT_STANDBY, kp_standby, kp_standby_toggle},
     {ACT_ROTATE, disp_rotate, disp_rotate_toggle},
@@ -765,7 +771,7 @@ static const char *const lyrsize_key[3] = {"Small", "Medium", "Large"};
 static const char *const cfstart_key[3] = {"Playing Album", "Last Position", "First Album"};
 static const char *const nppos_key[3] = {"Off", "Track Position",
                                          "Audio Quality"}; /* tools/pod_pages.py NPPOS_VALUES */
-static const char *const tape_theme_key[4] = {"Normal", "Chrome", "Metal", "Auto"};
+static const char *const tape_theme_key[5] = {"Normal", "Chrome", "Metal", "Auto", "Cover"};
 static const char *const record_key[VN_RECS] = {"Black", "Cover"};
 static const char *const vtheme_key[VN_THEMES] = {"Graphite", "Snow"};
 static const char *const accent_key[PAL_ACCENTS] = {
@@ -899,6 +905,8 @@ static void value_text(void *label, int kind) {
         VK_XFEED) { /* the level the user chose (the player's own may be off for the output: patch/stereoset.c) */
         static const char *const xfeed[] = {"Off", "Low", "Medium", "High"};
         key = xfeed[stereo_crossfeed()];
+    } else if (kind == VK_OUTVAL) {
+        key = vol_out_key();
     } else if (kind == VK_LOLEVEL) { /* Full (translated), or the trim (the same in every language) */
         static const char *const lol[] = {"Full",
                                           "\xe2\x88\x92"
@@ -1362,6 +1370,8 @@ static int open_page(int index, int as_home) {
         menu_sections_opened(win);
     else if (index == POD_PEQ_PAGE)
         peq_opened(win);
+    else if (index == POD_PEQPICK_PAGE)
+        peqpick_opened(win);
     else if (index == POD_PEQP_PAGE)
         peqpage_opened(win);
     else if (index == POD_PEQLIB_PAGE)
@@ -1430,6 +1440,7 @@ int pod_open_settings(void) { return open_page(POD_SETTINGS_PAGE, 0); }
 
 /* The Equalizer page, for the All Playback Settings Equalizer row (patch/peq_ui.c peq_open): the normal instance, with Back. */
 int pod_open_peq(void) { return open_page(POD_PEQ_PAGE, 0); }
+int pod_open_peqpick(void) { return open_page(POD_PEQPICK_PAGE, 0); }
 int pod_open_lolevel(void) { return open_page(POD_PSLOLEVEL_PAGE, 0); }
 
 /* The Line Out warning (patch/loguard.c lg_show_tick, through pd_open_page, rooted). */
@@ -1447,11 +1458,12 @@ int pod_open_volume(void) { return open_page(POD_VOLUME_PAGE, 0); }
 /* The Cover page, for the Songs page's Edit mode (patch/plcpage.c plcpage_open): the normal instance, with Back. */
 int pod_open_plcover(void) { return open_page(POD_PLCOVER_PAGE, 0); }
 
-/* The Gain picker, Max Volume and Volume & Sound, for open_shared and the Volume page's rows (patch/volume.c volpage_go): the normal instance, with Back. */
+/* The Gain picker, Max Volume, Channel Balance, Volume & Sound and Output, for open_shared and the Volume page's rows (patch/volume.c volpage_go): the normal instance, with Back. */
 int pod_open_psgain(void) { return open_page(POD_PSGAIN_PAGE, 0); }
 int pod_open_psmaxvol(void) { return open_page(POD_PSMAXVOL_PAGE, 0); }
 int pod_open_psbal(void) { return open_page(POD_PSBAL_PAGE, 0); }
 int pod_open_psvolume(void) { return open_page(POD_PSVOLUME_PAGE, 0); }
+int pod_open_psoutput(void) { return open_page(POD_PSOUTPUT_PAGE, 0); }
 
 /* The Audio Codec picker, for the Bluetooth page's codec row (patch/btpage.c): the normal instance, with Back. */
 int pod_open_btcodec(void) { return open_page(POD_BTCODEC_PAGE, 0); }

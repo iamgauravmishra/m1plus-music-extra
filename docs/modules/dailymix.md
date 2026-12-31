@@ -342,6 +342,37 @@ ends the timer, and no page opens. The status bar takes the page's tint at the o
 under the page (Cover Flow's shelf) calls `cg_still(still)` right after a `cg_grow` that runs: `cg_back` then shrinks only while
 `still()` answers 1, and otherwise forgets the grow and answers 0, so the page slides.
 
+An album's cover flies instead of the card growing (the album open of upstream M1+ Music 1.14, with
+our cascade after it): right after a `cg_grow` that runs, the Albums grid, Recently Played, album
+pins and portrait Cover Flow call `cg_fly(bmp, sx, sy, side, round)` with the picture the tile
+shows (a square of an RGBA8888 bitmap; not a card, a mosaic, a placeholder, or a card cut by the
+window's edge). It is copied once, nearest-neighbour, into a 160 x 160 RGBA8888 bitmap (`cgf.bmp`,
+100 KB, its corners of `AH_CORNER` cut in the alpha; kept while the page is up, freed at the
+shrink's end or the page's or source's end). For `CG_OPEN_MS` the window darkens and the page's
+colour fills all of it (with `cg_fly_page(tone)` the album page's own background instead: its tone
+under the header gradient, row by row), eased in, while the paint draws the cover with
+`canvas_draw_image`, scaled, from the card's square to the album page's header (`AH_ART` at
+`AH_ART_X`, `AH_ART_Y`): the call every grid tile is drawn with, so it shows on any lcd (the cover
+was written into the 565 memory lcd's buffer before, and the player's lcd is another kind: only the
+colour showed). No picture copy, no flight: the card grows as before. The album page opens under it with
+`cg_opened(page, ab_grow_tick)` (`cg_flown`), the cover there at once and the rest in the cascade:
+the title (rising `CG_HEAD_RISE_PX`), the artist lines, Shuffle and Play (their widgets moved by
+the change of their rise, so a title that wraps meanwhile still moves them), then the rows on the
+screen. Its Back calls `cg_fly_head(y)` with the header's y as scrolled, and the shrink flies the
+cover from there into its tile over `CG_BACK_MS` while the colour and the dimming fade out.
+
+A tile whose picture is not decoded yet flies from its cover file (`cg_fly_url`: the Albums grid
+and list, Recently Played, album pins, Search's album rows). The way is timed from what the screen
+shows: a grow's or shrink's first frame later than `CG_LATE_MS` after the tap starts the way there,
+and the page's content is not drawn before the page's first frame (`cg_alpha` 0, each item at its
+full rise; `cg_on_page_paint`), the cascade then starting from that frame when the page took longer
+than `CG_LATE_MS` to build. Until the header's own picture is ready the page draws the flown copy
+there (`cg_flown_paint`), and once it is, the picture at once, with no fade from the placeholder.
+`cg_fly_file(card, rect, rgb, open, win, url, round, to)` is the same flight for the mini
+player's cover into Now Playing's: the grow runs first (a cover under `CG_MIN_H` may, when all of
+it shows), then the file is decoded at `to`'s size (a temporary RGBA buffer, freed at once) into
+`cgf.px`; with no picture the grow is undone and it answers 0.
+
 ### The Add disc
 
 `dp_save`, `dp_on_add`, `dp_look`, `dp_mark`. One tap makes a new stock playlist, once per mix,

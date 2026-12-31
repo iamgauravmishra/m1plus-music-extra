@@ -112,7 +112,7 @@ The **Stats** section on Home holds the **Last 7 Days** card: your listening tim
 
 ## Control Center — Page 1 (quick settings)
 
-Pull down from the top edge of any screen to open Control Center. Page 1 holds up to **eight circular tiles** above the brightness slider, letting you toggle wireless radios, lock hardware buttons, or jump straight to sound settings from anywhere.
+Pull down from the top edge of any screen to open Control Center; push it back up, or tap its grabber, to close it. The panel sits on a blurred picture of the page beneath. Page 1 holds up to **eight circular tiles** above the brightness slider, letting you toggle wireless radios, lock hardware buttons, or jump straight to sound settings from anywhere.
 
 <!-- callouts: control-center | Wi-Fi (hold for Settings) -> 10-connectivity-display-power.md#wi-fi @ 21,79 | Bluetooth (hold for Settings) -> 10-connectivity-display-power.md#bluetooth @ 123,51,t | Button Lock -> 10-connectivity-display-power.md#buttons-and-power @ 197,51,t | Gain -> 07-equalizer-and-audio.md#sound-and-output-settings @ 299,79 | USB Audio -> 07-equalizer-and-audio.md#sound-and-output-settings @ 21,179 | System Settings -> 11-settings-and-reference.md @ 299,179 | Screen Brightness -> 10-connectivity-display-power.md#display-and-led-light @ 12,291 | Swipe left for Page 2 -> #control-center-page-2-now-playing @ 160,322,b -->
 

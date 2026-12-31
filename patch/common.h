@@ -31,7 +31,7 @@ int m1_save(const char *path, unsigned mode, const void *data, unsigned n);
 int m1_save_as(const char *path, const char *tmp, unsigned mode, const void *data, unsigned n);
 /* fsync of a directory, so the renames in it survive a power cut. 1 on success. */
 int m1_sync_dir(const char *dir);
-int m1_screen_lit(void); /* stock backlight state */
+int m1_screen_lit(void);
 
 int m1_on_back(void *ctx, void *e); /* click handler: m1_back() */
 /* Page slides, set just in time so no M1+ asset carries an animation hint (docs/modules/boot.md "M1+ page slides"): m1_slide_in(win) gives a window of ours that was just opened the
@@ -54,6 +54,7 @@ void m1_rise_in(void *win);
 /* The Volume drawer's pair (M1_PULL): it drops from under the status bar as the pull-down does, and goes back up. */
 void m1_pull_in(void *win);
 void m1_close_up(void *win);
+void m1_close_still(void *win); /* win closed with no slide (its content already went: the Volume drawer on glass) */
 int m1_sliding(void); /* a window is sliding (the window manager's animator is set) */
 /* A card or sheet that was just shown fades in (about 120 ms) instead of appearing at once; its widget timer goes with it. */
 void m1_card_in(void *card);
@@ -203,6 +204,8 @@ void m1_corner_fill(unsigned char *tab, unsigned r);
 /* Every cover's faint inside edge (docs/modules/ui-rules.md "Covers have a faint inside edge"): a 1 px line of white at M1_EDGE_A alpha just inside the side x side picture px, following the corner radius r (the 1 px ring
  * inside its arc, by coverage), blended into the pixels once when the cover is made, before the corners are cut; the alpha bytes are kept. */
 void m1_cover_edge(unsigned *px, unsigned side, unsigned r);
+/* The same edge at the alpha a (of 255) in a picture whose rows are stride pixels apart. */
+void m1_cover_edge_at(unsigned *px, unsigned side, unsigned stride, unsigned r, unsigned a);
 /* A square cover's four corners painted in the colour the window has behind them (a canvas in the cover's own
  * coordinates): cover row 0 is window row row0, under the gradient (a_top, a_bot, rows). Returns nothing. */
 void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned side, unsigned color, int row0,
@@ -214,7 +217,10 @@ void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned sid
  * m1_is_top: win is the window manager's top normal window. */
 unsigned m1_bar_color(unsigned color);
 int m1_bar_tint(void *win, unsigned color);
+int m1_bar_owned(void); /* some window holds the bar's colour */
 void m1_bar_black(void *win);
+/* m1_bar_tint with a picture under the bar's glyphs instead of its colour (bmp: the bar's size, the lcd's format; 0: the colour again), while win owns the bar. */
+int m1_bar_picture(void *win, void *bmp, unsigned color);
 /* The status bar window (the window manager's child of type "system_bar"; the navbar is "system_bar_bottom"), or NULL. */
 void *m1_status_bar(void);
 int m1_is_top(void *win);
@@ -284,6 +290,8 @@ static inline __attribute__((always_inline)) unsigned m1_mix(unsigned v, unsigne
     return 0xff000000u | (((v & 0xff00ffu) * (256 - w) + (c & 0xff00ffu) * w) >> 8 & 0xff00ffu) |
            (((v & 0xff00u) * (256 - w) + (c & 0xff00u) * w) >> 8 & 0xff00u);
 }
+/* The canvas's global alpha now (what a draw at an opacity of its own puts back after it), and that alpha times a / 255 set (a widget's fade still applies to the draw). */
+unsigned m1_alpha_mul(void *canvas, unsigned a);
 /* 1 while dialog_quit(dialog) would not close it: not opened, or a dialog sits above it (patch/common.c). */
 int m1_dialog_waits(void *dialog);
 /* The integer square root of v (the largest s with s * s <= v). */

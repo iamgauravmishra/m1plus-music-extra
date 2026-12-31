@@ -36,8 +36,8 @@ SYNCED_RGB, SAVED_RGB = 0xff2e2c2c, 0xffeae5e5
 NCOV = 7
 ES_TITLES = ['No Covers Found', 'No Lyrics Found', 'Lyrics Service Busy', 'Cover Service Busy', 'No Photos Found', 'Photo Service Busy']
 ES_TEXTS = ['Check your Wi-Fi connection.', 'Turn on Wi-Fi to search online.', 'Secure connections need the right date.', 'This device has no certificate bundle.', "The server's certificate was not accepted.",
-            'The server could not answer. Try again later.', 'The card could not be used.', 'There is not enough memory to search.', 'Nothing on iTunes or Deezer for this album.', 'LRCLIB has no lyrics for this song.',
-            'LRCLIB is under heavy load. Try again in a moment.', 'iTunes and Deezer are busy. Try again in a moment.', 'The photo service is busy. Try again in a moment.', 'No photos online for this artist.']
+            'The server could not answer. Try again later.', 'The card could not be used.', 'There is not enough memory to search.', 'No covers online for this album.', 'No lyrics online for this song.',
+            'LRCLIB is under heavy load. Try again in a moment.', 'The cover services are busy. Try again in a moment.', 'The photo service is busy. Try again in a moment.', 'No photos online for this artist.']
 TXT_SYNCED = '[00:01.00] 歌词第一行\n[00:05.50] 第二行\n'
 
 
@@ -179,8 +179,8 @@ def asset_tests(ctx):
     expect(pod_pages.ONLINEART in pod_pages.PAGES and pod_pages.ONLINEART.key == 'm1plus_onlineart' and os.path.exists(os.path.join(WORK, UI)), 'the page is registered and built')
     expect(box('navigationbar_view') == (0, 0, 320, 50) and by['btn_return'].get('enable') == 'true', 'the stock navbar: 50 px, Back, Now Playing')
     # the Search page's frame
-    expect(OA_DY == 50 - PS.SE_FIELD_Y - PS.SE_FIELD_H and O['NAV_H'] == 50 and box('oa_chips') == (0, CHIPS_Y, 320, PS.SE_CHIPS_H) and box('oa_chip_hl')[1:4:2] == (PS.SE_CHIP_Y, PS.SE_CHIP_H) and by['oa_chip_hl'].get('style:normal:bg_color') == PS.CHIP_ON_RGB
-           and by['oa_chip_hl'].get('style:normal:round_radius') == str(PS.SE_CHIP_R), 'the chip row is the Search page\'s, as far under the navbar as that one is under the field: the same height, the selected chip\'s light grey pill with the same radius')
+    expect(OA_DY == 50 - PS.SE_FIELD_Y - PS.SE_FIELD_H and O['NAV_H'] == 50 and box('oa_chips') == (0, CHIPS_Y, 320, PS.SE_CHIPS_H) and box('oa_chip_hl')[1:4:2] == (PS.SE_THUMB_Y, PS.SE_THUMB_H) and by['oa_chip_hl'].get('style:normal:bg_color') == PS.THUMB_ON_RGB
+           and by['oa_chip_hl'].get('style:normal:round_radius') == str(PS.SE_THUMB_R), 'the chip row is the Search page\'s, as far under the navbar as that one is under the field: the same height, the selected chip\'s grey thumb with the same radius')
     expect(box('oa_sep') == (0, PS.SE_SEP_Y + OA_DY, 320, 1) and by['oa_sep'].get('style:normal:bg_color') == PS.SEP_RGB, 'the line under the chips is the Search page\'s')
     lv, sv = by['oa_listview'], by['oa_scrollview']
     expect(lv.type == 'list_view' and sv.type == 'scroll_view' and sv in lv.children and by['oa_view'] in sv.children and (lv.x, lv.y, lv.w, lv.h) == (0, LIST_Y, 320, LIST_H)
@@ -257,7 +257,7 @@ def asset_tests(ctx):
             if len(lines) > 2 or lines[-1].endswith('…') and not t.endswith('…'): long.append((loc, key, lines))
     expect(not long, f'every explanation wraps to at most two lines of 260 px at 14 px in all 13 languages ({long[:3]})')
     chips_w = [max(StbText(font, 16).layout(built[loc][k])[1] for loc in pod_i18n.LOCALES) for k in ('Covers', 'Lyrics')]
-    expect(PS.SE_CHIP_X + sum(w + 2 * PS.SE_CHIP_PAD + PS.SE_CHIP_GAP for w in chips_w) <= 320, f'the two chips fit the row in the widest language ({chips_w})')
+    expect(PS.SE_RAIL_IN + sum(w + 2 * PS.SE_CHIP_PAD + PS.SE_CHIP_GAP for w in chips_w) - PS.SE_CHIP_GAP + PS.SE_RAIL_IN <= 320 - PS.SE_RAIL_X, f'the two chips fit the row in the widest language ({chips_w})')
     badge = max(StbText(font, 12).layout(built[loc][k])[1] for loc in pod_i18n.LOCALES for k in ('Synced', 'Saved'))
     expect(badge + 14 <= 90, f'a badge is at most 90 px wide in every language ({badge + 14}), the title keeps the rest of the row')
     title_room = by['label_title'].w
@@ -286,15 +286,19 @@ def open_tests(ctx):
     spx, spy = mv.get(m.widgets['oa_spin'], (None, None)); stx, sty = mv.get(m.widgets['oa_status'], (None, None))
     expect(m.props.get((m.widgets['oa_spin'], 'visible')) == 1 and spx is not None and spx < 160 and stx > 16 and spy == sty + (28 - 14) // 2,   # (OA_ES_TITLE_H 28: the title's row)
            f'the shared spinner turns before "Searching…", the two centred as one group on the title\'s line ({spx}, {spy}; {stx}, {sty})')
-    expect(('widget_move', m.widgets['oa_chip_hl'], PS.SE_CHIP_X, PS.SE_CHIP_Y) in m.calls and any(c[0] == 'widget_resize' and c[1] == m.widgets['oa_chip_hl'] and c[3] == PS.SE_CHIP_H for c in m.calls),
-           'the selected chip\'s pill is under the first chip (Covers), as the Search page puts it')
+    expect(('widget_move', m.widgets['oa_chip_hl'], PS.SE_RAIL_IN, PS.SE_THUMB_Y) in m.calls and any(c[0] == 'widget_resize' and c[1] == m.widgets['oa_chip_hl'] and c[3] == PS.SE_THUMB_H for c in m.calls),
+           'the selected chip\'s thumb is under the first chip (Covers), as the Search page puts it')
     texts = m.paint_chips()
     expect(sorted(t for t, _ in texts) == ['Covers', 'Lyrics'] and dict(zip([t for t, _ in texts], m.text_styles)) == {'Covers': 'label_chip_on', 'Lyrics': 'label_chip'}, f'the chips paint their texts, the selected one in the dark style ({texts})')
     at = dict(texts)
-    expect(at['Covers'][0] == PS.SE_CHIP_X and at['Lyrics'][0] == PS.SE_CHIP_X + (8 * 6 + 2 * PS.SE_CHIP_PAD) + PS.SE_CHIP_GAP and all(r[1] == PS.SE_CHIP_Y and r[3] == PS.SE_CHIP_H for _, r in texts), 'at the Search page\'s places')
+    expect(at['Covers'][0] == PS.SE_RAIL_IN and at['Lyrics'][0] == PS.SE_RAIL_IN + (8 * 6 + 2 * PS.SE_CHIP_PAD) + PS.SE_CHIP_GAP and all(r[1] == PS.SE_THUMB_Y and r[3] == PS.SE_THUMB_H for _, r in texts), 'at the Search page\'s places')
     import pod_show
-    fset, pill = set(m.fills), pod_show.capsule(*at['Lyrics'][:4], PS.SE_CHIP_R, O['SE_CHIP_RGB'])
-    expect(all(f in fset for f in pill) and len(pill) > 30 and not [f for f in fset if f[1] < at['Lyrics'][0]], 'the chip that is not selected (Lyrics) has the Search page\'s grey pill, painted where its text is; none under the selected one')
+    expect(not m.fills, 'no pills after the texts')
+    ev = m.paint_event(); m.fills = []
+    m.call(m.bound[(m.chips, O['EVT_BEFORE_PAINT'])][0], a0=0, a1=ev, count=4000000)
+    rw = at['Lyrics'][0] + at['Lyrics'][2] + PS.SE_RAIL_IN - 2 * PS.SE_RAIL_X
+    expect(set(m.fills) == set(pod_show.capsule(PS.SE_RAIL_X, 0, rw, PS.SE_CHIPS_H, PS.SE_CHIPS_H // 2, O['SEG_TRACK'])) and len(m.fills) > 30,
+           f'before the thumb: one track capsule {rw} px from x {PS.SE_RAIL_X} to SEG_PAD past the last chip, as Search\'s bar')
     m.work()
     expect(m.call(PSYMS['onlineart_open'], count=1000000) == 0 and not [c for c in m.calls if c[0] == 'window_open'], 'a second open while the page is up does nothing (0)')
     # a server track (streamed: the path is the address with the login; downloaded: a file of the Subsonic folder): the lookup has nowhere to put a cover (the album key is the library's own) or a .lrc, so the page does not open
@@ -306,7 +310,7 @@ def open_tests(ctx):
                f'a {"streamed" if path.startswith("http") else "downloaded"} server track: Find Cover & Lyrics does not open, nothing is looked up ({r:#x})')
 
     urls = site.urls()
-    expect(urls[0] == OA.ITUNES + 'Radiohead%20OK%20Computer' and urls[2 + NCOV] == OA.LRCLIB + 'get?track_name=Karma%20Police&artist_name=Radiohead&album_name=OK%20Computer&duration=261',
+    expect(urls[0] == OA.ITUNES + 'Radiohead%20OK%20Computer' and urls[4 + NCOV] == OA.LRCLIB + 'get?track_name=Karma%20Police&artist_name=Radiohead&album_name=OK%20Computer&duration=261',
            f'the worker was given the playing track: artist, album, title and its length (261 s): {urls[0][-30:]}')
     expect(m.text('oa_status') == 'Searching…', 'nothing changes on the page until its timer reads the record')
     m.tick()
@@ -345,8 +349,8 @@ def tabs_tests(ctx):
     expect(r == 0 and ('window_open', 'm1plus_onlineart') in m.calls and names.count('pthread_create') == 1 and [c[1] for c in m.calls if c[0] == 'timer_add' and c[1] != PSYMS['ls_spin_tick']] == [PSYMS['oa_tick']], f'opened on the Lyrics tab: the page, one worker thread, its timer ({r})')
     moves = [c for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['oa_chip_hl']]
     texts = m.paint_chips()
-    expect(dict(zip([t for t, _ in texts], m.text_styles)) == {'Covers': 'label_chip', 'Lyrics': 'label_chip_on'} and moves[-1:] == [('widget_move', m.widgets['oa_chip_hl'], dict(texts)['Lyrics'][0], PS.SE_CHIP_Y)],
-           f'the Lyrics chip is the selected one, the pill under it ({texts}, {moves})')
+    expect(dict(zip([t for t, _ in texts], m.text_styles)) == {'Covers': 'label_chip', 'Lyrics': 'label_chip_on'} and moves[-1:] == [('widget_move', m.widgets['oa_chip_hl'], dict(texts)['Lyrics'][0], PS.SE_THUMB_Y)],
+           f'the Lyrics chip is the selected one, the thumb under it ({texts}, {moves})')
     m.ready()
     expect(not m.shown('oa_status') and not m.shown('oa_es_text'), 'and its candidates show without a tap on the chip')
     titles = [t for t, r in m.paint()[2] if r[1] % ROW_H == 7]
@@ -396,7 +400,7 @@ def tabs_tests(ctx):
 def status_tests(ctx):
     expect = ctx.expect
     # the state line of each tab
-    m = AM(OA.Site(**{OA.ITUNES: {'rc': 22, 'code': 500}, OA.DEEZER: {'rc': 22, 'code': 500}, OA.LRCLIB + 'get?': {'rc': 22, 'code': 404}, OA.LRCLIB + 'search?': {'body': b'[]'}}))
+    m = AM(OA.Site(**{**OA.every({'rc': 22, 'code': 500}), OA.LRCLIB + 'get?': {'rc': 22, 'code': 404}, OA.LRCLIB + 'search?': {'body': b'[]'}}))
     m.open(); m.work(); m.tick()
     expect(m.text('oa_status') == 'Server error' and m.shown('oa_status') and not m.paint()[0], 'covers: both services refuse: "Server error" over the empty list, nothing painted')
     m.chip(1)
@@ -448,8 +452,8 @@ def failure_tests(ctx):
     m.present.discard(PCN.CA)
     m.open()
     expect(m.text('oa_status') == 'Certificates missing', 'no CA bundle: "Certificates missing"')
-    for label, over, word in (('both services refuse', {OA.ITUNES: {'rc': 22, 'code': 500}, OA.DEEZER: {'rc': 22, 'code': 500}}, 'Server error'),
-                              ('no connection', {OA.ITUNES: {'rc': 6}, OA.DEEZER: {'rc': 6}}, "Can't connect"), ('a certificate error', {OA.ITUNES: {'rc': 60}, OA.DEEZER: {'rc': 60}}, 'Certificate problem')):
+    for label, over, word in (('every service refuses', {**OA.every({'rc': 22, 'code': 500})}, 'Server error'),
+                              ('no connection', {**OA.every({'rc': 6})}, "Can't connect"), ('a certificate error', {**OA.every({'rc': 60})}, 'Certificate problem')):
         m = AM(OA.Site(**over)); m.open(); m.work(); m.tick()
         expect(m.text('oa_status') == word and m.shown('oa_status'), f'covers: {label}: "{word}"')
 
@@ -481,7 +485,7 @@ def cover_tests(ctx):
     m.tick()
     expect(not m.shown('oa_save'), 'and still while it downloads')
     m.work()
-    expect(site.urls()[n_before:] == [site.urls()[3].replace('100x100bb', '600x600bb')], f'the larger picture of cover 2 is fetched ({site.urls()[n_before:]})')
+    expect(site.urls()[n_before:] == [site.urls()[5].replace('100x100bb', '600x600bb')], f'the larger picture of cover 2 is fetched ({site.urls()[n_before:]})')
     expect(not [p for p in m.fs if p.startswith(OA.COVERS)] and FOLDER + '/cover.jpg' not in m.fs and not [p for p in m.fs if p.endswith('.pick')], 'NOTHING is written: no cache file, no marker, no folder picture')
     m.tick()
     loads = [u for u in m.loads if u.endswith('full.jpg')]
@@ -529,7 +533,7 @@ def cover_tests(ctx):
     frame = [f[:5] for f in fills if f[0] == 0xffffffff]
     x, y = X0 + 1 * (TILE + GAP), Y0 + PITCH
     expect((0xffffffff, x - 3, y - 3, TILE + 6, 2) in frame and len(frame) == 4, 'a second pick moves the frame to that cover')
-    expect(site.urls()[-1] == site.urls()[6].replace('250x250-', '500x500-'), 'Deezer\'s cover: its 500 px picture')
+    expect(site.urls()[-1] == site.urls()[8].replace('250x250-', '500x500-'), 'Deezer\'s cover: its 500 px picture')
     m.tap_tile(4)
     expect(m.text('oa_dc_source') == 'Deezer', 'a Deezer cover says Deezer')
     # a compilation: the library lists the album under another artist: that key gets the cover too
@@ -778,13 +782,13 @@ def state_tests(ctx):
     expect = ctx.expect
     sites = {   # name: (site overrides, machine options, tab); what the page shows is tools/pod_ui.py OA_ES_STATES[name]
         'lyrics busy': ({OA.LRCLIB: BUSY}, {}, 1),
-        'covers busy': ({OA.ITUNES: BUSY, OA.DEEZER: BUSY}, {}, 0),
+        'covers busy': (OA.every(BUSY), {}, 0),
         'no lyrics': ({OA.LRCLIB + 'get?': {'rc': 22, 'code': 404}, OA.LRCLIB + 'search?': {'body': b'[]'}}, {}, 1),
         'no covers': ({OA.ITUNES: {'body': b'{"results":[]}'}, OA.DEEZER: {'body': b'{"data":[]}'}}, {}, 0),
-        'no connection': ({OA.ITUNES: {'rc': 6}, OA.DEEZER: {'rc': 6}}, {}, 0),
+        'no connection': ({**OA.every({'rc': 6})}, {}, 0),
         'lyrics: no connection': ({OA.LRCLIB: {'rc': 6}}, {}, 1),
-        'certificate': ({OA.ITUNES: {'rc': 60}, OA.DEEZER: {'rc': 60}}, {}, 0),
-        'server error': ({OA.ITUNES: {'rc': 22, 'code': 500}, OA.DEEZER: {'rc': 22, 'code': 500}}, {}, 0),
+        'certificate': ({**OA.every({'rc': 60})}, {}, 0),
+        'server error': ({**OA.every({'rc': 22, 'code': 500})}, {}, 0),
         'lyrics: server error': ({OA.LRCLIB: {'rc': 22, 'code': 500}}, {}, 1),
         'no Wi-Fi': ({}, {'wifi': -1}, 0),
         'no date': ({}, {'wall': 1700000000}, 1),
@@ -828,7 +832,7 @@ def state_tests(ctx):
     m.tap(100, 100)
     expect(not m.shown('oa_dh_title'), 'a tap on the empty list opens nothing')
     # a detail hides the block
-    m = AM(OA.Site(**{OA.ITUNES: BUSY, OA.DEEZER: BUSY})); m.open(); m.work(); m.tick(); m.chip(1)
+    m = AM(OA.Site(**{**OA.every(BUSY)})); m.open(); m.work(); m.tick(); m.chip(1)
     m.tap_row(0); m.click('btn_return')
     expect(m.shown('oa_dh_title') is False and m.shown('oa_chips'), 'Back from a lyrics detail: the tabs')
     m.chip(0)
@@ -865,7 +869,8 @@ def again_tests(ctx):
     expect(len(m.paint()[0]) == NCOV, 'and the covers are still there')
     # the covers retry leaves the lyrics alone
     live2 = {'busy': True}
-    site = OA.Site(**{OA.ITUNES: lambda u, o: BUSY if live2['busy'] else {'body': ok('itunes_album.json')}, OA.DEEZER: lambda u, o: BUSY if live2['busy'] else {'body': ok('deezer_album.json')}})
+    site = OA.Site(**{OA.ITUNES: lambda u, o: BUSY if live2['busy'] else {'body': ok('itunes_album.json')}, OA.DEEZER: lambda u, o: BUSY if live2['busy'] else {'body': ok('deezer_album.json')},
+                      OA.NETEASE: lambda u, o: BUSY if live2['busy'] else {'body': OA.NETEASE_NO_ALBUM}, OA.KUGOU: lambda u, o: BUSY if live2['busy'] else {'body': OA.KUGOU_NO_ALBUM}})
     m = AM(site); m.open(); m.work(); m.ticks(3)
     expect(m.text('oa_status') == 'Cover Service Busy' and m.shown('oa_es_retry'), 'the Covers tab: both services busy: "Cover Service Busy" and the pill')
     m.chip(1)
@@ -1038,4 +1043,36 @@ def artist_tests(ctx):
     expect(fn(m, 'pn_job_busy') == 0 and fn(m, 'pn_art_code') == OA.PN['CANCELLED'] and m.open() == 0, 'it ends cancelled, and the page opens again')
 
 
-SECTIONS = [asset_tests, open_tests, tabs_tests, status_tests, state_tests, again_tests, failure_tests, cover_tests, cover_failure_tests, lyrics_tests, life_tests, artist_tests]
+def deezer_gone_tests(ctx):
+    """Deezer gone completely (its open API ends in January 2027; after imfing/m1plus-music 2c95e288): covers from NetEase and Kugou with no word of a failure, lyrics from NetEase when LRCLIB
+    has none (the preview names the service, the row does not), and Find Artist Photo on NetEase alone."""
+    expect = ctx.expect
+    import json
+    for label, bad in OA.CLOSED:
+        gone = {OA.DEEZER: bad, OA.DEEZER_ARTIST: bad}
+        m = AM(OA.Site(**{**gone, OA.ITUNES: {'rc': 22, 'code': 500}, OA.NETEASE: {'body': OA.data('netease_album.json')}, OA.KUGOU: {'body': OA.data('kugou_album.json')}}))
+        m.open(); m.ready()
+        n = len(m.paint()[0])
+        expect(n >= 6 and not m.shown('oa_status') and not m.shown('oa_es_text'), f'Deezer {label}, iTunes 500: NetEase\'s and Kugou\'s covers, no error ({n})')
+        m.tap_tile(0)
+        expect(m.shown('oa_dc') and m.text('oa_dc_source') in ('NetEase', 'Kugou'), f'Deezer {label}: the first cover\'s preview names its service ({m.text("oa_dc_source")})')
+        expect(all(u.startswith('https://') for u in m.curl_site.urls()), 'every request is https')
+        if label != 'refuses (403)': continue
+        # lyrics: LRCLIB has none, NetEase has the song
+        song = {'result': {'songs': [{'id': 7, 'name': 'Karma Police', 'artists': [{'name': 'Radiohead'}], 'album': {'name': 'OK Computer'}, 'duration': 261000}]}}
+        m = AM(OA.Site(**{**gone, OA.LRCLIB + 'get?': {'rc': 22, 'code': 404}, OA.LRCLIB + 'search?': {'body': b'[]'},
+                          OA.NE_SONG: {'body': json.dumps(song).encode()}, OA.NE_TEXT: {'body': json.dumps({'lyric': TXT_SYNCED}).encode()}}))
+        m.open(); m.ready(); m.chip(1); m.tick()
+        texts = [t for t in m.paint()[2] if 'Radiohead' in str(t)]
+        expect(texts and not any('NetEase' in str(t) for t in texts), f'NetEase\'s lyrics: a row, which names no service ({texts})')
+        m.tap_row(0)
+        expect(m.shown('oa_dh_title') and m.text('oa_dh_sub') == 'Radiohead \u00b7 OK Computer \u00b7 4:21 \u00b7 NetEase', f'the preview names NetEase ({m.text("oa_dh_sub")!r})')
+        # Find Artist Photo: NetEase alone
+        ne = json.dumps({'result': {'artists': [{'name': '陈奕迅', 'fansSize': 9, 'img1v1Url': 'https://p1.music.126.net/k==/1.jpg', 'picUrl': None}]}, 'code': 200}).encode()
+        m = ARM(OA.Site(**{**gone, OA.NETEASE_ARTIST: {'body': ne}})); m.open(); m.ready()
+        expect(len(m.paint()[0]) == 1 and not m.shown('oa_status'), 'Find Artist Photo with Deezer gone: NetEase\'s photo, no error')
+        m.tap_tile(0)
+        expect(m.text('oa_dc_source') == 'NetEase', f'and it says NetEase ({m.text("oa_dc_source")})')
+
+
+SECTIONS = [asset_tests, open_tests, tabs_tests, status_tests, state_tests, again_tests, failure_tests, cover_tests, cover_failure_tests, lyrics_tests, life_tests, artist_tests, deezer_gone_tests]

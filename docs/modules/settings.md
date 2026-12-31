@@ -265,18 +265,19 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 ## General
 
 Settings > General (`m1plus_general`) groups **About** and **Software Update**, **Date & Time** and
-**Language**, then **Back Up Settings** and **Restore Settings**. **All System
+**Language** (its note: the interface stays in English, the choice sets the Chinese and Japanese
+forms, [fonts](fonts.md) "Regional forms"), then **Back Up Settings** and **Restore Settings**. **All System
 Settings** (stock's whole list, the fallback to every stock page) is on the Settings root, in the last
 card above Developer. Firmware Update, Regulatory, Format Storage and Reset are reachable only through it
 (rarely used; Software Update sits next to About).
 
 **Back Up Settings** replaces `.m1plus/settings-backup` on a mounted SD card after confirmation.
-`M1SB6`: `M1SB4`'s 42 records (appearance, library views, visual preferences, LED Light: four files,
+`M1SB8`: `M1SB4`'s 42 records (appearance, library views, visual preferences, LED Light: four files,
 then stock's lamp byte; the Home sections' order as an index of the 150 orders; Listening Stats card,
-Auto-Delete Played, the VU view), then 22 one-character records (Cover Flow volume keys, Idle Display,
+Auto-Delete Played, the VU view), then 25 one-character records (Cover Flow volume keys, Idle Display,
 Keep Screen On, Your Months, Continue, the three keyboards, Podcast Discover and Directory, Battery
 Percentage, Next Albums, Mono, Crossfeed, Crossfade and its Auto, Scrobbling, Auto Upload, Server
-Songs, Listening Stats, the radio view, Double Tap to Wake), then 10 text records (`backup_texts`:
+Songs, Listening Stats, the radio view, Double Tap to Wake, Original Scrolling, Swipe Up for Home, the podcast shows' order), then 10 text records (`backup_texts`:
 a two-byte length and the file's bytes): Main Menu, Control Center tiles, Podcast Region, Split
 Artists and Genres, the EQ record, its three output slots and the output file, then the Home pins'
 two files (each up to its own size, `PIN_FILE_MAX` and `PIN_FILE2_MAX`; `CARD_DIR` synced after a
@@ -287,7 +288,7 @@ Unreadable: saved as "keep", left alone. **Restore Settings** checks each one-ch
 against an allowlist and asks; an absent preference restores its default; a failure rolls back
 the texts, then the rest; then restart. Left out: credentials and Wi-Fi networks, histories and
 caches, charging, Battery Saver, Line Out Level and Bluetooth Sync Volume. Records are only
-appended; `M1SB4` (1.27.0) and `M1SB3` (1.19.0) still load (temporary); older backups are refused. The three sets in memory take about 220 KB.
+appended; `M1SB7` (1.29.0 to 1.30.0), `M1SB6` (1.28.0), `M1SB4` (1.27.0) and `M1SB3` (1.19.0) still load (temporary), each leaving the records it predates as they are; older backups are refused. The three sets in memory take about 220 KB.
 
 - **USB Mode and SyncLink** are direct rows on other pages: USB Mode above USB Volume on
   Playback Settings, SyncLink the first row of Network Services'

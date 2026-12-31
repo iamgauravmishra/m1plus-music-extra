@@ -56,6 +56,7 @@ LRCOPEN_SITE = (pod.LRCOPEN_SITE, 4)  # the stock local .lrc reader's `jalr fope
 LRCACCESS_SITE = (pod.LRCACCESS_SITE, 4)  # the same reader's `jalr access` of "<track>.LRC", now jal ly_lrc_access (patch/lyrics.c, docs/modules/payload.md hook 49)
 LIBUPDATE_BATCH_SITE = pod.LIBUPDATE_BATCH_SITE  # toolsInsertDbTable's batch COMMIT call, now jal lu_batch_exec (hook 34)
 LIBUPDATE_COMMIT_SITES = pod.LIBUPDATE_COMMIT_SITES  # both scan functions' jalr toolsDatabaseCommit, now jal lu_commit (hook 34)
+LIBUPDATE_PATH_SITE = pod.LIBUPDATE_PATH_SITE  # the scan dialog refresh's jalr widget_set_text_utf8 on label_scanfolder, now jal lu_scan_path (hook 34)
 LIBUPDATE_SITE = (pod.LIBUPDATE_SITE, 4)  # the scan dialog timer's finish refresh: its bal 0x47bc14, now jal lu_scan_finish (patch/libupdate.c, docs/modules/payload.md hook 34)
 WIFIHUB_SITE = (pod.WIFIHUB_SITE, 4)  # the Wi-Fi row of the All System Settings hub: the jalr navigator_to, now jal wifi_hub_open (patch/wifipage.c, docs/modules/payload.md hook 21)
 PULLDOWN_OPEN = tuple(pod.PULLDOWN_OPEN_SITES) + (pod.PULLDOWN_DIALOG_SITE,)  # on_wm_tsmove_fun: the two `bal navigator_to` that open the page a pull-down tile chose, now jal pd_open_settings (patch/pulldown.c, docs/modules/payload.md hook 22)
@@ -132,6 +133,7 @@ def main():
     allow(va_to_off(s, WIFIHUB_SITE[0]), WIFIHUB_SITE[1], 'Wi-Fi hub row hook')
     allow(va_to_off(s, BTHUB_SITE[0]), BTHUB_SITE[1], 'Bluetooth hub row hook')
     allow(va_to_off(s, LIBUPDATE_SITE[0]), LIBUPDATE_SITE[1], 'scan dialog finish hook')
+    allow(va_to_off(s, LIBUPDATE_PATH_SITE), 4, 'scan dialog folder line hook')
     for a in LIBUPDATE_COMMIT_SITES + (LIBUPDATE_BATCH_SITE,): allow(va_to_off(s, a), 4, 'scan commit hook')
     allow(va_to_off(s, VOLUME_SITE[0]), VOLUME_SITE[1], 'Volume page hook (the status bar tap)')
     allow(va_to_off(s, FLING_SITE[0]), FLING_SITE[1], 'the glide (the list fling call)')
@@ -159,6 +161,7 @@ def main():
     for q in pod.SYNCLINK_SITES: allow(va_to_off(s, q), 4, 'SyncLink room hook')
     allow(va_to_off(s, UPDATE_SITE[0]), UPDATE_SITE[1], 'updater version compare')
     for a, *_ in pod.HOMESWIPE_EDITS: allow(va_to_off(s, a), 4, 'Home swipe zone and travel')
+    for a, *_ in pod.SKIPLOCK_EDITS: allow(va_to_off(s, a), 4, 'Next / Previous time between taps')
     allow(va_to_off(s, timezones.SELECT), 8, 'select_timezone hook')   # time zones (tools/timezones.py): the hook, the clamp, the row count and limit, the two call sites
     for a, *_ in timezones.edits(0, 0): allow(va_to_off(s, a), 4, 'time zone words')
     allow(va_to_off(s, pod.EQ_ROW), 8, 'Play Settings Equalizer row hook')
@@ -344,6 +347,10 @@ def main():
         good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
         print(f'radio notice hook {a:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
         ok = ok and good
+    o = va_to_off(s, LIBUPDATE_PATH_SITE); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
+    good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
+    print(f'scan dialog folder line hook {LIBUPDATE_PATH_SITE:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
+    ok = ok and good
     o = va_to_off(s, LIBUPDATE_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
     good = sw == 0x0411fec5 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'scan dialog finish hook {LIBUPDATE_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
@@ -439,6 +446,11 @@ def main():
         o = va_to_off(s, a); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
         good = (sw, mw) == (old, new) and (sw ^ mw) & 0xffff0000 == 0
         print(f'Home swipe {a:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
+        ok = ok and good
+    for a, old, new, what in pod.SKIPLOCK_EDITS:   # docs/modules/gestures.md "Next and Previous": 1000 -> 250 ms (slti immediates, same registers)
+        o = va_to_off(s, a); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
+        good = (sw, mw) == (old, new) and (sw ^ mw) & 0xffff0000 == 0
+        print(f'Next / Previous {a:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
         ok = ok and good
     for a, old, new, what in coex.EDITS:   # docs/modules/overlays.md "Wi-Fi and Bluetooth together": beqz v0 -> b, same target
         o = va_to_off(s, a); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]

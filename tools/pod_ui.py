@@ -656,7 +656,7 @@ PS_SHEET_ROWS = (('speed', 'pc_ic_speed', 'Playback Speed', True, False), ('refr
                  ('import', 'pc_ic_import', 'Import from Card', False, False), ('delplayed', 'pod_ic_trash_red', 'Delete Played Episodes', False, True),
                  ('export', 'pod_ic_export', 'Export OPML', False, False), ('save', 'pod_ic_save', 'Save Episode', False, False), ('order', 'pod_ic_order', 'Episode Order', True, False), ('filter', 'pod_ic_filter', 'Filter', True, False),
                  ('dlpause', 'pod_ic_pause', 'Pause', False, False), ('dlresume', 'pod_ic_play', 'Resume', False, False), ('dlretry', 'pc_ic_undo', 'Retry', False, False), ('dlcancel', 'pod_ic_cancel', 'Cancel Download', False, False),
-                 ('play', 'pod_ic_play', 'Play', False, False), ('goshow', 'pod_ic_podcasts', 'Go to Show', False, False), ('playlatest', 'pod_ic_play', 'Play Latest', False, False), ('pin', 'rm_ic_pin', 'Pin Show', False, False))   # pin: Pin Show / Unpin Show (the payload relabels it and swaps the glyph for rm_ic_unpin), the show's "..." sheet's row before Unsubscribe and a show tile's;  playlatest is a show tile's sheet's first row (a Shows level tile, a Subscriptions or All Shows row: playlatest, refresh, markall, pin, unsub);  an In Progress row's sheet: the first of dlpause / dlresume / dlretry by the download's state, then dlcancel; play is an episode on the card's first row (a cell's sheet, and the episode-file sheet of a Continue Listening item, a Downloaded or a Saved row: play, save, mark, goshow, rm); id, glyph, label, has a value, red; import is the Shows level's sheet, select (relabelled Select, or Select Shows) and delplayed the Downloads page's, select and export the Subscriptions page's, save (relabelled Unsave Episode when it is saved) an episode's
+                 ('play', 'pod_ic_play', 'Play', False, False), ('goshow', 'pod_ic_podcasts', 'Go to Show', False, False), ('playlatest', 'pod_ic_play', 'Play Latest', False, False), ('pin', 'rm_ic_pin', 'Pin Show', False, False), ('sort', 'pod_ic_sort', 'Sort Shows', True, False))   # pin: Pin Show / Unpin Show (the payload relabels it and swaps the glyph for rm_ic_unpin), the show's "..." sheet's row before Unsubscribe and a show tile's;  playlatest is a show tile's sheet's first row (a Shows level tile, a Subscriptions or All Shows row: playlatest, refresh, markall, pin, unsub);  an In Progress row's sheet: the first of dlpause / dlresume / dlretry by the download's state, then dlcancel; play is an episode on the card's first row (a cell's sheet, and the episode-file sheet of a Continue Listening item, a Downloaded or a Saved row: play, save, mark, goshow, rm); id, glyph, label, has a value, red; import is the Shows level's sheet, select (relabelled Select, or Select Shows) and delplayed the Downloads page's, select and export the Subscriptions page's, save (relabelled Unsave Episode when it is saved) an episode's
 PS_SHEET_ICON_X, PS_SHEET_TEXT_X, PS_SHEET_VALUE_R, PS_SHEET_VALUE_W, PS_SHEET_GAP = (OFFSETS[k] for k in ('PS_SHEET_ICON_X', 'PS_SHEET_TEXT_X', 'PS_SHEET_VALUE_R', 'PS_SHEET_VALUE_W', 'PS_SHEET_GAP'))   # patch/offsets.inc
 PS_SHEET_RED = RED_RGB
 PS_SHEET_PX = 18   # the labels (Now Playing's More sheet: 18 px)
@@ -719,7 +719,7 @@ def sheet_widgets(prefix, sheet_rows, tallest):
 
 
 PQ_FIRST, PQ_ROWS, PQ_RECENT = OFFSETS['PQ_FIRST'], OFFSETS['PQ_ROWS'], OFFSETS['PQ_RECENT']
-assert PQ_ROWS == pod_pages.PEQ_ROWS and PQ_RECENT == pod_pages.PEQ_RECENT and PQ_FIRST == 2
+assert PQ_ROWS == pod_pages.PEQ_ROWS and PQ_RECENT == pod_pages.PEQ_RECENT and PQ_FIRST == pod_pages.PEQ_FIRST == 2
 
 
 PEQP_ROWS = OFFSETS['GR_BANDS']
@@ -924,15 +924,24 @@ def build_peqband_page(page):
 
 
 def build_peq_page(page):
-    """Settings > Playback > EQ (patch/peq_ui.c, docs/modules/peq.md): a cards page (build_cards_page, page.layout). pod_row0 is the Equalizer switch (pod_switch0) in a card
-    of its own, pod_row1 10-Band EQ (its grey curve name pod_value1) and PQ_RECENT preset rows (pod_label<i>, no text in the asset) one card, a check pod_check<i> on each. The preset rows and the hint
-    (pod_note1, a wrapping label) start hidden and insensitive; the payload shows as many rows as the card has presets, or the hint, and sets each row's card piece and hairline.
-    pod_note0 under the switch card is the grey output line ("For Headphones", the payload sets the text, pod_note0_t), always shown.
-    The bottom card (after the gap pod_gap0, which the payload hides while the hint shows) is always there: the 10-Band EQ link row (pod_row<PQ_FIRST + PQ_RECENT>, its curve name pod_value<that row>) and the All Presets link row (the next one, its count pod_value<that row>)."""
+    """The Equalizer page (patch/peq_ui.c peq_opened, docs/modules/peq.md "Equalizer page"): a cards page (build_cards_page, page.layout). pod_row0 is the Equalizer switch (pod_switch0) in a card of its own,
+    pod_note0 under it the grey output line ("For Headphones", the payload sets the text, pod_note0_t), pod_graph the graph card of the curve that plays (sensitive: a tap opens its editor; its labels take no
+    touch), then one card: the Presets row (pod_row<PQ_N + 2>, what plays in grey: pod_value<PQ_N + 2>, the payload's) and Edit 10-Band EQ (pod_row<PQ_N>, its curve name pod_value<PQ_N>); the DSD note last."""
+    root = build_cards_page(page)
+    g = next(w for w in root.walk() if w.name == 'pod_graph')
+    g.props = [(k, v) for k, v in g.props if k != 'sensitive']
+    return root
+
+
+def build_peqpick_page(page):
+    """The Equalizer's Presets page (patch/peq_ui.c peqpick_opened, docs/modules/peq.md "Equalizer page"): a cards page (build_cards_page, page.layout). pod_row1 10-Band EQ (its grey curve name pod_value1) and
+    PQ_RECENT preset rows (pod_label<i>, no text in the asset) one card, a check pod_check<i> on each. The preset rows and the hint (pod_note0, a wrapping label) start hidden and insensitive; the payload shows as
+    many rows as the card has presets, or the hint, and sets each row's card piece and hairline. After the gap pod_gap0 (which the payload hides while the hint shows), the All Presets link row (pod_row<PQ_N + 1>,
+    its count pod_value<that row>) is a card of its own."""
     root = build_cards_page(page)
     sv = next(w for w in root.walk() if w.name == 'pod_scrollview')
     for c in sv.children:
-        if c.name == 'pod_note1' or (c.name.startswith('pod_row') and PQ_FIRST <= int(c.name[7:]) < PQ_FIRST + PQ_RECENT): hidden(c)
+        if c.name == 'pod_note0' or (c.name.startswith('pod_row') and PQ_FIRST <= int(c.name[7:]) < PQ_FIRST + PQ_RECENT): hidden(c)
     return root
 
 
@@ -1155,6 +1164,23 @@ def row_menu(queue=False, pins=False, album=False):
         hair = hidden(Widget('view', 0, 0, SCREEN_W, 1, [('name', f'rm_hair{k}')]))
         for st in STATES: styled(hair, (st,), 'bg_color', PL_HAIR)
         card.children.append(hair)
+    if not (queue or pins or album):   # the track sheet's head (patch/rowmenu.c rm_head): one row high over the rows, the song's cover (the card paints it), its title and artist, a hairline under it
+        head = hidden(Widget('view', 0, 0, SCREEN_W, rh, [('name', 'rm_head')]))
+        for st in STATES:
+            styled(head, (st,), 'bg_color', '#00000000')
+            styled(head, (st,), 'border', 'bottom')
+            styled(head, (st,), 'border_width', '1')
+            styled(head, (st,), 'border_color', PL_HAIR)
+        for name, y, h, px, colour in (('rm_htitle', OFFSETS['RM_HEAD_TITLE_Y'], 22, 17, INK_RGB), ('rm_hsub', OFFSETS['RM_HEAD_SUB_Y'], 19, 15, '#AAAAAA')):
+            lab = Widget('hscroll_label', OFFSETS['RM_HEAD_TX'], y, SCREEN_W - OFFSETS['RM_HEAD_TX'] - RM_TEXT_R, h, [
+                ('name', name), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+            for st in ('normal', 'disable', 'focused'):
+                styled(lab, (st,), 'font_size', str(px))
+                styled(lab, (st,), 'text_color', colour)
+                styled(lab, (st,), 'text_align_h', 'left')
+                styled(lab, (st,), 'text_align_v', 'middle')
+            head.children.append(lab)
+        card.children.append(head)
     return scrim, card
 
 
@@ -1290,7 +1316,8 @@ def view_sort_card(sort_keys=VS_SORT_KEYS, view_keys=VS_VIEW_KEYS, search_key=VS
     from mod_icons import GLASS_VIEWSORT
     assert VS_CARD_H == GLASS_VIEWSORT[1]
     scrim = modal_scrim('vs_scrim')
-    card = hidden(Widget('view', PL_CARD_RIGHT - PL_CARD_MAX, PL_CARD_Y, PL_CARD_MAX, VS_CARD_H, [('name', 'vs_card')]))
+    # a scroll_view that never scrolls: it clips its rows, so the card can grow down out of the "..." (patch/viewsort.c vs_grow)
+    card = hidden(Widget('scroll_view', PL_CARD_RIGHT - PL_CARD_MAX, PL_CARD_Y, PL_CARD_MAX, VS_CARD_H, [('name', 'vs_card'), ('xslidable', 'false'), ('yslidable', 'false')]))
     for st in STATES:
         styled(card, (st,), 'bg_color', '#00000000')
         styled(card, (st,), 'bg_image', 'vs_glass7')
@@ -1484,12 +1511,14 @@ def build_search_page(page):
     root.children.append(lv)
     root.children.append(Widget('view', 0, PS.SE_SEP_Y, SCREEN_W, 1, [('name', 'se_sep'), ('sensitive', 'false')]))
     styled(root.children[-1], STATES, 'bg_color', PS.SEP_RGB)
-    chips = Widget('view', 0, PS.SE_CHIPS_Y, SCREEN_W, PS.SE_CHIPS_H, [('name', 'se_chips'), ('enable', 'true')])
+    # the chip bar (patch/search.c se_on_chips_before paints its track): a scroll_view that clips the row to the bar (resized to the chips at open), the row inside it at screen x 0
+    box = Widget('scroll_view', PS.SE_RAIL_X, PS.SE_CHIPS_Y, PS.SE_RAIL_MAX, PS.SE_CHIPS_H, [('name', 'se_chips_box'), ('xslidable', 'false'), ('yslidable', 'false')])
+    chips = Widget('view', -PS.SE_RAIL_X, 0, SCREEN_W, PS.SE_CHIPS_H, [('name', 'se_chips'), ('enable', 'true')])
     for st in STATES:
-        styled(chips, (st,), 'bg_color', '#000000')
         styled(chips, (st,), 'border_width', '0')
-    chips.children = [kb_view('se_chip_hl', PS.SE_CHIP_X, PS.SE_CHIP_Y, 80, PS.SE_CHIP_H, PS.CHIP_ON_RGB, PS.SE_CHIP_R)]
-    root.children.append(chips)
+    chips.children = [kb_view('se_chip_hl', PS.SE_RAIL_IN, PS.SE_THUMB_Y, 80, PS.SE_THUMB_H, PS.THUMB_ON_RGB, PS.SE_THUMB_R)]
+    box.children = [chips]
+    root.children.append(box)
     field = search_field_widget()
     root.children.append(field)
     root.children.append(Widget('button', PS.SE_CLOSE_X, PS.SE_CLOSE_Y, PS.SE_CLOSE_W, PS.SE_CLOSE_H, [
@@ -1501,7 +1530,7 @@ def build_search_page(page):
     root.children.append(hidden(label('label_title', 0, 0, 200, 22, '', 16, INK_RGB, 'left')))
     root.children[-1].set(*pod_i18n.text_prop(page.title))
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, PS.TITLE_RGB), ('label_row_sub', LIST_SUB_PX, PS.SUB_RGB), ('label_chip', PS.SE_CHIP_PX, PS.CHIP_INK, 'center'),
-                                   ('label_chip_on', PS.SE_CHIP_PX, PS.CHIP_ON_INK, 'center')), {'label_chip': PS.CHIP_RGB, 'label_chip_on': PS.CHIP_ON_RGB})   # the texts are on the pills (the contrast scan reads the label's own background)
+                                   ('label_chip_on', PS.SE_CHIP_PX, PS.THUMB_ON_INK, 'center')), {'label_chip': PS.RAIL_RGB, 'label_chip_on': PS.THUMB_ON_RGB})   # the texts are on the bar and the thumb (the contrast scan reads the label's own background)
     root.children += keyboard_pad_widgets()
     root.children.extend(row_menu())   # last: the long press sheet of a result row (patch/search.c; the song's track sheet, the album, playlist and artist sheets worded from the same rows)
     return root
@@ -1750,8 +1779,10 @@ def qp_button(name, x, icon):
 
 def queue_navbar(page):
     title = hidden(Widget('label', NAV_TITLE_X, 14, NAV_VIEW_X - NAV_TITLE_X, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))   # never shown: the section line is the title
-    return [title,
-            ab_nav_button('btn_return', NAV_BACK_X, NAV_BACK_W, 'ah_nav_back', 'ah_nav_back_down')]
+    import mod_nowplaying as NP
+    ret = Widget('button', *NP.RETURN, [('name', 'btn_return'), ('enable', 'true')])   # the sheet's grabber (Now Playing's): a tap drops the sheet, a pull down drags it (patch/queuepage.c)
+    NP.img_button(ret, 'np_grabber', 'np_grabber_down')
+    return [title, ret]
 
 
 def build_queue_page(page):
@@ -1793,10 +1824,13 @@ def build_queue_page(page):
         kids.append(action)
     view.children = kids
     sv.children.append(view)
-    root.children.append(lv)
-    root.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
+    local = Widget('view', 0, 0, SCREEN_W, o['QP_WIN_H'], [('name', 'view_local')])   # the sheet's content in one clear view its pull-down moves (patch/pagedrag.c, as Now Playing's)
+    for st in STATES: styled(local, (st,), 'bg_color', '#00000000')
+    local.children.append(lv)
+    local.children.append(hidden(label('label_status', 10, room_y(30), SCREEN_W - 20, 30, '', 20, HINT_RGB)))
+    local.children.extend(queue_navbar(page))   # the grabber over the list
+    root.children.append(local)
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, INK_RGB), ('label_row_sub', LIST_SUB_PX, SUB_RGB)))
-    root.children.extend(queue_navbar(page))   # the glass controls paint and take touches over the list
     root.children.extend(row_menu(queue=True))   # last: the Queue page's "..." sheet covers the navbar too (patch/rowmenu.c)
     return root
 
@@ -2052,9 +2086,9 @@ OA_ES_TEXT_PX = ES['TEXT_PX']
 # "Searching…" has only the title. The failure titles are the Podcasts' words.
 OA_ES_STATES = {
     'lyrics busy': ('pod_es_timer', 'Lyrics Service Busy', 'LRCLIB is under heavy load. Try again in a moment.', True),
-    'covers busy': ('pod_es_timer', 'Cover Service Busy', 'iTunes and Deezer are busy. Try again in a moment.', True),
-    'no lyrics': ('pod_es_music', 'No Lyrics Found', 'LRCLIB has no lyrics for this song.', False),
-    'no covers': ('pod_es_image', 'No Covers Found', 'Nothing on iTunes or Deezer for this album.', False),
+    'covers busy': ('pod_es_timer', 'Cover Service Busy', 'The cover services are busy. Try again in a moment.', True),
+    'no lyrics': ('pod_es_music', 'No Lyrics Found', 'No lyrics online for this song.', False),
+    'no covers': ('pod_es_image', 'No Covers Found', 'No covers online for this album.', False),
     'photos busy': ('pod_es_timer', 'Photo Service Busy', 'The photo service is busy. Try again in a moment.', True),   # Find Artist Photo (onlineart_open_artist): the two states of its own; the others are shared
     'no photos': ('pod_es_image', 'No Photos Found', 'No photos online for this artist.', False),
     'no connection': ('pod_es_plug', "Can't connect", 'Check your Wi-Fi connection.', True),
@@ -2121,7 +2155,7 @@ def build_onlineart_page(page):
     for st in STATES:
         styled(chips, (st,), 'bg_color', '#000000')
         styled(chips, (st,), 'border_width', '0')
-    chips.children = [kb_view('oa_chip_hl', PS.SE_CHIP_X, PS.SE_CHIP_Y, 80, PS.SE_CHIP_H, PS.CHIP_ON_RGB, PS.SE_CHIP_R)]
+    chips.children = [kb_view('oa_chip_hl', PS.SE_RAIL_IN, PS.SE_THUMB_Y, 80, PS.SE_THUMB_H, PS.THUMB_ON_RGB, PS.SE_THUMB_R)]   # Search's bar: the thumb over the track patch/onlineart.c paints
     root.children.append(chips)
     sep = Widget('view', 0, PS.SE_SEP_Y + OA_DY, SCREEN_W, 1, [('name', 'oa_sep'), ('sensitive', 'false')])
     styled(sep, STATES, 'bg_color', PS.SEP_RGB)
@@ -2156,8 +2190,8 @@ def build_onlineart_page(page):
     root.children.append(dc)
     # text styles only (widget_prepare_text_style), never shown; the title of the navbar is its own label_title
     root.children += style_labels((('label_row_title', LIST_TITLE_PX, PS.TITLE_RGB), ('label_row_sub', LIST_SUB_PX, PS.SUB_RGB), ('label_chip', PS.SE_CHIP_PX, PS.CHIP_INK, 'center'),
-                                   ('label_chip_on', PS.SE_CHIP_PX, PS.CHIP_ON_INK, 'center'), ('label_badge', OA_BADGE_PX, PS.SUB_RGB, 'center'), ('label_badge_on', OA_BADGE_PX, PS.CHIP_ON_INK, 'center'),
-                                   ('label_line', OA_LINE_PX, INK_RGB)), {'label_chip': PS.CHIP_RGB, 'label_chip_on': PS.CHIP_ON_RGB, 'label_badge': PS.SEP_RGB, 'label_badge_on': PS.CHIP_ON_RGB})
+                                   ('label_chip_on', PS.SE_CHIP_PX, PS.THUMB_ON_INK, 'center'), ('label_badge', OA_BADGE_PX, PS.SUB_RGB, 'center'), ('label_badge_on', OA_BADGE_PX, PS.CHIP_ON_INK, 'center'),
+                                   ('label_line', OA_LINE_PX, INK_RGB)), {'label_chip': PS.RAIL_RGB, 'label_chip_on': PS.THUMB_ON_RGB, 'label_badge': PS.SEP_RGB, 'label_badge_on': PS.CHIP_ON_RGB})
     return root
 
 
@@ -2357,7 +2391,7 @@ def cards_row(i, row, piece, last, icon=True):
     from mod_icons import CARD_GLYPHS, card_name, CARD_CHEVRON, CARD_CHECK, LED_SWATCHES, RGB_STRIP_W, RGB_STRIP_H
     kind = pod_pages.row_kind(row)
     swatch = row.action in (pod_pages.ACT_ACCENTSET, pod_pages.ACT_LEDSET)   # the Accent and LED Light pickers' rows show a round swatch where a glyph goes (tools/mod_icons.py SWATCHES, LED_SWATCHES)
-    has_icon = swatch or (icon and kind not in ('check', 'info', 'preset', 'band', 'lib', 'delete', 'plain', 'wvalue') and row.action not in (pod_pages.ACT_CCLIST, pod_pages.ACT_SFOLD, pod_pages.ACT_REGION, pod_pages.ACT_PCDIR, pod_pages.ACT_RGBROW, pod_pages.ACT_LEDFOLLOW, *pod_pages.ASSEP_ACTIONS, *pod_pages.GSSEP_ACTIONS, *pod_pages.NOGLYPH_ACTIONS, pod_pages.ACT_PEQ_PRESETS, pod_pages.ACT_PEQ_TENBAND))   # (the Cache counts, Unsupported Files, the Podcast Region row, LED Light's Theme and Follow Screen rows and the Presets count have no glyph, like the rows around them)
+    has_icon = swatch or (icon and kind not in ('check', 'info', 'preset', 'band', 'lib', 'delete', 'plain', 'wvalue') and row.action not in (pod_pages.ACT_CCLIST, pod_pages.ACT_SFOLD, pod_pages.ACT_REGION, pod_pages.ACT_PCDIR, pod_pages.ACT_RGBROW, pod_pages.ACT_LEDFOLLOW, *pod_pages.ASSEP_ACTIONS, *pod_pages.GSSEP_ACTIONS, *pod_pages.NOGLYPH_ACTIONS, pod_pages.ACT_PEQ_PRESETS, pod_pages.ACT_PEQ_TENBAND, pod_pages.ACT_PEQ_PICKS))   # (the Cache counts, Unsupported Files, the Podcast Region row, LED Light's Theme and Follow Screen rows and the Presets count have no glyph, like the rows around them)
     if row.action in (pod_pages.ACT_RGBVOLUME, pod_pages.ACT_RGBREMINDERS, pod_pages.ACT_RGBVU, pod_pages.ACT_RGBTHEME): has_icon = False
     h = ST.row_h(row)
     item = Widget('list_item', 0, 0, ST.LIST_W, h, [('name', f'pod_row{i}'), ('style', 'list_item_style')] + ([('sensitive', 'false')] if kind == 'info' and row.action != pod_pages.ACT_SFDEL else []))
@@ -2664,13 +2698,17 @@ def cards_volume():
     import pod_settings as ST
     v = Widget('view', 0, 0, ST.LIST_W, ST.VOLUME_ITEM_H, [('name', 'pod_volume')])   # (the card is VOLUME_CARD_H high; the gap under it is part of the item)
     for st in STATES: styled(v, (st,), 'bg_color', '#00000000')
-    for k, (piece, y) in enumerate((('top', 0), ('mid', ST.ROW_H), ('bot', ST.VOLUME_CARD_H - ST.ROW_H), ('mid', ST.VOLUME_CARD_H - 2 * ST.ROW_H))):   # (the second mid piece fills the card's extra height between the first and the bottom)
-        p = Widget('view', 0, y, ST.LIST_W, ST.ROW_H, [('name', f'pod_volcard{k}'), ('sensitive', 'false')])
+    import mod_icons
+    assert mod_icons.CARD_GLASS_VOL[1] == ST.VOLUME_CARD_H, 'the Volume card\'s glass image is the card\'s height'
+    for k, (piece, y) in enumerate((('top', 0), ('mid', ST.ROW_H), ('bot', ST.VOLUME_CARD_H - ST.ROW_H), ('mid', ST.ROW_H))):
+        # one picture of the whole card (pod_volcard0, VOLUME_CARD_H high, drawn at its size from the left as every piece): the glass is one layer, with no gap and no overlap; the other three
+        # views (the names kept) are hidden
+        p = Widget('view', 0, y, ST.LIST_W, ST.VOLUME_CARD_H if k == 0 else ST.ROW_H, [('name', f'pod_volcard{k}'), ('sensitive', 'false')])
         for st in STATES:
             styled(p, (st,), 'bg_color', '#00000000')
-            styled(p, (st,), 'bg_image', ST.piece_images(piece)[0])
+            styled(p, (st,), 'bg_image', mod_icons.CARD_GLASS_VOL[0] if k == 0 else ST.piece_images(piece)[0])
             styled(p, (st,), 'bg_image_draw_type', 'default')
-        v.children.append(p)
+        v.children.append(p if k == 0 else hidden(p))
 
     def label(name, y, h, px, rgb, text='', face=None, extra=()):
         lab = Widget('label', VOLUME_INNER_X, y, 150 if name == 'pod_volnum' else VOLUME_INNER_W, h, [('name', name), ('text', text), ('sensitive', 'false')] + list(extra))
@@ -3017,6 +3055,22 @@ def cards_cnote(name, note):
     return v
 
 
+GLASS_SUB_RGB, GLASS_LINE = '#C8C8C8', '#FFFFFF1A'   # the Volume page on glass (patch/volume.c, docs/modules/volume.md "Page"): its greys (4.5:1 or more over the glass at its brightest) and hairlines
+
+
+def glass_page(root):
+    """The Volume page's look on glass: the card pieces pod_cd_* become the white glass pieces pod_cdg_* (over black they are the #1C1C1C card, so the page without glass looks as before),
+    the grey texts GLASS_SUB_RGB, the hairlines white at GLASS_LINE, the chevron pod_chev_g."""
+    import pod_settings as ST
+    for w in root.walk():
+        for k, v in list(w.props):
+            if k.endswith(':bg_image') and isinstance(v, str) and v.startswith('pod_cd_'): w.set(k, 'pod_cdg_' + v[len('pod_cd_'):])
+            elif k.endswith(':text_color') and v == ST.GREY: w.set(k, GLASS_SUB_RGB)
+            elif k.endswith(':bg_color') and w.name == 'pod_hair' and v == LINE_RGB: w.set(k, GLASS_LINE)
+            elif k == 'image' and v == 'pod_chev': w.set(k, 'pod_chev_g')
+    return root
+
+
 def build_cards_page(page):
     import pod_settings as ST
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
@@ -3097,16 +3151,19 @@ def minibar():
         styled(card, (st,), 'border_width', '0')
         styled(card, (st,), 'border_color', '#00000000')
     bar.children.append(card)
+    # the labels in a clipping box of their own (an insensitive scroll_view that never scrolls): a track change slides them sideways (patch/minibar.c mb_sl_tick), cut at the box
+    box = Widget('scroll_view', MB_TEXT_X, 0, MB_TEXT_W, MB_H, [('name', 'pod_mb_text'), ('sensitive', 'false'), ('xslidable', 'false'), ('yslidable', 'false')])
+    bar.children.append(box)
     for name, y, h, px, colour in (('pod_mb_title', MB_TITLE_Y, MB_TITLE_H, MB_TITLE_PX, MB_TITLE_RGB),
                                    ('pod_mb_artist', MB_ARTIST_Y, MB_ARTIST_H, MB_ARTIST_PX, MB_ARTIST_RGB)):
-        lab = Widget('hscroll_label', MB_TEXT_X, y, MB_TEXT_W, h, [('name', name), ('text', ''), ('only_parent_focus', 'true'),
+        lab = Widget('hscroll_label', 0, y, MB_TEXT_W, h, [('name', name), ('text', ''), ('only_parent_focus', 'true'),
                                                                      ('ellipses', 'true'), ('sensitive', 'false')])
         for st in ('normal', 'disable', 'focused'):
             styled(lab, (st,), 'font_size', str(px))
             styled(lab, (st,), 'text_color', colour)
             styled(lab, (st,), 'text_align_h', 'left')
             styled(lab, (st,), 'text_align_v', 'middle')
-        bar.children.append(lab)
+        box.children.append(lab)
     for name, x, icon, off in (('pod_mb_play', MB_PLAY_X, 'mb_play', False), ('pod_mb_pause', MB_PLAY_X, 'mb_pause', True),
                                ('pod_mb_next', MB_NEXT_X, 'mb_next', False)):
         btn = Widget('button', x, 0, MB_BTN_W, MB_H, [
@@ -4201,7 +4258,7 @@ def build_page(page):
     if page.kind == 'lupick':
         return build_lupick_page(page)
     if page.kind == 'cards':
-        return build_cards_page(page)
+        return glass_page(build_cards_page(page)) if page is pod_pages.VOLUME_PAGE else build_cards_page(page)
     if page.kind == 'keyboard':
         return build_keyboard_page(page)
     if page.kind in ('menucfg', 'pdcfg', 'sections'):
@@ -4218,6 +4275,8 @@ def build_page(page):
         return build_podcasts_page(page)
     if page.kind == 'peq':
         return build_peq_page(page)
+    if page.kind == 'peqpick':
+        return build_peqpick_page(page)
     if page.kind == 'peqpage':
         return build_peqpage_page(page)
     if page.kind == 'peqband':

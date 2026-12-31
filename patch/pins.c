@@ -1824,7 +1824,17 @@ static void pn_grow_tap(int i, const pin_t *e) {
           : e->kind == 'r' ? cg_tone_rgb(0)
                            : cg_tone_rgb(pn_tile_tone(i));
     r[0] = pn_x(i), r[1] = pn_y(i), r[2] = r[3] = PIN_COVER;
-    if (!cg_grow(pn.sec, r, rgb, pn_grow_open)) pn_grow_open();
+    if (!cg_grow(pn.sec, r, rgb, pn_grow_open))
+        pn_grow_open();
+    else if (e->kind == 'a' && pn.g.tiles[i].art == 1 && pn.g.tiles[i].bmp &&
+             !pn.g.tiles[i].nq) /* an album's cover flies into its page's header */
+        cg_fly(pn.g.tiles[i].bmp, 0, 0, pn.g.side, pn.g.round);
+    else if (e->kind == 'a' && e->ck[0]) { /* (its tile not decoded yet: from the cover file) */
+        char url[80];
+        if (cc_url(url, e->ck[0])) cg_fly_url(pn.win, url, pn.g.round);
+    }
+    if (e->kind == 'a')
+        cg_fly_page(albums_page_tone(pn.win, e->ck[0])); /* (the page's own background behind the flight) */
 }
 
 static void pn_open(int i) {

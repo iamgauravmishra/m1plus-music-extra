@@ -166,7 +166,7 @@
 #define IPCF_CARD_ROWS 7 /* visible track rows inside the floating card */
 #define DRAG_PX 108        /* finger travel per album */
 #define TAP_SLOP 12        /* px either way: a release within this of the down point (and no drag) is a tap */
-#define DRAG_START 5       /* px along the carousel, and no more across, start a drag (counted from there); tune on the device */
+#define DRAG_START 10      /* px along the carousel, and no more across, start a drag (counted from there): a finger's wobble under it is a tap (Android's touch slop, 8 dp at 206 dpi) */
 #define FLING_MS 120       /* the fling coasts for this long at the release velocity */
 #define FLING_WINDOW 80    /* ms of samples the velocity is taken over; none in it but the release, no fling */
 #define SNAP_MS 16         /* the snap animation's timer period */
@@ -309,18 +309,25 @@
 #define MSGINFO_MS 2000    /* as the stock "file not found" toast @0x5275b4 */
 #define MSGINFO_TEXT 0x200
 /* The compact toast (patch/common.c m1_msginfo_compact, docs/modules/overlays.md "Compact message"): stock's init makes one 260 x 20 hscroll_label at y 80 for the one-line kinds
- * (@0x478f78) and two at y 66 and 96 for kind 2 (@0x478ea8, white and grey); the card shrinks round them to MSG_H1 / MSG_H2, the lines MSG_PAD from its top, MSG_GAP apart. */
+ * (@0x478f78) and two at y 66 and 96 for kind 2 (@0x478ea8, white and grey); the card shrinks round them to MSG_H1 / MSG_H2, the lines MSG_PAD from its top, MSG_GAP apart, at the screen's top. */
 #define MSG_W 260
 #define MSG_LINE_H 20
 #define MSG_Y1 80
 #define MSG_Y2A 66
 #define MSG_Y2B 96
-#define MSG_H1 60
-#define MSG_H2 90
-#define MSG_PAD 20
-#define MSG_GAP 10
-#define MSG_LAYOUT1 "default(x=c,y=m,w=260,h=60)"
-#define MSG_LAYOUT2 "default(x=c,y=m,w=260,h=90)"
+#define MSG_H1 44
+#define MSG_H2 66
+#define MSG_PAD 12
+#define MSG_GAP 2
+#define MSG_LAYOUT1 "default(x=c,y=8,w=260,h=44)"
+#define MSG_LAYOUT2 "default(x=c,y=8,w=260,h=66)"
+/* The compact toast is a banner at the top (upstream M1+ Music 1.14's toast, patch/lvgl/lvcore.c toast_step, MIT, imfing): it drops from MSG_BN_HIDE px above the screen to
+ * MSG_BN_Y over MSG_BN_IN_MS (cubic ease out) as it fades in, and at its close goes back up over MSG_BN_OUT_MS (ease in) as it fades out, before dialog_quit. */
+#define MSG_BN_Y 8
+#define MSG_BN_HIDE 12
+#define MSG_BN_IN_MS 180
+#define MSG_BN_OUT_MS 160
+#define MSG_BN_WAIT_MS 500 /* up and gone with a dialog over it (the Control Center): the close is asked again at this interval, not every frame */
 #define CONFIRM_KIND_WRAP 5 /* dialog/confirminfo_dialog context, same layout: kind 5 = a centred white 20 px word-wrapped label (260 x 80 at y 25, @0x47342c), text at +8 */
 #define CONFIRM_YES 0xa     /* navigator_to_with_context returns this for the Yes button (btn_enter); the call is modal (on_eqreset_onclick @0x49e7cc) */
 #define SHUFFLE_MAX 65536  /* Shuffle Albums/Folders sort an index of at most this many songs (q2-pod QUEUE_LIMIT) */
@@ -354,14 +361,18 @@
 #define ROW_MARKER_W 40        /* ... its size, drawn centred in the widget, and the wave's square at its right end: where the playing bars go */
 #define ROW_MARKER_H 20
 #define ROW_BARS 20
-/* The playing bars (patch/grid.c grid_bars_*, docs/modules/rows.md "The playing bars"): three bars in the marker's square, each easing between GB_LOW % and full height and back
- * over its own period while the player plays; one frame every GB_MS on one widget timer for the whole screen, the paused poll every GB_IDLE_MS; still at GB_REST_* % while paused. */
-#define GB_MS 90
+/* The playing bars (patch/grid.c grid_bars_*, docs/modules/rows.md "The playing bars"): three thin bars in the marker's square, each stepping once a beat (GB_MS) along a triangle
+ * between GB_LOW % and full height, GB_T* beats long and starting GB_S* beats in, while the player plays (upstream M1+ Music 1.14's equalizer bars, patch/lvgl lvu_put_bars and
+ * BEAT_MS, MIT, imfing); one frame a beat on one widget timer for the whole screen, the paused poll every GB_IDLE_MS; still at GB_REST_* % while paused. */
+#define GB_MS 80
 #define GB_IDLE_MS 500
-#define GB_LOW 40
-#define GB_P0 700
-#define GB_P1 900
-#define GB_P2 1100
+#define GB_LOW 33
+#define GB_T0 7
+#define GB_T1 5
+#define GB_T2 9
+#define GB_S0 2
+#define GB_S1 4
+#define GB_S2 0
 #define GB_REST0 55
 #define GB_REST1 90
 #define GB_REST2 70
@@ -424,6 +435,19 @@
  * animating and ignore_user_input with it): 0 while no window slides. M1_SLIDE: the slide the settings windows use (tools/mod_boot.py ANIM). */
 #define WM_ANIMATOR 0x98
 #define M1_SLIDE "slide_left(duration=250,easing=cubic_out)"
+#define M1_PUSH "m1_push(duration=250,easing=cubic_out)" /* our pages' slide while patch/pagepush.c's animator is registered: M1_SLIDE with the page beneath drifting a third as far */
+#define PP_NAME "m1_push"
+#define PP_PAR_DIV 3 /* the page beneath moves percent x w / 3 to the left (the parallax) */
+/* window_animator_t (window_animator_create @0x691e30, window_animator_update, window_animator_overlap_default_draw_prev @0x691edc; PAGEPUSH_PINS) */
+#define WA_PREV_WIN 0x14  /* the page beneath */
+#define WA_PREV_IMG 0x1c  /* its picture (a bitmap_t) */
+#define WA_RATIO 0xb0     /* the lcd's pixel ratio (float) */
+#define WA_PERCENT 0xb4   /* float: the open's 0 .. 1, the close's 1 .. 0 */
+#define WA_CANVAS 0xb8
+#define WA_VT 0xc4        /* the vtable: type, desc, size, overlap, init, update_percent, draw_prev, draw_curr */
+#define WA_VT_WORDS 8
+#define WA_VT_DRAW_PREV 6
+#define WA_SLIDE_LEFT_VT 0x9809f0u /* stock's slide_left vtable */
 /* M1_DROP: the close of a page that sits over the player (Now Playing, the VU, Tape, Vinyl and Signal Path pages): a close plays the open backwards, so the page drops down out of view. */
 #define M1_DROP "bottom_to_top(duration=250,easing=cubic_out)"
 #define M1_FADE_WIN "fade(duration=250,easing=cubic_out)" /* the Pod: fades in and out (m1_fade_in / m1_back_fade) */
@@ -449,21 +473,44 @@
 #define M1_BAR_EASE_MS 200 /* the status bar's colour eases to a page's over this (patch/common.c bar_set) */
 #define M1_SOFT_IN_MS 150  /* patch/common.c m1_soft: a piece of chrome fades in (eased out) ... */
 #define M1_SOFT_OUT_MS 180 /* ... and out */
-/* patch/keyripple.c: the key ripples. The screen y of each side key's centre and of the volume wheel's (portrait, before Screen Rotation), the ring's
- * largest radius, its line, its start alpha and length, the wheel ring's drift, the keys' view spans from the highest key to the lowest, a ring's radius past each. */
+/* patch/keyripple.c (docs/modules/keyripple.md): the screen y of each side key's centre and of the volume wheel's (portrait, before Screen Rotation).
+ * A side key: the Symbol tab, KR_TAB_W x KR_TAB_H at its edge (its round end KR_TAB_R; KR_TAB_HID px more of it under the edge), slid out KR_TAB_SLIDE px over KR_TAB_IN_MS (eased out), held to
+ * KR_TAB_HOLD_MS, back in by KR_TAB_MS; #2C2C32 at KR_TAB_A, an accent bar KR_BAR_W x KR_BAR_H (radius KR_BAR_R) KR_BAR_HID px under the edge, the white symbol centred KR_SYM_X from the edge.
+ * The wheel: notches KR_NOTCH_GAP px apart, KR_NOTCH_T thick, KR_NOTCH_MIN + KR_NOTCH_ADD px long in the middle (cos of the distance, KR_NOTCH_SIDE a side), the middle one in the accent, the others
+ * white (Light Mode: black, the page's ink) at KR_NOTCH_A fading outward; one wheel step rolls one notch (eased toward it, KR_NOTCH_TAU ms); in over KR_NOTCH_IN_MS, held KR_NOTCH_HOLD_MS after the last step, out over KR_NOTCH_OUT_MS. */
 #define SCREEN_H 480
 #define KR_Y_PREV 75 /* (measured on a device, 2026-12-17: the rings were 10, 5 and 3 mm below the keys and the wheel's 3 mm low; the 3.2 inch 320 x 480 panel is about 7.1 px a mm) */
 #define KR_Y_PLAY 171
 #define KR_Y_NEXT 245
 #define KR_Y_WHEEL 61 /* (both wheel rings start here, 4 mm above where the volume-down ring started at 89, 2026-12-19) */
-#define KR_R 56
-#define KR_W KR_R
-#define KR_RING 4
-#define KR_ALPHA 150
-#define KR_TINT_LIFT 45 /* Tinted background (its dark neutrals hold 12 % of the accent): the ring goes this percent of the way to white, its alpha KR_TINT_ALPHA, so it stands off the wash */
-#define KR_TINT_ALPHA 220
-#define KR_MS 520
-#define KR_DRIFT 24
+#define KR_TAB_W 52
+#define KR_TAB_H 46
+#define KR_TAB_R 23
+#define KR_TAB_HID 14
+#define KR_TAB_SLIDE 58
+#define KR_TAB_RGB 0x322c2cu /* #2C2C32 (a color_t word: red in the low byte) */
+#define KR_TAB_A 245
+#define KR_TAB_IN_MS 110
+#define KR_TAB_HOLD_MS 470
+#define KR_TAB_MS 620
+#define KR_BAR_W 9
+#define KR_BAR_H 28
+#define KR_BAR_R 4
+#define KR_BAR_HID 6
+#define KR_SYM_X 29
+#define KR_NOTCH_GAP 13
+#define KR_NOTCH_T 3
+#define KR_NOTCH_MIN 9
+#define KR_NOTCH_ADD 15
+#define KR_NOTCH_SIDE 4
+#define KR_NOTCH_A 191
+#define KR_NOTCH_TAU 45
+#define KR_NOTCH_STEP 96 /* the most the column moves in a frame (1/256 of a notch) */
+#define KR_NOTCH_IN_MS 110
+#define KR_NOTCH_HOLD_MS 420
+#define KR_NOTCH_OUT_MS 200
+#define KR_NOTCH_W (KR_NOTCH_MIN + KR_NOTCH_ADD)
+#define KR_NOTCH_H (2 * KR_NOTCH_SIDE * KR_NOTCH_GAP + KR_NOTCH_T + 1)
 /* patch/saver.c Battery Saver: the screen's light cap (of stock's 0 .. 100), the Screen Timeout index it shortens to (stock's 30 s), the slowest lit frame of the display pages */
 #define SV_LIGHT 30
 #define SV_TIMEOUT 2
@@ -472,7 +519,6 @@
 #define SV_AUTO 20
 #define SV_LOOK_TICKS 10
 #define SV_TELL_MS 10
-#define KR_STEP 2 /* rows per filled rect: a ring is drawn in bands this tall */
 /* patch/undotoast.c, the Undo toast (docs/modules/ui-rules.md "Confirm dialog"): a UT_W x UT_H card (UT_CARD, UT_R corners) UT_BOTTOM above the window's bottom, centred; the message from UT_PAD in
  * UT_TEXT_PX UT_INK, "Undo" in the accent ending UT_PAD from the right, its hit area the card's last UT_BTN_W px; a UT_BAR_H accent bar UT_BAR_Y down that shrinks from UT_W - 2 * UT_PAD to nothing over
  * UT_MS, one frame every UT_FRAME_MS. */
@@ -501,7 +547,16 @@
 #define M1_SW_INSET 3
 #define M1_SW_TRAVEL 22 /* the pill's 46 less two insets and the knob */
 #define M1_GLIDE_MS 400 /* patch/common.c m1_glide_w: a progress fill that grows eases to its new width this long (under the 500 ms polls that set it) */
+/* The Home bar's title and artist at a track change (upstream M1+ Music 1.14's mini player, patch/lvgl/lvhom.c BAR_MS, MIT, imfing): the old pair slides MB_SL_PX the other
+ * way from the change as it fades out over MB_SL_OUT_MS, then the new pair comes in from MB_SL_PX on the change's side over MB_SL_IN_MS (eased out) as it fades in. */
+#define MB_SL_OUT_MS 90
+#define MB_SL_IN_MS 180
+#define MB_SL_PX 65 /* half the text's width (MB_TEXT_W) */
+#define MB_SL_TXT 160 /* the bytes kept of each new label for the swap */
 #define MB_XFADE_MS 220 /* patch/minibar.c: the mini players' (Home, lock screen) new cover fades in over the old one, the title and artist fade in, this long (eased out) */
+/* patch/selmode.c: entering or leaving select mode slides the rows' content SG_SEL_COL right (left) and brings the rings in from the left (out to it), while the bar rises from
+ * below the screen to its place (sinks back), over SEL_SLIDE_MS, eased out (upstream M1+ Music 1.14's select mode, patch/lvgl/lvlist.c SLIDE_MS, MIT, imfing). */
+#define SEL_SLIDE_MS 200
 #define SEL_TICK_MS 160 /* patch/selmode.c: a row just marked has its tick fade in over the ring this long (eased out) */
 #define SEL_RIPPLE_STEP_MS 20 /* ... Select All: each row's fade starts this much after the row above */
 #define SEL_RIPPLE_ROWS 10 /* ... for at most this many rows (the rest start with the tenth) */
@@ -588,6 +643,7 @@
 #define QP_COVER 64
 #define QP_COVER_X 10
 #define QP_COVER_Y 56
+#define QP_GRAB_H 44 /* the sheet's grabber band (btn_return, Now Playing's grabber at NP RETURN): a press under this window y may pull the sheet down (patch/queuepage.c qp_on_swipe) */
 #define QP_COVER_R 8
 #define QP_TEXT_X 86
 #define QP_TEXT_W 224
@@ -727,6 +783,8 @@
 #define NP_ALPHA_TOP 38
 #define NP_ALPHA_BOTTOM 235
 #define NP_WIN_H 450
+#define NP_BAR_ROWS 30 /* the status bar's height (the page starts under it): the background's continuation there */
+#define NP_BAR_EASE_ROWS 8 /* its last rows ease from the bar's darkening to the page's first row */
 /* The progress bar (slider_play, tools/mod_nowplaying.py BAR): NP_BAR px thick, NP_BAR_SCRUB px while a finger is on it (np_on_scrub, Apple Music's scrubber); its corners are
  * half the thickness plus one in either size, as the asset styles them. */
 #define NP_BAR 6
@@ -748,6 +806,21 @@
 #define NP_SHRINK_MS 280
 #define NP_GROW_MS 460
 #define NP_FRAME_MS 16
+/* The cover as last drawn whole, kept for the lyrics swipe (patch/nowplaying.c np_keep, np_cover_pic; patch/lyrhead.c): taken NP_KEEP_MS after a whole paint that changed it
+ * (np_keep_once, outside the paint), its corners (radius NP_KEEP_R_MAX at most, the table) cut in its alpha. */
+#define NP_KEEP_MS 60
+#define NP_KEEP_R_MAX 32
+/* Another album's cover fade waits for the page's new tone and background (patch/nowplaying.c np_cover_once): its picture looked at again every NP_CHG_POLL_MS, at most NP_CHG_WAIT_MS */
+#define NP_CHG_POLL_MS 30
+#define NP_CHG_WAIT_MS 300
+/* The page's background (patch/nowplaying.c np_bg_*, docs/modules/nowplaying.md "Background"): the cover fills the window (the square NP_WIN_H px high, NP_BG_CROP px cut off at
+ * each side), blurred and dimmed to NP_BG_DIM / 256, under the black gradient (img_np_tint). Made once a cover: the cover decoded at NP_BG_SRC px (area averages), two 3 x 3 box passes,
+ * then bilinear up to a 320 x NP_WIN_H BGR565 bitmap (BITMAP_BGR565, BITMAP_OPAQUE in its flags) drawn 1:1 in img_np_tint's EVT_BEFORE_PAINT. */
+#define NP_BG_SRC 32
+#define NP_BG_DIM 200
+#define NP_BG_CROP 65
+#define BITMAP_BGR565 6 /* bitmap_format_t (bitmap_get_bpp_of_format(6) = 2, the lcd's own format: lcd_mem_bgr565) */
+#define BITMAP_OPAQUE 1 /* AWTK's BITMAP_FLAG_OPAQUE */
 #define NP_PLAY_MS 50
 #define NP_PLAY_CHECKS 10
 #define NP_PAUSED 3
@@ -880,10 +953,33 @@
 #define LY_FIND_H 36
 #define LY_FIND_PAD 16
 #define LY_FIND_LINE_Y 28
+/* The lyrics page's head (patch/lyrhead.c, docs/modules/lyrics.md "Head"; tools/mod_nowplaying.py LH_*): the small cover np_lh_art LH_ART px with LH_ART_R px corners at LH_X, LH_Y of the page
+ * (the big cover's top left corner), the title and the artist beside it. np_lyrics (LY_BOX_X, LY_BOX_Y) then starts LH_CUT px lower, LH_GAP under the cover, and the current line keeps its
+ * place on the screen (its anchor LH_CUT less). On the way from the cover page the big cover shrinks into the small one as far as the slide view has moved. */
+#define LH_ART 44
+#define LH_ART_R 6
+#define LH_X 28
+#define LH_Y 28
+#define LH_GAP 6
+#define LH_CUT 50 /* LH_Y + LH_ART + LH_GAP - LY_BOX_Y */
+#define LY_BOX_X 28
+#define LY_BOX_Y 28
 #define LY_POOL 20
 #define LY_MAX 400
 #define LY_BUF 256
 #define LY_FRAME_MS 40
+/* Word-timed lines (patch/lyrics.c ly_words / ly_wprep / ly_on_done, docs/modules/lyrics.md "Word-timed lyrics"; after M1+ Music 1.14, MIT, imfing): the current line is
+ * drawn in parts side by side, each pixel once: what is still to be sung at LY_UNSUNG of its opacity (above the next line's 115, so it stays the current one), what has been sung at its full opacity, with a LY_SOFT px
+ * edge at half between them. A line's text with its marks is read in LY_RAW_BUF bytes; LY_WORDS timed pieces at most (the rest are cut off with the line's text). A last word without an
+ * end mark lasts LY_WORD_MS. LY_LATE_MS: demo asks the player for its second every 200 ms (0x5d3410) and up to 10 ms more, so a new second is seen that late at most. */
+#define LY_UNSUNG 150
+#define LY_SOFT 6
+#define LY_RAW_BUF 1024
+#define LY_WORDS 64
+#define LY_WORD_MS 600
+#define LY_LATE_MS 250
+#define EVT_PAINT_DONE 0x121 /* widget_paint dispatches it after canvas_untranslate and the global alpha put back (@0x6720ac) */
+#define EVENT_TARGET 0x10 /* event_t.target (event_init stores a2 there, @0x6f8e68 into the copy paint_event_init makes) */
 #define LY_HL_MS 300 /* the highlight moves to the new current line over this (patch/lyrics.c ly_place: each line's opacity eases from the old to the new) */
 #define LY_SPRING_MS 640
 #define LY_OVERSHOOT_MAX 6
@@ -1198,17 +1294,16 @@
 #define SC_YOFF 0x84            /* scroll_view_t yoffset (int): the setter 0x614108 stores it `sw s1, 0x84(s0)` @0x614178, the list_view layouter clamps it @0x60f450..0x60f478 (xoffset 0x80, virtual_h 0x7c) */
 #define EVT_SCROLL_END 0x151    /* widget_dispatch_simple_event(scroll_view, 0x151), the last thing the scroll animation's end handler 0x6143b8 does (@0x614438..0x614448; 0x14f before it) */
 #define SC_XOFF 0x80            /* scroll_view_t xoffset (int) */
+#define SC_YSAVE 0xb0          /* scroll_view_t yoffset_save: the offset at the press; MOVE sets yoffset = it - (e->y - down_y) (lw a1, 0xb0(s0) @0x614d80) */
+#define SC_RESIST_DIV 3         /* past an end a dragged list follows the finger a third as far (patch/scroll.c sc_resist) */
 #define SC_VIRT_H 0x7c          /* scroll_view_t virtual_h (int) */
 #define SC_PRESS_T 0x110        /* scroll_view_t: the press time (u32, stored at DOWN @0x614ab8); UP flings only when e->time - it < 200 (@0x614c3c..0x614c54). The hook stores each MOVE's time there: the rule becomes "moving at the release" */
 /* The glide (patch/scroll.c, docs/modules/gestures.md "The glide"): stock's fling (scroll_view_scroll_to with a fixed 200 ms animator, FLING_SITE) becomes an exponential slow-down from the finger's own speed. */
 #define SC_FLING_C 1002         /* the fling law's deceleration (patch/scroll.c sc_fling_law): 0.015 x 9.80665 x 39.37 x 206 dpi x 0.84, px/s^2 */
-#define SC_GLIDE_WIN_MS 60      /* the finger's speed: the least-squares slope of the moves of the last WIN before the release */
 #define SC_GLIDE_STAND_MS 50    /* a finger that stood this long before it lifted: no glide */
-#define SC_GLIDE_TAIL_MS 40     /* ... and of the moves of the last TAIL when that is less (a finger slowing before it lifts) */
-#define SC_GLIDE_SAMPLES 12     /* the moves kept: the WIN at 120 Hz */
+#define SC_GLIDE_SAMPLES 12     /* the samples the speed is read from (the press, the moves, the release) */
 #define SC_FLING_MS 200         /* stock flings only when the release is under this after the press time (slti .., 0xc8 @0x614c54, pinned): the hook's test too */
-#define SC_GLIDE_DT_MS 8        /* two samples are at least this far apart in time (a burst read at once shares a time) */
-#define SC_GLIDE_LIFT_MS 40     /* a release at the last move's place this soon after it is the finger lifting while it moved */
+#define SC_GLIDE_DT_MS 8        /* the speed counts each sample this long after the one before, whatever the panel's rate (the glide's feel through 1.30.0) */
 #define SC_GLIDE_STACK_MS 300   /* a swipe released this soon after a press stopped a glide, the same way, adds the glide's speed ... */
 #define SC_GLIDE_STACK_PPS 5000 /* ... up to this (px/s) */
 #define SC_GLIDE_STACK_MIN_PPS 1200 /* ... only when the new swipe and the stopped glide were each this fast (px/s) */
@@ -1284,6 +1379,24 @@
 #define RM_REMOVE_ROW 6 /* the Remove from Playlist row's slot */
 #define RM_QUEUE_ROWS 3 /* the Queue page's sheet: Play Next, Play After, Remove from Queue (docs/modules/queue.md) */
 #define RM_ALBUM_ROWS 6 /* the album long-press sheet (Albums, Home pins, Recently Played): Play, Shuffle | Pin / Unpin Album, Add to Playlist | Play Next, Play After */
+/* The track sheet's head (patch/rowmenu.c rm_head, upstream M1+ Music 1.14's song sheet, MIT, imfing): one PM_ROW_H row over the rows with the song's RM_HEAD_ART px cover (radius
+ * RM_HEAD_ART_R) at RM_HEAD_ART_X, its title (17 px white) and artist (15 px grey) from RM_HEAD_TX, a hairline under it; the glass is one row higher. */
+#define RM_HEAD_ART 36
+#define RM_HEAD_ART_R 6
+#define RM_HEAD_ART_X 14
+#define RM_HEAD_TX 60
+#define RM_HEAD_TITLE_Y 8 /* (the title's ink from row 8, an accented capital's too: clear of the grabber, rows RM_GRAB_Y .. RM_GRAB_Y + VD_GRAB_H - 1) */
+#define RM_HEAD_SUB_Y 29
+/* Every bottom sheet of patch/rowmenu.c slides up from the window's foot over RM_SLIDE_IN_MS (eased out) and back down over RM_SLIDE_OUT_MS (eased in) before it hides. */
+#define RM_SLIDE_IN_MS 250
+#define RM_SLIDE_OUT_MS 200
+/* Every bottom sheet's grabber: drop_grabber (Control Center's, VD_GRAB_W x VD_GRAB_H) centred on the card's top at RM_GRAB_Y, over the first row. A press on the card that goes NPI_TAP_PX
+ * down, more down than sideways, is claimed (the press under it cancelled) and the card follows the finger; a release past a third of its height, or a flick (NP_FLICK_PX down at
+ * NP_FLICK_V px/s over the last NP_FLICK_MS), closes it from there, else it springs back (RM_SLIDE_IN_MS, eased out). On the track sheet with its head (nothing to tap under the grabber), a
+ * tap within RM_GRAB_TAP_W x RM_GRAB_TAP_H round the grabber (the card's top middle) closes it, as the other sheets' grabbers do. */
+#define RM_GRAB_Y 2
+#define RM_GRAB_TAP_W 100
+#define RM_GRAB_TAP_H 24
 #define RM_HAIRS 2 /* the sheet's hairlines between groups (rm_hair0..1): a sheet has at most three groups, no line inside a group */
 #define RM_POPUP_ROWS 5 /* the floating form under a navbar "..." (rp_*, tools/pod_ui.py popup_menu; the library album page's): Pin Album, Add to Playlist | Play Next, Play After | Select */
 #define RM_MORE_W 44
@@ -1416,6 +1529,11 @@
 #define SG_RAIL_DOT_RGB 0xff8a8a8au
 #define SG_RAIL_DISC 16
 #define SG_BUBBLE 110
+#define AZ_BUBBLE_GAP 12     /* the bubble follows the finger this far left of the rail (patch/azlist.c az_bubble_at), centred on it, inside the list */
+#define AZ_BEND_PX 14        /* the letters under the finger move this far left ... */
+#define AZ_BEND_SPAN 4       /* ... tapering to none this many drawn letters away ... */
+#define AZ_BEND_BACK_MS 150  /* ... and ease back in this after the release */
+#define AZ_BEND_FRAME_MS 16
 #define SG_BUBBLE_PX 56      /* the bubble's letter */
 #define SG_BUBBLE_PX_YEAR 40 /* the bubble's four-digit decade label of the Year order (110 px wide bubble) */
 #define SG_BAR_H 64
@@ -1445,6 +1563,26 @@
 #define SG_HANDLE_CX 286        /* the glyph's centre: sg_handle, a 20 px square (three bars 20 px wide, 6 px apart), centred on the row */
 #define SG_HANDLE_PX 20
 #define SG_ADD_TILE_RGB 0xff2e2c2cu /* an empty stock playlist's Add Songs tile (patch/songs.c sg_paint_add): #2C2C2E as a color_t word, LIST_ART px, LIST_R corners; the notes (sg_addnote, SG_HANDLE_RGB) and the white badge (sg_addbadge) over it */
+/* A song row swiped sideways (patch/songs.c sg_sw_*, docs/modules/rowmenu.md "Row swipe"; after M1+ Music 1.14, MIT, imfing): right is Play Next, left Favorite (Undo Favorite on a
+ * favourite). A press not at the left edge (EB_EDGE_PX is the edge Back's) is claimed once the finger is SG_SW_CLAIM_PX sideways and at least twice as far sideways as up or down; the
+ * list then stops scrolling for that press. The row follows the finger (at most SG_SW_MAX_PX) over a band of its colour; past SG_SW_ACT_PX the label turns white and the release acts.
+ * The row eases back in SG_SW_BACK_MS. */
+/* Pull for Search (patch/pullsearch.c, docs/modules/gestures.md "Pull for Search"; after M1+ Music 1.14, MIT, imfing): the Albums and Artists lists pulled down past their top show
+ * the PULL_GLYPH magnifier and "Search" (PULL_HINT_H high, centred in the strip the list leaves, from a pull of PULL_HINT_H), at PULL_DIM_A alpha until the pull reaches PULL_SEARCH_PX,
+ * white from there; let go there, the page opens Search. The pull is the list's offset (a third of the finger's travel past the top: SC_RESIST_DIV). */
+#define PULL_SEARCH_PX 48
+#define PULL_HINT_H 24
+#define PULL_GAP 6
+#define PULL_DIM_A 0x70
+#define PULL_GLYPH "search"
+#define SG_SW_CLAIM_PX 14
+#define SG_SW_ACT_PX 96
+#define SG_SW_MAX_PX 160
+#define SG_SW_BACK_MS 150
+#define SG_SW_FRAME_MS 16
+#define SG_SW_LABEL_X 16 /* the label's inset from the band's outer edge */
+#define SG_SW_NEXT_RGB 0xff3a6b2fu /* #2F6B3A: Play Next */
+#define SG_SW_FAV_RGB 0xff3c2b7au /* #7A2B3C: Favorite */
 #define SG_HANDLE_RGB 0x00938e8eu /* #8E8E93 as the bitmap's colour word (A<<24 | B<<16 | G<<8 | R; the alpha is the glyph's coverage) */
 #define FS_STAR 10              /* a favourite song's star (patch/favset.c, docs/modules/favset.md): sg_star, a 10 px square the ink fills, after the end of the row's drawn title */
 #define FS_STAR_GAP 6           /* between the title's last pixel and the star */
@@ -1965,8 +2103,6 @@
 #define SEG_THUMB 0xff666363u
 #define SEG_SEP 0xff3c3a3au
 #define SEG_LABEL_H 20 /* the label's rect: 18 px text */
-/* A chip row (the Search and Find Cover & Lyrics pages; geometry SE_CHIP_* of patch/search.h): the pill of a chip that is not selected, painted with m1_capsule; the selected one's is the page's own view. */
-#define SE_CHIP_RGB 0xff1e1c1cu /* the surface #1C1C1E, as the field (tools/pod_search.py CHIP_RGB) */
 /* The Podcasts Discover level (patch/podcasts.c, docs/modules/podcasts.md "Discover"; tools/pod_show.py discover_layout is the model the tests and the preview use). Content y from the list top (window row PG_LIST_Y): the large title (PP_TITLE_H),
  * the grey line under it (15 px, the Downloads storage line's place: x PP_LINE_X, PDL_LINE_Y, PP_LINE_H high), the Shows | Episodes control (the segmented control, SEG_*, at x DC_SEG_X, DC_SEG_Y, DC_SEG_W x DC_SEG_H), then from DC_TOP the ranked rows, PC_ROW_H each, the list painter shifted DC_SHIFT right for the rank (18 px grey, right aligned to DC_RANK_END): the cover at x 36, the text
  * 100 to 278, the chevron at LIST_CHEV_X, the hairline 100 to 310. DC_BOTTOM under the last row. */
@@ -2040,6 +2176,39 @@
 #define TP_SCREW_X 11             /* its pressed sprite tape_screw (MARK_PX square): its top left on the screen */
 #define TP_SCREW_Y 12
 #define TP_LUT_N 18500            /* the distance table: sqrt(d2h) for d2h = (2 dx + 1)^2 + (2 dy + 1)^2 up to this, in 1/16 px */
+#define TP_THEME_COVER 4 /* the saved theme "Cover": Normal's cassette, the shell tinted by the album, its cover on the label (patch/tape.c tp_dress) */
+#define TP_CV_SRC 204 /* the Cover theme (tp_dress): the cover decoded at 204 px (a temporary buffer) */
+#define TP_CV_BLUR 17 /* the label's blur: 12 px cell averages of it, two 3 x 3 box passes, bilinear over the label */
+#define TP_TINT_CMAX 96 /* the shell's hue: its chroma at most 96 (of 255), 1.5 times the cover's mean saturation */
+#define TP_INK_SPLIT 128 /* the blurred label's mean light from which the inks are dark (the label washed lighter), below it light (washed darker) */
+#define TP_WASH 100 /* of 255: the wash over the blurred cover on the paper */
+#define TP_PAPER_L 232 /* the paper's own light: each paper pixel's light over it scales the dressed colour (the grain and the ruled lines kept) */
+#define TP_GRAIN 5 /* the band's grain: -5 .. 5 per channel */
+#define TP_BAND_DIM 210 /* of 256: the band strip (printed, a little darker than the cover) */
+#define TP_MARKS_DIM 150 /* of 256: the band right of the panel, under the printed marks */
+#define TP_STAMP 36 /* the stamp: the cover 36 px square in a 3 px white perforated border, where the big A is */
+#define TP_STAMP_B 3
+#define TP_STAMP_X 43
+#define TP_STAMP_Y 129
+#define TP_LBL_X0 37 /* tools/tape_art.py LABEL (radius 4), PANEL (radius 7) and the band's rows */
+#define TP_LBL_Y0 37
+#define TP_LBL_X1 443
+#define TP_LBL_Y1 220
+#define TP_LBL_R 4
+#define TP_PNL_X0 84
+#define TP_PNL_Y0 106
+#define TP_PNL_X1 396
+#define TP_PNL_Y1 188
+#define TP_PNL_R 7
+#define TP_BAND_Y0 100
+#define TP_BAND_Y1 192
+#define TP_COV_TINT 190 /* the shell's tint: its luminance times (tone + TP_COV_LIFT) / TP_COV_GREY, mixed in at 190 of 255 */
+#define TP_COV_LIFT 48
+#define TP_COV_GREY 96
+#define TP_LABEL_X0 33 /* the label in its raised frame (tools/tape_art.py LABEL, 4 px of frame round it): the tint leaves it */
+#define TP_LABEL_Y0 33
+#define TP_LABEL_X1 448
+#define TP_LABEL_Y1 225
 #define TP_THEME_AUTO 3           /* the saved theme "by the track's quality": lossy Normal, lossless Chrome, hi-res and DSD Metal (the page's own theme is always 0 .. 2) */
 #define TP_INFO_MS 600            /* the longest the page holds the last track after a change of track, waiting for the player's record to be the new track's (then it is taken as it is) */
 #define TP_BADGE_X 33             /* the sticker tape_badge (TP_BADGE_W x TP_BADGE_H) on the shell, its top left; HI-RES or DSD is written on it */
@@ -2277,6 +2446,13 @@
 #define VS_WITH_VIEWS (((1u << VS_VIEWS) - 1) << VS_SORTS) /* the vs_bind mask bits that offer the two view rows (Grid, List; the Artists page's Show group Artists, Album Artists) */
 #define VS_GLASS_FMT "vs_glass%d" /* the glass of the card, one picture per row count (tools/mod_icons.py GLASS_VIEWSORT*: 1, 2, 3, 4, 6 and 7 rows); the asset's own is the seven-row vs_glass7 */
 #define VS_ROW_H 50 /* = the bottom sheets' row (docs/modules/ui-rules.md) */
+/* patch/viewsort.c: the card grows out of the navbar's "..." (from the button's own place and size to its own) over VS_GROW_IN_MS (eased out), opaque after the first
+ * VS_GROW_FADE (of 256) of the way, and back into the button over VS_GROW_OUT_MS (eased in), clearing in the last stretch, before it hides (upstream M1+ Music 1.14's menu,
+ * patch/lvgl/lvmenu.c IN_MS / OUT_MS, MIT, imfing). */
+#define VS_GROW_IN_MS 260
+#define VS_GROW_OUT_MS 180
+#define VS_GROW_FADE 48
+#define VS_DEPTH 8
 #define VS_TICK_X 14 /* the tick column's left inset */
 #define VS_TICK_W 14 /* the tick (sg_tick), centred in the row */
 #define VS_GLYPH 20 /* the view rows' and the Search row's glyph */
@@ -2534,15 +2710,32 @@
 #define LKR_GAP 12 /* between the name and the time heard */
 
 /* The Volume page's bar (patch/volume.c vp_paint, docs/modules/volume.md; test/pod/volume.py checks them against tools/mod_icons.py VOLBAR_* and tools/pod_ui.py): pod_volbar is VB_W x VB_H, painted from the images pod_vol_track and pod_vol_fill (capsules of that size) and the glyph pod_ci_volume / pod_vol_ink (VB_ICON px) centred VB_ICON_CX from the left end; the fill is cut straight at the value. The Max tick is VB_TICK_W wide, VB_TICK_INSET short of the top and bottom, colour #6A6A6E. */
-/* The Volume drawer (patch/volume.c vd_*): the navbar hidden, the list moved to the window's top and cut at VD_LIST_H (the card and the five rows fit above it); the grabber (drop_grabber,
- * VD_GRAB_W x VD_GRAB_H) centred in the strip under the list at VD_GRAB_Y; a tap at or below VD_PANEL_H (the grabber's strip), or an upward swipe of VD_SWIPE_PX (twice as tall as wide), closes it. */
+/* The Volume drawer (patch/volume.c vd_*; docs/modules/volume.md "Page"): the navbar hidden, the list moved to the window's top and cut at VD_LIST_H (the card and the four rows); the grabber
+ * (drop_grabber, VD_GRAB_W x VD_GRAB_H) at VD_GRAB_Y, 7 px (1 mm) above where it was; a tap at or below VD_PANEL_H (under the last row: the grabber and the space round it), or an upward swipe of
+ * VD_SWIPE_PX (twice as tall as wide), closes it. On glass the content (the list and the grabber) slides in from VD_TRAVEL above as the Control Center's panel does (stock's slide timer 0x47596c:
+ * 60 px a tick of a 10 ms timer, an even speed), the glass's alpha with it; a drag up from VD_SWIPE_PX on follows the finger, and a release VD_CLOSE_PX or more up, or VD_FLICK_PX up at VD_FLICK_V
+ * px/s or faster (over the last move), slides it on out the same way and closes the window; any other slides it back. The glass: the page beneath blurred and moved toward the tint to at most
+ * VG_KMAX / 256 of its distance, less where that page is bright, so the brightest point of the texts' rows stays within VG_VMAX of the tint (patch/ccfrost.c gl_frost): the page's greys
+ * (tools/pod_ui.py GLASS_SUB_RGB #C8C8C8) over the glass card (white at 0x1C) keep 4.5:1. */
 #define VD_GRAB_W 36
 #define VD_GRAB_H 5
-#define VD_LIST_H 440 /* the card and the five rows end at 430, the list's end spacer at 440: all of it shows */
-#define VD_GRAB_Y 442 /* VD_LIST_H + (CLIENT_H 450 - VD_LIST_H - VD_GRAB_H) / 2 */
-#define VD_PANEL_H VD_LIST_H
+#define VD_WIN_H 450 /* the window, under the status bar */
+#define VD_LIST_H 388 /* the card (from 10, 160 high, a 10 px gap) and the four rows end at 378, the list's end spacer at 388 */
+#define VD_GRAB_Y 435
+#define VD_PANEL_H 378
 #define VD_SWIPE_PX 30
 #define VD_TAP_PX 12
+#define VD_TRAVEL VD_WIN_H
+#define VD_STEP 60      /* stock's CC slide: px a tick (addiu v0, s0, -0x3c @0x4759a8; +0x3c @0x475a08) */
+#define VD_FRAME_MS 10  /* its timer (the dialog's 10 ms timer) */
+#define VD_SHOW_WAIT_MS 250 /* a slide no frame showed moves by then (a window over the drawer) */
+#define VD_CLOSE_PX 100
+#define VD_FLICK_PX 30
+#define VD_FLICK_V 600
+#define VD_RETAKE_MS 50 /* vd_fg: the glass made again once nothing slides, tried this often, VD_RETAKE_TRIES times at most */
+#define VD_RETAKE_TRIES 20
+#define VG_KMAX 128
+#define VG_VMAX 62
 #define VB_W 276
 #define VB_H 52
 #define VB_ICON 24
@@ -2618,6 +2811,7 @@
 #define EB_FRAME_MS 16
 #define EB_ON_MS 160 /* a Back: the page goes on right to the edge in at most this, eased; then the page's own Back runs */
 #define EB_HOME_MS 200 /* a short release: the page eases back to its place */
+#define EB_PAR_DIV 3 /* the page beneath lags (SCREEN_W - x) / 3 to the left of its place while the page is x right (the parallax) */
 #define EB_HINT 32 /* the close_anim_hint kept over a quiet Back click (stock's are under 32 bytes) */
 
 /* The Home cascade (patch/cascade.c, docs/modules/menu.md "Home cascade"): ms and px. */
@@ -2645,11 +2839,14 @@
 #define CG_HEAD_RISE_PX 10 /* the title's rise (the others' is HCA_RISE_PX) */
 #define CG_ITEMS 6 /* the page's content items that cascade at most from its open, HCA_STEP_MS apart, each over HCA_ROW_MS (later ones start off the screen): the timer ends after the last */
 #define CG_MIN_H 40 /* a card showing less of itself than this opens the page without the grow */
+#define CG_LATE_MS 40 /* a first frame (of the grow, the flight, the page's cascade) later than this after its start: the way starts again from that frame, so all of it is seen */
+#define CG_CORNER_MAX 32 /* the flying cover's corner radius at most (its table) */
+#define CG_LEAVE_MS 140 /* Back from a page the cover flew into: its title, buttons and rows fade out over this before it closes and the cover flies home */
+#define CG_ROWS 450 /* cg_fly_page: the album page's background rows (AH_WIN_H) */
 #define CG_STALE_MS 4000 /* a transition older than this ends at once (the clock jumped) */
 
 /* Your Months, the Home section of monthly postcards (patch/months.c, docs/modules/months.md): px in the section (YM_SEC_H high, the list's width), ms. */
 #define YM_MONTHS 12 /* the postcards at most: one a past month, newest first */
-#define YM_TOP 44 /* the heading "Your Months" is the shelf's (SH_HEAD_*); the stack starts under it */
 #define YM_PAPER_W 168 /* a postcard: the paper ... */
 #define YM_PAPER_H 208
 #define YM_PAD 10 /* ... the cover YM_PAD from its top and sides ... */

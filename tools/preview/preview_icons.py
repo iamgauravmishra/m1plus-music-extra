@@ -348,9 +348,26 @@ def albums_card(s, list_mode=False, current=1, pressed=None, scoped=False, rev=F
     rows += [(k, None, i == current, sub(kind[i]) if i == current else None) for i, k in enumerate(sorts)]
     return view_card(s, im, rows, 'vs_glass6' if scoped else 'vs_glass7', (1, 3), pressed)
 
-def view_card(s, im, rows, glass_name, hairs, pressed=None):
+def view_card(s, im, rows, glass_name, hairs, pressed=None, grow=None):
     """The shared "..." card (patch/viewsort.c) drawn on im: rows = [(key, glyph or None, ticked, direction line or None)] from the top, fitted to the language as vs_fit does, in the glass
-    `glass_name` (its height must be the rows' height), a hairline at the top of each row number in `hairs`."""
+    `glass_name` (its height must be the rows' height), a hairline at the top of each row number in `hairs`.
+    grow: e (0..256) of the card's grow (patch/viewsort.c vs_grow_put): H (128 + e / 2) / 256 high from its top, the glass of the rows that reaches drawn at that height, the rows cut at its
+    edge, opacity e."""
+    if grow is not None and grow >= 0:   # (grow -1: the rows alone, no glass)
+        layer = Image.new('RGBA', im.size, (0, 0, 0, 0))
+        view_card(s, layer, rows, glass_name, hairs, pressed)
+        o = offsets(); rh = o['VS_ROW_H']; ch = len(rows) * rh; h = ch * (128 + grow // 2) // 256; k = -(-h // rh)
+        cy = o['PL_CARD_Y']; box = layer.getbbox(); cx, cw = box[0], box[2] - box[0]
+        g = s.img(f'vs_glass{k}'); t = g.width // 3
+        glass = Image.new('RGBA', (cw, g.height))
+        glass.paste(g.crop((0, 0, t, g.height)), (0, 0)); glass.paste(g.crop((g.width - t, 0, g.width, g.height)), (cw - t, 0))
+        glass.paste(g.crop((t, 0, g.width - t, g.height)).resize((cw - 2 * t, g.height)), (t, 0))
+        out = Image.new('RGBA', im.size, (0, 0, 0, 0)); out.alpha_composite(glass.resize((cw, h)), (cx, cy))
+        bare = Image.new('RGBA', im.size, (0, 0, 0, 0)); view_card(s, bare, rows, glass_name, hairs, pressed, grow=-1)
+        out.alpha_composite(bare.crop((0, 0, im.width, cy + h)), (0, 0))
+        if grow < 256: out.putalpha(out.getchannel('A').point(lambda a: a * grow // 256))
+        im.alpha_composite(out)
+        return im
     import preview_songs as PS
     o = offsets()
     ticks = any(r[2] for r in rows)   # a card of action rows only (nothing ticked, nothing tickable) has no tick column: the glyph at the tick's x, the label the same gap after it (vs_fit)
@@ -364,7 +381,7 @@ def view_card(s, im, rows, glass_name, hairs, pressed=None):
     glass = Image.new('RGBA', (cw, g.height))
     glass.paste(g.crop((0, 0, t, g.height)), (0, 0)); glass.paste(g.crop((g.width - t, 0, g.width, g.height)), (cw - t, 0))
     glass.paste(g.crop((t, 0, g.width - t, g.height)).resize((cw - 2 * t, g.height)), (t, 0))
-    im.alpha_composite(glass, (cx, cy))
+    if grow != -1: im.alpha_composite(glass, (cx, cy))
     rh = o['VS_ROW_H']
     for i, (key, glyph, ticked, sb, *red) in enumerate(rows):   # (a fifth element True: the destructive row's red label)
         y = cy + i * rh

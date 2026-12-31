@@ -324,7 +324,7 @@ def bottom_sheet(s, fr, rows):
 
 SHOW_ROWS = [('pc_ic_speed', 'Playback Speed', '1.25×', WHITE), ('pod_ic_order', 'Episode Order', 'Newest First', WHITE), ('pod_ic_filter', 'Filter', 'All', WHITE), ('pc_ic_refresh', 'Refresh Feed', 'Updated 1h ago', WHITE),
              ('pc_ic_select', 'Select Episodes', '', WHITE), ('pc_ic_check', 'Mark All as Played', '', WHITE), ('pin', 'Pin Show', '', WHITE), ('pc_ic_unsub', 'Unsubscribe', '', REDISH)]
-SHOWS_ROWS = [('pc_ic_refresh', 'Refresh All', 'Updated 1h ago', WHITE), ('pc_ic_import', 'Import from Card', '', WHITE)]   # (Add Show is not a row: the search is behind Discover's magnifier)
+SHOWS_ROWS = [('pc_ic_refresh', 'Refresh All', 'Updated 1h ago', WHITE), ('pc_ic_import', 'Import from Card', '', WHITE), ('pod_ic_sort', 'Sort Shows', 'Latest Episode', WHITE), ('pod_ic_order', 'Show Order', 'Newest First', WHITE)]   # (Add Show is not a row: the search is behind Discover's magnifier)
 
 
 def cell_rows(e):
@@ -896,7 +896,7 @@ def main():
 
     sf = lambda **k: shows_frame(s, shows, **k)[0]
     assemble([('Shows: the Library rows (Downloads running,\nSubscriptions), Continue Listening x3 below', sf(dl='Downloading 42%')), ('idle: "12 episodes · 1.4 GB", Continue Listening x2', sf(shelf_n=2)),
-              ('scrolled: the title collapsed into the navbar', sf(scroll=330)), ('the "..." sheet: Refresh All, Import from Card', sf(sheet=SHOWS_ROWS, caps='more')),
+              ('scrolled: the title collapsed into the navbar', sf(scroll=330)), ('the "..." sheet: Refresh All, Import from Card, the order', sf(sheet=SHOWS_ROWS, caps='more')),
               ('while refreshing: "Refreshing 2/5"', sf(refreshing=True)), ('end of the grid', sf(end=True))], 3, out('shows'))
 
     strip = pill_strip(s, allin.tone); col = combos(s, allin)

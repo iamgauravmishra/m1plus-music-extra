@@ -57,7 +57,7 @@ own: the "..." card and the scrubber below.
 
 A transparent full-size touch layer takes pointer down, move, up and abort, and grabs the pointer.
 
-- A horizontal drag starts after `DRAG_START` 5 px along the carousel and no more across; a mostly
+- A horizontal drag starts after `DRAG_START` 10 px along the carousel and no more across; a mostly
   vertical gesture moves nothing.
 - A release is a tap only if no drag started, no animation was interrupted and the excursion stayed
   within `TAP_SLOP` 12 px. The centre cover (`|x - 160| < 84`) opens the album; a side cover comes
@@ -256,3 +256,5 @@ cannot run, the page slides as before: the flat covers (no frame), the shelf mov
 card (the Songs page opens at once), our album page still up (stock's opens instead), no timer.
 While the cover grows (`cg_busy`) the shelf takes no touch, and `cf_grow_open` opens nothing over an
 album page already up: one tap, one album page. The iPod-style Cover Flow keeps its own flip.
+In portrait the centre cover flies into the page's header instead (`cg_fly` from the frame bitmap
+at the cover's square, [dailymix](dailymix.md#opening-from-the-card)); landscape grows as before.

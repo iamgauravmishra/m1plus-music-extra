@@ -132,7 +132,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Persisted choices](modules/persisted.md) | Every saved setting file and its values |
 | [Display](modules/display.md) | Brightness, timeout, LED Light |
 | [Buttons and Power](modules/keyspower.md) | Own Buttons & Power page |
-| [Key ripples](modules/keyripple.md) | Rings from the screen's edge at a key press |
+| [Key effects](modules/keyripple.md) | The side keys' Symbol tab and the wheel's notches |
 | [Language](modules/language.md) | Own language page |
 | [Date and Time](modules/datetime.md) | Auto time, UTC RTC, 43 time zones |
 | [Sleep Timer](modules/sleeptimer.md) | Own Sleep Timer page |

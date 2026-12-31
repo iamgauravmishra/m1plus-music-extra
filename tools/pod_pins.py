@@ -996,7 +996,24 @@ HOMESWIPE_PINS = tuple((a, old, why) for a, old, _, why in HOMESWIPE_EDITS) + (
     (0x4cd950, 0x8c640000, 'on_wm_before_tsup_fun: lw a0, (v1): the press y'), (0x4cd958, 0x1440fff4, 'on_wm_before_tsup_fun: bnez v0: above the zone, not a Home swipe'),
     (0x4cd960, 0x8ca2001c, 'on_wm_before_tsup_fun: lw v0, 0x1c(a1): the release y'), (0x4cd964, 0x00441023, 'on_wm_before_tsup_fun: subu v0, v0, a0: release - press'),
     (0x4cd96c, 0x1040ffee, 'on_wm_before_tsup_fun: beqz v0: not far enough, not Home'), (0x4cd978, 0x04111296, 'on_wm_before_tsup_fun: bal navigator_back_to_home'),
+    # Swipe Up for Home (patch/keyspower.c kp_home_boot; after imfing/m1plus-music 97e39839): stock binds the two handlers on the window manager, and the emitter puts a new handler first
+    (0x536bf4, 0x24050102, 'home_page_init: widget_on(wm, 0x102 POINTER_MOVE_BEFORE, ...) (1/2)'), (0x536bfc, 0x8f86c210, 'home_page_init: ... handler on_wm_before_tsmove_fun (2/2)'),
+    (0x536c2c, 0x24050104, 'home_page_init: widget_on(wm, 0x104 POINTER_UP_BEFORE, ...) (1/2)'), (0x536c30, 0x8f86c218, 'home_page_init: ... handler on_wm_before_tsup_fun (2/2)'),
+    (0x6f8868, 0x8e030000, 'emitter_on_with_tag: lw v1, (s0): the list head'), (0x6f886c, 0xac430020, 'emitter_on_with_tag: sw v1, 0x20(v0): the new item\'s next is the old head'),
+    (0x6f8870, 0xae020000, 'emitter_on_with_tag: sw v0, (s0): the new item is the head'),
 )
+# Next and Previous (docs/modules/gestures.md "Next and Previous"): next_quick_click and prev_quick_click take no click within a set time of the last one either took (the click's
+# e->time against last_changekey_time 0xa0a160, which only these two read and write). Stock's 1000 ms ate quick taps; 250 ms lets each tap count (an slti immediate, same registers).
+SKIPLOCK_MS = 250
+SKIPLOCK_EDITS = (   # (address, stock word, new word, what)
+    (0x4ccf98, 0x284203e8, 0x28420000 | SKIPLOCK_MS, 'prev_quick_click: slti v0, v0, 1000 -> 250: a click 250 ms after the last one taken counts'),
+    (0x4cd1e8, 0x284203e8, 0x28420000 | SKIPLOCK_MS, 'next_quick_click: slti v0, v0, 1000 -> 250: the same'),
+)
+SKIPLOCK_PINS = tuple((a, old, why) for a, old, _, why in SKIPLOCK_EDITS) + tuple((base + o, w, why) for base in (0x4ccf50, 0x4cd1a0) for o, w, why in (
+    (0x10, 0x8f83b334, 'quick_click: lw v1, GOT last_changekey_time'), (0x2c, 0x8c850008, 'quick_click: lw a1, 8(a0): the click time (low word)'),
+    (0x30, 0x8c620000, 'quick_click: lw v0, (v1): the last time taken'), (0x38, 0x00a21023, 'quick_click: subu v0, a1, v0'),
+    (0x3c, 0x000227c3, 'quick_click: sra a0, v0, 31'), (0x40, 0x00821026, 'quick_click: xor v0, a0, v0'), (0x44, 0x00441023, 'quick_click: subu v0, v0, a0: |click - last|'),
+    (0x4c, 0x1440005a, 'quick_click: bnez v0: too soon, nothing'), (0x58, 0xac650000, 'quick_click: sw a1, (v1): the time taken'), (0x60, 0xac660004, 'quick_click: sw a2, 4(v1)')))
 # Software Update (patch/update.c, docs/modules/update.md): the TF card update's own click handler on systemset/fwupdate_page (the "listitem_sd" row, bound by the page init's widget walk, @0x4a7770..): called, not hooked. It is
 # self-contained and ignores its arguments: the confirm dialog (msg_confirmupdate), check_updatefw_exist("/mnt/mmc", "/mnt/mmc/update.bin"), then navigator_to("dialog/cardupdate_dialog") (whose init stops the player and
 # starts the flash thread; the codes of check_updatefw_exist answer with the stock low-battery and not-found messages). The payload calls it on the UI thread from a click handler, as stock's event loop does.
@@ -1093,6 +1110,9 @@ SCROLL_PINS = (
     (0x61492c, 0x0399e021, 'scroll_view_on_event prologue'),
     (0x614a3c, 0xa61200a0, 'on_event DOWN: sh 1, 0xa0 (pressed = 1, dragged = 0)'),
     (0x614a6c, 0xae020098, 'on_event DOWN: down x'), (0x614a7c, 0xae02009c, 'on_event DOWN: down y'),
+    (0x614d04, 0x8e32001c, 'on_event MOVE: lw s2, 0x1c(e): the event\'s y (sc_resist moves it)'), (0x614d18, 0x8e13009c, 'on_event MOVE: lw s3, 0x9c(sv): down y'),
+    (0x614d7c, 0x02531023, 'on_event MOVE: subu v0, e->y, down y'), (0x614d80, 0x8e0500b0, 'on_event MOVE: lw a1, 0xb0(sv): yoffset_save'),
+    (0x614d84, 0x00a22823, 'on_event MOVE: subu a1, save, dy: the offset, no clamp'), (0x614d88, 0x8e020084, 'on_event MOVE: lw v0, 0x84(sv): compared with yoffset'),
     (0x614ac4, 0x920200a0, 'on_event UP: lbu pressed'), (0x614e34, 0xa20200a1, 'on_event MOVE: sb dragged = 1'),
     (0x614880, 0x90830090, 'is_dragged: xslidable'), (0x614888, 0x90820091, 'is_dragged: yslidable'),
     (0x614894, 0x8c820098, 'is_dragged: down x'), (0x61489c, 0x8c85009c, 'is_dragged: down y'),
@@ -1214,6 +1234,16 @@ PULLDOWN_PINS = (   # (address, stock word, what it proves)
     (0x4765a4, 0x2405012e, 'init: widget_on(dialog, 0x12e, 0x4756fc)'),
     (0x4745d8, 0x2405010c, 'tile visitor 0x474540: widget_on(tile image, EVT_CLICK 0x10c): the tiles take pointer clicks only, no key event'),
     (0x4765e8, 0x0411fdb5, 'init: bal dropdown_showface (0x475cc0), the last call before the init returns 0'),
+    (0x694f10, 0x8e3602bc, 'snap_prev: lw s6, 0x2bc(wm): the dialog highlighter (patch/ccfrost.h WM_HIGHLIGHTER)'),
+    (0x6a7cb0, 0x24060048, 'dialog_highlighter_set_bg: memcpy 0x48: a bitmap_t'), (0x6a7cb4, 0x26040010, 'dialog_highlighter_set_bg: into dh + 0x10 (HL_IMG)'),
+    # the glass's draw (patch/ccfrost.c ccf_draw): the highlighter's vtable at dh + 0x70, its draw word 3, called with (dh, percent); the default's vtable and draw; its canvas at dh + 0x58; the status bar painter
+    (0x6a7de0, 0x8c820070, 'dialog_highlighter_draw: lw v0, 0x70(a0): the vtable (HL_VT)'), (0x6a7dec, 0x8c59000c, 'dialog_highlighter_draw: lw t9, 0xc(v0): its draw (HL_VT_DRAW)'),
+    (0x6a7df8, 0x03200008, 'dialog_highlighter_draw: jr t9 (a tail call: a0, a1 as given)'),
+    (0x693108, 0x04115297, 'dialog_highlighter_default_create: bal dialog_highlighter_create'), (0x69310c, 0x24840a50, '... with the default vtable 0x980a50 (HL_VT_DEFAULT)'),
+    (0x980a58, 0x00000078, 'the default vtable: size 0x78'), (0x980a5c, 0x00692c58, 'the default vtable: draw 0x692c58 (HL_DRAW_DEFAULT)'),
+    (0x692cb0, 0x8c900058, 'the default draw: lw s0, 0x58(a0): its canvas (HL_CANVAS)'),
+    (0x694d98, 0x3c1c0037, 'window_manager_paint_system_bar: its prologue (lui gp)'), (0x692d58, 0x8f99e18c, 'the default draw: lw t9, GOT window_manager_paint_system_bar'),
+    (0x6712a0, 0x24020116, 'widget_move: the event after the move, 0x116 (EVT_MOVE_DONE)'),
 )
 PULLDOWN_FLAG_PINS = (   # (address, stock word, what it proves)
     (0x4cdb14, 0x8fbc0010, 'on_wm_tsmove_fun: lw gp, 0x10(sp) after navigator_to("dialog/dropdown_dialog") returned 0xd'),
@@ -1440,6 +1470,7 @@ NETSERVICE_PINS = (   # (address, stock word, what it proves)
 LIBUPDATE_SITE = 0x47c0fc   # the dialog timer's `bal 0x47bc14` (done = 1) becomes jal lu_scan_finish (patch/libupdate.c, docs/modules/payload.md hook 34)
 LIBUPDATE_COMMIT_SITES = (0x4ea4b0, 0x4ea5dc)   # scanAllMusicFile's and scanSpecFolder's `jalr t9` (toolsDatabaseCommit) become jal lu_commit (docs/modules/payload.md hook 34)
 LIBUPDATE_BATCH_SITE = 0x5f2280   # toolsInsertDbTable's batch COMMIT (every 100 rows inside a scan): its `jalr t9` (sqlite3_exec) becomes jal lu_batch_exec (docs/modules/payload.md hook 34)
+LIBUPDATE_PATH_SITE = 0x47bda8   # the refresh's `jalr t9` (widget_set_text_utf8) on label_scanfolder (the folder being scanned, "" at the finish) becomes jal lu_scan_path (after imfing/m1plus-music 526b22ae; docs/modules/payload.md hook 34)
 LIBUPDATE_PINS = (   # (address, stock word, what it proves)
     (0x4afad0, 0x3c1c0056, 'Update Now 0x4afad0: prologue'), (0x4afaf0, 0x2484cc24, 'Update Now: a0 = "dialog/scanmusic_dialog"'), (0x4afaf8, 0xafa00018, 'Update Now: context word 0 = 0'),
     (0x4afafc, 0xafa0001c, 'Update Now: context word 1 = 0'), (0x4afb00, 0xafa00020, 'Update Now: context word 2 = 0'), (0x4afb04, 0x0320f809, 'Update Now: jalr navigator_to_with_context'),
@@ -1455,6 +1486,10 @@ LIBUPDATE_PINS = (   # (address, stock word, what it proves)
     (0x47c104, 0x8e228150, 'scan timer: lw v0, state'), (0x47c10c, 0x24420001, 'scan timer: state + 1'), (0x47c110, 0xae228150, 'scan timer: sw state'), (0x47c114, 0x28420003, 'scan timer: slti v0, 3'),
     (0x47c190, 0x0411fea0, 'scan timer: bal 0x47bc14 with a1 = 0 (still scanning; not hooked)'), (0x47bc14, 0x3c1c0059, 'refresh 0x47bc14: prologue'), (0x47bc18, 0x279cc93c, 'refresh: prologue'),
     (0x47bc1c, 0x0399e021, 'refresh: prologue'), (0x47bce4, 0x0320f809, 'refresh: jalr widget_set_tr_text("scaning_finish") when done'),
+    (0x47bc9c, 0x24a59144, 'refresh: a1 = "label_scanfolder" (widget_lookup)'), (0x47bca0, 0x0040a025, 'refresh: s4 = label_scanfolder (may be NULL: only the two message labels are checked)'),
+    (0x47bda0, 0x8f99a864, 'refresh: t9 = widget_set_text_utf8 (GOT)'), (0x47bda4, 0x02002825, 'refresh: a1 = s0 (the folder text, or "" at the finish)'),
+    (LIBUPDATE_PATH_SITE, 0x0320f809, 'refresh: jalr widget_set_text_utf8 on label_scanfolder (the site)'), (0x47bdac, 0x02802025, 'refresh: a0 = s4, label_scanfolder (delay slot)'),
+    (0x47bdb0, 0x00001025, 'refresh: v0 = 0 after the call (no gp reload needed)'), (0x47bee4, 0x1000ffae, 'refresh: the "SD:/" path joins the call (b 0x47bda0)'),
     (0x47ba70, 0xac438150, 'full-scan worker 0x47ba20: state = 1 when scanAllMusicFile returns'), (0x47bad0, 0xac438150, 'folder-scan worker 0x47ba80: state = 1 when scanSpecFolder returns'),
     (0x47ba3c, 0x0320f809, 'full-scan worker: jalr toolsGetUserStop'), (0x47ba58, 0x0320f809, 'full-scan worker: jalr scanAllMusicFile("/mnt/mmc", 1)'), (0x47bab8, 0x0320f809, 'folder-scan worker: jalr scanSpecFolder(list, 0)'),
     (0x47bbd8, 0x8c428150, 'Cancel 0x47bbbc: lw v0, state'), (0x47bbdc, 0x28420003, 'Cancel: slti v0, 3'), (0x47bbe0, 0x14400008, 'Cancel: below 3 stops the scan, else quits'),
@@ -1813,6 +1848,26 @@ NPDRAG_PINS = (   # (address, stock word, what it proves)
     (0x69507c, 0x0292102a, 'snap_prev: slt v0, s4, s2: the loop over those children'), (0x6951a0, 0x8f99c84c, 'snap_prev: lw t9, GOT widget_paint'),
     (0x6950b8, 0x8f99e1b8, 'snap_prev: lw t9, GOT canvas_offline_bitmap_move_to_new_bitmap'), (0x6950e4, 0x34420001, 'snap_prev: ori flags, 1: opaque'),
     (0x64e6f4, 0x24060048, 'canvas_offline_bitmap_move_to_new_bitmap: a2 = 0x48: a bitmap_t'),
+)
+# Our pages' parallax push (patch/pagepush.c, docs/modules/boot.md "M1+ page slides"): an animator registered with the factory, stock's slide_left with our draw_prev. Called, not patched.
+# Pinned: the factory and its register, slide_left's create and vtable, the animator's fields (window_animator_create, window_animator_update) and the overlap draw it copies.
+PAGEPUSH_PINS = (   # (address, stock word, what it proves)
+    (0x679598, 0x3c1c0039, 'window_animator_factory prologue (1/3)'), (0x67959c, 0x279cefb8, 'window_animator_factory prologue (2/3)'), (0x6795a0, 0x0399e021, 'window_animator_factory prologue (3/3)'),
+    (0x6795a4, 0x8f8280b4, 'window_animator_factory: lw v0, GOT'), (0x6795a8, 0x03e00008, 'window_animator_factory: jr ra'),
+    (0x679624, 0x3c1c0039, 'window_animator_factory_register prologue (1/3)'), (0x679628, 0x279cef2c, 'window_animator_factory_register prologue (2/3)'), (0x67962c, 0x0399e021, 'window_animator_factory_register prologue (3/3)'),
+    (0x679734, 0x8c590020, 'window_animator_factory_create_animator: lw t9, 0x20(item): the creator registered'), (0x679868, 0xae220000, 'create_animator: sw duration, 0(wa): the hint\'s duration set after the create'),
+    (0x6926d0, 0x3c1c0037, 'window_animator_slide_left_create prologue (1/3)'), (0x6926d4, 0x279c5e80, 'slide_left_create prologue (2/3)'), (0x6926d8, 0x0399e021, 'slide_left_create prologue (3/3)'),
+    (0x6926dc, 0x8f86a880, 'slide_left_create: lw a2, GOT'), (0x6926e0, 0x8f99e1a0, 'slide_left_create: lw t9, GOT window_animator_slide_create'), (0x6926e4, 0x03200008, 'slide_left_create: jr t9'),
+    (0x6926e8, 0x24c609f0, 'slide_left_create: addiu a2, 0x9f0: the slide_left vtable 0x9809f0'),
+    (0x9809f8, 0x000000d0, 'slide_left vtable: size 0xd0'), (0x980a08, 0x006d690c, 'slide_left vtable + 0x18: its draw_prev'), (0x980a0c, 0x006917c4, 'slide_left vtable + 0x1c: its draw_curr'),
+    (0x691e60, 0x8ca40008, 'window_animator_create: lw a0, 8(vt): the size'), (0x691eac, 0xa21200ac, 'window_animator_create: sb open, 0xac(wa)'), (0x691eb8, 0xae1100c4, 'window_animator_create: sw vt, 0xc4(wa)'),
+    (0x691c04, 0xe60000b4, 'window_animator_update: swc1 percent, 0xb4(wa) (an open: the eased time)'), (0x691c10, 0x4600a501, 'window_animator_update: sub.s: a close: 1 - the eased time'),
+    (0x691c30, 0x8e0200c4, 'window_animator_update: lw v0, 0xc4(wa): the vtable'), (0x691c3c, 0x8c590018, 'window_animator_update: lw t9, 0x18(vt): draw_prev'), (0x691c6c, 0x8c59001c, 'window_animator_update: lw t9, 0x1c(vt): draw_curr'),
+    (0x691f10, 0x8e300014, 'overlap_default_draw_prev: lw s0, 0x14(wa): the page beneath'), (0x691f14, 0x8e3300b8, 'overlap_default_draw_prev: lw s3, 0xb8(wa): the canvas'),
+    (0x691fb8, 0x8e2500b0, 'overlap_default_draw_prev: lw a1, 0xb0(wa): the ratio the source is scaled by'), (0x691fc4, 0x8e730030, 'overlap_default_draw_prev: lw s3, 0x30(canvas): the lcd'),
+    (0x691fc8, 0x2625001c, 'overlap_default_draw_prev: addiu a1, wa, 0x1c: the picture'), (0x691fd0, 0x02003825, 'overlap_default_draw_prev: move a3, s0: the destination rect'),
+    (0x691fd8, 0x8f99d900, 'overlap_default_draw_prev: lw t9, GOT lcd_draw_image'),
+    (0x65c2bc, 0x1080000a, 'lcd_draw_image: beqz lcd'), (0x65c2c4, 0x8c990040, 'lcd_draw_image: lw t9, 0x40(lcd): the lcd\'s own draw_image'),
 )
 # Tidal Genres guard (patch/tidalgen.c tidal_genres_parse, payload hook 50, docs/modules/tidalkb.md "Genres guard"): the Genres page's timer (0x4b9224) parses the downloaded answer at 0x4b92e8;
 # that jalr becomes jal tidal_genres_parse. Pinned: the call and what a -1 does (s5 = 0, blez to the "Load Failure" path that goes back), the parser's records ({ name, path, image } on

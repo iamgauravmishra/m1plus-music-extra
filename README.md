@@ -37,8 +37,8 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 | [Line Out](#line-out) | A Line Out switch in Settings, Line Out Level, protection when a plug changes, a red Very loud warning |
 | [Equalizer](#equalizer) | 10-Band picker with recent presets, All Presets with search, Preamp, a level-matched compare, a clipping warning |
 | [Lighting](#lighting) | Follow Cover, Follow Accent, 13 Dynamic themes (6 before), 17 VU Light styles, lighting reminders |
-| [Motion and gestures](#motion-and-gestures) | Levels that slide in, a Back that follows your finger, a phone-like list glide to turn on, key ripples, a tonearm you drag to seek |
-| [Playback and library](#playback-and-library) | Previous Queue, an album-end card, Radio Station Info and name tiles, learning from skips, Sleep Timer End of Track / Album |
+| [Motion and gestures](#motion-and-gestures) | Sheets with a grabber, covers that fly into their pages, a glass Control Center and Volume panel, row swipes, levels that slide in, a Back that follows your finger, key effects, a tonearm you drag to seek |
+| [Playback and library](#playback-and-library) | A blurred cover behind Now Playing, words swept in time, NetEase and Kugou lyrics, Previous Queue, an album-end card, Radio Station Info, learning from skips, Sleep Timer End of Track / Album |
 | [Navidrome](#navidrome) | The next songs fetched ahead, Instant Mix and Shuffle All, Download All, lyrics for streams, smooth streams |
 | [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
 | [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
@@ -154,9 +154,22 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   reorder a playlist, stations, Home pins, the Main Menu, Home Sections or the Control Center.
 - **Rows close up:** a removed Queue, playlist or podcast row fades and the rows below close up.
 - **The EQ curve morphs** between presets on the 10-Band editor.
-- **Key ripples:** a press of Previous, Play / Pause or Next sends a soft ring in from the screen's
-  edge beside that key, and each step of the volume wheel one from the other edge, in your accent.
-  Both volume rings start from one point by the wheel: volume up angles upward, volume down downward.
+- **Key effects:** a press of Previous, Play / Pause or Next slides a small tab out of the screen's
+  edge beside that key with its symbol, and each step of the volume wheel rolls a column of notches
+  at the other edge.
+- **From M1+ Music 1.14** (its motion, redrawn for these screens): messages drop in as a banner from
+  the top; the mini player's title and artist slide with a track change; the "..." card grows out of
+  its button and back into it; Select mode's rows slide and its bar rises; holding a song slides up a
+  sheet with the song on top; an album's cover flies into its header and the page rises in; Now
+  Playing opens from the mini player's cover; our pages open and close with a parallax push; the A–Z
+  letters bend under your finger; a list pulled past its end follows the finger a third as far; the
+  cover shrinks beside the title as the lyrics come in.
+- **Sheets with a grabber:** the song sheet, the Queue (now a sheet over Now Playing) and the
+  Control Center close with a pull down or a tap on the grabber.
+- **Row swipes:** swipe a song row right for Play Next or left for Favorite. Pull Albums or Artists
+  down to open Search.
+- **Glass:** the Control Center and the Volume panel sit on a blurred picture of the page beneath.
+  Off tiles are translucent discs.
 - **Left-edge Back:** swipe right from the left edge of the screen to go back, on any page with a
   Back button. The page follows your finger.
 - **Lists scroll as on the stock player** by default. For a phone-like glide, turn off **Settings →
@@ -169,8 +182,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **Vinyl tonearm:** drag the arm across the record to seek, with a time pill by its head.
 - **Fades:** messages and confirms fade in with their dim, the status bar's colour eases between
   pages, and a late cover colour fades in.
-- **Volume drawer:** tap the status bar's volume for a Volume panel that drops from the top. Swipe it
-  up to close it; a press on it never goes Home.
+- **Volume drawer:** tap the status bar's volume for a Volume panel that slides down from the top
+  and follows your finger, with an Output row. Swipe it up to close it; a press on it never goes Home.
 - **Harder swipe to Home:** the swipe up from the bottom edge needs a little more travel, so it no
   longer fires by accident.
 - **Softer motion:** ease-out page slides, cards and menus that fade and rise, cover and list fades,
@@ -196,7 +209,16 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 - **Saved Views:** up to seven named filters (genre, decade, format, listening history) under
   Extras → Collections, and tag-based contributor browsing.
 - **Waveform seek:** an optional waveform in Now Playing, prepared on a computer.
-- **Playing row:** the playing song's row shows small moving bars while music plays.
+- **Playing row:** the playing song's row shows thin equalizer bars that step on the beat.
+- **Now Playing background:** the blurred cover fills the page, behind the status bar too.
+- **Lyrics:** word-timed lines are swept word by word, and Find Cover & Lyrics also searches NetEase
+  and Kugou, best fits first.
+- **Cassette:** a Cover theme prints a tape for the album.
+- **Next and Previous:** a tap 250 ms after the last one counts (stock waited a second and dropped
+  quick taps).
+- **Podcasts:** sort shows by latest episode, title or last refresh.
+- **Equalizer page:** the curve that plays first, the presets one page in.
+- **Search:** the filter chips sit in one rounded bar.
 - **Listening Stats:** hold a ranking row for Play, Go to Album and Go to Artist.
 - **Folders:** an album grid and track numbers. Play counts are kept.
 - **Playlists:** an A–Z rail on the local and Navidrome Playlists lists.
@@ -241,6 +263,8 @@ The screenshots below are drawn from the firmware's own page layouts with sample
   between albums), and Buttons, Screen and Power on one page.
 - **Accents:** Blue, Pink, Yellow and Mint join the M1+ Music colours, plus a pure Red and a deeper
   Orange.
+- **Swipe Up for Home**, on by default, in Buttons & Power. Double-tap Shift on the keyboard to lock
+  capitals. A note under Language says the interface stays in English.
 - **Waveform boot logo:** Shanling's mark over 40 orange waveform bars, with "Crafted with" and a
   heart. Your own `boot-logo.jpg` on the card still replaces it.
 
@@ -262,6 +286,10 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Fixes
 
+- The Line Out warning's hold pauses music that plays when it ends, before Line Out goes on.
+- A second tap while a Daily Mix or Your Mixes card grows no longer opens a page under it.
+- In Cover Flow a small sideways wobble counts as a tap.
+- The Update Library scan window shows the folder in two lines.
 - An album tile in the Albums grid grows in its cover's colour on its first open too.
 - A short message such as "Network Disconnected" no longer stays on screen for good when the
   Control Center opens over it.

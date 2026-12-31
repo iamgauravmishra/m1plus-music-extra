@@ -1,8 +1,8 @@
 # Update Library
 
 **Sources:** `patch/libupdate.c`, `patch/m1plus.c` (`home_open`, `m1plus_home_click`, `info_text`),
-`tools/pod_pages.py` (`LIBUPDATE_PAGE`), `tools/pod_pins.py` (`LIBUPDATE_PINS`, `LIBUPDATE_SITE`),
-`tools/pod_i18n.py`. **Tests:** `test/pod/libupdate.py`, `test/demo_diff.py`, `test/pod/rows.py`.
+`tools/pod_pages.py` (`LIBUPDATE_PAGE`), `tools/pod_pins.py` (`LIBUPDATE_PINS`, `LIBUPDATE_SITE`,
+`LIBUPDATE_PATH_SITE`), `tools/mod_polish.py` (`edit_scan`), `tools/pod_i18n.py`. **Tests:** `test/pod/libupdate.py`, `test/demo_diff.py`, `test/pod/rows.py`.
 
 Our own page `m1plus_libupdate` ("Update Library") replaces stock's `systemset/updatemusic_page`.
 The scan itself stays stock's: the scan dialog and its two workers; Choose Folders is our own picker. The page adds the
@@ -88,6 +88,21 @@ finish record). From 2, the tick that would quit, it first asks `m1_dialog_waits
 the [message toast](overlays.md#message-toast-close)'s check): a dialog above, or a dialog not yet
 opened, makes it wait for the next tick, and stock's callback runs once the dialog is on top again.
 The pins cover the call site, its delay slot and the callback's state reads, increment and quit.
+
+## The scan dialog's folder line
+
+After imfing/m1plus-music 526b22ae (MIT). Stock's refresh put the whole folder ("SD:/...") in
+`label_scanfolder`, one 22 px line across 320 px, so a deep folder ran off both edges.
+`tools/mod_polish.py` `edit_scan` makes the label two 18 px lines (`12, 326, 296, 44`), `line_wrap` on
+and top-aligned (line 1 stays put between one and two lines), and moves Cancel down to y 386. Hook 34
+also replaces the refresh's `jalr widget_set_text_utf8` on the label (`LIBUPDATE_PATH_SITE`
+`0x47bda8`, pinned with its GOT load, both arguments and the "SD:/" branch that joins it) with
+`jal lu_scan_path`: stock's call first; a text wider than the label (less `LU_PATH_PAD`, 8 px)
+breaks after the last '/' of line 1 when the rest then fits line 2, else at its last space (dropped),
+else line 1 is the longest start that fits and line 2 the end after an ellipsis, so the folder's own
+name stays. Widths are the label's font, glyph by glyph. No label, an empty text (the finish), a path
+that fits or a result over 1 KB keep stock's text. It runs on the UI thread at the refresh's pace
+(200 ms), on one path of at most 1 KB.
 
 The ring's centre label reads `tr("scaning")`, which stock's English table maps to "Scan now";
 `EN_FIX` in `tools/pod_i18n.py` makes it "Scanning" in every table ([i18n](i18n.md#stock-fixes)).

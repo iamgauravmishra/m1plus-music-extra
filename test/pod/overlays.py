@@ -191,13 +191,35 @@ def toast_tests(ctx):
         m.children[t] = kids; m.children[m.wm] = [t]
         m.call(hook, a0=t, a1=STOCK_CB, a2=2000)
         return m, t, kids
-    def geo(m, w): return tuple(m.props.get((w, k)) for k in ('x', 'y', 'w', 'h'))
+    def geo(m, w): return tuple((lambda v: v - (1 << 32) if v is not None and v >= 1 << 31 else v)(m.props.get((w, k))) for k in ('x', 'y', 'w', 'h'))
     m, t, (a,) = toast_with(80)
-    expect(geo(m, t) == (30, 210, 260, 60) and geo(m, a)[1] == 20 and m.props.get((t, 'self_layout')) == 'default(x=c,y=m,w=260,h=60)'
-           and all(m.props.get((t, f'style:{s}:bg_image')) == 'pod_msg_card1' for s in ('normal', 'disable', 'focused')), f'one line: a 260 x 60 card centred, the line 20 px down ({geo(m, t)}, {geo(m, a)})')
-    expect(any(c[0] == 'widget_add_timer' for c in m.calls), 'and its close timer is still added')
+    expect(geo(m, t) == (30, -56, 260, 44) and geo(m, a)[1] == 12 and m.props.get((t, 'self_layout')) == 'default(x=c,y=8,w=260,h=44)'
+           and all(m.props.get((t, f'style:{s}:bg_image')) == 'pod_msg_card1' for s in ('normal', 'disable', 'focused')), f'one line: a 260 x 44 banner above the screen, the line 12 px down ({geo(m, t)}, {geo(m, a)})')
+    added = [c[2] for c in m.calls if c[0] == 'widget_add_timer']
+    expect(added == [PSYMS['m1_banner_tick'], tick] and ('widget_set_opacity', t, 0) in m.calls, f'the banner\'s drop and the close timer are added, it starts clear ({added})')
+    # the drop: half way it is on its way down and partly clear; at 180 ms it rests at y 8, opaque, and its timer ends
+    m.clock += 90; r = m.tick(PSYMS['m1_banner_tick'], t)
+    y, op = geo(m, t)[1], [c[2] for c in m.calls if c[0] == 'widget_set_opacity' and c[1] == t][-1]
+    expect(r == 8 and -56 < y < 8 and 0 < op < 255, f'half way through the drop: on its way, partly clear ({y}, {op})')
+    m.clock += 100; r = m.tick(PSYMS['m1_banner_tick'], t)
+    expect(r == 7 and geo(m, t)[1] == 8 and ('widget_set_opacity', t, 255) in m.calls, f'the drop ends at y 8, opaque ({geo(m, t)})')
+    # the close: the banner goes up first, then its tick quits it
+    m.calls = []; r = m.tick(tick, t)
+    expect(r == 7 and m.quits == [] and [c[2] for c in m.calls if c[0] == 'widget_add_timer'] == [PSYMS['m1_banner_tick']], f'the close starts the banner\'s way up, nothing quit yet ({r}, {m.quits})')
+    m.clock += 80; r = m.tick(PSYMS['m1_banner_tick'], t)
+    expect(r == 8 and m.quits == [] and -56 < geo(m, t)[1] < 8, f'half way up ({geo(m, t)})')
+    m.clock += 90; r = m.tick(PSYMS['m1_banner_tick'], t)
+    expect(r == 7 and m.quits == [(t, 0)] and geo(m, t)[1] == -56, f'up and gone: quit once ({m.quits}, {geo(m, t)})')
+    # the Control Center opens while the banner goes up: it waits under it, not with a frame timer (60 wakeups a second for as long as the Control Center stays) but at MSG_BN_WAIT_MS
+    m, t, (a,) = toast_with(80); m.clock += 200; m.tick(PSYMS['m1_banner_tick'], t); m.tick(tick, t)
+    cc = m.win('dropdown_dialog', True); m.children[m.wm] = [t, cc]
+    m.calls = []; m.clock += 200; r = m.tick(PSYMS['m1_banner_tick'], t)
+    added = [c[2:] for c in m.calls if c[0] == 'widget_add_timer']
+    expect(r == 7 and m.quits == [] and added == [(tick, O['MSG_BN_WAIT_MS'])] and not m.props.get((t, 'm1_bn')), f'up with the Control Center over it: the frame timer ends, the close waits at MSG_BN_WAIT_MS ({r}, {added})')
+    m.children[m.wm] = [t]; r = m.tick(tick, t)
+    expect(r == 7 and m.quits == [(t, 0)], f'the Control Center gone: quit at once, no second way up ({m.quits})')
     m, t, (a, b) = toast_with(66, 96)
-    expect(geo(m, t) == (30, 195, 260, 90) and geo(m, a)[1] == 20 and geo(m, b)[1] == 50 and m.props.get((t, 'style:normal:bg_image')) == 'pod_msg_card2', f'two lines: 260 x 90, both lines kept ({geo(m, t)})')
+    expect(geo(m, t) == (30, -78, 260, 66) and geo(m, a)[1] == 12 and geo(m, b)[1] == 34 and m.props.get((t, 'style:normal:bg_image')) == 'pod_msg_card2', f'two lines: 260 x 66, both lines kept ({geo(m, t)})')
     for ys in ((52, 80, 108), (40,), (66, 100)):
         m, t, kids = toast_with(*ys)
         expect(geo(m, t)[2:] == (260, 180) and (t, 'self_layout') not in m.props and (t, 'style:normal:bg_image') not in m.props, f'labels at {ys}: stock\'s box as it is')

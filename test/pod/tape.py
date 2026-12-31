@@ -1102,10 +1102,11 @@ def setting_tests(ctx):
     rows_n = PSYMS[f'pod_rows_{P.DISPMODE_PAGE_INDEX}']
     dm_i = next(i for i, r in enumerate(P.NPSET_PAGE.rows) if r.action == P.ACT_PAGE and r.arg == P.DISPMODE_PAGE_INDEX)
     expect(P.NPSET_PAGE.rows[dm_i].label == 'Display Mode' and C.title == 'Display Mode' and [(r.label, r.action, r.arg) for r in C.rows][1:4] == [('Theme', P.ACT_CTHEME, P.THEME_PAGE_INDEX), ('Record', P.ACT_VREC, P.RECORD_PAGE_INDEX), ('Base', P.ACT_VTHEME, P.VTHEME_PAGE_INDEX)]
-           and P.ACT_CTHEME in P.VALUE_ACTIONS and P.CTHEME_VALUES == ('Normal', 'Chrome', 'Metal', 'Auto') and C.key == 'm1plus_dispmode' and any(isinstance(x, P.Hdr) and x.text == 'Cassette Mode' for x in C.layout) and any(isinstance(x, P.Hdr) and x.text == 'Vinyl Mode' for x in C.layout),
+           and P.ACT_CTHEME in P.VALUE_ACTIONS and P.CTHEME_VALUES == ('Normal', 'Chrome', 'Metal', 'Auto', 'Cover') and C.key == 'm1plus_dispmode' and any(isinstance(x, P.Hdr) and x.text == 'Cassette Mode' for x in C.layout) and any(isinstance(x, P.Hdr) and x.text == 'Vinyl Mode' for x in C.layout),
            'Now Playing has the Display Mode row; its page has a Cassette Mode header over the Theme value row, then a Vinyl Mode header over the Record row')
-    expect([(r.label, r.action, r.arg) for r in T.rows] == [('Normal', P.ACT_THEMESET, 0), ('Chrome', P.ACT_THEMESET, 1), ('Metal', P.ACT_THEMESET, 2), ('Auto', P.ACT_THEMESET, 3)] and T.title == 'Cassette Theme'
-           and T.key == 'm1plus_tapetheme' and P.CTHEME_VALUES == tuple(n.capitalize() for n in THEMES) + ('Auto',) and O['TP_THEME_AUTO'] == 3, 'the picker: Normal, Chrome, Metal and Auto (3: by the track) in the saved order, titled Cassette Theme')
+    expect([(r.label, r.action, r.arg) for r in T.rows] == [('Normal', P.ACT_THEMESET, 0), ('Chrome', P.ACT_THEMESET, 1), ('Metal', P.ACT_THEMESET, 2), ('Auto', P.ACT_THEMESET, 3), ('Cover', P.ACT_THEMESET, 4)] and T.title == 'Cassette Theme'
+           and T.key == 'm1plus_tapetheme' and P.CTHEME_VALUES == tuple(n.capitalize() for n in THEMES) + ('Auto', 'Cover') and O['TP_THEME_AUTO'] == 3 and O['TP_THEME_COVER'] == 4,
+           'the picker: Normal, Chrome, Metal, Auto (3: by the track) and Cover (4: by the album) in the saved order, titled Cassette Theme')
     val = 'pod_value1'
 
     def open_page(data=None, language=None):
@@ -1124,7 +1125,7 @@ def setting_tests(ctx):
     expect(('window_open', C.key) in m.calls and ('widget_on', m.widgets['pod_row1'], O['EVT_CLICK']) in [c[:3] for c in m.calls], 'the Display Mode row opens the page and binds its row')
     expect(label(m) == 'Auto' and THEME_FILE not in m.fs, 'with nothing saved the theme is Auto, and reading writes nothing')
     for data, want in ((b'1\n', 'Chrome'), (b'1', 'Chrome'), (b'2\n', 'Metal'), (b'2', 'Metal'), (b'0\n', 'Normal'), (b'0', 'Normal'),
-                       (b'3\n', 'Auto'), (b'3', 'Auto'), (b'4\n', 'Auto'), (b'', 'Auto'), (b'x', 'Auto'), (b'11', 'Auto'), (b'1\n\n', 'Auto'), (b'12', 'Auto'), (b' 1\n', 'Auto'), (b'\x001', 'Auto'), (b'-1', 'Auto'), (b'0\n\n', 'Auto'), (b'00', 'Auto')):
+                       (b'3\n', 'Auto'), (b'3', 'Auto'), (b'4\n', 'Cover'), (b'5\n', 'Auto'), (b'', 'Auto'), (b'x', 'Auto'), (b'11', 'Auto'), (b'1\n\n', 'Auto'), (b'12', 'Auto'), (b' 1\n', 'Auto'), (b'\x001', 'Auto'), (b'-1', 'Auto'), (b'0\n\n', 'Auto'), (b'00', 'Auto')):
         expect(label(open_page(data)) == want, f'saved {data!r}: {want}')
     m = open_page()
     m.click('pod_row1')
@@ -1396,4 +1397,60 @@ def quality_tests(ctx):
            'stock: mclGetInfo copies 0x34 bytes of the player\'s record (0xa0f2c0) to its argument')
 
 
-SECTIONS = [number_tests, symmetry_tests, asset_tests, theme_tests, setting_tests, draw_tests, quality_tests, change_tests, reel_tests, hub_tests, mark_tests, status_tests, live_tests, touch_tests, idle_touch_tests, life_tests, paint_tests]
+def cover_theme_tests(ctx):
+    """The Cover theme (patch/tape.c tp_dress, docs/modules/tape.md "Themes and assets"): Normal's cassette with the shell tinted by the album and its cover on the label where the big A
+    is; another album dresses it again; without a cover it is Normal's."""
+    expect = ctx.expect
+    def with_cover(m, rgb=(200, 40, 40), album='Kind of Blue', artist='Miles Davis'):
+        key = fnv(fnv(O['FNV_SEED'], artist), album) or 1
+        path = art_file(key); m.present.add(path); m.files[path] = 4096
+        m.images['file://' + path] = (168, 168, bytes(rgb + (255,)) * (168 * 168))
+    n = opened(theme=0)
+    shell_n = n.pixel(12, 300)
+    m = machine(theme=4); with_cover(m)
+    assert m.open() == 0
+    m.timers = []; m.first()
+    X, Y, S = O['TP_STAMP_X'], O['TP_STAMP_Y'], O['TP_STAMP']
+    expect('tape_shell_normal' in m.loads and m.pixel(X + S // 2, Y + S // 2)[:3] == (200, 40, 40), f'saved 4: Normal\'s cassette, the album\'s cover as a stamp where the A was ({m.pixel(X + S // 2, Y + S // 2)})')
+    expect(m.pixel(X - 1, Y + 4)[:3] == (0xf4, 0xf2, 0xee) or m.pixel(X - 2, Y + 4)[:3] == (0xf4, 0xf2, 0xee), 'the stamp\'s white border')
+    sh = m.pixel(12, 300)
+    expect(sh != shell_n and sh[0] > sh[1] and sh[0] > sh[2], f'the shell tinted towards the cover\'s red ({shell_n} -> {sh})')
+    pa = m.pixel(330, 92)[:3]
+    expect(pa != n.pixel(330, 92)[:3] and pa[0] > pa[1] and pa[0] > pa[2], f'the paper: the cover blurred and washed ({pa})')
+    bd = m.pixel(410, 104)[:3]
+    expect(bd[0] > bd[1] and bd[0] > bd[2], f'the band right of the panel: the cover\'s strip ({bd})')
+    expect(m.pixel(240, 150) == n.pixel(240, 150), 'the panel and its window are Normal\'s')
+    with_cover(m, (30, 200, 60), album='Blue Train', artist='John Coltrane')
+    m.play([m.song('Moment\'s Notice', 'John Coltrane', 'Blue Train', path='/mnt/mmc/m/mn.flac', name='mn.flac', rid=2)], 0); m.pt = (0, 300)
+    for _ in range(O['TP_INFO_MS'] // 70 + 3): m.tick()
+    expect(m.pixel(X + S // 2, Y + S // 2)[:3] == (30, 200, 60) and m.pixel(12, 300)[1] > m.pixel(12, 300)[0], f'another album: the tape dressed again, its cover and its green ({m.pixel(X + S // 2, Y + S // 2)}, {m.pixel(12, 300)})')
+    m2 = machine(theme=4); assert m2.open() == 0; m2.timers = []; m2.first()
+    expect(m2.pixel(12, 300) == shell_n, 'no cover: Normal\'s shell, the big A')
+    m3 = machine(theme=4, font=real_font()); key = fnv(fnv(O['FNV_SEED'], 'Miles Davis'), 'Kind of Blue') or 1
+    path = art_file(key); m3.present.add(path); m3.files[path] = 4096
+    m3.images['file://' + path] = (168, 168, bytes(v for y in range(168) for x in range(168) for v in (40 + x // 3, 70 + y // 4, 170 - x // 4, 255)))   # a blue picture with a ramp
+    assert m3.open() == 0; m3.timers = []; m3.first(); m3.paint(); dump(m3, 'cover')   # out/preview/tape-emu-cover.png: the payload's own frame
+    for k, pic in enumerate(synthetic_covers()):   # out/preview/tape-emu-cover-1..6.png: six very different made-up covers (no photos), as the payload dresses the cassette
+        mk = machine(theme=4, font=real_font()); mk.present.add(path); mk.files[path] = 4096
+        mk.images['file://' + path] = (168, 168, pic)
+        assert mk.open() == 0; mk.timers = []; mk.first(); mk.paint(); dump(mk, f'cover-{k + 1}')
+
+
+def synthetic_covers():
+    """Six made-up 168 px covers (RGBA bytes), as different as album art gets: a dark photo-like sky with a moon, a bright pastel field, a black-and-white
+    geometric print, a saturated red-orange with a yellow sun, a green-teal duotone portrait shape, and a busy multicoloured mosaic."""
+    import random
+    S = 168; out = []
+    def img(fn): return bytes(v for y in range(S) for x in range(S) for v in fn(x, y) + (255,))
+    def clamp(v): return max(0, min(255, int(v)))
+    out.append(img(lambda x, y: (235, 228, 196) if (x - 118) ** 2 + (y - 46) ** 2 < 17 ** 2 else (clamp(12 + y * 0.25), clamp(18 + y * 0.35), clamp(48 + y * 0.6)) if y < 120 else (8, 10, 14)))
+    out.append(img(lambda x, y: (clamp(250 - y * 0.2), clamp(214 + x * 0.15), clamp(226 - x * 0.1)) if (x // 21 + y // 21) % 2 else (245, 238, 210)))
+    out.append(img(lambda x, y: (250, 250, 250) if ((x + y) // 14) % 2 == 0 and (x - y + 168) // 28 % 2 else (12, 12, 12)))
+    out.append(img(lambda x, y: (255, 222, 60) if (x - 84) ** 2 + (y - 96) ** 2 < 34 ** 2 else (clamp(230 - y * 0.3), clamp(70 + y * 0.35), 30)))
+    out.append(img(lambda x, y: (20, 70, 60) if (x - 84) ** 2 / 1.0 + (y - 70) ** 2 < 32 ** 2 or (abs(x - 84) < 52 - (y - 110) * 0.2 and y > 110) else (120, 220, 190)))
+    rnd = random.Random(7); cols = [(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(64)]
+    out.append(img(lambda x, y: cols[(y // 21) * 8 + x // 21]))
+    return out
+
+
+SECTIONS = [cover_theme_tests, number_tests, symmetry_tests, asset_tests, theme_tests, setting_tests, draw_tests, quality_tests, change_tests, reel_tests, hub_tests, mark_tests, status_tests, live_tests, touch_tests, idle_touch_tests, life_tests, paint_tests]

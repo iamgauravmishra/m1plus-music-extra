@@ -9,10 +9,12 @@ names or logos; the visual references are Sony's NW-A100/NW-ZX500 cassette scree
 
 ## Themes and assets
 
-Settings > Now Playing > Theme: **Normal, Chrome, Metal, Auto** (default). A chosen theme shows the
-same cassette for every track; Auto follows the track's quality (see "Quality").
-`/mnt/data/m1plus/cassette-theme` stores `0\n`..`3\n` atomically (`TP_THEME_AUTO` 3). `tape_theme`
-accepts `0`..`3` with an optional newline; anything else, or no file, is Auto. A failed save changes
+Settings > Now Playing > Theme: **Normal, Chrome, Metal, Auto** (default), **Cover**. A chosen theme
+shows the same cassette for every track; Auto follows the track's quality (see "Quality"); Cover
+dresses Normal's cassette by the album.
+`/mnt/data/m1plus/cassette-theme` stores `0\n`..`4\n` atomically (`TP_THEME_AUTO` 3,
+`TP_THEME_COVER` 4). `tape_theme` accepts `0`..`4` with an optional newline; anything else, or no
+file, is Auto. A failed save changes
 neither file nor label. The page reads the setting once at open.
 
 | Theme | Shell | Label | Band | Hub |
@@ -20,6 +22,27 @@ neither file nor label. The page reads the setting once at open.
 | Normal | smoky dark grey | off-white paper, dark ink | blue | white |
 | Chrome | black-graphite | silver paper | red | silver |
 | Metal | black | black label, gold print | dark with gold hairlines | gold |
+
+Cover (`tp_dress`, on Normal's shell picture as it loads, so the frame and the fields' restores
+both have it) dresses Normal's cassette as a tape printed for the album (after upstream M1+ Music
+1.14's cover cassette, MIT, imfing; written anew). The cover (the server's file of a server track,
+else the album's cache file) is decoded at `TP_CV_SRC` (204) px into a temporary buffer:
+- **Paper** (inside `TP_LBL_*`, not the panel `TP_PNL_*`): the cover blurred (`TP_CV_BLUR` cell
+  averages, two 3 x 3 box passes, bilinear) and washed `TP_WASH` towards white when its mean light is
+  at least `TP_INK_SPLIT`, else towards black, then times the paper's own light over `TP_PAPER_L`, so
+  the grain and ruled lines stay. The printed arrow takes the print ink.
+- **Band** (`TP_BAND_Y0` .. `TP_BAND_Y1`): a sharp strip through the cover's middle at the label's
+  scale, `TP_BAND_DIM` darker (`TP_MARKS_DIM` under the white marks), with a `TP_GRAIN` grain; the
+  panel and reels lie over it.
+- **Stamp**: the cover `TP_STAMP` px square in a white perforated `TP_STAMP_B` border with a shadow,
+  at `TP_STAMP_X`, `TP_STAMP_Y` where the big A is (the A is then not drawn).
+- **Shell** (outside `TP_LABEL_*`): its light kept, its colour the cover's main hue, every pixel
+  weighted by its saturation (a grey cover gives a neutral shell), chroma at most `TP_TINT_CMAX`:
+  luminance times (tone + `TP_COV_LIFT`) / `TP_COV_GREY`, mixed in at `TP_COV_TINT`.
+- **Inks** (`tp.cink`): dark on a light label, light on a dark one; the band's ink stays white.
+
+Another album (or untagged track) dresses it again at the track change's look; without a cover it is
+Normal's, the A included.
 
 Each theme also has its own tape colour, text colours and fine print (TYPE I NORMAL, TYPE II CHROME,
 TYPE IV METAL). Shared assets: `tape_top`, `tape_screw`, `tape_tex`, `tape_badge`; per theme:

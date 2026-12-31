@@ -318,14 +318,23 @@ def dot_op(k, el, ln):
 
 class Clock:
     """The model of ly_clock: the player's position in ms from whole seconds and the monotonic clock."""
-    def __init__(self): self.ok, self.pos, self.pl, self.t, self.est = False, 0, False, 0, 0
+    def __init__(self): self.ok, self.pos, self.pl, self.t, self.est, self.sure = False, 0, False, 0, 0, False
 
     def update(self, pos, now, playing):
-        dt = now - self.t; self.t = now
-        if not self.ok or pos < self.pos or pos > self.pos + 1: self.est = pos * 1000 + 500
-        elif pos == self.pos + 1: self.est = pos * 1000
-        elif playing and self.pl and dt > 0: self.est = min(self.est + dt, pos * 1000 + 999)
+        dt = now - self.t; self.t = now; at, was = pos * 1000, self.est
+        if not self.ok or pos < self.pos or pos > self.pos + 1:
+            self.est, self.sure = at + 500, False
+        else:
+            if playing and self.pl and dt > 0: self.est += dt
+            if playing and not self.pl: self.sure = False
+            if pos > self.pos:
+                if not self.sure or self.est < at: self.est, self.sure = max(at, was), playing
+                else: self.sure = playing and self.est <= at + O['LY_LATE_MS']
+            lim = at + 999 + (O['LY_LATE_MS'] if self.sure else 0)
+            if self.est > lim: self.est = max(lim, was)
         self.ok, self.pos, self.pl = True, pos, playing
+
+    def seek(self, pos, now): self.ok, self.pos, self.est, self.t, self.sure = True, pos, pos * 1000, now, False
 
 
 class Model:
@@ -512,7 +521,7 @@ def asset_tests(ctx):
     expect(all(word(stock, a) == w for a, w, _ in pod.LYRICS_PINS) and all(word(built, a) == w for a, w, _ in pod.LYRICS_PINS), 'the stock words patch/lyrics.c relies on are pinned and untouched (get_playtime, the rows\' "lrc_time", the timer)')
     expect(pod.FUNCTIONS['get_playtime'][2] == 0x4e0b50, 'get_playtime is the stock position call the lyric timer compares "lrc_time" with')
     expect(not any(a for a in (MANIFEST.get('hook_lyrics'),)), 'no new hook: the manifest has none for the lyrics')
-    expect(set(k for k in MANIFEST if k.startswith('hook')) == {'hook', 'hook_init', 'hook_playing', 'hook_bigcover', 'hook_lockscreen', 'hook_check_cpumem', 'hook_playmore', 'hook_pulldown', 'hook_pulldown_open', 'hook_pulldown_dialog', 'hook_tsdown', 'hook_usbpoll', 'hook_usbtake', 'hook_format_lamp', 'hook_id3', 'hook_query', 'hook_sorted_query', 'hook_scan', 'hook_battery', 'hook_light_on', 'hook_light_off', 'hook_lineout', 'hook_synclink', 'hook_wifihub', 'hook_bthub', 'hook_volume', 'hook_volume_key', 'hook_fling', 'hook_lrc_open', 'hook_lrc_access', 'hook_shutdown_logo', 'hook_lineout_gain', 'hook_lineout_guard', 'hook_lineout_wake', 'hook_poweroff', 'hook_tidal_genres', 'hook_msginfo_timer', 'hook_scan_timer', 'hook_memtype', 'hook_idle', 'hook_tidalkb', 'hook_playrecord', 'hook_eq_row', 'hook_next_album', 'hook_lock_row', 'hook_keys', 'hook_tp_power', 'hook_ts_dispatch', 'hook_style_color', 'hook_style_gradient', 'hook_image_add', 'hook_setmode', 'hook_loadplaylist', 'hook_file_created', 'hook_devicevolume', 'hook_loadclass', 'hook_loadclass_assign', 'hook_clear_queue', 'hook_display_mode', 'hook_timezone', 'hook_start_player', 'hook_autochange', 'hook_notice', 'hook_save_stop', 'hook_save_start', 'hook_backtoplayer', 'hook_libupdate', 'hook_libupdate_commit', 'hook_libupdate_commit_spec', 'hook_libupdate_batch'}, 'the hook set is the one the project documents')
+    expect(set(k for k in MANIFEST if k.startswith('hook')) == {'hook', 'hook_init', 'hook_playing', 'hook_bigcover', 'hook_lockscreen', 'hook_check_cpumem', 'hook_playmore', 'hook_pulldown', 'hook_pulldown_open', 'hook_pulldown_dialog', 'hook_tsdown', 'hook_usbpoll', 'hook_usbtake', 'hook_format_lamp', 'hook_id3', 'hook_query', 'hook_sorted_query', 'hook_scan', 'hook_battery', 'hook_light_on', 'hook_light_off', 'hook_lineout', 'hook_synclink', 'hook_wifihub', 'hook_bthub', 'hook_volume', 'hook_volume_key', 'hook_fling', 'hook_lrc_open', 'hook_lrc_access', 'hook_shutdown_logo', 'hook_lineout_gain', 'hook_lineout_guard', 'hook_lineout_wake', 'hook_poweroff', 'hook_tidal_genres', 'hook_msginfo_timer', 'hook_scan_timer', 'hook_memtype', 'hook_idle', 'hook_tidalkb', 'hook_playrecord', 'hook_eq_row', 'hook_next_album', 'hook_lock_row', 'hook_keys', 'hook_tp_power', 'hook_ts_dispatch', 'hook_style_color', 'hook_style_gradient', 'hook_image_add', 'hook_setmode', 'hook_loadplaylist', 'hook_file_created', 'hook_devicevolume', 'hook_loadclass', 'hook_loadclass_assign', 'hook_clear_queue', 'hook_display_mode', 'hook_timezone', 'hook_start_player', 'hook_autochange', 'hook_notice', 'hook_save_stop', 'hook_save_start', 'hook_backtoplayer', 'hook_libupdate', 'hook_libupdate_commit', 'hook_libupdate_commit_spec', 'hook_libupdate_batch', 'hook_libupdate_path'}, 'the hook set is the one the project documents')
 
 
 def start_tests(ctx):
@@ -525,7 +534,9 @@ def start_tests(ctx):
     expect(m.props.get((m.view, 'visible')) == 0 and m.props.get((m.view, 'sensitive')) == 0, 'the stock list view_lrc is hidden: visible=false and sensitive=false')
     expect(not any(c[0] in ('widget_set_visible', 'widget_set_sensitive', 'widget_destroy_children', 'widget_destroy') and c[1] in (m.src_w, m.msg) for c in m.calls)
            and m.props.get((m.src_w, 'visible')) is None, 'scroll_lrc and label_lyricmsg are not touched (stock keeps both)')
-    expect([c[2] for c in m.calls if c[0] == 'widget_on' and c[1] in (m.box, m.view, m.src_w, m.msg) + tuple(m.children[m.box])] == [O['EVT_POINTER_DOWN'], O['EVT_POINTER_MOVE'], O['EVT_POINTER_UP'], O['EVT_POINTER_ABORT']], 'the only listeners are the four pointer events of np_lyrics')
+    expect([c[2] for c in m.calls if c[0] == 'widget_on' and c[1] in (m.box, m.view, m.src_w, m.msg) + tuple(m.children[m.box][POOL:])] == [O['EVT_POINTER_DOWN'], O['EVT_POINTER_MOVE'], O['EVT_POINTER_UP'], O['EVT_POINTER_ABORT']]
+           and [c[1:5] for c in m.calls if c[0] == 'widget_on' and c[1] in m.pool()] == [x for k, h in enumerate(m.pool()) for x in ((h, O['EVT_PAINT_DONE'], PSYMS['ly_on_done'], k), (h, O['EVT_AFTER_PAINT'], PSYMS['ly_on_after'], k), (h, O['EVT_BEFORE_PAINT'], PSYMS['ly_on_before'], k))],
+           'the only listeners are the four pointer events of np_lyrics and a label\'s paint-done, after-paint and before-paint, its slot as the context (the word sweep)')
     expect(m.timers == [(PSYMS['np_tick'], 500)], 'no timer of its own at the start (the page timer is the only one)')
     s = m.shown()
     expect(s == expect_layout(SONG, 0, 0, m.measure_fn), f'at 0:00 line zero is current at the anchor, the rest follow ({s})')
@@ -1663,8 +1674,9 @@ def retarget_tests(ctx):
     expect(r == 0 and m.call(PSYMS['ly_target']) == m.box2, 'ly_retarget(window, box, 358) takes the engine: 0, ly_target is the page\'s box')
     expect(m.children[m.box2] == m.pool() + [m.probe()] + m.dots() and len(m.children[m.box2]) == POOL + 4 and all(m.props.get((h, 'sensitive')) == 0 for h in m.children[m.box2]),
            f'the page\'s box gets the {POOL} labels, the probe and the three dots, all insensitive')
-    expect([c[2] for c in calls if c[0] == 'widget_on' and c[1] == m.box2] == [D, MV, UP, O['EVT_POINTER_ABORT']] and not any(c[0] == 'widget_on' and c[1] != m.box2 for c in calls),
-           'four pointer listeners on the page\'s box and no other')
+    expect([c[2] for c in calls if c[0] == 'widget_on' and c[1] == m.box2] == [D, MV, UP, O['EVT_POINTER_ABORT']]
+           and [c[1:4] for c in calls if c[0] == 'widget_on' and c[1] != m.box2] == [x for h in m.pool() for x in ((h, O['EVT_PAINT_DONE'], PSYMS['ly_on_done']), (h, O['EVT_AFTER_PAINT'], PSYMS['ly_on_after']), (h, O['EVT_BEFORE_PAINT'], PSYMS['ly_on_before']))],
+           'four pointer listeners on the page\'s box, a label\'s three paint listeners (the word sweep) and no other')
     expect(not any(len(c) > 1 and c[1] in np_pool + [np_box, m.src_w, m.view] for c in calls),
            'Now Playing\'s labels, box and the stock rows and list are not touched by the take-over')
     expect(not any(c[0] == 'timer_add' for c in calls), 'the take-over adds no timer of its own')
@@ -2070,7 +2082,7 @@ def plain_tests(ctx):
 
 
 def marks_tests(ctx):
-    """Word-timed lyrics (a time mark at every word): the reader gets the file without the marks inside its lines, so each line shows as in a line-timed file."""
+    """Word-timed lyrics (a time mark at every word): the reader gets the lines with their marks as <mm:ss.xx> (the page sweeps the words); plain lyrics lose them."""
     expect = ctx.expect
 
     def unmark(m, data):
@@ -2090,32 +2102,180 @@ def marks_tests(ctx):
                       ('what only looks like a mark', b'<1234:00.00>x <12>y <00:001>z <:12> <00:12.3456>'), ('a mark cut off by the end', b'[00:01.00]a<00:01'), ('nothing', b'')):
         got = unmark(m, data)
         expect(got == data, f'{why}: as it was ({got!r})')
-    # the reader's fopen: a copy without the marks, still timed (not unsynced lyrics)
+    # the word marks for the page (lt_wordmarks): [ ] marks after a line's tag and text become < >, in place
+    def wordmarks(m, data):
+        buf = m.alloc(len(data) + 8); m.u.mem_write(buf, data + b'\xaa' * 8)
+        k = m.call(PSYMS['lt_wordmarks'], a0=buf, a1=len(data), count=20000000)
+        assert bytes(m.u.mem_read(buf + len(data), 8)) == b'\xaa' * 8
+        return k, bytes(m.u.mem_read(buf, len(data)))
+    for why, data, want, k0 in (('the marks in square brackets', '[00:30.00]七[00:30.20]色[00:30.500]の[00:31.00]\n[00:32.00]b\n'.encode(), '[00:30.00]七<00:30.20>色<00:30.500>の<00:31.00>\n[00:32.00]b\n'.encode(), 3),
+                                ('several line tags, then marks', b'[00:01.00][00:41.00] a [00:01.50]b\r\n', b'[00:01.00][00:41.00] a <00:01.50>b\r\n', 1),
+                                ('<> marks are left as they are', b'[00:01.00]<00:01.00>a <00:01.50>b\n', b'[00:01.00]<00:01.00>a <00:01.50>b\n', 0),
+                                ('tags, headers and a line without a time tag', b'[ar:A]\nSolo [2:15]\nintro [00:05.00]\n[length: 03:45]\n', b'[ar:A]\nSolo [2:15]\nintro [00:05.00]\n[length: 03:45]\n', 0)):
+        k, got = wordmarks(m, data)
+        expect(got == want and k == k0, f'lt_wordmarks, {why} ({k}, {got!r})')
+    # the reader's fopen: a word-timed file keeps its <> marks (the page sweeps the words), [ ] marks are handed over as <>; still timed (not unsynced lyrics)
     song = '\ufeff[ar:A]\r\n[00:01.00]<00:01.00>One <00:01.50>two\r\n[00:03.00] <00:03.00> 七 <00:03.40> 色\r\n'.encode()
     m = PlainMachine(); m.init(); m.setword(PSYMS['ly_plain_n'], 7)
     f = m.lrc_open('/mnt/mmc/a/w.lrc', song)
+    expect(f and m.opens() == [('/mnt/mmc/a/w.lrc', 'r')] and m.plain_n() == 0, f'a word-timed file with <> marks: stock\'s fopen of the file as it is, the marks reach the rows; not unsynced ({m.opens()}, {m.plain_n()})')
+    sq = '[00:30.00]七[00:30.20]色[00:30.500]の[00:31.00]\n[00:32.00]b\n'.encode()
+    m = PlainMachine(); m.init(); m.setword(PSYMS['ly_plain_n'], 7)
+    f = m.lrc_open('/mnt/mmc/a/w.lrc', sq)
     got = m.written.get(LRC_TMP, b'')
-    expect(f and got == '\ufeff[ar:A]\r\n[00:01.00]One two\r\n[00:03.00] 七 色\r\n'.encode() and m.plain_n() == 0, f'a word-timed file: the reader gets its lines with their own times and no marks; they are not unsynced ({got!r}, {m.plain_n()})')
-    expect(m.opens() == [(LRC_TMP, 'w'), (LRC_TMP, 'r')] and ('unlink', LRC_TMP) in m.calls and LRC_TMP not in m.files and m.fs['/mnt/mmc/a/w.lrc'] == song, f'the copy is unlinked while open, the card file only read ({m.opens()})')
+    expect(f and got == '[00:30.00]七<00:30.20>色<00:30.500>の<00:31.00>\n[00:32.00]b\n'.encode() and m.plain_n() == 0, f'[ ] word marks: a copy with them as <>, the line\'s own time kept ({got!r}, {m.plain_n()})')
+    expect(m.opens() == [(LRC_TMP, 'w'), (LRC_TMP, 'r')] and ('unlink', LRC_TMP) in m.calls and LRC_TMP not in m.files and m.fs['/mnt/mmc/a/w.lrc'] == sq, f'the copy is unlinked while open, the card file only read ({m.opens()})')
     m = PlainMachine(); m.init()
     f = m.lrc_open('/mnt/mmc/a/p.lrc', b'<00:01.00>One <00:01.50>two\n<00:03.00>three\n')
     got = m.written.get(LRC_TMP, b'')
     expect(f and got == b'[00:00.00]One two\n[00:01.00]three\n' and m.plain_n() == 2, f'marks and no line tags at all: plain lyrics without the marks ({got!r})')
     m = PlainMachine(); m.init()
-    m.fs[EMB_TMP] = b'\xef\xbb\xbf[00:01.00]<00:01.00>One <00:01.50>two\n'
+    m.fs[EMB_TMP] = b'\xef\xbb\xbf[00:01.00]<00:01.00>One [00:01.50]two\n'
     f = m.lrc_open(EMB_TMP)
-    expect(f and m.written.get(LRC_TMP) == b'\xef\xbb\xbf[00:01.00]One two\n', 'embedded and server lyrics too (they reach the reader as a file)')
+    expect(f and m.written.get(LRC_TMP) == b'\xef\xbb\xbf[00:01.00]<00:01.00>One <00:01.50>two\n', 'embedded and server lyrics too (they reach the reader as a file)')
     # left to stock: over the cap, the kill switch, a copy that cannot be made
     big = b'[00:01.00]<00:01.00>a\n' * 4000
     m = PlainMachine(); m.init()
     f = m.lrc_open('/mnt/mmc/c.lrc', big)
     expect(len(big) > 65536 and f and m.opens() == [('/mnt/mmc/c.lrc', 'r')], f'over 64 KB: stock\'s fopen of the file as it is, not a copy of a part ({m.opens()})')
     m = PlainMachine(); m.present.add('/mnt/mmc/m1plus-off'); m.init()
-    f = m.lrc_open('/mnt/mmc/k.lrc', song)
+    f = m.lrc_open('/mnt/mmc/k.lrc', sq)
     expect(f and m.opens() == [('/mnt/mmc/k.lrc', 'r')], 'the kill switch: stock\'s fopen')
     m = PlainMachine(); m.init(); m.fail.add(('fopen', LRC_TMP))
-    f = m.lrc_open('/mnt/mmc/d.lrc', song)
+    f = m.lrc_open('/mnt/mmc/d.lrc', sq)
     expect(m.opens()[-1] == ('/mnt/mmc/d.lrc', 'r') and m.plain_n() == 0, f'the copy cannot be made: stock\'s fopen of the file ({m.opens()})')
+
+
+class WordMachine(LyMachine):
+    """The lyrics machine with the paint calls of the word sweep answered: canvas_get_clip_rect / canvas_set_clip_rect keep one rectangle, widget_paint records
+    (label, its opacity byte, the clip)."""
+
+    def __init__(self, lines=(), measure=None):
+        super().__init__(lines, measure)
+        self.clip, self.paints = (0, 0, 320, 480), []
+        for n in ('widget_paint', 'canvas_get_clip_rect', 'canvas_set_clip_rect'): self.handlers[pod.FUNCTIONS[n][2]] = n   # (the base machine runs them for real)
+        self.top_main = WIN   # (Now Playing in front: the sweep runs only where it is seen)
+
+    def _hook(self, u, address, size, _):
+        name = self.handlers.get(address, '')
+        a0, a1 = u.reg_read(UC_MIPS_REG_A0), u.reg_read(UC_MIPS_REG_A1)
+        if name == 'canvas_get_clip_rect':
+            u.mem_write(a1, struct.pack('<4i', *self.clip))
+        elif name == 'canvas_set_clip_rect':
+            self.clip = struct.unpack('<4i', u.mem_read(a1, 16))
+        elif name == 'widget_paint':
+            self.paints.append((a0, u.mem_read(a0 + O['WIDGET_OPACITY'], 1)[0], self.clip))
+        else:
+            return super()._hook(u, address, size, _)
+        u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+
+    def label_of(self, text):
+        return next((h for h in self.pool() if self.props.get((h, 'visible')) and self.label_text(h) == text), None)
+
+    def done(self, lab, ox=10, oy=20):
+        """The label's EVT_PAINT_DONE with the canvas at (ox, oy) (the box's place): the paints it made."""
+        slot = self.pool().index(lab)
+        canvas = self.alloc(0x40); self.u.mem_write(canvas, bytes(0x40)); self.setword(canvas, ox); self.setword(canvas + 4, oy)
+        e = self.alloc(0x20); self.u.mem_write(e, bytes(0x20)); self.setword(e + O['EVENT_TARGET'], lab); self.setword(e + O['EVENT_PAINT_CANVAS'], canvas)
+        self.u.mem_write(lab + O['WIDGET_OPACITY'], bytes([self.props.get((lab, 'opacity'), 255)]))
+        self.paints = []
+        self.call(PSYMS['ly_on_done'], a0=slot, a1=e, count=2000000)
+        return self.paints, self.u.mem_read(lab + O['WIDGET_OPACITY'], 1)[0]
+
+    def whole(self, lab, ox=10, oy=20):
+        """The label's whole paint as widget_paint runs it: EVT_BEFORE_PAINT (the canvas translated to the label), its own paint (recorded as ('own', opacity, the clip then)),
+        EVT_AFTER_PAINT, then EVT_PAINT_DONE with the canvas back at the box. Returns every part drawn as (opacity, clip) and the clip after it all."""
+        slot = self.pool().index(lab)
+        y = struct.unpack('<i', struct.pack('<I', self.props.get((lab, 'y'))))[0]
+        canvas = self.alloc(0x40); self.u.mem_write(canvas, bytes(0x40)); self.setword(canvas, ox); self.setword(canvas + 4, oy + y)
+        e = self.alloc(0x20); self.u.mem_write(e, bytes(0x20)); self.setword(e + O['EVENT_TARGET'], lab); self.setword(e + O['EVENT_PAINT_CANVAS'], canvas)
+        op = self.props.get((lab, 'opacity'), 255); self.u.mem_write(lab + O['WIDGET_OPACITY'], bytes([op]))
+        if 'ly_on_before' in PSYMS: self.call(PSYMS['ly_on_before'], a0=slot, a1=e, count=2000000)   # (none: the own paint whole, as the old payload)
+        own = (op, self.clip)
+        if 'ly_on_after' in PSYMS: self.call(PSYMS['ly_on_after'], a0=slot, a1=e, count=2000000)
+        after = self.clip
+        paints, _ = self.done(lab, ox, oy)
+        return [own] + [p[1:] for p in paints], after
+
+    def layers(self, lab, ox=10, oy=20):
+        """How many parts of the label's whole paint cover each pixel of its rectangle (LY_W x its height): the counts seen, and the parts."""
+        parts, after = self.whole(lab, ox, oy)
+        y = struct.unpack('<i', struct.pack('<I', self.props.get((lab, 'y'))))[0]
+        x0, y0, w, h = ox, oy + y, O['LY_W'], self.props.get((lab, 'h'))
+        seen = {}
+        for py in range(y0, y0 + h):
+            for px in range(x0, x0 + w):
+                n = sum(cx <= px < cx + cw and cy <= py < cy + ch for _, (cx, cy, cw, ch) in parts)
+                seen[n] = seen.get(n, 0) + 1
+        return seen, parts, after
+
+    def sweep_timers(self): return [t for t in self.timers if t[0] == PSYMS['ly_wframe']]
+    def wframe(self, ms):
+        self.clock += ms
+        return self.call(PSYMS['ly_wframe'], count=4000000)
+
+
+def words_tests(ctx):
+    """Word-timed lines (patch/lyrics.c ly_words, ly_wprep, ly_on_done): the marks out of the text, the current line dim with what has been sung painted again at full opacity."""
+    expect = ctx.expect
+    unsung = O['LY_UNSUNG'] * 255 // 255
+    W = [(1, '<00:01.00>One <00:01.50>two <00:02.00>three'), (5, ' <00:05.00> hel<00:05.30>lo <00:05.60> you'), (9, 'Plain line')]
+    m = WordMachine(W); m.init()
+    m.at(1)   # (the second read after the start's 0: the clock at 1000 ms)
+    lab = m.label_of('One two three')
+    expect(lab is not None and m.label_of('hello you') is not None, f'the marks are out of the text: a mark between two blanks leaves one, one inside a word none ({[m.label_text(h) for h in m.pool() if m.props.get((h, "visible"))]})')
+    expect(lab is not None and m.props.get((lab, 'opacity')) == unsung, f'the current word-timed line is drawn at LY_UNSUNG ({m.props.get((lab, "opacity"))})')
+    expect(len(m.sweep_timers()) == 1 and m.sweep_timers()[0][1] == FRAME, f'playing: one {FRAME} ms sweep timer ({m.sweep_timers()})')
+    lh = m.props.get((lab, 'h'))
+    y = struct.unpack('<i', struct.pack('<I', m.props.get((lab, 'y'))))[0]
+    SOFT, LW = O['LY_SOFT'], O['LY_W']
+    parts, after = m.whole(lab)
+    expect(parts[0][0] == unsung and parts[0][1][2] * parts[0][1][3] == 0 and parts[1:] == [((unsung + 255) // 2, (10, 20 + y, SOFT, lh)), (unsung, (10 + SOFT, 20 + y, LW - SOFT, lh))] and after == (0, 0, 320, 480),
+           f'1000 ms, the first word\'s time: the soft edge at its start, the rest of the row dim beside it, the label\'s own paint cut to nothing (no row under it); the clip put back ({parts}, {after})')
+    m.wframe(500)   # 1500 ms: One is sung (0..30 px), two starts at 40
+    parts, after = m.whole(lab)
+    paints, back = m.done(lab)
+    expect(parts[1:] == [(255, (10, 20 + y, 40, lh)), ((unsung + 255) // 2, (50, 20 + y, SOFT, lh)), (unsung, (50 + SOFT, 20 + y, LW - 40 - SOFT, lh))] and back == unsung and m.clip == (0, 0, 320, 480),
+           f'what has been sung at full opacity, clipped to it, then a soft edge at half, then the rest dim, side by side; the clip and the opacity put back ({parts}, {back}, {m.clip})')
+    seen = m.layers(lab)[0]
+    expect(seen == {1: LW * lh}, f'every pixel of the line drawn once: no two layers on the sung part (the letters keep their weight) and no gap ({seen})')
+    m.inval = []
+    m.wframe(250)
+    paints, _ = m.done(lab)
+    expect(paints and paints[0][2] == (10, 20 + y, 55, lh) and any(c[0] == lab for c in m.inval) and m.layers(lab)[0] == {1: LW * lh}, f'250 ms on: half of two is sung, and the label is painted again, once a pixel ({paints[:1]})')
+    m.play = 2; m.wframe(250)
+    paints, _ = m.done(lab)
+    expect(paints and paints[0][2] == (10, 20 + y, 80, lh), f'the new second is the start of three ({paints[:1]})')
+    m.wframe(40)
+    paints, _ = m.done(lab)
+    expect(paints and paints[0][2] == (10, 20 + y, 80 + 50 * 40 // O['LY_WORD_MS'], lh), f'a last word without an end mark lasts LY_WORD_MS ({paints[:1]})')
+    # a line on three rows: the label's own paint keeps the rows under the sung one, the replays the rest; once a pixel at every point, and as it passes from row to row
+    words = ['Alpha', 'beta', 'gamma', 'delta', 'omega', 'kappa', 'sigma', 'theta', 'lambda', 'zeta', 'iota', 'epsilon', 'upsilon', 'rho', 'tau', 'phi', 'chi', 'psi']
+    long_line = ''.join(f'<00:{20 + k // 4:02d}.{(k % 4) * 25:02d}>{w} ' for k, w in enumerate(words)).rstrip()
+    m2 = WordMachine([(19, 'Before'), (20, long_line), (40, 'After')]); m2.init(); m2.at(20)
+    lab2 = next((h for h in m2.pool() if m2.props.get((h, 'visible')) and m2.label_text(h).startswith('Alpha')), None)
+    rows2 = (m2.props.get((lab2, 'h')) or 0) // (lh or 1) if lab2 else 0
+    seen_all, cuts = [], []
+    for step in range(12):
+        m2.play = 20 + (step + 1) * 400 // 1000; m2.wframe(400)
+        seen, parts, after = m2.layers(lab2)
+        seen_all.append(seen); cuts.append(parts[0][1])
+    expect(lab2 is not None and rows2 >= 2 and all(sn == {1: O['LY_W'] * rows2 * lh} for sn in seen_all) and len({c[1] for c in cuts}) >= 2,
+           f'a line on {rows2} rows, swept over its rows: every pixel once at every point, the own paint\'s cut moving down a row at a time ({seen_all[:3]}..., cuts {cuts})')
+    other = m.label_of('hello you')
+    expect(other is not None and m.done(other)[0] == [], 'another line is not swept (its opacity is its distance\'s)')
+    m.status = 3
+    expect(m.wframe(40) == 0, 'paused: the sweep timer ends itself')
+    m.status = 2; m.top_main = 0
+    expect(m.wframe(40) == 0, 'another window in front: it ends itself as well')
+    m.top_main = WIN
+    # a line without marks in word-timed lyrics, and lyrics without any
+    m.status = 2; m.at(9)
+    plain = m.label_of('Plain line')
+    expect(plain is not None and m.props.get((plain, 'opacity')) == 255 and m.done(plain)[0] == [], 'a line without marks shows as before')
+    m = WordMachine(SONG); m.init(); m.at(5)
+    lab = m.label_of('Line one')
+    expect(lab is not None and m.props.get((lab, 'opacity')) == 255 and m.done(lab)[0] == [] and not m.sweep_timers(), 'lyrics without word marks: as before, no sweep timer')
 
 
 EMB_TMP = '/tmp/m1plus-embedded.lrc'
@@ -2315,4 +2475,4 @@ def embedded_tests(ctx):
             expect(not any(c[0] == 'open' for c in m.calls), f'{name}: the audio file is not opened')
 
 
-SECTIONS = [embedded_tests, plain_tests, marks_tests, reload_tests, asset_tests, size_tests, retarget_tests, size_setting_tests, start_tests, follow_tests, dots_tests, face_tests, touch_tests, wrap_tests, tall_tests, overflow_tests, cost_tests, font_tests, slide_view_tests, standdown_tests, fullscreen_tests, findlink_tests]
+SECTIONS = [embedded_tests, plain_tests, marks_tests, words_tests, reload_tests, asset_tests, size_tests, retarget_tests, size_setting_tests, start_tests, follow_tests, dots_tests, face_tests, touch_tests, wrap_tests, tall_tests, overflow_tests, cost_tests, font_tests, slide_view_tests, standdown_tests, fullscreen_tests, findlink_tests]

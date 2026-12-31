@@ -25,10 +25,17 @@ keeps only its list, its nav buttons and its Add / Delete. Every page:
 - a marked row has a faint fill: white at alpha `0x12` (`LIST_SEL_FILL`; `#121212` on black), the
   window's full width under mark, cover and text, not over the hairline;
 - a row just marked has its tick fade in over the ring (`SEL_TICK_MS` 160, eased out), the window
-  repainted by a timer of its own (`m1_sel_t.win`, `fade_i`, `fade_t0`, `fade_timer`). Select All
+  repainted by a timer of its own (`m1_sel_t.win`, `fade_i`, `fade_t0`, `fade_timer`; a widget
+  timer's context is its widget, so `sm_tick` finds the `m1_sel_t` in the window's prop `m1_sel`). Select All
   fades every tick in as a ripple (`fade_i` -1): each row in view starts `SEL_RIPPLE_STEP_MS` 20
   after the row above (from the top row painted, `rip_lo`), for at most `SEL_RIPPLE_ROWS` 10 rows.
   Deselect All has no fade.
+- entering or leaving the mode slides (`SEL_SLIDE_MS` 200, eased out; upstream M1+ Music 1.14's
+  select mode, `patch/lvgl/lvlist.c` `SLIDE_MS`, MIT, imfing): the rows' content moves
+  `SG_SEL_COL` right (left) and the rings come in from the left (go out to it), while the bar rises
+  from under the screen's bottom to its place (`bar_y`, read from rest) or sinks back, insensitive
+  at once and hidden at the end. Pages place their covers and texts by `m1_sel_col(s)` (the shift
+  now). The same timer as the tick fade; a dark screen, no page window or no timer: at once.
 
 ## API
 
@@ -44,7 +51,8 @@ two marks, the chrome widgets.
 | `m1_sel_clear`, `m1_sel_is` | |
 | `m1_sel_toggle(s, i)` | flips a markable row; 1 when it did |
 | `m1_sel_toggle_all(s)` | all markable rows, unless all are: then none |
-| `m1_sel_enter(s, on, off_end)` | clears, back icon x / back, Select All and the bar shown, the title's end `SG_SELALL_X` (off: `off_end`), then `m1_sel_head` |
+| `m1_sel_enter(s, on, off_end)` | clears, back icon x / back, Select All and the bar shown, the title's end `SG_SELALL_X` (off: `off_end`), then `m1_sel_head`; the slide |
+| `m1_sel_col(s)` | the rows' content shift now: `SG_SEL_COL` in the mode, 0 off it, between them while it slides |
 | `m1_selall_fit(btn)` | the Select All pill as wide as its label plus the padding, right edge at 311 |
 | `m1_sel_head(s)` | title text, Select All label (then `m1_selall_fit`), pill sensitivity (only in the mode; the page sets its own title otherwise) |
 | `m1_sel_paint(s, canvas, i, y, rh, w, mark_x, view_h)` | the fill and the mark of row i, before the row's cover and text; list pages pass `SG_MARK_X` 8 (the mark's ink at x 10, the Settings cards' left edge) |

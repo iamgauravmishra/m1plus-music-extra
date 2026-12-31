@@ -7,7 +7,7 @@
  *
  * The moves are the page's until the finger has gone EB_CLAIM_PX right and at least twice as far as up or down. Then the press is claimed: it is cancelled
  * under the finger as a scroll_view cancels one (EVT_POINTER_ABORT down the window's target chain: no click, no scroll, nothing left grabbed; patch/volume.c
- * vd_follow) and the moves and the release are ours (RET_STOP). A claimed release EB_BACK_PX or more to the right, and no further up or down than right,
+ * vd_cancel_press) and the moves and the release are ours (RET_STOP). A claimed release EB_BACK_PX or more to the right, and no further up or down than right,
  * clicks btn_return, so the page's own Back runs (its saves, its select mode, its slide). A shorter one does nothing. A move left or a mostly vertical one
  * before the claim gives the press back to the page for good.
  *
@@ -164,12 +164,14 @@ static void eb_home(void) {
     widget_invalidate_force(w, (void *)0);
 }
 
-/* ctx: the window. The strip the moved children leave shows the page beneath. */
+/* ctx: the window. The strip the moved children leave shows the page beneath, which comes back in with the page a third as fast (parallax, after upstream M1+ Music 1.14):
+ * its picture EB_PAR_DIV-th of the way the page has still to go to the left, so it is in its place when the page reaches the edge. */
 static int eb_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int src[4], dst[4];
     if (ctx != eb.fwin || !eb.under || !eb.off || !canvas) return RET_OK;
-    src[0] = dst[0] = dst[1] = 0, src[1] = eb.uy;
+    dst[0] = dst[1] = 0, src[1] = eb.uy;
+    src[0] = eb.off < SCREEN_W ? (SCREEN_W - eb.off) / EB_PAR_DIV : 0;
     src[2] = dst[2] = eb.off, src[3] = dst[3] = SCREEN_H - eb.uy;
     canvas_draw_image(canvas, eb.bmp, src, dst);
     return RET_OK;

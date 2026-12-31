@@ -13,8 +13,7 @@ No stock hook and no boot work. Home's window events, the section's own events a
 
 ## Look
 
-- **Heading:** "Your Months" (`pod_ym_head`, the Recently Played shelf's label) in the first
-  `YM_TOP` (44) px. The section is `YM_SEC_H` (292) px with a clear background.
+- **Heading:** "Your Months" (`pod_ym_head`, the Recently Played shelf's label) above the stack. The section is `YM_SEC_H` (292) px with a clear background.
 - **Postcard:** a `YM_PAPER_W` x `YM_PAPER_H` (168 x 208) paper (`YM_PAPER_RGB`), the cover a
   `YM_ART` (148) px square `YM_PAD` (10) px in, the month ("November 2026", the Listening Stats
   month keys, 18 px, `pod_ym_month`) at `YM_MONTH_Y` and the album (12 px grey, `pod_ym_album`) at

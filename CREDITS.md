@@ -8,6 +8,12 @@ M1+ Music is useful to you, you can support imfing on [Ko-fi](https://ko-fi.com/
 
 Each borrowed piece is also credited in its source file header and module doc.
 
+Features from M1+ Music releases after 1.13.0, ported to this edition's screens (MIT, imfing):
+Swipe Up for Home (97e39839), Shift double-tap caps lock (94ac182d), the scan dialog's two-line
+folder (526b22ae), the Shanling Home recovery steps (2015e946), NetEase and Kugou covers and lyrics
+(2c95e288), the podcast shows' order (f231447c), word-by-word lyrics (fac5e7d6) and the Equalizer page's curve
+first, with the presets one page in (daad1283, without Bass and Treble).
+
 ## Code
 
 | Project | What is used here | License and copyright |
@@ -29,6 +35,9 @@ come from its MIT versions.
 - Android's OverScroller (AOSP, Apache-2.0): the fling formula.
 - [keremersu35/ipod-player](https://github.com/keremersu35/ipod-player) (iPlayr, MIT, Kerem Ersu):
   the iPod look's values, metrics and timings.
+- M1+ Music 1.14 (MIT, imfing): the look of its motion, redrawn for this edition's screens: the
+  top banner, the sliding mini player title, the "..." card, Select mode's rows and bar, the song
+  sheet, the playing bars, the Search chip bar, the Now Playing blurred background, the album and Now Playing cover flights, the Queue sheet, the parallax page push, the bending A-Z letters, the row swipe and pull for Search, and the Control Center's blurred backdrop (its blur recipe and strength), and the cover shrinking beside the title on the way to the lyrics.
 - [amll-dev/applemusic-like-lyrics](https://github.com/amll-dev/applemusic-like-lyrics): the lyrics
   motion.
 

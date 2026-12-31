@@ -38,6 +38,7 @@ void vs_offer(vs_t *v, unsigned mask) {
         v->hair, vs_actions(v) ? v->rows > vs_actions(v) : v->tail && v->rows > 1,
         0); /* (the hairline under the first group, or above the tail row, goes with it, or when nothing follows; it stays insensitive) */
     snprintf(glass, sizeof glass, VS_GLASS_FMT, v->rows); /* the glass of that height, the one picture of its height */
+    v->g_k = v->rows;
     for (i = 0; i < 3; ++i) {
         snprintf(key, sizeof key, "style:%s:bg_image", ST[i]);
         widget_set_prop_str(v->card, key, glass);
@@ -69,6 +70,7 @@ int vs_bind(vs_t *v, void *win, int (*item)(void *, void *), int (*scrim)(void *
     v->scrim = widget_lookup(win, "vs_scrim", 1);
     v->card = widget_lookup(win, "vs_card", 1);
     v->hair = widget_lookup(win, "vs_hair", 1);
+    v->more = widget_lookup(win, "btn_more", 1);
     if (!v->scrim || !v->card || !v->hair) return -1;
     for (i = 0; i < VS_ROWS; ++i) {
         v->item[i] = widget_lookup(win, ITEMS[i], 1);
@@ -149,8 +151,10 @@ static void vs_fit(vs_t *v) {
         if (w > PL_CARD_MAX) w = PL_CARD_MAX;
         widget_move(v->card, PL_CARD_RIGHT - w, PL_CARD_Y);
         widget_resize(v->card, w, v->rows * VS_ROW_H);
+        v->g_x = PL_CARD_RIGHT - w, v->g_y = PL_CARD_Y, v->g_w = w;
     } else
-        w = PL_CARD_MAX;
+        w = PL_CARD_MAX, v->g_x = widget_get_prop_int(v->card, "x", 0), v->g_y = widget_get_prop_int(v->card, "y", 0),
+        v->g_w = widget_get_prop_int(v->card, "w", 0);
     if (vs_actions(v) ||
         v->tail) { /* the hairline under the first group (Search, Select), or above the tail row, as wide as the card */
         widget_move(v->hair, 0, (vs_actions(v) ? vs_actions(v) : v->rows - 1) * VS_ROW_H);
@@ -180,6 +184,98 @@ void vs_view(vs_t *v, int list) {
     widget_set_visible(v->tick[VS_SORTS + 1], list, 0);
 }
 
+/* The glass of k rows on the card (k clamped to 1..rows), only when it changes. */
+static void vs_glass(vs_t *v, int k) {
+    static const char *const ST[] = {"normal", "pressed", "over"};
+    char key[32], glass[16];
+    int i;
+    if (k > v->rows) k = v->rows;
+    if (k < 1) k = 1;
+    if (k == v->g_k) return;
+    v->g_k = k;
+    snprintf(glass, sizeof glass, VS_GLASS_FMT, k);
+    for (i = 0; i < 3; ++i) {
+        snprintf(key, sizeof key, "style:%s:bg_image", ST[i]);
+        widget_set_prop_str(v->card, key, glass);
+    }
+}
+
+/* The "..." button's rectangle in the card's parent: its x, y summed up its parents (at most VS_DEPTH) to the card's. 0 when it is not under that parent. */
+static int vs_from(vs_t *v) {
+    void *top = v->card ? *(void **)((char *)v->card + W_PARENT) : (void *)0, *w = v->more;
+    int x = 0, y = 0, depth;
+    v->b_on = 0;
+    if (!top || !w || !widget_get_visible(w)) return 0;
+    for (depth = 0; w && w != top && depth < VS_DEPTH; ++depth, w = *(void **)((char *)w + W_PARENT))
+        x += widget_get_prop_int(w, "x", 0), y += widget_get_prop_int(w, "y", 0);
+    if (w != top) return 0;
+    v->b_x = x, v->b_y = y, v->b_w = widget_get_prop_int(v->more, "w", 0),
+    v->b_h = widget_get_prop_int(v->more, "h", 0);
+    return v->b_on = v->b_w > 0 && v->b_h > 0;
+}
+
+/* The card at e (0..256) of its way: from the "..." button's own place and size to its own (each edge by e), the glass of the rows its height reaches, its opacity full after the
+ * first VS_GROW_FADE of the way (so the button turns into the card, with no long fade; closing, it clears only in the last stretch). No button: from half its height, its
+ * top staying, the opacity e. The card is a clipping scroll_view, so the rows under its edges do not show. */
+static void vs_grow_put(vs_t *v, unsigned e) {
+    int full = v->rows * VS_ROW_H, h, a;
+    if (v->b_on) {
+        int x = v->b_x + (v->g_x - v->b_x) * (int)e / 256, y = v->b_y + (v->g_y - v->b_y) * (int)e / 256,
+            w = v->b_w + (v->g_w - v->b_w) * (int)e / 256;
+        h = v->b_h + (full - v->b_h) * (int)e / 256;
+        widget_move(v->card, x, y);
+        widget_resize(v->card, w, h);
+        a = e >= VS_GROW_FADE ? 255 : (int)e * 255 / VS_GROW_FADE;
+    } else {
+        h = full * (int)(128 + e / 2) / 256;
+        widget_resize(v->card, v->g_w, h);
+        a = e >= 256 ? 255 : (int)e * 255 / 256;
+    }
+    vs_glass(v, (h + VS_ROW_H - 1) / VS_ROW_H);
+    widget_set_opacity(v->card, a);
+}
+
+/* The grow's frames (a widget timer of the card's; the vs_t is the card's prop vs_g). At the end: the card whole, or hidden. */
+static int vs_grow_tick(const void *timer) {
+    void *card = *(void *const *)((const char *)timer + TIMER_CTX);
+    vs_t *v = (vs_t *)widget_get_prop_int(card, "vs_g", 0);
+    unsigned dt, e, k;
+    if (!v || v->card != card) return RET_REMOVE;
+    if (!v->g_t0) {
+        v->g_timer = 0;
+        return RET_REMOVE;
+    }
+    dt = time_now_ms() - v->g_t0;
+    if ((int)dt < 0) dt = 0;
+    if (v->on) {
+        e = m1_ease(dt, VS_GROW_IN_MS);
+    } else {
+        k = dt >= VS_GROW_OUT_MS ? 256 : dt * 256 / VS_GROW_OUT_MS;
+        e = 256 - k * k / 256; /* (eased in) */
+    }
+    if (v->on ? e < 256 : e > 0) {
+        vs_grow_put(v, e);
+        return RET_REPEAT;
+    }
+    vs_grow_put(v, 256);
+    if (!v->on) m1_show(v->card, 0);
+    v->g_t0 = 0, v->g_timer = 0;
+    return RET_REMOVE;
+}
+
+/* The grow starts (1), or 0: no timer or a dark screen (the caller fades the card as before). */
+static int vs_grow(vs_t *v) {
+    if (!m1_screen_lit()) return 0;
+    if (!v->g_t0) vs_from(v); /* (vs_fit set g_x, g_y, g_w) */
+    if (!v->g_timer) {
+        widget_set_prop_int(v->card, "vs_g", (int)v);
+        if (!widget_add_timer(v->card, vs_grow_tick, M1_FADE_MS)) return 0;
+        v->g_timer = 1;
+    }
+    v->g_t0 = time_now_ms() | 1;
+    return 1;
+}
+
 void vs_menu(vs_t *v, int on, int sort, int rev, int list) {
     int i;
     if (on) {
@@ -201,11 +297,21 @@ void vs_menu(vs_t *v, int on, int sort, int rev, int list) {
         vs_view(v, list);
         vs_fit(v);
     }
+    if (v->g_t0)
+        v->g_t0 = 0,
+        vs_grow_put(v, 256); /* (a grow that runs ends where the card is whole; the new one starts from there) */
     v->on = on;
     m1_scrim(v->scrim, on);
     if (on) {
         m1_show(v->card, 1);
-        m1_card_in(v->card);
-    } else
-        m1_card_out(v->card); /* (fades out, insensitive at once) */
+        if (vs_grow(v))
+            vs_grow_put(v, 0); /* (before its first paint) */
+        else
+            m1_card_in(v->card);
+    } else if (!widget_get_visible(v->card)) {
+        m1_show(v->card, 0);
+    } else {
+        widget_set_sensitive(v->card, 0); /* (taps go through to nothing at once) */
+        if (!vs_grow(v)) m1_card_out(v->card); /* (fades out) */
+    }
 }

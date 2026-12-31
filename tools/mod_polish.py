@@ -18,6 +18,10 @@ to match Now Playing's artist line; its shared stock style `srlabel_msgwhite_sty
 
 Update Library spinner (`dialog/scanmusic_dialog.bin`): its `img_animation` plays scan1..scan24
 (tools/mod_icons.py SCAN_FRAMES; stock 12) at 50 ms a frame (stock 100), the same 1.2 s turn twice as smooth.
+Its folder line (`label_scanfolder`, stock one 22 px line across the whole 320 px) gets two lines inside 12 px
+side margins, top-aligned so line 1 does not move when a path goes from one line to two, and Cancel moves down
+under it. The payload breaks the path into the two lines (patch/libupdate.c lu_scan_path); line_wrap is on so the
+label paints them as lines (after imfing/m1plus-music 526b22ae).
 
 Usage: mod_polish.py SRC_WORKDIR OUT_WORKDIR     (OUT == SRC edits in place)
 """
@@ -35,6 +39,9 @@ BIGCOVER_STATES = ('normal', 'disable', 'focused')
 BIGCOVER_ARTIST_RGB = pod_roles.SUB_RGB
 SCAN_DIALOG = 'dialog/scanmusic_dialog.bin'
 SCAN_STOCK, SCAN_NEW = (('end_index', '12'), ('interval', '100')), (('end_index', '24'), ('interval', '50'))   # (tools/mod_icons.py SCAN_FRAMES; M1_SPIN_MS)
+SCAN_PATH = (12, 326, 296, 44)    # label_scanfolder: two 18 px lines (spacer 2) under label_msg2 (y 300..320); patch/libupdate.c LU_PATH_PAD leaves AWTK's margins
+SCAN_CANCEL_Y = 386               # btn_cancel (50 px tall) 16 px under the two lines
+SCAN_STATES = ('normal', 'disable', 'focused')   # the label's own style states (stock)
 
 
 def edit(root):
@@ -49,6 +56,14 @@ def edit_scan(root):
     assert a is not None and a.get('image') == 'scan' and a.get('start_index') == '1' and a.get('format') == '%s%d', 'unexpected scanmusic_dialog animation'
     for k, v in SCAN_STOCK: assert a.get(k) == v, f'scanmusic_dialog {k} {a.get(k)!r}, stock {v!r}'
     for k, v in SCAN_NEW: a.set(k, v)
+    p, msg, b = root.find('label_scanfolder'), root.find('label_msg2'), root.find('btn_cancel')
+    assert (p.x, p.y, p.w, p.h) == (0, 330, 320, 22) and p.get('style:normal:font_size') == '18' and p.get('line_wrap') is None, 'unexpected scan dialog folder label'
+    assert all(p.get(f'style:{st}:text_align_v') is None for st in SCAN_STATES), 'scan dialog folder label already has a vertical alignment'
+    assert (msg.y + msg.h, b.x, b.y, b.w, b.h) == (320, 50, 360, 220, 50), 'unexpected scan dialog message / Cancel geometry'
+    p.x, p.y, p.w, p.h = SCAN_PATH
+    p.set('line_wrap', 'true')
+    for st in SCAN_STATES: p.set(f'style:{st}:text_align_v', 'top')   # line 1 stays put when the path goes from one line to two (AWTK centres by default)
+    b.y = SCAN_CANCEL_Y
 
 
 def edit_bigcover(root):
@@ -88,7 +103,7 @@ def apply(out):
             edit_ui(p, edit); os.utime(p, (IMG_MTIME, IMG_MTIME)); n += 1
     edit_ui(os.path.join(out, UI, BIGCOVER), edit_bigcover)
     edit_ui(os.path.join(out, UI, SCAN_DIALOG), edit_scan)
-    print(f'polish: label_title {TITLE_W} px wide on {n} M1+ Music pages; {BIGCOVER} artist -> {BIGCOVER_ARTIST_RGB}; {SCAN_DIALOG} {dict(SCAN_NEW)}')
+    print(f'polish: label_title {TITLE_W} px wide on {n} M1+ Music pages; {BIGCOVER} artist -> {BIGCOVER_ARTIST_RGB}; {SCAN_DIALOG} {dict(SCAN_NEW)}, folder in two lines')
 
 
 if __name__ == '__main__':

@@ -22,6 +22,8 @@ typedef struct {
     int fade_i; /* that row; -1: Select All (every marked row, rippling down from the first painted); -2: Deselect All (the ticks fade out, rippling up) */
     int rip_lo; /* the ripple's top: the first row painted after the tap, fixed until the ripple ends */
     unsigned fade_t0, fade_timer; /* when it was marked (| 1; 0: no fade), the timer */
+    unsigned sl_t0; /* the slide in or out of the mode (SEL_SLIDE_MS): its start (| 1), 0 none; on says which way */
+    int bar_y; /* the bar's resting y, read when a slide starts from rest */
 } m1_sel_t;
 
 /* The page's widgets and the marks (win: any widget of the page). Returns 1 with the marks made, 0 without (the page has no select mode). */
@@ -40,6 +42,8 @@ void m1_sel_move(m1_sel_t *s, int from, int to);
 /* The mode on or off: the marks cleared, the close x / back icon, Select All and the bar shown, the title's end at SG_SELALL_X (off: off_end, the page's own). The page's other
  * widgets (nav buttons, the pills it dims, the size and scroll, the rail) stay its own. Then m1_sel_head. */
 void m1_sel_enter(m1_sel_t *s, int on, int off_end);
+/* The rows' content shift now: SG_SEL_COL in the mode, 0 off it, between them while the mode slides in or out (eased out). Pages place their covers and texts by it. */
+int m1_sel_col(const m1_sel_t *s);
 /* The title ("Select Items", "%d Selected"), the Select All label ("Deselect All" once every row is marked) and the bar's pills (dim and dead while nothing is marked), in the mode;
  * nothing off it (the page sets its own title). */
 void m1_sel_head(m1_sel_t *s);

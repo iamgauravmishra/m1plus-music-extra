@@ -227,6 +227,10 @@ static struct {
     void *tint_img; /* img_ah_tint: the album page's gradient, shown while a playlist's page is tinted (optional) */
     int tint_on, fg, bar_ours; /* the page shows its cover's tone; it is in front; the status bar is ours (tinted) */
     unsigned tint, tint_key; /* the window's colour (0x..BBGGRR) and the header tile's tone key (sg_tint_key) */
+    /* A row swiped sideways (sg_sw_*): the candidate (row + 1) and where its press began (window x, the content's y), the row claimed (+1) with its offset, the
+     * favourite state its label shows, the list's yslidable while claimed; the ease back (from, start, timer) */
+    int sw_cand, sw_x0, sw_y0, sw_row, sw_dx, sw_on, sw_fav, sw_slide, sw_from;
+    unsigned sw_t0, sw_timer;
     grid_t g; /* the tile ring (LAST: test/pod/songs.py reads the fields above by index) */
 } sg __attribute__((section(".scratch")));
 
@@ -530,8 +534,8 @@ static void sg_window(int *lo, int *hi) {
 }
 
 /* The select mode moves the row's content right by one column. */
-static int sg_tx(void) { return LIST_TEXT_X + (sg.select ? SG_SEL_COL : 0); }
-static int sg_art_x(void) { return LIST_ART_X + (sg.select ? SG_SEL_COL : 0); }
+static int sg_tx(void) { return LIST_TEXT_X + m1_sel_col(&sg.sel); }
+static int sg_art_x(void) { return LIST_ART_X + m1_sel_col(&sg.sel); }
 
 /* The row's "..." (patch/rowmenu.c): shown outside select mode, its zone ends at the list's edge, or left of the A-Z rail while that is shown; the title and the artist end before it. */
 static int sg_more_right(void) { return RM_MORE_RIGHT - az_inset(&sg.al); }
@@ -748,8 +752,30 @@ static int sg_now(const lib_src_t *src, void *now, int r) {
     return cc_same_track(now, rec);
 }
 
+/* A swiped row's band (top y): the strip the row has left, in its act's colour, with the act's label (grey, white once a release would act). The label comes in with the row's edge
+ * (SG_SW_LABEL_X from it; the view clips what is still outside) and stops SG_SW_LABEL_X in from the band's outer edge (on the left of the rail's column). */
+static void sg_sw_band(void *canvas, int y) {
+    int dx = sg.sw_dx, w = m1_abs(dx), end = SG_W - (az_inset(&sg.al) ? SG_W - SG_RAIL_X : 0), tw, rect[4];
+    const char *s = TR(dx > 0 ? "Play Next" : sg.sw_fav ? "Undo Favorite" : "Favorite");
+    unsigned wide[48], n = 0;
+    void *st = w >= SG_SW_ACT_PX ? sg.st_title : sg.st_sub;
+    az_fill(canvas, dx > 0 ? 0 : SG_W - w, y, y + ROW - 1, w, dx > 0 ? SG_SW_NEXT_RGB : SG_SW_FAV_RGB);
+    if (!st || strlen(s) >= sizeof wide / sizeof *wide) return;
+    tw = m1_text_wn(st, 0, s, (unsigned)strlen(s));
+    if (tw <= 0) return;
+    tk_utf8_to_utf16_ex(s, (unsigned)strlen(s), wide, sizeof wide / sizeof *wide - 1);
+    while (wide[n]) ++n;
+    rect[0] = dx > 0 ? w - SG_SW_LABEL_X - tw : SG_W - w + SG_SW_LABEL_X; /* (with the row's edge) */
+    if (dx > 0 && rect[0] > SG_SW_LABEL_X) rect[0] = SG_SW_LABEL_X;
+    if (dx < 0 && rect[0] < end - SG_SW_LABEL_X - tw) rect[0] = end - SG_SW_LABEL_X - tw;
+    rect[1] = y + (ROW - 1 - LIST_TITLE_H) / 2, rect[2] = tw + 1, rect[3] = LIST_TITLE_H;
+    if (rect[1] < 0 || rect[1] + LIST_TITLE_H > GRID_VIEW_H) return;
+    widget_prepare_text_style(st, canvas);
+    canvas_draw_text_in_rect(canvas, wide, n, rect);
+}
+
 static void sg_paint_rows(void *canvas) {
-    int r0, r1, r, off = sg_off(), tx = sg_tx(), hair = az_end(&sg.al) - tx, room = sg_text_end() - tx, pass;
+    int r0, r1, r, off = sg_off(), tx = sg_tx(), hair = az_end(&sg.al) - tx, room = sg_text_end() - tx, pass, sx;
     const lib_src_t *src = sg.src; /* read once: a paint never changes the source */
     ls_row_t xr[32] = {{0}}; /* a source's row extras, read once per paint (src only; at most 32 rows are in view) */
     unsigned dim = 0; /* bit r - r0: a source's row that cannot play now: dim title and grey line */
@@ -787,6 +813,9 @@ static void sg_paint_rows(void *canvas) {
         tile_t *t;
         int y = sg_row_y(sg_vrow(r)) - off + grid_close_dy(&sg.gc, r) + m1_lift_dy(&sg.lift, r);
         if (m1_lift_fl(&sg.lift) == r + 1) continue; /* (its slot stays empty) */
+        sx = r == sg.sw_row - 1 ? sg.sw_dx : 0;
+        if (sx) sg_sw_band(canvas, y);
+        I(canvas, CANVAS_OX) += sx; /* (a swiped row is drawn moved) */
         t = sg_tile(r);
         if (src) {
             src->row(src, deque_at(sg.list, (unsigned)r), &xr[r - r0]);
@@ -804,6 +833,7 @@ static void sg_paint_rows(void *canvas) {
             rowmenu_paint_bmp(canvas, sg_pk_has(deque_at(sg.list, (unsigned)r)) ? sg.pk_done : sg.pk_add,
                               sg_more_right(), az_inset(&sg.al) > 0, y, ROW, GRID_VIEW_H);
         sg_handle_paint(canvas, y);
+        I(canvas, CANVAS_OX) -= sx;
     }
     for (
         pass = 0; pass < (src ? 4 : 2);
@@ -818,6 +848,8 @@ static void sg_paint_rows(void *canvas) {
                 pre = 0;
             if (m1_lift_fl(&sg.lift) == r + 1) continue;
             if (src && (int)(dim >> (r - r0) & 1) != pass >> 1) continue;
+            sx = r == sg.sw_row - 1 ? sg.sw_dx : 0;
+            I(canvas, CANVAS_OX) += sx;
             if (sub && src) { /* the grey line: the marks first, then the artist */
                 ls_row_t *x = &xr[r - r0];
                 pre = ls_marks_w(x);
@@ -838,6 +870,7 @@ static void sg_paint_rows(void *canvas) {
                           sub ? LIST_SUB_H : LIST_TITLE_H, 0);
                 if (fw) fs_star_after(canvas, sg.win, t, tx, y + LIST_TITLE_Y, LIST_TITLE_H, GRID_VIEW_H);
             }
+            I(canvas, CANVAS_OX) -= sx;
         }
     }
     az_paint_heads(&sg.al, canvas); /* the section letters, then over everything the pinned band and its letter */
@@ -2082,8 +2115,111 @@ static void sg_lift_drop(void *e) {
         m1_lift_glide(&sg.lift, done);
 }
 
+/* ---------------------------------------------------------------------------
+ * Row swipe (docs/modules/rowmenu.md "Row swipe"; after M1+ Music 1.14, MIT, imfing): a song row dragged sideways. Right is Play Next, left Favorite / Undo Favorite, the sheet's
+ * own acts (rowmenu_swipe). Only where the sheet is (sg_more: not in select, Add Songs or the album grid). A press at the left edge stays the edge Back's; a press the list has
+ * taken (it scrolls) never reaches here, and a claimed one keeps the list still (yslidable off and the scroll hook's m1_lift_sv, as the reorder's lift).
+ */
+static void sg_sw_lock(int on) {
+    if (on && !sg.sw_on && sg.sv) {
+        sg.sw_slide = widget_get_prop_int(sg.sv, "yslidable", 1);
+        widget_set_prop_int(sg.sv, "yslidable", 0);
+        m1_lift_sv = sg.sv;
+        sg.sw_on = 1;
+    } else if (!on && sg.sw_on) {
+        sg.sw_on = 0;
+        if (m1_lift_sv == sg.sv) m1_lift_sv = (void *)0;
+        if (sg.sv) widget_set_prop_int(sg.sv, "yslidable", sg.sw_slide);
+    }
+}
+
+/* The ease back: the offset goes to 0 as (1 - p)^2 over SG_SW_BACK_MS. ctx is the window the swipe was on (a page stacked over it in the meantime has its own sg). */
+static int sg_sw_tick(const void *timer) {
+    void *win = *(void *const *)((const char *)timer + TIMER_CTX);
+    unsigned t;
+    int q;
+    if (win != sg.win || !sg.sw_timer) return RET_REMOVE;
+    t = (unsigned)time_now_ms() - sg.sw_t0;
+    if (t >= SG_SW_BACK_MS) {
+        sg.sw_timer = 0, sg.sw_dx = sg.sw_row = 0;
+        sg_redraw();
+        return RET_REMOVE;
+    }
+    q = SG_SW_BACK_MS - (int)t;
+    sg.sw_dx = sg.sw_from * q * q / (SG_SW_BACK_MS * SG_SW_BACK_MS);
+    sg_redraw();
+    return RET_REPEAT;
+}
+
+/* The swipe ends: the list scrolls again, the row eases back (at once without a timer). */
+static void sg_sw_end(void) {
+    sg.sw_cand = 0;
+    sg_sw_lock(0);
+    m1_timer_stop(&sg.sw_timer);
+    sg.sw_from = sg.sw_dx, sg.sw_t0 = (unsigned)time_now_ms();
+    if (sg.sw_row && sg.sw_dx) sg.sw_timer = timer_add(sg_sw_tick, sg.win, SG_SW_FRAME_MS);
+    if (!sg.sw_timer) sg.sw_dx = sg.sw_row = 0;
+    sg_redraw();
+}
+
+/* Everything of a swipe goes at once (the page goes to the back or away). */
+static void sg_sw_drop(void) {
+    sg_sw_lock(0);
+    m1_timer_stop(&sg.sw_timer);
+    sg.sw_cand = sg.sw_row = sg.sw_dx = 0;
+}
+
+/* The press on row a (window x x0, the content's y0) may become a swipe. */
+static void sg_sw_down(int a, void *e) {
+    int pt[2];
+    sg_sw_drop();
+    if (a < 0 || !sg_more() || sg.rv || sg.lift.on || I(e, PE_X) < EB_EDGE_PX) return;
+    grid_ev_local(sg.view, e, pt);
+    sg.sw_cand = a + 1, sg.sw_x0 = pt[0], sg.sw_y0 = pt[1];
+}
+
+/* A move of the press: claims it once it is sideways enough (the row's record is a track), then the row follows the finger. 1 when the swipe has the press. */
+static int sg_sw_move(void *e) {
+    int pt[2], dx, dy, a = sg.sw_cand - 1;
+    if (!sg.sw_cand || !e || !sg.view) return 0;
+    grid_ev_local(sg.view, e, pt);
+    dx = pt[0] - sg.sw_x0, dy = pt[1] - sg.sw_y0;
+    if (!sg.sw_on) {
+        if (m1_abs(dy) >= SG_SW_CLAIM_PX) sg.sw_cand = 0; /* up or down first: the list's */
+        if (m1_abs(dx) < SG_SW_CLAIM_PX || m1_abs(dx) < 2 * m1_abs(dy) || !sg.sw_cand) return 0;
+        if (!sg_valid() || (unsigned)a >= sg.count ||
+            (sg.src && I(deque_at(sg.list, (unsigned)a), REC_TYPE) != 8)) { /* (a source's list may hold other rows) */
+            sg.sw_cand = 0;
+            return 0;
+        }
+        rowmenu_hold_stop();
+        sg.down = sg.down_more = 0;
+        grid_set_press(&sg.press, 0, sg.sv);
+        eb_cancel();
+        sg_sw_lock(1);
+        sg.sw_row = a + 1;
+        sg.sw_fav =
+            rowmenu_fav_of(deque_at(sg.list, (unsigned)a), sg.which == LS_LOCAL_FILTER ? (const lib_src_t *)0 : sg.src);
+    }
+    sg.sw_dx = dx > SG_SW_MAX_PX ? SG_SW_MAX_PX : dx < -SG_SW_MAX_PX ? -SG_SW_MAX_PX : dx;
+    sg_redraw();
+    return 1;
+}
+
+/* The release of a claimed swipe: past SG_SW_ACT_PX it acts on the row, then the row eases back. */
+static void sg_sw_up(void) {
+    int a = sg.sw_row - 1, dx = sg.sw_dx;
+    sg_sw_end();
+    if (m1_abs(dx) < SG_SW_ACT_PX || !sg_valid() || (unsigned)a >= sg.count) return;
+    if (rowmenu_swipe(&sg.rm, deque_at(sg.list, (unsigned)a),
+                      sg.which == LS_LOCAL_FILTER ? (const lib_src_t *)0 : sg.src, dx < 0) &&
+        dx < 0)
+        fs_dirty(), sg_redraw(); /* (the row's star follows) */
+}
+
 static int sg_on_move(void *ctx, void *e) {
     (void)ctx;
+    if (sg_sw_move(e)) return RET_OK;
     if (sg.lift.on && e) {
         m1_lift_follow(&sg.lift, e);
     } else if (sg.down && e)
@@ -2167,6 +2303,7 @@ static int sg_on_down(void *ctx, void *e) {
     sg.down_more = a >= 0 && sg_in_zone(e);
     if (!sg.select && !sg.down_more) grid_set_press(&sg.press, a + 1, sg.sv);
     if (a >= 0 && !sg.select && sg_more()) rowmenu_hold_start(a, sg_on_hold);
+    if (!sg.down_more) sg_sw_down(a, e); /* (the "..." is the menu's) */
     return RET_OK;
 }
 
@@ -2174,6 +2311,12 @@ static int sg_on_up(void *ctx, void *e) {
     int a = sg.down - 1, more = sg.down_more, act = sg.down_act, name = sg.down_name, cover = sg.down_cover;
     (void)ctx;
     sg.down_name = sg.down_cover = 0;
+    if (sg.sw_on) {
+        sg.down = sg.down_more = sg.down_act = 0;
+        sg_sw_up();
+        return RET_OK;
+    }
+    sg.sw_cand = 0;
     if (sg.lift.on) {
         sg.down = sg.down_more = sg.down_act = 0;
         sg_lift_drop(e);
@@ -2231,6 +2374,7 @@ static int sg_on_abort(void *ctx, void *e) {
     (void)e;
     rowmenu_hold_stop();
     sg.down = sg.down_more = sg.down_act = sg.down_name = 0;
+    if (sg.sw_on || sg.sw_cand) sg_sw_end(); /* (no act: the row eases back) */
     if (sg.add_down) sg.add_down = 0, sg_redraw();
     sg_lift_end(1); /* (an abort puts the row back: nothing is written) */
     grid_set_press(&sg.press, 0, sg.sv);
@@ -2595,6 +2739,7 @@ static int sg_on_bg(void *ctx, void *e) {
     sg_bar_black();
     az_rail_end(&sg.al);
     rowmenu_close(&sg.rm);
+    sg_sw_drop(); /* (a swipe's row is in its place at once) */
     return sg_on_abort(ctx, e);
 }
 
@@ -2602,6 +2747,7 @@ static int sg_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     sg_lift_end(0);
+    sg_sw_drop();
     sg_bar_black();
     grid_close_stop(&sg.gc);
     if (sg.handle) bitmap_destroy(sg.handle);
@@ -2663,6 +2809,7 @@ static int sg_stack(void) {
     m1_timer_stop(&sg.gen_timer);
     ls_cover_end(&sg.cp);
     ls_spin_end(sg.spin);
+    sg_sw_drop();
     sg.more_timer = sg.stale_timer = sg.gen_timer = 0;
     memcpy(sg_under, &sg, sizeof sg);
     memset(&sg, 0, sizeof sg);

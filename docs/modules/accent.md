@@ -33,6 +33,14 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
   editing the file.
 - Both files are written through `home_write_atomic`.
 
+## A change on screen
+
+A change in either picker (`pal_bg_set`, `pal_accent_set`) is put in one frame, as 1.30.0 did: the
+setting is saved, `pal_apply` drops the cached pictures and invalidates the whole screen once, and
+the next frame paints the page, the status bar and the mini player in the new look together. There
+is no full-page fade: on the player a crossfade of the window read as a flicker. The hourly Light
+Auto change goes the same way.
+
 ## Accents
 
 **Neutral is the default and looks as it always did; no default is ever blue.** The accents:

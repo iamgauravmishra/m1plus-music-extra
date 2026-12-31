@@ -1314,6 +1314,27 @@ static void lsk_album(const char *name) {
     if (row < 0 || cc_open_album((void *)0, 0, row) < 0) pod_toast(TR("Not in Library"));
 }
 
+/* An album row's tap: its cover flies into the album page's header (patch/cardgrow.c), else the page as lsk_album opens it. */
+static int lsk_grow __attribute__((section(".scratch"))); /* the Albums row the flight opens */
+static int lsk_grow_open(void) { return album_page_up() ? -1 : cc_open_album((void *)0, 0, lsk_grow); }
+
+static void lsk_album_tap(int r) {
+    const struct ls_rank *e = &lsk.job->st.top[LSS_ALBUM][r];
+    grid_tile_t *t = grid_find(&lsk.g, r);
+    unsigned key = cc_key_of(e->sub, e->name);
+    int row = cc_find_album(e->name), rc[4];
+    if (!key) key = cc_album_rep_key(e->name);
+    rc[0] = LKR_ART_X, rc[1] = r * LKR_H + LKR_ART_Y, rc[2] = rc[3] = LSR_ART;
+    lsk_grow = row;
+    if (row < 0 || cg_busy() || !t || t->art != 1 || !t->bmp ||
+        !cg_grow(lsk.list, rc, albums_grow_rgb(lsk.win, key), lsk_grow_open)) {
+        lsk_album(e->name);
+        return;
+    }
+    cg_fly(t->bmp, 0, 0, LSR_ART, LSR_ART_R);
+    cg_fly_page(albums_page_tone(lsk.win, key));
+}
+
 /* The sheet's acts (lsk_on_hold). */
 #define LK_ACT_PLAY 0
 #define LK_ACT_ALBUM 1
@@ -1413,7 +1434,7 @@ static int lsk_on_list_up(void *ctx, void *e) {
     else if (lsk.kind == LSS_ARTIST)
         lsk_artist(lsk.job->st.top[LSS_ARTIST][r].name);
     else
-        lsk_album(lsk.job->st.top[LSS_ALBUM][r].name);
+        lsk_album_tap(r);
     return RET_OK;
 }
 

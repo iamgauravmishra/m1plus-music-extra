@@ -27,6 +27,7 @@ void ly_reload(void);
  * listeners; the lines are still Now Playing's stock rows. 0, or -1 with nothing changed (Now Playing has no engine, it is already taken, a label is refused). ly_release gives the engine back
  * to Now Playing (idempotent; ly_refresh does it as well when Now Playing is in front); ly_target is the box the engine drives now (0 stopped); ly_lines the rows it reads. */
 int ly_retarget(void *win, void *box, int h);
+int ly_view_top(int px); /* the lyrics head (patch/lyrhead.c) takes the box's top px; 0, or -1 with nothing changed */
 void ly_release(void);
 void *ly_target(void);
 int ly_lines(void);
