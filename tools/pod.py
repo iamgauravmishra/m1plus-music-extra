@@ -226,7 +226,6 @@ FUNCTIONS = {
     # normal window and fully opened
     'window_manager':          ('void *', 'void', 0x67b6b4),
     'widget_is_normal_window': ('int', 'void *', 0x670b40),   # (patch/nowplaying.c np_under_take: the page beneath, as a slide picks it)
-    'window_manager_paint_system_bar': ('int', 'void *, void *', 0x694d98),   # the status bar painted on a canvas, as the dialog highlighter's draw does over its picture (patch/ccfrost.c ccf_draw)
     'window_manager_snap_prev_window': ('int', 'void *, void *, void *', 0x67c8d0),   # the picture a slide takes of the page beneath: (wm, that page, a zeroed bitmap_t) (patch/nowplaying.c np_under_take; NPDRAG_PINS)
     'window_manager_check_and_layout': ('int', 'void *', 0x67bc80),   # (patch/battery.c bp_light_on: the main loop's layout pass before its paint, 0x697bf4)
     'window_manager_paint':    ('int', 'void *', 0x67bd44),   # (patch/battery.c bp_light_on: paints the window manager's dirty region now, what the main loop does at 0x697c04)

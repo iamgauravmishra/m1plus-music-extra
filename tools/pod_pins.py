@@ -1235,15 +1235,6 @@ PULLDOWN_PINS = (   # (address, stock word, what it proves)
     (0x4745d8, 0x2405010c, 'tile visitor 0x474540: widget_on(tile image, EVT_CLICK 0x10c): the tiles take pointer clicks only, no key event'),
     (0x4765e8, 0x0411fdb5, 'init: bal dropdown_showface (0x475cc0), the last call before the init returns 0'),
     (0x694f10, 0x8e3602bc, 'snap_prev: lw s6, 0x2bc(wm): the dialog highlighter (patch/ccfrost.h WM_HIGHLIGHTER)'),
-    (0x6a7cb0, 0x24060048, 'dialog_highlighter_set_bg: memcpy 0x48: a bitmap_t'), (0x6a7cb4, 0x26040010, 'dialog_highlighter_set_bg: into dh + 0x10 (HL_IMG)'),
-    # the glass's draw (patch/ccfrost.c ccf_draw): the highlighter's vtable at dh + 0x70, its draw word 3, called with (dh, percent); the default's vtable and draw; its canvas at dh + 0x58; the status bar painter
-    (0x6a7de0, 0x8c820070, 'dialog_highlighter_draw: lw v0, 0x70(a0): the vtable (HL_VT)'), (0x6a7dec, 0x8c59000c, 'dialog_highlighter_draw: lw t9, 0xc(v0): its draw (HL_VT_DRAW)'),
-    (0x6a7df8, 0x03200008, 'dialog_highlighter_draw: jr t9 (a tail call: a0, a1 as given)'),
-    (0x693108, 0x04115297, 'dialog_highlighter_default_create: bal dialog_highlighter_create'), (0x69310c, 0x24840a50, '... with the default vtable 0x980a50 (HL_VT_DEFAULT)'),
-    (0x980a58, 0x00000078, 'the default vtable: size 0x78'), (0x980a5c, 0x00692c58, 'the default vtable: draw 0x692c58 (HL_DRAW_DEFAULT)'),
-    (0x692cb0, 0x8c900058, 'the default draw: lw s0, 0x58(a0): its canvas (HL_CANVAS)'),
-    (0x694d98, 0x3c1c0037, 'window_manager_paint_system_bar: its prologue (lui gp)'), (0x692d58, 0x8f99e18c, 'the default draw: lw t9, GOT window_manager_paint_system_bar'),
-    (0x6712a0, 0x24020116, 'widget_move: the event after the move, 0x116 (EVT_MOVE_DONE)'),
 )
 PULLDOWN_FLAG_PINS = (   # (address, stock word, what it proves)
     (0x4cdb14, 0x8fbc0010, 'on_wm_tsmove_fun: lw gp, 0x10(sp) after navigator_to("dialog/dropdown_dialog") returned 0xd'),

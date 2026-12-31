@@ -2448,7 +2448,7 @@ class OwnPD(FrostPD):
         if self.handlers.get(address) == 'window_manager_snap_prev_window':
             a1, a2 = u.reg_read(UC_MIPS_REG_A1), u.reg_read(UC_MIPS_REG_A2)
             self.calls.append(('snap', a1))
-            data = self.alloc(320 * 480 * 4)
+            data = getattr(self, 'snapbuf', 0) or self.alloc(320 * 480 * 4); self.snapbuf = data   # (one buffer: a picture taken again is drawn afresh)
             row = lambda y: (b'\x00\x00\xff\xff' * 320) if 200 <= y < 240 else (b'\xff\xff\xff\xff' * 160 + b'\x00\x00\x00\xff' * 160)
             self.u.mem_write(data, b''.join(row(y) for y in range(480)))
             self.setword(a2, 320); self.setword(a2 + 4, 480); self.setword(a2 + 8, 1280); self.setword(a2 + CF['BITMAP_DATA'], data)
@@ -2460,160 +2460,132 @@ class OwnPD(FrostPD):
         super()._hook(u, address, size, _)
 
 
-def own_glass_tests(ctx):
-    """The Control Center's glass when stock's dialog picture is not there (no highlighter) or not usable: our own picture of the window under the dialog, taken once outside the
-    paint (a one-shot timer), blurred in place, drawn by the dialog under its panel only, at the rows it covers on the screen, so it grows with the pull; freed with the dialog.
-    The picture is the player's own kind (BGRA8888, 320 x 480, line 1280)."""
+def glass_tests(ctx):
+    """The Control Center's glass (patch/ccfrost.c): our own picture of the window under the dialog, taken outside the paint (a one-shot timer), blurred and dimmed in place,
+    drawn by the dialog under its panel only, at the rows it covers on the screen, so it grows with the pull; taken whether or not stock's highlighter holds a picture
+    (stock's picture showed no blur on the player); again when Light Auto switches; freed with the dialog. The picture is the player's own kind (BGRA8888, 320 x 480,
+    line 1280)."""
     expect = ctx.expect
-    m = OwnPD(pages=True)
-    page = m.alloc(0x80); m.types[page] = 'window'; m.children[m.wm] = [page, m.dlg]
-    m.setword(m.wm + CF['WM_HIGHLIGHTER'], 0); m.open()
-    fn = m.bound.get((m.dlg, O['EVT_BEFORE_PAINT']))
-    cv = m.alloc(0x80); m.u.mem_write(cv, bytes(0x80)); m.u.mem_write(cv + O['CANVAS_ALPHA'], b'\xff')
-    ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], cv)
-    def paint(y):
+    def world(hl_picture=False, take_ok=True):
+        m = OwnPD(pages=True)
+        page = m.alloc(0x80); m.types[page] = 'window'; m.children[m.wm] = [page, m.dlg]
+        hl = 0
+        if hl_picture:   # stock's highlighter with a picture of its own, as the window manager makes it for the dialog
+            hl = m.alloc(0x80); m.u.mem_write(hl, bytes(0x80)); data = m.alloc(64)
+            m.setword(hl + 0x10, 320); m.setword(hl + 0x14, 480); m.setword(hl + 0x18, 1280); m.setword(hl + 0x10 + CF['BITMAP_DATA'], data)
+            m.u.mem_write(hl + 0x10 + O['BITMAP_FORMAT'], struct.pack('<H', 3)); m.u.mem_write(data, bytes(64)); m.hl_data = data   # (its first pixels: never touched)
+        m.setword(m.wm + CF['WM_HIGHLIGHTER'], hl); m.open()
+        m.page, m.fn = page, m.bound.get((m.dlg, O['EVT_BEFORE_PAINT']))
+        m.cv = m.alloc(0x80); m.u.mem_write(m.cv, bytes(0x80)); m.u.mem_write(m.cv + O['CANVAS_ALPHA'], b'\xff')
+        m.ev = m.alloc(0x40); m.u.mem_write(m.ev, bytes(0x40)); m.setword(m.ev + O['EVENT_PAINT_CANVAS'], m.cv)
+        if not take_ok: m.children[m.wm] = [m.dlg]   # no window under the dialog: nothing to take
+        return m
+    def paint(m, y=-340):
         m.setword(m.dlg + 4, y); m.setword(m.dlg + 0xc, 340); m.calls = []; m.blits = []
-        m.call(fn[0], a0=fn[1], a1=ev, count=200000000)
-        return [c for c in m.calls if c[0] == 'canvas_draw_image'], [b for b in m.blits]
-    d, _ = paint(-340)
-    once = [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['ccf_own_take']]
-    expect(not d and once and not [c for c in m.calls if c[0] == 'snap'], f'no highlighter: the first paint draws nothing and asks for our picture outside the paint ({once})')
-    m.calls = []; m.call(PSYMS['ccf_own_take'], a0=0, count=300000000)
-    snaps = [c for c in m.calls if c[0] == 'snap']
-    a2, data = m.own
-    left, right = tuple(m.u.mem_read(data + (60 * 320 + 20) * 4, 3)), tuple(m.u.mem_read(data + (60 * 320 + 300) * 4, 3))
-    expect(snaps == [('snap', page)] and ('widget_invalidate_force', m.dlg) in m.calls and left[0] < 200 and right[0] < 20,
-           f'our picture of the page under the dialog, blurred and dimmed in place, the dialog repainted ({snaps}, {left}, {right})')
+        m.call(m.fn[0], a0=m.fn[1], a1=m.ev, count=200000000)
+        return [b for b in m.blits if getattr(m, 'own', None) and b[0] == m.own[0]]
+    def asks(m): return [c for c in m.calls if c[0] == 'timer_add' and c[1] == PSYMS['ccf_own_take']]
+    def take(m): m.calls = []; m.call(PSYMS['ccf_own_take'], a0=0, count=300000000)
+    def px(m, x, y): return tuple(m.u.mem_read(m.own[1] + (y * 320 + x) * 4, 3))
+    for what, hp in (('no highlighter', False), ('stock\'s highlighter holding a picture', True)):
+        m = world(hl_picture=hp)
+        d = paint(m)
+        expect(not d and len(asks(m)) == 1 and not [c for c in m.calls if c[0] == 'snap'], f'{what}: the first paint draws nothing and asks for our picture outside the paint ({asks(m)})')
+        paint(m)
+        expect(not asks(m), f'{what}: a second paint while the take is due asks nothing more')
+        take(m)
+        snaps = [c for c in m.calls if c[0] == 'snap']
+        styles = [c for c in getattr(m, 'styled', []) if c[1] == 'normal:bg_color']
+        expect(snaps == [('snap', m.page)] and ('widget_invalidate_force', m.dlg) in m.calls and styles == [(m.dlg, 'normal:bg_color', CF['CCF_PANEL'] & 0xffffffff)],
+               f'{what}: our picture of the page under the dialog, the panel lighter over it, the dialog repainted ({snaps}, {styles})')
+        if hp:
+            expect(bytes(m.u.mem_read(m.hl_data, 64)) == bytes(64), 'stock\'s highlighter picture is neither read into the glass nor written')
+    left, edge, right = px(m, 20, 60), px(m, 160, 60), px(m, 300, 60)
+    expect(CF['CCF_VMAX'] - 8 <= left[0] <= CF['CCF_VMAX'] + 4 and right[0] < 20 and right[0] < edge[0] < left[0],
+           f'blurred and dimmed in place: a white page only as far as the captions need (at most CCF_VMAX {CF["CCF_VMAX"]}), the edge mixed ({left}, {edge}, {right})')
+    a2 = m.own[0]
     for y, rows in ((-340, 0), (-255, 85), (-170, 170), (-85, 255), (0, 340)):   # (pulled 0, 25, 50, 75 and 100 %)
-        d, bl = paint(y)
-        mine = [b for b in bl if b[0] == a2]
+        mine = paint(m, y)
         expect((mine == [(a2, (0, 0, 320, rows), (0, -y, 320, rows))]) if rows else not mine,
                f'pulled to y {y}: the glass under the panel only, its {rows} rows on the screen at the panel\'s place ({mine})')
-    m.call(PSYMS['ccf_on_destroy'], a0=m.dlg, a1=0)
+        expect(not asks(m) and not [c for c in m.calls if c[0] == 'snap'], f'pulled to y {y}: nothing taken again')
+    fn = m.bound.get((m.dlg, O['EVT_DESTROY'])); m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000)
     expect(('bitmap_destroy', a2) in [c[:2] for c in m.calls], 'the picture freed with the dialog')
+    m.blits = []; m.call(m.fn[0], a0=m.fn[1], a1=m.ev, count=2000000)
+    expect(not m.blits and not asks(m), 'after the dialog is gone: nothing drawn, nothing asked')
+
+    # Light Auto switched by the clock while the panel is open: the picture taken again, toward the paper
+    lm = world(); lm.fs['/mnt/data/m1plus/appearance-background'] = b'3\n'; lm.wall = 1800000000 - 9 * 3600; lm.call(PSYMS['pal_load'], count=4000000)
+    paint(lm); take(lm); night = px(lm, 20, 60)
+    lm.wall = 1800000000; lm.call(PSYMS['pal_refresh'], count=4000000)
+    d = paint(lm, 0)
+    expect(not d and len(asks(lm)) == 1, f'Light Auto turns on while the panel is open: the old glass not drawn, the picture asked for again ({asks(lm)})')
+    take(lm); day = px(lm, 20, 60)
+    expect(night[0] <= CF['CCF_VMAX'] + 4 and day[0] >= 200, f'the new glass toward the paper (a white page {night} -> {day})')
+    paint(lm, 0)
+    expect(not asks(lm), 'then nothing again')
+
+    # a take that finds nothing is asked again at most CCF_TRIES times, never on every paint
+    m = world(take_ok=False); n = 0
+    for _ in range(CF['CCF_TRIES'] + 4):
+        paint(m); n += len(asks(m))
+        if asks(m): take(m)
+    expect(n == CF['CCF_TRIES'] and not getattr(m, 'own', None), f'no window under the dialog: {n} asks (CCF_TRIES {CF["CCF_TRIES"]}), nothing taken, stock\'s look')
+    m = OwnPD(pages=True); m.present.add(KILL_SD_); m.open()
+    expect((m.dlg, O['EVT_BEFORE_PAINT']) not in m.bound, 'the kill switch: not bound')
 
 
-def frost_tests(ctx):
-    """The frosted backdrop (patch/ccfrost.c): the highlighter's picture of the page under the panel, blurred once in place on any of the lcd's formats, the screen repainted; any
-    other picture left sharp."""
+def blur_tests(ctx):
+    """The blur (gl_frost, patch/ccfrost.c, shared with the Volume page): a picture blurred in place on any of the lcd's formats (upstream's strength), any other picture left
+    sharp."""
     expect = ctx.expect
     W, H = 320, 480
-    def world(fmt=None, bpp=2, w=W, h=H, picture=True, **kw):
-        m = FrostPD(pages=True, **kw)
-        hl = m.alloc(0x80); m.u.mem_write(hl, bytes(0x80)); m.setword(m.wm + CF['WM_HIGHLIGHTER'], hl)
-        img = hl + CF['HL_IMG']; m.hl_img = img
-        if picture:
-            data = m.alloc(w * h * bpp)
-            px = []
-            for y in range(h):   # the page: white left of x 160, black right of it; a red band in rows 200 .. 239
-                for x in range(w):
-                    rgb = (255, 0, 0) if 200 <= y < 240 else (255, 255, 255) if x < 160 else (0, 0, 0)
-                    px.append(rgb)
-            if bpp == 2: raw = b''.join(struct.pack('<H', (b >> 3) << 11 | (g >> 2) << 5 | r >> 3) for r, g, b in px)
-            else: raw = b''.join(bytes((r, g, b, 0xff)) for r, g, b in px)
-            m.u.mem_write(data, raw)
-            m.setword(img, w); m.setword(img + 4, h); m.setword(img + 8, w * bpp); m.setword(img + CF['BITMAP_DATA'], data)
-            m.u.mem_write(img + O['BITMAP_FORMAT'], struct.pack('<H', fmt if fmt is not None else O['BITMAP_BGR565']))
-            m.data, m.bpp = data, bpp
-        m.open()
+    def world(fmt=None, bpp=2, w=W, h=H):
+        m = FrostPD(pages=True)
+        img = m.alloc(0x48); m.u.mem_write(img, bytes(0x48)); m.hl_img = img
+        data = m.alloc(w * h * bpp)
+        px = []
+        for y in range(h):   # the page: white left of x 160, black right of it; a red band in rows 200 .. 239
+            for x in range(w):
+                px.append((255, 0, 0) if 200 <= y < 240 else (255, 255, 255) if x < 160 else (0, 0, 0))
+        if bpp == 2: raw = b''.join(struct.pack('<H', (b >> 3) << 11 | (g >> 2) << 5 | r >> 3) for r, g, b in px)
+        else: raw = b''.join(bytes((r, g, b, 0xff)) for r, g, b in px)
+        m.u.mem_write(data, raw)
+        m.setword(img, w); m.setword(img + 4, h); m.setword(img + 8, w * bpp); m.setword(img + CF['BITMAP_DATA'], data)
+        m.u.mem_write(img + O['BITMAP_FORMAT'], struct.pack('<H', fmt if fmt is not None else O['BITMAP_BGR565']))
+        m.data, m.bpp, m.img = data, bpp, img
         return m
-    def paint(m):
-        fn = m.bound.get((m.dlg, O['EVT_BEFORE_PAINT']))
-        if not fn: return None
-        m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000000); return m.calls
+    def blur(m):   # gl_frost(img, 0, CCF_TEXT_H, black, 256, 0): the blur alone, not dimmed
+        m.setword(STACK + 16, 256); m.setword(STACK + 20, 0)
+        m.call(PSYMS['gl_frost'], a0=m.img, a1=0, a2=CF['CCF_TEXT_H'], a3=0, count=200000000)
+        return m.u.reg_read(UC_MIPS_REG_V0)
     def pix(m, x, y):
         if m.bpp == 2:
             v = struct.unpack('<H', bytes(m.u.mem_read(m.data + (y * W + x) * 2, 2)))[0]
             return ((v & 31) << 3, (v >> 5 & 63) << 2, (v >> 11) << 3)
         return tuple(m.u.mem_read(m.data + (y * W + x) * 4, 3))
     m = world(); m.count()
-    calls = paint(m); n = m._icount
-    expect(n < 16000000, f'the blur of 320 x 480 BGR565: {n / 1e6:.1f} M instructions, once per opening')
+    k = blur(m); n = m._icount; calls = m.calls
+    expect(k and n < 16000000, f'the blur of 320 x 480 BGR565: {n / 1e6:.1f} M instructions, once per opening (k {k})')
     al = [c[2] for c in calls if c[0] == 'calloc']; fr = [c[1] for c in calls if c[0] == 'free']
-    expect(len(al) == 2 and all(al) and sorted(al) == sorted(fr), f'its two work buffers are freed before the paint returns: nothing kept per opening ({al}, {fr})')
-    expect(calls is not None and ('widget_invalidate_force', m.wm) in calls and ('bitmap_unlock_buffer',) in calls,
-           f'the first paint blurs the picture in place and repaints the whole screen ({[c[0] for c in calls or []][:12]})')
+    expect(len(al) == 2 and all(al) and sorted(al) == sorted(fr), f'its two work buffers are freed before it returns: nothing kept ({al}, {fr})')
     far_l, far_r, edge, band, above = pix(m, 20, 60), pix(m, 300, 60), pix(m, 160, 60), pix(m, 80, 220), pix(m, 80, 120)
     expect(far_l[0] >= 240 and far_r[0] <= 16 and 60 < edge[0] < 200 and abs(edge[0] - edge[1]) <= 8,
            f'BGR565: far from the edge the page keeps its colour, at the edge the two sides mix ({far_l}, {far_r}, {edge})')
     expect(band[0] >= 200 and band[1] < 120 and above[0] >= 240 and above[1] >= 220,
            f'a 40 px band stays its colour in its middle, the rows 80 px above it are unchanged ({band}, {above})')
-    def spread(m):   # the width of the edge's ramp (columns between 10 % and 90 %)
-        vals = [pix(m, x, 60)[0] for x in range(100, 220)]
-        return sum(1 for v in vals if 0.1 * 255 < v < 0.9 * 255)
-    s = spread(m)
+    vals = [pix(m, x, 60)[0] for x in range(100, 220)]
+    s = sum(1 for v in vals if 0.1 * 255 < v < 0.9 * 255)
     expect(16 <= s <= 48, f'(spread {s}) the blur is upstream\'s (a 4 x downsample, three 7-tap boxes per axis): the edge spreads over {s} px')
-    before = bytes(m.u.mem_read(m.data, W * H * 2)); calls = paint(m)
-    expect(bytes(m.u.mem_read(m.data, W * H * 2)) == before and not any(c[0] == 'widget_invalidate_force' for c in calls), 'later paints: nothing blurred again, nothing repainted')
     for fmt in (O['BITMAP_RGBA8888'], 3):
-        m = world(fmt, 4); paint(m)
+        m = world(fmt, 4); blur(m)
         expect(pix(m, 20, 60)[0] >= 250 and 60 < pix(m, 160, 60)[0] < 200 and struct.unpack('<I', bytes(m.u.mem_read(m.data + (60 * W + 160) * 4, 4)))[0] >> 24 == 0xff,
                f'format {fmt} (32-bit, alpha last): blurred, the alpha kept ({pix(m, 160, 60)})')
     for what, kw in (('ABGR8888 (alpha first)', dict(fmt=2, bpp=4)), ('BGR888', dict(fmt=7, bpp=4)), ('another size', dict(w=318, h=480))):
-        m = world(**kw); raw = bytes(m.u.mem_read(m.data, 64)); calls = paint(m)
-        expect(bytes(m.u.mem_read(m.data, 64)) == raw and not any(c[0] == 'widget_invalidate_force' for c in calls), f'{what}: left sharp, nothing repainted')
-    m = world(); m.calloc_fail = True; raw = bytes(m.u.mem_read(m.data + 160 * 2 + 60 * W * 2, 8)); calls = paint(m)
-    expect(bytes(m.u.mem_read(m.data + 160 * 2 + 60 * W * 2, 8)) == raw and not any(c[0] == 'widget_invalidate_force' for c in calls), 'no memory: left sharp')
-    m = world(picture=False); calls = paint(m)
-    expect(calls is not None and not any(c[0] == 'widget_invalidate_force' for c in calls), 'no picture yet: nothing (the next paints look again)')
-    m = FrostPD(pages=True); m.open()
-    expect(paint(m) is not None, 'no highlighter: the paint does nothing (stock\'s look)')
-    m = FrostPD(pages=True); m.present.add(KILL_SD_); m.open()
-    expect((m.dlg, O['EVT_BEFORE_PAINT']) not in m.bound, 'the kill switch: not bound')
-
-    # the glass (the default highlighter's: its draw becomes ours): a sharp copy kept, the picture blurred and dimmed in place, the panel lighter, the glass drawn at the panel's open part
-    CFK = cdefs.defines(os.path.join(ROOT, 'patch', 'ccfrost.h'))
-    def glass(fmt=3, **kw):
-        m = world(fmt, 4, **kw); hl = m.word(m.wm + CF['WM_HIGHLIGHTER'])
-        m.setword(hl + CFK['HL_VT'], CFK['HL_VT_DEFAULT']); canvas = m.alloc(0x80); m.u.mem_write(canvas, bytes(0x80)); m.u.mem_write(canvas + O['CANVAS_ALPHA'], b'\xff')
-        m.setword(hl + CFK['HL_CANVAS'], canvas); m.setword(m.dlg + 0xc, 340); m.setword(m.dlg + 4, 0)
-        return m, hl, canvas
-    def hl_draw(m, hl, y, percent=0x3f800000):
-        m.setword(m.dlg + 4, y); vt = m.word(hl + CFK['HL_VT'])
-        m.calls = []; m.blits = []; m.call(m.word(vt + 4 * CFK['HL_VT_DRAW']), a0=hl, a1=percent, count=2000000)
-        return [c for c in m.calls if c[0] in ('canvas_draw_image', 'canvas_set_global_alpha', 'window_manager_paint_system_bar', 'canvas_fill_rect')]
-    m, hl, canvas = glass(); calls = paint(m)
-    made = [c for c in calls if c[0] == 'bitmap_create_ex']; vt = m.word(hl + CFK['HL_VT'])
-    styles = [c for c in getattr(m, 'styled', []) if c[1] == 'normal:bg_color']
-    expect(made == [('bitmap_create_ex', W, H)] and vt != CFK['HL_VT_DEFAULT'] and m.word(vt + 4 * CFK['HL_VT_DRAW']) == PSYMS['ccf_draw'] and [m.word(vt + 4 * i) for i in range(8) if i != CFK['HL_VT_DRAW']] == [m.word(CFK['HL_VT_DEFAULT'] + 4 * i) for i in range(8) if i != CFK['HL_VT_DRAW']],
-           f'the default highlighter: a sharp copy made, its own vtable copy with our draw, the rest of stock\'s words kept ({made}, {vt:#x})')
-    expect(styles == [(m.dlg, 'normal:bg_color', CFK['CCF_PANEL'] & 0xffffffff)], f'the panel lighter over the glass (its bg_color set) ({styles})')
-    far_l = pix(m, 20, 60)
-    expect(CFK['CCF_VMAX'] - 8 <= far_l[0] <= CFK['CCF_VMAX'] + 4, f'a white page: dimmed only as far as the captions need (its brightest point {far_l[0]}, at most CCF_VMAX {CFK["CCF_VMAX"]})')
-    sharp = made and m.bitmaps and next(iter(m.bitmaps))
-    # Light Auto switched by the clock while the panel is open: the sharp copy blurred again toward the paper
-    lm, lhl, _ = glass(); lm.fs['/mnt/data/m1plus/appearance-background'] = b'3\n'; lm.wall = 1800000000 - 9 * 3600; lm.call(PSYMS['pal_load'], count=4000000)
-    paint(lm); night = pix(lm, 20, 60)
-    lm.wall = 1800000000; lm.call(PSYMS['pal_refresh'], count=4000000); calls = paint(lm); day = pix(lm, 20, 60)
-    expect(night[0] <= CFK['CCF_VMAX'] + 4 and day[0] >= 200 and ('widget_invalidate_force', lm.wm) in calls and lm.word(lhl + CFK['HL_VT']) != CFK['HL_VT_DEFAULT'],
-           f'Light Auto turns on while the panel is open: the glass made again from the sharp copy, toward the paper, the screen repainted (a white page {night} -> {day})')
-    calls = paint(lm)
-    expect(not any(c[0] == 'widget_invalidate_force' for c in calls), 'then nothing again')
-    m.fills = []; d = hl_draw(m, hl, 0)
-    expect([c[0] for c in d] == ['canvas_draw_image', 'window_manager_paint_system_bar'] and d[0][1] == hl + CF['HL_IMG'] and len(m.fills) == 1 and m.fills[0][1:] == (0, 0, 320, 30) and 100 <= m.fills[0][0] >> 24 <= 130,
-           f'open: the glass alone, then the live status bar, dimmed as the glass ({d}, {[(hex(f[0]),) + tuple(f[1:]) for f in m.fills]})')
-    d = hl_draw(m, hl, -170)
-    al = [c[2] for c in d if c[0] == 'canvas_set_global_alpha']
-    expect([c[1] for c in d if c[0] == 'canvas_draw_image'] == [sharp, hl + CF['HL_IMG']] and al[:1] and 120 <= al[0] <= 135 and al[-1] == 255,
-           f'half pulled: the sharp page, the glass over it at half alpha, the alpha put back ({d})')
-    d = hl_draw(m, hl, -340)
-    m.fills = []; d = hl_draw(m, hl, -340)
-    expect([c[1] for c in d if c[0] == 'canvas_draw_image'] == [sharp] and not m.fills, f'out of view: the sharp page alone, no dim ({d})')
-    d = hl_draw(m, hl, 0, 0x3f000000)
-    al = [c[2] for c in d if c[0] == 'canvas_set_global_alpha']
-    expect(al[:1] and 125 <= al[0] <= 128, f'an animation at 0.5: the glass at half alpha too ({al})')
-    fn = m.bound.get((m.dlg, CFK['EVT_MOVE_DONE']))
-    m.setword(m.dlg + 4, -100); m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000)
-    expect(fn and ('widget_invalidate_force', m.wm) in m.calls, 'a move of the panel that changes the glass repaints the whole screen')
-    hl_draw(m, hl, -100); m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000)
-    expect(('widget_invalidate_force', m.wm) not in m.calls, 'and one that does not, nothing')
-    fn = m.bound.get((m.dlg, O['EVT_DESTROY'])); m.calls = []; m.call(fn[0], a0=fn[1], a1=0, count=200000)
-    expect(('bitmap_destroy', sharp) in m.calls and not hl_draw(m, hl, 0), 'the panel destroyed: the sharp copy freed, our draw draws nothing more')
-    m, hl, canvas = glass(); m.bitmap_ok = False; calls = paint(m)
-    expect(m.word(hl + CFK['HL_VT']) == CFK['HL_VT_DEFAULT'] and pix(m, 20, 60)[0] >= 240 and not getattr(m, 'styled', []) and ('widget_invalidate_force', m.wm) in calls,
-           'no memory for the sharp copy: the picture blurred alone under stock\'s draw, the panel as the asset has it (as before)')
-    m, hl, canvas = glass(w=318); calls = paint(m)
-    expect(m.word(hl + CFK['HL_VT']) == CFK['HL_VT_DEFAULT'] and not [c for c in calls if c[0] == 'bitmap_create_ex'] and not getattr(m, 'styled', []), 'a picture the blur does not take: no copy, stock\'s draw')
+        m = world(**kw); raw = bytes(m.u.mem_read(m.data, 64))
+        expect(not blur(m) and bytes(m.u.mem_read(m.data, 64)) == raw, f'{what}: left sharp, 0 answered')
+    m = world(); m.calloc_fail = True; raw = bytes(m.u.mem_read(m.data + 160 * 2 + 60 * W * 2, 8))
+    expect(not blur(m) and bytes(m.u.mem_read(m.data + 160 * 2 + 60 * W * 2, 8)) == raw, 'no memory: left sharp, 0 answered')
 
 
-SECTIONS = [own_glass_tests, hook_tests, pages_tests, card_tests, radio_tests, page_tests, labels_tests, files_tests, own_tests, hold_tests, flags_tests, playtile_tests, stockopen_tests, gate_tests, close_tests, frost_tests]
+SECTIONS = [glass_tests, hook_tests, pages_tests, card_tests, radio_tests, page_tests, labels_tests, files_tests, own_tests, hold_tests, flags_tests, playtile_tests, stockopen_tests, gate_tests, close_tests, blur_tests]

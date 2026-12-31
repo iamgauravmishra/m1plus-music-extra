@@ -54,9 +54,10 @@ def cc_today(s, work, under):
 
 
 def cc_glass(s, work, under):
-    """ccf_draw at its place: the glass, the status bar dimmed as the glass, the 50 % panel (CCF_PANEL), the controls."""
+    """The glass at its place (ccf_own_draw): under the panel the blurred page, below it stock's dimmed page; the 50 % panel (CCF_PANEL), the controls."""
     g, k = frost(under, 0, PANEL_H, CF['CCF_KMAX'], CF['CCF_VMAX'])
-    im = g.convert('RGBA')
+    im = Image.blend(under, Image.new('RGB', under.size, (0, 0, 0)), HIGHLIGHT / 255).convert('RGBA')
+    im.paste(g.convert('RGBA').crop((0, 0, 320, PANEL_H)), (0, 0))
     im.alpha_composite(Image.new('RGBA', (320, PANEL_H), (0, 0, 0, CF['CCF_PANEL'] >> 24)), (0, 0))
     im.alpha_composite(preview.controls(s, work, bg=(0, 0, 0, 0)).crop((0, 0, 320, PANEL_H)), (0, 0))
     return im.convert('RGB'), k

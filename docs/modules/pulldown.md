@@ -60,36 +60,29 @@ dialog's init and one on touch down ([payload](payload.md)).
 
 ## Backdrop
 
-Stock's dialog has `highlight` `default(alpha=100)`: as it opens, the window manager takes one
-picture of the windows below (`window_manager_default_snap_prev_window`, an offline canvas in
-the lcd's own format) and draws it under the dialog, dimmed by alpha 100, on every frame.
-`patch/ccfrost.c` turns it into glass in the dialog's first paints (`ccf_on_paint`, at most
-`CCF_TRIES`; the highlighter at `WM_HIGHLIGHTER`, its `bitmap_t` at `HL_IMG`):
+`patch/ccfrost.c` puts the panel on glass made from a picture of ours. Stock's dialog has
+`highlight` `default(alpha=100)`, whose picture of the page (at `WM_HIGHLIGHTER`) did not show on
+the player; it is neither read nor written.
 
-- A sharp copy is kept (`gl_copy`), then the picture is blurred in place: upstream M1+ Music
-  1.14's recipe (`lvcc_blur_rect`, MIT, imfing), 4 x 4 block means, three passes of a 7-tap box per
-  axis (`CCF_R` 3), a bilinear upsample.
-- Before the upsample it is moved toward the tint (black, or Light Mode's paper: `ui_ink`): it keeps
-  at most `CCF_KMAX` / 256 of its distance, less where the page is bright, so the brightest point of
-  the panel's rows stays within `CCF_VMAX` of the tint (`gl_frost`). Under the 50 % panel the
-  captions (`#B0B0B0`) keep 4.5:1 over a white page.
-- The highlighter's draw becomes ours (its own copy of the vtable, word `HL_VT_DRAW`; only the
-  default draw, `HL_VT_DEFAULT`): the sharp page, the glass over it at the panel's open part (the
-  dialog's y, as stock's drag and slide move it, times the window manager's percent), then the live
-  status bar dimmed as the glass. A move of the dialog (`EVT_MOVE` after it) repaints the screen.
-  The sharp copy is freed with the dialog. A paint in another tint than the glass's (Light Auto
-  switched by the clock while the panel is open) copies the sharp page back and blurs it again.
-- BGR565 and the 32-bit formats with alpha last are taken. No memory for the sharp copy: the
-  picture blurred alone under stock's draw. Any other format or size, no memory for the two 38 KB
-  work buffers (freed at once): stock's sharp dimmed page and the 92 % panel. No lcd buffer is
-  read or written, and no other highlighter is touched.
-- **Our own picture.** No highlighter at the dialog's first paint, a picture in a format the blur
-  does not take, or none in its first `CCF_TRIES` paints: a one-shot timer (outside the paint,
-  `ccf_own_take`) has `window_manager_snap_prev_window` paint the window under the dialog into a
-  picture of ours, as the Volume page's glass does, and blurs it in place. The dialog's own
-  `EVT_BEFORE_PAINT` draws its rows under the panel only (the screen rows the dialog covers, at its
-  place), so the glass grows with the pull; the page below the panel is as stock leaves it. Another
-  size or format, or no memory: stock's look. Freed with the dialog.
+- **The picture.** At a paint of the dialog with no glass yet, a one-shot timer (outside the paint,
+  `ccf_own_take`; at most `CCF_TRIES` an opening) has `window_manager_snap_prev_window` paint the
+  window under the dialog (`ccf_below`: the nearest visible normal window) into a `bitmap_t` of
+  ours, as the Volume page's glass does. It must be 320 x 480 in BGR565 or a 32-bit format with
+  alpha last.
+- **The blur**, in place: upstream M1+ Music 1.14's recipe (`lvcc_blur_rect`, MIT, imfing), 4 x 4
+  block means, three passes of a 7-tap box per axis (`CCF_R` 3), a bilinear upsample. Before the
+  upsample it is moved toward the tint (black, or Light Mode's paper: `ui_ink`): it keeps at most
+  `CCF_KMAX` / 256 of its distance, less where the page is bright, so the brightest point of the
+  panel's rows stays within `CCF_VMAX` of the tint (`gl_frost`). Under the 50 % panel
+  (`CCF_PANEL`, set once the glass is there) the captions (`#B0B0B0`) keep 4.5:1 over a white page.
+- **The draw.** The dialog's own `EVT_BEFORE_PAINT` draws the picture's rows the dialog covers on
+  the screen, at its place, under its panel, so the glass grows with the pull. The page below the
+  panel is stock's.
+- **Light Auto** switched by the clock while the panel is open: the glass is freed and taken again
+  in the new tint.
+- No window under the dialog, another size or format, or no memory for the two 38 KB work buffers
+  (freed at once): no glass, the 92 % panel. The picture is freed with the dialog. No lcd buffer is
+  read or written.
 
 The Volume page uses the same glass over its own picture of the page beneath ([volume](volume.md)
 "Page").

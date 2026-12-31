@@ -751,8 +751,6 @@ class Machine:
             self.calls.append(('label_set_line_wrap', a0, a1))
         elif name == 'slide_indicator_set_max':
             self.calls.append(('slide_indicator_set_max', a0, a1))
-        elif name == 'window_manager_paint_system_bar':   # (wm, canvas): the dialog highlighter's draw paints the status bar (patch/ccfrost.c)
-            self.calls.append(('window_manager_paint_system_bar', a0, a1))
         elif name == 'widget_set_style':   # (widget, name, value_t): kept in styled, the list SelectMachine keeps too; the colour is the uint32 at 8
             if not hasattr(self, 'styled'): self.styled = []
             self.styled.append((a0, self.read_cstr(a1), self.word(a2 + 8)))

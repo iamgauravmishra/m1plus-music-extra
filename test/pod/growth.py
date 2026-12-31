@@ -2,7 +2,6 @@
 (armed less removed), the files and descriptors it has open and the pictures it keeps. Nothing may grow between the two counts. One section per effect (each its own process). Widget timers are run until they end, as the main loop would run them; main-loop timers are only counted (armed per repeat), since the harness never
 runs them."""
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
-import struct
 
 N0, N1 = 20, 200
 LOW = False   # low_tests: every effect again with no memory to be had (calloc, bitmaps and snapshots refused), fewer repeats
@@ -92,13 +91,9 @@ def coverflow_tests(ctx):
 def cc_tests(ctx):
     """Control Center opened over a page (the backdrop blurred), page 2 swiped to and back, a tap on the grabber, then closed."""
     PT = sibling('pdtiles')
-    W, H = 320, 480
     def make():
-        m = PT.FrostPD(pages=True)
-        hl = m.alloc(0x80); m.u.mem_write(hl, bytes(0x80)); m.setword(m.wm + PT.CF['WM_HIGHLIGHTER'], hl)
-        img = hl + PT.CF['HL_IMG']; m.hl_img = img
-        data = m.alloc(W * H * 2); m.setword(img, W); m.setword(img + 4, H); m.setword(img + 8, W * 2); m.setword(img + PT.CF['BITMAP_DATA'], data)
-        m.u.mem_write(img + O['BITMAP_FORMAT'], struct.pack('<H', O['BITMAP_BGR565']))
+        m = PT.OwnPD(pages=True)
+        page = m.alloc(0x80); m.types[page] = 'window'; m.children[m.wm] = [page, m.dlg]
         return m
     def ev(m, kind, x, y):
         fn, c = m.bound[(m.dlg, O[kind])]
@@ -107,6 +102,8 @@ def cc_tests(ctx):
     def cycle(m, k):
         m.open()
         fn = m.bound.get((m.dlg, O['EVT_BEFORE_PAINT']))
+        if fn: m.call(fn[0], a0=fn[1], a1=0, count=200000000)
+        m.call(PSYMS['ccf_own_take'], a0=0, count=300000000)   # (the glass's picture: taken and freed every cycle)
         if fn: m.call(fn[0], a0=fn[1], a1=0, count=200000000)
         for path in ([(250, 100), (200, 100), (100, 100)], [(100, 100), (200, 100), (300, 100)], [(160, 330)]):
             ev(m, 'EVT_POINTER_DOWN_BEFORE', *path[0])
