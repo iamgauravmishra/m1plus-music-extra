@@ -40,7 +40,7 @@ Compared with M1+ Music 1.13.0. Every item below is new or changed in this editi
 | [Motion and gestures](#motion-and-gestures) | Sheets with a grabber, covers that fly into their pages, a glass Control Center and Volume panel, row swipes, levels that slide in, a Back that follows your finger, key effects, a tonearm you drag to seek |
 | [Playback and library](#playback-and-library) | A blurred cover behind Now Playing, words swept in time, NetEase and Kugou lyrics, Previous Queue, an album-end card, Radio Station Info, learning from skips, Sleep Timer End of Track / Album |
 | [Navidrome](#navidrome) | The next songs fetched ahead, Instant Mix and Shuffle All, Download All, lyrics for streams, smooth streams |
-| [Settings](#settings) | Battery Saver, Settings Backup, grouped Settings, four more accent colours |
+| [Settings](#settings) | Light Mode (Light and Automatic backgrounds), Battery Saver, Settings Backup, grouped Settings, four more accent colours |
 | [Fixes](#fixes) | Stuck messages and scan window, a silent Crossfade case, Now Playing title, and more |
 
 The screenshots below are drawn from the firmware's own page layouts with sample albums.
@@ -249,6 +249,11 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ![Grouped Settings, Back Up and Restore Settings, and the Cover Flow page](docs/screenshots/settings.jpg)
 
+- **Light Mode:** Settings → Appearance → Background now offers **Light** and **Automatic** beside
+  Black and Tinted. Light turns the pages light with dark text; accent colours are deepened so they
+  stay easy to read. Automatic is light from 07:00 to 19:00 by the player's clock. Black stays the
+  default. Album art, covers and photos never change, and the lock screen, the full-screen cover,
+  Pod, Cassette, Vinyl, the VU Meter and the Line Out warning stay dark on purpose.
 - **Battery Saver:** one switch in Settings → Battery and the Control Center, and it can turn itself
   on at a low battery. It dims the screen,
   turns it off after 30 seconds, pauses background downloads and scrobble uploads, and slows the
@@ -286,6 +291,10 @@ The screenshots below are drawn from the firmware's own page layouts with sample
 
 ### Fixes
 
+- Your Months shows the right postcard when the date changes at midnight.
+- The Now Playing background uses full colour (no banding), and the mini player's blur works on the
+  player's screen.
+- Download All and the Cassette tape change run in short steps, so the screen stays smooth.
 - The Line Out warning's hold pauses music that plays when it ends, before Line Out goes on.
 - A second tap while a Daily Mix or Your Mixes card grows no longer opens a page under it.
 - In Cover Flow a small sideways wobble counts as a tap.
