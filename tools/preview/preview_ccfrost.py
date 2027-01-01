@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PIL mock-up of the glass (patch/ccfrost.c, docs/modules/pulldown.md "Backdrop", docs/modules/volume.md "Page"): the Control Center and the Volume page over a page, as stock draws them
 (the Control Center over its sharp page dimmed by the highlight alpha 100 and the 92 % panel; the Volume page black) and on glass: the page beneath blurred (upstream's recipe: 4 x 4 block
-means, three 7-tap boxes per axis at that size, a bilinear upsample), moved toward black by k = min(KMAX, VMAX * 256 / its brightest distance under the rows) before the upsample, as gl_frost does;
-the Control Center's 50 % panel over it; the Volume page's glass cards and greys over it, and the Volume page half way in. The captions' and the greys' worst contrast is measured on each.
+means, three 7-tap boxes per axis at that size, a bilinear upsample), moved toward black by k before the upsample, as gl_frost does (the Control Center: the whole page, k CCF_DIM);
+the Control Center's 55 % panel over it; the Volume page's glass cards and greys over it, and the Volume page half way in. The captions' and the greys' worst contrast is measured on each.
 The pages beneath are sample pages with no titles (the Settings page in Light Mode, a bright one; a sample cover, a coloured one). Approximate, not AWTK.
 
 Usage: uv run python -I tools/preview/preview_ccfrost.py WORKDIR OUT.png
@@ -46,21 +46,51 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-def cc_today(s, work, under):
+def cc_today(s, work, under, f=1.0):
+    """1.30.0 (stock) pulled to f: the page dimmed by the highlight alpha 100 (as the emulator paints it), the 92 % panel and its controls at the dialog's place."""
     im = Image.blend(under, Image.new('RGB', under.size, (0, 0, 0)), HIGHLIGHT / 255).convert('RGBA')
-    im.alpha_composite(Image.new('RGBA', (320, PANEL_H), (0, 0, 0, round(255 * MP.PANEL_ALPHA))), (0, 0))
-    im.alpha_composite(preview.controls(s, work, bg=(0, 0, 0, 0)).crop((0, 0, 320, PANEL_H)), (0, 0))
+    return panel(s, work, im, round(255 * MP.PANEL_ALPHA), f)
+
+
+def panel(s, work, im, alpha, f):
+    """The dialog (PANEL_H high, its bottom at f of it) over im: its panel colour, then its controls."""
+    y = round(PANEL_H * f) - PANEL_H
+    lay = Image.new('RGBA', (320, PANEL_H), (0, 0, 0, alpha))
+    lay.alpha_composite(preview.controls(s, work, bg=(0, 0, 0, 0)).crop((0, 0, 320, PANEL_H)))
+    im.alpha_composite(lay.crop((0, -y, 320, PANEL_H)), (0, 0))
     return im.convert('RGB')
 
 
-def cc_glass(s, work, under):
-    """The glass at its place (ccf_own_draw): under the panel the blurred page, below it stock's dimmed page; the 50 % panel (CCF_PANEL), the controls."""
-    g, k = frost(under, 0, PANEL_H, CF['CCF_KMAX'], CF['CCF_VMAX'])
-    im = Image.blend(under, Image.new('RGB', under.size, (0, 0, 0)), HIGHLIGHT / 255).convert('RGBA')
-    im.paste(g.convert('RGBA').crop((0, 0, 320, PANEL_H)), (0, 0))
-    im.alpha_composite(Image.new('RGBA', (320, PANEL_H), (0, 0, 0, CF['CCF_PANEL'] >> 24)), (0, 0))
-    im.alpha_composite(preview.controls(s, work, bg=(0, 0, 0, 0)).crop((0, 0, 320, PANEL_H)), (0, 0))
-    return im.convert('RGB'), k
+def cc_glass(s, work, under, f=1.0):
+    """The glass pulled to f (ccf_draw): the whole page blurred and dimmed by 112 / 255 (CCF_DIM, all of it) over the sharp page at the pull's alpha, the 55 % panel (CCF_PANEL)
+    and its controls at the dialog's place."""
+    g, k = frost(under, 0, 480, CF['CCF_DIM'], 0)
+    a = round(255 * f) if f < 1 else 255
+    im = Image.blend(under, g, a / 255).convert('RGBA')
+    return panel(s, work, im, CF['CCF_PANEL'] >> 24, f), k
+
+
+def covers_page():
+    """A page of covers (sample covers, no titles): a 2 x 3 grid under the status bar."""
+    im = Image.new('RGB', (320, 480), (0x12, 0x12, 0x12))
+    cols = [(0xD8, 0x6A, 0x3A), (0x3A, 0x7A, 0xD8), (0xE8, 0xD0, 0x40), (0x40, 0xB0, 0x70), (0xC0, 0x40, 0x90), (0xF0, 0xF0, 0xF0)]
+    for i, c in enumerate(cols):
+        im.paste(PI.sample_cover(c, 146).convert('RGB'), (10 + i % 2 * 154, BAR + 8 + i // 2 * 150))
+    return im
+
+
+def pull_sheet(s, work, pages, out):
+    """1.30.0 beside the glass at 25, 50, 75 and 100 % pulled, on each page: one row a page."""
+    pad, lab = 12, 20
+    fs = (0.25, 0.5, 0.75, 1.0)
+    sheet = Image.new('RGB', (8 * (320 + pad) + pad, len(pages) * (480 + lab + pad) + pad), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet)
+    for r, (name, under) in enumerate(pages):
+        for i, f in enumerate(fs):
+            for j, (kind, im) in enumerate((('1.30.0', cc_today(s, work, under, f)), ('new', cc_glass(s, work, under, f)[0]))):
+                x, y = pad + (i * 2 + j) * (320 + pad), pad + r * (480 + lab + pad)
+                d.text((x, y), f'{kind}, {name}, {round(f * 100)} %', fill=(0xCC,) * 3, font=PI.ANN); sheet.paste(im, (x, y + lab))
+    PI.save_compact(sheet, out)
+    print('wrote', out, sheet.size)
 
 
 def page_layer(s, state):
@@ -96,13 +126,14 @@ def volume(s, under, state, glass=True, off=0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('work'); ap.add_argument('out')
+    ap.add_argument('work'); ap.add_argument('out'); ap.add_argument('--pull', help='also the pull sheet: 1.30.0 beside the glass at 25 .. 100 %%, a page of covers and a page of text')
     a = ap.parse_args()
     s = PI.Side(a.work, True); s.mark = lambda *x: None
     bright = PSET.draw_page(s, 'm1plus_settings', lit=True).convert('RGB')   # Light Mode: Settings
     full = Image.new('RGB', (320, 480), (0, 0, 0)); full.paste(bright, (0, 480 - bright.height)); bright = full
     colour = Image.new('RGB', (320, 480), (0, 0, 0)); colour.paste(PI.sample_cover((0xD8, 0x6A, 0x3A), 320).convert('RGB'), (0, BAR))
     ImageDraw.Draw(colour).rectangle((0, BAR + 320, 319, 479), fill=(0xF2, 0xE8, 0xD8))
+    if a.pull: pull_sheet(s, a.work, (('covers', covers_page()), ('text', bright)), a.pull)
     tr = lambda k: s.strings.get(k, k) if hasattr(s, 'strings') else k
     st = PSET.VOLUME_STATES(tr)[0]
     panels = []

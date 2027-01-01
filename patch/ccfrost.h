@@ -6,6 +6,8 @@
 
 #define WM_HIGHLIGHTER \
     0x2bc /* window_manager_t: the dialog highlighter (window_manager_default_snap_prev_window @0x694f10: lw s6, 0x2bc(wm)) */
+#define HL_IMG \
+    0x10 /* dialog_highlighter_t: its bitmap_t (dialog_highlighter_set_bg @0x6a7cb4 copies one in at +0x10) */
 #define BITMAP_DATA 0x14 /* bitmap_t: the pixels' buffer (the picture's identity: a new one at every open) */
 #define CCF_BGRA8888 \
     3 /* the 32-bit formats blurred: RGBA8888 (1) and BGRA8888 (3), alpha the last byte; ABGR / ARGB (alpha first) are left sharp */
@@ -13,15 +15,15 @@
 #define CCF_R 3 /* each pass: a box of 2 * CCF_R + 1 taps per axis (upstream's) */
 #define CCF_TAPS (2 * CCF_R + 1)
 #define CCF_PASSES 3 /* three passes: close to a Gaussian (upstream's) */
-#define CCF_TRIES 6 /* the pictures one opening may ask for (a take that fails is not retried on every paint) */
+#define CCF_TRIES \
+    2 /* the pictures one opening may ask for: the first and one more (a take that fails is not retried on every paint) */
 
-/* The glass's strength: the blurred page is moved toward the tint (black, or Light Mode's paper) to k / 256 of its distance from it, k at most kmax, and less where the page is bright, so its brightest
- * point in the rows that hold text stays within vmax of the tint (the text's contrast: docs/modules/pulldown.md "Backdrop"). The Control Center: the page dimmed by about 34 %, its panel black at 50 %
- * (CCF_PANEL) over it, its captions (#B0B0B0) at 4.5:1 or more over a white page. */
-#define CCF_KMAX 169
-#define CCF_VMAX 130
+/* The glass's strength: the blurred page keeps CCF_DIM / 256 of its distance from the tint (black, or Light Mode's paper): dimmed by upstream's 112 / 255, all of it.
+ * The panel (CCF_PANEL) over it keeps the captions (#B0B0B0) at 4.5:1 or more over a white page. */
+#define CCF_DIM 144
+#define EVT_MOVE_DONE 0x116 /* widget_move's event after the move (@0x6712a0: addiu v0, zero, 0x116) */
 #define CCF_PANEL \
-    0x80000000u /* the panel's colour over the glass (color_t: black at 50 %; the asset's 92 % stays where there is no glass) */
+    0x8c000000u /* the panel's colour over the glass (color_t: black at 55 %; the asset's 92 % stays where there is no glass) */
 #define CCF_TEXT_H 340 /* the rows measured: the panel's (the dialog's height) */
 
 void cc_frost_bind(void *dlg);

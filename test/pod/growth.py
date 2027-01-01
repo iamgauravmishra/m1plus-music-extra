@@ -93,7 +93,7 @@ def cc_tests(ctx):
     PT = sibling('pdtiles')
     def make():
         m = PT.OwnPD(pages=True)
-        page = m.alloc(0x80); m.types[page] = 'window'; m.children[m.wm] = [page, m.dlg]
+        page = m.alloc(0x80); m.types[page] = 'window'; m.children[m.wm] = [page, m.dlg]; m.setword(page + 8, 320); m.setword(page + 0xc, 480)
         return m
     def ev(m, kind, x, y):
         fn, c = m.bound[(m.dlg, O[kind])]
@@ -103,7 +103,7 @@ def cc_tests(ctx):
         m.open()
         fn = m.bound.get((m.dlg, O['EVT_BEFORE_PAINT']))
         if fn: m.call(fn[0], a0=fn[1], a1=0, count=200000000)
-        m.call(PSYMS['ccf_own_take'], a0=0, count=300000000)   # (the glass's picture: taken and freed every cycle)
+        m.call(PSYMS['ccf_take'], a0=0, count=300000000)   # (the glass's picture: taken and freed every cycle)
         if fn: m.call(fn[0], a0=fn[1], a1=0, count=200000000)
         for path in ([(250, 100), (200, 100), (100, 100)], [(100, 100), (200, 100), (300, 100)], [(160, 330)]):
             ev(m, 'EVT_POINTER_DOWN_BEFORE', *path[0])

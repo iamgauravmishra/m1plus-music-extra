@@ -4,10 +4,10 @@
  * The blur's recipe (a 4 x downsample, three passes of a 7-tap box per axis, a bilinear upsample) and its strength follow upstream M1+ Music 1.14's
  * Control Center (patch/lvcc.c lvcc_blur_rect, MIT, imfing); the code is ours, on stock's picture.
  *
- * The Control Center's glass is a picture of ours: after the dialog's first paint, a one-shot timer (outside any paint) has window_manager_snap_prev_window paint the
- * window under the dialog offscreen, as the Volume page's glass takes its picture, and blurs it in place toward the tint (gl_frost: less where the page is bright, so
- * the captions keep their contrast). The dialog's own EVT_BEFORE_PAINT draws the rows it covers on the screen under its panel, so the glass grows with the pull; the
- * page below the panel is stock's (its highlighter's dimmed picture). Stock's highlighter picture is never read or written: on the player it did not show a blur.
+ * The Control Center's glass: the whole page behind the panel, as upstream. When the dialog opens, a one-shot timer (outside any paint) paints the window under it
+ * offscreen (widget_take_snapshot_rect: a bitmap of ours; stock's window_manager_snap_prev_window is never called, it would hand our picture to the highlighter) and
+ * blurs it in place, dimmed by upstream's 112 / 255. It is drawn at the pull's alpha by the window under the dialog (after its children) when the window manager paints
+ * that window, by the dialog (before its panel) when stock's highlighter stands in for it; the window is repainted whole as the pull crosses each of 16 steps.
  * Light Auto switched while the panel is open: the picture is taken again. No window under it, another size or format, or no memory: stock's look.
  * No lcd buffer is read or written.
  */
@@ -20,11 +20,14 @@
 
 static struct {
     void *dlg; /* the Control Center's dialog while it is open */
+    void *below; /* the window under it that the glass pictures (0 none) */
+    void *pic; /* our picture of it (widget_take_snapshot_rect), blurred and dimmed in place; ours alone */
+    int state; /* 1 while pic is a glass; 2 while its one-shot timer is due */
     int tries; /* pictures it may still ask for (a failed take is not retried on every paint) */
+    int lvl; /* the alpha step the window under it was last repainted for (-1 none) */
+    int hlb; /* stock's highlighter picture: 0 untouched, 1 refused, 2 blurred */
     unsigned t; /* the tint the glass was made in */
-    unsigned own[BITMAP_T_SIZE /
-                 4]; /* the picture of the page beneath (window_manager_snap_prev_window fills it), blurred in place */
-    int owned; /* 1 while own holds a glass; 2 while its one-shot timer is due */
+    unsigned id, ip; /* our EVT_DESTROY and EVT_AFTER_PAINT on the window under it (0 none) */
 } ccf __attribute__((section(".scratch")));
 
 /* One pass: a CCF_R-radius box along rows (vertical 0) or columns (1) of the w x h low-resolution picture s into d, edges repeated. Channels 0x00CCBBAA. */
@@ -59,7 +62,9 @@ static inline __attribute__((always_inline)) void ccf_put(unsigned char *row, in
         ((unsigned short *)row)[x] =
             (unsigned short)((v & 255) >> 3 | (v >> 8 & 255) >> 2 << 5 | (v >> 16 & 255) >> 3 << 11);
     else
-        ((unsigned *)row)[x] = (((unsigned *)row)[x] & 0xff000000u) | (v & 0xffffffu);
+        ((unsigned *)row)[x] =
+            0xff000000u |
+            (v & 0xffffffu); /* (solid: a page's see-through pixels would show the sharp page under the glass) */
 }
 
 /* The picture's w x h pixels (bpp 2 or 4, a constant at each call: the loops are made once per format) down into lo (the 4 x 4 blocks' means), or, up, from lo back
@@ -128,7 +133,8 @@ static int ccf_blur(void *b, int y0, int y1, unsigned t, int kmax, int vmax) {
     unsigned stride, *lo, *tmp;
     unsigned char *px;
     bpp = fmt == BITMAP_BGR565 ? 2 : fmt == BITMAP_RGBA8888 || fmt == CCF_BGRA8888 ? 4 : 0;
-    if (!bpp || w <= 0 || h <= 0 || w % CCF_DS || h % CCF_DS || w > SCREEN_W * 2 || h > SCREEN_H * 2) return 0;
+    if (!bpp || w < CCF_DS || h < CCF_DS || w > SCREEN_W * 2 || h > SCREEN_H * 2)
+        return 0; /* (any size: the last w % 4 columns and h % 4 rows take the edge's samples; a page under the status bar is 320 x 450) */
     stride = bitmap_get_line_length(b);
     if (stride < (unsigned)(w * bpp)) return 0;
     dw = w / CCF_DS, dh = h / CCF_DS;
@@ -215,15 +221,25 @@ unsigned gl_f255(unsigned bits) {
 /* The tint the glass moves toward: black, or Light Mode's paper (one channel: both are neutral). */
 static unsigned ccf_tint(void) { return ui_ink(0xff000000u) & 255u; }
 
-static void ccf_own_free(void);
+/* Stock's highlighter of the dialog, else 0. While it exists the window manager paints its picture instead of the windows under the dialog (window_manager_default's
+ * on_paint_children @0x696c8c: dialog_highlighter_draw @0x696cec, then the windows from the dialog up); without it the windows under the dialog are painted. */
+static void *ccf_hl(void) {
+    void *wm = window_manager();
+    return wm ? *(void **)((char *)wm + WM_HIGHLIGHTER) : (void *)0;
+}
+static void *ccf_hl_img(void *hl) {
+    return hl && *(void **)((char *)hl + HL_IMG + BITMAP_DATA) ? (char *)hl + HL_IMG : (void *)0;
+}
+
+static void ccf_free(void);
+static void ccf_step(void *dlg);
 static int ccf_on_destroy(void *dlg, void *e) {
     (void)e;
     if (dlg != ccf.dlg) return RET_OK;
-    ccf_own_free();
+    ccf_free();
     ccf.dlg = (void *)0;
     return RET_OK;
 }
-
 /* The panel lighter over the glass (refused: as the asset has it). */
 static void ccf_panel(void *dlg) {
     unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
@@ -231,9 +247,8 @@ static void ccf_panel(void *dlg) {
     value_set_uint32(v, CCF_PANEL);
     widget_set_style(dlg, "normal:bg_color", v);
 }
-
-/* The nearest window under the dialog that shows (the one stock's highlighter would have pictured), else 0. */
-static void *ccf_below(void *wm) {
+/* The nearest window under the dialog that shows (the one stock's highlighter pictures), else 0. */
+static void *ccf_find_below(void *wm) {
     unsigned n = widget_count_children(wm);
     void *w;
     while (n && widget_get_child(wm, n - 1) != ccf.dlg) --n;
@@ -244,70 +259,129 @@ static void *ccf_below(void *wm) {
     }
     return (void *)0;
 }
-
-/* The picture, outside any paint (a one-shot timer after a paint of the dialog): the window under the dialog painted offscreen, then blurred in place toward the tint.
- * No window under it, another size or format, or no memory: nothing (stock's look). */
-static int ccf_own_take(const void *timer) {
-    void *wm = window_manager(), *w;
+/* The glass's step: how far the panel is pulled (its bottom edge over its height) in 16 steps, 0 .. 16; its alpha, one for the whole screen (the window under the dialog is
+ * repainted whole at each step, so under the panel and below it match). */
+static int ccf_level(void *dlg) {
+    int y = I(dlg, 4), h = I(dlg, 0xc), b = y + h;
+    if (h <= 0 || b <= 0) return 0;
+    return b >= h ? 16 : b * 16 / h;
+}
+static unsigned ccf_alpha(void *dlg) { return (unsigned)ccf_level(dlg) * 255u / 16u; }
+/* The whole glass at the window's place, at the pull's alpha: (ox, oy) is where the canvas's origin is on the screen. */
+static void ccf_draw(void *canvas, void *dlg, int ox, int oy) {
+    int s[4], d[4];
+    unsigned a = ccf_alpha(dlg), was;
+    if (!a || !canvas) return;
+    s[0] = 0, s[1] = 0, s[2] = I(ccf.pic, 0), s[3] = I(ccf.pic, 4);
+    d[0] = I(ccf.below, 0) - ox, d[1] = I(ccf.below, 4) - oy, d[2] = s[2], d[3] = s[3];
+    was = grid_alpha_push(canvas, a);
+    canvas_draw_image(canvas, ccf.pic, s, d);
+    if (was < 256) grid_alpha_pop(canvas, was);
+}
+/* The window under the dialog's EVT_AFTER_PAINT (over its children): the glass, when no highlighter stands in for it. */
+static int ccf_on_under(void *w, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    if (w != ccf.below || ccf.state != 1 || !ccf.dlg || ccf_hl()) return RET_OK;
+    ccf_draw(canvas, ccf.dlg, I(w, 0), I(w, 4));
+    return RET_OK;
+}
+/* The window under the dialog destroyed first: nothing of it is touched again. */
+static int ccf_on_below_gone(void *w, void *e) {
+    (void)e;
+    if (w != ccf.below) return RET_OK;
+    ccf.below = (void *)0, ccf.ip = ccf.id = 0;
+    if (ccf.state == 1) bitmap_destroy(ccf.pic);
+    ccf.pic = (void *)0, ccf.state = 0, ccf.tries = 0;
+    return RET_OK;
+}
+static void ccf_free(void) {
+    if (ccf.below) {
+        if (ccf.ip) widget_off(ccf.below, ccf.ip);
+        if (ccf.id) widget_off(ccf.below, ccf.id);
+        if (ccf.state == 1) widget_invalidate_force(ccf.below, (void *)0); /* (the glass it drew goes with the panel) */
+    }
+    if (ccf.state == 1 && ccf.pic) bitmap_destroy(ccf.pic);
+    ccf.pic = ccf.below = (void *)0, ccf.ip = ccf.id = 0, ccf.state = 0, ccf.lvl = -1, ccf.hlb = 0;
+}
+/* The picture, outside any paint (a one-shot timer): the window under the dialog painted offscreen into a bitmap of ours (widget_take_snapshot_rect: its own lcd; no
+ * highlighter or window manager code), blurred and dimmed in place. Ours alone: freed once, by ccf_free. No window, another size or format, or no memory: stock's look. */
+static int ccf_take(const void *timer) {
+    void *wm = window_manager(), *w, *b;
+    int k;
     (void)timer;
-    if (ccf.owned != 2) return RET_OK;
-    ccf.owned = 0;
-    w = wm && ccf.dlg ? ccf_below(wm) : (void *)0;
+    if (ccf.state != 2) return RET_OK;
+    ccf.state = 0;
+    w = wm && ccf.dlg ? ccf_find_below(wm) : (void *)0;
     if (!w) return RET_OK;
-    memset(ccf.own, 0, sizeof ccf.own);
-    window_manager_snap_prev_window(wm, w, ccf.own);
-    if (ccf.own[0] != SCREEN_W || ccf.own[1] != SCREEN_H || !ccf_bpp(ccf.own) ||
-        !ccf_blur(ccf.own, 0, CCF_TEXT_H, ccf_tint(), CCF_KMAX, CCF_VMAX)) {
-        if (ccf.own[0]) bitmap_destroy(ccf.own);
-        memset(ccf.own, 0, sizeof ccf.own);
+    b = widget_take_snapshot_rect(w, (const void *)0);
+    if (!b) return RET_OK;
+    k = ccf_bpp(b) ? ccf_blur(b, 0, I(b, 4), ccf_tint(), CCF_DIM, 0) : 0;
+    if (!k) {
+        bitmap_destroy(b);
         return RET_OK;
     }
-    ccf.owned = 1, ccf.t = ccf_tint();
+    ccf.id = widget_on(w, EVT_DESTROY, ccf_on_below_gone, w);
+    if (!ccf.id) { /* (no destroy: nothing of ours may be bound to it) */
+        bitmap_destroy(b);
+        return RET_OK;
+    }
+    ccf.ip = widget_on(w, EVT_AFTER_PAINT, ccf_on_under, w);
+    ccf.pic = b, ccf.below = w, ccf.state = 1, ccf.t = ccf_tint(), ccf.lvl = -1;
     ccf_panel(ccf.dlg);
+    widget_invalidate_force(w, (void *)0); /* (the whole screen under the dialog: the glass below the panel too) */
     widget_invalidate_force(ccf.dlg, (void *)0);
     return RET_OK;
 }
-
-static void ccf_own_ask(void) {
-    if (ccf.owned || ccf.tries <= 0) return;
-    --ccf.tries, ccf.owned = 2;
-    if (!timer_add(ccf_own_take, (void *)0, 0)) ccf.owned = 0;
+static void ccf_ask(void) {
+    unsigned id;
+    if (ccf.state || ccf.tries <= 0) return;
+    --ccf.tries, ccf.state = 2;
+    id = timer_add(ccf_take, (void *)0, 0);
+    if (!id) ccf.state = 0;
 }
-
-static void ccf_own_free(void) {
-    if (ccf.owned == 1) bitmap_destroy(ccf.own);
-    memset(ccf.own, 0, sizeof ccf.own);
-    ccf.owned = 0;
-}
-
-/* Our glass under the panel: the picture's rows the dialog covers on the screen (from its top, at most the screen's), at the dialog's own place. */
-static void ccf_own_draw(void *dlg, void *canvas) {
-    int y = I(dlg, 4), h = I(dlg, 0xc), top = y < 0 ? 0 : y, n = y + h - top, s[4], d[4];
-    if (n > SCREEN_H - top) n = SCREEN_H - top;
-    if (n <= 0) return;
-    s[0] = 0, s[1] = top, s[2] = SCREEN_W, s[3] = n;
-    d[0] = 0, d[1] = top - y, d[2] = SCREEN_W, d[3] = n;
-    canvas_draw_image(canvas, ccf.own, s, d);
-}
-
-/* The dialog's EVT_BEFORE_PAINT: the glass under the panel, else the picture asked for. A glass in another tint than now (Light Auto switched by the clock) is taken again. */
+/* The dialog's EVT_BEFORE_PAINT (before its panel): the whole glass while a highlighter stands in for the windows under it; the picture asked for when there is none.
+ * A glass in another tint than now (Light Auto switched by the clock) is taken again. */
 static int ccf_on_paint(void *dlg, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     if (dlg != ccf.dlg) return RET_OK;
-    if (ccf.owned == 1 && ccf_tint() != ccf.t) ccf_own_free(), ccf.tries = 1;
-    if (ccf.owned == 1) {
-        if (canvas) ccf_own_draw(dlg, canvas);
+    if (ccf.state == 1 && ccf_tint() != ccf.t) ccf_free(), ccf.tries = 1;
+    if (ccf.state == 1) {
+        if (ccf.below)
+            ccf_step(
+                dlg); /* (also when the dialog was moved without widget_move: the window under it follows a frame later) */
+        if (!ccf_hl()) return RET_OK;
+        ccf_draw(canvas, dlg, I(dlg, 0), I(dlg, 4));
     } else
-        ccf_own_ask();
+        ccf_ask();
     return RET_OK;
 }
-
+/* The dialog moved (the pull, 60 px every 10 ms): when the glass's alpha crosses a step, the window under it is repainted whole, so the glass below the panel follows.
+ * Fully pulled over a highlighter: its own picture (copied at its open, never shared) is blurred and dimmed in place as ours, so what it paints below stays glass. */
+static void ccf_step(void *dlg) {
+    int l = ccf_level(dlg);
+    void *img;
+    if (l == ccf.lvl) return;
+    ccf.lvl = l;
+    widget_invalidate_force(ccf.below, (void *)0);
+    if (l == 16 && !ccf.hlb && (img = ccf_hl_img(ccf_hl())) != 0) {
+        ccf.hlb = 1 + (ccf_bpp(img) ? ccf_blur(img, 0, I(img, 4), ccf_tint(), CCF_DIM, 0) > 0 : 0);
+    }
+}
+static int ccf_on_move(void *dlg, void *e) {
+    (void)e;
+    if (dlg != ccf.dlg || ccf.state != 1 || !ccf.below) return RET_OK;
+    ccf_step(dlg);
+    return RET_OK;
+}
 void cc_frost_bind(void *dlg) {
     if (ccf.dlg) ccf_on_destroy(ccf.dlg, (void *)0); /* (an earlier panel never told: not expected) */
-    ccf.tries = CCF_TRIES, ccf.dlg = dlg;
+    memset(&ccf, 0, sizeof ccf);
+    ccf.tries = CCF_TRIES, ccf.dlg = dlg, ccf.lvl = -1;
     if (!widget_on(dlg, EVT_DESTROY, ccf_on_destroy, dlg)) { /* (no destroy: nothing of ours may outlive it) */
         ccf.dlg = (void *)0;
         return;
     }
     widget_on(dlg, EVT_BEFORE_PAINT, ccf_on_paint, dlg); /* (a refused bind: stock's sharp page) */
+    widget_on(dlg, EVT_MOVE_DONE, ccf_on_move, dlg);
+    ccf_ask(); /* (the picture before the first paint: the pull starts on it) */
 }

@@ -1235,6 +1235,10 @@ PULLDOWN_PINS = (   # (address, stock word, what it proves)
     (0x4745d8, 0x2405010c, 'tile visitor 0x474540: widget_on(tile image, EVT_CLICK 0x10c): the tiles take pointer clicks only, no key event'),
     (0x4765e8, 0x0411fdb5, 'init: bal dropdown_showface (0x475cc0), the last call before the init returns 0'),
     (0x694f10, 0x8e3602bc, 'snap_prev: lw s6, 0x2bc(wm): the dialog highlighter (patch/ccfrost.h WM_HIGHLIGHTER)'),
+    (0x696cdc, 0x8e0402bc, 'wm on_paint_children: lw a0, 0x2bc(s0): with a highlighter ... (patch/ccfrost.c ccf_hl)'),
+    (0x696cec, 0x0411443a, '... bal dialog_highlighter_draw, then the windows from the dialog up: the windows under it are not painted'),
+    (0x6712a0, 0x24020116, 'widget_move: the event after the move, 0x116 (EVT_MOVE_DONE)'),
+    (0x66afd0, 0x8c84005c, 'widget_off: lw a0, 0x5c(a0): the widget\'s emitter (emitter_off by the id widget_on answered)'),
 )
 PULLDOWN_FLAG_PINS = (   # (address, stock word, what it proves)
     (0x4cdb14, 0x8fbc0010, 'on_wm_tsmove_fun: lw gp, 0x10(sp) after navigator_to("dialog/dropdown_dialog") returned 0xd'),

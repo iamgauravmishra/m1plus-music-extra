@@ -121,6 +121,7 @@ STYLE_COLOR_RET = 0x65e250   # patch/offsets.inc STYLE_COLOR_GRADIENT_RET (the t
 FUNCTIONS = {
     'widget_lookup':           ('void *', 'void *, const char *, int', 0x66ac74),
     'widget_on':               ('int', 'void *, int, void *, void *', 0x66af20),
+    'widget_off':              ('int', 'void *, unsigned', 0x66afbc),   # (widget, the id widget_on answered): the Control Center's glass unbinds the window under it
     'edit_set_focus':          ('int', 'void *, int', 0x62e3dc),   # patch/tidalkb.c: stock's own focus (and so T9) when our keyboard is not used
     'parseTidalGenresJson':    ('int', 'const char *', 0x51bb64),   # patch/tidalgen.c: the Tidal Genres answer onto *deqTidalGenre; 1, or -1 (GENRES_PINS)
     'widget_get_window':       ('void *', 'void *', 0x66eba8),

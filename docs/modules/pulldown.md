@@ -60,31 +60,40 @@ dialog's init and one on touch down ([payload](payload.md)).
 
 ## Backdrop
 
-`patch/ccfrost.c` puts the panel on glass made from a picture of ours. Stock's dialog has
-`highlight` `default(alpha=100)`, whose picture of the page (at `WM_HIGHLIGHTER`) did not show on
-the player; it is neither read nor written.
+`patch/ccfrost.c` puts the whole page behind the panel on glass, as upstream does, from a picture
+of ours. It never calls `window_manager_snap_prev_window`: while a dialog with a highlighter is
+open, stock's version darkens the picture it is given and hands it to the highlighter
+(`dialog_highlighter_set_bg` @0x6a7c60 copies the `bitmap_t` in), so both would free one buffer.
 
-- **The picture.** At a paint of the dialog with no glass yet, a one-shot timer (outside the paint,
-  `ccf_own_take`; at most `CCF_TRIES` an opening) has `window_manager_snap_prev_window` paint the
-  window under the dialog (`ccf_below`: the nearest visible normal window) into a `bitmap_t` of
-  ours, as the Volume page's glass does. It must be 320 x 480 in BGR565 or a 32-bit format with
-  alpha last.
+- **What the window manager paints under the dialog.** Stock's dialog has `highlight`
+  `default(alpha=100)`. While a highlighter exists (`WM_HIGHLIGHTER`), the window manager paints its
+  picture instead of the windows under the dialog, then the windows from the dialog up
+  (on_paint_children @0x696c8c, pinned). Without one, the windows under it are painted.
+- **The picture.** When the dialog opens, a one-shot timer (outside any paint, `ccf_take`; at most
+  `CCF_TRIES` an opening) paints the window under the dialog (`ccf_find_below`: the nearest visible
+  normal window) offscreen with `widget_take_snapshot_rect`: a bitmap of ours in its own lcd, freed
+  once, by us. On the player it is the page under the status bar: 320 x 450 at (0, 30), RGBA8888.
 - **The blur**, in place: upstream M1+ Music 1.14's recipe (`lvcc_blur_rect`, MIT, imfing), 4 x 4
   block means, three passes of a 7-tap box per axis (`CCF_R` 3), a bilinear upsample. Before the
-  upsample it is moved toward the tint (black, or Light Mode's paper: `ui_ink`): it keeps at most
-  `CCF_KMAX` / 256 of its distance, less where the page is bright, so the brightest point of the
-  panel's rows stays within `CCF_VMAX` of the tint (`gl_frost`). Under the 50 % panel
+  upsample the whole picture keeps `CCF_DIM` / 256 of its distance from the tint (black, or Light
+  Mode's paper: `ui_ink`): upstream's dim of 112 / 255 (`gl_frost`). Any size: the last `w % 4`
+  columns and `h % 4` rows take the edge's samples. Every pixel is made solid. Under the 55 % panel
   (`CCF_PANEL`, set once the glass is there) the captions (`#B0B0B0`) keep 4.5:1 over a white page.
-- **The draw.** The dialog's own `EVT_BEFORE_PAINT` draws the picture's rows the dialog covers on
-  the screen, at its place, under its panel, so the glass grows with the pull. The page below the
-  panel is stock's.
+- **The draw.** The whole glass at the window's place, at the pull's alpha (the panel's bottom over
+  its height, in 16 steps: one alpha for the whole screen). Without a highlighter the window under the dialog draws it after its children
+  (its `EVT_AFTER_PAINT`); with one the dialog draws it before its panel (its
+  `EVT_BEFORE_PAINT`). One of the two draws, never both.
+- **The pull.** At each `EVT_MOVE_DONE` of the dialog whose alpha crosses one of 16 steps, the
+  window under it is repainted whole, so the glass below the panel follows. Fully pulled over a
+  highlighter, its own picture (copied at its open) is blurred and dimmed in place the same way, so
+  what it paints below stays glass.
 - **Light Auto** switched by the clock while the panel is open: the glass is freed and taken again
   in the new tint.
 - No window under the dialog, another size or format, or no memory for the two 38 KB work buffers
-  (freed at once): no glass, the 92 % panel. The picture is freed with the dialog. No lcd buffer is
-  read or written.
+  (freed at once): no glass, the 92 % panel. The picture is freed with the dialog, or when the window
+  under it goes first. Closing unbinds that window and repaints it. No lcd buffer is read or written.
 
-The Volume page uses the same glass over its own picture of the page beneath ([volume](volume.md)
+The Volume page uses the same blur over its own picture of the page beneath ([volume](volume.md)
 "Page").
 
 ## Tiles: hide, show and reorder

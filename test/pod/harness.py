@@ -387,7 +387,7 @@ class Machine:
         self._icount, self.limit, self.counting = 0, 0, False
         self._nested_contexts = []  # reusable CPU snapshots; active nested calls each hold their own
         self.bitmaps, self.free_blocks = {}, {}   # bitmap_create_ex's results; destroyed data blocks to reuse
-        self.blits, self.texts, self.measures, self.glyphs, self.draw_oy = [], [], [], [], []
+        self.blits, self.texts, self.measures, self.glyphs, self.draw_oy, self.blit_alpha = [], [], [], [], [], []
         self.fills, self.text_styles, self.cur_style, self.fill_color = [], [], '', 0 # canvas_fill_rect (colour, x, y, w, h); the style widget of each text
         self.destroyed, self.loads = 0, []   # bitmaps destroyed / images loaded, over the machine's life
         self.locked, self.load_into = 0, []  # the bitmap last locked for writing / (url, that bitmap) per image load: which bitmap a decode was for
@@ -600,6 +600,8 @@ class Machine:
         elif name == 'widget_on':
             self.calls.append(('widget_on', a0, a1, a2, a3)); ret = 0 if a1 in self.widget_on_fail else 1
             if ret: self.bound[(a0, a1)] = (a2, a3); self.bound_all.setdefault((a0, a1), []).append((a2, a3))
+        elif name == 'widget_off':   # (the id is widget_on's answer: 1 here, so the test names the binding by widget)
+            self.calls.append(('widget_off', a0, a1)); ret = 0
         elif name == 'widget_set_text_utf8':
             self.calls.append(('widget_set_text_utf8', a0, self.read_cstr(a1))); ret = 0
         elif name == 'locale_info':   # a test's locale_info_t (country[3], language[3]), else en_US (patch/pcregion.c reads it)
@@ -848,7 +850,7 @@ class Machine:
             self.calls.append(('widget_take_snapshot_rect', a0))
             if getattr(self, 'snapshot_fail', False) or ww <= 0 or wh <= 0 or ww > 1024 or wh > 1024: ret = 0
             else:
-                b = self.malloc(0x48); self.u.mem_write(b, bytes(0x48)); data = self.malloc(ww * wh * 4)
+                b = self.malloc(0x48); self.u.mem_write(b, bytes(0x48)); pool = self.free_blocks.setdefault(ww * wh * 4, []); data = pool.pop() if pool else self.malloc(ww * wh * 4)
                 self.u.mem_write(data, struct.pack('<I', getattr(self, 'snap_px', SNAP_PX)) * (ww * wh))
                 self.setword(b, ww); self.setword(b + 4, wh); self.setword(b + 0x14, data); self.setword(b + 0x10, ww * 4)
                 self.u.mem_write(b + O['BITMAP_FORMAT'], struct.pack('<H', O['BITMAP_RGBA8888']))
@@ -868,6 +870,7 @@ class Machine:
             self.calls.append(('bitmap_unlock_buffer',))
         elif name == 'canvas_draw_image':
             self.calls.append(('canvas_draw_image', a1))
+            if getattr(self, 'blit_alpha_on', False): self.blit_alpha.append(self.u.mem_read(a0 + O['CANVAS_ALPHA'], 1)[0])   # the canvas's global alpha at each draw (the glass tests' canvas)
             self.blits.append((a1, struct.unpack('<4i', self.u.mem_read(a2, 16)), struct.unpack('<4i', self.u.mem_read(a3, 16))))
             if a0 and a0 == self.oy_canvas: self.draw_oy.append(struct.unpack('<i', self.u.mem_read(a0 + O['CANVAS_OY'], 4))[0])   # the canvas origin each cover was drawn at
         # ---- the Albums grid: the canvas' text calls, wide-char titles, a navbar button
@@ -1387,7 +1390,7 @@ class Machine:
             i = 0
             while i < len(fmt):
                 if fmt[i] == '%' and i + 1 < len(fmt):
-                    spec = re.match(r'%(0\d+)?(08)?([sdux%])', fmt[i:])
+                    spec = re.match(r'%(0\d+)?(08)?([sduxp%])', fmt[i:])
                     conv = spec.group(3); i += spec.end() - 1
                     if conv == '%': out += '%'
                     elif conv == 's': out += self.read_cstr(args[ai]); ai += 1
