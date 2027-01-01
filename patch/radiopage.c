@@ -276,7 +276,7 @@ static grid_tile_t *rp_tile(int r) {
  * Paint
  */
 static void rp_blit(void *canvas, void *bmp, int w, int h, int x, int y) {
-    grid_blit_from(canvas, bmp, 0, 0, w, h, x, y, GRID_VIEW_H);
+    grid_blit_from(canvas, bmp, 0, 0, w, h, x, y, GRID_VIEW_H); /* (grid_blit_from syncs a baked bitmap) */
 }
 
 static grid_tile_t *rp_tile_of(void *ctx, int a) {
@@ -1643,19 +1643,15 @@ static void *rp_bitmap(void *win, const char *name) {
         bitmap_destroy(b);
         return (void *)0;
     }
-    ok = cc_decode(win, name, 1, RP_ICON, 1, px);
-    if (ok) /* cc_decode flattens the white glyph over black: the ink's brightness is its coverage, so the bitmap is white with that alpha (no black square behind a pressed row) */
-        for (n = 0; n < RP_ICON * RP_ICON; ++n) {
-            unsigned c = px[n], a = c & 255, g = c >> 8 & 255, bl = c >> 16 & 255;
-            if (g > a) a = g;
-            if (bl > a) a = bl;
-            px[n] = a ? a << 24 | 0xffffffu : 0;
-        }
+    ok = cc_decode(win, name, 1, RP_ICON, 3, px);
+    if (ok) /* the glyph's coverage (cc_decode box 3: its alpha as a grey), so the bitmap is white with that alpha (no black square behind a pressed row); baked below (white flips to ink in Light) */
+        for (n = 0; n < RP_ICON * RP_ICON; ++n) px[n] = (px[n] & 255) << 24 | 0xffffffu;
     bitmap_unlock_buffer(b);
     if (!ok) {
         bitmap_destroy(b);
         return (void *)0;
     }
+    pal_bake(b);
     return b;
 }
 
@@ -1701,6 +1697,7 @@ static void rp_placeholder(void) {
                 *q = 0xff000000u | (*q & 255) * a / 255 | (*q >> 8 & 255) * a / 255 << 8 |
                      (*q >> 16 & 255) * a / 255 << 16;
             }
+    if (!rp.g.blend) grid_corners_to(px, s, s, rp.g.corner, rp.g.round, 0, grid_under()); /* (Light Mode: paper) */
     bitmap_unlock_buffer(rp.g.placeholder);
 }
 

@@ -569,6 +569,7 @@ void az_rail_paint(az_t *az, void *e) {
         }
     }
     if (az->rail_on && az->disc) {
+        pal_sync(az->disc);
         for (j = 0; j < l; ++j) {
             if (sec[j] == az->rail_i) {
                 int src[4], dst[4], bx = az_bend_x(az, y0 + step * j * SG_RAIL_PITCH + SG_RAIL_PITCH / 2, step);
@@ -631,6 +632,7 @@ void az_make_disc(az_t *az) {
                 *p = (*p & 0xffffff) | (255u - tab[y * r + x]) << 24;
             }
     bitmap_unlock_buffer(b);
+    pal_bake(b); /* (Light: Neutral's disc dark; an accent's stays) */
     az->disc = b;
 }
 

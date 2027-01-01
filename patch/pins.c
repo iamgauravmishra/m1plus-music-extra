@@ -1257,7 +1257,7 @@ static void pn_dots(void *canvas) {
     if (pn_cells() <= PIN_PAGE) return;
     x = (PIN_W - (pages * PIN_DOT + (pages - 1) * PIN_DOT_GAP)) / 2;
     for (k = 0; k < pages; ++k, x += PIN_DOT + PIN_DOT_GAP) {
-        canvas_set_fill_color(canvas, k == cur ? 0xffffffffu : 0xff5e5a5au); /* (ABGR: #5A5A5E) */
+        ui_fill_color(canvas, k == cur ? 0xffffffffu : 0xff5e5a5au); /* (ABGR: #5A5A5E) */
         for (r = 0; r < PIN_DOT; ++r) canvas_fill_rect(canvas, x + in[r], y + r, PIN_DOT - 2 * in[r], 1);
     }
 }

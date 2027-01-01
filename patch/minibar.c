@@ -468,7 +468,7 @@ static int mb_on_paint(void *ctx, void *e) {
  * pixels of the pill's rectangle are reduced 2 x 2 into a plane of packed words (the three RGB565 channel sums in 10-bit fields), box-blurred
  * (two 4-tap passes along the rows, two along the columns, no field can carry into the next), darkened by 1/8 and written back, inside the pill
  * only. Fixed-point integer code, no allocation per frame (the plane is allocated once at start and freed with the page). Every precondition is
- * checked at every call and any structural mismatch (the lcd is not the 565 memory lcd, a null or odd buffer, a pitch or size that does not fit,
+ * checked at every call and any structural mismatch (the lcd is neither the 565 nor the 32-bit (BGRA8888) memory lcd, a null or odd buffer, a pitch or size that does not fit,
  * the rectangle off the screen) switches the blur off for the page: the glass is then drawn over the sharp rows, exactly the version without it.
  * A frame whose clip does not cover the whole pill (a partial repaint, for instance a row's press highlight under the pill) is not blurred: the
  * pixels outside the clip are the last frame's blurred ones, and blurring across the seam would show; the card is invalidated instead (the
@@ -512,18 +512,47 @@ static void mb_line(unsigned *v, int n, int stride, int left) {
 
 #define MB_PEEK(p, off) (*(int *)((char *)(p) + (off)))
 
+/* The player's screen: a 32-bit lcd (BGRA8888, blue in the low byte): the same plane, with the 8-bit channels. Each 2 x 2 block's mean goes in the
+ * three 10-bit fields (the sum of four 8-bit values, rounded and shifted once: 8 bits a field), so the passes, the darkening and the masks are the
+ * 565 path's; the written pixel is the field values with alpha 255. tools/pod_blur.py blur32 is its model. */
+#define MB_FLD32(p) ((((p) >> 16) & 255u) << 20 | (((p) >> 8) & 255u) << 10 | ((p) & 255u))
+
+static void mb_blur32(mb_blur_t *bl, char *fb, int pitch) {
+    unsigned *pl = bl->pl, v, px;
+    int hy, hx, x0;
+    for (hy = 0; hy < MB_HH; ++hy)
+        for (hx = 0; hx < MB_HW; ++hx) {
+            const unsigned *r = (const unsigned *)(fb + 2 * hy * pitch + 8 * hx);
+            const unsigned *q = (const unsigned *)((const char *)r + pitch);
+            pl[hy * MB_HW + hx] =
+                ((MB_FLD32(r[0]) + MB_FLD32(r[1]) + MB_FLD32(q[0]) + MB_FLD32(q[1]) + MB_HALF) >> 2) & MB_MASK;
+        }
+    for (hy = 0; hy < MB_HH; ++hy) mb_line(pl + hy * MB_HW, MB_HW, 1, 2), mb_line(pl + hy * MB_HW, MB_HW, 1, 1);
+    for (hx = 0; hx < MB_HW; ++hx) mb_line(pl + hx, MB_HH, MB_HW, 2), mb_line(pl + hx, MB_HH, MB_HW, 1);
+    for (hy = 0; hy < MB_HH; ++hy) {
+        unsigned *r0 = (unsigned *)(fb + 2 * hy * pitch), *r1 = (unsigned *)((char *)r0 + pitch);
+        for (x0 = bl->x0[hy], hx = x0; hx < MB_HW - x0; ++hx) {
+            v = pl[hy * MB_HW + hx];
+            v = v - ((v >> 3) & MB_DARK);
+            px = ((v >> 20) & 255u) << 16 | ((v >> 10) & 255u) << 8 | (v & 255u) | 0xff000000u;
+            r0[2 * hx] = r0[2 * hx + 1] = r1[2 * hx] = r1[2 * hx + 1] = px;
+        }
+    }
+}
+
 /* The blur of the pill under canvas (translated to the card). 0: not done (see above). */
 static void mb_blur(mb_blur_t *bl, void *canvas) {
     char *lcd = (char *)MB_PEEK(canvas, CANVAS_LCD), *fb;
-    int ox = MB_PEEK(canvas, CANVAS_OX), oy = MB_PEEK(canvas, CANVAS_OY), w, h, pitch, hy, hx, x0;
-    unsigned *pl = bl->pl, v, px;
+    int ox = MB_PEEK(canvas, CANVAS_OX), oy = MB_PEEK(canvas, CANVAS_OY), w, h, pitch, hy, hx, x0, bpp;
+    unsigned *pl = bl->pl, v, px, begin;
     if (!lcd || !pl) return;
     w = MB_PEEK(lcd, LCD_W), h = MB_PEEK(lcd, LCD_H), pitch = MB_PEEK(lcd, LCD_LINE);
     fb = (char *)MB_PEEK(lcd, LCD_FB);
-    if ((unsigned)MB_PEEK(lcd, LCD_BEGIN) != LCD_565_BEGIN || !fb || ((unsigned)fb & 3) || w < MB_W || w > 2048 ||
-        h < MB_H || h > 2048 || pitch < 2 * w || pitch > 8192 || (pitch & 3) || ox < 0 || oy < 0 || (ox & 1) ||
-        ox + MB_W > w || oy + MB_H > h) {
-        bl->on = 0; /* not the lcd this was written for: no blur on this page */
+    begin = (unsigned)MB_PEEK(lcd, LCD_BEGIN);
+    bpp = begin == LCD_565_BEGIN ? 2 : begin == LCD_8888_BEGIN ? 4 : 0;
+    if (!bpp || !fb || ((unsigned)fb & 3) || w < MB_W || w > 2048 || h < MB_H || h > 2048 || pitch < bpp * w ||
+        pitch > 8192 || (pitch & 3) || ox < 0 || oy < 0 || (ox & 1) || ox + MB_W > w || oy + MB_H > h) {
+        bl->on = 0; /* not an lcd this was written for: no blur on this page */
         return;
     }
     if (MB_PEEK(canvas, CANVAS_CLIP) > ox || MB_PEEK(canvas, CANVAS_CLIP + 4) > oy ||
@@ -531,7 +560,11 @@ static void mb_blur(mb_blur_t *bl, void *canvas) {
         bl->fix = 1; /* a partial repaint: the whole pill again next */
         return;
     }
-    fb += oy * pitch + ox * 2;
+    fb += oy * pitch + ox * bpp;
+    if (bpp == 4) {
+        mb_blur32(bl, fb, pitch);
+        return;
+    }
     for (hy = 0; hy < MB_HH; ++hy)
         for (hx = 0; hx < MB_HW; ++hx) {
             const unsigned short *r = (const unsigned short *)(fb + 2 * hy * pitch + 4 * hx);

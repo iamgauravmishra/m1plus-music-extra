@@ -1216,19 +1216,17 @@ def run(ctx):
         d = [c[1] for c in m.calls if c[0] == 'canvas_draw_image']
         if not d: return None
         data = m.word(d[0] + 0x14)
-        px = lambda x, y: struct.unpack('<H', bytes(m.u.mem_read(data + (y * 320 + x) * 2, 2)))[0]
-        rgb = lambda p: ((p & 31) * 255 // 31, (p >> 5 & 63) * 255 // 63, (p >> 11) * 255 // 31)
+        px = lambda x, y: struct.unpack('<I', bytes(m.u.mem_read(data + (y * 320 + x) * 4, 4)))[0]   # (BGRA8888, the player's screen format: blue in the low byte)
+        rgb = lambda p: (p >> 16 & 255, p >> 8 & 255, p & 255)
         return [rgb(px(160, y)) for y in range(O['NP_BAR_ROWS'])]
-    def q565(c):   # the background's 565 pixel under the gradient's first row, as the lcd blends it, read back
-        e = [(v >> 3) * 255 // 31 if i != 1 else (v >> 2) * 255 // 63 for i, v in enumerate(c)]
-        e = [v * 217 // 255 for v in e]
-        return tuple((v >> 3) * 255 // 31 if i != 1 else (v >> 2) * 255 // 63 for i, v in enumerate(e))
+    def page_px(c):   # the background's pixel under the gradient's first row (8 bits a channel, BGRA8888), as the lcd blends it
+        return tuple(v * 217 // 255 for v in c)
     m = tinted(bytes([40, 30, 20, 255])); rows = bar_rows(m)
-    page0 = q565(bgc(40, 30, 20))
+    page0 = page_px(bgc(40, 30, 20))
     expect(rows and all(abs(a - b) <= 9 for a, b in zip(rows[-1], page0)) and rows[0] == rows[-1],
            f'a dark cover: the bar shows the background\'s first row under the gradient, the same down to the page ({rows and rows[0]}, {rows and rows[-1]}, page {page0})')
     m = tinted(bytes([250, 250, 250, 255])); rows = bar_rows(m)
-    page0 = q565(bgc(250, 250, 250))
+    page0 = page_px(bgc(250, 250, 250))
     expect(rows and contrast((255, 255, 255), rows[0]) >= 4.3 and all(abs(a - b) <= 9 for a, b in zip(rows[-1], page0)) and sum(rows[0]) < sum(rows[-1]),
            f'a bright cover: the glyphs\' rows darker (white {rows and contrast((255, 255, 255), rows[0]):.2f}:1), easing to the page\'s first row at the bottom ({rows and rows[-1]}, page {page0})')
     m.call(PSYMS['m1_bar_tint'], a0=WIN + 0x100, a1=0x00112233)
@@ -1613,15 +1611,25 @@ def run(ctx):
         ev = m.alloc(0x40); m.u.mem_write(ev, bytes(0x40)); m.setword(ev + O['EVENT_PAINT_CANVAS'], 0x7000a000)
         m.call(fn[0], a0=fn[1], a1=ev, count=200000)
         return [c[1] for c in m.calls if c[0] == 'canvas_draw_image']
+    # a dark cover (black at the top to a dim brown at the bottom): the blurred background climbs in small steps, no bands (BGR565 had 8-level steps in red and blue here)
+    m = NowMachine(); m.page(); tint = m.widget('img_np_tint'); m.src(2)
+    m.play([m.record(album='Kind of Blue', artist='Miles Davis')], 0)
+    m.jpeg('/tmp/coverpic.jpg', data=b'dark cover' * 30, pix=bytes([0, 0, 0, 255]) * 2 + bytes([48, 36, 24, 255]) * 2, size=(2, 2)); m.init()
+    d = bg_draw(m, tint); data = m.word(d[0] + 0x14) if d else 0
+    col = [struct.unpack('<I', bytes(m.u.mem_read(data + (y * 320 + 160) * 4, 4)))[0] for y in range(O['NP_WIN_H'])] if data else []
+    red = [p >> 16 & 255 for p in col]
+    steps = [abs(a - b) for a, b in zip(red, red[1:]) if a != b]
+    print(f'  dark cover, red down the middle column: {len(set(red))} levels, {len(steps)} steps, the largest {max(steps, default=0)} (of 255)')
+    expect(data and len(set(red)) >= 20 and max(steps, default=9) <= 2, f'a dark cover: the background climbs in steps of at most 2 of 255, no bands ({len(set(red))} levels, largest step {max(steps, default=None)})')
     m, tint = bg_page((200, 40, 40)); d = bg_draw(m, tint)
     bmp = d[0] if d else 0
     fmt = struct.unpack('<H', bytes(m.u.mem_read(bmp + O['BITMAP_FORMAT'], 2)))[0] if bmp else None
     data = m.word(bmp + 0x14) if bmp else 0
-    px = struct.unpack('<4H', bytes(m.u.mem_read(data, 8))) if data else ()
+    px = struct.unpack('<4I', bytes(m.u.mem_read(data, 16))) if data else ()
     r, g, b = (v * O['NP_BG_DIM'] >> 8 for v in (200, 40, 40))
-    want = (b >> 3) << 11 | (g >> 2) << 5 | r >> 3
-    expect(d and len(d) == 1 and fmt == O['BITMAP_BGR565'] and (m.word(bmp), m.word(bmp + 4)) == (320, 450) and px == (want,) * 4,
-           f'the page draws one 320 x 450 BGR565 picture under the gradient: the cover dimmed to NP_BG_DIM ({d}, {fmt}, {px} against {want:#06x})')
+    want = b | g << 8 | r << 16 | 0xff000000
+    expect(d and len(d) == 1 and fmt == O['BITMAP_BGRA8888'] and (m.word(bmp), m.word(bmp + 4)) == (320, 450) and px == (want,) * 4,
+           f'the page draws one 320 x 450 BGRA8888 picture (the player\'s screen format, 8 bits a channel) under the gradient: the cover dimmed to NP_BG_DIM ({d}, {fmt}, {px} against {want:#010x})')
     m.calls = []; m.tick(); m.tick()
     expect(not [c for c in m.calls if c[0] in ('widget_load_image', 'bitmap_create_ex')], 'ticks with the same cover make nothing again')
     m.play([m.record(album='Kind of Blue', artist='Miles Davis', title='Two')], 0); m.blobs['/tmp/coverpic.jpg'] = b'cover two' * 31; m.calls = []; m.tick()
@@ -1683,10 +1691,9 @@ def run(ctx):
                         c = under(lx, ly)
                         want[(lx, ly)] = ((c & 255) * keep // 255) | ((c >> 8 & 255) * keep // 255) << 8 | ((c >> 16 & 255) * keep // 255) << 16 | a << 24
         return want
-    def bg_rgb(lx, ly):   # the background bitmap's BGR565 word (red in the low bits) under the cover's pixel, in 8 bits
-        p = struct.unpack('<H', bytes(m.u.mem_read(bgs[0][1] + ((mn.ART_Y + ly) * 320 + mn.ART_X + lx) * 2, 2)))[0]
-        r, g, b = p & 31, p >> 5 & 63, p >> 11
-        return (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16
+    def bg_rgb(lx, ly):   # the background bitmap's BGRA8888 word under the cover's pixel, as red in the low byte
+        p = struct.unpack('<I', bytes(m.u.mem_read(bgs[0][1] + ((mn.ART_Y + ly) * 320 + mn.ART_X + lx) * 4, 4)))[0]
+        return (p >> 16 & 255) | (p & 0xff00) | (p & 255) << 16
     got = {(f[1], f[2]): f[0] for f in m.fills if (f[3], f[4]) == (1, 1)}
     want = corners_want(bg_rgb) if len(bgs) == 1 else {}
     expect(len(bgs) == 1 and got == want and len(m.fills) == len(want),

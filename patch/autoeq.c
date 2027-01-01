@@ -189,6 +189,7 @@ static void *ae_make(int size, int kind, int frame, unsigned grey, void *into) {
     for (y = 0; y < size; ++y)
         for (x = 0; x < size; ++x) px[y * size + x] = ae_cover(kind, frame, size, x, y) << 24 | grey * 0x010101u;
     bitmap_unlock_buffer(b);
+    pal_bake(b); /* (Light: dark glyphs) */
     return b;
 }
 
@@ -511,7 +512,7 @@ static void ae_span(int *r0, int *r1) {
 
 static void ae_icon(void *canvas, void *bmp, int x, int y, int size) {
     if (!bmp || y < 0 || y + size > AE_LIST_H) return;
-    peq_blit(canvas, bmp, size, size, x, y);
+    peq_blit_ui(canvas, bmp, size, size, x, y);
 }
 
 static void ae_paint_rows(void *canvas) {

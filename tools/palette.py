@@ -41,12 +41,28 @@ KEEP = ('tape_', 'ipod_', 'np_shadow', 'lk_card', 'dm_disc', 'pod_sw')
 # black fades over a page (the navbar's, the tint under Now Playing / the album page, the lyrics scrim), which become paper fades.
 WHOLE = ('pod_cd', 'pc_sheet',   # ('pod_cd': every card piece, pod_cd_*, the tall pod_cdl_*, the narrow pod_cdn_* and pod_cds_*: one prefix keeps the hook's name lists short)
          'mb_glass', 'nb_fade', 'np_tint', 'np_scrim', 'ah_tint')
+# Dark plates that text drawn from a style lies on (that text flips to ink, so a plate left dark would carry dark text): the "..." menu's glass (vs_glass*), the playlist and queue
+# menus' (pl_glass, pq_glass), Select All's pill, the message card, the bookmarks sheet and stock's message and confirm boxes. Light flips them whole; Tinted leaves them as they were.
+TEXT_PLATES = ('vs_glass', 'pl_glass', 'pq_glass', 'sg_selall_glass', 'pod_msg_card', 'bk_glass', 'msginfo_bg', 'confirminfo_bg')
+# The glass buttons over a page (the navbar's Back / "..." / Now Playing pills ah_nav_* and pod_nav_*, the select bar sg_bar_*, Search's close, the Daily Mix page's discs dp_*, the album page's Shuffle
+# disc, the Control Center's second page drop_cc_*): light glass with a dark glyph in Light, as the mini player's pill and the search field are (upstream's Light look does the same).
+LIGHT_GLASS = ('ah_nav_', 'pod_nav_', 'sg_bar_', 'se_close', 'dp_', 'drop_cc_', 'ah_shuffle')
+# Dark glyphs drawn on a light fill that flips (the album and Daily Mix Play pills' play glyph, the Queue's lit Shuffle / Repeat buttons, the keyboard's lit Shift): they flip with it.
+DARK_INK = ('ah_play', 'sg_shuffle_on', 'sg_repeat', 'qk_shift')
+# The Accent picker's Neutral swatch (a #EEEEEC disc): Neutral's tone in Light is the ink, so it flips (the other swatches are KEEP's pod_sw: WHOLE is looked at first).
+NEUTRAL_SWATCH = ('pod_sw0',)
+# The dark tracks under a slider's or a progress bar's fill (the Control Center's brightness and volume, the Volume page, the stock volume and progress bars, the search field's plate): the fill flips
+# to ink in Light, so the track flips to a light grey with it (left dark, the two read as one black bar).
+TRACKS = ('drop_bg', 'vol_progressbak', 'volume_bg', 'other_progressback', 'pod_vol_track', 'slider_bg', 'backlight_bg', 'search_bg')
+TINT_SURFACE = tuple(n for n in WHOLE if n not in ('np_tint', 'np_scrim', 'ah_tint'))   # (before the Light-only names below join WHOLE)
+WHOLE = WHOLE + TEXT_PLATES + LIGHT_GLASS + DARK_INK + NEUTRAL_SWATCH + TRACKS
 # The fades over a cover-tinted page (Now Playing, the album page): they stay black on the Tinted background, as the pages' cover tones do. The other WHOLE images are surfaces the Tinted background tints.
 COVER_FADES = ('np_tint', 'np_scrim', 'ah_tint')
-TINT_SURFACE = tuple(n for n in WHOLE if n not in COVER_FADES)
+assert all(n not in COVER_FADES for n in TINT_SURFACE)
 # Windows that stay as they are in Light Mode (the style hooks pass through while one is the top main window): the lock screen's wallpaper and glass card, the full-screen cover, the
-# power-off splash, and the two pages with a look of their own, the Pod and Cassette Mode.
-EXEMPT = ('screensaver_page', 'bigcover_page', 'poweroff_page', 'm1plus_ipod_page', 'm1plus_tape_page')
+# power-off splash, the pages with a look of their own (the Pod, Cassette, Vinyl and VU modes) and the Line Out warning.
+EXEMPT = ('screensaver_page', 'bigcover_page', 'poweroff_page', 'm1plus_ipod_page', 'm1plus_tape_page',
+          'm1plus_vinyl_page', 'm1plus_vinyl_white_page', 'm1plus_vu_page', 'm1plus_lowarn_page')   # (Vinyl and VU: white text over their own dark pictures; the Line Out warning: white on its red)
 # The cover-tinted pages (patch/palette.c pal_cover_page; the order is its PAL_COVER_* codes): Now Playing, the album page, the Podcasts Show page, the Daily Mix page and the idle lyrics page. While one is the top main
 # window and shows a cover's tone (the album page once tinted, the Show page but not the shows list or an episode) the Tinted wash leaves every colour alone; the accent's roles still apply.
 COVER_PAGES = ('playing_page', 'm1plus_album_page', 'm1plus_podcasts_page', 'm1plus_dailymix_page', 'm1plus_radionp_page', 'm1plus_idlelyrics_page', 'm1plus_songs_page', 'm1plus_books_page')
@@ -62,9 +78,58 @@ def neutral(c):
     return max(c[:3]) - min(c[:3]) <= SPREAD
 
 
-def flip(c):
-    """A colour (3 or 4 channels) flipped when it is neutral; any other hue, and the alpha, as they are."""
+def _lin_v(v):
+    v /= 255
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+LIN = tuple(round(_lin_v(v) * 65535) for v in range(256))   # sRGB to linear light, 0 .. 65535 (pod.py writes it into stock.h as LIGHT_LIN)
+
+
+def lum(c):
+    """Relative luminance of (r, g, b), 0 .. 65535, in integers as the C has it."""
+    return (2126 * LIN[c[0]] + 7152 * LIN[c[1]] + 722 * LIN[c[2]]) // 10000
+
+
+# A colour of the interface in Light that has a hue (a status green, a warning orange, a destructive red; of images only a WHOLE image's hue, mix_px) and is lighter than text at PAL_ACC_TEXT_CR10 / 10 : 1 on the light card
+# allows is scaled down (k / 256 per channel, k in steps of 4) until it is not; a darker one stays. LUM_MAX is that luminance (the card as Light shows it, flip of ACC_CARD, 2 darker: the rows a shade darker than the card).
+LUM_MAX = (LIN[flip_v(CARD[0]) - 2] + 3277) * 10 // C['PAL_ACC_TEXT_CR10'] - 3277
+
+
+def deepen(c):
+    """A hued colour (r, g, b[, a]) darkened to LUM_MAX in Light (light_deepen); alpha kept."""
+    if lum(c) <= LUM_MAX: return tuple(c)
+    k = 256
+    while k > 0:
+        k -= 4
+        d = tuple(v * k // 256 for v in c[:3])
+        if lum(d) <= LUM_MAX: break
+    return d + tuple(c[3:])
+
+
+def flip_px(c):
+    """A pixel of an image or of a baked bitmap in Light: flipped when it is neutral; any other hue, and the alpha, as they are."""
     return tuple(flip_v(v) for v in c[:3]) + tuple(c[3:]) if neutral(c) else tuple(c)
+
+
+def flip(c):
+    """A colour (3 or 4 channels) in Light: flipped when it is neutral; a hue deepened to text contrast (deepen); the alpha as it is."""
+    return tuple(flip_v(v) for v in c[:3]) + tuple(c[3:]) if neutral(c) else deepen(c)
+
+
+# Text greys in Light (patch/palette.c light_text, on the style hook's text_color): a neutral text colour readable on black (PAL_ACC_TEXT_CR10 / 10 : 1 or more: every channel TEXT_READ
+# or up) whose flip is lighter than TEXT_MAX becomes TEXT_MAX, the lightest grey that keeps that contrast on LIGHT_TEXT_ON, the darkest light surface text sits on. The linear flip keeps
+# a grey's order but not its contrast: #8E8E93 is 6 : 1 on black and its flip 3 : 1 on the light panel. Dimmer greys (hints, disabled rows) flip as they are; white, and ink, are darker.
+TEXT_READ = min(v for v in range(256) if (LIN[v] + 3277) * 10 >= C['PAL_ACC_TEXT_CR10'] * 3277)
+TEXT_MAX = max(v for v in range(256) if (LIN[C['LIGHT_TEXT_ON']] + 3277) * 10 >= C['PAL_ACC_TEXT_CR10'] * (LIN[v] + 3277))
+
+
+def text(c):
+    """A text colour (r, g, b[, a]) in Light as the style hook gives it (flip, then the text greys' cap)."""
+    f, a = flip(c), (c[3] if len(c) > 3 else 255)
+    if not (neutral(c) and neutral(f)) or any(v * a // 255 < TEXT_READ for v in c[:3]): return f   # (dim as drawn: a hint, a disabled row)
+    if any((v * a + C['LIGHT_TEXT_ON'] * (255 - a)) // 255 > TEXT_MAX for v in f[:3]): return (TEXT_MAX,) * 3 + ((255,) if len(c) > 3 else ())   # (over LIGHT_TEXT_ON as drawn)
+    return f
 
 
 def ink(c):
@@ -72,7 +137,7 @@ def ink(c):
     return tuple(c) if len(c) == 4 and c[3] == 0 else flip(c)
 
 
-BACKGROUNDS = ('black', 'tinted', 'light')   # Tinted needs an accent (with Neutral it is Black); Light is not offered in the picker
+BACKGROUNDS = ('black', 'tinted', 'light')   # Tinted needs an accent (with Neutral it is Black)
 ACCENTS = ('neutral', 'red', 'orange', 'green', 'teal', 'purple', 'champagne', 'blue', 'pink', 'yellow', 'cyan', 'mint', 'coral', 'violet')   # existing saved indices stay unchanged
 ACCENT_RGB = {a: tuple(C['ACC_' + a.upper()].to_bytes(3, 'big')) for a in ACCENTS[1:]}
 NEUTRAL_FILL = (0xEE, 0xEE, 0xEC)   # what the swatch of Neutral shows: today's #EEEEEC fill
@@ -116,6 +181,43 @@ NAV_BUTTONS = ('ah_nav_', 'pod_nav_')
 ACCENT_ALL = ACCENT_FILL + ACCENT_SWITCH + ACCENT_PRESS + ACCENT_GLASS_PRESS + ACCENT_DISC + ACCENT_TILE + ACCENT_SHUFDOWN
 
 
+def _lum(c):
+    f = lambda v: v / 255 / 12.92 if v / 255 <= 0.03928 else ((v / 255 + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(v) for v in c[:3])
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    """WCAG contrast ratio of two colours (r, g, b)."""
+    la, lb = sorted((_lum(a), _lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def _darker(rgb, ratio):
+    """rgb scaled down (k / 256 per channel, k in steps of 4) until it has ratio : 1 against the light card (flip(CARD)): the accent's twin in Light."""
+    card, k, out = tuple(flip_v(v) for v in CARD), 256, tuple(rgb)
+    while contrast(out, card) < ratio and k > 0:
+        k -= 4; out = tuple(v * k // 256 for v in rgb)
+    return out
+
+
+# The accents in Light (patch/offsets.inc PAL_ACC_LIGHT_CR10 / PAL_ACC_TEXT_CR10; pod.py writes them into stock.h): icons, fills and switch tracks at 3 : 1 against the light card,
+# text in the accent at 4.5 : 1. Yellow, Champagne and Mint on paper were 1.3 to 2 : 1.
+ACCENT_LIGHT = {a: _darker(c, C['PAL_ACC_LIGHT_CR10'] / 10) for a, c in ACCENT_RGB.items()}
+ACCENT_LIGHT_TEXT = {a: _darker(c, C['PAL_ACC_TEXT_CR10'] / 10) for a, c in ACCENT_RGB.items()}
+
+
+def accent_rgb(ac, bg='black', text=False):
+    """The accent's colour on a background: its darker twin in Light."""
+    if bg == 'light': return (ACCENT_LIGHT_TEXT if text else ACCENT_LIGHT)[ac]
+    return ACCENT_RGB[ac]
+
+
+def _rest(surface, ac, bg):
+    """A pressed surface's rest colour on a background: as it is, tinted on Tinted, flipped in Light (a pressed row in Light is the paper tinted, not the black)."""
+    return flip(surface) if bg == 'light' else wash(surface, ac) if bg == 'tinted' else tuple(surface)
+
+
 def mix_tint(base, acc):
     """A surface with TINT percent of the accent: (base * (100 - TINT) + acc * TINT + 50) // 100 per channel (patch/palette.c pal_mix)."""
     return tuple((b * (100 - TINT) + a * TINT + 50) // 100 for b, a in zip(base, acc))
@@ -139,17 +241,17 @@ def wash(c, ac):
 
 def row_press(ac, bg='black'):
     """The pressed row under an accent: the page black (on Tinted, the tinted page black) tinted."""
-    return mix_tint(wash((0, 0, 0), ac) if bg == 'tinted' else (0, 0, 0), ACCENT_RGB[ac])
+    return mix_tint(_rest((0, 0, 0), ac, bg), accent_rgb(ac, bg))
 
 
 def press_of(surface, ac, bg='black'):
     """A pressed surface under an accent: its rest colour (on Tinted, the tinted rest colour) with ACC_TINT percent of the accent."""
-    return mix_tint(wash(surface, ac) if bg == 'tinted' else surface, ACCENT_RGB[ac])
+    return mix_tint(_rest(surface, ac, bg), accent_rgb(ac, bg))
 
 
 def card_press(ac, bg='black'):
     """The pressed settings card under an accent: the card colour (on Tinted, the tinted card) tinted."""
-    return mix_tint(wash(CARD, ac) if bg == 'tinted' else CARD, ACCENT_RGB[ac])
+    return mix_tint(_rest(CARD, ac, bg), accent_rgb(ac, bg))
 
 
 def role(c, ac, bg='black'):
@@ -157,8 +259,8 @@ def role(c, ac, bg='black'):
     if ac == 'neutral': return None
     rgb = (c[0] << 16) | (c[1] << 8) | c[2]
     if rgb in PRESS_SURFACES: new = press_of(PRESS_SURFACES[rgb], ac, bg)
-    elif rgb in (ROLE_PROGRESS, ROLE_FILL): new = ACCENT_RGB[ac]
-    elif rgb == ROLE_SHEET_PRESS: return ACCENT_RGB[ac] + (SHEET_A,)   # translucent on glass: the alpha is the role's
+    elif rgb in (ROLE_PROGRESS, ROLE_FILL): new = accent_rgb(ac, bg)
+    elif rgb == ROLE_SHEET_PRESS: return accent_rgb(ac, bg) + (SHEET_A,)   # translucent on glass: the alpha is the role's
     else: return None
     return new + tuple(c[3:])
 
@@ -190,8 +292,9 @@ def plain(name):
 def image_flips(name, im):
     """None (the image stays), 'whole' (a plate of ours: every neutral pixel flips) or 'glyph' (a theme image without colour that is mostly glyph: every pixel flips).
     The glyph rule is q2-pod's: no pixel (alpha 128 and up) more than LIGHT_CHROMA saturated, and under 1/LIGHT_SURFACE of the area opaque and darker than LIGHT_GLYPH."""
-    if not plain(name) or name.startswith(KEEP): return None
+    if not plain(name): return None
     if name.startswith(WHOLE): return 'whole'
+    if name.startswith(KEEP): return None
     w, h = im.size
     px = im.convert('RGBA').getdata()
     solid = 0
@@ -202,15 +305,60 @@ def image_flips(name, im):
     return 'glyph' if solid * SURFACE < w * h else None
 
 
+SWITCHES = ('sset_off', 'sset_on')
+SW_OFF_TRACK_R, SW_OFF_KNOB_R = C['SW_OFF_TRACK_R'], C['SW_OFF_KNOB_R']
+SW_LIGHT_OFF_TRACK, SW_LIGHT_ON_TRACK = (tuple(C[k].to_bytes(3, 'little')) for k in ('SW_LIGHT_OFF_TRACK', 'SW_LIGHT_ON_TRACK'))   # (color_t words: red lowest)
+
+
+def switch_light(name, p):
+    """One straight pixel of a settings switch in Light (patch/palette.c light_switch): by its lightness between the image's two colours to the light form's (off: track
+    SW_LIGHT_OFF_TRACK, knob white; on: knob white, track SW_LIGHT_ON_TRACK). Alpha stays."""
+    if not p[3]: return tuple(p)
+    on = name == 'sset_on'
+    lo, hi = (KNOB_R, FILL_R) if on else (SW_OFF_TRACK_R, SW_OFF_KNOB_R)
+    a, b = ((255, 255, 255), SW_LIGHT_ON_TRACK) if on else (SW_LIGHT_OFF_TRACK, (255, 255, 255))
+    t = 0 if p[0] <= lo else 255 if p[0] >= hi else (p[0] - lo) * 255 // (hi - lo)
+    return tuple(e + _trunc((f - e) * t, 255) for e, f in zip(a, b)) + (p[3],)
+
+
+MIX_T = C['LIGHT_MIX_T']
+
+
+def image_hue(im):
+    """A whole image's hue for mix_px (patch/palette.c light_pixels): its most saturated pixel (the first one met, spread above LIGHT_SPREAD) scaled to a top channel of 255, that
+    colour deepened (deepen) and its span (top less lowest channel); None when no pixel has a hue."""
+    best, f = SPREAD, None
+    for r, g, b, a in im.getdata():
+        if a and max(r, g, b) - min(r, g, b) > best: best, f = max(r, g, b) - min(r, g, b), (r, g, b)
+    if f is None: return None
+    f = tuple(v * 255 // max(f) for v in f)
+    return f, deepen(f), 255 - min(f)
+
+
+def mix_px(p, hue):
+    """A hued pixel of a whole image in Light (patch/palette.c light_mix): a blend of the image's hue and a neutral gets the neutral flipped and the hue deepened; a pixel nearly all
+    hue is scaled as the hue was; one whose rest is not neutral stays."""
+    f, d, span = hue
+    t = (max(p[:3]) - min(p[:3])) * 256 // span
+    if t > MIX_T: return tuple(v * max(d) // 255 for v in p[:3]) + tuple(p[3:])
+    rest = [_clamp255(_trunc(v * 256 - t * fv, 256 - t)) for v, fv in zip(p[:3], f)]
+    if max(rest) - min(rest) > 2 * SPREAD: return tuple(p)
+    return tuple((t * dv + (256 - t) * flip_v(r)) // 256 for dv, r in zip(d, rest)) + tuple(p[3:])
+
+
 def flip_image(name, im):
-    """The image the device shows in Light Mode: straight alpha, every flipped pixel mapped per channel."""
+    """The image the device shows in Light Mode: straight alpha, every flipped pixel mapped per channel (the switches: their light form)."""
     from PIL import Image
-    how = image_flips(name, im)
     im = im.convert('RGBA')
+    if name in SWITCHES:
+        out = Image.new('RGBA', im.size); out.putdata([switch_light(name, p) for p in im.getdata()]); return out
+    how = image_flips(name, im)
     if how is None: return im
     out = Image.new('RGBA', im.size)
     every = lambda p: tuple(flip_v(v) for v in p[:3]) + tuple(p[3:])   # a glyph image: every channel (nothing in it has colour but pixels too faint to count)
-    out.putdata([(every(p) if how == 'glyph' else flip(p)) if p[3] else p for p in im.getdata()])   # (a clear pixel's colour is not seen: the device leaves it)
+    hue = image_hue(im) if how == 'whole' else None   # (a blend of the hue and a neutral: the glyph's edge over the glass, mix_px)
+    whole = lambda p: flip_px(p) if neutral(p) or hue is None else mix_px(p, hue)
+    out.putdata([(every(p) if how == 'glyph' else whole(p)) if p[3] else p for p in im.getdata()])   # (a clear pixel's colour is not seen: the device leaves it)
     return out
 
 
@@ -226,7 +374,7 @@ def _clamp255(v):
 def accent_pixel(kind, p, ac, bg='black'):
     """One straight pixel (r, g, b, a) of an accent-tinted image (kind 'fill', 'switch', 'press' or 'disc'); a clear pixel and the alpha stay. patch/palette.c pal_accent_image is the C twin."""
     if not p[3]: return p
-    acc = ACCENT_RGB[ac]
+    acc = accent_rgb(ac, bg)
     if kind == 'press': return card_press(ac, bg) + (p[3],)
     if kind == 'glyph': return acc + (p[3],)
     if kind == 'shufdown':   # the pressed Shuffle disc: the disc (#44) becomes the tinted rest disc, the white glyph stays, between by lightness

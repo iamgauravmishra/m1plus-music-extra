@@ -1167,7 +1167,7 @@ def collapse_and_select_tests(ctx):
     expect(marks[lay.row_y(1) + 19] != off_mark and marks[lay.row_y(3) + 19] != off_mark and marks[lay.row_y(2) + 19] == off_mark, 'the two marked rows show the selected mark')
     expect(not any(f_[0] == O['LIST_PRESS'] for f_ in fills), 'no press fill in select mode')
     # the selected mark under an accent: white goes to the accent, a darker pixel (the tick) scales it, the unselected ring stays; Neutral keeps both as they are
-    white, grey = 0xffffffff, 0xff808080
+    white, grey = 0xffffffff, 0x80ffffff   # (the tick is cut into the white disc: its alpha is the lightness box 3 reads)
     scaled = lambda c, v: 0xff000000 | ((c >> 16 & 255) * v + 127) // 255 << 16 | ((c >> 8 & 255) * v + 127) // 255 << 8 | ((c & 255) * v + 127) // 255
     for acc, name in ((b'4\n', 'Teal'), (None, 'Neutral')):
         mt = songs_machine(TITLES)
@@ -2879,7 +2879,7 @@ def edit_tests(ctx):
         m = list_machine(titles)
         RM.with_menu(m, 0)
         import mod_icons
-        m.images['sg_handle'] = (O['SG_HANDLE_PX'],) * 2 + (b''.join(struct.pack('<4B', c, c, c, 255) for c in mod_icons.handle_image().getchannel('A').tobytes()),)   # cc_decode's flattened view: the red channel is the coverage
+        m.images['sg_handle'] = (O['SG_HANDLE_PX'],) * 2 + (b''.join(struct.pack('<4B', 255, 255, 255, c) for c in mod_icons.handle_image().getchannel('A').tobytes()),)   # the image as the tree has it: white, the coverage in the alpha (cc_decode box 3 reads it)
 
         def row(i, r, pl, p):
             rec = m.record(album=f'Album {i % 5}', artist=f'Artist {i % 5}', path=p, title=titles[i], name=f'{i + 1}.flac', rid=r)
@@ -3113,12 +3113,12 @@ def add_songs_tests(ctx):
 
     def page(n=3, pid=7, name='Road', edit=True):
         m = list_machine(titles)
-        m.images['sg_handle'] = (O['SG_HANDLE_PX'],) * 2 + (b''.join(struct.pack('<4B', c, c, c, 255) for c in mod_icons.handle_image().getchannel('A').tobytes()),)
+        m.images['sg_handle'] = (O['SG_HANDLE_PX'],) * 2 + (b''.join(struct.pack('<4B', 255, 255, 255, c) for c in mod_icons.handle_image().getchannel('A').tobytes()),)
         si = mod_icons.songs_images()
         for k in ('sg_padd', 'sg_pdone'):
-            m.images[k] = (px, px, b''.join(struct.pack('<4B', c, c, c, 255) for c in si[k].getchannel('A').tobytes()))   # (the red channel is the coverage)
+            m.images[k] = (px, px, b''.join(struct.pack('<4B', 255, 255, 255, c) for c in si[k].getchannel('A').tobytes()))   # (the coverage in the alpha)
         for k in mod_icons.SG_ADD:
-            m.images[k] = (O['LIST_ART'],) * 2 + (b''.join(struct.pack('<4B', c, c, c, 255) for c in si[k].getchannel('A').tobytes()),)
+            m.images[k] = (O['LIST_ART'],) * 2 + (b''.join(struct.pack('<4B', 255, 255, 255, c) for c in si[k].getchannel('A').tobytes()),)
 
         def row(i, r):
             rec = m.record(album=f'Album {i % 5}', artist=f'Artist {i % 5}', path=f'/mnt/mmc/m/{i + 1}.flac', title=titles[i], name=f'{i + 1}.flac', rid=r)
@@ -3543,7 +3543,7 @@ def fav_star_tests(ctx):
     TITLES = ['Alpha', 'Atlas', 'Axe'] + LONG
     def machine(fav, cls=None, titles=TITLES):
         m = list_machine(titles, cls)
-        m.images['sg_star'] = (FS, FS, b''.join(struct.pack('<4B', c, c, c, 255) for c in cov))
+        m.images['sg_star'] = (FS, FS, b''.join(struct.pack('<4B', 255, 255, 255, c) for c in cov))
         m.fav_rows = [(f'{i + 1}.flac', f'/mnt/mmc/m/{i + 1}.flac', titles[i]) for i in fav] + [('ep.mp3', '/mnt/mmc/Podcasts/ep.mp3', 'ep')]
         return m
     def rows(frame, stars=None):

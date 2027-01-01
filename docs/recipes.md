@@ -1,7 +1,7 @@
 # Change recipes
 
-Checklists for the common changes: every place a change touches, so you don't find them by
-searching or from failing tests. Copy the named precedent; read only the feature's module doc.
+Checklists of every place a common change touches. Copy the named precedent; read only the
+feature's module doc.
 Symbols, not line numbers: `grep -n` for them.
 
 ## Where things live
@@ -23,6 +23,7 @@ Symbols, not line numbers: `grep -n` for them.
 | Emulator harness and its stubbed stock calls | `test/pod/harness.py` |
 | Hook inventory (numbered); stock addresses table | [payload](modules/payload.md) "Hook sites"; [addresses](modules/addresses.md) |
 | Multi-select (`m1_sel_*`); reorder drag (`m1_lift_*`); Undo toast (`ut_offer`) | `patch/selmode.c`, `lift.c`, `undotoast.c`; [select mode](modules/selmode.md) |
+| Own bitmaps: `pal_bake`+`pal_sync`/`peq_blit_ui`; colours `ui_fill_color`; on art `pal_raw` | [accent](modules/accent.md) |
 
 `uv run python -I tools/check.py --list` lists the test sections.
 
@@ -149,9 +150,8 @@ Precedent: `tools/mod_bluealsa.py` (call-site hooks and a C payload in `bluealsa
 
 ## Collateral to expect
 
-- A page with a glass navbar capsule: set `m.nav_asset` to its built `ui/*.bin` in the page's test
-  machine (precedent `test/pod/radio.py` `page_machine`).
+- A glass navbar capsule: set `m.nav_asset` to the built `ui/*.bin` in the test machine
+  (`test/pod/radio.py` `page_machine`).
 - A new top-level icon PNG prefix goes into `NEW_IMAGES` in `test/pod/navbars.py`.
-- A change to what stock `ui/*.bin` contains changes `test/navbars-stock.sha256`; regenerate it
-  only when intended.
+- Changing stock `ui/*.bin` changes `test/navbars-stock.sha256`; regenerate only on purpose.
 - User-visible changes update `docs/guide.md` and the other user guides.

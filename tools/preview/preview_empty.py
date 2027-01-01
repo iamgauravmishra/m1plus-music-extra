@@ -16,6 +16,7 @@ import awtk_ui, awtk_strings
 import palette
 import pod_ui
 import pod_wrap
+import preview_icons as PI
 import preview_nowplaying as NP
 
 W, H, BAR = 320, 450, 30
@@ -94,7 +95,7 @@ class Page:
         if pill:
             wp = tree.find('es_pill')
             fill = palette.map_colour(hexrgb(wp.get('style:normal:bg_color')), ac=ac)
-            ImageDraw.Draw(win).rounded_rectangle([wp.x, py, wp.x + wp.w - 1, py + wp.h - 1], radius=int(wp.get('style:normal:round_radius')), fill=tuple(fill[:3]))
+            PI.smooth_rrect(win, (wp.x, py, wp.x + wp.w - 1, py + wp.h - 1), int(wp.get('style:normal:round_radius')), tuple(fill[:3]))
             self.text(win, wp, self.tr(pill), (wp.x, py, wp.w, wp.h))
         full = Image.new('RGBA', (W, BAR + H), (0, 0, 0, 255)); full.alpha_composite(win, (0, BAR))
         ImageDraw.Draw(full).text((W // 2, 21), '9:41', font=self.p.font(16), fill='#FFFFFF', anchor='ms')

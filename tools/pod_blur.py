@@ -8,6 +8,8 @@ one mask: no field can carry into the next), darkened by 1/8 and written back 2 
 glass image's own edge covers the border).
 
 Usage: pod_blur.blur(get) -> {(x, y): pixel} where get(x, y) is the RGB565 pixel at bar-local (x, y) and the result holds the pixels the payload writes.
+blur32(get): the same for the 32-bit screen (BGRA8888 words, the player's): each 2 x 2 block's mean (8 bits a field), the same passes and darkening,
+the pixel written with alpha 255 (mb_blur32).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -62,6 +64,27 @@ def blur(get):
         for hx in range(x0, HW - x0):
             w = pl[hy][hx]; w = w - ((w >> 3) & DARK) + HALF
             px = ((w >> 22) & 0x1F) << 11 | ((w >> 12) & 0x3F) << 5 | ((w >> 2) & 0x1F)
+            for dy in (0, 1):
+                for dx in (0, 1): out[(2 * hx + dx, 2 * hy + dy)] = px
+    return out
+
+
+def spread32(p): return (p >> 16 & 255) << 20 | (p >> 8 & 255) << 10 | (p & 255)
+
+
+def blur32(get):
+    pl = [[((spread32(get(2 * hx, 2 * hy)) + spread32(get(2 * hx + 1, 2 * hy)) + spread32(get(2 * hx, 2 * hy + 1)) + spread32(get(2 * hx + 1, 2 * hy + 1)) + HALF) >> 2) & MASK
+           for hx in range(HW)] for hy in range(HH)]
+    for left in (2, 1): pl = [line(r, left) for r in pl]
+    for left in (2, 1):
+        cols = [line([pl[hy][hx] for hy in range(HH)], left) for hx in range(HW)]
+        pl = [[cols[hx][hy] for hx in range(HW)] for hy in range(HH)]
+    out = {}
+    for hy in range(HH):
+        x0 = first_block(hy)
+        for hx in range(x0, HW - x0):
+            w = pl[hy][hx]; w = w - ((w >> 3) & DARK)
+            px = (w >> 20 & 255) << 16 | (w >> 10 & 255) << 8 | (w & 255) | 0xff000000
             for dy in (0, 1):
                 for dx in (0, 1): out[(2 * hx + dx, 2 * hy + dy)] = px
     return out

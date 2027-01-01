@@ -57,8 +57,8 @@ void rowmenu_hold_move(const m1_tap_t *t, void *e) {
     if (rm_hold.timer && !m1_tap_near(t, e)) rowmenu_hold_stop();
 }
 
-/* A glyph of the "..."'s size as a bitmap: the image is white on transparent (cc_decode flattens it over black, so the red channel is the coverage), the bitmap's alpha is that
- * coverage and its colour rgb. The "..." is rm_dots in RM_DOTS_RGB. */
+/* A glyph of the "..."'s size as a bitmap: the image's coverage (cc_decode box 3: its alpha, whatever Light Mode made of its white) as the bitmap's alpha and rgb as its colour,
+ * baked (pal_bake: a grey flips in Light, and follows a change of background). The "..." is rm_dots in RM_DOTS_RGB. */
 void *rowmenu_make_bmp(void *win, const char *image, unsigned size, unsigned rgb) {
     unsigned *px, i;
     void *b = bitmap_create_ex(size, size, size * 4, BITMAP_RGBA8888);
@@ -70,13 +70,14 @@ void *rowmenu_make_bmp(void *win, const char *image, unsigned size, unsigned rgb
         bitmap_destroy(b);
         return (void *)0;
     }
-    ok = cc_decode(win, image, 1, size, 1, px);
+    ok = cc_decode(win, image, 1, size, 3, px);
     for (i = 0; ok && i < size * size; ++i) px[i] = (px[i] & 0xff) << 24 | rgb;
     bitmap_unlock_buffer(b);
     if (!ok) {
         bitmap_destroy(b);
         return (void *)0;
     }
+    pal_bake(b);
     return b;
 }
 
@@ -566,7 +567,7 @@ void rowmenu_free(rowmenu_t *rm) {
     rowmenu_hold_stop();
     mb_art_free(&rm->art);
     if (rm->rows) deque_destroy(rm->rows);
-    if (rm->dots) bitmap_destroy(rm->dots);
+    if (rm->dots) pal_forget(rm->dots), bitmap_destroy(rm->dots);
     if (rm->grab) bitmap_destroy(rm->grab);
     memset(rm, 0, sizeof *rm);
 }
@@ -577,6 +578,7 @@ void rowmenu_paint_bmp(void *canvas, void *bmp, int right, int flush, int y, int
     if (!bmp || bottom <= top) return;
     src[0] = 0, src[1] = top, src[2] = RM_DOTS_PX, src[3] = bottom - top;
     dst[0] = rm_glyph_x(right, flush), dst[1] = cy + top, dst[2] = RM_DOTS_PX, dst[3] = bottom - top;
+    pal_sync(bmp);
     canvas_draw_image(canvas, bmp, src, dst);
 }
 

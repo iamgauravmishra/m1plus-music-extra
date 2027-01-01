@@ -44,7 +44,8 @@ No stock hook and no boot work. Home's window events, the section's own events a
 - **Worker:** `ym_work` runs on a thread of the section's own, never on the UI thread. The data
   timer (`YM_MS`, 100 ms) starts it, so Home's open never waits, and takes the result when done.
   The job is shared (two references, the last frees it): a worker that outlives Home frees its own
-  and touches no widget.
+  and touches no widget. It reads no clock: the day (`ls_stats_today`) is read on the UI thread
+  when the job starts (`localtime`'s buffer is shared), so a load across midnight keeps one month.
 - **Cache:** the postcards are kept in memory across Home windows (`ym_cache`, keyed by this
   month). Home's start and each return to the front show the cache at once and load again only
   in a new month. A failed load (no card, the kill switch, no memory) hides the section until the

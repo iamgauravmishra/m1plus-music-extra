@@ -101,7 +101,7 @@ def album_machine(n=8, album=ALBUM, artist=ARTIST, rgb=RED, cover='file', titles
     for w in WIDGETS: Machine.widget(m, w)
     m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
     m.images = {'p_default': (24, 24, bytes((0x40, 0x40, 0x40, 255)) * (24 * 24)), 'unselect': (26, 26, struct.pack('<I', 0xff111111) * 676), 'selected': (26, 26, struct.pack('<I', 0xff2222ee) * 676),
-                'ah_wave': (12, 12, b''.join(struct.pack('<I', 0xff0000ee if 4 <= x < 7 else 0xff000000) for y in range(12) for x in range(12)))}   # (a bar at columns 4..6, flattened over black as cc_decode gives it)
+                'ah_wave': (12, 12, b''.join(struct.pack('<I', 0xffffffff if 4 <= x < 7 else 0) for y in range(12) for x in range(12)))}   # (a white bar at columns 4..6, clear elsewhere: cc_decode box 3 reads the alpha)
     m.setword(SEL_VEC, m.alloc(8))
     m.stock_songlist = True
     recs = []
@@ -1579,7 +1579,7 @@ def fav_star_tests(ctx):
     expect = ctx.expect
     FS, GAP, ROOM, DOWN, RGB = (O[k] for k in ('FS_STAR', 'FS_STAR_GAP', 'FS_STAR_ROOM', 'FS_STAR_DY', 'FS_STAR_RGB'))
     cov = mod_icons.songs_images()['sg_star'].getchannel('A').tobytes()
-    star_image = (FS, FS, b''.join(struct.pack('<4B', c, c, c, 255) for c in cov))
+    star_image = (FS, FS, b''.join(struct.pack('<4B', 255, 255, 255, c) for c in cov))
     width = lambda text: sum(16 if ord(c) >= 0x2e80 or c == '…' else 8 for c in text)
     cut = lambda text, room: text if width(text) <= room else next(text[:k] + '…' for k in range(len(text), -1, -1) if width(text[:k] + '…') <= room)   # (the drawn title: the longest prefix whose width with the ellipsis fits)
     nq = lambda m: len(m.__dict__.get('fav_queries', []))

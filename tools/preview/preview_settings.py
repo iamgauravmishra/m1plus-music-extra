@@ -505,9 +505,11 @@ def draw_lk(s, im, c, y, st):
     if c.name == 'pod_lkhead':
         t = lab('pod_lk_period'); s.text(im, t.x, y + t.y + t.h / 2, st['period'], int(style(t, 'font_size')), rgb(style(t, 'text_color')))
         d = ImageDraw.Draw(im); h = O['LKH_SEG_H']; x0, w = ST.CM, ST.CARD_W; seg = (w - 6) / 3; y += O['LKH_SEG_Y']
-        d.rounded_rectangle((x0, y, x0 + w - 1, y + h - 1), radius=h // 2, fill=rgb(ST.CARD_RGB))
-        sx = x0 + 3 + st['kind'] * seg
-        d.rounded_rectangle((sx, y + 3, sx + seg - 1, y + h - 4), radius=(h - 6) // 2, fill=(0x63, 0x63, 0x66))
+        import pod_show
+        g = pod_show.segmented(x0, y, w, h, 3, st['kind'])   # patch/common.c m1_segmented: its capsules (m1_capsule: a pixel of partial cover at each row's end)
+        for (cx, cy, cw, ch, cr), word in ((g['track'], pod_show.O['SEG_TRACK']), (g['thumb'], pod_show.O['SEG_THUMB'])):
+            for c, rx, ry, rw, rh in pod_show.capsule(cx, cy, cw, ch, cr, word):
+                im.alpha_composite(Image.new('RGBA', (rw, rh), (c & 255, c >> 8 & 255, c >> 16 & 255, c >> 24)), (rx, ry))
         for k, word in enumerate(('Songs', 'Artists', 'Albums')):
             if k and k - 1 != st['kind'] and k != st['kind']: d.line((x0 + 3 + k * seg, y + h // 4, x0 + 3 + k * seg, y + h - h // 4), fill=(0x3A, 0x3A, 0x3C))
             s.text(im, x0 + 3 + k * seg + seg / 2, y + h / 2, st['tr'](word), 16, (255, 255, 255), 'm')

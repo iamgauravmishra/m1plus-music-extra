@@ -142,6 +142,15 @@ def load_tests(ctx):
     expect(hidden(m) and not m.thread, 'the switch off: hidden, nothing read')
     m2 = home({}); m2.fs.clear(); load(m2)
     expect(hidden(m2), 'no ledger: hidden')
+    # midnight between the start and the worker's run: the worker reads the day the job was started on (the UI thread's localtime: never called on the worker, whose buffer it shares)
+    m = home(fixture()); m.wall = LS.utc(2026, 11, 30, 23) + 3599
+    tick(m); fn, arg = m.thread; m.thread = None
+    m.wall = LS.utc(2026, 12, 1, 0) + 1; m.calls = []; reads = getattr(m, 'clock_reads', 0)
+    m.call(fn, a0=arg, count=900000000)
+    reads = getattr(m, 'clock_reads', 0) - reads; m.wall = LS.utc(2026, 11, 30, 23) + 3599; tick(m)
+    got = cards(m)
+    expect(reads == 0 and got == [(2026, 10, 'Kind of Blue'), (2026, 8, 'Abbey Road'), (2025, 12, 'Hounds'), (2025, 11, 'Too Old')],
+           f'a worker that runs after midnight lists the months before the one it was started in (November: not shown; a year back from it, November 2025, is), and reads no clock ({got})')
 
 
 def paint_tests(ctx):

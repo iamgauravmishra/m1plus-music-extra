@@ -190,10 +190,11 @@ The cover fills the window behind everything, blurred (`np_bg_*`; upstream M1+ M
 ambient page, MIT, imfing). It is made once a picture, in the tick, never in a paint: the cover
 decoded at `NP_BG_SRC` (32) px with area averages (the album's 168 px cache file first, else the
 cover file; the same decode gives the tone, from its mean), two 3 x 3 box passes, then bilinear up
-to a 320 x 450 BGR565 bitmap (288 KB, made on first use, freed with the page): the square 450 px
+to a 320 x 450 BGRA8888 bitmap (576 KB, 8 bits a channel, so a dark cover climbs in steps of 1 or 2
+of 255 rather than 565's 8; made on first use, freed with the page): the square 450 px
 high, `NP_BG_CROP` (65) px cut off each side, dimmed to `NP_BG_DIM` / 256 so the white text keeps
-its contrast under the gradient. `img_np_tint`'s `EVT_BEFORE_PAINT` draws it 1:1 (the lcd's own
-format: a copy), and the gradient goes over it. The next track of an album reuses it (keyed by the
+its contrast under the gradient. `img_np_tint`'s `EVT_BEFORE_PAINT` draws it 1:1 (the player's
+screen format, BGRA8888: a copy), and the gradient goes over it. The next track of an album reuses it (keyed by the
 album, an untagged track by the file). A new picture is put at once, a later picture of the same track too (no full-page fade);
 another track's with its tone ("Track change"). Each row's mean colour (`bgrow`) colours the
 information page's edge fades and the status bar. No picture, Light Mode, or no memory: the tone
@@ -368,7 +369,7 @@ in over `M1_BAR_EASE_MS` (200) on one timer of the bar (`bar_ease_tick`); the fi
 same colour again, or no timer is at once.
 
 Over the blurred background the bar shows it (`m1_bar_picture`, `np_bar_build`): a 320 x
-`NP_BAR_ROWS` 565 bitmap, each column's first page row, darkened over the glyphs' rows by
+`NP_BAR_ROWS` BGRA8888 bitmap, each column's first page row, darkened over the glyphs' rows by
 `m1_bar_color`'s ratio and easing back over the last `NP_BAR_EASE_ROWS`, so it meets the page with
 no edge. The bar's colour then has no alpha and its `EVT_BEFORE_PAINT` (`bar_pic_paint`) draws the
 bitmap under the glyphs. Another page's tint, black or Light Mode: the colour.

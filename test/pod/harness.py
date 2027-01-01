@@ -814,7 +814,9 @@ class Machine:
             img = self.images.get(url)
             if img and not ret:   # decode: bitmap_t w, h, format, data (RGBA8888, tightly packed)
                 iw, ih, pix = img
-                data = self.malloc(len(pix)); self.u.mem_write(data, pix)
+                data = self.__dict__.setdefault('_decoded', {}).get((url, len(pix)))   # (one copy a picture: stock's cache keeps a decoded image, and a page opened 200 times would not fit the heap)
+                if not data: data = self._decoded[(url, len(pix))] = self.malloc(len(pix))
+                self.u.mem_write(data, pix)
                 self.setword(a2, iw); self.setword(a2 + 4, ih); self.setword(a2 + 0x14, data)
                 self.u.mem_write(a2 + O['BITMAP_FORMAT'], struct.pack('<H', O['BITMAP_RGBA8888']))
         elif name == 'widget_unload_image':
@@ -1593,7 +1595,7 @@ class Machine:
             ret = self.home_opened
         # ---- the Daily Mix (patch/dailymix.c): the wall clock
         elif name == 'time':
-            ret = self.wall
+            ret = self.wall; self.clock_reads = getattr(self, 'clock_reads', 0) + 1   # (counted: a worker thread must not read the clock, test/pod/months.py)
             if a0: self.setword(a0, ret)
         elif name == 'localtime':
             import time as _t

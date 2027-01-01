@@ -282,7 +282,7 @@ static int ad_on_paint(void *ctx, void *e) {
     if (ad.gok && ad.art)
         grid_blit(canvas, &ad.g, &ad.g.tiles[0], AD_PAD, AD_PAD, 0);
     else { /* the cover's place until it is made */
-        canvas_set_fill_color(canvas, CN_TRACK_RGB);
+        ui_fill_color(canvas, CN_TRACK_RGB);
         canvas_fill_rect(canvas, AD_PAD, AD_PAD, AD_ART, AD_ART);
     }
     ad_text(canvas, ad.st_title, adc.album, AD_TEXT_X, AD_TITLE_Y, AD_TEXT_W, AD_TITLE_H);

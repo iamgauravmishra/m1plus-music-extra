@@ -304,7 +304,7 @@ def drawer_tests(ctx):
 
 
 class GVM(VM):
-    """VM with the status bar and stock's picture of the page beneath (window_manager_snap_prev_window): a 320 x 480 bitmap of snap_fmt (RGBA8888), white left of x 160, black right of it."""
+    """VM with the status bar and stock's picture of the page beneath (window_manager_snap_prev_window): a 320 x 480 bitmap of snap_fmt (BGRA8888, the player's), white left of x 160, black right of it."""
     snap_fmt = None
 
     def push(self, name, opener=None):
@@ -320,7 +320,7 @@ class GVM(VM):
             data = pool.pop() if pool else self.malloc(320 * 480 * 4)
             self.u.mem_write(data, (b'\xff\xff\xff\xff' * 160 + b'\x00\x00\x00\xff' * 160) * 480)
             self.setword(a2, 320); self.setword(a2 + 4, 480); self.setword(a2 + 0x14, data)
-            self.u.mem_write(a2 + O['BITMAP_FORMAT'], struct.pack('<H', O['BITMAP_RGBA8888'] if self.snap_fmt is None else self.snap_fmt))
+            self.u.mem_write(a2 + O['BITMAP_FORMAT'], struct.pack('<H', 3 if self.snap_fmt is None else self.snap_fmt))   # (3, BGRA8888: the player's, the format stock's snapshot takes from lcd_get_desired_bitmap_format, the screen's bpp32 BGRA)
             self.bitmaps[a2] = (data, 320, 480)
             u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         super()._hook(u, address, size, _)

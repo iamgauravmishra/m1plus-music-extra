@@ -191,7 +191,10 @@ amplifier from earphones, so check what is plugged in before you hold.
 
 ### Appearance
 
-**Background** is Black or Tinted; Tinted washes the dark greys with the chosen accent. **Accent**
+**Background** is Black, Tinted, Light or Automatic; Tinted washes the dark greys with the chosen
+accent, Light turns the interface light (covers and art stay as they are; the lock screen, Vinyl,
+VU, Cassette and the Pod keep their own look), and Automatic is light from 7:00 to 19:00 by the
+player's clock, dark before the clock has been set. **Accent**
 chooses Neutral, Red, Orange, Green, Teal, Purple, Champagne, Blue, Pink, Yellow or Mint and applies
 at once (a Cyan, Coral or Violet chosen before shows as Teal, Red or Purple). **Control Center**
 customizes the pull-down tiles, and **Control Labels** toggles the text under them; see

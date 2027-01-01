@@ -34,5 +34,3 @@ void cc_frost_bind(void *dlg);
 void *gl_copy(void *b);
 int gl_frost(void *b, int y0, int y1, unsigned t, int kmax, int vmax);
 void gl_draw(void *canvas, void *sharp, void *glass, unsigned a, int sy, int dy, int w, int h);
-/* A float's bits (soft-float argument) as 0 .. 255 of 1.0. */
-unsigned gl_f255(unsigned bits);

@@ -35,14 +35,13 @@ def album(s, scroll=300, menu=False, playing=2, nd=None, pins=False):
     RM_INK_GAP before the glyph's ink), the hairline; the menu when asked. 450 px of window."""
     win, hdr = O['AH_WIN_H'], O['AH_HDR_H']
     im = Image.new('RGBA', (320, win), TONE + (255,))
-    d = ImageDraw.Draw(im)
     more, right = PS.dots(s), O['RM_MORE_RIGHT']
     tx = O['AB_NUM_X'] + O['ROW_NUM_W'] + O['AB_NUM_GAP']
     room = right - O['RM_MORE_W'] + (O['RM_MORE_W'] - O['RM_DOTS_PX']) // 2 + O['RM_INK_X'] - O['RM_INK_GAP'] - tx
     for i in range(len(TRACKS)):
         y = hdr + i * ROW - scroll
         if y + ROW < 0 or y > win: continue
-        d.rectangle((0, y + ROW - 1, 309, y + ROW - 1), fill=(0x55, 0x3A, 0x40))
+        w = O['AB_HAIR']; im.alpha_composite(Image.new('RGBA', (O['AB_ROW_W'] - tx, 1), (w & 255, w >> 8 & 255, w >> 16 & 255, w >> 24)), (tx, y + ROW - 1))   # patch/albumpage.c: the hairline from the title (AB_HAIR, translucent white over the tint)
         if i == playing: im.alpha_composite(s.img('ah_wave'), (O['AB_NUM_X'] + O['ROW_NUM_W'] - O['AB_WAVE'], y + O['AB_WAVE_Y']))
         else: s.text(im, O['AB_NUM_X'] + O['ROW_NUM_W'], y + O['AB_NUM_Y'] + O['AB_TEXT_H'] / 2, str(i + 1), O['AB_NUM_PX'], (0xAA, 0xAA, 0xAA), 'r')
         fav = i % 3 == 1   # sample favourites

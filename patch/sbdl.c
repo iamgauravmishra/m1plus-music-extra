@@ -1381,9 +1381,14 @@ int sba_dl_cancel(const char *id) {
 
 /* The message is sbd.all, the same one every time, so nothing here can fail for memory. While it is still in the box (the worker may be at it) it is not posted again: the messages
  * that came after it are made void instead (they are never the one the worker holds, which is the head), which is the same as a cancel-all behind them. */
+static unsigned sbd_cancels __attribute__((section(".scratch"))); /* cancel-alls asked this run (sba_dl_cancels) */
+
+unsigned sba_dl_cancels(void) { return sbd_cancels; }
+
 void sba_dl_cancel_all(void) {
     m1_msg_t *m;
     int i, any, in = 0;
+    ++sbd_cancels;
     sbd_lock();
     any = sbd.job.busy; /* (a queue never read this run is on the card or nowhere: the file is looked for below) */
     for (i = 0; !any && sbd.q && i < SBA_DLMAX; ++i) any = sbd.q[i].state != 0;

@@ -3,12 +3,9 @@
 #pragma once
 
 #define TL_FILE "/mnt/data/m1plus/led-dynamic" /* "0" or missing: off; "1" .. "15": on, the theme below + 1 */
-#define TL_TMP "/mnt/data/m1plus/led-dynamic.tmp"
 #define TL_OPTIONS \
     "/mnt/data/m1plus/led-dynamic-options" /* volume brightness, reminders, VU lamp: "101\\n" by default */
-#define TL_OPTIONS_TMP "/mnt/data/m1plus/led-dynamic-options.tmp"
 #define TL_CUSTOM "/mnt/data/m1plus/led-custom" /* "1": steady Red; "2": Follow Accent; "3": Follow Cover */
-#define TL_CUSTOM_TMP "/mnt/data/m1plus/led-custom.tmp"
 #define TL_LAMP "/sys/class/led_ktd2026/led_config_rgb" /* the lamp: the decimal number red << 16 | green << 8 | blue */
 #define TL_UAC "/sys/class/uac2/uac2_samprate" /* USB DAC mode: the rate the host chose */
 

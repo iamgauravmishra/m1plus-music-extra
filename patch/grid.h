@@ -14,7 +14,8 @@
  *   paint    grid_paint: the covers, then the album pass and the artist pass (one text style at a time, widget_prepare_text_style on the
  *            user's two hidden labels), for cells first..last in one view's EVT_AFTER_PAINT; grid_blit / grid_text for the Albums list mode.
  *   hit      grid_cell_at: the cell under a point: the cover or its two lines; the gaps and margins are dead.
- *   corners  g->round: the radius of the cover's corners in px (GRID_R for both grids, 0 for the Albums list's small covers), blended into black in the pixels: the tiles stay opaque.
+ *   corners  g->round: the radius of the cover's corners in px (GRID_R for both grids, 0 for the Albums list's small covers), blended into black in the pixels: the tiles stay opaque
+ *            (Light Mode: into paper, grid_under; grid_blit moves the tiles' corners when it changes).
  * The user supplies the albums (the Albums page its sorted stock list, the shelf its recent entries with their cover keys) and the position
  * (origin y of the first row in the view); the scrolling, the timers and the touch stay with the user.
  */
@@ -71,7 +72,8 @@ typedef struct {
     int side; /* the cover size (GRID_COVER, or the Albums list mode's) */
     int round; /* corner radius in px, 0: square */
     int blend; /* 1: the corners are cut in the bitmap's alpha (drawn over a background that changes, the Albums list's
-                                    * pressed row); 0: blended into black once, the tile opaque (both grids lie on black) */
+                                    * pressed row); 0: blended into black once, the tile opaque (both grids lie on black; Light Mode: paper, grid_under) */
+    unsigned seen; /* what black was (grid_under) when grid_blit last moved the opaque tiles' corners to it */
     unsigned char corner[GRID_MAX_ROUND * GRID_MAX_ROUND]; /* the top left corner's coverage outside the arc, 0..255 */
     grid_tile_t *tiles; /* n tiles, heap */
     int n;
@@ -103,6 +105,13 @@ void grid_free(grid_t *g);
 void grid_drop(grid_t *g); /* every tile and the placeholder dropped (the cover size changes) */
 void grid_placeholder(grid_t *g); /* the placeholder bitmap: the theme's disc reduced like a cover, else flat grey */
 void grid_free_art(grid_tile_t *t);
+/* The colour black is behind the opaque tiles: 0, or Light Mode's paper (0x..BBGGRR). */
+unsigned grid_under(void);
+/* An opaque w x h picture's corners (radius r, tab its corner coverage outside the arc, m1_corner_fill) moved from being blended into `from` to `to`: each
+ * channel less from's share outside the arc plus to's, exact both ways. grid_corners_sync moves a bitmap's to grid_under from the colour its pixel 0, 0 holds
+ * (wholly outside the arc when r >= 4; a smaller r is left alone). The grid moves its own tiles in grid_blit; a page with a picture of its own calls sync before drawing it. */
+void grid_corners_to(unsigned *px, int w, int h, const unsigned char *tab, int r, unsigned from, unsigned to);
+void grid_corners_sync(void *bmp, int w, int h, const unsigned char *tab, int r);
 
 /* The cover spinner a source's page draws on a tile whose cover is on its way (grid_tile_t.load, art not 1): the M1_SPIN_FRAMES frames "<prefix>0".. (wf_spin, 14 px; wf_spinL, 28 px)
  * made into grey bitmaps with alpha, once (a failed set is not retried); grid_free frees them. The frame drawn is the clock's (m1_spin_frame). grid_spin_turn counts a turn and returns how many tiles

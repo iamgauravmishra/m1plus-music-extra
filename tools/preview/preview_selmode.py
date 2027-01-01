@@ -15,19 +15,20 @@ from preview_rowmenu import TRACKS, TONE
 
 O = PI.offsets()
 ROW, NAV, W = O['AB_ROW_H'], PS.NAV, PS.W
+_rgba = lambda w: (w & 255, w >> 8 & 255, w >> 16 & 255, w >> 24)   # a color_t word as (r, g, b, a)
 
 
 def rows(s, im, marked, scroll, playing=2, sh=None):
     """The album page's tracks in select mode (patch/albumpage.c ab_paint): the mark in the 30 px column, number and title shifted by SG_SEL_COL, no "...".
     sh: the shift while the mode slides in (patch/selmode.c m1_sel_col): the rings come in from the left with it."""
-    d = ImageDraw.Draw(im)
     on, off = s.img('selected'), s.img('unselect')
     sh = O['SG_SEL_COL'] if sh is None else sh
     tx = O['AB_NUM_X'] + O['ROW_NUM_W'] + O['AB_NUM_GAP'] + sh
     for i in range(len(TRACKS)):
         y = O['AH_HDR_H'] + i * ROW - scroll
         if y + ROW < 0 or y > im.height: continue
-        d.rectangle((0, y + ROW - 1, 309, y + ROW - 1), fill=(0x55, 0x3A, 0x40))
+        hair = Image.new('RGBA', (O['AB_ROW_W'] - tx, 1), _rgba(O['AB_HAIR']))   # patch/albumpage.c: the hairline from the title (AB_HAIR, translucent white over the tint)
+        im.alpha_composite(hair, (tx, y + ROW - 1))
         mk = on if i in marked else off
         mx = O['SG_MARK_X'] - (O['SG_SEL_COL'] - sh)
         if mx + mk.width > 0: im.alpha_composite(mk.crop((max(0, -mx), 0, mk.width, mk.height)), (max(0, mx), y + (ROW - mk.height) // 2))

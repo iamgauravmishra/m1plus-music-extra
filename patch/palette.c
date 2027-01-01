@@ -81,9 +81,32 @@ int light_is_neutral(unsigned c) {
 
 static unsigned flip_v(unsigned v) { return LIGHT_PAPER - v * (LIGHT_PAPER - LIGHT_INK) / 255; }
 
+/* A hued colour of the interface (of images only a whole image's hue, light_mix) lighter than text may be on the light card (tools/palette.py deepen: LIGHT_LUM_MAX) scaled down k / 256 per channel, k in steps of 4,
+ * until it is not; the alpha kept. The last answer is remembered: a page asks for its few hues on every paint. */
+static const unsigned short light_lin[256] = LIGHT_LIN;
+
+static unsigned light_lum(unsigned c) {
+    return (2126u * light_lin[c & 255] + 7152u * light_lin[c >> 8 & 255] + 722u * light_lin[c >> 16 & 255]) / 10000u;
+}
+
+static struct {
+    unsigned in, out;
+} ldp __attribute__((section(".scratch")));
+
+static unsigned light_deepen(unsigned c) {
+    unsigned k = 256, d = c, s;
+    if (c == ldp.in && ldp.out) return ldp.out;
+    while (light_lum(d) > LIGHT_LUM_MAX && k) {
+        k -= 4, d = c & 0xff000000u;
+        for (s = 0; s < 24; s += 8) d |= (c >> s & 255) * k / 256 << s;
+    }
+    ldp.in = c, ldp.out = d;
+    return d;
+}
+
 unsigned light_flip(unsigned c) {
     unsigned out = c & 0xff000000u, s;
-    if (!light_is_neutral(c)) return c;
+    if (!light_is_neutral(c)) return light_deepen(c);
     for (s = 0; s < 24; s += 8) out |= flip_v(c >> s & 255) << s;
     return out;
 }
@@ -102,8 +125,23 @@ static const unsigned acc_word[ACC_COUNT] = {
 
 static void pal_load(void);
 static int pal_cover_page(void);
+static void light_pixels(void *bitmap, int whole, int back);
 
-unsigned pal_accent_color(int index) { return index > 0 && index < ACC_COUNT ? acc_word[index] : ACC_NEUTRAL_WORD; }
+/* The accents' darker twins in Light (tools/palette.py ACCENT_LIGHT: 3 : 1 against the light card for icons, fills and switch tracks; ACCENT_LIGHT_TEXT: 4.5 : 1 for text in the accent). */
+static const unsigned acc_light[ACC_COUNT] = ACCENT_LIGHT_WORDS;
+static const unsigned acc_light_text[ACC_COUNT] = ACCENT_LIGHT_TEXT_WORDS;
+
+unsigned pal_accent_color(int index) {
+    if (index <= 0 || index >= ACC_COUNT) return ACC_NEUTRAL_WORD;
+    return pal_light() ? acc_light[index] : acc_word[index];
+}
+
+unsigned pal_accent_ink(void) {
+    int index = pal_accent();
+    if (index <= 0 || index >= ACC_COUNT)
+        return ACC_NEUTRAL_WORD; /* (neutral: the hooks, or ui_ink, flip it in Light) */
+    return pal_light() ? acc_light_text[index] : acc_word[index];
+}
 
 /* base with pct percent of acc, per channel byte, rounded (the alpha byte is whatever the caller keeps) */
 static unsigned pal_mix(unsigned base, unsigned acc, unsigned pct) {
@@ -130,6 +168,12 @@ static unsigned pal_wash(unsigned c, unsigned acc) {
     return (c & 0xff000000u) | (pal_mix(c, acc, ACC_WASH) & 0xffffffu);
 }
 
+/* A pressed surface's rest colour: as it is; Tinted, tinted; Light, flipped (a pressed row in Light is the paper tinted, not the black: tools/palette.py _rest). */
+static unsigned pal_rest(unsigned surface, unsigned acc) {
+    if (pal.on) return light_flip(surface);
+    return pal.tint_on ? pal_mix(surface, acc, ACC_WASH) : surface;
+}
+
 /* A role colour (ROLE_*, compared without its alpha, which is kept) becomes the accent's: a pressed row the black page tinted, the progress fill the accent. 1 when c was one. */
 static int pal_role(unsigned *c, unsigned acc) {
     unsigned rgb = (*c & 255) << 16 | (*c & 0xff00) | (*c >> 16 & 255), surface;
@@ -143,7 +187,7 @@ static int pal_role(unsigned *c, unsigned acc) {
         return 1;
     }
     if (rgb == ROLE_PRESS_ROW)
-        surface = 0;
+        surface = 0xff000000u;
     else if (rgb == ROLE_PRESS_PILL)
         surface = RGBW(ACC_PILL);
     else if (rgb == ROLE_PRESS_QPILL)
@@ -151,8 +195,7 @@ static int pal_role(unsigned *c, unsigned acc) {
     else
         return 0;
     *c = (*c & 0xff000000u) |
-         (pal_tint(pal.tint_on ? pal_mix(surface, acc, ACC_WASH) : surface, acc) &
-          0xffffffu); /* the pressed surface: the rest colour tinted (Tinted: the tinted rest colour, tinted again) */
+         (pal_tint(pal_rest(surface, acc), acc) & 0xffffffu); /* the pressed surface: its rest colour tinted */
     return 1;
 }
 
@@ -234,8 +277,11 @@ static int pal_refresh(void) {
 }
 
 /* The effective mode changed: the cached images were flipped (or not) when they were decoded, so drop them, then repaint everything. */
+static unsigned char pbk_dirty __attribute__((section(".scratch"))); /* a look was applied since boot (pal_sync) */
+
 static void pal_apply(void) {
     void *wm;
+    pbk_dirty = 1; /* (pal_sync looks at its bitmaps from now on) */
     image_manager_unload_all(image_manager());
     ab_relight();
     np_relight();
@@ -244,6 +290,52 @@ static void pal_apply(void) {
     bk_relight();
     wm = window_manager();
     if (wm) widget_invalidate_force(wm, (void *)0);
+}
+
+/* ---------------------------------------------------------------------------
+ * Bitmaps of ours (charts, cards, marks a page draws into a bitmap of its own): pal_bake flips one as LIGHT_WHOLE plates are (every neutral pixel) when the background is light and
+ * remembers it (PAL_BAKED of them, the oldest forgotten first); pal_sync, called where one is drawn, puts a remembered one right after a change of background while its page stayed
+ * open (Light Auto's hour, or a page under Settings > Appearance): flipped, or the flip undone. Covers and art are never baked. An entry left for a destroyed bitmap is harmless:
+ * only the owner of a live baked bitmap calls pal_sync with it, and pal_bake takes a reused address over (pal_forget tidies where a page frees its own).
+ */
+static struct {
+    void *b[PAL_BAKED];
+    unsigned char lit[PAL_BAKED];
+    unsigned next;
+} pbk __attribute__((section(".scratch")));
+
+static int pal_baked(const void *bmp) {
+    int i;
+    for (i = 0; i < PAL_BAKED; ++i)
+        if (pbk.b[i] == bmp) return i;
+    return -1;
+}
+
+void pal_bake(void *bmp) {
+    int i, lit;
+    if (!bmp) return;
+    lit = pal_light();
+    if (lit) light_pixels(bmp, 1, 0);
+    i = pal_baked(bmp);
+    if (i < 0) i = (int)(pbk.next++ % PAL_BAKED), pbk.b[i] = bmp;
+    pbk.lit[i] = (unsigned char)lit;
+}
+
+void pal_sync(void *bmp) {
+    int i, lit;
+    if (!pbk_dirty || !bmp)
+        return; /* (no change of look since boot: every baked bitmap is as it was baked, and a draw costs one test) */
+    i = pal_baked(bmp);
+    if (i < 0) return;
+    lit = pal_light();
+    if (pbk.lit[i] == lit) return;
+    light_pixels(bmp, 1, !lit);
+    pbk.lit[i] = (unsigned char)lit;
+}
+
+void pal_forget(void *bmp) {
+    int i = bmp ? pal_baked(bmp) : -1;
+    if (i >= 0) pbk.b[i] = (void *)0;
 }
 
 static int pal_tick(const void *timer) {
@@ -428,12 +520,46 @@ void pal_bar_follow(void *bar) {
     widget_invalidate_force(bar, (void *)0);
 }
 
+/* Light: a text grey readable on black whose flip is lighter than LIGHT_TEXT_MAX becomes LIGHT_TEXT_MAX (tools/palette.py text): it keeps 4.5 : 1 on the light surfaces. o: the colour as the style has it, m: as mapped. */
+static unsigned light_text(unsigned o, unsigned m) {
+    unsigned a = o >> 24, i;
+    if (!light_is_neutral(o) || !light_is_neutral(m)) return m;
+    for (i = 0; i < 24; i += 8) /* readable on black as drawn (its alpha over black) */
+        if ((o >> i & 255) * a / 255 < LIGHT_TEXT_READ) return m;
+    for (i = 0; i < 24; i += 8) /* as drawn over LIGHT_TEXT_ON: lighter than TEXT_MAX takes TEXT_MAX, opaque */
+        if (((m >> i & 255) * a + LIGHT_TEXT_ON * (255 - a)) / 255 > LIGHT_TEXT_MAX)
+            return 0xff000000u | LIGHT_TEXT_MAX * 0x010101u;
+    return m;
+}
+
+unsigned pal_text(unsigned c) {
+    return pal_active() && c >> 24 ? pal_light() ? light_text(c, pal_map(c)) : pal_map(c) : c;
+}
+
+void pal_raw(int on) { pal.depth += on ? 1 : -1; }
+
+/* Light under an accent: the style's fill is the accent's (ROLE_FILL: the empty pages' pill and the other accent-filled controls), so its text keeps the dark label every accent fill has
+ * (tools/pod_ui.py ES_PILL_INK) instead of flipping to a light one on the accent, as the fill itself does not flip. The fill is read from the same style, unhooked (the depth). */
+static int light_on_fill(void *style) {
+    unsigned bg = 0, rgb;
+    if (!style || !pal_light() || pal_accent_color(pal_accent()) == ACC_NEUTRAL_WORD) return 0;
+    ++pal.depth;
+    stock_style_color_trampoline(&bg, style, "bg_color", 0);
+    --pal.depth;
+    rgb = (bg & 255) << 16 | (bg & 0xff00) | (bg >> 16 & 255);
+    return bg >> 24 && rgb == ROLE_FILL;
+}
+
 unsigned *m1plus_style_color(unsigned *color, void *style, const char *name, unsigned fallback) {
     ++pal.depth;
     stock_style_color_trampoline(color, style, name, fallback);
     if (--pal.depth || !color || !pal_styled()) return color;
     if (name && !strcmp(name, "selected_text_color")) return color;
-    if (*color >> 24) *color = pal_map(*color);
+    if (!(*color >> 24)) return color;
+    if (name && !strcmp(name, "text_color")) {
+        if (!light_on_fill(style)) *color = pal_text(*color); /* (on an accent fill: the dark label Black has) */
+    } else
+        *color = pal_map(*color);
     return color;
 }
 
@@ -481,31 +607,138 @@ static int has_slash_colon(const char *s) { /* a cover by path or URL */
     return 0;
 }
 
-static unsigned flip_channel(unsigned v, unsigned a, int premul) {
-    return premul ? a ? flip_v(v * 255u / a) * a / 255 : 0 : flip_v(v);
+/* flip_v undone: the channel that flips to f (LIGHT_PAPER - v * (LIGHT_PAPER - LIGHT_INK) / 255, so within a level). */
+static unsigned unflip_v(unsigned f) {
+    int v = f >= LIGHT_PAPER
+                ? 0
+                : (int)(((LIGHT_PAPER - f) * 255 + (LIGHT_PAPER - LIGHT_INK) / 2) / (LIGHT_PAPER - LIGHT_INK));
+    return v > 255 ? 255 : (unsigned)v;
+}
+
+static unsigned flip_channel(unsigned v, unsigned a, int premul, int back) {
+    if (!premul) return back ? unflip_v(v) : flip_v(v);
+    if (!a) return 0;
+    v = v * 255u / a;
+    return (back ? unflip_v(v > 255 ? 255 : v) : flip_v(v > 255 ? 255 : v)) * a / 255;
+}
+
+/* A settings switch in Light (sset_on, sset_off; tools/palette.py switch_light is the model): each pixel moves by its lightness between the image's two colours to the light form's:
+ * off, the grey track #3A3A3A to SW_LIGHT_OFF_TRACK and the grey knob #8C8C8C to white; on (Neutral: an accent tints it instead), the knob #141414 to white and the white track
+ * #EEEEEC to SW_LIGHT_ON_TRACK. So off is a light track with a white knob and on a dark one: they no longer look alike (both were dark). Alpha stays. */
+static void light_switch(void *bitmap, int on) {
+    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    unsigned format, stride, y, x, i, a, v, t, w4, h4,
+        lo = on ? ACC_KNOB_R : SW_OFF_TRACK_R, hi = on ? ACC_FILL_R : SW_OFF_KNOB_R,
+        from = on ? 0xffffffu : SW_LIGHT_OFF_TRACK, to = on ? SW_LIGHT_ON_TRACK : 0xffffffu;
+    int premul;
+    unsigned char *px, *p;
+    const unsigned char *o;
+    format = *(unsigned short *)((char *)bitmap + BITMAP_FORMAT) - 1u;
+    w4 = *(unsigned *)bitmap, h4 = *(unsigned *)((char *)bitmap + 4);
+    if (format >= 4 || !w4 || !h4 || w4 > 4096 || h4 > 4096) return;
+    stride = bitmap_get_line_length(bitmap);
+    if (stride < w4 * 4) return;
+    premul = *(unsigned short *)((char *)bitmap + BITMAP_FLAGS) & BITMAP_PREMULTI;
+    px = bitmap_lock_buffer_for_write(bitmap);
+    if (!px) return;
+    o = at[format];
+    for (y = 0; y < h4; ++y)
+        for (p = px + y * stride, x = 0; x < w4; ++x, p += 4) {
+            a = p[o[3]];
+            if (!a) continue;
+            v = p[o[0]];
+            if (premul) v = v * 255 / a > 255 ? 255 : v * 255 / a;
+            t = v <= lo ? 0 : v >= hi ? 255 : (v - lo) * 255 / (hi - lo);
+            for (i = 0; i < 3; ++i) {
+                int e = (int)(from >> (8 * i) & 255), d = ((int)(to >> (8 * i) & 255) - e) * (int)t;
+                unsigned c = (unsigned)(e + (d >= 0 ? d / 255 : -(-d / 255)));
+                p[o[i]] = (unsigned char)(premul ? c * a / 255 : c);
+            }
+        }
+    bitmap_unlock_buffer(bitmap);
 }
 
 /* A decoded image of the theme (a plain asset name: a '/' or ':' is a cover by path or URL, never changed) before the manager copies and caches it. LIGHT_KEEP names stay.
  * LIGHT_WHOLE names (plates and cards of ours: the settings cards, glass, sheets) flip every neutral pixel. Any other image flips whole when it has no colour (no opaque pixel more
  * than LIGHT_CHROMA saturated) and is mostly glyph (under 1/LIGHT_SURFACE of its area opaque and darker than LIGHT_GLYPH): white marks, chevrons and status icons turn dark, while a
  * grey or dark disc keeps its white glyph. bitmap_t: w @0, h @4, flags u16 @0xc (BITMAP_PREMULTI), format u16 @0xe; the 32 bit formats 1 - 4 hold r, g, b, a at BITMAP_RGBA_AT. */
+
 static void light_image(const char *name, void *bitmap) {
-    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
-    unsigned format, stride, y, x, hue = 0, solid = 0, c, a, r, g, b;
-    int w, h, whole, premul;
-    unsigned char *px, *p;
-    const unsigned char *o;
     const char *s;
+    int whole;
     if (!name || !*name || !bitmap) return;
     for (s = name; *s && *s != '/' && *s != ':'; ++s) {
     }
-    if (*s || has_prefix(name, keep_names)) return;
+    if (*s) return;
+    whole = has_prefix(name, whole_names); /* (first: the Neutral swatch flips, KEEP's other swatches stay) */
+    if (!whole && has_prefix(name, keep_names)) return;
+    if (!strcmp(name, "sset_off") || !strcmp(name, "sset_on")) { /* the switches: a light form of their own */
+        light_switch(bitmap, name[6] == 'n'); /* (sset_o[n]) */
+        return;
+    }
+    light_pixels(bitmap, whole ? 2 : 0, 0);
+}
+
+/* A hued pixel of a whole image (straight r, g, b in v) that is a blend of the image's hue f (its most saturated pixel, scaled to a top channel of 255; span: f's top channel less
+ * its lowest) and a neutral under it (a glyph's antialiased edge over dark glass, or a dimmed glyph): the neutral flipped and the blend made again, so the edge meets the light glass
+ * instead of keeping a dark rim; the hue is made again as d, f deepened as the interface's hues are (light_deepen: text contrast on the light card). The share of f, t / 256, is the
+ * pixel's span over f's; a pixel nearly all f (t above LIGHT_MIX_T) is scaled as f was (by d's top channel), one whose rest is not neutral (another hue) stays.
+ * 1 changed. tools/palette.py mix_px is the model. */
+static int light_mix(unsigned *v, const unsigned *f, const unsigned *d, unsigned span) {
+    unsigned hi = v[0], lo = v[0], i, t, rest[3];
+    for (i = 1; i < 3; ++i) hi = v[i] > hi ? v[i] : hi, lo = v[i] < lo ? v[i] : lo;
+    t = (hi - lo) * 256 / span;
+    if (t > LIGHT_MIX_T) {
+        hi = d[0] > d[1] ? d[0] : d[1], hi = d[2] > hi ? d[2] : hi;
+        for (i = 0; i < 3; ++i) v[i] = v[i] * hi / 255;
+        return 1;
+    }
+    for (i = 0; i < 3; ++i) {
+        int r = ((int)v[i] * 256 - (int)(t * f[i])) / (int)(256 - t);
+        rest[i] = r < 0 ? 0 : r > 255 ? 255 : (unsigned)r;
+    }
+    hi = rest[0] > rest[1] ? rest[0] : rest[1], hi = rest[2] > hi ? rest[2] : hi;
+    lo = rest[0] < rest[1] ? rest[0] : rest[1], lo = rest[2] < lo ? rest[2] : lo;
+    if (hi - lo > 2 * LIGHT_SPREAD) return 0;
+    for (i = 0; i < 3; ++i) v[i] = (t * d[i] + (256 - t) * flip_v(rest[i])) / 256;
+    return 1;
+}
+
+/* A whole image's hue for light_mix: its most saturated pixel (the first met; spread above LIGHT_SPREAD) scaled to a top channel of 255 in f, f deepened in d; the span of f (top less
+ * lowest channel), 0 when no pixel has a hue. The neutral pixels already flipped cannot be chosen (a flip keeps them within LIGHT_SPREAD). tools/palette.py image_hue is the model. */
+static unsigned light_hue(unsigned char *px, unsigned stride, int w, int h, const unsigned char *o, int premul,
+                          unsigned *f, unsigned *d) {
+    unsigned best = LIGHT_SPREAD, top = 0, x, y, a, r, g, b, c;
+    unsigned char *p;
+    for (y = 0; y < (unsigned)h; ++y)
+        for (p = px + y * stride, x = 0; x < (unsigned)w; ++x, p += 4) {
+            a = p[o[3]], r = p[o[0]], g = p[o[1]], b = p[o[2]];
+            if (!a) continue;
+            if (premul) r = r * 255 / a, g = g * 255 / a, b = b * 255 / a;
+            c = (r > g ? r > b ? r : b : g > b ? g : b) - (r < g ? r < b ? r : b : g < b ? g : b);
+            if (c > best) best = c, f[0] = r, f[1] = g, f[2] = b, top = r > g ? r > b ? r : b : g > b ? g : b;
+        }
+    if (!top) return 0;
+    for (x = 0; x < 3; ++x) f[x] = f[x] * 255 / top;
+    c = light_deepen(0xff000000u | f[0] | f[1] << 8 | f[2] << 16);
+    d[0] = c & 255, d[1] = c >> 8 & 255, d[2] = c >> 16 & 255;
+    return 255 - (f[0] < f[1] ? f[0] < f[2] ? f[0] : f[2] : f[1] < f[2] ? f[1] : f[2]);
+}
+
+/* The flip of a bitmap's pixels: whole, every neutral pixel (2, a theme image: and its hued pixels that blend its hue with a neutral, light_mix); else the image as a whole when it has no colour and is mostly glyph. back: the flip undone (a bitmap of ours made in Light
+ * going back to Black: pal_sync), exactly but for one level of rounding. */
+static void light_pixels(void *bitmap, int whole, int back) {
+    static const unsigned char at[4][4] = BITMAP_RGBA_AT;
+    unsigned format, stride, y, x, hue = 0, solid = 0, c, a, r, g, b, f[3] = {0, 0, 0}, d[3] = {0, 0, 0}, span = 0,
+                                   v[3];
+    int w, h, premul;
+    unsigned char *px, *p;
+    const unsigned char *o;
     format = *(unsigned short *)((char *)bitmap + BITMAP_FORMAT) - 1u;
     w = *(int *)bitmap, h = *(int *)((char *)bitmap + 4);
     if (format >= 4 || w <= 0 || h <= 0 || w > 4096 || h > 4096) return;
     stride = bitmap_get_line_length(bitmap);
     if (stride < (unsigned)w * 4) return;
-    whole = has_prefix(name, whole_names);
     premul = *(unsigned short *)((char *)bitmap + BITMAP_FLAGS) & BITMAP_PREMULTI;
     px = bitmap_lock_buffer_for_write(bitmap);
     if (!px) return;
@@ -532,12 +765,22 @@ static void light_image(const char *name, void *bitmap) {
             if (whole) {
                 r = p[o[0]], g = p[o[1]], b = p[o[2]];
                 if (premul) r = r * 255 / a, g = g * 255 / a, b = b * 255 / a;
-                if ((r > g ? r > b ? r : b : g > b ? g : b) - (r < g ? r < b ? r : b : g < b ? g : b) > LIGHT_SPREAD)
+                if ((r > g ? r > b ? r : b : g > b ? g : b) - (r < g ? r < b ? r : b : g < b ? g : b) > LIGHT_SPREAD) {
+                    v[0] = r, v[1] = g, v[2] = b;
+                    if (whole == 2 && !span)
+                        span = light_hue(px, stride, w, h, o, premul, f,
+                                         d); /* (at the first hued pixel: a plain plate pays nothing) */
+                    if (span && light_mix(v, f, d, span)) {
+                        p[o[0]] = (unsigned char)(premul ? v[0] * a / 255 : v[0]);
+                        p[o[1]] = (unsigned char)(premul ? v[1] * a / 255 : v[1]);
+                        p[o[2]] = (unsigned char)(premul ? v[2] * a / 255 : v[2]);
+                    }
                     continue;
+                }
             }
-            p[o[0]] = (unsigned char)flip_channel(p[o[0]], a, premul);
-            p[o[1]] = (unsigned char)flip_channel(p[o[1]], a, premul);
-            p[o[2]] = (unsigned char)flip_channel(p[o[2]], a, premul);
+            p[o[0]] = (unsigned char)flip_channel(p[o[0]], a, premul, back);
+            p[o[1]] = (unsigned char)flip_channel(p[o[1]], a, premul, back);
+            p[o[2]] = (unsigned char)flip_channel(p[o[2]], a, premul, back);
         }
     bitmap_unlock_buffer(bitmap);
 }
@@ -580,8 +823,8 @@ static void accent_image(int kind, void *bitmap, unsigned acc) {
     if (!px) return;
     o = at[format];
     card = kind == 6 ? RGBW(ACC_SHUF) : ACC_CARD_WORD; /* the surface that is pressed: the card, or the Shuffle disc */
-    card = pal_tint(pal.tint_on ? pal_mix(card, acc, ACC_WASH) : card,
-                    acc); /* (Tinted: the tinted surface, tinted again) */
+    card =
+        pal_tint(pal_rest(card, acc), acc); /* (Tinted: the tinted surface, tinted again; Light: the light surface) */
     for (y = 0; y < h4; ++y)
         for (p = px + y * stride, x = 0; x < w4; ++x, p += 4) {
             a = p[o[3]];

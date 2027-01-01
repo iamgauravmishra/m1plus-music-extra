@@ -20,7 +20,7 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
 | File (`/mnt/data/m1plus/`) | Values |
 |---|---|
 | `appearance-accent` | 0..13 (Neutral, Red, Orange, Green, Teal, Purple, Champagne, Blue, Pink, Yellow, Cyan, Mint, Coral, Violet); a retired one reads as its twin; anything else or missing is Neutral |
-| `appearance-background` | `0` Black, `1` Tinted, `2` Light, `3` Light Auto; others Black |
+| `appearance-background` | `0` Black, `1` Tinted, `2` Light, `3` Automatic (Light Auto); others Black |
 
 - The Accent picker `m1plus_accent` has one check row per offered accent with a round swatch
   (`pod_sw<i>`, `mod_icons.SWATCH_IDS`; Neutral `#EEEEEC`). A tap calls `pal_accent_set`: saved
@@ -29,8 +29,9 @@ Settings > Appearance (a link row, glyph `palette`) opens `m1plus_appearance`: a
   of Teal, Red and Purple. The picker no longer offers them, `pal_accent_set` refuses them, and a saved
   one reads as its twin (temporary, for values saved before 1.19.0); the other accents keep their
   numbers. Their swatches are not shipped.
-- The Background picker `m1plus_background` offers Black and Tinted. Light is reachable only by
-  editing the file.
+- The Background picker `m1plus_background` offers Black, Tinted, Light and Automatic (light from
+  `LIGHT_FROM` 07:00 to 18:59 by the device clock), with a note that says so. The default stays Black.
+  The file is in the Settings backup list.
 - Both files are written through `home_write_atomic`.
 
 ## A change on screen
@@ -76,7 +77,9 @@ about 10. On the pressed card tint the lowest is Purple 3.61.
 | `pal_active()` | not Black + Neutral; hooks are pass-throughs while 0 |
 | `pal_background()`, `pal_accent()` | effective values (kill switch or bad-boot note give Black + Neutral) |
 | `pal_accent_set(i)`, `pal_accent_saved()` | the setter (0..6, atomic, applies at once; -1 on a bad index or failed save) and the saved index |
-| `pal_accent_color(i)`, `pal_fill()` | an accent as a colour word (swatches); the fills' colour now |
+| `pal_accent_color(i)`, `pal_fill()` | an accent as a colour word (its darker twin in Light); the fills' colour now |
+| `pal_accent_ink()` | the accent as a text colour (Light: the text twin, 4.5 : 1 on the light card) |
+| `pal_bake(b)`, `pal_sync(b)`, `pal_forget(b)` | a bitmap of ours with the UI's own colours: flipped in Light as the plates are, put right where it is drawn after a change of background |
 | `pal_bg_mode()`, `pal_bg_set()`, `pal_light()`, `pal_tone()` | the background setting; the cover-tinted pages' tone |
 | `ui_ink(c)`, `ui_fill_color(canvas, c)` | the payload's own drawing: `pal_map` unless inactive or clear (alpha 0) |
 
@@ -226,31 +229,74 @@ lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' 
 - Limits: the global `nb_fade` is a tinted black over the cover tone on a cover page; slider and
   progress tracks (`#333`) stay neutral.
 
-## Light background (hidden)
+## Light background
 
-Light is the former Light Mode, hidden from the UI; only the file can set it (`2` On, `3` Auto:
-light 07:00 to 18:59 by the device clock). The UI is dark by construction, so Light flips colours
-at the three places the painter gets them instead of editing assets.
+Light (`2`) and Automatic (`3`: light 07:00 to 18:59 by the device clock) are picker rows. The UI
+is dark by construction, so Light flips colours at the three places the painter gets them instead
+of editing assets. Automatic reads the RTC, which boot sets from the hardware clock and stock's NTP
+sets when Wi-Fi connects: it needs no Wi-Fi once the clock is set; a clock before 2020 counts as
+night (dark).
 
 - **The flip:** a neutral colour (channels within `LIGHT_SPREAD` 16) flips per channel, black to
-  `LIGHT_PAPER` `#F4F4F4`, white to `LIGHT_INK` `#161616`, linearly between. A coloured colour stays
-  and a clear one stays clear.
+  `LIGHT_PAPER` `#F4F4F4`, white to `LIGHT_INK` `#161616`, linearly between. A clear one stays
+  clear. A coloured one lighter than `LIGHT_LUM_MAX` is deepened (`light_deepen`, model `deepen`)
+  until it keeps 4.5 : 1 on the light card, a shade darker than the card.
+- **Text greys** (`light_text` through `pal_text`, the style hook's `text_color`): a grey readable
+  on black as drawn (its alpha over black, channels `LIGHT_TEXT_READ` or more) that would come out
+  lighter than `LIGHT_TEXT_MAX` over `LIGHT_TEXT_ON` becomes that grey, opaque, so secondary lines
+  keep 4.5 : 1 on the darkest light surface. Dimmer greys (hints, disabled rows) flip as they are.
+- **Labels on an accent fill** (`light_on_fill`): under an accent, text whose style fill is
+  `ROLE_FILL` (the empty pages' pill) keeps the dark label it has in Black, as the fill keeps the
+  accent.
+- **White on art:** a name or initials on a cover (`grid_name_at`, `grid_initials_at`) are read
+  between `pal_raw(1)` and `pal_raw(0)`, so they stay white in every mode.
 - **`style_get_color`** (hook 10) maps every style colour. Only the outermost call maps, because the
   flip is not idempotent. `selected_text_color` is never mapped. **`style_get_gradient`** maps the
   gradient stops. **`image_manager_add`** (hook 12) maps a decoded theme image: `KEEP` names stay;
   `WHOLE` names (settings cards, sheets, the mini player's glass, fades) flip every neutral pixel;
+  a hued pixel there that blends the image's hue with a neutral (a red glyph's edge over dark glass,
+  a dimmed glyph) gets the neutral flipped and the hue deepened (`light_hue`, `light_mix`, share
+  above `LIGHT_MIX_T` / 256: only deepened), so the select bar's red Delete has no dark rim;
   any other image flips whole if it has no colour and is mostly glyph, so white marks turn dark and
-  a grey disc keeps its white glyph.
+  a grey disc keeps its white glyph. The name lists in `tools/palette.py` add the light glass of the
+  nav buttons (`LIGHT_GLASS`), glyphs drawn dark on a light key (`DARK_INK`), the Neutral swatch
+  and the slider and progress tracks (`TRACKS`) to `WHOLE`.
+- **Glyphs baked from an image** (row dots, marks, the star, handles, waves, radio and folder
+  icons) read their coverage from the image's alpha as grey (`cc_decode` box 3), so the flipped
+  image still gives the shape.
+- **Cover tiles' corners:** an opaque tile's rounded corners are blended into what is under it,
+  `grid_under()` (black, or the paper in Light). `grid_corners_to` moves them exactly between the
+  two and `grid_corners_sync` reads a tile's current one from its pixel (0, 0), so a background
+  change re-blends the tiles, the radio placeholder and the Daily Mix card once where drawn.
+- **The Daily Mix card** gets a paper veil (`DM_LIGHT_VEIL`) over its art in Light, so its ink text
+  keeps 4.5 : 1; its disc (`dm_disc`) stays dark with a white glyph.
+- **The settings switches** (`sset_on`, `sset_off`) have a light form of their own (`light_switch`,
+  model `switch_light`): off is a light track `SW_LIGHT_OFF_TRACK` with a white knob, on (Neutral) a
+  dark track `SW_LIGHT_ON_TRACK` with a white knob. An accent tints on as in Black.
+- **Accents in Light** are darker twins (`ACCENT_LIGHT`, `ACCENT_LIGHT_TEXT` in `tools/palette.py`,
+  written into `stock.h`): each accent scaled down to 3 : 1 on the light card for icons, fills and
+  tracks, 4.5 : 1 for text. A pressed surface is the light rest colour tinted with the twin.
+- **Bitmaps of ours** (the battery and listening charts, the EQ graph and band cards, the A-Z disc,
+  AutoEQ's glyphs, the Favourites star) are baked with `pal_bake` and put right by `pal_sync` where
+  they are drawn (`peq_blit_ui`), so an Automatic change while the page is open follows. Row art and
+  covers are never baked. The registry holds `PAL_BAKED` bitmaps; a stale entry is harmless.
 - The payload's own drawing goes through `ui_ink`; the Cover Flow shelf is composited over paper.
   Album art, covers, wallpapers, photos and videos never change.
 - **Cover-tinted pages have no tint in Light:** the tone becomes the page's neutral colour, which
   the style hook flips to a light grey, and the black fades become paper fades. A pastel tint would
   need a marker the hooks respect.
 - Stock pages with colours of their own (Tidal, Hi-Res store, guides) keep their hues; their
-  neutral parts flip. The mini player's blur and the Daily Mix card's text over art draw from white
-  label styles, so their text is ink over art in Light.
-- `tools/preview/preview_settings.py` draws the Settings pages in Light; other pages have no light
-  preview. Light with an accent is not supported (the pressed card piece mixes with the dark card).
+  neutral parts flip. The mini player's blur draws from a white label style, so its text is ink
+  over the blurred art in Light. The no-cover tile (`p_default`) and the artist placeholder stay
+  dark, as covers.
+- **Pages that stay dark** (`EXEMPT`, the hooks pass through): the lock screen, the full-screen
+  cover, the power-off splash, the Pod, Cassette, Vinyl and VU modes, and the Line Out warning.
+- `tools/preview/preview_light.py` draws every manual shot and cards page in Light through the
+  built payload's own hook, `ui_ink`, `pal_text` and glass code (run under the harness), with
+  made-up names (`--dark` for the same set in Black, `--accent` for an accent). `--check` runs
+  `tools/preview/light_check.py` over the pictures: no solid boxes left by a flip, no text under
+  4.5 : 1 on what is under it, no dark areas with nothing readable, no hard edge under the status
+  bar; its waivers carry their reason. The `palette` test `look_tests` runs it on the built tree.
 
 ## The timer
 

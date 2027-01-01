@@ -28,6 +28,8 @@ come from its MIT versions.
 ## Ideas and references (written afresh here, no code copied)
 
 - Rockbox PictureFlow: the Cover Flow depth look, through q2-pod.
+- q2-pod's cover reader (`cc_read`): a glyph's alpha read as its coverage, the idea behind
+  `cc_decode` box 3 for Light Mode's baked glyphs.
 - [q2-podcasts](https://github.com/m-d-e-v/q2-podcasts) (MIT): the podcast download policy.
 - [Project Nayuki QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) (MIT): the
   QR code steps and mask penalty.

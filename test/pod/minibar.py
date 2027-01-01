@@ -885,6 +885,48 @@ def run(ctx):
     m = shown_bar(); e, fb, raw = blur_world(m, clip='pill'); paint_before(m, e)
     expect(readfb(m, fb, len(raw)) == expected(raw), 'a clip that is exactly the pill\'s rectangle blurs it')
 
+    # the player's screen: the 32-bit memory lcd (BGRA8888, line 1280; motion log: bpp32 r16 g8 b0, lcd_linux_fb_create makes lcd_mem_bgra8888): the same
+    # blur with 8-bit channels (tools/pod_blur.py blur32), bit for bit. Before, only the 565 lcd was taken and the player's bar was never blurred.
+    pins32 = ((0x69d58c, 0xae020000, 'the 32-bit lcd\'s init stores its begin_frame word at lcd + 0'), (0x69d57c, 0x24420000 | (O['LCD_8888_BEGIN'] - 0x6a0000) & 0xffff, 'that word is LCD_8888_BEGIN'),
+              (0x69d578, 0xae1100b0, 'its width at 0xb0'), (0x69d580, 0xae1200b4, 'its height at 0xb4'), (0x69d598, 0xae140120, 'its line length at LCD_LINE'))
+    for a_, w_, what in pins32: expect(word(a_) == w_, f'pinned {a_:#x} = {w_:#010x}: {what} (got {word(a_):#010x})')
+    def expected32(raw, pitch=4 * FBW, ox=OX, oy=OY):
+        out = bytearray(raw)
+        px = lambda x, y: struct.unpack_from('<I', raw, (oy + y) * pitch + (ox + x) * 4)[0]
+        for (x, y), v in pod_blur.blur32(px).items(): struct.pack_into('<I', out, (oy + y) * pitch + (ox + x) * 4, v)
+        return bytes(out)
+    m = shown_bar(); e, fb, raw = blur_world(m, pitch=4 * FBW, begin=O['LCD_8888_BEGIN']); n32 = paint_before(m, e)
+    got = readfb(m, fb, len(raw))
+    expect(got == expected32(raw) and got != raw, f'the player\'s 32-bit screen: the compiled blur equals the model bit for bit over the whole frame ({sum(got[i] != raw[i] for i in range(len(raw)))} bytes changed)')
+    def rough32(buf): return sum(abs(buf[(OY + 28) * 4 * FBW + (OX + x) * 4 + 1] - buf[(OY + 28) * 4 * FBW + (OX + x + 1) * 4 + 1]) for x in range(60, 240)) / 180
+    expect(rough32(got) * 4 < rough32(raw), f'32-bit: the noise behind the pill is smoothed ({rough32(raw):.0f} -> {rough32(got):.0f} per pixel)')
+    print(f'  minibar blur, 32-bit screen: {n32} instructions for one {MW}x{MH} pill (about {n32 / 1.2e9 * 1e3 / 0.8:.2f} ms at 1.2 GHz, IPC 0.8)')
+    expect(n32 < 900000, f'one full-pill blur on the 32-bit screen is {n32} instructions (< 900k: under a millisecond, a scroll frame keeps its 24 ms)')
+    for level in (0x10, 0x22, 0x40, 0x80, 0xe0):
+        m = shown_bar(); e, fb, raw = blur_world(m, pitch=4 * FBW, begin=O['LCD_8888_BEGIN'])
+        m.u.mem_write(fb, struct.pack('<I', 0xff000000 | level * 0x010101) * (len(raw) // 4)); paint_before(m, e)
+        p = struct.unpack_from('<I', readfb(m, fb, len(raw)), (OY + 28) * 4 * FBW + (OX + 152) * 4)[0]
+        ch = (p >> 16 & 255, p >> 8 & 255, p & 255)
+        expect(len(set(ch)) == 1 and p >> 24 == 255 and ch[0] == level - (level >> 3), f'32-bit flat grey {level:#x}: still grey, darker by 1/8, opaque ({ch}, alpha {p >> 24})')
+    for what, kw in (('a 32-bit line below the width', dict(pitch=4 * FBW - 8, begin=O['LCD_8888_BEGIN'])), ('a 32-bit screen narrower than the pill', dict(pitch=4 * FBW, w=300, begin=O['LCD_8888_BEGIN']))):
+        m = shown_bar(); e, fb, raw = blur_world(m, **kw); paint_before(m, e)
+        expect(readfb(m, fb, len(raw)) == raw, f'{what}: nothing is read or written')
+    # the player's real values: the 320 x 480 screen (line 1280), the pill at the Home bar's place (the 450-row window under the 30 px status bar: OY), one row lower
+    # (an odd start row), at the last rows of the screen and of a 450-row screen, and on a screen of 450 rows: each bit for bit, nothing outside the pill's rectangle touched
+    for h_, oy_ in ((480, OY), (480, OY + 1), (480, 480 - MH), (450, OY - 30), (450, 450 - MH), (450, 450 - MH - 1)):
+        m = shown_bar(); e, fb, raw = blur_world(m, pitch=4 * FBW, begin=O['LCD_8888_BEGIN'], h=h_, oy=oy_, clip=(0, 0, FBW - 1, h_ - 1))
+        paint_before(m, e); got = readfb(m, fb, len(raw))
+        outside = got[:oy_ * 4 * FBW] == raw[:oy_ * 4 * FBW] and got[(oy_ + MH) * 4 * FBW:] == raw[(oy_ + MH) * 4 * FBW:]
+        expect(got == expected32(raw, oy=oy_) and got != raw and outside, f'a screen of {h_} rows, the pill from row {oy_}: blurred bit for bit, the rows above and below untouched')
+    m = shown_bar(); e, fb, raw = blur_world(m, pitch=4 * FBW, begin=O['LCD_8888_BEGIN'], h=450, oy=450 - MH + 1); paint_before(m, e)
+    expect(readfb(m, fb, len(raw)) == raw, 'a pill one row past the bottom of a 450-row screen: nothing read or written')
+    # which of the two buffers: the player's lcd is double buffered (lcd_mem_bgra8888_create_double_fb keeps the shown one at 0x114) and every drawing call of the 32-bit
+    # lcd draws into lcd + 0x110 (its set_offline_fb stores it there); the frame's end copies 0x110 to the shown buffer. So the blur reads what this frame drew under the
+    # pill and writes where the pill is drawn next, the same buffer as the list under it.
+    for a_, w_, what in ((0x69d47c, 0xac850110, 'the 32-bit lcd\'s set_offline_fb: sw a1, 0x110(a0)'), (0x69eb6c, 0xac510114, 'its double-buffered create keeps the shown buffer at 0x114'),
+                         (0x69d000, 0x8c910110, 'its end_frame takes the drawing buffer from 0x110 for the flush')):
+        expect(word(a_) == w_, f'pinned {a_:#x} = {w_:#010x}: {what} (got {word(a_):#010x})')
+
     # guards: each refusal leaves the buffer as it was; a structural one also switches the blur off for the page
     cases = [('another lcd type (not the 565 memory lcd)', dict(begin=0x699eb4), True), ('no drawing buffer', dict(null_fb=True), True),
              ('a pitch that is not a multiple of 4', dict(pitch=642), True), ('a pitch below the width', dict(pitch=600), True),

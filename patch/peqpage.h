@@ -53,6 +53,8 @@ static inline unsigned tb_cmix(double grey, double alpha, unsigned acc, double k
     return o;
 }
 void peq_blit(void *canvas, void *bmp, int w, int h, int x, int y); /* one 1:1 canvas_draw_image */
+void peq_blit_ui(void *canvas, void *bmp, int w, int h, int x,
+                 int y); /* the same for a bitmap pal_bake knows: pal_sync first */
 void peq_label_colors(void *w, const char *rgb); /* a label's text colour in its normal, disabled and focused states */
 void peq_graph_scale(const peq_graph *g, void *top, void *bot); /* the scale labels: +R, -R */
 /* "+4.8 dB", "-2.4 dB" (U+2212), "0.0 dB" (plus: the "+" of a boost); the preamp as the page shows it: "Auto - 6.0 dB" or the file's own */

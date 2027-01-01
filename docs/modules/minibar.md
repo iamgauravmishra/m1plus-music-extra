@@ -55,12 +55,16 @@ screen's mini bar ([lockscreen](lockscreen.md)) uses the same routine with its o
 same guards. `tools/pod_blur.py` is the bit-exact model and `test/pod/minibar.py` runs the compiled
 code against it.
 
-- **Algorithm:** fixed point, no allocation per frame. The pill's 304 x 56 RGB565 rectangle is
+- **Algorithm:** fixed point, no allocation per frame. The pill's 304 x 56 rectangle is
   reduced 2 x 2 into a packed plane (17 KB, allocated once at start and freed with the page),
   blurred with two 4-tap box passes along rows and two along columns, darkened by 1/8 and written
   back, only inside the pill's rounded shape. The rounding matters: without it the 5-bit red and
   blue fell behind the 6-bit green.
-- **Guards, checked at every call:** the lcd's begin word (only the 565 memory lcd is accepted), a
+- **Two screens:** the 565 memory lcd (the plane holds the sums of four 5/6-bit values) and the
+  player's own 32-bit lcd (BGRA8888, line 1280, `lcd_mem_bgra8888`: `mb_blur32`, each block's
+  8-bit mean, the same passes and darkening, alpha 255; `pod_blur.blur32` is its model). One pill
+  costs about 0.63 M instructions on either (under 1 ms, so a scroll frame keeps its budget).
+- **Guards, checked at every call:** the lcd's begin word (`LCD_565_BEGIN` or `LCD_8888_BEGIN`), a
   non-null aligned buffer, a lcd size, pitch and even x origin that fit, and the pill wholly on
   screen. A mismatch turns the blur off for the page and leaves the glass over sharp rows. Any other
   lcd type gets no blur, and a 5551 panel would never run it.

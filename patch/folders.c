@@ -1259,7 +1259,8 @@ static int fo_on_destroy(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* A stock 40 x 40 glyph as a bitmap (the Albums page's cover decode, size 40: the image as it is), NULL when it cannot be made. win: any widget of the page. */
+/* A row glyph as a FO_ICON bitmap: the image's coverage (cc_decode box 3: its alpha) as the alpha, the colour the rows' glyphs have (white, or the accent's: the image hook tints
+ * pod_ic_ and fo_ic_ names), baked (white flips to ink in Light); transparent around the glyph, so a pressed row shows behind it. NULL when it cannot be made. win: any widget of the page. */
 static void *fo_bitmap(void *win, const char *name) {
     unsigned *px;
     void *b = bitmap_create_ex(FO_ICON, FO_ICON, FO_ICON * 4, BITMAP_RGBA8888);
@@ -1271,12 +1272,17 @@ static void *fo_bitmap(void *win, const char *name) {
         bitmap_destroy(b);
         return (void *)0;
     }
-    ok = cc_decode(win, name, 1, FO_ICON, 1, px);
+    ok = cc_decode(win, name, 1, FO_ICON, 3, px);
+    if (ok) {
+        unsigned i, col = pal_accent() ? pal_fill() & 0xffffffu : 0xffffffu;
+        for (i = 0; i < FO_ICON * FO_ICON; ++i) px[i] = (px[i] & 255) << 24 | col;
+    }
     bitmap_unlock_buffer(b);
     if (!ok) {
         bitmap_destroy(b);
         return (void *)0;
     }
+    pal_bake(b);
     return b;
 }
 

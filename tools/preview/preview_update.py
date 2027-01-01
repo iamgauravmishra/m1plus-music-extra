@@ -9,12 +9,13 @@ approximated here by a flat card, its labels, bar and Cancel row at the asset's 
 downloaded with Install and Check Again, and a few failures. Strings are the built tables'.
 """
 import argparse, os, sys
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import awtk_ui, awtk_strings
 import pod_ui
 import pod_wrap
+import preview_icons as PI
 import preview_nowplaying as NP
 
 W, H, BAR = 320, 450, 30
@@ -74,7 +75,7 @@ class Page:
     def pill(self, win, name, s, y):
         wd = self.tree.find(name)
         r = (wd.x, y, wd.w, wd.h)
-        ImageDraw.Draw(win).rounded_rectangle([r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1], radius=int(wd.get('style:normal:round_radius')), fill=wd.get('style:normal:bg_color'))
+        PI.smooth_rrect(win, (r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1), int(wd.get('style:normal:round_radius')), ImageColor.getrgb(wd.get('style:normal:bg_color')))
         wd.set('style:normal:text_align_h', 'center')
         layer = Image.new('RGBA', win.size)
         self.p.text(layer, r, self.tr(s), wd)

@@ -145,7 +145,7 @@ double tb_cover(int x, int y, int w, int h, double r) {
     return tb_clamp(r + 0.5 - __builtin_sqrt(dx * dx + dy * dy), 0, 1);
 }
 
-/* A w x h bitmap whose pixel is made by fn (the grey in the low byte, the alpha in the top one); none with no memory. */
+/* A w x h bitmap whose pixel is made by fn (the grey in the low byte, the alpha in the top one), baked for Light (pal_bake); none with no memory. */
 void *tb_make(int w, int h, unsigned (*fn)(int x, int y, int w, int h)) {
     int x, y;
     unsigned *px;
@@ -160,6 +160,7 @@ void *tb_make(int w, int h, unsigned (*fn)(int x, int y, int w, int h)) {
     for (y = 0; y < h; ++y)
         for (x = 0; x < w; ++x) px[y * w + x] = fn(x, y, w, h);
     bitmap_unlock_buffer(b);
+    pal_bake(b); /* (Light: flipped as the plates are; drawn with peq_blit_ui) */
     return b;
 }
 
@@ -212,15 +213,15 @@ static int tb_on_paint(void *ctx, void *e) {
     int c;
     (void)ctx;
     if (!canvas || !tb.win || !tb.card) return RET_OK;
-    peq_blit(canvas, tb.card, TB_W, TB_H, TB_CARD_X, 0);
+    peq_blit_ui(canvas, tb.card, TB_W, TB_H, TB_CARD_X, 0);
     if (tb.thumb)
         for (c = 0; c < TB_COLS; ++c)
-            peq_blit(canvas, tb.thumb, TB_THUMB_W, TB_THUMB_H, TB_CARD_X + tb_center_x(c) - TB_THUMB_W / 2,
-                     tb_thumb_y(tb.st.gain[c]));
+            peq_blit_ui(canvas, tb.thumb, TB_THUMB_W, TB_THUMB_H, TB_CARD_X + tb_center_x(c) - TB_THUMB_W / 2,
+                        tb_thumb_y(tb.st.gain[c]));
     if (tb.pill && tb.drag >= 0)
-        peq_blit(canvas, tb.pill, TB_PILL_W, TB_PILL_H, TB_CARD_X + tb_center_x(tb.drag) - TB_PILL_W / 2, TB_VAL_Y);
+        peq_blit_ui(canvas, tb.pill, TB_PILL_W, TB_PILL_H, TB_CARD_X + tb_center_x(tb.drag) - TB_PILL_W / 2, TB_VAL_Y);
     if (tb.pill && tb.pick >= 0 && tb.pick != tb.drag)
-        peq_blit(canvas, tb.pill, TB_PILL_W, TB_PILL_H, TB_CARD_X + tb_center_x(tb.pick) - TB_PILL_W / 2, TB_VAL_Y);
+        peq_blit_ui(canvas, tb.pill, TB_PILL_W, TB_PILL_H, TB_CARD_X + tb_center_x(tb.pick) - TB_PILL_W / 2, TB_VAL_Y);
     return RET_OK;
 }
 
@@ -796,9 +797,9 @@ static void tb_release(void) {
     if (tb.win && tb.drag >= 0) tb_slide(1);
     m1_timer_stop(&tb.pick_timer);
     m1_timer_stop(&tb.rep_timer);
-    if (tb.card) bitmap_destroy(tb.card);
-    if (tb.thumb) bitmap_destroy(tb.thumb);
-    if (tb.pill) bitmap_destroy(tb.pill);
+    if (tb.card) pal_forget(tb.card), bitmap_destroy(tb.card);
+    if (tb.thumb) pal_forget(tb.thumb), bitmap_destroy(tb.thumb);
+    if (tb.pill) pal_forget(tb.pill), bitmap_destroy(tb.pill);
     peq_graph_free(&tb.g);
     free(tb.mor); /* (its widget timer goes with the graph view, or finds tb.win changed and ends) */
     memset(&tb, 0, sizeof tb);

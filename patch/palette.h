@@ -38,6 +38,10 @@ int pal_active(void);
 
 /* The one colour mapping entry point: a colour (color_t: bytes r, g, b, a) as the painter should get it, background then accent. */
 unsigned pal_map(unsigned c);
+/* A text colour as the style hook gives a text_color: pal_map, and in Light the text greys' cap (light_text: a grey readable on black keeps 4.5 : 1 on the light surfaces). */
+unsigned pal_text(unsigned c);
+/* pal_raw(1) .. pal_raw(0): the style colours read between are the style's own (the hooks see a nested call): white text on art that never changes (a cover, a no-cover tile). */
+void pal_raw(int on);
 
 /* 1 while the background is light: the setting is On, or Auto and it is day by the device clock, and the kill switch (/mnt/mmc/m1plus-off) and the bad-boot note are absent.
  * The first call reads the setting. */
@@ -51,11 +55,19 @@ int pal_accent_saved(void);
 int pal_accent_set(int index);
 unsigned pal_accent_color(int index);
 unsigned pal_fill(void);
+/* The accent as a text colour: its darker twin in Light (4.5 : 1 on the light card), the accent elsewhere; Neutral's #EEEEEC with no accent, which the style hook (or ui_ink) flips in Light. */
+unsigned pal_accent_ink(void);
+
+/* Bitmaps of ours that hold the interface's own colours (a chart's card, a mark): pal_bake(b) after drawing it flips it in Light as the plates are, and remembers it; pal_sync(b) where
+ * it is drawn puts it right after a change of background (flipped, or the flip undone); pal_forget(b) before it is destroyed. Never for covers and art. */
+void pal_bake(void *bmp);
+void pal_sync(void *bmp);
+void pal_forget(void *bmp);
 
 /* A colour (color_t: bytes r, g, b, a) as the payload draws it: flipped in Light Mode when neutral, else as it is. A clear colour (alpha 0) stays clear. */
 unsigned ui_ink(unsigned c);
 
-/* The saved background: 0 Black (the default), 1 Tinted, 2 Light, 3 Light Auto (light from LIGHT_FROM to LIGHT_UNTIL by the clock; Light is not in the picker). pal_bg_set saves it
+/* The saved background: 0 Black (the default), 1 Tinted, 2 Light, 3 Light Auto (light from LIGHT_FROM to LIGHT_UNTIL by the device clock). pal_bg_set saves it
  * atomically (/mnt/data/m1plus/appearance-background), applies it (cached images dropped, the screen repainted) and returns the mode, or -1 (an unknown mode, or a failed save: the saved
  * one is unchanged). */
 int pal_bg_mode(void);

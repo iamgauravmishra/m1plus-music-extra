@@ -773,6 +773,8 @@ static const char *const nppos_key[3] = {"Off", "Track Position",
                                          "Audio Quality"}; /* tools/pod_pages.py NPPOS_VALUES */
 static const char *const tape_theme_key[5] = {"Normal", "Chrome", "Metal", "Auto", "Cover"};
 static const char *const record_key[VN_RECS] = {"Black", "Cover"};
+static const char *const bg_key[4] = {"Black", "Tinted", "Light",
+                                      "Automatic"}; /* pod_pages.BG_VALUES, by pal_bg_mode */
 static const char *const vtheme_key[VN_THEMES] = {"Graphite", "Snow"};
 static const char *const accent_key[PAL_ACCENTS] = {
     "Neutral", "Red",  "Orange", "Green", "Teal", "Purple", "Champagne",
@@ -820,7 +822,7 @@ static void value_text(void *label, int kind) {
     else if (kind == VK_VTHEME)
         key = vtheme_key[vinyl_theme()];
     else if (kind == VK_BG)
-        key = pal_bg_mode() == 1 ? "Tinted" : "Black"; /* (Light, 2 and 3, is not in the picker) */
+        key = bg_key[pal_bg_mode() & 3];
     else if (kind == VK_ACCENT)
         key = accent_key[pal_accent_saved()];
     else if (kind == VK_REGION) { /* the storefront's name (English in every language), or Automatic */

@@ -156,7 +156,7 @@ static int bd_on_gpaint(void *ctx, void *e) {
     if (!bd.win) return RET_OK;
     peq_graph_paint(&bd.g, e);
     if (canvas && bd.ring && bd.ring_x >= 0)
-        peq_blit(canvas, bd.ring, BD_RING, BD_RING, bd.ring_x - BD_RING / 2, bd.ring_y - BD_RING / 2);
+        peq_blit_ui(canvas, bd.ring, BD_RING, BD_RING, bd.ring_x - BD_RING / 2, bd.ring_y - BD_RING / 2);
     return RET_OK;
 }
 
@@ -165,10 +165,10 @@ static int bd_on_spaint(void *ctx, void *e) {
     peq_preset *p = peqpage_work();
     (void)ctx;
     if (!canvas || !bd.win || !bd.segbg || !p || bd.band >= p->count) return RET_OK;
-    peq_blit(canvas, bd.segbg, BD_SEG_W, BD_SEG_H, BD_CARD_X, BD_SEG_Y);
+    peq_blit_ui(canvas, bd.segbg, BD_SEG_W, BD_SEG_H, BD_CARD_X, BD_SEG_Y);
     if (bd.pill)
-        peq_blit(canvas, bd.pill, BD_SEG_PILL_W, BD_SEG_PILL_H,
-                 BD_CARD_X + p->bands[bd.band].type * (BD_SEG_W / 3) + BD_SEG_PAD, BD_SEG_Y + BD_SEG_PAD);
+        peq_blit_ui(canvas, bd.pill, BD_SEG_PILL_W, BD_SEG_PILL_H,
+                    BD_CARD_X + p->bands[bd.band].type * (BD_SEG_W / 3) + BD_SEG_PAD, BD_SEG_Y + BD_SEG_PAD);
     return RET_OK;
 }
 
@@ -177,11 +177,11 @@ static int bd_on_hpaint(void *ctx, void *e) {
     int r;
     (void)ctx;
     if (!canvas || !bd.win || !bd.card) return RET_OK;
-    peq_blit(canvas, bd.card, BD_HSL_W, BD_HSL_H, BD_CARD_X, 0);
+    peq_blit_ui(canvas, bd.card, BD_HSL_W, BD_HSL_H, BD_CARD_X, 0);
     for (r = 0; r < BD_ROWS; ++r) {
         int px = bd_px(r), cx = BD_CARD_X + BD_TRACK_X, cy = r * BD_ROW_H + BD_TRACK_Y;
-        if (bd.fill && px > 0) peq_blit(canvas, bd.fill, px, BD_TRACK_H, cx, cy - BD_TRACK_H / 2);
-        if (bd.thumb) peq_blit(canvas, bd.thumb, BD_THUMB, BD_THUMB, cx + px - BD_THUMB / 2, cy - BD_THUMB / 2);
+        if (bd.fill && px > 0) peq_blit_ui(canvas, bd.fill, px, BD_TRACK_H, cx, cy - BD_TRACK_H / 2);
+        if (bd.thumb) peq_blit_ui(canvas, bd.thumb, BD_THUMB, BD_THUMB, cx + px - BD_THUMB / 2, cy - BD_THUMB / 2);
     }
     return RET_OK;
 }
@@ -678,12 +678,12 @@ static int bd_on_fg(void *ctx, void *e) {
 
 static void bd_release(void) {
     if (bd.win && bd.drag >= 0) bd_slide(1);
-    if (bd.segbg) bitmap_destroy(bd.segbg);
-    if (bd.pill) bitmap_destroy(bd.pill);
-    if (bd.card) bitmap_destroy(bd.card);
-    if (bd.fill) bitmap_destroy(bd.fill);
-    if (bd.thumb) bitmap_destroy(bd.thumb);
-    if (bd.ring) bitmap_destroy(bd.ring);
+    if (bd.segbg) pal_forget(bd.segbg), bitmap_destroy(bd.segbg);
+    if (bd.pill) pal_forget(bd.pill), bitmap_destroy(bd.pill);
+    if (bd.card) pal_forget(bd.card), bitmap_destroy(bd.card);
+    if (bd.fill) pal_forget(bd.fill), bitmap_destroy(bd.fill);
+    if (bd.thumb) pal_forget(bd.thumb), bitmap_destroy(bd.thumb);
+    if (bd.ring) pal_forget(bd.ring), bitmap_destroy(bd.ring);
     peq_graph_free(&bd.g);
     memset(&bd, 0, sizeof bd);
 }

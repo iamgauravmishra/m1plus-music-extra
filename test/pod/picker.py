@@ -68,7 +68,7 @@ def run(ctx):
                 row = (b[2][1] - PL.TOP) // ROW
                 px_mid = PL.pixel(m, b[0], MARK // 2, MARK // 2)
                 px_top = PL.pixel(m, b[0], MARK // 2, 6)
-                if px_mid == 0xff2222ee:
+                if px_mid == 0xffeeeeee:   # (the playlists fakes: white glyphs told apart by alpha, cc_decode box 3)
                     got[row] = 'on'
                 elif px_mid == 0xff111111:
                     got[row] = 'off'

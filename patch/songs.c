@@ -712,6 +712,7 @@ static void sg_handle_paint(void *canvas, int y) {
     if (!sg_handles() || bottom <= top) return;
     src[0] = 0, src[1] = top, src[2] = SG_HANDLE_PX, src[3] = bottom - top;
     dst[0] = SG_HANDLE_CX - SG_HANDLE_PX / 2, dst[1] = cy + top, dst[2] = SG_HANDLE_PX, dst[3] = bottom - top;
+    pal_sync(sg.handle);
     canvas_draw_image(canvas, sg.handle, src, dst);
 }
 

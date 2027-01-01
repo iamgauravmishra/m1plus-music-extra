@@ -326,12 +326,16 @@ int cc_decode(void *w, const char *url, int unload, unsigned size, int box, unsi
     if (widget_load_image(w, url, bitmap)) return 0;
     iw = bitmap[0], ih = bitmap[1];
     format = (unsigned)(*(unsigned short *)((char *)bitmap + BITMAP_FORMAT)) - 1u;
-    data = format < 4 && iw && ih && iw <= 4096 && ih <= 4096 ? bitmap_lock_buffer_for_read(bitmap)
-                                                              : (const unsigned char *)0;
+    data = format < 4 && iw && ih && iw <= 4096 && ih <= 4096 && (box != 3 || size <= AR_MAX)
+               ? bitmap_lock_buffer_for_read(bitmap)
+               : (const unsigned char *)0;
     if (data) {
+        /* box 3: the alpha alone as a grey (r, g and b read the alpha byte; 4, past the pixel, is ar_push's "no alpha"), so a white glyph's coverage comes out the same whatever
+         * Light Mode made of its colour (upstream's cc_read mask). Only the area average (ar_push) reads it: cc_sample would read byte 4, so a size it cannot take is refused above. */
+        const unsigned char a = at[format][3], mask[4] = {a, a, a, 4};
         (box == 2 ? cc_box_top
          : box    ? cc_box
-                  : cc_sample)(data, iw, ih, bitmap_get_line_length(bitmap), at[format], size, out);
+                  : cc_sample)(data, iw, ih, bitmap_get_line_length(bitmap), box == 3 ? mask : at[format], size, out);
         bitmap_unlock_buffer(bitmap);
     }
     if (unload) widget_unload_image(w, bitmap);

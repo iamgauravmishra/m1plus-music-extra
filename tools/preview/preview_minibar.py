@@ -20,14 +20,13 @@ def rounded_cover(art):
 
 
 def blur_under(im, ox, oy):
-    """The backdrop blur on the RGB565 pixels under the pill at (ox, oy) in im (RGBA, opaque there)."""
+    """The backdrop blur on the pixels under the pill at (ox, oy) in im (RGBA, opaque there), as the player's 32-bit screen gets it (pod_blur.blur32)."""
     px = im.convert('RGB').load()
     def get(x, y):
         r, g, b = px[ox + x, oy + y]
-        return (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
-    for (x, y), v in pod_blur.blur(get).items():
-        r, g, b = v >> 11, v >> 5 & 63, v & 31
-        im.putpixel((ox + x, oy + y), (r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, 255))
+        return r << 16 | g << 8 | b
+    for (x, y), v in pod_blur.blur32(get).items():
+        im.putpixel((ox + x, oy + y), (v >> 16 & 255, v >> 8 & 255, v & 255, 255))
 
 
 def draw(im, ox, oy, img, text, clip, title, artist, art, playing=True, blur=True, radio=False, slide=(0, 255)):

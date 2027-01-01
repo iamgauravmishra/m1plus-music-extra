@@ -24,7 +24,7 @@ after a download. The next songs of a playing queue are copied to the card ahead
   "Downloading 12 songs" or "12 downloads waiting"), and a plug when offline ("Not Connected" when the server does not answer). The status is
   re-read every 4 s. Rows: Albums, Artists, Songs, Playlists, Folders, Favorites, Downloaded,
   Shuffle All ([Instant Mix and Shuffle All](#instant-mix-and-shuffle-all)), then a grey footer
-  with the song total. The large title collapses like every large-title page.
+  with the song total. The large title collapses as usual.
 - The navbar is [Search | "..." | Now Playing]; Search shows only with `LS_CAP_SEARCH` and a
   saved server. The "..." opens the shared view-sort card ([albums](albums.md)) with **Sync Now**
   (no question; a refusal is the toast "Connect to Wi-Fi first") and **Server Settings**. Signed
@@ -32,8 +32,8 @@ after a download. The next songs of a playing queue are copied to the card ahead
 - **No server saved**: the list is hidden and an empty state shows "Not Connected", a grey line
   naming the supported servers, an **Add Server** pill (opens the Sign In page, then syncs) and a
   `#1C1C1E` **Downloaded** pill (downloads stay on the card after Sign Out); the empty-state look.
-- **Server page**: URL (no "Server" prefix in any language), Username and Password (shown as dots), each opening the Sign In page on
-  that row; **Sync Now** (shows Syncing… then "Synced just now"); **Sign Out** (red, asks first,
+- **Server page**: URL (no "Server" prefix), Username and Password (as dots), each opening Sign In on
+  that row; **Sync Now** (Syncing…, then "Synced just now"); **Sign Out** (red, asks first,
   returns to the root). Sync Now and Sign Out are hidden while no server is saved.
 - **Sign In page** ([wifi](wifi.md)'s Join design): one card of URL, Username
   and Password with our keyboard embedded; a row's name is a grey placeholder when empty, a
@@ -87,8 +87,9 @@ after a download. The next songs of a playing queue are copied to the card ahead
   downloaded", the refusal, or "Downloading n, queue full".
 - **Download All** (a server playlist's and Favorites' card, `nl_download_ask`): asks "Download 340
   songs (9.8 GB)?" for the songs not on the card or waiting (sizes from the list), with the queue's
-  room and the card's free room when short; then queues as Download Album. Both run as one batch
-  (`sba_dl_batch`: guard and free room asked once); 1,024 songs cost about 0.15 s.
+  room and the card's free room when short; then queues as Download Album. One batch
+  (`sba_dl_batch`) in pieces (`nl_dj`, `NL_DJ_ROWS` rows a tick, each album read once): 1,100
+  songs: pieces under 2.4 M instructions. A second tap is ignored; cancel-all stops it.
 - **Server playlists** use the local playlist page, and an artist's All Songs the local artist's
   songs page (no A-Z, no Search). The Songs footer count shows once the paged list is complete.
 

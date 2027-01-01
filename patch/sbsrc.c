@@ -538,31 +538,45 @@ static int nl_from_queue(void *rec, sba_track_t *t) {
     return 1;
 }
 
+/* sbs_track in two halves, so that Download All (nl_dj) can take the records at the tap and look the albums up later, each album read once: the record's own track (0: no
+ * track; *queued: a queue record), then the album's row, the Favorites list and a pending star over it. album and starred: the lists sbs_track would read (NULL: read none). */
+static int nl_track_base(void *rec, sba_track_t *out, int *queued) {
+    if (!rec || I(rec, REC_TYPE) != 8) return 0;
+    *queued = !nd_rec_id((const lib_src_t *)0, rec)[0];
+    return *queued ? nl_from_queue(rec, out) : (nl_from_rec(rec, out), out->id[0] != 0);
+}
+
+static int nl_track_album(sba_track_t *out, const sba_tracks_t *l) {
+    int i;
+    for (i = 0; l && i < l->n; ++i)
+        if (!strcmp(l->v[i].id, out->id)) {
+            memcpy(out, &l->v[i], sizeof *out);
+            return 1;
+        }
+    return 0;
+}
+
+static void nl_track_starred(sba_track_t *out, const sba_tracks_t *l) {
+    int i;
+    for (i = 0; l && i < l->n; ++i)
+        if (!strcmp(l->v[i].id, out->id)) {
+            out->starred = 1;
+            break;
+        }
+}
+
 int sbs_track(void *rec, sba_track_t *out) {
     sba_tracks_t l;
     int i, found = 0, queued;
     l.n = 0, l.v = (sba_track_t *)0;
-    if (!rec || I(rec, REC_TYPE) != 8) return 0;
-    queued = !nd_rec_id((const lib_src_t *)0, rec)[0];
-    if (queued ? !nl_from_queue(rec, out) : (nl_from_rec(rec, out), !out->id[0])) return 0;
+    if (!nl_track_base(rec, out, &queued)) return 0;
     if (out->album_id[0] &&
-        sba_album_tracks(out->album_id, &l) > 0) { /* the cached row has the sizes and the current favourite flag */
-        for (i = 0; i < l.n; ++i)
-            if (!strcmp(l.v[i].id, out->id)) {
-                memcpy(out, &l.v[i], sizeof *out);
-                found = 1;
-                break;
-            }
-    }
+        sba_album_tracks(out->album_id, &l) > 0) /* the cached row has the sizes and the current favourite flag */
+        found = nl_track_album(out, &l);
     sba_free_tracks(&l);
     if (queued && !found &&
-        sba_starred_tracks(&l) > 0) { /* no album row (a track listed without an album): the Favorites list says */
-        for (i = 0; i < l.n; ++i)
-            if (!strcmp(l.v[i].id, out->id)) {
-                out->starred = 1;
-                break;
-            }
-    }
+        sba_starred_tracks(&l) > 0) /* no album row (a track listed without an album): the Favorites list says */
+        nl_track_starred(out, &l);
     sba_free_tracks(&l);
     if ((i = sba_star_pending(out->id)) >= 0) out->starred = (unsigned char)i; /* a star the worker has not finished */
     return 1;
@@ -868,22 +882,79 @@ static int nl_why(int code) {
     return code;
 }
 
-/* Download Album: every track of the page's list that is not on the card and not waiting or running is queued, in list order, with the one toast. A guard that refuses the first one (no Wi-Fi, no card, card full ...) shows its
- * message and queues nothing; a full queue keeps the tracks that fit and says so. Returns 0 when something was queued or all were there already, else the SBA_* that stopped it. */
-static int nl_download_all(void *list) {
-    unsigned i, n, queued = 0;
-    sba_track_t t;
-    int code = SBA_OK, st;
-    char msg[96];
-    if (!list) return -1;
-    sba_dl_batch(1); /* one guard and one free-room check for the whole list */
-    for (i = 0, n = deque_size(list); i < n && code == SBA_OK; ++i) {
-        if (!sbs_track(deque_at(list, i), &t)) continue;
-        st = sba_dl_state(t.id, (int *)0, (unsigned *)0, (unsigned *)0);
-        if (st == SBA_DL_DONE || st == SBA_DL_WAIT || st == SBA_DL_ACTIVE) continue;
-        if ((code = sba_dl_add(&t)) == SBA_OK) ++queued;
+/* Download Album and Download All (a server playlist's or Favorites' "..." card), in pieces (nl_dj): the tap copies the list's tracks (nl_track_base, about 7k instructions a
+ * row) and does the first NL_DJ_ROWS rows; a timer does the rest, NL_DJ_ROWS rows a tick and no more than NL_DJ_MS of it, so no frame is long whatever the list. A row is its
+ * album's cached row (each album read once a job: NL_DJ_ALB of them kept) and its queue state. The result is the one of the list done in one go: the same songs in the same
+ * order, the same question and toasts.
+ * - Download All counts the songs not on the card and not waiting, their size from the rows (no file read), then asks: "Download 340 songs (9.8 GB)?", what the queue still takes
+ *   when that is fewer ("Download 1024 of 1500 songs ..."), and the card's free room when it is less than the size. A guard (no Wi-Fi, no card, ...) is its message before any
+ *   question. Yes queues them as Download Album does.
+ * - Download Album queues every track that is not on the card and not waiting or running, in list order, with the one toast. A guard that refuses the first one (no Wi-Fi, no
+ *   card, card full ...) shows its message and queues nothing; a full queue keeps the tracks that fit and says so.
+ * One job at a time: a tap while one runs does nothing (its own toast or question comes). A cancel-all (sba_dl_cancels) stops a job that is queueing, with no toast. */
+enum { NL_DJ_IDLE, NL_DJ_COUNT, NL_DJ_QUEUE };
+
+static struct {
+    sba_track_t *v; /* the list's tracks, resolved (album row, favourite) up to `done` */
+    unsigned char *ok; /* per row: 0 no track, 1 a track, 2 a queue record's track */
+    unsigned n, at, done, todo, kb, sized, queued, gen, timer;
+    int phase;
+    struct {
+        char id[SBA_ID];
+        sba_tracks_t l; /* (n 0: the album has no cached rows) */
+    } alb[NL_DJ_ALB];
+    unsigned alb_next;
+    sba_tracks_t star;
+    int star_read;
+} dj __attribute__((section(".scratch")));
+static int dj_rc __attribute__((section(
+    ".scratch"))); /* how the last job ended: 0, or the SBA_* that stopped it (nl_dj_start's return when it ends in the tap) */
+
+static void nl_dj_end(void) {
+    unsigned i;
+    if (dj.phase == NL_DJ_QUEUE) sba_dl_batch(0);
+    if (dj.timer) timer_remove(dj.timer);
+    free(dj.v), free(dj.ok);
+    for (i = 0; i < NL_DJ_ALB; ++i) sba_free_tracks(&dj.alb[i].l);
+    sba_free_tracks(&dj.star);
+    memset(&dj, 0, sizeof dj);
+}
+
+/* The album's cached rows for this job (read at its first row). */
+static const sba_tracks_t *nl_dj_album(const char *id) {
+    unsigned i;
+    for (i = 0; i < NL_DJ_ALB; ++i)
+        if (dj.alb[i].id[0] && !strcmp(dj.alb[i].id, id)) return &dj.alb[i].l;
+    i = dj.alb_next++ % NL_DJ_ALB;
+    sba_free_tracks(&dj.alb[i].l);
+    nl_copy(dj.alb[i].id, sizeof dj.alb[i].id, id);
+    if (sba_album_tracks(id, &dj.alb[i].l) <= 0) sba_free_tracks(&dj.alb[i].l);
+    return &dj.alb[i].l;
+}
+
+/* Row i as sbs_track gives it (the album's row, else the Favorites list for a queue record, and a pending star). */
+static void nl_dj_resolve(unsigned i) {
+    sba_track_t *t = &dj.v[i];
+    int found = 0, st;
+    if (!dj.ok[i]) return;
+    if (t->album_id[0]) found = nl_track_album(t, nl_dj_album(t->album_id));
+    if (dj.ok[i] == 2 && !found) {
+        if (!dj.star_read) dj.star_read = 1, sba_starred_tracks(&dj.star);
+        nl_track_starred(t, &dj.star);
     }
-    sba_dl_batch(0);
+    if ((st = sba_star_pending(t->id)) >= 0) t->starred = (unsigned char)st;
+}
+
+static int nl_dj_skip(unsigned i) {
+    int st = sba_dl_state(dj.v[i].id, (int *)0, (unsigned *)0, (unsigned *)0);
+    return st == SBA_DL_DONE || st == SBA_DL_WAIT || st == SBA_DL_ACTIVE;
+}
+
+/* The queueing's end: its toast. */
+static void nl_dj_told(int code) {
+    char msg[96];
+    unsigned queued = dj.queued;
+    dj_rc = code;
     if (queued) nl_awake_arm(); /* the tick holds the device awake while the files come */
     if (code == SBA_QFULL && queued) { /* the ones that fit are on their way: say how many */
         m1_fmt(msg, sizeof msg, TR("Downloading %d, queue full"), (int)queued);
@@ -899,35 +970,23 @@ static int nl_download_all(void *list) {
         pod_toast(msg);
     } else
         pod_toast(TR("Already downloaded"));
-    return code;
 }
 
-/* Download All (a server playlist's or Favorites' "..." card): the songs not on the card and not waiting, their size from the list (no file read), then the question:
- * "Download 340 songs (9.8 GB)?", what the queue still takes when that is fewer ("Download 1024 of 1500 songs ..."), and the card's free room when it is less than the size. A guard
- * (no Wi-Fi, no card, ...) is its message before any question. Yes: nl_download_all on the list (the queue takes what fits and says so). */
-static int nl_download_ask(void *list) {
-    unsigned i, n, todo = 0, kb = 0, sized = 0, free_kb = 0, room;
-    sba_track_t t;
+/* The count's end: the question, then the queueing (1), or the job ends (0). */
+static int nl_dj_ask(void) {
+    unsigned free_kb = 0, room, todo = dj.todo, kb = dj.kb;
     int st, g;
     char msg[200], size[24], left[24], part[96];
-    if (!list) return -1;
-    for (i = 0, n = deque_size(list); i < n; ++i) {
-        if (!sbs_track(deque_at(list, i), &t)) continue;
-        st = sba_dl_state(t.id, (int *)0, (unsigned *)0, (unsigned *)0);
-        if (st == SBA_DL_DONE || st == SBA_DL_WAIT || st == SBA_DL_ACTIVE) continue;
-        ++todo;
-        if (t.size) kb += (t.size + 1023u) >> 10, ++sized;
-    }
     if (!todo) {
         pod_toast(TR("Already downloaded"));
         return 0;
     }
-    if ((g = sba_guard()) != SBA_OK) return nl_why(g);
+    if ((g = sba_guard()) != SBA_OK) return dj_rc = nl_why(g), 0;
     st = sba_dl_queued();
     room = st >= SBA_DLMAX ? 0u : (unsigned)(SBA_DLMAX - st);
     if (!room) {
         pod_toast(TR("Download queue is full"));
-        return SBA_QFULL;
+        return dj_rc = SBA_QFULL, 0;
     }
     bk_kb_text(size, sizeof size, kb);
     if (room < todo)
@@ -936,7 +995,7 @@ static int nl_download_ask(void *list) {
         snprintf(part, sizeof part, "%s", TR("Download 1 song"));
     else
         snprintf(part, sizeof part, TR("Download %d songs"), (int)todo);
-    if (sized)
+    if (dj.sized)
         snprintf(msg, sizeof msg, "%s (%s)?", part, size);
     else
         snprintf(msg, sizeof msg, "%s?", part);
@@ -948,9 +1007,75 @@ static int nl_download_ask(void *list) {
         k = strlen(msg);
         snprintf(msg + k, sizeof msg - k, TR("Only %s free on the card."), left);
     }
-    if (!pod_confirm(msg)) return 0;
-    return nl_download_all(list);
+    return pod_confirm(msg); /* (modal: the main loop runs under it, a timer's too) */
 }
+
+/* One piece of the job: 1 more to do, 0 ended. */
+static int nl_dj_piece(void) {
+    unsigned start = (unsigned)time_now_ms(), k;
+    int code = SBA_OK;
+    for (k = 0; dj.at < dj.n && k < NL_DJ_ROWS && (unsigned)time_now_ms() - start < NL_DJ_MS; ++k, ++dj.at) {
+        unsigned i = dj.at;
+        if (dj.done <= i) nl_dj_resolve(i), dj.done = i + 1;
+        if (!dj.ok[i] || nl_dj_skip(i)) continue;
+        if (dj.phase == NL_DJ_COUNT) {
+            ++dj.todo;
+            if (dj.v[i].size) dj.kb += (dj.v[i].size + 1023u) >> 10, ++dj.sized;
+            continue;
+        }
+        if (dj.gen != sba_dl_cancels()) return nl_dj_end(), 0; /* cancelled meanwhile: no more, no toast */
+        if ((code = sba_dl_add(&dj.v[i])) != SBA_OK) break;
+        ++dj.queued;
+    }
+    if (code == SBA_OK && dj.at < dj.n) return 1;
+    if (dj.phase == NL_DJ_COUNT) {
+        if (!nl_dj_ask()) return nl_dj_end(), 0; /* (a tap under the question does nothing: the job is still held) */
+        dj.phase = NL_DJ_QUEUE, dj.at = 0, dj.gen = sba_dl_cancels();
+        sba_dl_batch(1); /* one guard and one free-room check for the whole list */
+        return nl_dj_piece();
+    }
+    nl_dj_told(code);
+    nl_dj_end();
+    return 0;
+}
+
+static int nl_dj_tick(const void *timer) {
+    unsigned me = dj.timer;
+    (void)timer;
+    dj.timer = 0; /* (an end in this piece leaves the timer to RET_OK) */
+    if (!dj.v || !nl_dj_piece()) return RET_OK;
+    dj.timer = me;
+    return RET_REPEAT;
+}
+
+/* A tap: the list's tracks copied, the first piece now, the rest on the timer. */
+static int nl_dj_start(void *list, int ask) {
+    unsigned i, n;
+    int q = 0;
+    if (!list) return -1;
+    if (dj.v) return 0; /* one at a time */
+    n = deque_size(list);
+    dj.v = (sba_track_t *)calloc(n ? n : 1, sizeof(sba_track_t));
+    dj.ok = (unsigned char *)calloc(n ? n : 1, 1);
+    if (!dj.v || !dj.ok) {
+        nl_dj_end();
+        return nl_why(SBA_MEM);
+    }
+    for (i = 0; i < n; ++i) dj.ok[i] = (unsigned char)(nl_track_base(deque_at(list, i), &dj.v[i], &q) ? 1 + q : 0);
+    dj.n = n, dj.gen = sba_dl_cancels();
+    dj.phase = ask ? NL_DJ_COUNT : NL_DJ_QUEUE;
+    if (!ask) sba_dl_batch(1); /* one guard and one free-room check for the whole list */
+    dj_rc = 0;
+    if (!nl_dj_piece()) return dj_rc; /* all of it in the tap: its outcome */
+    if (!dj.timer && !(dj.timer = timer_add(nl_dj_tick, (void *)0, NL_DJ_TICK_MS)))
+        while (nl_dj_piece()) { /* no timer: all of it now, as one go */
+        }
+    return dj.v ? 0 : dj_rc;
+}
+
+static int nl_download_all(void *list) { return nl_dj_start(list, 0); }
+
+static int nl_download_ask(void *list) { return nl_dj_start(list, 1); }
 
 static int nl_mix_song(const sba_track_t *t);
 

@@ -355,13 +355,13 @@ static void pl_mark(void *canvas, int a, int x, int y) {
 static void pl_plus(void *canvas, int y) {
     int i, x = LIST_ART_X, c = LIST_ART_X + LIST_ART / 2, cy = y + LIST_ART / 2;
     if (y < 0 || y + LIST_ART > GRID_VIEW_H) return;
-    canvas_set_fill_color(canvas, 0xff2e2c2cu); /* #2C2C2E (red lowest) */
+    ui_fill_color(canvas, 0xff2e2c2cu); /* #2C2C2E (red lowest) */
     for (i = 0; i < 2; ++i) { /* the corners of a LIST_R 4 arc: the first line starts 2 px in, the second 1 */
         canvas_fill_rect(canvas, x + 2 - i, y + i, LIST_ART - 2 * (2 - i), 1);
         canvas_fill_rect(canvas, x + 2 - i, y + LIST_ART - 1 - i, LIST_ART - 2 * (2 - i), 1);
     }
     canvas_fill_rect(canvas, x, y + 2, LIST_ART, LIST_ART - 4);
-    canvas_set_fill_color(canvas, 0xffffffffu);
+    ui_fill_color(canvas, 0xffffffffu);
     canvas_fill_rect(canvas, c - 10, cy - 1, 20, 2);
     canvas_fill_rect(canvas, c - 1, cy - 10, 2, 20);
 }
@@ -402,6 +402,7 @@ static void *pl_make_star(void) {
             px[y * PL_STAR + x] = (unsigned)(n * 255 / 16) << 24 | 0xffffffu;
         }
     bitmap_unlock_buffer(b);
+    pal_bake(b); /* (Light: a dark star on the light square) */
     return b;
 }
 
@@ -440,6 +441,7 @@ static void *pl_make_partial(void) {
             }
         }
     bitmap_unlock_buffer(b);
+    pal_bake(b); /* (Light: as the marks, which the image hook flips) */
     return b;
 }
 
@@ -447,7 +449,7 @@ static void *pl_make_partial(void) {
 static void pl_star(void *canvas, int y) {
     int i, x = LIST_ART_X, src[4], dst[4];
     if (y < 0 || y + LIST_ART > GRID_VIEW_H) return;
-    canvas_set_fill_color(canvas, 0xff2e2c2cu); /* #2C2C2E (red lowest) */
+    ui_fill_color(canvas, 0xff2e2c2cu); /* #2C2C2E (red lowest) */
     for (i = 0; i < 2; ++i) {
         canvas_fill_rect(canvas, x + 2 - i, y + i, LIST_ART - 2 * (2 - i), 1);
         canvas_fill_rect(canvas, x + 2 - i, y + LIST_ART - 1 - i, LIST_ART - 2 * (2 - i), 1);
@@ -456,6 +458,7 @@ static void pl_star(void *canvas, int y) {
     if (!pick.star) return;
     src[0] = src[1] = 0, src[2] = src[3] = PL_STAR;
     dst[0] = x + (LIST_ART - PL_STAR) / 2, dst[1] = y + (LIST_ART - PL_STAR) / 2, dst[2] = dst[3] = PL_STAR;
+    pal_sync(pick.star);
     canvas_draw_image(canvas, pick.star, src, dst);
 }
 
@@ -480,6 +483,7 @@ static int pl_on_paint(void *ctx, void *e) {
             if (a >= 1 && (!picker_count() || pl.info[a].scanned || pl.info[a].want)) {
                 int st = pl_pick_state(a);
                 void *bmp = st == 2 ? pl.sel.mark[1] : st == 1 ? pick.part : pl.sel.mark[0];
+                if (bmp == pick.part) pal_sync(bmp);
                 grid_mark_draw(canvas, bmp, PL_PICK_MARK_X, a * LIST_ROW_H - co + (LIST_ROW_H - 1 - SG_MARK) / 2,
                                GRID_VIEW_H);
             }

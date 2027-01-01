@@ -114,6 +114,9 @@ aliases.
 - **`cc_box`** (grid tiles, mini player, album page) is `ar_push` over the centred square: edge
   pixels weigh their covered fraction (integer weights, one rounding). `cc_sample`, Cover Flow's
   nearest sampler, is unchanged.
+- **Box 3** (`cc_decode` for glyphs we bake: row dots, marks, the star, handles, waves, radio and
+  folder icons) averages the image's alpha alone as a grey, so the shape comes out the same whatever
+  Light Mode made of the glyph's colour (the idea of q2-pod's `cc_read` mask, written afresh).
 - `uv run python -I tools/preview/preview_cover_resample.py [--card | --image F | --m4a F]` writes
   `out/peek/cover-resample.png`: stock's output against ours at 3x zoom.
 

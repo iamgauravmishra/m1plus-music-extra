@@ -8,6 +8,7 @@
 #include "stock.h"
 #include "entries.h"
 #include "home.h"
+#include "palette.h"
 
 #define memory_play (*(volatile int *)MEMORY_PLAY)
 #define digital_flag (*(volatile unsigned char *)DIGITAL_FLAG)
@@ -279,7 +280,7 @@ static int ps_bal_paint(void *ctx, void *e) {
         dst[0] = x < mid ? x : mid, dst[1] = by, dst[2] = x < mid ? mid - x : x - mid, dst[3] = PS_BAL_BAR_H;
         canvas_draw_image(canvas, fg, src, dst);
     }
-    canvas_set_fill_color(canvas, PS_BAL_TICK_COLOR);
+    ui_fill_color(canvas, PS_BAL_TICK_COLOR);
     canvas_fill_rect(canvas, mid - PS_BAL_TICK_W / 2, (h - PS_BAL_TICK_H) / 2, PS_BAL_TICK_W, PS_BAL_TICK_H);
     return RET_OK;
 }

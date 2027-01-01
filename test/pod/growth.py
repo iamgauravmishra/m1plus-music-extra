@@ -231,7 +231,7 @@ def low_tests(ctx):
 
 
 def big_tests(ctx):
-    """Search over a very large library (20000 songs, 900 artists, 2500 albums): opened, typed, closed, repeated."""
+    """Search over a very large library (20000 songs, 900 artists, 2500 albums): opened, typed, closed, repeated; the Albums grid with 3000 albums and the Playlists page with 600 long-named playlists, opened and closed."""
     SE = sibling('search')
     songs = [(f'Sample {i}', f'Artist {i % 900}', f'Album {i % 2500}') for i in range(20000)]
     def make(): return SE.page_machine(songs, [f'Artist {i}' for i in range(900)], [(f'Album {i}', f'Artist {i % 900}') for i in range(2500)])
@@ -239,12 +239,58 @@ def big_tests(ctx):
         m.call(PSYMS['search_open'], count=400000000); SE.settle(m)
         SE.typed(m, 'sam'); SE.typed(m, f'{k % 10}')
         m.call(PSYMS['se_on_destroy'], count=20000000)
+    AL, PLS = sibling('albums'), sibling('playlists')
     global N0, N1
     N0, N1 = 2, 6
     try:
         grows(ctx, 'Search (20000 songs)', make, cycle)
+        page_grows(ctx, 'Albums grid (3000 albums)', lambda: AL.albums_machine(n=3000), lambda m: AL.open_grid(m, count=400000000), lambda m, k: m.call(PSYMS['al_on_destroy'], count=4000000))
+        page_grows(ctx, 'Playlists page (600 playlists)', lambda: PLS.PM([(i + 1, f'Mix {i} ' + 'long name ' * 8, [j % 8 for j in range(i % 5 + 1)]) for i in range(600)]), PLS.open_page)
     finally:
         N0, N1 = 20, 200
 
 
-SECTIONS = [album_tests, coverflow_tests, cc_tests, volume_tests, keys_tests, sheet_tests, theme_tests, turn_tests, minibar_tests, search_tests, low_tests, big_tests]
+def destroy_new(m, before):
+    """Every EVT_DESTROY handler bound since `before` (a copy of m.bound_all's lists), run as the emitter runs them when the page's window goes, then forgotten (the emitter goes with the widgets)."""
+    ev = O['EVT_DESTROY']
+    for key, hs in list(m.bound_all.items()):
+        if key[1] != ev: continue
+        new = hs[len(before.get(key, ())):]
+        for fn, c in new: m.call(fn, a0=c, a1=0, count=40000000)
+        del hs[len(before.get(key, ())):]
+
+
+def page_grows(ctx, name, make, opener, between=None):
+    """A page opened (opener(m) -> its return), `between` run on it, then its window destroyed (every destroy handler the open bound), repeated."""
+    def cycle(m, k):
+        before = {key: list(v) for key, v in m.bound_all.items()}
+        opener(m)
+        if between: between(m, k)
+        destroy_new(m, before)
+    grows(ctx, name, make, cycle)
+
+
+def pages_tests(ctx):
+    """Pages the sections above do not cover: each opened and its window destroyed 200 times (Queue, Folders, Playlists, Podcasts, Audiobooks, Vinyl, Tape)."""
+    QP, FO, PLS, PC, BK, VN, TP = (sibling(n) for n in ('queuepage', 'folders', 'playlists', 'podcasts', 'bkpage', 'vinyl', 'tape'))
+    page_grows(ctx, 'Queue page', lambda: QP.queue_machine(n=40, pos=3), QP.open_queue, lambda m, k: m.call(PSYMS['qp_on_destroy'], count=4000000))
+    page_grows(ctx, 'Folders page', FO.folder_machine, FO.open_page)
+    page_grows(ctx, 'Playlists page', lambda: PLS.PM([(i + 1, 'Mix %d' % i, [j % 8 for j in range(i % 5 + 1)]) for i in range(30)]), PLS.open_page)
+    page_grows(ctx, 'Podcasts page', PC.page_machine, lambda m: m.call(PSYMS['podcasts_open'], count=40000000))
+    page_grows(ctx, 'Audiobooks page', BK.machine, lambda m: m.call(PSYMS['books_open'], count=200000000))
+    page_grows(ctx, 'Vinyl page', VN.machine, lambda m: m.open())
+    page_grows(ctx, 'Tape page', TP.machine, lambda m: m.open())
+
+
+def more_tests(ctx):
+    """More pages, each opened and its window destroyed 200 times: Songs (300 songs), Artists, Wi-Fi, Bluetooth, Scrobbling."""
+    SG, AR, WF, BT, SP = (sibling(n) for n in ('songs', 'artists', 'wifipage', 'btpage', 'scrobpage'))
+    songs = [(f'Sample {i}', f'Artist {i % 40}', f'Album {i % 60}', 'ABCDEFGHIJ'[i % 10]) for i in range(300)]
+    page_grows(ctx, 'Songs page', lambda: SG.songs_machine(songs), SG.open_page)
+    page_grows(ctx, 'Artists page', AR.artists_machine, lambda m: m.call(PSYMS['artists_open'], count=50000000))
+    page_grows(ctx, 'Wi-Fi page', WF.page, WF.opened)
+    page_grows(ctx, 'Bluetooth page', BT.page, BT.opened)
+    page_grows(ctx, 'Scrobbling page', SP.machine, lambda m: SP.open_page(m, SP.P.SCROBBLING_PAGE))
+
+
+SECTIONS = [album_tests, coverflow_tests, cc_tests, volume_tests, keys_tests, sheet_tests, theme_tests, turn_tests, minibar_tests, search_tests, low_tests, big_tests, pages_tests, more_tests]

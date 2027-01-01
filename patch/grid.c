@@ -93,8 +93,51 @@ static void *grid_bitmap(grid_t *g, unsigned **px) {
 
 /* The four corners blended into black, the colour both grids lie on (the Albums view, the menu's list): each channel keeps 255 less the
  * coverage outside the arc, alpha stays 255. Done once per tile, so a frame blits opaque tiles and blends nothing. Pixels the arc leaves
- * whole are skipped; v * a / 255 is (t + 1 + (t >> 8)) >> 8 with t = v * a, exact for every t up to 255 * 255 (no division). */
+ * whole are skipped; v * a / 255 is (t + 1 + (t >> 8)) >> 8 with t = v * a, exact for every t up to 255 * 255 (no division).
+ * In Light Mode black is paper: grid_corners_to then adds the paper's share outside the arc (grid_under). */
 #define GRID_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8)
+
+unsigned grid_under(void) { return pal_light() ? pal_map(0xff000000u) & 0xffffffu : 0; }
+
+void grid_corners_to(unsigned *px, int w, int h, const unsigned char *tab, int r, unsigned from, unsigned to) {
+    int k, x, y, c;
+    if (from == to || r <= 0 || w < 2 * r || h < 2 * r) return;
+    for (k = 0; k < 4; ++k)
+        for (y = 0; y < r; ++y)
+            for (x = 0; x < r; ++x) {
+                unsigned *p = px + (k & 2 ? h - 1 - y : y) * w + (k & 1 ? w - 1 - x : x), o = tab[y * r + x], v = *p;
+                if (!o) continue;
+                for (
+                    c = 0; c < 24;
+                    c +=
+                    8) /* q - from's share + to's share: exact both ways (the same rounding), so any number of changes leaves no drift */
+                    v = (v & ~(255u << c)) |
+                        ((v >> c & 255) - GRID_DIV255((from >> c & 255) * o) + GRID_DIV255((to >> c & 255) * o)) << c;
+                *p = v;
+            }
+}
+
+void grid_corners_sync(void *bmp, int w, int h, const unsigned char *tab, int r) {
+    unsigned *px;
+    if (!bmp || r <= 0 || tab[0] != 255)
+        return; /* (pixel 0, 0 must lie wholly outside the arc, r >= 4: it then holds the colour the corners were blended into) */
+    px = (unsigned *)bitmap_lock_buffer_for_write(bmp);
+    if (!px) return;
+    if (bitmap_get_line_length(bmp) == (unsigned)w * 4)
+        grid_corners_to(px, w, h, tab, r, px[0] & 0xffffffu, grid_under());
+    bitmap_unlock_buffer(bmp);
+}
+
+/* The opaque tiles' corners (and the placeholder's) moved to what black is now, once per change of it: paint only changes pixels in place. */
+static void grid_sync(grid_t *g) {
+    unsigned u = grid_under();
+    int i;
+    if (g->blend || !g->round || g->seen == u) return;
+    g->seen = u;
+    for (i = 0; g->tiles && i < g->n; ++i)
+        if (g->tiles[i].art == 1) grid_corners_sync(g->tiles[i].bmp, g->side, g->side, g->corner, g->round);
+    grid_corners_sync(g->placeholder, g->side, g->side, g->corner, g->round);
+}
 static void grid_round(grid_t *g, unsigned *px) {
     unsigned k, x, y, r = (unsigned)g->round, s = (unsigned)g->side;
     m1_cover_edge(px, s, r); /* every cover's faint inside edge, once, before the corners are cut */
@@ -110,6 +153,7 @@ static void grid_round(grid_t *g, unsigned *px) {
                     *p = 0xff000000u | GRID_DIV255((*p & 255) * a) | GRID_DIV255((*p >> 8 & 255) * a) << 8 |
                          GRID_DIV255((*p >> 16 & 255) * a) << 16;
             }
+    if (!g->blend) grid_corners_to(px, (int)s, (int)s, g->corner, (int)r, 0, grid_under());
 }
 
 void grid_placeholder(grid_t *g) {
@@ -319,7 +363,9 @@ static void grid_name_at(void *canvas, grid_t *g, unsigned *s, int n, int x, int
     unsigned short adv[64];
     pw_line_t ln[2];
     int i, k, nl, inset = g->side * 8 / 100, pitch = g->side >= 120 ? 22 : 18, room = g->side - 2 * inset;
+    pal_raw(1); /* white on the cover in every mode (Light would make it ink) */
     widget_prepare_text_style(g->st_title, canvas);
+    pal_raw(0);
     tmp[1] = 0;
     for (i = 0; i < n; ++i) tmp[0] = s[i], adv[i] = (unsigned short)m1_text_w(g->st_title, tmp);
     e[0] = ELLIPSIS, e[1] = 0;
@@ -361,7 +407,9 @@ void grid_initials_at(void *canvas, void *style, const char *name, int x, int y,
     unsigned u[3];
     int n, w, r[4];
     if (!style || y < 0 || y + side > view_h || !(n = grid_initials(name, u))) return;
+    pal_raw(1); /* white on the dark tile in every mode (the tile is art: Light leaves it) */
     widget_prepare_text_style(style, canvas);
+    pal_raw(0);
     w = m1_text_w(style, u);
     r[0] = x + (side - w) / 2, r[1] = y, r[2] = w, r[3] = side;
     canvas_draw_text_in_rect(canvas, u, (unsigned)n, r);
@@ -401,8 +449,8 @@ int grid_cell_at(int x, int y, int origin_y, int count) {
     return a < count ? a : -1;
 }
 
-/* One frame of the cover spinner: the Wi-Fi page's grey arc (wf_spin<i>, or the 28 px wf_spinL<i>), flattened over black by cc_decode, so a channel is the grey
- * times the coverage: the bitmap keeps the grey (0xAA) and takes the coverage as its alpha, as the Album page's playing wave does. */
+/* One frame of the cover spinner: the Wi-Fi page's grey arc (wf_spin<i>, or the 28 px wf_spinL<i>), its coverage read by cc_decode box 3 (the alpha, whatever Light Mode made
+ * of the grey): the bitmap keeps the grey (0xAA) and takes the coverage as its alpha, as the Album page's playing wave does. Not baked: it turns over a cover. */
 static void *grid_spin_frame(grid_t *g, const char *prefix, int px, int i) {
     char name[16];
     unsigned *d, k;
@@ -416,11 +464,8 @@ static void *grid_spin_frame(grid_t *g, const char *prefix, int px, int i) {
         return (void *)0;
     }
     snprintf(name, sizeof name, "%s%d", prefix, i);
-    ok = cc_decode(g->win, name, 1, (unsigned)px, 1, d);
-    for (k = 0; ok && k < (unsigned)(px * px); ++k) {
-        unsigned a = (d[k] & 0xff) * 255 / 0xaa;
-        d[k] = (a > 255 ? 255 : a) << 24 | 0xaaaaaau;
-    }
+    ok = cc_decode(g->win, name, 1, (unsigned)px, 3, d);
+    for (k = 0; ok && k < (unsigned)(px * px); ++k) d[k] = (d[k] & 0xff) << 24 | 0xaaaaaau;
     bitmap_unlock_buffer(b);
     if (!ok) {
         bitmap_destroy(b);
@@ -575,6 +620,8 @@ void grid_blit_from(void *canvas, void *bmp, int sx, int sy, int w, int h, int x
     if (!bmp || bottom <= top) return;
     src[0] = sx, src[1] = sy + top, src[2] = w, src[3] = bottom - top;
     dst[0] = x, dst[1] = y + top, dst[2] = w, dst[3] = bottom - top;
+    pal_sync(
+        bmp); /* (a baked bitmap of ours after a change of background: covers are never baked, and nothing is looked up before the first change) */
     canvas_draw_image(canvas, bmp, src, dst);
 }
 
@@ -583,11 +630,12 @@ void grid_mark_draw(void *canvas, void *bmp, int x, int top, int view_h) {
     if (top < 0 || top + SG_MARK > view_h) return;
     src[0] = src[1] = 0, src[2] = src[3] = SG_MARK;
     dst[0] = x, dst[1] = top, dst[2] = dst[3] = SG_MARK;
+    pal_sync(bmp);
     canvas_draw_image(canvas, bmp, src, dst);
 }
 
-/* The playing marker: the image ah_wave (white-ish bars on black, as cc_decode flattens it) as a bitmap whose alpha is the bars' coverage and whose colour is the accent's fill, or Neutral's AB_WAVE_COLOR
- * (#EEEEEC); made when the page opens. NULL when it did not decode. */
+/* The playing marker: the image ah_wave's coverage (cc_decode box 3: its alpha) as a bitmap's alpha, its colour the accent's fill, or Neutral's AB_WAVE_COLOR (#EEEEEC), baked (Neutral's
+ * flips to ink in Light); made when the page opens. NULL when it did not decode. */
 void *grid_wave_make(void *win) {
     unsigned *px, i, col;
     void *b = bitmap_create_ex(AB_WAVE, AB_WAVE, AB_WAVE * 4, BITMAP_RGBA8888);
@@ -599,14 +647,15 @@ void *grid_wave_make(void *win) {
         bitmap_destroy(b);
         return (void *)0;
     }
-    ok = cc_decode(win, "ah_wave", 1, AB_WAVE, 1, px);
+    ok = cc_decode(win, "ah_wave", 1, AB_WAVE, 3, px);
     col = pal_fill() & 0xffffffu;
-    for (i = 0; ok && i < AB_WAVE * AB_WAVE; ++i) px[i] = (px[i] & 0xff) * 255 / 0xee << 24 | col;
+    for (i = 0; ok && i < AB_WAVE * AB_WAVE; ++i) px[i] = (px[i] & 0xff) << 24 | col;
     bitmap_unlock_buffer(b);
     if (!ok) {
         bitmap_destroy(b);
         return (void *)0;
     }
+    pal_bake(b);
     return b;
 }
 
@@ -748,6 +797,7 @@ void grid_wave_draw(void *canvas, void *win, void *wave, int x, int top, int vie
     if (grid_bars_draw(canvas, win, x, top, AB_WAVE)) return;
     src[0] = src[1] = 0, src[2] = src[3] = AB_WAVE;
     dst[0] = x, dst[1] = top, dst[2] = dst[3] = AB_WAVE;
+    pal_sync(wave);
     canvas_draw_image(canvas, wave, src, dst);
 }
 
@@ -1124,8 +1174,10 @@ static int grid_tone_wait(void *canvas, const grid_t *g, const grid_tile_t *t, i
 }
 
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
-    void *bmp = t->art == 1 ? t->bmp : g->placeholder;
+    void *bmp;
     int src[4], dst[4];
+    grid_sync(g);
+    bmp = t->art == 1 ? t->bmp : g->placeholder;
     unsigned a = t->art == 1 && bmp ? grid_cover_alpha(t) : 255, was = 255;
     int toned = t->art == 0 && grid_tone_wait(canvas, g, t, x, y, view_h);
     if (toned) bmp = (void *)0; /* (loading: its tone, no grey) */

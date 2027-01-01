@@ -815,11 +815,13 @@
 #define NP_CHG_WAIT_MS 300
 /* The page's background (patch/nowplaying.c np_bg_*, docs/modules/nowplaying.md "Background"): the cover fills the window (the square NP_WIN_H px high, NP_BG_CROP px cut off at
  * each side), blurred and dimmed to NP_BG_DIM / 256, under the black gradient (img_np_tint). Made once a cover: the cover decoded at NP_BG_SRC px (area averages), two 3 x 3 box passes,
- * then bilinear up to a 320 x NP_WIN_H BGR565 bitmap (BITMAP_BGR565, BITMAP_OPAQUE in its flags) drawn 1:1 in img_np_tint's EVT_BEFORE_PAINT. */
+ * then bilinear up to a 320 x NP_WIN_H 32-bit bitmap (BITMAP_BGRA8888, the player's screen format: 8 bits a channel, no 565 steps on dark covers; BITMAP_OPAQUE in its flags) drawn 1:1 in
+ * img_np_tint's EVT_BEFORE_PAINT. */
 #define NP_BG_SRC 32
 #define NP_BG_DIM 200
 #define NP_BG_CROP 65
 #define BITMAP_BGR565 6 /* bitmap_format_t (bitmap_get_bpp_of_format(6) = 2, the lcd's own format: lcd_mem_bgr565) */
+#define BITMAP_BGRA8888 3 /* bitmap_format_t: the player's screen (bpp32, blue in the low byte) */
 #define BITMAP_OPAQUE 1 /* AWTK's BITMAP_FLAG_OPAQUE */
 #define NP_PLAY_MS 50
 #define NP_PLAY_CHECKS 10
@@ -1117,6 +1119,7 @@
 #define LCD_FB 0x110
 #define LCD_LINE 0x120
 #define LCD_565_BEGIN 0x699eb0u
+#define LCD_8888_BEGIN 0x69d378u /* the BGRA8888 memory lcd's begin_frame (lcd_mem_bgra8888_init's init stores it at lcd + 0, 0x69d58c): the player's 32-bit screen (lcd_linux_fb_create) */
 #define MB_HW 152          /* MB_W / 2 */
 #define MB_HH 28           /* MB_H / 2 */
 
@@ -1641,6 +1644,7 @@
 #define DM_W 296
 #define DM_H 220
 #define DM_R 12
+#define DM_LIGHT_VEIL 152 /* Light Mode: the paper over the Daily Mix card's art, of 255 (patch/dailymix.c): the ink sub line (#EBEBEB flipped) keeps 4.5:1 over black art (test/pod/palette.py glass_tests) */
 #define DM_TOP 44
 #define DM_BOTTOM 8
 #define DM_SEC_H 272
@@ -2167,6 +2171,11 @@
 #define TP_SPIN 76800             /* the reels' speed: angular speed x pack radius, in 1/16 degree x px a second (300 degrees a second at the empty pack's 16 px) */
 #define TP_PLAY_MS 70             /* the page timer's interval while playing (the reels turn) and paused */
 #define TP_IDLE_MS 500
+#define NL_DJ_ROWS 48   /* Download All in pieces (patch/sbsrc.c nl_dj): rows a piece at most */
+#define NL_DJ_MS 8      /* and the time a piece takes at most */
+#define NL_DJ_TICK_MS 16 /* the pieces' timer */
+#define NL_DJ_ALB 4     /* albums' cached rows kept by a job */
+#define TP_PREP_MS 20 /* the page timer while the next automatic tape is made ready, a step a tick (patch/tape.c tp_prep) */
 #define TP_FIRST_MS 50
 #define TP_TAP_PX 14              /* a touch that travels less than this (landscape pixels) is a tap */
 #define TP_CLOSE_X0 0             /* the close button, the top left screw as the user sees it (landscape): a 50 x 50 touch area around it, x1 / y1 exclusive */
@@ -2380,9 +2389,22 @@
 #define LIGHT_CHROMA 40
 #define LIGHT_GLYPH 0xa0
 #define LIGHT_SURFACE 4
+#define LIGHT_MIX_T 230 /* a whole image's hued pixel (patch/palette.c light_mix): one with more than this / 256 of the image's hue stays as it is; one with less is that hue over a neutral, the neutral flipped */
+#define LIGHT_TEXT_ON 0xcb /* Light: the darkest light surface text sits on (a marked row over a cover page's neutral tone, #CBCBCB): text greys keep PAL_ACC_TEXT_CR10 / 10 : 1 on it (tools/palette.py text) */
 #define LIGHT_FROM 7    /* Auto: light from this hour (07:00) ... */
 #define LIGHT_UNTIL 19  /* ... to this one (18:59) by the device clock */
 #define LIGHT_TICK_MS 60000 /* how often Auto looks at the clock: one timer, only while Auto is chosen */
+/* The settings switch in Light (patch/palette.c light_switch, tools/palette.py switch_light): off's track (the grey SW_OFF_TRACK_R) goes to SW_LIGHT_OFF_TRACK and its knob (SW_OFF_KNOB_R)
+ * to white; on (Neutral) keeps a dark track, SW_LIGHT_ON_TRACK, under a white knob. Colours as color_t words without alpha (red lowest). The accents in Light are darker twins,
+ * tools/palette.py ACCENT_LIGHT: each accent scaled down until it has PAL_ACC_LIGHT_CR10 / 10 : 1 against the light card (icons, fills, switch tracks) and PAL_ACC_TEXT_CR10 / 10 : 1 (text in
+ * the accent); pod.py writes both into stock.h. PAL_BAKED: how many bitmaps of ours pal_bake remembers for pal_sync. */
+#define SW_OFF_TRACK_R 58
+#define SW_OFF_KNOB_R 140
+#define SW_LIGHT_OFF_TRACK 0xbeb9b9u /* #B9B9BE */
+#define SW_LIGHT_ON_TRACK 0x1e1c1cu  /* #1C1C1E */
+#define PAL_ACC_LIGHT_CR10 30
+#define PAL_ACC_TEXT_CR10 45
+#define PAL_BAKED 96
 /* The accent (patch/palette.c, tools/palette.py reads these): colours as 0xRRGGBB (the C swaps them into color_t words). ACC_* are the picker's accents, in index order after Neutral (0);
  * ROLE_* the built theme's unique colours of the roles an accent changes (the hooks see a colour, not the style it came from): a pressed row (also LIST_PRESS) turns
  * mix(black, accent, ACC_TINT %), the Now Playing progress fill (alpha kept) the accent. A test over the built tree proves no other style or payload colour is one. ACC_CARD is the settings

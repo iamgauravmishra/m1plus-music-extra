@@ -455,7 +455,7 @@ static int cpl_on_paint(void *ctx, void *e) {
         if (cp.gok && cp.g.tiles[i].art == 1)
             grid_blit(canvas, &cp.g, &cp.g.tiles[i], x + CP_PAD, CP_PAD, 0);
         else {
-            canvas_set_fill_color(canvas, CN_TRACK_RGB);
+            ui_fill_color(canvas, CN_TRACK_RGB);
             canvas_fill_rect(canvas, x + CP_PAD, CP_PAD, CP_ART, CP_ART);
         }
         cpl_text(canvas, cp.st_title, c->name, x + CP_TEXT_X, CP_TITLE_Y, tw, CP_TITLE_H);
@@ -464,7 +464,7 @@ static int cpl_on_paint(void *ctx, void *e) {
         w = (int)(((double)c->at + (c->len > 0 ? (double)c->sec / c->len : 0)) * bw / c->n + 0.5);
         if (w < CP_BAR_H) w = CP_BAR_H;
         if (w > bw) w = bw;
-        canvas_set_fill_color(canvas, CN_TRACK_RGB);
+        ui_fill_color(canvas, CN_TRACK_RGB);
         canvas_fill_rect(canvas, x + CP_TEXT_X, CP_BAR_Y, bw, CP_BAR_H);
         canvas_set_fill_color(canvas, CP_BAR_RGB);
         canvas_fill_rect(canvas, x + CP_TEXT_X, CP_BAR_Y, w, CP_BAR_H);

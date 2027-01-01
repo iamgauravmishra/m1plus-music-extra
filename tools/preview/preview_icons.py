@@ -431,6 +431,17 @@ def rounded(c, r, k=4, edge=True):
     c = c.copy(); c.putalpha(mask.resize((n, n), Image.LANCZOS))
     return c
 
+def smooth_rrect(im, box, r, fill, k=4):
+    """A style's round_radius fill (a button's pill) at box (x0, y0, x1, y1, inclusive) with smooth edges, as stock's rounded fill draws an opaque one on the device: drawn k times larger
+    as a mask and reduced."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    mask = Image.new('L', (w * k, h * k), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=r * k, fill=255)
+    lay = Image.new('RGBA', (w, h), fill); lay.putalpha(mask.resize((w, h), Image.BOX))
+    im.alpha_composite(lay, (x0, y0))
+
+
 def albums_grid(s, scroll=0, artist=False, cols=2):
     """ui/m1plus_albums.bin as patch/albums.c paints it: GRID_COLS covers a row, a one-line title (ellipsis) under each; cols 3 or 4: the wall (patch/grid.c grid_wall), covers only
     (GRID_WALL_* geometry and corners), the album's name in white on a cover without a picture (grid_wall_name: up to two lines wrapped by tools/pod_wrap.py)."""

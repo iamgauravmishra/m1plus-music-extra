@@ -122,6 +122,11 @@ static struct {
     int q_seen; /* 0 until the page's first look */
     int badge; /* 0 none, 1 HI-RES, 2 DSD */
     int tried; /* the theme whose pictures would not load (-1 none): not tried again for this track */
+    /* the next automatic theme, made ready a step a tick (tp_prep) so that no tick of the change is long: the theme + 1 (0 none), the next step, the shell (finished), hubs, marks */
+    int pp_theme, pp_step;
+    void *pp_b[3];
+    unsigned tex[32]; /* tape_tex's bitmap_t while tp_finish has it loaded (tex_on) */
+    int tex_on;
     int batt, charging, vol, hh, mm; /* batt -1: no bar */
     int rs, rt; /* the packs' radii, 1/16 px; -1: not drawn yet */
     unsigned ang[2]; /* the hubs' turn, 1/16 degree, 0 .. 959 (60 degrees: six teeth) */
@@ -153,20 +158,23 @@ static unsigned tp_blend(unsigned v, unsigned a, unsigned white) {
  * own alpha), green the grain's amplitude (tools/tape_art.py finish, integer for integer). The grain is a hash of the pixel's place: light or dark by its top bit, alpha
  * |n - 128| * amplitude >> 7. The knurl is a 4 x 4 cell at the landscape place (row, 319 - column): the groove, the lit top and left edge, the shaded bottom and right edge, the
  * face. Both are texture no PNG packs: baked into the three shells they cost the rootfs about 600 KB. A tape_tex that will not load or has another size leaves the shell smooth. */
-static void tp_finish(void *bmp) {
+static void tp_finish(void *bmp, unsigned y0, unsigned y1) {
     static const unsigned char at[4][4] = BITMAP_RGBA_AT;
     static const unsigned char kn[4][2] = {{78, 0}, {58, 1}, {64, 0}, {14, 1}}; /* alpha, towards white */
-    unsigned bitmap[32], format, stride, *p = (unsigned *)0, x, y;
+    unsigned *bitmap = tp.tex, format, stride, *p = (unsigned *)0, x, y;
     const unsigned char *m = (const unsigned char *)0;
-    memset(bitmap, 0, sizeof bitmap);
-    if (widget_load_image(tp.win, "tape_tex", bitmap)) return;
+    if (!tp.tex_on) { /* (loaded once for the two halves of a change: tp_prep) */
+        memset(bitmap, 0, sizeof tp.tex);
+        if (widget_load_image(tp.win, "tape_tex", bitmap)) return;
+        tp.tex_on = 1;
+    }
     format = (unsigned)(*(unsigned short *)((char *)bitmap + BITMAP_FORMAT)) - 1u;
     if (format < 4 && bitmap[0] == TP_H && bitmap[1] == TP_W)
         m = bitmap_lock_buffer_for_read(bitmap); /* read in place */
     p = m ? (unsigned *)bitmap_lock_buffer_for_write(bmp) : (unsigned *)0;
     if (p) {
         stride = bitmap_get_line_length(bitmap);
-        for (y = 0; y < TP_W; ++y)
+        for (y = y0; y < y1; ++y)
             for (x = 0; x < TP_H; ++x) {
                 const unsigned char *t = m + y * stride + x * 4;
                 unsigned g = t[at[format][0]], a = t[at[format][1]], i = y * TP_H + x, v, n, u, w;
@@ -187,13 +195,16 @@ static void tp_finish(void *bmp) {
         bitmap_unlock_buffer(bmp);
     }
     if (m) bitmap_unlock_buffer(bitmap);
-    widget_unload_image(tp.win, bitmap);
+    if (y1 == TP_W) widget_unload_image(tp.win, bitmap), tp.tex_on = 0;
 }
 
 static void tp_free(void) {
-    void **b[7] = {&tp.frame, &tp.base, &tp.top, &tp.hubs, &tp.marks, &tp.screw, &tp.sticker};
+    void **b[10] = {&tp.frame, &tp.base,    &tp.top,     &tp.hubs,    &tp.marks,
+                    &tp.screw, &tp.sticker, &tp.pp_b[0], &tp.pp_b[1], &tp.pp_b[2]};
     int i;
-    for (i = 0; i < 7; ++i)
+    tp.pp_theme = tp.pp_step = 0;
+    if (tp.tex_on) widget_unload_image(tp.win, tp.tex), tp.tex_on = 0;
+    for (i = 0; i < 10; ++i)
         if (*b[i]) bitmap_destroy(*b[i]), *b[i] = (void *)0;
     if (tp.lut) free(tp.lut), tp.lut = (unsigned short *)0;
 }
@@ -878,20 +889,58 @@ static void tp_dress(void *b) {
 
 /* The theme's three pictures (the shell with its grain and knurl, the hubs, the marks) in place of the ones shown, and the shell copied into the frame: 1, or 0 with nothing
  * changed (a picture missing or of another size, no memory). The page then draws everything again. */
-static int tp_theme_load(int theme) {
+#define TP_PP_READY 5
+#define TP_PP_GONE 6
+static void *tp_theme_pic(int theme, int k) {
+    static const char *const kind[3] = {"shell", "hubs", "marks"};
+    static const short size[3][2] = {{TP_H, TP_W}, {TP_HUB_PX, TP_HUB_PX * TP_SPRITES}, {TP_MARK_PX, TP_MARK_PX * 3}};
     char name[32];
+    snprintf(name, sizeof name, "tape_%s_%s", kind[k], theme_name[theme]);
+    return m1_asset_rgba(tp.win, name, size[k][0], size[k][1], 0);
+}
+
+static void tp_prep_drop(void) {
+    int i;
+    if (tp.tex_on) widget_unload_image(tp.win, tp.tex), tp.tex_on = 0; /* (dropped between the halves) */
+    for (i = 0; i < 3; ++i)
+        if (tp.pp_b[i]) bitmap_destroy(tp.pp_b[i]), tp.pp_b[i] = (void *)0;
+    tp.pp_theme = tp.pp_step = 0;
+}
+
+/* The automatic theme's change, a step a tick: the shell, the hubs and the marks loaded (a picture each), then the shell's grain and knurl (tp_finish), half of its rows a
+ * step. 1: ready (or a picture would not load: tp_theme_load then fails as it would have, with nothing changed), 0: a step done, the page holds what it shows until the next
+ * tick. Steps 0 .. 4, TP_PP_READY, TP_PP_GONE. */
+static int tp_prep(int theme) {
+    int k;
+    if (tp.pp_theme != theme + 1) tp_prep_drop(), tp.pp_theme = theme + 1;
+    if ((k = tp.pp_step) < 3) {
+        tp.pp_b[k] = tp_theme_pic(theme, k);
+        tp.pp_step = tp.pp_b[k] ? k + 1 : TP_PP_GONE;
+        return tp.pp_step == TP_PP_GONE;
+    }
+    if (k < TP_PP_READY) {
+        tp_finish(tp.pp_b[0], k == 3 ? 0 : TP_W / 2, k == 3 ? TP_W / 2 : TP_W);
+        tp.pp_step = k + 1;
+        return 0;
+    }
+    return 1;
+}
+
+static int tp_theme_load(int theme) {
     void *b[3], **old[3] = {&tp.base, &tp.hubs, &tp.marks};
     unsigned *f = (unsigned *)0;
     const unsigned *s = (const unsigned *)0;
-    int i;
-    snprintf(name, sizeof name, "tape_shell_%s", theme_name[theme]);
-    b[0] = m1_asset_rgba(tp.win, name, TP_H, TP_W, 0);
-    snprintf(name, sizeof name, "tape_hubs_%s", theme_name[theme]);
-    b[1] = m1_asset_rgba(tp.win, name, TP_HUB_PX, TP_HUB_PX * TP_SPRITES, 0);
-    snprintf(name, sizeof name, "tape_marks_%s", theme_name[theme]);
-    b[2] = m1_asset_rgba(tp.win, name, TP_MARK_PX, TP_MARK_PX * 3, 0);
+    int i,
+        ready = tp.pp_theme == theme + 1 && tp.pp_step == TP_PP_READY; /* made ready by tp_prep: loaded and finished */
+    for (i = 0; i < 3; ++i)
+        b[i] = ready                                                  ? tp.pp_b[i]
+               : tp.pp_theme == theme + 1 && tp.pp_step == TP_PP_GONE ? (void *)0
+                                                                      : tp_theme_pic(theme, i);
+    if (tp.pp_theme == theme + 1)
+        tp.pp_b[0] = tp.pp_b[1] = tp.pp_b[2] = (void *)0,
+        tp.pp_theme = tp.pp_step = 0; /* (the pictures are this call's now) */
     if (b[0] && b[1] && b[2] && tp.frame) {
-        tp_finish(b[0]);
+        if (!ready) tp_finish(b[0], 0, TP_W);
         if (tp.cover) tp_dress(b[0]);
         f = (unsigned *)bitmap_lock_buffer_for_write(tp.frame);
         s = f ? (const unsigned *)bitmap_lock_buffer_for_read(b[0]) : s;
@@ -918,6 +967,7 @@ static int tp_theme_load(int theme) {
 static int tp_look(void *t, unsigned now, int hold) {
     struct tp_q q;
     int look = !tp.t_key;
+    unsigned was = tp.t_key;
     if (tp.t_key) {
         tp_quality(t, 1, &q);
         if (now - tp.t_key >= TP_INFO_MS)
@@ -930,6 +980,13 @@ static int tp_look(void *t, unsigned now, int hold) {
             return 0;
     } else
         tp_quality(t, 1, &q);
+    if (look && tp.automatic && t && q.theme != tp.theme && q.theme != tp.tried && !tp_prep(q.theme)) {
+        tp.t_key =
+            was; /* the next tape is being made ready: everything waits with it (a held track stays held), so the change still comes in one update */
+        return 0;
+    }
+    if (look && tp.pp_theme && q.theme == tp.theme)
+        tp_prep_drop(); /* (made ready for a track that was skipped before it came) */
     if (look && q.len > 0) tp.r_pos = q.pos, tp.r_len = q.len;
     if (!look) tp_quality(t, 0, &q), q.rate = -3;
     if (q.rate == tp.q_rate && q.bits == tp.q_bits && q.name == tp.q_name && (!tp.unsure || q.br == tp.q_br)) return 0;
@@ -1058,7 +1115,10 @@ static void tp_update(int force) {
  * The timer, the window's events
  */
 static unsigned tp_want_ms(void) {
-    return !m1_screen_lit() ? POD_DARK_MS : tp.playing ? saver_frame_ms(TP_PLAY_MS) : TP_IDLE_MS;
+    return !m1_screen_lit() ? POD_DARK_MS
+           : tp.pp_theme    ? TP_PREP_MS
+           : tp.playing     ? saver_frame_ms(TP_PLAY_MS)
+                            : TP_IDLE_MS;
 } /* screen off: a slow check, no visual work (docs/modules/tape.md "Idle power") */
 
 static void tp_retime(void) {

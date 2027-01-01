@@ -80,7 +80,8 @@ unsigned cc_cmap_key(cc_cmap_t *map, const char *album);
 void cc_cmap_free(cc_cmap_t *map);
 /* The album tag of the library's track at path (dir: of the first track under the folder path), copied to out (n bytes) by one targeted query (patch/folders.c); 0 when none. Never from a paint. */
 int fo_album_of(const char *path, int dir, char *out, unsigned n);
-/* box 0 nearest sampling, 1 the area average of the centred square, 2 the same square cut as an artist picture is (pv_square: landscape centred, portrait a third of the extra height from the top). */
+/* box 0 nearest sampling, 1 the area average of the centred square, 2 the same square cut as an artist picture is (pv_square: landscape centred, portrait a third of the extra height from the top),
+ * 3 the area average of the alpha alone, as a grey (a white glyph's coverage whatever colour Light Mode gave it; size at most AR_MAX). */
 int cc_decode(void *w, const char *url, int unload, unsigned size, int box, unsigned *out);
 /* cc_decode for a picture that must not be cropped: the whole picture fitted inside size x size over the word bg (cc_fit). 1 when out was written. */
 int cc_decode_fit(void *w, const char *url, int unload, unsigned size, unsigned bg, unsigned *out);

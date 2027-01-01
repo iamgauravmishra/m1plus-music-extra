@@ -527,6 +527,7 @@ static void lsp_chart_show(const struct ls_stats *s, long first, int days) {
     if ((px = lsp_lock(&lsp.chart, BHC_W, LSC_H)) != (unsigned *)0) {
         lsp_chart(px, s, days, lsp.sel);
         bitmap_unlock_buffer(lsp.chart);
+        pal_bake(lsp.chart); /* (Light: the card and its greys as the plates are) */
     }
     widget_invalidate_force(lsp.item[I_CHART], (void *)0);
 }
@@ -722,6 +723,7 @@ static int lsp_on_paint(void *ctx, void *e) {
     int k = (int)(long)ctx;
     if (!lsp.win || !canvas) return RET_OK;
     b = k < 3 ? lsp.row[k] : lsp.chart;
+    if (b && k == 3) pal_sync(b); /* (the chart; a row holds art and stays) */
     if (b) peq_blit(canvas, b, BHC_W, k < 3 ? LSR_H : LSC_H, BHC_X, 0);
     return RET_OK;
 }
@@ -1604,6 +1606,7 @@ static void lhc_bake(void) {
     lsp_card(px, LHC_H, 1, 1, lhc.down);
     lsp_daybars(px, lhc_cache.day_secs, 7, LHC_BX, LHC_BAR, LHC_PITCH, LHC_R, LHC_PY0, LHC_PH, -1);
     bitmap_unlock_buffer(lhc.card);
+    pal_bake(lhc.card);
 }
 
 /* The section as the switches and the cache say: shown with the last 7 days' numbers once the history has a listen (in them, or before them: an empty window shows 0 min with a stub a day), else hidden (and insensitive: menu_lsweek). */
@@ -1675,7 +1678,7 @@ static int lhc_on_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     (void)ctx;
     if (!canvas || !lhc.win || !lhc.shown) return RET_OK;
-    if (lhc.card) peq_blit(canvas, lhc.card, BHC_W, LHC_H, BHC_X, LHC_TOP);
+    if (lhc.card) peq_blit_ui(canvas, lhc.card, BHC_W, LHC_H, BHC_X, LHC_TOP);
     if (lhc.chev) peq_blit(canvas, lhc.chev, POD_CHEV_W, POD_CHEV_H, LIST_CHEV_X, LHC_TOP + (LHC_H - POD_CHEV_H) / 2);
     return RET_OK;
 }

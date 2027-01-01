@@ -17,9 +17,10 @@ ITEMS = ('pod_note0', 'pod_note1', 'pod_lschart', 'pod_sec0', 'pod_lsrow0', 'pod
 ACCENT, LSHOME, RECORD = '/mnt/data/m1plus/appearance-accent', '/mnt/data/m1plus/home-listening-stats', '/mnt/data/m1plus/listening-history'
 
 
-def page(fs=None, loc='en_US', run=True):
-    """The ledger fs on the card, the page's widgets registered, lspage_show run once; with run the worker and then the timer."""
+def page(fs=None, loc='en_US', run=True, acc=None):
+    """The ledger fs on the card, the page's widgets registered, lspage_show run once; with run the worker and then the timer. acc: the saved accent's file text (the palette reads it once)."""
     m = LS.reader(LS.week_fixture() if fs is None else fs); m.wall = NOW
+    if acc is not None: m.fs[ACCENT] = acc
     if loc != 'en_US': m.strings = {k: v[loc] for k, v in pod_i18n.TEXT.items() if loc in v}
     for n in NAMES: m.widget(n, **({'visible': 0} if n in ITEMS and n != 'pod_lschart' else {}))   # (hidden in the asset)
     m.widget('label_title', visible=0); m.widget('img_nb_fade', visible=0)   # the navbar's small title and the fade (hidden in the asset)
@@ -144,7 +145,7 @@ def bitmap_tests(ctx):
     expect(text(m, 'pod_ls_period') == 'December 2026' and not bad, f'Month: December 2026, 31 thin bars as the model draws them ({len(bad)} pixels differ)')
     expect([text(m, f'pod_lc_d{k}') for k in range(7)] == ['1', '8', '15', '22', '29', '', ''], 'the month\'s day labels: 1, 8, 15, 22, 29')
     # an accent: the most heard day (and a selected one) in its fill, the rest as under Neutral
-    m = page(fs, run=False); m.fs[ACCENT] = b'4\n'; finish(m)   # Teal (read at the bake)
+    m = page(fs, run=False, acc=b'4\n'); finish(m)   # Teal
     want, teal = stats(fs, 0, LS.dayno(2026, 12, 6)), M.hot_rgb('teal')
     chart = bitmaps(m)[2]
     bad = off(chart[2], *chart[:2], M.chart(want['day_secs'], 7, hot=teal))

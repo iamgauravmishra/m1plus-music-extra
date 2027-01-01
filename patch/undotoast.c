@@ -211,7 +211,8 @@ int ut_offer(void *win, const char *name, int (*commit)(const void *key), void (
     for (s = f; *s && !(s[0] == '%' && s[1] == 's'); ++s) {
     }
     widget_set_text_utf8(ut.undo, TR("Undo"));
-    ut_style(ut.undo, "text_color", ut_accent());
+    ut_style(ut.undo, "text_color",
+             (pal_accent_ink() & 0xffffffu) | 0xff000000u); /* (text: the accent's darker twin in Light) */
     tw = (unsigned)m1_text_w(ut.undo, widget_get_text(ut.undo));
     if ((int)tw <= 0 || tw > UT_BTN_W - UT_PAD) tw = UT_BTN_W - UT_PAD;
     widget_move(ut.undo, UT_W - UT_PAD - (int)tw - 1, 0);

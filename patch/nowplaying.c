@@ -227,7 +227,7 @@ static struct {
     unsigned ift0, iftimer; /* Audio Quality track-change fade-in start and frame timer (0 none) */
     int pk_s, pk_r; /* the kept cover's size and the corner radius cut in its alpha */
     void *
-        barbg; /* the background's continuation behind the status bar (SCREEN_W x NP_BAR_ROWS, the lcd's format; heap, freed with the page): m1_bar_picture */
+        barbg; /* the background's continuation behind the status bar (SCREEN_W x NP_BAR_ROWS, BGRA8888 as np.bg; heap, freed with the page): m1_bar_picture */
     void *
         pk_pic; /* the cover as last drawn whole (pk_s square, RGBA8888, its corners cut in the alpha; freed with the page): the lyrics swipe's picture (np_cover_pic) */
     unsigned pk_sig, pk_once; /* what pk_pic shows (np_keep_sig, 0 none); the one-shot timer that takes it (0 none) */
@@ -888,16 +888,16 @@ static int np_bg_decode(const char *url, unsigned *mean) {
 
 /* The background goes on behind the status bar: each column's first row as the page shows it (under the gradient's NP_ALPHA_TOP), the same in every bar row down to the page,
  * and over the upper rows (the glyphs') darkened as m1_bar_color darkens the bar's colour, easing back to the page's own over the last NP_BAR_EASE_ROWS. No bitmap: the colour. */
-static void np_bar_build(const unsigned short *px) {
-    unsigned short *d;
+static void np_bar_build(const unsigned *px) {
+    unsigned *d;
     unsigned m = np_bar_color(np.bgrow[0]), sh = m1_shade(np.bgrow[0], 0, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H),
              s0 = (sh & 255) + (sh >> 8 & 255) + (sh >> 16 & 255), s1 = (m & 255) + (m >> 8 & 255) + (m >> 16 & 255), k;
     int x, y;
     if (!np.barbg) {
-        np.barbg = bitmap_create_ex(SCREEN_W, NP_BAR_ROWS, SCREEN_W * 2, BITMAP_BGR565);
+        np.barbg = bitmap_create_ex(SCREEN_W, NP_BAR_ROWS, SCREEN_W * 4, BITMAP_BGRA8888);
         if (np.barbg) *(unsigned short *)((char *)np.barbg + BITMAP_FLAGS) |= BITMAP_OPAQUE;
     }
-    d = np.barbg ? (unsigned short *)bitmap_lock_buffer_for_write(np.barbg) : (unsigned short *)0;
+    d = np.barbg ? (unsigned *)bitmap_lock_buffer_for_write(np.barbg) : (unsigned *)0;
     if (!d) return;
     k = s0 && s1 < s0 ? s1 * 256 / s0 : 256; /* the glyphs' darkening (of 256) */
     for (y = 0; y < NP_BAR_ROWS; ++y) {
@@ -905,11 +905,10 @@ static void np_bar_build(const unsigned short *px) {
         unsigned f = e < 0 ? k : k + (256 - k) * (unsigned)(e + 1) / NP_BAR_EASE_ROWS,
                  t = f * (255 - NP_ALPHA_TOP) / 255; /* (of 256) */
         for (x = 0; x < SCREEN_W; ++x) {
-            unsigned p = px[x], b = p >> 11, g = p >> 5 & 63,
-                     r = p & 31; /* (in 8 bits, rounded, as the gradient's blend over the page is) */
-            b = ((b << 3 | b >> 2) * t + 128) >> 8, g = ((g << 2 | g >> 4) * t + 128) >> 8,
-            r = ((r << 3 | r >> 2) * t + 128) >> 8;
-            d[y * SCREEN_W + x] = (unsigned short)((b >> 3) << 11 | (g >> 2) << 5 | (r >> 3));
+            unsigned p = px[x], b = p & 255, g = p >> 8 & 255,
+                     r = p >> 16 & 255; /* (rounded, as the gradient's blend over the page is) */
+            b = (b * t + 128) >> 8, g = (g * t + 128) >> 8, r = (r * t + 128) >> 8;
+            d[y * SCREEN_W + x] = b | g << 8 | r << 16 | 0xff000000u;
         }
     }
     bitmap_unlock_buffer(np.barbg);
@@ -918,14 +917,14 @@ static void np_bar_build(const unsigned short *px) {
 /* The background from npbs (key: the picture's): blurred, bilinear up to the window, dimmed; the rows' means kept. It is put at once, a later picture for the same track too (no
  * full-page fade: on the player that read as a flicker), another track's as its tone is, while its cover fades in. */
 static void np_bg_build(unsigned key) {
-    unsigned short *px;
+    unsigned *px;
     int x, y, n = NP_BG_SRC;
     if (pal_light()) return; /* (Light Mode: the neutral page) */
     if (!np.bg) {
-        np.bg = bitmap_create_ex(SCREEN_W, NP_WIN_H, SCREEN_W * 2, BITMAP_BGR565);
+        np.bg = bitmap_create_ex(SCREEN_W, NP_WIN_H, SCREEN_W * 4, BITMAP_BGRA8888);
         if (np.bg) *(unsigned short *)((char *)np.bg + BITMAP_FLAGS) |= BITMAP_OPAQUE;
     }
-    px = np.bg ? (unsigned short *)bitmap_lock_buffer_for_write(np.bg) : (unsigned short *)0;
+    px = np.bg ? (unsigned *)bitmap_lock_buffer_for_write(np.bg) : (unsigned *)0;
     if (!px) return;
     np_bg_box(), np_bg_box();
     for (y = 0; y < NP_WIN_H; ++y) {
@@ -947,7 +946,7 @@ static void np_bg_build(unsigned key) {
             c = m1_mix(top, bot, (unsigned)fy);
             r = (c & 255) * NP_BG_DIM >> 8, g = (c >> 8 & 255) * NP_BG_DIM >> 8, b = (c >> 16 & 255) * NP_BG_DIM >> 8;
             sr += r, sg += g, sb += b;
-            px[y * SCREEN_W + x] = (unsigned short)((b >> 3) << 11 | (g >> 2) << 5 | (r >> 3));
+            px[y * SCREEN_W + x] = b | g << 8 | r << 16 | 0xff000000u; /* (BGRA8888: blue in the low byte) */
         }
         np.bgrow[y] = sr / SCREEN_W | sg / SCREEN_W << 8 | sb / SCREEN_W << 16;
     }
@@ -989,13 +988,13 @@ static int np_on_tint_before(void *ctx, void *e) {
 /* The cover's corners over the background through the canvas (any lcd): each corner pixel the background's own pixel under it (np.bg, under the gradient as the page draws it), at
  * its coverage outside the arc, as m1_corners does over a flat colour. 0: no background (m1_corners then). */
 static int np_corners_bg(void *canvas, int s) {
-    const unsigned short *bg;
+    const unsigned *bg;
     unsigned k, x, y, r = np.cr ? (unsigned)np.cr : NP_ART_R;
     int col0 = NP_ART_X + (NP_ART - s) / 2, row0 = NP_ART_Y + (NP_ART - s) / 2;
     if (!np.bgon || !np.bg || I(np.bg, 0) != SCREEN_W || I(np.bg, 4) != NP_WIN_H || col0 < 0 || row0 < 0 ||
         col0 + s > SCREEN_W || row0 + s > NP_WIN_H || (int)r * 2 > s)
         return 0;
-    bg = (const unsigned short *)bitmap_lock_buffer_for_read(np.bg);
+    bg = (const unsigned *)bitmap_lock_buffer_for_read(np.bg);
     if (!bg) return 0;
     for (k = 0; k < 4; ++k)
         for (y = 0; y < r; ++y) {
@@ -1004,9 +1003,8 @@ static int np_corners_bg(void *canvas, int s) {
                 unsigned a = np.corner[y * r + x], lx = k & 1 ? (unsigned)s - 1 - x : x, p, c;
                 if (!a) continue;
                 p = bg[(row0 + (int)ly) * SCREEN_W + col0 + (int)lx];
-                c = ((p & 31) << 3 | (p & 31) >> 2) | ((p >> 5 & 63) << 2 | (p >> 5 & 63) >> 4) << 8 |
-                    ((p >> 11) << 3 | (p >> 11) >> 2)
-                        << 16; /* (the BGR565 word: red in the low bits, as np_bg_build writes it) */
+                c = (p >> 16 & 255) | (p & 0xff00) |
+                    (p & 255) << 16; /* (the BGRA8888 word np_bg_build writes, as red in the low byte) */
                 ui_fill_color(canvas,
                               m1_shade(c, (unsigned)row0 + ly, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H) | a << 24);
                 canvas_fill_rect(canvas, (int)lx, (int)ly, 1, 1);

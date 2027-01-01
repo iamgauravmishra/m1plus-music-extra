@@ -84,8 +84,8 @@ ACT_RECSET = 39   # picker row (Record): choose the colour (arg = its index in v
 ACT_VTHEME = 40   # value row (Settings > Now Playing > Vinyl Mode): the plinth theme, Graphite or White; opens its picker page (arg = the page index; patch/vinyl.c vinyl_theme)
 ACT_VTHSET = 41   # picker row (Base): choose the theme (arg = its index in vinyl_art.THEME_NAMES); a check shows on the chosen row (patch/vinyl.c vinyl_theme_set)
 ACT_UPDATE = 45   # link row (Settings > General): Software Update, our own page (patch/update.c update_open): check GitHub for a newer release, download it to the card, hand over to the stock TF card update
-ACT_BG = 46       # value row (Settings > Appearance > Background): Black or Tinted; opens its picker page (arg = the page index); the payload shows the saved background (patch/palette.c pal_bg_mode)
-ACT_BGSET = 47    # picker row (Background): choose the background (arg 0 Black, 1 Tinted); a check shows on the chosen row, and the choice applies at once (patch/palette.c pal_bg_set)
+ACT_BG = 46       # value row (Settings > Appearance > Background): Black, Tinted, Light or Automatic; opens its picker page (arg = the page index); the payload shows the saved background (patch/palette.c pal_bg_mode)
+ACT_BGSET = 47    # picker row (Background): choose the background (arg 0 Black, 1 Tinted, 2 Light, 3 Automatic); a check shows on the chosen row, and the choice applies at once (patch/palette.c pal_bg_set)
 ACT_ACCENT = 48    # value row (Settings > Appearance > Accent): the accent's name; opens its picker page (arg = the page index); the payload shows the saved accent (patch/palette.c pal_accent_saved)
 ACT_PEQ_SWITCH = 58  # the Equalizer page's rows (PEQ_PAGE.layout, not exported to the payload: patch/peq_ui.c binds them itself): stock's Equalizer switch ...
 ACT_PEQ_PICK = 59    # ... and a picker row (10-Band EQ, a preset), a check on the one that plays
@@ -1263,15 +1263,18 @@ VTHEME_VALUES = ('Graphite', 'Snow')   # the value the Base row shows, in the or
 RECORD_VALUES = ('Black', 'Cover')   # the value the Record row shows, in the order of the saved index (tools/vinyl_art.py RECORD_NAMES)
 CTHEME_VALUES = ('Normal', 'Chrome', 'Metal', 'Auto', 'Cover')   # the value shown for the setting's five states, in the order of the saved index (tools/tape_art.py THEME_NAMES, then Auto: by the track)
 
-# Settings > Appearance > Background (docs/modules/accent.md): the picker, a check on the chosen row. The choice applies at once (patch/palette.c pal_bg_set: cached images dropped, the screen
-# repainted). The saved file also knows 2 Light and 3 Light Auto (patch/palette.c); they are not offered.
+# Settings > Appearance > Background (docs/modules/accent.md): the picker, a check on the chosen row, the saved number as its arg (0 Black, 1 Tinted, 2 Light, 3 Automatic: light from 07:00
+# to 18:59 by the player's clock). The choice applies at once, in one frame (patch/palette.c pal_bg_set: cached images dropped, the screen repainted).
 BG_PAGE = Page('m1plus_background', 'm1plus_background_page', 'Background', layout=[
     Row('Black', ACT_BGSET, 0),
     Row('Tinted', ACT_BGSET, 1),
+    Row('Light', ACT_BGSET, 2),
+    Row('Automatic', ACT_BGSET, 3),
+    Note('Automatic: light from 7:00 to 19:00 by the clock', lines=2),
 ])
 # Settings > Library > Podcasts > Podcast Region (patch/pcregion.c, docs/modules/podcasts.md "Region"): the picker, Automatic first (its label is the inferred storefront too, set by the payload) then the storefronts by name, a check on the chosen row.
 REGION_PAGE = Page('m1plus_podcastregion', 'm1plus_podcastregion_page', 'Podcast Region', layout=[Row('Automatic', ACT_REGIONSET, 0)] + [Row(n, ACT_REGIONSET, i + 1) for i, n in enumerate(pcregion.NAMES)])
-BG_VALUES = ('Black', 'Tinted')   # the value the Background row shows for the saved background 0, 1
+BG_VALUES = ('Black', 'Tinted', 'Light', 'Automatic')   # the value the Background row shows for the saved background 0 .. 3
 
 # Settings > Appearance > Accent (docs/modules/accent.md): the picker, one row per accent with its round swatch where a row's glyph goes (the image pod_sw<arg>, tools/mod_icons.py) and a check on the
 # chosen one. The choice applies at once (patch/palette.c pal_accent_set). ACCENT_VALUES is tools/palette.py ACCENTS in the saved order, as the names the rows show.

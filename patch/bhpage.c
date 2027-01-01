@@ -231,6 +231,7 @@ static unsigned *bhp_lock(int k) {
 static int bhp_on_paint(void *ctx, void *e) {
     int k = (int)(long)ctx;
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    if (bhp.win && canvas && bhp.bmp[k]) pal_sync(bhp.bmp[k]);
     if (bhp.win && canvas && bhp.bmp[k])
         peq_blit(canvas, bhp.bmp[k], BHC_W, k == 2 ? BHA_H : k ? BHL_H : BHS_CARD, BHC_X, 0);
     return RET_OK;
@@ -241,7 +242,7 @@ static int bhp_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     for (k = 0; k < 3; ++k)
-        if (bhp.bmp[k]) bitmap_destroy(bhp.bmp[k]);
+        if (bhp.bmp[k]) pal_forget(bhp.bmp[k]), bitmap_destroy(bhp.bmp[k]);
     memset(&bhp, 0, sizeof bhp);
     return RET_OK;
 }
@@ -482,6 +483,7 @@ void bhpage_show(void *win) {
             else
                 bhp_level(px, &v, idx, nt);
             bitmap_unlock_buffer(bhp.bmp[k]);
+            pal_bake(bhp.bmp[k]); /* (Light: the card and its greys as the plates are) */
         }
         if (!k) continue;
         for (i = 0; i < 4; ++i) {

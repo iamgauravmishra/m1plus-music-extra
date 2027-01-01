@@ -173,17 +173,16 @@ void *ap_placeholder(void *win, int d) {
     if (!b) return b;
     for (i = 0; i < d * d; ++i) px[i] = 0xff000000u | AP_CARD;
     gl = calloc((unsigned)(gs * gs), 4);
-    if (gl && cc_decode(win, AP_GLYPH, 1, (unsigned)gs, 1, gl))
+    if (gl &&
+        cc_decode(
+            win, AP_GLYPH, 1, (unsigned)gs, 3,
+            gl)) /* (box 3: the glyph's coverage, whatever Light Mode made of its grey: the placeholder stays as a cover does) */
         for (y = 0; y < gs; ++y)
             for (x = 0; x < gs; ++x) {
-                unsigned c = gl[y * gs + x], m = c & 255, cov, ch = 0, sh;
-                if ((c >> 8 & 255) > m) m = c >> 8 & 255;
-                if ((c >> 16 & 255) > m) m = c >> 16 & 255;
-                if (!m) continue;
-                cov = m * 255 / AP_INK;
-                if (cov > 255) cov = 255;
+                unsigned cov = gl[y * gs + x] & 255, ch = 0, sh;
+                if (!cov) continue;
                 for (sh = 0; sh < 24; sh += 8)
-                    ch |= (((c >> sh & 255) + (AP_CARD >> sh & 255) * (255 - cov) / 255) & 255) << sh;
+                    ch |= ((AP_INK * cov / 255 + (AP_CARD >> sh & 255) * (255 - cov) / 255) & 255) << sh;
                 px[(y + o) * d + x + o] = 0xff000000u | ch;
             }
     free(gl);

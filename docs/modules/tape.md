@@ -198,8 +198,13 @@ name at 0x10, bits a sample at 0x30; 1 = DSD), the record stock's own quality li
 - The bit rate is not compared after the hold, so a VBR file shows the first look's rate. Exception:
   a record that may still be the last track's (`tp.unsure`) also compares the bit rate.
 - **Auto** (`tp.automatic`): the page opens with the playing track's tape (nothing playing: Normal).
-  When the tape changes, `tp_theme_load` loads the new shell, hubs and marks and the page redraws
-  everything. A theme whose pictures will not load is not retried for that track. A chosen theme never
+  When the tape changes, `tp_prep` makes the new one ready a step a tick, `TP_PREP_MS` (20 ms)
+  apart: the shell, the hubs and the marks (a picture each), then the shell's grain and knurl
+  (`tp_finish`), half of its rows a step, with `tape_tex` loaded once. Meanwhile the page holds
+  everything it shows, so the change still comes in one update: `tp_theme_load` puts the made
+  pictures in and the page redraws everything. No step is longer than about 7 M instructions, against
+  21.7 M for the whole change in one tick before. A change to another track while the tape is being made
+  drops what was made. The page's open and the Cover theme's change of album still load in one go. A theme whose pictures will not load is not retried for that track. A chosen theme never
   changes its tape; the format and sticker follow the stream in every theme.
 
 ## The cassette

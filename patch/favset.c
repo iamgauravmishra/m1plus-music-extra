@@ -123,5 +123,6 @@ void fs_star_after(void *canvas, void *win, const grid_tile_t *t, int x, int y, 
     sx = x + (int)(w + 0.999f) + FS_STAR_GAP;
     src[0] = 0, src[1] = cut, src[2] = FS_STAR, src[3] = end - cut;
     dst[0] = sx, dst[1] = top + cut, dst[2] = FS_STAR, dst[3] = end - cut;
+    pal_sync(fs.star);
     canvas_draw_image(canvas, fs.star, src, dst);
 }

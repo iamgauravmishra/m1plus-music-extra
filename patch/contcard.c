@@ -119,7 +119,7 @@ static int cn_on_paint(void *ctx, void *e) {
     if (cn.gok && cn.art)
         grid_blit(canvas, &cn.g, &cn.g.tiles[0], CN_PAD, CN_PAD, 0);
     else { /* the cover's place until it is made */
-        canvas_set_fill_color(canvas, CN_TRACK_RGB);
+        ui_fill_color(canvas, CN_TRACK_RGB);
         canvas_fill_rect(canvas, CN_PAD, CN_PAD, CN_ART, CN_ART);
     }
     cn_text(canvas, cn.st_kind, cn_cache.r.book ? TR("Continue · Audiobook") : TR("Continue · Podcast"), CN_TEXT_X,

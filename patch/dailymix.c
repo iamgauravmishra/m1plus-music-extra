@@ -332,6 +332,7 @@ static struct {
     int down, down_x, down_y;
     unsigned fail_day;
     unsigned char corner[DM_R * DM_R];
+    unsigned seen; /* what black was (grid_under) when the card's corners were last moved to it */
     /* the text, laid out for the canvas' font */
     unsigned tl[2][DM_TEXT];
     int tn, tlen[2];
@@ -683,6 +684,7 @@ static void dm_fill_bitmap(const unsigned short *px) {
                 *p = 0xff000000u | DM_DIV255((*p & 255) * a) | DM_DIV255((*p >> 8 & 255) * a) << 8 |
                      DM_DIV255((*p >> 16 & 255) * a) << 16;
             }
+    grid_corners_to(d, DM_W, DM_H, dm.corner, DM_R, 0, dm.seen = grid_under()); /* (Light Mode: into paper) */
     bitmap_unlock_buffer(dm.bmp);
 }
 
@@ -1672,11 +1674,16 @@ static int dm_on_paint(void *ctx, void *e) {
     (void)ctx;
     if (!canvas || !dm.win || !dm.shown) return RET_OK;
     if (dm.bmp) {
+        if (dm.seen != grid_under()) dm.seen = grid_under(), grid_corners_sync(dm.bmp, DM_W, DM_H, dm.corner, DM_R);
         src[0] = 0, src[1] = 0, src[2] = DM_W, src[3] = DM_H;
         dst[0] = 0, dst[1] = 0, dst[2] = DM_W, dst[3] = DM_H;
         canvas_draw_image(canvas, dm.bmp, src, dst);
+        if (pal_light()) { /* Light Mode: the text is ink (its white styles flip), so the art under it is veiled with paper, DM_LIGHT_VEIL of 255: 4.5:1 or more on any pixel of the art; the corners are paper already */
+            canvas_set_fill_color(canvas, DM_LIGHT_VEIL << 24 | (pal_map(0xff000000u) & 0xffffffu));
+            canvas_fill_rect(canvas, 0, 0, DM_W, DM_H);
+        }
     } else {
-        canvas_set_fill_color(canvas, DM_GREY);
+        ui_fill_color(canvas, DM_GREY);
         canvas_fill_rect(canvas, 0, 0, DM_W, DM_H);
     }
     if (!dm.laid) dm_layout(canvas);

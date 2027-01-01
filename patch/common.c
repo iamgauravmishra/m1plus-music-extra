@@ -1729,8 +1729,8 @@ void m1_centre_pill(void *btn, int pw) {
     m1_pill_styles(btn, pw, SG_PILL_H, SG_PILL_GLYPH, SG_PILL_GAP, tw);
 }
 
-/* A select mark: the stock image (26 px) as a bitmap, cut to its circle. cc_decode flattens the image over black, so the square
- * around the ring would be black on a cover (the Playlists grid): every pixel's alpha becomes its coverage by the ink's circle
+/* A select mark: the stock image (26 px) as a bitmap, cut to its circle. cc_decode box 3 gives the image's alpha as a grey (white where the art is, black where the tick is cut
+ * out, whatever Light Mode made of the white), so the square around the ring would be black on a cover (the Playlists grid): every pixel's alpha becomes its coverage by the ink's circle
  * (the stock unselect / selected images: ink 2 .. 23, a circle of radius SG_MARK_INK centred in the square; 8 x 8 samples a pixel),
  * so only the ring and what it holds are drawn. Over the Songs page's black it looks as before.
  * The selected mark ("selected": a white disc, the tick cut out, so black once flattened) takes the accent under one, like Select All (mulselected): white goes to the accent, the black tick
@@ -1748,7 +1748,7 @@ void *m1_make_mark(void *win, const char *name) {
         bitmap_destroy(b);
         return (void *)0;
     }
-    ok = cc_decode(win, name, 1, SG_MARK, 1, px);
+    ok = cc_decode(win, name, 1, SG_MARK, 3, px);
     for (y = 0; ok && y < SG_MARK; ++y)
         for (x = 0; x < SG_MARK; ++x) {
             for (n = 0, i = 0; i < 8; ++i)
@@ -1769,6 +1769,7 @@ void *m1_make_mark(void *win, const char *name) {
         bitmap_destroy(b);
         return (void *)0;
     }
+    pal_bake(b); /* Light: the white ring and disc to ink, the black tick to paper (an accent's disc stays) */
     return b;
 }
 

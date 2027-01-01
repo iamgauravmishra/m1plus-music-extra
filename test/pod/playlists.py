@@ -159,8 +159,8 @@ class PM:
         for i, text in enumerate(CARD_TEXTS): m.label_text[m.widgets[f'vs_label{i}']] = text
         for i in range(4): m.label_text[m.widgets[f'vs_sub{i}']] = 'A–Z'
         m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
-        m.images = {'p_default': (24, 24, bytes((0x40, 0x40, 0x40, 255)) * (24 * 24)), 'unselect': (26, 26, struct.pack('<I', 0xff111111) * 676),
-                    'selected': (26, 26, struct.pack('<I', 0xff2222ee) * 676)}
+        m.images = {'p_default': (24, 24, bytes((0x40, 0x40, 0x40, 255)) * (24 * 24)), 'unselect': (26, 26, struct.pack('<I', 0x11ffffff) * 676),
+                    'selected': (26, 26, struct.pack('<I', 0xeeffffff) * 676)}   # (white glyphs told apart by their alpha, which the marks read: cc_decode box 3)
         m.lib = [m.record(album=alb(i)[1], artist=alb(i)[0], path=f'/mnt/mmc/m/{i}/1.flac', rid=i + 1) for i in range(albums)]
         m.class_lists[O['CLASS_ALBUMS']] = m.lib
         for i in range(albums):
@@ -344,7 +344,7 @@ def select_tests(expect, lists):
     expect(('widget_set_text_utf8', t, '2 Selected') in calls, 'a second tap on a cell unmarks it')
     mk = {(x, y): b for x, y, b in marks_of(paint(m)[0])}
     on, off = mk[want[1]], mk[want[0]]
-    expect(on != off and mk[want[3]] == on and mk[want[2]] == off and pixel(m, on, 13, 13) == 0xff2222ee and pixel(m, off, 13, 13) == 0xff111111
+    expect(on != off and mk[want[3]] == on and mk[want[2]] == off and pixel(m, on, 13, 13) == 0xffeeeeee and pixel(m, off, 13, 13) == 0xff111111
            and pixel(m, on, 0, 0) >> 24 == 0, 'the marked cells show the selected image, the others the unselected one (cut to its circle: no square over the cover)')
     # a drag past the threshold marks nothing
     calls = tap(m, *centre(2), dy=14)

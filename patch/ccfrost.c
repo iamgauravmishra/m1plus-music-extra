@@ -211,13 +211,6 @@ void gl_draw(void *canvas, void *sharp, void *glass, unsigned a, int sy, int dy,
     if (was < 256) grid_alpha_pop(canvas, was);
 }
 
-unsigned gl_f255(unsigned bits) {
-    unsigned e = bits >> 23 & 255u, m = (bits & 0x7fffffu) | 0x800000u;
-    if (bits >> 31 || !e) return 0;
-    if (e >= 127) return 255;
-    return 150 - e >= 32 ? 0 : (m * 255u) >> (150 - e);
-}
-
 /* The tint the glass moves toward: black, or Light Mode's paper (one channel: both are neutral). */
 static unsigned ccf_tint(void) { return ui_ink(0xff000000u) & 255u; }
 

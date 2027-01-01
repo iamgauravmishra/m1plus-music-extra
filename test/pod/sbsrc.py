@@ -1343,6 +1343,28 @@ def dlask(ctx, big=()):
     expect(r == R['QFULL'] and asked(m) == [] and toasts(m) == ['Download queue is full'], f'a full queue: its message, no question ({toasts(m)})')
 
 
+DJ_PIECE_MAX = 20_000_000   # instructions: the longest piece of a Download All (the tap's copy of 1,100 tracks and its first rows; a piece's album read): within a 30 ms frame on the player
+
+
+def dj_run(m, limit=400, until=None):
+    """The Download All job's timer (NL_DJ_TICK_MS) called until it ends: the instructions of each call; m.dj_calls what they called."""
+    costs, acc = [], []
+    tick = [t for t in m.timers if t[1] == O['NL_DJ_TICK_MS']]
+    if not tick:
+        m.dj_calls = []
+        return costs
+    cb = tick[-1][0]
+    for _ in range(limit):
+        r = m.call(cb, a0=0, count=400_000_000)
+        costs.append(m.icount if m.counting else 0); acc += m.calls
+        if until and until(m.calls): break
+        if r == 0:
+            m.timers = [t for t in m.timers if t[0] != cb]
+            break
+    m.dj_calls = acc
+    return costs
+
+
 def dl_big(ctx, sizes, setup, asked, mb):
     """1,024 and more songs: the question, then the queue fills; the instructions on the UI thread (each size a section of its own: one run takes about 90 s here)."""
     expect = ctx.expect
@@ -1350,13 +1372,95 @@ def dl_big(ctx, sizes, setup, asked, mb):
     for n in sizes:
         m, h = setup([trk(i, id='%08x' % (i * 2654435761 % 2 ** 32), size=30 * mb) for i in range(1, n + 1)])   # (ids as a server's: they differ from the first byte)
         m.calls = []
-        m.count(); call(m, F_ACT, LIB, h, ACT_ASK); cost = m.icount
+        m.count(); call(m, F_ACT, LIB, h, ACT_ASK); costs = [m.icount]; calls = list(m.calls)
+        costs += dj_run(m); calls += m.dj_calls
+        m.calls = calls; cost = max(costs)
         said = toasts(m)
         want = 'Download 1024 songs' if n == 1024 else 'Download 1024 of 1100 songs'
         expect(asked(m) and asked(m)[0].startswith(want) and said == (['Downloading 1024 songs'] if n == 1024 else ['Downloading 1024, queue full']), f'{n} songs: "{want} ...", then 1,024 wait ({asked(m)}, {said})')
-        print(f'  Download All of {n} songs: {cost} instructions on the UI thread, {sum(1 for c in m.calls if c[0] == "statfs")} statfs, {sum(1 for c in m.calls if c[0] == "access")} access')
-        # (once, right after the question's Yes: about 0.15 s on the player; the queue's own slot lookups are most of it, the card checks are asked once a batch)
-        if PERF: expect(cost < 200_000_000, f'{n} songs cost {cost} instructions (budget 200000000)')
+        print(f'  Download All of {n} songs: {len(costs)} pieces, the longest {cost} instructions, {sum(costs)} in all; {sum(1 for c in m.calls if c[0] == "statfs")} statfs, {sum(1 for c in m.calls if c[0] == "access")} access')
+        # (a piece is at most NL_DJ_ROWS rows, or NL_DJ_MS on the player; the tap copies the list's tracks: about 7k instructions a row)
+        expect(cost < DJ_PIECE_MAX and len(costs) > 20, f'{n} songs: no piece costs more than {DJ_PIECE_MAX} instructions ({cost}; {len(costs)} pieces)')
+
+
+def dljob(ctx):
+    """Download All and Download Album in pieces (patch/sbsrc.c nl_dj), against the list done in one go (the 1.31.2 code, modelled here): 110 songs over seven albums (more
+    than the job keeps: albums read again) and one with no album file, duplicates, songs on the card, one already waiting. The same question, songs, order and toast; a
+    second tap while it runs; a cancel-all while it queues; a power-off while it queues; no Wi-Fi."""
+    expect = ctx.expect
+    R = SA.R
+    mb = 1 << 20
+    ACT_ASK = 9
+    N = 110
+    alb = lambda i: 'alx' if i % 23 == 0 else f'ak{i % 7}'   # (alx: no album file: the record's own track, no size)
+    size = lambda i: (i % 5 + 1) * mb
+    rows = [trk(i, id=f'j{i:03d}', album_id=alb(i), size=0) for i in range(1, N + 1)]
+    rows += [dict(rows[k - 1], track=N + j + 1) for j, k in enumerate((4, 5, 40))]   # duplicates at the end of the list
+    on_card, before = ('j010', 'j020', 'j030'), 'j050'
+    def setup(wifi=True):
+        m = machine(); guard_ok(m)
+        dl_two_tracks(m, [SD.track(i, i, 'flac') for i in on_card])
+        h = play_setup(m, rows)
+        for k in range(7): seed(m, f'al/ak{k}.idx', 'track', [dict(r, size=size(int(r['id'][1:]))) for r in rows[:N] if r['album_id'] == f'ak{k}'])
+        m.curl_site = SD.server(m); m.confirm_yes = True; m.free_mb = 64000
+        m.thread = None
+        call(m, F_ACT, LIB, deque_row(m, h, int(before[1:]) - 1), ACT_DOWNLOAD)
+        th = m.thread
+        if not wifi: SD.guard(m, R['NOWIFI'])
+        m.calls = []
+        return m, h, th
+    def asked(m): return [c[1].encode('latin-1').decode() for c in m.calls if c[0] == 'confirm']
+    # the model: the list done in one go
+    skip = set(on_card) | {before}
+    todo = [r['id'] for r in rows if r['id'] not in skip]
+    kb = sum((size(int(i[1:])) + 1023) >> 10 for i in todo if alb(int(i[1:])) != 'alx')
+    order = list(dict.fromkeys(todo))
+    want_q = f'Download {len(todo)} songs ('
+    # Download All: the question once, then every song in list order
+    m, h, th = setup()
+    r = call(m, F_ACT, LIB, h, ACT_ASK); calls = list(m.calls)
+    costs = dj_run(m); calls += m.dj_calls; m.calls = calls
+    expect(r == 0 and len(asked(m)) == 1 and asked(m)[0].startswith(want_q) and toasts(m) == [f'Downloading {len(order)} songs'] and len(costs) >= 4,
+           f'the question with the count (the duplicates counted, as before) and one toast, in {len(costs) + 1} pieces ({asked(m)}, {toasts(m)})')
+    states = {i: SD.state(m, i)[0] for i in [r_['id'] for r_ in rows]}
+    expect(all(states[i] == SD.DL['DONE'] for i in on_card) and all(states[i] == SD.DL['WAIT'] for i in order + [before]), 'the card songs stay done, every other song waits')
+    ids = [u.split('id=')[1].split('&')[0] for u in (c[1] for c in SD.work(m, th) if c[0] == 'curl_perform')]
+    expect(ids == [before] + order, f'fetched in list order after the one already waiting, each once ({ids[:6]} ... {len(ids)})')
+    # Download Album on the same list: no question, the same songs and toast
+    m, h, th = setup()
+    r = call(m, F_ACT, LIB, h, ACT_DOWNLOAD_ALL); calls = list(m.calls)
+    dj_run(m); calls += m.dj_calls; m.calls = calls
+    said, q = toasts(m), asked(m)
+    ids = [u.split('id=')[1].split('&')[0] for u in (c[1] for c in SD.work(m, th) if c[0] == 'curl_perform')]
+    expect(q == [] and said == [f'Downloading {len(order)} songs'] and ids == [before] + order, f'Download Album: no question, the same songs in the same order, one toast ({said}, {len(ids)})')
+    # a second tap while the job runs: nothing of its own
+    m, h, th = setup()
+    call(m, F_ACT, LIB, h, ACT_ASK); calls = list(m.calls)
+    r2 = call(m, F_ACT, LIB, h, ACT_ASK); calls += m.calls
+    dj_run(m); calls += m.dj_calls; m.calls = calls
+    expect(r2 == 0 and len(asked(m)) == 1 and toasts(m) == [f'Downloading {len(order)} songs'], f'a second tap during the count: one question, one toast ({asked(m)}, {toasts(m)})')
+    # a cancel-all while it queues: it stops there, no toast
+    m, h, th = setup()
+    call(m, F_ACT, LIB, h, ACT_ASK); calls = list(m.calls)
+    dj_run(m, until=lambda c: any(x[0] == 'confirm' for x in c)); calls += m.dj_calls   # the count's end, the question, the first rows queued
+    SD.fn(m, 'sba_dl_cancel_all'); SD.take(m)
+    rest = dj_run(m); calls += m.dj_calls; m.calls = calls
+    q, said = asked(m), toasts(m)
+    waiting = [i for i in order if SD.state(m, i)[0] == SD.DL['WAIT']]
+    expect(len(q) == 1 and said == [] and len(rest) == 1 and waiting == [], f'a cancel-all after the question: the job ends at its next piece, nothing waits, no toast ({q}, {said}, {len(rest)}, {waiting[:3]})')
+    # a power-off while it queues: what was queued waits again after the restart, in order
+    m, h, th = setup()
+    call(m, F_ACT, LIB, h, ACT_ASK)
+    dj_run(m, until=lambda c: any(x[0] == 'confirm' for x in c)); SD.take(m)
+    n = SD.reboot(m)
+    got = SD.queued(n)
+    expect(0 < len(got) < len(order) + 1 and got == ([before] + order)[:len(got)], f'a power-off while queueing: the queue on the card is the songs queued so far, in order ({len(got)}: {got[:4]})')
+    # no Wi-Fi: its message after the count, no question (as before)
+    m, h, th = setup(wifi=False)
+    r = call(m, F_ACT, LIB, h, ACT_ASK); calls = list(m.calls)
+    dj_run(m); calls += m.dj_calls; m.calls = calls
+    expect(asked(m) == [] and toasts(m) == ['Connect to Wi-Fi first'], f'no Wi-Fi: its message, no question ({toasts(m)})')
+    expect(kb > 0, 'the model sized some songs')
 
 
 def dlask_1024(ctx): dlask(ctx, (1024,))
@@ -1365,7 +1469,7 @@ def dlask_1024(ctx): dlask(ctx, (1024,))
 def dlask_1100(ctx): dlask(ctx, (1100,))
 
 
-SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay, dlask, dlask_1024, dlask_1100]
+SECTIONS = [lists, songs, play, extras, trackcover, sheet, awake, scrobble, messages, queue_star, dlalbum, playrecord, mixplay, dlask, dljob, dlask_1024, dlask_1100]
 
 
 def run(ctx):

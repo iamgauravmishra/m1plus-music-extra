@@ -237,15 +237,22 @@ int peq_graph_draw(peq_graph *g) {
     if (tb_acc()) pg_accent(px, tb_acc());
     bitmap_unlock_buffer(b);
     g->bmp = b;
+    pal_bake(b); /* (Light: the card and its greys as the plates are; the accent's curve stays) */
     return 1;
 }
 
 void peq_graph_free(peq_graph *g) {
-    if (g->bmp) bitmap_destroy(g->bmp);
+    if (g->bmp) pal_forget(g->bmp), bitmap_destroy(g->bmp);
     g->bmp = (void *)0;
 }
 
 /* One 1:1 blit of bmp (w x h) at x, y: the graph card, the editors' cards, tracks and thumbs, the Auto EQ glyphs. */
+/* peq_blit of a bitmap pal_bake knows (a card, a thumb): put right for the background first (pal_sync). */
+void peq_blit_ui(void *canvas, void *bmp, int w, int h, int x, int y) {
+    pal_sync(bmp);
+    peq_blit(canvas, bmp, w, h, x, y);
+}
+
 void peq_blit(void *canvas, void *bmp, int w, int h, int x, int y) {
     int src[4], dst[4];
     src[0] = src[1] = 0, src[2] = w, src[3] = h;
@@ -265,6 +272,7 @@ void peq_label_colors(void *w, const char *rgb) {
 void peq_graph_paint(const peq_graph *g, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     if (!canvas || !g->bmp) return;
+    pal_sync(g->bmp);
     peq_blit(canvas, g->bmp, GR_W, GR_H, GR_CARD_X, 0);
 }
 

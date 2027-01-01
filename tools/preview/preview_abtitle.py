@@ -31,10 +31,13 @@ def page(s, title, artist, meta, tracks, two, rgb):
     for i, t in enumerate(tracks):
         y = O['AH_HDR_H'] + dy + i * row
         if y >= 450: break
-        d.rectangle((0, y + row - 1, 309, y + row - 1), fill=(0x3A, 0x3A, 0x3E))
+        tx, w = x + O['AB_NUM_GAP'], O['AB_ROW_W']
+        hair = O['AB_HAIR']   # patch/albumpage.c: the hairline from the title, translucent white over the tint
+        im.alpha_composite(Image.new('RGBA', (w - tx, 1), (hair & 255, hair >> 8 & 255, hair >> 16 & 255, hair >> 24)), (tx, y + row - 1))
         s.text(im, x, y + O['AB_NUM_Y'] + O['AB_TEXT_H'] / 2, str(i + 1), O['AB_NUM_PX'], (0xAA,) * 3, 'r')
-        s.text(im, x + O['AB_NUM_GAP'], y + O['AB_TEXT_Y'] + O['AB_TEXT_H'] / 2, s.clip(t, 20, 269 - x - O['AB_NUM_GAP']), 20)
-        s.text(im, 278, y + row / 2 - 4, '···', 24, (0x8C,) * 3)
+        dots = PS.dots(s); dx = PS.dots_x(O['RM_MORE_RIGHT'], False)   # the row's "..." (patch/rowmenu.c), the title ending RM_INK_GAP before its ink
+        s.text(im, tx, y + O['AB_TEXT_Y'] + O['AB_TEXT_H'] / 2, s.clip(t, 20, dx + O['RM_INK_X'] - O['RM_INK_GAP'] - tx), 20)
+        im.alpha_composite(dots, (dx, y + (row - 1 - O['RM_DOTS_PX']) // 2))
     PS.glass(s, im, 'ah_nav_back', 7, 44); PS.glass(s, im, 'ah_nav_play', 260, 60); PS.glass(s, im, 'pod_nav_more', 214)
     return im
 

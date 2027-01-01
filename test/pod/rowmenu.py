@@ -60,7 +60,7 @@ class Trap:
 
 def dots_pixels():
     """The asset's rm_dots as the harness' decoder gives it: opaque pixels, the red channel the coverage (cc_decode flattens the image over black)."""
-    return b''.join(struct.pack('<4B', c, c, c, 255) for y in range(DOTS) for x in range(DOTS) for c in [(x * 11 + y * 7) % 250 + 3])
+    return b''.join(struct.pack('<4B', 255, 255, 255, c) for y in range(DOTS) for x in range(DOTS) for c in [(x * 11 + y * 7) % 250 + 3])
 
 
 def with_menu(m, cls, texts=EN, head=False):
@@ -849,7 +849,7 @@ def star_tests(ctx):
     expect = ctx.expect
     FS, ROOM = O['FS_STAR'], O['FS_STAR_ROOM']
     cov = mod_icons.songs_images()['sg_star'].getchannel('A').tobytes()
-    star_image = (FS, FS, b''.join(struct.pack('<4B', c, c, c, 255) for c in cov))
+    star_image = (FS, FS, b''.join(struct.pack('<4B', 255, 255, 255, c) for c in cov))
     nq = lambda m: len(m.__dict__.get('fav_queries', []))
     def songs_state(m, title):
         blits, texts, styles, fills = SG.paint(m)

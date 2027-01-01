@@ -137,9 +137,21 @@ class TM(Machine):
         self.call(PSYMS['tp_first'], a0=0, count=200000000)
 
     def tick(self, ms=70):
+        """One page tick, and the short ticks after it while the next automatic tape is made ready a step a tick (TP_PREP_MS; patch/tape.c tp_prep). calls and rects are
+        all of them; costs the instructions of each (when counting)."""
         self.mock_ms += ms
-        self.calls = []; self.rects = []
-        self.call(PSYMS['tp_tick'], a0=0, count=200000000)
+        self.calls = []; self.rects = []; self.costs = []
+        acc = []
+        for _ in range(8):
+            self.call(PSYMS['tp_tick'], a0=0, count=200000000)
+            self.costs.append(self.icount if self.counting else 0)
+            acc += self.calls
+            for c in self.calls:
+                if c[0] == 'timer_modify': self.ival = c[2]
+            if getattr(self, 'ival', 0) != O['TP_PREP_MS']: break
+            self.mock_ms += O['TP_PREP_MS']
+        self.calls = acc
+        if self.counting: self._icount = sum(self.costs)
 
     def paint(self):
         ev = self.paint_event()
@@ -1231,7 +1243,7 @@ def symmetry_tests(ctx):
     expect(480 % 4 == 0 and (A.CASS[0] - 5) % 4 == 0, 'the knurl grid starts at x 0 and 480 is a whole number of cells: the cells mirror about x 240')
 
 
-SWITCH_MAX = 32000000   # instructions: the tick that changes the tape (three pictures decoded, the grain and the knurl over the shell, every reel pixel and mark again)
+SWITCH_MAX = 10000000   # instructions: the longest tick of an automatic change of tape (a picture loaded, half the shell's grain and knurl, or every reel pixel and mark again); with a picture's decode on the player within a 24 ms frame
 
 
 def quality_tests(ctx):
@@ -1304,7 +1316,7 @@ def quality_tests(ctx):
     n, first = diff(m.landscape(), old())
     expect(not m.loads and m.info_calls > 8 and n == 0 and O['TP_INFO_MS'] == 600, f'a record with no length is not the new track\'s: for 600 ms nothing of it shows, the player is asked at every look ({n} {first}, {m.info_calls})')
     before = len(m.bitmaps)
-    m.count(); m.tick(70); cost = m.icount
+    m.count(); m.tick(70); cost = max(m.costs)
     destroyed = [c_[0] for c_ in m.calls].count('bitmap_destroy')
     whole = any(r and r[0] <= 0 and r[1] <= 0 and r[2] >= 320 and r[3] >= 480 for r in m.rects)
     m.paint()
@@ -1312,8 +1324,8 @@ def quality_tests(ctx):
     expect(sorted(m.loads) == ['tape_hubs_metal', 'tape_marks_metal', 'tape_shell_metal', 'tape_tex'] and n == 0,
            f'then the tape changes: Metal\'s three pictures (and the texture) loaded, the whole frame the design\'s Metal picture with the track, "FLAC 24/96" and the HI-RES sticker ({sorted(m.loads)}, {n} {first})')
     expect(len(m.bitmaps) == before == 7 and destroyed >= 3 and whole, f'the old tape\'s three bitmaps are freed (still {len(m.bitmaps)} bitmaps) and the whole view is invalidated ({m.rects[:2]})')
-    print('  a change of tape: %d instructions in its tick' % cost)
-    expect(cost < SWITCH_MAX, f'the tick that changes the tape costs {cost} instructions (budget {SWITCH_MAX})')
+    print('  a change of tape: %d ticks of %s instructions' % (len(m.costs), m.costs))
+    expect(len(m.costs) == 6 and cost < SWITCH_MAX, f'the change is made ready a step a tick ({O["TP_PREP_MS"]} ms apart) and then shown: 6 ticks, the longest {cost} instructions (budget {SWITCH_MAX}) ({m.costs})')
     dump(m, 'quality-switch')
     m.loads.clear(); m.tick(70); m.tick(500)
     expect(not m.loads, 'the next ticks load nothing')
@@ -1379,6 +1391,18 @@ def quality_tests(ctx):
     n, first = diff(m.landscape(), ref_frame(m, font, pos=30, length=300, theme='normal', playing=False, title='Gone', artist='Artist', album='Album', fmt='FLAC 24/96', badge=1))
     expect(tries == 1 and m.loads.count('tape_shell_metal') == 1 and len(m.bitmaps) == 7 and n == 0,
            f'a missing shell: the tape shown stays (Normal), with the track\'s text, format and sticker; tried once, nothing left allocated ({m.loads.count("tape_shell_metal")} tries, {len(m.bitmaps)} bitmaps, {n} {first})')
+    # a change away while the next tape is being made ready: what was made is dropped (no bitmap left, the texture unloaded), the track's own tape follows
+    m = page(I('MP3', 44100, 16, 320000), 'a.mp3', 3)
+    change('Half', 'h.flac', I('FLAC', 96000, 24))
+    m.mock_ms += 70; m.call(PSYMS['tp_tick'], a0=0, count=200000000)   # the change: the wait
+    m.mock_ms += 600; m.call(PSYMS['tp_tick'], a0=0, count=200000000)   # the wait's end: the shell loaded
+    m.mock_ms += 20; m.call(PSYMS['tp_tick'], a0=0, count=200000000)   # the hubs
+    m.mock_ms += 20; m.call(PSYMS['tp_tick'], a0=0, count=200000000)   # the marks
+    m.mock_ms += 20; m.call(PSYMS['tp_tick'], a0=0, count=200000000)   # half the grain: the texture held
+    held = m.loads.count('tape_tex'), len(m.bitmaps)
+    change('Lossy', 'l.mp3', I('MP3', 44100, 16, 128000)); m.tick(70); m.tick(700); m.paint()
+    n, first = diff(m.landscape(), ref_frame(m, font, pos=30, length=300, theme='normal', playing=False, title='Lossy', artist='Artist', album='Album', fmt='MP3 128'))
+    expect(held == (1, 10) and len(m.bitmaps) == 7 and n == 0, f'a change while Metal is half made: Normal stays with the new track, Metal\'s three pictures freed ({held}, {len(m.bitmaps)} bitmaps, {n} {first})')
     # a chosen theme never changes its tape
     m = page(I('MP3', 44100, 16, 320000), 'a.mp3', 1)
     m.play([m.song('Hi', path='/mnt/mmc/m/b.flac', name='b.flac')], 0); m.info = I('FLAC', 96000, 24); m.loads.clear()

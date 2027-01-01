@@ -4,7 +4,7 @@ setting and its Auto clock, the cover-tinted pages' neutral tone and the Setting
 The C runs under Unicorn. style_get_color is stock's own code (the trampoline resumes at its fourth instruction) over a fake style object whose vtable slots are small mocks (or a small MIPS stub that
 makes the style 'mutable': it asks again, through the hook, as AWTK's mutable styles do); style_get_gradient is the hook's whole leaf, called by stock's own `bal`. Every image of the built tree
 that is small enough runs through the C and is compared pixel for pixel with tools/palette.py."""
-import os, struct
+import os, struct, sys
 from unicorn.mips_const import UC_MIPS_REG_RA, UC_MIPS_REG_V0, UC_MIPS_REG_A0, UC_MIPS_REG_A1
 import palette as L
 import awtk_ui
@@ -79,7 +79,9 @@ class LM(Machine):
             a0, a1, a2 = (u.reg_read(r) for r in (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2))
             ret = 0
             if name == 'fake_color':      # get_color(color_out, style, name, fallback)
-                self.setword(a0, self.colors.get(a1, 0)); ret = a0
+                c = self.colors.get(a1, 0)
+                if isinstance(c, dict): c = c.get(self.read_cstr(a2), 0)   # (a style with a colour per name)
+                self.setword(a0, c); ret = a0
                 self.calls.append(('get_color', a1))
             elif name == 'fake_grad':     # get_gradient(style, name, out): nr at +8, stops {color, offset} from +0xc
                 stops = self.grads.get(a0)
@@ -170,7 +172,7 @@ class LM(Machine):
 
 def fl(pixels, neutral_only=False):
     """What the device leaves of these straight pixels: every pixel with alpha flipped (or only the neutral ones), a clear pixel as it is (its colour is not seen)."""
-    return [(L.flip(p) if neutral_only else tuple(L.flip_v(v) for v in p[:3]) + (p[3],)) if p[3] else p for p in pixels]
+    return [(L.flip_px(p) if neutral_only else tuple(L.flip_v(v) for v in p[:3]) + (p[3],)) if p[3] else p for p in pixels]
 
 
 def glyph_image(w=16, h=16):
@@ -237,15 +239,25 @@ def flip_tests(ctx):
             c = r | g << 8 | b << 16 | a << 24
             if f(c) != word(L.flip((r, g, b, a))) or n(c) != int(L.neutral((r, g, b))): bad.append((r, g, b, a))
     expect(not bad, f'greys with a tint, the edge of the spread and other hues: the C and the model agree ({bad[:4]})')
-    expect(L.neutral((100, 100, 116)) and not L.neutral((100, 100, 117)) and f(0xff000000 | 117 << 16 | 100 << 8 | 100) == 0xff000000 | 117 << 16 | 100 << 8 | 100,
-           'a colour is neutral when its channels are within 16 of each other; a hue beyond that stays as it is')
+    expect(L.neutral((40, 40, 56)) and not L.neutral((40, 40, 57)) and f(0xff000000 | 57 << 16 | 40 << 8 | 40) == 0xff000000 | 57 << 16 | 40 << 8 | 40,
+           'a colour is neutral when its channels are within 16 of each other; a dark hue beyond that stays as it is')
+    # a hue lighter than text may be on the light card is deepened (status greens, warning oranges, a destructive red): the C against the model, every one at 4.5 : 1 or more on the card
+    card = (L.flip_v(L.CARD[0]),) * 3
+    hues = [(0x30, 0xd1, 0x58), (0xff, 0x9f, 0x0a), (0xff, 0x45, 0x3a), (0x0a, 0x84, 0xff), (0xff, 0xd6, 0x0a), (0x64, 0xd2, 0xff), (255, 0, 255), (0, 255, 0), (100, 100, 117)]
+    bad = [h for h in hues for a in (255, 128) if f(h[0] | h[1] << 8 | h[2] << 16 | a << 24) != word(L.deepen(h + (a,)))]
+    expect(not bad and all(L.contrast(L.deepen(h), card) >= 4.5 and L.deepen(h) != h for h in hues) and f(0xff000000 | 57 << 16 | 40 << 8 | 40) == 0xff000000 | 57 << 16 | 40 << 8 | 40,
+           f'a light hue is deepened to 4.5 : 1 on the light card (alpha kept), a dark one stays: the C and the model agree ({bad[:3]})')
+    on_lm = LM(b'2\n')
+    expect(on_lm.call(PSYMS['light_flip'], a0=0xff58d130, count=20000) == on_lm.call(PSYMS['light_flip'], a0=0xff58d130, count=200) == word(L.deepen((0x30, 0xd1, 0x58, 255))),
+           'the last hue\'s answer is remembered: the second ask costs a compare')
     # ui_ink: the payload's own colours
     off = LM()
     expect(off.call(PSYMS['ui_ink'], a0=BLACK, count=3000) == BLACK, 'ui_ink is the identity while Light Mode is off')
     on = LM(b'2\n')
     expect(on.call(PSYMS['ui_ink'], a0=BLACK, count=3000) == PAPER and on.call(PSYMS['ui_ink'], a0=WHITE, count=3000) == INK, 'ui_ink flips a neutral colour in Light Mode')
     expect(on.call(PSYMS['ui_ink'], a0=0x00112233, count=3000) == 0x00112233 and on.call(PSYMS['ui_ink'], a0=0x00000000, count=3000) == 0, 'a clear colour (alpha 0) stays clear: stock tests for it')
-    expect(on.call(PSYMS['ui_ink'], a0=0xff2060ff, count=3000) == 0xff2060ff, 'ui_ink keeps a hue')
+    expect(on.call(PSYMS['ui_ink'], a0=0xff602010, count=3000) == 0xff602010 and on.call(PSYMS['ui_ink'], a0=0xff2060ff, count=20000) == word(L.deepen((0xff, 0x60, 0x20, 255))),
+           'ui_ink keeps a dark hue and deepens a light one')
     # pal_map: the one entry point (background, then accent); the C against tools/palette.py map_colour
     pm = lambda mach, c: mach.call(PSYMS['pal_map'], a0=c, count=3000)
     bad = [c for c in (BLACK, WHITE, 0xff1c1c1e, 0xff333333, 0xff2060ff, 0x80808080, 0x00ffffff)
@@ -267,7 +279,7 @@ def style_tests(ctx):
     s = m.style(color=WHITE)
     expect(m.color(s, 'text_color') == INK and ('get_color', s) in m.calls, 'a style with no gradient: stock\'s get_color slot answers white, the hook flips it once to ink')
     expect(m.color(m.style(color=BLACK)) == PAPER, 'black becomes paper')
-    expect(m.color(m.style(color=0xff2060ff)) == 0xff2060ff, 'a hue stays')
+    expect(m.color(m.style(color=0xff602010)) == 0xff602010 and m.color(m.style(color=0xff2060ff)) == word(L.deepen((0xff, 0x60, 0x20, 255))), 'a dark hue stays, a light one is deepened')
     expect(m.color(m.style(color=0x00000000)) == 0 and m.color(m.style(color=0x00ffffff)) == 0x00ffffff, 'a clear colour stays clear (Now Playing\'s dragger tests for it)')
     expect(m.color(m.style(color=WHITE), 'selected_text_color') == WHITE, '`selected_text_color` is never mapped (a text input\'s pending letter on its light blue selection)')
     expect(m.color(m.style(color=WHITE), 'text_color_selected') == INK and m.color(m.style(color=WHITE), 'highlight_text_color') == INK, 'the other text colours are')
@@ -283,10 +295,10 @@ def style_tests(ctx):
            'style_get_gradient: a style with no get_gradient slot, a null style and a vtable-less one answer 0, as the leaf did')
     z = m.alloc(8)
     expect(m.call(PSYMS['m1plus_style_gradient'], a0=z, a1=0, a2=0, count=2000) == 0, 'a style whose vtable pointer is null: 0')
-    stops = [WHITE, 0x00ffffff, 0xff2060ff] + [0xff000000] * 7    # more stops than the gradient holds: the caller's gradient_t has 8
+    stops = [WHITE, 0x00ffffff, 0xff602010] + [0xff000000] * 7    # more stops than the gradient holds: the caller's gradient_t has 8
     s = m.style(grads=stops)
     _, got = m.gradient(s)
-    expect(len(got) == 8 and got[0] == INK and got[1] == 0x00ffffff and got[2] == 0xff2060ff and got[3] == PAPER, 'a gradient: neutral stops flip, a clear one and a hue stay, at most 8 stops')
+    expect(len(got) == 8 and got[0] == INK and got[1] == 0x00ffffff and got[2] == 0xff602010 and got[3] == PAPER, 'a gradient: neutral stops flip, a clear one and a dark hue stay, at most 8 stops')
     # nested: a mutable style asks again
     m = LM(b'2\n', hook=True)
     inner = m.style(color=WHITE)
@@ -352,7 +364,11 @@ def image_tests(ctx):
     expect(on.image('pod_cd_single', 16, 16, plate) == fl(plate) and on.image('pod_cd_mid_down', 16, 16, plate) == fl(plate),
            'a WHOLE plate (the settings cards) flips every pixel although it is mostly dark and opaque')
     mixed = [(0x1c, 0x1c, 0x1c, 255), (255, 80, 40, 255), (255, 255, 255, 128), (0, 0, 0, 0)] * 64
-    expect(on.image('pc_sheet1', 16, 16, mixed) == fl(mixed, True), 'a WHOLE image keeps a hue and flips the neutral pixels (alpha kept)')
+    from PIL import Image as _I
+    _m = _I.new('RGBA', (16, 16)); _m.putdata(mixed)
+    want = list(L.flip_image('pc_sheet1', _m).getdata())
+    expect(on.image('pc_sheet1', 16, 16, mixed) == want and want[1] == L.deepen((255, 80, 40)) + (255,) and want[0][:3] == (L.flip_v(0x1c),) * 3 and want[3] == (0, 0, 0, 0),
+           'a WHOLE image flips the neutral pixels and deepens its hue as the interface\'s hues are (alpha kept)')
     bgra = on.image('np_play', 16, 16, g, fmt=3)
     expect(bgra == fl(g), 'format 3 (BGRA) flips the same colour channels')
     for fmt in (2, 4):
@@ -404,6 +420,21 @@ def image_tests(ctx):
         if got != list(want.getdata()): bad.append((nm, kind, next((i, pixels[i], got[i], want.getdata()[i]) for i in range(len(got)) if got[i] != want.getdata()[i])))
     expect(not bad, f'{n} images of the built tree through the C match tools/palette.py pixel for pixel ({bad[:6]})')
     expect(how['glyph'] > 100 and how['whole'] >= 10 and how[None] > 100, f'the tree has glyphs that flip, plates that flip whole and images that stay ({how}); {len(big)} larger ones are checked by the model only')
+    # a red glyph on glass (the select bar's Delete): through the C its antialiased edge meets the light glass (no dark rim) and the red is deepened; the dimmed one stays faint
+    for nm in ('sg_bar_del', 'sg_bar_del_off'):
+        im = Image.open(os.path.join(d, nm + '.png')).convert('RGBA')
+        heap0 = on.heap
+        got = on.image(nm, im.width, im.height, list(im.getdata()))
+        on.heap = heap0
+        f, dp, span = L.image_hue(im)
+        glass = L.flip_v(0x2D)
+        hued = [p for p in got if p[3] > 200 and max(p[:3]) - min(p[:3]) > L.SPREAD]
+        rim = [p for p in hued if L.lum(p) < L.lum(dp) * 0.85]   # (the old rim: the red's edge over the dark glass, about a third as light)
+        expect(hued and not rim, f'{nm} in Light: no hued pixel darker than its deepened red {dp} ({len(rim)} of {len(hued)}, e.g. {rim[:3]})')
+        if nm == 'sg_bar_del':
+            expect(L.contrast(dp, (glass,) * 3) >= 3, f'{nm} in Light: the red {dp} keeps 3:1 on the light glass')
+        else:
+            expect(min(L.lum(p) for p in hued) > L.lum(dp) * 13 // 10, f'{nm} in Light: the dimmed red stays faint (lighter than the full one)')
     # one image at 300 x 52 (a card piece) really through the C, to see its cost
     cp = Image.open(os.path.join(d, 'pod_cd_single.png')).convert('RGBA')
     m = LM(b'2\n').count()
@@ -419,7 +450,7 @@ def model_tests(ctx):
     for lst, label in ((L.KEEP, 'KEEP'), (L.WHOLE, 'WHOLE')):
         dead = [p for p in lst if not any(n.startswith(p) for n in names)]
         expect(not dead, f'every {label} prefix matches an image of the tree ({dead})')
-    expect(not [n for n in names if n.startswith(L.KEEP) and n.startswith(L.WHOLE)], 'no image is both kept and flipped whole')
+    expect([n for n in names if n.startswith(L.KEEP) and n.startswith(L.WHOLE)] == ['pod_sw0'], 'no image is both kept and flipped whole but the Neutral swatch (WHOLE is looked at first)')
     roots = set()
     for f in os.listdir(os.path.join(d, 'ui')):
         if f.endswith('.bin'):
@@ -513,20 +544,20 @@ def setting_tests(ctx):
 
 
 def settings_tests(ctx):
-    """The Background picker (Settings > Appearance > Background, m1plus_background): Black and Tinted (Light stays out of the picker), a tap saves, applies and moves the check."""
+    """The Background picker (Settings > Appearance > Background, m1plus_background): Black, Tinted, Light and Automatic, a tap saves, applies and moves the check."""
     expect, P = ctx.expect, pod_pages
     B, W, V = P.BG_PAGE, P.APPEARANCE_PAGE, P.SETTINGS_PAGE
     expect(not any(r.action in (P.ACT_BG, P.ACT_BGSET) for p in P.PAGES for r in p.rows if p not in (B, W)) and 'Light Mode' not in [r.label for r in V.rows], 'only the Appearance page links the picker; no Light Mode row anywhere')
     expect(P.ACT_BG in P.VALUE_ACTIONS and P.ACT_BGSET in P.CHECK_ACTIONS and P.PAGES[P.BG_PAGE_INDEX] is B, 'the picker page and its actions')
-    expect([(r.label, r.action, r.arg) for r in B.rows] == [('Black', P.ACT_BGSET, 0), ('Tinted', P.ACT_BGSET, 1)] and B.title == 'Background' and B.key == 'm1plus_background'
-           and P.BG_VALUES == ('Black', 'Tinted') and all(P.row_kind(r) == 'check' for r in B.rows) and not [x for x in B.layout if isinstance(x, P.Note)],
-           'the picker: Black and Tinted in the saved order, titled Background, a check each, no Light')
+    expect([(r.label, r.action, r.arg) for r in B.rows] == [('Black', P.ACT_BGSET, 0), ('Tinted', P.ACT_BGSET, 1), ('Light', P.ACT_BGSET, 2), ('Automatic', P.ACT_BGSET, 3)] and B.title == 'Background'
+           and B.key == 'm1plus_background' and P.BG_VALUES == ('Black', 'Tinted', 'Light', 'Automatic') and all(P.row_kind(r) == 'check' for r in B.rows)
+           and len([x for x in B.layout if isinstance(x, P.Note)]) == 1, 'the picker: Black, Tinted, Light and Automatic in the saved order, titled Background, a check each, a note on Automatic')
     expect([(r.label, r.action, r.arg) for r in W.rows][:2] == [('Background', P.ACT_BG, P.BG_PAGE_INDEX), ('Accent', P.ACT_ACCENT, P.ACCENT_PAGE_INDEX)] and P.row_kind(W.rows[0]) == 'value',
            'the Appearance page: the Background value row above the Accent one (the Control Center link follows in its own card, test/pod/pdtiles.py)')
 
     def open_pick(data=None, acc=None):
         m = LM(acc=acc)
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(2)] + [f'pod_check{i}' for i in range(2)])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(4)] + [f'pod_check{i}' for i in range(4)])}
         if data is not None: m.fs[BG_FILE] = data
         row = m.alloc(12)
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_BG); m.setword(row + 8, P.BG_PAGE_INDEX)
@@ -538,13 +569,16 @@ def settings_tests(ctx):
         return v[-1] if v else None
 
     m = open_pick()
-    expect(('window_open', B.key) in m.calls and BG_FILE not in m.fs and [shown(m, i) for i in range(2)] == [1, 0], 'the picker opens with the check on Black, saving nothing')
-    expect([[shown(open_pick(d), i) for i in range(2)] for d in (b'1\n', b'0\n', b'9', b'2\n')] == [[0, 1], [1, 0], [1, 0], [0, 0]], 'a saved Tinted has the check; an invalid file is Black; Light (not offered) checks neither')
+    expect(('window_open', B.key) in m.calls and BG_FILE not in m.fs and [shown(m, i) for i in range(4)] == [1, 0, 0, 0], 'the picker opens with the check on Black, saving nothing')
+    expect([[shown(open_pick(d), i) for i in range(4)] for d in (b'1\n', b'0\n', b'9', b'2\n', b'3\n')] == [[0, 1, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+           'the saved background has the check (an invalid file is Black)')
     m = open_pick(acc=b'4\n')
-    for want_file, k in ((b'1\n', 1), (b'0\n', 0), (b'1\n', 1)):
-        n0 = m.unloads
+    for want_file, k in ((b'1\n', 1), (b'2\n', 2), (b'3\n', 3), (b'0\n', 0), (b'2\n', 2)):
+        n0, lit0 = m.unloads, m.call(PSYMS['pal_light'], count=20000)
         m.click(f'pod_row{k}')
-        expect(m.fs.get(BG_FILE) == want_file and BG_FILE + '.tmp' not in m.fs and ('rename', BG_FILE + '.tmp', BG_FILE) in m.calls and [shown(m, i) for i in range(2)] == [int(i == k) for i in range(2)] and m.unloads == n0 + 1,
+        ok = m.fs.get(BG_FILE) == want_file and BG_FILE + '.tmp' not in m.fs and ('rename', BG_FILE + '.tmp', BG_FILE) in m.calls and [shown(m, i) for i in range(4)] == [int(i == k) for i in range(4)]
+        changed = k != 3 or m.call(PSYMS['pal_light'], count=20000) != lit0   # (Automatic repaints only when the clock's look differs from the one shown; m.call clears m.calls, so after the look)
+        expect(ok and m.unloads == n0 + changed,
                f'a tap on {B.rows[k].label}: written atomically ({m.fs.get(BG_FILE)!r}), applied at once (images dropped), the check follows')
     m = open_pick(b'1\n', acc=b'4\n'); m.fail.add(('write', BG_FILE + '.tmp')); m.click('pod_row0')
     expect(m.fs.get(BG_FILE) == b'1\n' and not any(c[0] == 'widget_set_visible' for c in m.calls) and m.unloads == 0, 'a failed write changes neither the file, the check nor the screen')
@@ -557,12 +591,12 @@ def settings_tests(ctx):
         m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.APPEARANCE_PAGE_INDEX)
         m.call(PSYMS['on_row'], a0=row, count=6000000)
         return [[c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'pod_value{i}']] for i in range(2)]
-    expect([values(d, a) for d, a in ((None, None), (b'1\n', b'1\n'), (b'2\n', b'6\n'), (b'7', None))] == [[['Black'], ['Neutral']], [['Tinted'], ['Red']], [['Black'], ['Champagne']], [['Black'], ['Neutral']]],
-           'the Appearance rows show the saved background and accent (Black for no, invalid or Light)')
+    expect([values(d, a) for d, a in ((None, None), (b'1\n', b'1\n'), (b'2\n', b'6\n'), (b'3\n', None), (b'7', None))] == [[['Black'], ['Neutral']], [['Tinted'], ['Red']], [['Light'], ['Champagne']], [['Automatic'], ['Neutral']], [['Black'], ['Neutral']]],
+           'the Appearance rows show the saved background and accent (Black for no file or an invalid one)')
     # the assets
     raw = os.path.join(WORK, 'rootfs/release/assets/default/raw/ui')
     tree = awtk_ui.parse(open(os.path.join(raw, 'm1plus_background.bin'), 'rb').read())
-    expect(all(tree.find(f'pod_check{i}').get('visible') == 'false' and tree.find(f'pod_check{i}').get('sensitive') == 'false' and tree.find(f'pod_row{i}').find('pod_icon') is None for i in range(2))
+    expect(all(tree.find(f'pod_check{i}').get('visible') == 'false' and tree.find(f'pod_check{i}').get('sensitive') == 'false' and tree.find(f'pod_row{i}').find('pod_icon') is None for i in range(4))
            and tree.find('label_title').get('tr_text') == 'Background', 'the picker asset: two rows without a glyph, a hidden insensitive check each')
     st = awtk_ui.parse(open(os.path.join(raw, 'm1plus_appearance.bin'), 'rb').read())
     expect(st.find('pod_row0').find('pod_icon').get('image') == 'pod_ci_contrast' and st.find('pod_value0').get('tr_text') == 'Black' and st.find('pod_row1').find('pod_icon').get('image') == 'pod_ci_palette'
@@ -935,7 +969,9 @@ def accent_picker_tests(ctx):
     want = [L.NEUTRAL_FILL] + [L.ACCENT_RGB[a] for a in L.ACCENTS[1:]]
     expect(all(im.size == (24, 24) and cols[i] == {tuple(want[i])} and im.getpixel((12, 12))[3] == 255 and im.getpixel((0, 0))[3] == 0 and im.getpixel((12, 3))[3] == 255 for i, im in imgs.items()),
            'the swatches: a 20 px round disc in each accent\'s colour (Neutral #EEEEEC) on a 24 px canvas')
-    expect(all(L.image_flips(f'pod_sw{i}.png', imgs[i]) is None for i in args) and all(L.accent_kind(f'pod_sw{i}') is None for i in args), 'a swatch is never flipped by Light nor tinted by an accent')
+    expect(all(L.image_flips(f'pod_sw{i}', imgs[i]) is None for i in args if i) and all(L.accent_kind(f'pod_sw{i}') is None for i in args), 'an accent\'s swatch is never flipped by Light, no swatch is tinted by an accent')
+    sw0 = L.flip_image('pod_sw0', imgs[0]).getpixel((12, 12))
+    expect(L.image_flips('pod_sw0', imgs[0]) == 'whole' and L.contrast(sw0, (L.flip_v(L.CARD[0]),) * 3) >= 3, f'Neutral\'s swatch shows Neutral\'s tone in Light, the ink: 3 : 1 or more on the card ({sw0})')
     expect(not any(os.path.exists(os.path.join(raw, f'images/xx/pod_sw{i}.png')) for i in P.ACCENT_RETIRED), 'no swatch is shipped for a retired accent')
     st = awtk_ui.parse(open(os.path.join(raw, 'ui/m1plus_appearance.bin'), 'rb').read())
     expect(st.find('pod_row1') is not None and st.find('pod_row1').find('pod_icon').get('image') == 'pod_ci_palette' and st.find('pod_value1').get('tr_text') == 'Neutral' and st.find('label_title').get('tr_text') == 'Appearance',
@@ -1139,7 +1175,7 @@ def rest_glyph_tests(ctx):
             for fmt in (1, 2, 3, 4):
                 m = LM(bg, acc=b'%d\n' % i)
                 got = m.image('pod_ic_songs', 8, 8, glyph, fmt)
-                want = [L.accent_pixel('glyph', p, ac) for p in glyph]
+                want = [L.accent_pixel('glyph', p, ac, 'light' if bg == b'2\n' else 'black') for p in glyph]   # (Light: the accent's darker twin)
                 if got != want: expect(False, f'{ac}, background {bg}, format {fmt}: pod_ic_songs is the accent, alpha kept ({got[:3]} vs {want[:3]})')
     expect(L.accent_kind('pod_ic_songs') == 'glyph' and all(L.accent_kind(t) == 'tile' for t in L.ACCENT_TILE) and L.accent_kind('pod_ci_wifi') == 'glyph' and L.accent_kind('pod_ic_usbmode') == 'glyph' and L.accent_kind('pod_sw3') is None and L.accent_kind('pod_chev') is None and L.accent_kind('pod_check') == 'fill', 'the model: pod_ic_*, fo_ic_* and pod_ci_* are glyphs, the two tiles, the swatches and the chevron are not')
     m = LM(acc=b'2\n')
@@ -1169,7 +1205,7 @@ def rest_glyph_tests(ctx):
             got = LM(acc=b'%d\n' % i).image(nm, 8, 1, tp)
             expect(got == [L.accent_pixel('tile', p, ac) for p in tp] and got[0] == (28, 28, 30, 255) and got[3] == (28, 28, 30, 90) and got[1] == L.ACCENT_RGB[ac] + (255,) and got[5][:3] == L.ACCENT_RGB[ac], f'{nm} under {ac}: the square stays #1C1C1E, white is the accent, alpha kept ({got[:3]})')
     expect(all(LM().image(nm, 8, 1, tp) == tp for nm in L.ACCENT_TILE), 'Neutral: the Library tiles render exactly as before')
-    expect(LM(acc=b'1\n').image('pod_ic_dltile', 8, 1, tp, premul=True) is not None and LM(b'2\n', acc=b'1\n').image('pod_ic_dltile', 8, 1, tp) == [L.accent_pixel('tile', p, 'red') for p in tp], 'a tile is tinted instead of flipped (accent over Light)')
+    expect(LM(acc=b'1\n').image('pod_ic_dltile', 8, 1, tp, premul=True) is not None and LM(b'2\n', acc=b'1\n').image('pod_ic_dltile', 8, 1, tp) == [L.accent_pixel('tile', p, 'red', 'light') for p in tp], 'a tile is tinted instead of flipped (accent over Light)')
     expect(all(LM(acc=b'%d\n' % i).image('pod_ci_wifi', 8, 8, glyph) == [L.accent_pixel('glyph', p, ac) for p in glyph] for i, ac in OFFERED[1:]), 'each accent: a Settings card glyph (pod_ci_*) is the accent at rest')
     expect(LM().image('pod_ci_wifi', 8, 8, glyph) == glyph, 'Neutral: the Settings card glyphs are untouched')
     m = LM(b'2\n')
@@ -1351,4 +1387,273 @@ def xfade_tests(ctx):
                f'{what}: no picture of the old look and no listener or timer; the cached pictures dropped once and the screen invalidated once: one frame ({snaps}, {binds}, {inval})')
 
 
-SECTIONS = [hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, bar_follow_tests, findings_tests, rest_glyph_tests, xfade_tests]
+def coverage_tests(ctx):
+    """The glyphs our pages turn into bitmaps of their own (the rows' "...", the select marks, the favourite star, the reorder handle, the Folders glyphs, the playing wave): Light Mode flips
+    the image before the page reads it, so the page reads its coverage from the alpha (cc_decode box 3), which the flip keeps, and bakes the bitmap (a grey flips, a change of background
+    follows). Before: the coverage came from the flipped white (22 of 255), so the "..." nearly vanished and the selected mark's tick was as dark as its disc."""
+    expect = ctx.expect
+    from PIL import Image
+    d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
+    def load(m, name, light):
+        im = Image.open(os.path.join(d, name + '.png')).convert('RGBA')
+        shown = L.flip_image(name, im) if light else im   # what image_manager_add leaves in the cache (image_tests: the C and the model agree on the tree)
+        m.images[name] = (im.width, im.height, bytes(v for p in shown.getdata() for v in p)); m.load_image = 0
+        return im
+    def pixels(m, b, n):
+        data = m.word(b + 0x14)
+        return [tuple(m.u.mem_read(data + 4 * i, 4)) for i in range(n)]
+    dots = {}
+    for light in (0, 1):
+        m = LM(b'2\n' if light else b'0\n')
+        im = load(m, 'rm_dots', light)
+        b = m.call(PSYMS['rowmenu_make_bmp'], a0=m.alloc(0x40), a1=m.cstr('rm_dots'), a2=O['RM_DOTS_PX'], a3=O['RM_DOTS_RGB'], count=4000000)
+        dots[light] = pixels(m, b, O['RM_DOTS_PX'] ** 2) if b else []
+    alpha = [p[3] for p in Image.open(os.path.join(d, 'rm_dots.png')).convert('RGBA').getdata()]
+    grey = px(O['RM_DOTS_RGB'] | 0xff000000)[:3]
+    expect(dots[0] and [p[3] for p in dots[0]] == alpha and all(p[:3] == grey for p in dots[0] if p[3]), 'Black: the "..." bitmap is #8C8C8C with the glyph\'s coverage as its alpha, as before')
+    expect(dots[1] and [p[3] for p in dots[1]] == alpha and all(p[:3] == L.flip_px(grey) for p in dots[1] if p[3]),
+           f'Light: the same coverage (not the flipped white\'s 22 / 255), in the grey as Light shows it ({dots[1][12 * 24 + 12] if dots[1] else None})')
+    expect(L.contrast(L.flip_px(grey), (L.PAPER,) * 3) >= 3, 'the "..." in Light: 3 : 1 or more on the paper')
+    marks = {}
+    for light in (0, 1):
+        m = LM(b'2\n' if light else b'0\n')
+        im = load(m, 'selected', light)
+        b = m.call(PSYMS['m1_make_mark'], a0=m.alloc(0x40), a1=m.cstr('selected'), count=8000000)
+        marks[light] = pixels(m, b, O['SG_MARK'] ** 2) if b else []
+    im = Image.open(os.path.join(d, 'selected.png')).convert('RGBA')
+    cut = next(y * 26 + x for y in range(9, 17) for x in range(8, 18) if im.getpixel((x, y))[3] == 0)   # a pixel of the tick, cut out of the disc
+    disc = 13 * 26 + 5
+    expect(marks[0] and marks[0][disc][:3] == (255, 255, 255) and marks[0][cut][:3] == (0, 0, 0), 'Black: the selected mark is a white disc with the tick cut out (black)')
+    expect(marks[1] and marks[1][disc][:3] == (L.INK,) * 3 and marks[1][cut][:3] == (L.PAPER,) * 3,
+           f'Light: an ink disc with a paper tick, not a dark disc with a dark tick ({marks[1][disc] if marks[1] else None}, {marks[1][cut] if marks[1] else None})')
+    m = LM(b'2\n'); load(m, 'wf_spin0', 1)
+    out = m.alloc(14 * 14 * 4)
+    m.setword(STACK + 16, 3); m.setword(STACK + 20, out)
+    ok = m.call(PSYMS['cc_decode'], a0=m.alloc(0x40), a1=m.cstr('wf_spin0'), a2=1, a3=14, count=4000000)
+    spin = Image.open(os.path.join(d, 'wf_spin0.png')).convert('RGBA')
+    got = [m.word(out + 4 * i) & 255 for i in range(14 * 14)]
+    expect(ok == 1 and got == [p[3] for p in spin.getdata()], 'cc_decode box 3: the area average of the alpha alone, whatever Light made of the colour')
+
+
+def corner_tests(ctx):
+    """The opaque covers' rounded corners (patch/grid.c grid_round, the Daily Mix card, the Radio placeholder) are blended into what black is behind them: black, or in Light Mode the paper
+    (grid_under), and a cover made before a change of it is moved in place when next drawn (grid_corners_sync: exact both ways). Before: blended into black in every mode, so Light showed
+    black corners on the paper around every cover of the Albums, Playlists, Recently Played, Artists and Radio grids and the Daily Mix card. The card's art is veiled with paper in
+    Light (DM_LIGHT_VEIL) so its ink text keeps 4.5 : 1."""
+    expect = ctx.expect
+    from PIL import Image
+    d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
+    side, r = 64, O['GRID_R']
+    paper = L.PAPER | L.PAPER << 8 | L.PAPER << 16
+    def placeholder(light):
+        m = LM(b'2\n' if light else b'0\n')
+        im = Image.open(os.path.join(d, 'p_default.png')).convert('RGBA')
+        shown = L.flip_image('p_default', im) if light else im
+        m.images['p_default'] = (im.width, im.height, bytes(v for p in shown.getdata() for v in p)); m.load_image = 0
+        g = m.alloc(0x1000); m.u.mem_write(g, bytes(0x1000))
+        m.call(PSYMS['grid_shape'], a0=g, a1=side, a2=r, a3=0, count=400000)
+        m.call(PSYMS['grid_placeholder'], a0=g, count=8000000)
+        def is_bmp(w):
+            try: return m.word(w) == side and m.word(w + 4) == side
+            except Exception: return False
+        bmp = next((w for w in (m.word(g + o) for o in range(0, 0x400, 4)) if w >= HEAP and is_bmp(w)), 0)   # (the placeholder: the one bitmap of side x side the grid holds)
+        data = m.word(bmp + 0x14) if bmp else 0
+        return m, g, bmp, ([m.word(data + 4 * i) for i in range(side * side)] if data else [])
+    black = placeholder(0)[3]
+    ml, _, _, light = placeholder(1)
+    expect(black and black[0] & 0xffffff == 0, f'Black: the corner outside the arc is black, as before ({black[0] if black else None:#x})')
+    expect(light and light[0] & 0xffffff == paper, f'Light: the corner outside the arc is the paper, not black ({light[0] if light else None:#x})')
+    mid = side // 2 * side + side // 2
+    expect(light and black and light[mid] == black[mid], 'Light: the cover\'s own pixels are the same (only the corners change)')
+    tab = ml.alloc(r * r)
+    ml.call(PSYMS['m1_corner_fill'], a0=tab, a1=r, count=400000)
+    buf = ml.alloc(side * side * 4)
+    ml.u.mem_write(buf, b''.join(struct.pack('<I', v) for v in black))
+    ml.setword(STACK + 16, r); ml.setword(STACK + 20, 0); ml.setword(STACK + 24, paper)
+    ml.call(PSYMS['grid_corners_to'], a0=buf, a1=side, a2=side, a3=tab, count=4000000)
+    moved = [ml.word(buf + 4 * i) for i in range(side * side)]
+    expect(moved == light, 'a cover made in Black, moved to the paper, is the cover made in Light (pixel for pixel)')
+    ml.setword(STACK + 20, paper); ml.setword(STACK + 24, 0)
+    ml.call(PSYMS['grid_corners_to'], a0=buf, a1=side, a2=side, a3=tab, count=4000000)
+    expect([ml.word(buf + 4 * i) for i in range(side * side)] == black, 'and moved back it is the Black cover again: no drift')
+    ml2 = LM(b'0\n')
+    b2 = ml2.alloc(0x48); ml2.u.mem_write(b2, bytes(0x48)); d2 = ml2.alloc(side * side * 4)
+    ml2.setword(b2, side); ml2.setword(b2 + 4, side); ml2.setword(b2 + 8, side * 4); ml2.setword(b2 + 0x14, d2)
+    ml2.u.mem_write(d2, b''.join(struct.pack('<I', v) for v in light)); tab2 = ml2.alloc(r * r)
+    ml2.call(PSYMS['m1_corner_fill'], a0=tab2, a1=r, count=400000)
+    ml2.setword(STACK + 16, r)
+    ml2.call(PSYMS['grid_corners_sync'], a0=b2, a1=side, a2=side, a3=tab2, count=4000000)
+    expect([ml2.word(d2 + 4 * i) for i in range(side * side)] == black, 'grid_corners_sync: a Light cover drawn after the change to Black has black corners again')
+    under = {mode: LM(mode).call(PSYMS['grid_under'], count=100000) for mode in (b'0\n', b'1\n', b'2\n')}
+    expect(under[b'0\n'] == 0 and under[b'1\n'] == 0 and under[b'2\n'] == paper, f'grid_under: black in Black and Tinted (unchanged), the paper in Light ({under})')
+    veil = O['DM_LIGHT_VEIL']
+    ink = L.flip_px((0xEB, 0xEB, 0xEB, 255))[:3]
+    worst = tuple((0 * (255 - veil) + L.PAPER * veil) // 255 for _ in range(3))
+    expect(L.contrast(ink, worst) >= 4.5, f'the Daily Mix card in Light: its ink sub line on the veiled art keeps 4.5 : 1 over black art ({L.contrast(ink, worst):.2f})')
+
+
+def glass_tests(ctx):
+    """The glass buttons over a page in Light (tools/palette.py LIGHT_GLASS: the navbar's pills, the select bar, Search's close, the Daily Mix discs, the album page's Shuffle, the Control
+    Center's second page) are light glass with a dark glyph, and the dark glyphs on light fills that flip (DARK_INK: the Play pills' glyph, the Queue's lit buttons, the lit Shift) flip with
+    their fill. Measured over the paper: the glyph against its own plate. Before: the pills stayed dark discs on the light pages, and the play glyph was dark on the dark pill."""
+    expect = ctx.expect
+    from PIL import Image
+    d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
+    def over(im):
+        bg = Image.new('RGBA', im.size, (L.PAPER,) * 3 + (255,)); bg.alpha_composite(im); return bg
+    bad, n = [], 0
+    for f in sorted(os.listdir(d)):
+        nm = f[:-4]
+        if not f.endswith('.png') or not nm.startswith(L.LIGHT_GLASS) or L.accent_kind(nm): continue
+        im = Image.open(os.path.join(d, f)).convert('RGBA')
+        lit = over(L.flip_image(nm, im))
+        glyph = [lit.getpixel((x, y))[:3] for y in range(im.height) for x in range(im.width) if min(im.getpixel((x, y))[:3]) > 200 and im.getpixel((x, y))[3] > 200]
+        plate = [lit.getpixel((x, y))[:3] for y in range(im.height) for x in range(im.width) if max(im.getpixel((x, y))[:3]) < 90 and im.getpixel((x, y))[3] > 100]
+        if not glyph or not plate: continue
+        n += 1
+        mean = lambda ps: tuple(sum(c) // len(ps) for c in zip(*ps))
+        cr = L.contrast(mean(glyph), mean(plate))
+        if L.image_flips(nm, im) != 'whole' or cr < 4.5 or lum_of(mean(plate)) < lum_of((0x90,) * 3): bad.append((nm, round(cr, 1), mean(plate)))
+    expect(n > 60 and not bad, f'{n} glass buttons in Light: light plates, the glyph 4.5 : 1 or more on its plate ({bad[:4]})')
+    for nm, fill in (('ah_play', 'ah_pill'), ('ah_play', 'dp_pill'), ('sg_shuffle_on', None), ('qk_shifton', None)):
+        im = Image.open(os.path.join(d, nm + '.png')).convert('RGBA')
+        expect(L.image_flips(nm, im) == 'whole', f'{nm} flips with the light fill it lies on')
+    for track, fill in (('drop_bg', 'drop_fg'), ('pod_vol_track', 'vol_progress'), ('vol_progressbak', 'vol_progress'), ('volume_bg', 'volume_fg'), ('other_progressback', 'other_progress')):
+        t, f = (over(L.flip_image(n, Image.open(os.path.join(d, n + '.png')).convert('RGBA'))) for n in (track, fill))
+        tc = t.getpixel((t.width // 2, t.height // 2))[:3]
+        fc = min((p[:3] for p in f.getdata()), key=L.lum)
+        expect(L.contrast(tc, fc) >= 3, f'{fill} over {track} in Light: the fill 3 : 1 or more on its track ({fc} on {tc})')
+    pill = over(L.flip_image('ah_pill', Image.open(os.path.join(d, 'ah_pill.png')).convert('RGBA'))).getpixel((90, 20))[:3]
+    glyph = L.flip_image('ah_play', Image.open(os.path.join(d, 'ah_play.png')).convert('RGBA'))
+    ink = next(p[:3] for p in glyph.getdata() if p[3] == 255)
+    expect(L.contrast(pill, ink) >= 4.5, f'the Play pill in Light: a light glyph on the dark pill ({ink} on {pill})')
+
+
+def look_tests(ctx):
+    """Every Light picture of the survey (tools/preview/preview_light.py, drawn through this tree's own palette, ink, text and glass code) passes the look check
+    (tools/preview/light_check.py): no solid boxes left from a flip, no text under 4.5 : 1 (3 : 1 from 24 px) on what is under it, no dark areas left with nothing
+    readable in them, no hard edge between the status bar and the page under it. The check's waivers name their reason."""
+    import subprocess, tempfile
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with tempfile.TemporaryDirectory() as out:
+        r = subprocess.run([sys.executable, '-I', '-W', 'ignore', os.path.join(root, 'tools', 'preview', 'preview_light.py'), '--tree', WORK, '--out', out, '--check'],
+                           capture_output=True, text=True, env=dict(os.environ, LLVM_BIN=os.environ.get('LLVM_BIN', '/usr/bin'), LLD_BIN=os.environ.get('LLD_BIN', '/usr/bin')))
+        fails = [ln for ln in r.stdout.splitlines() if ln.startswith('FAIL')]
+        n = len([f for f in os.listdir(out) if f.endswith('.png')])
+    ctx.expect(r.returncode == 0 and not fails and n > 150, f'the Light survey passes the look check: {n} pictures, exit {r.returncode}, {fails[:4]} {r.stderr[-400:] if r.returncode and not fails else ""}')
+
+
+def text_tests(ctx):
+    """Text greys in Light (patch/palette.c light_text through pal_text, the style hook's text_color): a grey readable on black keeps 4.5 : 1 on the darkest light surface text sits on
+    (LIGHT_TEXT_ON); dimmer greys flip as they are (a hint, a disabled row stays dim); Black is unchanged. Before: the linear flip made #8E8E93 (6 : 1 on black) 3 : 1 on the Control
+    Center's light panel, and the album page's track numbers 3.9 : 1 on a marked row."""
+    expect = ctx.expect
+    ml, mb = LM(b'2\n'), LM(b'0\n')
+    c_ = lambda m, c: px(m.call(PSYMS['pal_text'], a0=word(c), count=200000))
+    bad = [v for v in range(0, 256, 3) if c_(ml, (v, v, v, 255)) != L.text((v, v, v, 255))]
+    expect(not bad, f'pal_text in Light is tools/palette.py text for every grey ({bad[:5]})')
+    on = (L.C['LIGHT_TEXT_ON'],) * 3
+    for c in ((0x8E, 0x8E, 0x93, 255), (0xAA, 0xAA, 0xAA, 255), (0xB0, 0xB0, 0xB0, 255), (0xEB, 0xEB, 0xEB, 255), (255, 255, 255, 255)):
+        t = c_(ml, c)
+        expect(L.contrast(t[:3], on) >= 4.5, f'{c[:3]} as Light text: {t[:3]}, {L.contrast(t[:3], on):.2f} : 1 on {on} (4.5 or more)')
+    for c in ((255, 255, 255, 0x99), (0xEB, 0xEB, 0xEB, 0xB3)):   # (a translucent label: as drawn over the surface)
+        t = c_(ml, c)
+        expect(t == L.text(c) and L.contrast(t[:3], on) >= 4.5, f'translucent {c} as Light text: {t}')
+    bad = [a for a in range(5, 256, 5) if c_(ml, (255, 255, 255, a)) != L.text((255, 255, 255, a))]
+    expect(not bad, f'pal_text is text() for white at every alpha ({bad[:5]})')
+    # the dark label on an accent fill (the empty pages' pill: bg ROLE_FILL, text ES_PILL_INK #141414): Light keeps it dark under an accent, flips it under Neutral (the fill flips too)
+    ink, fill = 0xff141414, 0xff000000 | (L.ROLE_FILL & 255) << 16 | (L.ROLE_FILL & 0xff00) | L.ROLE_FILL >> 16
+    for acc, want in ((b'1\n', 0xff141414), (None, word(L.text(px(ink))))):
+        m = LM(b'2\n', acc=acc, hook=True); st = m.style({'bg_color': fill, 'text_color': ink})
+        got = m.color(st, 'text_color')
+        expect(got == want, f'accent file {acc!r}: the pill label {got:#x} (want {want:#x})')
+    m = LM(b'2\n', acc=b'1\n', hook=True); st = m.style({'bg_color': 0xff1c1c1e, 'text_color': ink})
+    expect(m.color(st, 'text_color') == word(L.text(px(ink))), 'on any other fill the label flips as before')
+    dim = (0x55, 0x55, 0x55, 255)
+    expect(c_(ml, dim) == L.flip(dim), f'a dim grey (a hint, a disabled row) flips as it is: {c_(ml, dim)}')
+    expect(c_(ml, (0xC0, 0x40, 0x30, 255)) == L.flip((0xC0, 0x40, 0x30, 255)), 'a hue is deepened as before, not capped')
+    expect(all(c_(mb, (v, v, v, 255)) == (v, v, v, 255) for v in range(0, 256, 17)), 'Black: text colours unchanged')
+
+
+def lum_of(c):
+    return L.lum(c)
+
+
+def light_offer_tests(ctx):
+    """Light as a choice (Settings > Appearance > Background): the switches' two states unlike in Light, the accents' darker twins, bitmaps of ours (pal_bake / pal_sync), the pages that stay dark."""
+    expect = ctx.expect
+    from PIL import Image
+    d = os.path.join(WORK, 'rootfs', 'release', 'assets', 'default', 'raw', 'images', 'xx')
+    lum = lambda p: (p[0] * 299 + p[1] * 587 + p[2] * 114) // 1000
+    on = LM(b'2\n')
+    sw = {}
+    for nm in ('sset_on', 'sset_off'):
+        im = Image.open(os.path.join(d, nm + '.png')).convert('RGBA')
+        heap0 = on.heap
+        got = on.image(nm, im.width, im.height, list(im.getdata()))
+        on.heap = heap0
+        w, h = im.size
+        sw[nm] = (got[(h // 2) * w + h // 2], got[(h // 2) * w + w - h // 2])   # the centres of the two ends
+    # off: its knob is at the left (the grey #8C), on: at the right. A track pixel is at the other end.
+    off_knob, off_track = sw['sset_off'][0], sw['sset_off'][1]
+    on_track, on_knob = sw['sset_on'][0], sw['sset_on'][1]
+    expect(lum(off_knob) >= 250 and lum(on_knob) >= 250, f'in Light both knobs are white ({off_knob}, {on_knob})')
+    expect(lum(off_track) > 160 and lum(on_track) < 60, f'in Light off has a light track and on a dark one, so the two no longer look alike ({off_track}, {on_track})')
+    expect(L.contrast(on_track[:3], off_track[:3]) >= 3, f'the two tracks differ by 3 : 1 and more ({L.contrast(on_track[:3], off_track[:3]):.2f})')
+    # the accents in Light
+    card = tuple(L.flip_v(v) for v in L.CARD)
+    low = [a for a in L.ACCENTS[1:] if L.contrast(L.ACCENT_LIGHT[a], card) < 3 or L.contrast(L.ACCENT_LIGHT_TEXT[a], card) < 4.5]
+    expect(not low, f'every accent has a twin of 3 : 1 (icons, fills) and 4.5 : 1 (text) on the light card ({low})')
+    bad = []
+    for i, a in OFFERED:
+        if i == 0: continue
+        m = LM(b'2\n', acc=b'%d\n' % i)
+        got, txt = m.call(PSYMS['pal_accent_color'], a0=i, count=20000), None
+        want = word(L.ACCENT_LIGHT[a] + (255,))
+        dark = LM(b'0\n', acc=b'%d\n' % i).call(PSYMS['pal_accent_color'], a0=i, count=20000)
+        txt = m.call(PSYMS['pal_accent_ink'], count=20000)
+        if got != want or dark != word(L.ACCENT_RGB[a] + (255,)) or txt != word(L.ACCENT_LIGHT_TEXT[a] + (255,)): bad.append((a, hex(got), hex(want), hex(dark), hex(txt)))
+    expect(not bad, f'pal_accent_color gives the twin in Light and the accent in Black; pal_accent_ink the text twin ({bad[:3]})')
+    expect(L.accent_rgb('yellow', 'light') != L.ACCENT_RGB['yellow']
+           and L.row_press('red', 'light') == L.mix_tint(L.flip((0, 0, 0)), L.ACCENT_LIGHT['red']), 'in Light the pressed row is the paper tinted with the twin')
+    # pal_bake / pal_sync
+    def bmp(m, pixels, w=4, h=4):
+        data = m.malloc(w * h * 4); b = m.malloc(0x48); m.u.mem_write(b, bytes(0x48))
+        m.setword(b, w); m.setword(b + 4, h); m.setword(b + 0x14, data)
+        m.u.mem_write(b + O['BITMAP_FORMAT'], struct.pack('<H', 1))
+        m.u.mem_write(data, bytes(v for p in pixels for v in p))
+        return b, data
+    read = lambda m, data, n=16: [tuple(m.u.mem_read(data + 4 * i, 4)) for i in range(n)]
+    card_px = [(0x1c, 0x1c, 0x1c, 255)] * 8 + [(255, 255, 255, 200)] * 4 + [(230, 40, 40, 255)] * 4
+    m = LM(b'2\n')
+    b, data = bmp(m, card_px)
+    m.call(PSYMS['pal_bake'], a0=b, count=400000)
+    lit = read(m, data)
+    expect(lit == [L.flip_px(p) for p in card_px], f'pal_bake in Light flips every neutral pixel (a card, white marks), a hue stays ({lit[:1]}, {lit[8]}, {lit[12]})')
+    m.call(PSYMS['pal_sync'], a0=b, count=400000)
+    expect(read(m, data) == lit, 'pal_sync with no change of background does nothing')
+    m.call(PSYMS['pal_bg_set'], a0=0, count=4000000)
+    m.call(PSYMS['pal_sync'], a0=b, count=400000)
+    back = read(m, data)
+    expect(all(abs(x - y) <= 1 for p, q in zip(back, card_px) for x, y in zip(p, q)) and back[12] == card_px[12], f'after a change to Black pal_sync undoes the flip within a level ({back[0]}, {back[8]})')
+    m.call(PSYMS['pal_bg_set'], a0=2, count=4000000)
+    m.call(PSYMS['pal_sync'], a0=b, count=400000)
+    expect(read(m, data) == lit, 'and back to Light it flips again')
+    m = LM(b'0\n')
+    b, data = bmp(m, card_px)
+    m.call(PSYMS['pal_bake'], a0=b, count=400000)
+    expect(read(m, data) == card_px, 'in Black pal_bake leaves a bitmap as it is')
+    m.call(PSYMS['pal_bg_set'], a0=2, count=4000000)
+    m.call(PSYMS['pal_sync'], a0=b, count=400000)
+    expect(read(m, data) == [L.flip_px(p) for p in card_px], 'a bitmap baked in Black flips when Light comes while its page is open')
+    m.call(PSYMS['pal_forget'], a0=b, count=20000); m.call(PSYMS['pal_bg_set'], a0=0, count=4000000); m.call(PSYMS['pal_sync'], a0=b, count=400000)
+    expect(read(m, data) == [L.flip_px(p) for p in card_px], 'a forgotten bitmap is not touched')
+    other, odata = bmp(m, card_px)
+    m.call(PSYMS['pal_sync'], a0=other, count=400000)
+    expect(read(m, odata) == card_px, 'pal_sync of a bitmap never baked does nothing')
+    # the pages that stay dark
+    expect(all(n in L.EXEMPT for n in ('m1plus_vinyl_page', 'm1plus_vinyl_white_page', 'm1plus_vu_page', 'm1plus_lowarn_page', 'm1plus_tape_page', 'm1plus_ipod_page', 'screensaver_page', 'bigcover_page')),
+           'Vinyl, VU, the Line Out warning, Cassette, the Pod, the lock screen and the full-screen cover keep their own dark look')
+
+
+SECTIONS = [look_tests, text_tests, corner_tests, coverage_tests, glass_tests, light_offer_tests, hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, bar_follow_tests, findings_tests, rest_glyph_tests, xfade_tests]

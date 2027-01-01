@@ -39,7 +39,8 @@ struct ym_card {
 struct ym_job {
     volatile int done; /* set by the worker, last */
     int refs, rc, n;
-    long month; /* the month it was read in: y * 12 + m - 1 */
+    long month,
+        today; /* the month it was read in (y * 12 + m - 1) and its day (ls_stats_today, read on the UI thread: localtime's buffer is shared) */
     struct ym_card card[YM_MONTHS];
 };
 
@@ -95,11 +96,13 @@ static void ym_civil(long z, int *y, int *m, int *d) {
     *y = (int)(yoe + era * 400 + (*m <= 2));
 }
 
-static long ym_month_now(void) {
+static long ym_month_of(long day) {
     int y, m, d;
-    ym_civil(ls_stats_today(), &y, &m, &d);
+    ym_civil(day, &y, &m, &d);
     return (long)y * 12 + m - 1;
 }
+
+static long ym_month_now(void) { return ym_month_of(ls_stats_today()); }
 
 static void ym_release(struct ym_job *j) {
     if (j && __sync_sub_and_fetch(&j->refs, 1) == 0) free(j);
@@ -118,7 +121,8 @@ static void *ym_work(void *arg) {
     long first;
     int k, days, d;
     j->rc = s ? 0 : -1;
-    first = s ? ls_stats_period(LSS_MONTH, ls_stats_today(), &days) : 0;
+    first =
+        s ? ls_stats_period(LSS_MONTH, j->today, &days) : 0; /* (the day the job was started on: no clock read here) */
     for (k = 1; s && k <= YM_MONTHS; ++k) {
         first = ls_stats_step(LSS_MONTH, first, -1);
         if (ls_stats_load(LSS_MONTH, first, s)) {
@@ -408,7 +412,7 @@ static void ym_paint_card(void *canvas, int i, int cx) {
         int x = cx - YM_PAPER_W / 2, y = cy - YM_PAPER_H / 2;
         canvas_set_fill_color(canvas, YM_PAPER_RGB);
         canvas_fill_rect(canvas, x, y, YM_PAPER_W, YM_PAPER_H);
-        canvas_set_fill_color(canvas, YM_HOLE_RGB);
+        ui_fill_color(canvas, YM_HOLE_RGB);
         canvas_fill_rect(canvas, x + YM_PAD, y + YM_PAD, YM_ART, YM_ART);
     }
     if (ym.bmp[i] && ym.inked[i]) return; /* its lines are in the bitmap, turned with it */
@@ -508,7 +512,7 @@ static int ym_spawn(void) {
     unsigned long tid;
     struct ym_job *j = calloc(1, sizeof *j);
     if (!j) return 0;
-    j->refs = 2, j->month = ym_month_now();
+    j->refs = 2, j->today = ls_stats_today(), j->month = ym_month_of(j->today);
     if (pthread_create(&tid, (const void *)0, ym_work, j)) {
         free(j);
         return 0;

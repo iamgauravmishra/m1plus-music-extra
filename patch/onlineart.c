@@ -879,7 +879,7 @@ static int oa_row_at(int y) {
 
 /* A badge: a box with its corners cut in steps, filled, its text over it (drawn by the caller with the badge style). */
 static void oa_badge_fill(void *canvas, int x, int y, int w, unsigned colour) {
-    canvas_set_fill_color(canvas, colour);
+    ui_fill_color(canvas, colour);
     canvas_fill_rect(canvas, x + 2, y, w - 4, OA_BADGE_H);
     canvas_fill_rect(canvas, x + 1, y + 1, w - 2, OA_BADGE_H - 2);
     canvas_fill_rect(canvas, x, y + 2, w, OA_BADGE_H - 4);
@@ -898,7 +898,7 @@ static void oa_paint_covers(void *canvas, int off) {
         if (y + OA_TILE <= 0 || y >= OA_LIST_H) continue;
         grid_blit(canvas, &oa.g, oa_tile(i), x, y, OA_LIST_H);
         if (i == oa.picked && y >= 3 && y + OA_TILE + 3 <= OA_LIST_H) {
-            canvas_set_fill_color(canvas, OA_FRAME_RGB);
+            ui_fill_color(canvas, OA_FRAME_RGB);
             canvas_fill_rect(canvas, x - 3, y - 3, OA_TILE + 6, 2);
             canvas_fill_rect(canvas, x - 3, y + OA_TILE + 1, OA_TILE + 6, 2);
             canvas_fill_rect(canvas, x - 3, y - 1, 2, OA_TILE + 2);

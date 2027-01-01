@@ -275,7 +275,7 @@ static int pd_on_press_paint(void *ctx, void *e) {
     r = d - 2; /* the overlay's diameter */
     if (r <= 0) return RET_OK;
     was = m1_alpha_mul(canvas, PD_PRESS_A);
-    canvas_set_fill_color(canvas, 0xffffffffu);
+    ui_fill_color(canvas, 0xffffffffu);
     for (i = 0; i < d; i++) { /* row i's centre is k / 2 px from the disc's; its chord is sqrt(r^2 - k^2) */
         k = 2 * i + 1 - d;
         if (k * k >= r * r) continue;
@@ -873,7 +873,7 @@ static const unsigned char cc2_in2[2] = {1, 0}; /* the bar's (radius 2) */
 /* A rectangle with round corners: row i of the top r rows (and the same from the bottom) starts in[i] px in (a small round fill renders square on the device, so it is drawn by rows). */
 static void cc2_rrect(void *canvas, unsigned color, int x, int y, int w, int h, const unsigned char *in, int r) {
     int i, d;
-    canvas_set_fill_color(canvas, color);
+    ui_fill_color(canvas, color);
     for (i = 0; i < h; i++) {
         d = i < r ? in[i] : h - 1 - i < r ? in[h - 1 - i] : 0;
         canvas_fill_rect(canvas, x + d, y + i, w - 2 * d, 1);
