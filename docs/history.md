@@ -51,6 +51,9 @@ and [UI reference](ui.md).
 - **Recently Played artwork:** an old key picked a cache name the builder never wrote. Lookup and
   construction must share one album identity.
 - **Standby:** `reset_poweroptions_timer(1, 1, 0)` can keep the device awake with the screen off.
+- **Control Center glass:** on the player a page under the status bar is 320 x 450 at (0, 30) and
+  the dropdown dialog has no highlighter; a blur that wanted heights in multiples of 4 refused it
+  silently. Tests must use the player's sizes ([pulldown](modules/pulldown.md) "Backdrop").
 
 ## Durable lessons
 
